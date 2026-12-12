@@ -15,6 +15,7 @@ import { notFound } from "next/navigation";
 import { appSettingsPath, builtInHasSettings } from "@/lib/apps/app-settings";
 import { ChatSettingsPage } from "./_chat/chat-screen";
 import { MailSettingsPage } from "./_mail/mail-screen";
+import { DriveSettingsPage } from "./_drive/drive-screen";
 import { PolarAdminSettings, PolarAgentSettings, PolarChatSettings } from "./_polar/polar-settings";
 import { Suspense } from "react";
 import { cn, PageHeader, settingType, Skeleton } from "@polaris/ui";
@@ -49,9 +50,13 @@ export default async function PolarisAppSettingsPage({
     return (
         <Messages namespaces={["vpn"]}>
             <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href={`/admin/apps/${app.id}`}
-                    className={cn(settingType.body, "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1")}
+                    className={cn(
+                        settingType.body,
+                        "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1"
+                    )}
                 >
                     <ArrowLeft className="size-4" />
                     {app.name}
@@ -99,6 +104,7 @@ async function AppOwnSettings({
 async function BuiltInSettings({ appId }: { appId: string }) {
     if (appId === "polar") return <PolarSettings />;
     if (appId === "mail") return <MailSettingsPage />;
+    if (appId === "drive") return <DriveSettingsPage />;
     if (appId !== "chat") notFound();
     return <ChatSettingsPage screen="" />;
 }
@@ -112,9 +118,13 @@ async function PolarSettings() {
     return (
         <Messages namespaces={["polar", "agents"]}>
             <div className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-4">
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href="/admin/apps"
-                    className={cn(settingType.body, "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1")}
+                    className={cn(
+                        settingType.body,
+                        "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1"
+                    )}
                 >
                     <ArrowLeft className="size-4" />
                     {t("polaris.title")}
@@ -130,7 +140,11 @@ async function PolarSettings() {
                     <p>
                         {polar.rich("admin.links.access", {
                             link: (chunks) => (
-                                <Link key="roles" href="/admin/roles" className="text-primary hover:underline">
+                                <Link
+                                    key="roles"
+                                    href="/admin/roles"
+                                    className="text-primary hover:underline"
+                                >
                                     {chunks}
                                 </Link>
                             )
@@ -139,7 +153,11 @@ async function PolarSettings() {
                     <p>
                         {polar.rich("admin.links.shared", {
                             link: (chunks) => (
-                                <Link key="providers" href={`${appSettingsPath("polar")}/providers`} className="text-primary hover:underline">
+                                <Link
+                                    key="providers"
+                                    href={`${appSettingsPath("polar")}/providers`}
+                                    className="text-primary hover:underline"
+                                >
                                     {chunks}
                                 </Link>
                             )
@@ -148,7 +166,11 @@ async function PolarSettings() {
                     <p>
                         {polar.rich("admin.links.marketplace", {
                             link: (chunks) => (
-                                <Link key="marketplace" href={`${appSettingsPath("polar")}/marketplace`} className="text-primary hover:underline">
+                                <Link
+                                    key="marketplace"
+                                    href={`${appSettingsPath("polar")}/marketplace`}
+                                    className="text-primary hover:underline"
+                                >
                                     {chunks}
                                 </Link>
                             )

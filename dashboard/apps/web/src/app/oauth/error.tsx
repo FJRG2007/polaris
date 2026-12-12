@@ -28,14 +28,19 @@ import { useEffect } from "react";
 import { RotateCcw } from "lucide-react";
 import { reloadNow } from "@/lib/reload-safety";
 import { useStaleRecovery } from "@/lib/use-stale-recovery";
+import { useRestartRecovery } from "@/lib/use-restart-recovery";
+import { RestartNotice } from "@/components/restart-notice";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, Card, CardBody, CardHeader, CardTitle, PolarisMark } from "@polaris/ui";
 
 export default function OauthError({ error }: { error: Error & { digest?: string } }) {
     const t = useTranslations("auth");
+    const common = useTranslations("common");
     const recovery = useStaleRecovery(error);
     // A new build is live and the reload is waiting for a moment that loses nothing.
     const staleBuild = recovery === "held";
+    // Polaris restarting under the page (an update): wait for it and reload.
+    const restart = useRestartRecovery(error);
 
     useEffect(() => {
         console.error(error);
@@ -43,6 +48,21 @@ export default function OauthError({ error }: { error: Error & { digest?: string
 
     // Still finding out, or already reloading: nothing to say yet.
     if (recovery === "checking" || recovery === "reloading") return <main className="min-h-dvh" />;
+    if (restart.state !== "none") {
+        return (
+            <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
+                <RestartNotice
+                    className="w-full max-w-sm"
+                    title={
+                        restart.updating
+                            ? common("pages.restart.updatingTitle")
+                            : common("pages.restart.reconnectingTitle")
+                    }
+                    body={common("pages.restart.body")}
+                />
+            </main>
+        );
+    }
 
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">

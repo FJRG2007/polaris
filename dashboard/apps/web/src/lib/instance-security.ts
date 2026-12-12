@@ -25,10 +25,13 @@ import { prisma } from "@polaris/db";
 import { getAuthMailStatus } from "@/lib/auth-mail";
 import { phoneCodeRoute } from "@/lib/messaging/code-senders";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { securityProfileOf } from "@/lib/security-profile";
 import {
     advancedProtectionEnrolled,
     advancedProtectionOwesKey,
     getUserSecurity,
+    securityProfileOwesKey,
+    securityProfileRequiresKey,
     twoFactorEnabled
 } from "@polaris/auth";
 import {
@@ -36,6 +39,7 @@ import {
     INSTANCE_SECURITY_SETTING_KEY,
     instanceSecuritySchema,
     phishingResistantApplies,
+    securityProfileBindsSession,
     type InstanceSecurityPolicy,
     type SecondFactorEnrollment
 } from "@polaris/core";
@@ -103,10 +107,21 @@ export async function enrollmentOptions(userId: string): Promise<EnrollmentOptio
  * Asked on every request behind the session guard, so it answers on the policy
  * alone for the deployments that ask for nothing - which is one memoized read -
  * and only then looks at the account.
+ *
+ * A security profile always asks for a factor too, but only of a session opened
+ * once the profile was in force (`sessionCreatedAt`): one already open when it was
+ * chosen meets it at its next sign-in, never in the middle of being used.
  */
-export async function owesSecondFactor(userId: string): Promise<boolean> {
+export async function owesSecondFactor(
+    userId: string,
+    sessionCreatedAt?: Date
+): Promise<boolean> {
     const policy = await getInstanceSecurity();
-    if (!policy.requireSecondFactor) return false;
+    const required =
+        policy.requireSecondFactor ||
+        (sessionCreatedAt !== undefined &&
+            securityProfileBindsSession(await securityProfileOf(userId), sessionCreatedAt));
+    if (!required) return false;
     return !(await twoFactorEnabled(userId));
 }
 
@@ -178,6 +193,9 @@ export async function owesPhishingResistantSignIn(
     // The account's own advanced protection asks the same of new sign-ins,
     // whatever the instance requires.
     if (await advancedProtectionOwesKey(userId, sessionId)) return true;
+    // So does a Maximum security profile.
+    const profile = await securityProfileOf(userId);
+    if (await securityProfileOwesKey(userId, sessionId, profile)) return true;
     const { requirePhishingResistant: scope } = await getInstanceSecurity();
     if (scope === "off") return false;
     const admin =
@@ -195,6 +213,7 @@ export async function owesPhishingResistantSignIn(
 /** Whether the policy asks this account for passkey sign-ins at all. */
 export async function phishingResistantRequiredFor(userId: string): Promise<boolean> {
     if (await advancedProtectionEnrolled(userId)) return true;
+    if (await securityProfileRequiresKey(userId)) return true;
     const { requirePhishingResistant: scope } = await getInstanceSecurity();
     if (scope === "off") return false;
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } });

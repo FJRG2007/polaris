@@ -35,7 +35,12 @@ import {
     useResetOnOpen
 } from "@polaris/ui";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
-import { changePasswordAction, changePasswordOpaqueAction, recoverPasswordAction, sendRecoveryCodeAction } from "./actions";
+import {
+    changePasswordAction,
+    changePasswordOpaqueAction,
+    recoverPasswordAction,
+    sendRecoveryCodeAction
+} from "./actions";
 import { passwordWouldOpenVault, SAME_AS_VAULT } from "@/lib/vault/would-open";
 import { Feedback } from "./setting-card";
 import { knownMessage, questionLabel } from "./known-sentences";
@@ -62,7 +67,10 @@ export function ChangePasswordDialog({
      * old action" - the account has not moved yet, or the worker or the network
      * failed before anything was committed.
      */
-    async function changeOverOpaque(current: string, next: string): Promise<{ error?: string } | null> {
+    async function changeOverOpaque(
+        current: string,
+        next: string
+    ): Promise<{ error?: string } | null> {
         const flows = await import("@/lib/chat/e2ee/password-flows-client").catch(() => null);
         if (!flows) return null;
         const identity = await flows.opaquePasswordReady();
@@ -78,9 +86,10 @@ export function ChangePasswordDialog({
             if (!result.error) flows.resealAfterNewPassword(next);
             return result;
         } catch (caught) {
-            const problem = caught instanceof Error && caught.name === "PasswordRuleError"
-                ? (caught as Error & { problem?: string }).problem
-                : null;
+            const problem =
+                caught instanceof Error && caught.name === "PasswordRuleError"
+                    ? (caught as Error & { problem?: string }).problem
+                    : null;
             if (problem === "identity") return { error: tv("passwordIdentity") };
             if (problem === "breached") return { error: tv("passwordBreached") };
             if (problem === "length")
@@ -106,7 +115,8 @@ export function ChangePasswordDialog({
         }
         const current = String(form.get("currentPassword") ?? "");
         setProtecting(false);
-        const result = (await changeOverOpaque(current, next)) ?? (await changePasswordAction(current, next));
+        const result =
+            (await changeOverOpaque(current, next)) ?? (await changePasswordAction(current, next));
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -142,24 +152,46 @@ export function ChangePasswordDialog({
                     <form onSubmit={onSubmit} className="flex flex-col gap-3">
                         <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("dialog.currentPassword")}
-                            <Input name="currentPassword" type="password" required autoComplete="current-password" />
+                            <Input
+                                name="currentPassword"
+                                type="password"
+                                required
+                                autoComplete="current-password"
+                            />
                         </label>
                         <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("password.new")}
-                            <Input name="newPassword" type="password" required autoComplete="new-password" />
+                            <Input
+                                name="newPassword"
+                                type="password"
+                                required
+                                autoComplete="new-password"
+                            />
                         </label>
                         <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("password.confirm")}
-                            <Input name="confirmPassword" type="password" required autoComplete="new-password" />
+                            <Input
+                                name="confirmPassword"
+                                type="password"
+                                required
+                                autoComplete="new-password"
+                            />
                         </label>
                         <Feedback error={error} />
-                        <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                        <div className="flex flex-wrap justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => onOpenChange(false)}
+                            >
                                 {tc("actions.cancel")}
                             </Button>
                             <Button type="submit" disabled={busy}>
                                 {busy ? (
-                                    <SlowSubmitLabel busyLabel={t("password.changing")} protecting={protecting} />
+                                    <SlowSubmitLabel
+                                        busyLabel={t("password.changing")}
+                                        protecting={protecting}
+                                    />
                                 ) : (
                                     t("password.changeTitle")
                                 )}
@@ -257,7 +289,9 @@ export function RecoverPasswordDialog({
                 </DialogHeader>
 
                 {!hasQuestions && !canUseAuthenticator ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("password.noWayToVerify")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("password.noWayToVerify")}
+                    </p>
                 ) : done ? (
                     <div className="flex flex-col gap-3">
                         <Feedback ok={done} />
@@ -288,7 +322,10 @@ export function RecoverPasswordDialog({
 
                         {method === "questions" && hasQuestions
                             ? questions.map((question, index) => (
-                                  <label key={question} className={cn(settingType.body, "flex flex-col gap-1")}>
+                                  <label
+                                      key={question}
+                                      className={cn(settingType.body, "flex flex-col gap-1")}
+                                  >
                                       {questionLabel(t, question)}
                                       <Input
                                           value={answers[index] ?? ""}
@@ -297,7 +334,9 @@ export function RecoverPasswordDialog({
                                           onChange={(event) =>
                                               setAnswers((prev) =>
                                                   prev.map((value, position) =>
-                                                      position === index ? event.target.value : value
+                                                      position === index
+                                                          ? event.target.value
+                                                          : value
                                                   )
                                               )
                                           }
@@ -330,15 +369,29 @@ export function RecoverPasswordDialog({
 
                         <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("password.new")}
-                            <Input name="newPassword" type="password" required autoComplete="new-password" />
+                            <Input
+                                name="newPassword"
+                                type="password"
+                                required
+                                autoComplete="new-password"
+                            />
                         </label>
                         <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("password.confirm")}
-                            <Input name="confirmPassword" type="password" required autoComplete="new-password" />
+                            <Input
+                                name="confirmPassword"
+                                type="password"
+                                required
+                                autoComplete="new-password"
+                            />
                         </label>
                         <Feedback error={error} />
-                        <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                        <div className="flex flex-wrap justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => onOpenChange(false)}
+                            >
                                 {tc("actions.cancel")}
                             </Button>
                             <Button

@@ -29,6 +29,8 @@ const refKey = (ref: Ref) => (typeof ref === "string" ? ref : ref.editedAt ? `${
 
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => sealed.active,
+    sealedViewerId: () => null,
+    handSealed: () => undefined,
     settleWaiting: () => undefined,
     onSealedChatActive: () => () => undefined,
     sealsSendsIn: async () => sealed.active,
@@ -121,11 +123,13 @@ describe("useOpenedLast", () => {
         expect(result.current!.body).not.toContain("\n");
     });
 
-    it("stays empty when it does not open, and leaves a plain line alone", async () => {
+    it("has no words when it does not open, says it was tried, and leaves a plain line alone", async () => {
         const sealedLast = { body: "", sealedId: "s1" };
         const { result } = renderHook(() => useOpenedLast("channel-1", sealedLast));
-        await waitFor(() => expect(sealed.calls).toHaveLength(1));
         expect(result.current).toBe(sealedLast);
+        await waitFor(() => expect(sealed.calls).toHaveLength(1));
+        // Marked, so the list says it could not be opened rather than sitting blank.
+        await waitFor(() => expect(result.current).toEqual({ ...sealedLast, sealedOpen: "failed" }));
         const plain = { body: "hello" };
         expect(renderHook(() => useOpenedLast("channel-1", plain)).result.current).toBe(plain);
     });

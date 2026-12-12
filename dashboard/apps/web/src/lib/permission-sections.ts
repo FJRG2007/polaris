@@ -16,6 +16,9 @@ export interface SectionItem {
 export interface Section<T extends SectionItem> {
     readonly id: string;
     readonly label: string;
+    /** The app registry id whose mark heads the section; read off the area by
+     *  `areaApp` when absent, and no mark at all when `null`. */
+    readonly app?: string | null;
     readonly items: readonly T[];
 }
 

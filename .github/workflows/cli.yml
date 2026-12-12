@@ -164,3 +164,14 @@ jobs:
             cli/install.sh
             cli/install.ps1
             engine/*
+
+  # Once this release is out, the older cli releases nothing reads any
+  # more go, with their tags (docs/release-retention.md). Never gating.
+  prune:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/prune-releases.yml
+    with:
+      product: cli

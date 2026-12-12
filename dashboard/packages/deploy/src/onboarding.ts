@@ -99,7 +99,10 @@ export const EDGE_INTEL_FILE = "waf-intel.json";
 
 const DEFAULT_DEPLOY_ROOT = "/var/lib/polaris/deploy";
 const DEFAULT_VOLUME_ROOT = "/var/lib/polaris/volumes";
-const DEFAULT_TRAEFIK_IMAGE = "traefik:v3.1";
+// The release the local edge runs (the dashboard's compose file). A Traefik
+// before v3.6 cannot negotiate the API version of a current Docker Engine and
+// discovers no services.
+const DEFAULT_TRAEFIK_IMAGE = "traefik:v3.7.22";
 const DEFAULT_GUARD_IMAGE = "ghcr.io/fjrg2007/polaris-edge-guard:latest";
 
 /**

@@ -30,11 +30,14 @@ export function flagKey(code: string | null | undefined): string | null {
 
 export function CountryFlag({
     code,
-    className
+    className,
+    eager = false
 }: {
     /** An ISO 3166-1 code in either case, or a vendored region key (`es-ct`). */
     code: string | null | undefined;
     className?: string;
+    /** Fetch at once instead of when scrolled near, for a page printed as soon as it draws. */
+    eager?: boolean;
 }) {
     const key = flagKey(code);
     const box = useRef<HTMLSpanElement>(null);
@@ -56,7 +59,7 @@ export function CountryFlag({
                 .catch(() => undefined);
         };
         const element = box.current;
-        if (!element || typeof IntersectionObserver === "undefined") {
+        if (eager || !element || typeof IntersectionObserver === "undefined") {
             fetchFlag();
             return () => {
                 alive = false;
@@ -75,7 +78,7 @@ export function CountryFlag({
             alive = false;
             watcher.disconnect();
         };
-    }, [key]);
+    }, [key, eager]);
 
     return (
         <span
@@ -84,7 +87,7 @@ export function CountryFlag({
             data-flag={key ?? "none"}
             data-icon-placeholder={key ? undefined : ""}
             className={cn(
-                "inline-block h-3 w-4 shrink-0 rounded-[2px] bg-muted bg-cover bg-center shadow-[0_0_0_1px_rgb(0_0_0/0.08)]",
+                "inline-block h-3 w-4 shrink-0 rounded-[2px] bg-muted bg-cover bg-center shadow-[0_0_0_1px_rgb(0_0_0/0.08)] [print-color-adjust:exact]",
                 className
             )}
             style={svg ? { backgroundImage: dataUrl(svg) } : undefined}

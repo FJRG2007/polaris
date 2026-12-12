@@ -53,16 +53,41 @@ export const ACCOUNT_ENDED = 4003;
  * catches up. Works on any socket with `send(data, callback)`,
  * `bufferedAmount` and `readyState`, and any stream with `pause`/`resume`.
  */
-export function sendPaced(ws, stream, chunk) {
+export function sendPaced(ws, stream, chunk, held = () => false) {
     if (ws.readyState !== ws.OPEN) return;
     ws.send(chunk, () => {
-        if (stream?.isPaused?.() && ws.bufferedAmount < OUTPUT_HIGH_WATER / 2) stream.resume();
+        if (stream?.isPaused?.() && !held() && ws.bufferedAmount < OUTPUT_HIGH_WATER / 2) stream.resume();
     });
     if (ws.bufferedAmount > OUTPUT_MAX_QUEUED) {
         ws.close(1013, "terminal output not read");
         return;
     }
     if (ws.bufferedAmount > OUTPUT_HIGH_WATER) stream?.pause?.();
+}
+
+/**
+ * The viewer's half of the pacing. `sendPaced` keeps up with the socket, but a
+ * browser takes everything the socket hands it and queues what xterm has not
+ * drawn yet without a limit - an agent redrawing its whole screen, or a tab the
+ * browser throttled in the background, builds a backlog that has to be parsed
+ * before anything typed shows. So the panel says `{ flow: "pause" }` past a
+ * high mark of undrawn output and `{ flow: "resume" }` once it has drawn it,
+ * and while it is paused the shell's stream stays paused too, whatever the
+ * socket says. `held` is what `sendPaced` asks before it resumes.
+ */
+export function viewerFlow(ws, stream) {
+    let held = false;
+    return {
+        held: () => held,
+        /** Apply a control frame; true when it was a flow frame. */
+        control(msg) {
+            if (msg?.flow !== "pause" && msg?.flow !== "resume") return false;
+            held = msg.flow === "pause";
+            if (held) stream?.pause?.();
+            else if (stream?.isPaused?.() && ws.bufferedAmount < OUTPUT_HIGH_WATER / 2) stream.resume();
+            return true;
+        }
+    };
 }
 
 /** A positive integer from the environment, or the fallback. */
@@ -350,8 +375,9 @@ export async function attachServerShell(sessions, openSshSession, ticket, ws) {
         });
     }
 
+    const flow = viewerFlow(ws, session.stream);
     const sink = {
-        send: (chunk) => sendPaced(ws, session.stream, chunk),
+        send: (chunk) => sendPaced(ws, session.stream, chunk, flow.held),
         close: (code, reason) => ws.close(code, reason)
     };
     ws.send(JSON.stringify({ session: { id: session.id, number: session.number } }));
@@ -367,6 +393,7 @@ export async function attachServerShell(sessions, openSshSession, ticket, ws) {
                     return;
                 }
                 if (msg && msg.ping) return;
+                if (flow.control(msg)) return;
             } catch {
                 // Not JSON: input bytes.
             }

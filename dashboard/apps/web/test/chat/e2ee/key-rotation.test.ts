@@ -180,7 +180,7 @@ async function keysRoute(body: Record<string, unknown>): Promise<Response> {
             const found = await rotation.generations(userId);
             return reply({
                 account: found.account.map((g) => ({ ...g, signPublicKey: text(g.signPublicKey), hpkePublicKey: text(g.hpkePublicKey), sealedUnderNext: text(g.sealedUnderNext), handoverSignature: text(g.handoverSignature) })),
-                drive: found.drive.map((g) => ({ ...g, signPublicKey: text(g.signPublicKey), hpkePublicKey: text(g.hpkePublicKey), rootEnvelope: text(g.rootEnvelope), sealedUnderNext: text(g.sealedUnderNext) }))
+                drive: found.drive.map((g) => ({ ...g, signPublicKey: text(g.signPublicKey), hpkePublicKey: text(g.hpkePublicKey), rootEnvelope: text(g.rootEnvelope), rootSignature: g.rootSignature ? text(g.rootSignature) : null, sealedUnderNext: text(g.sealedUnderNext) }))
             });
         }
     }
@@ -198,9 +198,17 @@ function driveRoute(body: Record<string, unknown>): Response {
             signPublicKey: bytes(key.signPublicKey as string),
             hpkePublicKey: bytes(key.hpkePublicKey as string),
             envelope: bytes(key.envelope as string),
-            rootEnvelope: bytes(key.rootEnvelope as string)
+            rootEnvelope: bytes(key.rootEnvelope as string),
+            rootSignature: key.rootSignature ? bytes(key.rootSignature as string) : null
         });
         return reply({ created: true });
+    }
+    // An empty tree: a root is proved by its signature, or a carried-over one by the generation it came from.
+    if (body.op === "nodes") return reply({ nodes: [], next: null });
+    if (body.op === "sign-root") {
+        if (!row || row.rootSignature) return reply({ error: "stale" }, 409);
+        row.rootSignature = bytes(body.rootSignature as string);
+        return reply({ signed: true });
     }
     return reply({
         userId,
@@ -216,7 +224,8 @@ function driveRoute(body: Record<string, unknown>): Response {
             signPublicKey: text(row.signPublicKey as Uint8Array),
             hpkePublicKey: text(row.hpkePublicKey as Uint8Array),
             envelope: text(row.envelope as Uint8Array),
-            rootEnvelope: text(row.rootEnvelope as Uint8Array)
+            rootEnvelope: text(row.rootEnvelope as Uint8Array),
+            rootSignature: row.rootSignature ? text(row.rootSignature as Uint8Array) : null
         }
     });
 }
@@ -485,6 +494,9 @@ describe("the Drive key", () => {
         expect(previous[0]!.driveKey).toEqual(oldDriveKey);
         expect(previous[0]!.rootKey).toEqual(root);
         expect(previous[0]!.signPublicKey).toEqual((await driveKeys.drivePublicKeys(oldDriveKey)).signPublicKey);
+        // The carried-over root was proved by the replaced generation's signature and signed by the new key.
+        const signed = (await driveClient.driveState())!.key!;
+        expect(signed.rootSignature).toEqual(expect.any(String));
     });
 
     it("refuses a rotation that would leave the Drive key behind", async () => {

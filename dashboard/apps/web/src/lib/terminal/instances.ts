@@ -6,10 +6,11 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
-import { revokeApiKey } from "@polaris/auth";
+import { hasPermission } from "@polaris/core";
+import { getUserPermissions, revokeApiKey } from "@polaris/auth";
 import { forgetSubject } from "@/lib/access/forget";
 import { grantedSubjects } from "@/lib/access/grants";
-import { TERMINAL_GRANT } from "@/lib/terminal/relay";
+import { TERMINAL_CONTROL_SCOPE, TERMINAL_GRANT } from "@/lib/terminal/relay";
 
 /** How many terminals one list returns. A person has a handful; the cap only
  *  keeps a runaway account from returning an unbounded page. */
@@ -23,6 +24,12 @@ export interface TerminalView {
     readonly os: string | null;
     readonly version: string | null;
     readonly online: boolean;
+    /** False when its relay socket is refused: the sign-in does not carry
+     *  `terminal.control`, or its owner no longer holds that permission. */
+    readonly reachable: boolean;
+    /** True when the owner does not hold `terminal.control`, so signing in
+     *  again cannot help until an administrator grants it. */
+    readonly controlWithheld: boolean;
     readonly lastSeenAt: string | null;
     readonly createdAt: string;
     /** `owner` for the account's own; otherwise what a share of it gives. */
@@ -33,6 +40,7 @@ export interface TerminalView {
 
 const select = {
     id: true,
+    userId: true,
     name: true,
     label: true,
     os: true,
@@ -40,11 +48,13 @@ const select = {
     relayNode: true,
     lastSeenAt: true,
     createdAt: true,
-    user: { select: { name: true } }
+    user: { select: { name: true } },
+    apiKey: { select: { scopes: true, clientName: true, clientOs: true, clientVersion: true } }
 } as const;
 
 type Row = {
     id: string;
+    userId: string;
     name: string | null;
     label: string | null;
     os: string | null;
@@ -53,15 +63,55 @@ type Row = {
     lastSeenAt: Date | null;
     createdAt: Date;
     user: { name: string | null };
+    apiKey: {
+        scopes: string;
+        clientName: string | null;
+        clientOs: string | null;
+        clientVersion: string | null;
+    };
 };
 
-function view(row: Row, access: TerminalView["access"]): TerminalView {
+/** Whether a key's stored scope list holds `terminal.control`. */
+function holdsControl(scopes: string): boolean {
+    try {
+        const list: unknown = JSON.parse(scopes);
+        return Array.isArray(list) && list.includes(TERMINAL_CONTROL_SCOPE);
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Which of these accounts hold `terminal.control` right now, judged the way
+ * `verifyApiKey` narrows a key's scopes before the relay reads them.
+ */
+async function holdingControl(userIds: readonly string[]): Promise<Set<string>> {
+    const ids = [...new Set(userIds)];
+    if (ids.length === 0) return new Set();
+    const users = await prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, isAdmin: true }
+    });
+    const held = await Promise.all(
+        users.map(async (user) =>
+            user.isAdmin || hasPermission(await getUserPermissions(user.id), TERMINAL_CONTROL_SCOPE)
+                ? user.id
+                : null
+        )
+    );
+    return new Set(held.filter((id): id is string => id !== null));
+}
+
+function view(row: Row, access: TerminalView["access"], ownerHoldsControl: boolean): TerminalView {
     return {
         id: row.id,
-        name: row.label ?? row.name,
-        os: row.os,
-        version: row.version,
+        // Until its first hello, what the terminal said when it signed in.
+        name: row.label ?? row.name ?? row.apiKey.clientName,
+        os: row.os ?? row.apiKey.clientOs,
+        version: row.version ?? row.apiKey.clientVersion,
         online: Boolean(row.relayNode),
+        reachable: ownerHoldsControl && holdsControl(row.apiKey.scopes),
+        controlWithheld: !ownerHoldsControl,
         lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
         access,
@@ -72,7 +122,38 @@ function view(row: Row, access: TerminalView["access"]): TerminalView {
 /** A key that still lets its terminal in. */
 const liveKey = { revokedAt: null, enabled: true } as const;
 
-export async function listTerminals(userId: string): Promise<{ owned: TerminalView[]; shared: TerminalView[] }> {
+/**
+ * Give every live terminal sign-in of this account its row. A terminal is the
+ * account's from the moment its sign-in is approved; the row used to appear
+ * only once its relay socket authenticated, so a terminal whose socket never
+ * got through (an older build, an address the socket cannot reach, a key
+ * without `terminal.control`) was signed in and nowhere to be seen or signed
+ * out. Done on read so sign-ins from before this are picked up too. Bounded by
+ * the list cap; `skipDuplicates` makes a race with the relay's upsert harmless.
+ */
+export async function adoptSignedInTerminals(userId: string, now = new Date()): Promise<void> {
+    const keys = await prisma.apiKey.findMany({
+        where: {
+            userId,
+            kind: "terminal",
+            ...liveKey,
+            terminalInstance: { is: null },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
+        },
+        select: { id: true },
+        take: LIST_MAX
+    });
+    if (keys.length === 0) return;
+    await prisma.terminalInstance.createMany({
+        data: keys.map((key) => ({ userId, apiKeyId: key.id })),
+        skipDuplicates: true
+    });
+}
+
+export async function listTerminals(
+    userId: string
+): Promise<{ owned: TerminalView[]; shared: TerminalView[] }> {
+    await adoptSignedInTerminals(userId);
     const [owned, grants] = await Promise.all([
         prisma.terminalInstance.findMany({
             where: { userId, apiKey: liveKey },
@@ -91,9 +172,19 @@ export async function listTerminals(userId: string): Promise<{ owned: TerminalVi
                   select,
                   orderBy: { createdAt: "desc" }
               });
+    const holders = await holdingControl([
+        ...(owned.length > 0 ? [userId] : []),
+        ...shared.map((row) => row.userId)
+    ]);
     return {
-        owned: owned.map((row) => view(row, "owner")),
-        shared: shared.map((row) => view(row, grants.get(row.id) === "control" ? "control" : "view"))
+        owned: owned.map((row) => view(row, "owner", holders.has(userId))),
+        shared: shared.map((row) =>
+            view(
+                row,
+                grants.get(row.id) === "control" ? "control" : "view",
+                holders.has(row.userId)
+            )
+        )
     };
 }
 
@@ -102,12 +193,16 @@ export async function listTerminals(userId: string): Promise<{ owned: TerminalVi
  * and whose it is (the viewer ticket is written under them), or null once
  * it was signed out.
  */
-export async function linkedTerminal(id: string): Promise<{ view: TerminalView; ownerId: string } | null> {
+export async function linkedTerminal(
+    id: string
+): Promise<{ view: TerminalView; ownerId: string } | null> {
     const row = await prisma.terminalInstance.findFirst({
         where: { id, apiKey: liveKey },
-        select: { ...select, userId: true }
+        select
     });
-    return row ? { view: view(row, "view"), ownerId: row.userId } : null;
+    if (!row) return null;
+    const holders = await holdingControl([row.userId]);
+    return { view: view(row, "view", holders.has(row.userId)), ownerId: row.userId };
 }
 
 /** One terminal the caller may at least watch, or null. */
@@ -117,7 +212,10 @@ export async function terminalFor(userId: string, id: string): Promise<TerminalV
 }
 
 export async function renameTerminal(userId: string, id: string, label: string): Promise<boolean> {
-    const done = await prisma.terminalInstance.updateMany({ where: { id, userId }, data: { label } });
+    const done = await prisma.terminalInstance.updateMany({
+        where: { id, userId },
+        data: { label }
+    });
     return done.count === 1;
 }
 
@@ -127,7 +225,10 @@ export async function renameTerminal(userId: string, id: string, label: string):
  * check, within a minute, and it cannot come back without signing in again.
  */
 export async function revokeTerminal(userId: string, id: string): Promise<boolean> {
-    const row = await prisma.terminalInstance.findFirst({ where: { id, userId }, select: { apiKeyId: true } });
+    const row = await prisma.terminalInstance.findFirst({
+        where: { id, userId },
+        select: { apiKeyId: true }
+    });
     if (!row) return false;
     await revokeApiKey(userId, row.apiKeyId);
     await prisma.terminalInstance.deleteMany({ where: { id, userId } });

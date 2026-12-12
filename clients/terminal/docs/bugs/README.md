@@ -16,6 +16,7 @@ Every entry records the measurement the diagnosis rests on, because the point of
 | [A restored pane comes back in the home directory](restored-panes-lose-their-directory.md) | Tabs restore, but each in the home directory rather than its own: a pane whose shell has not bootstrapped yet is saved as having no directory, and a short restart erases every one of them | Fixed |
 | [`.git/info/exclude` is never loaded](git-info-exclude-is-never-loaded.md) | Whatever an agent excludes there - its worktrees, above all - counts as tracked, so every file it writes reaches the main thread, the subscribers, the tree and the search | Fixed |
 | [The command still running at quit is missing from the restored session](running-command-lost-at-quit.md) | A command still executing when Polaris Terminal quit - typically an agent such as `claude` left open overnight - is absent from the next launch while everything before it comes back | Fixed |
+| [A long agent session redraws the window on every tool call](long-agent-sessions-redraw-on-every-tool-call.md) | Typing, scrolling and pane switches lag behind Claude Code with many subagents, worse the longer it runs | Fixed |
 
 ## Writing one of these
 

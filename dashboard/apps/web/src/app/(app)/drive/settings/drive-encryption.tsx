@@ -8,15 +8,21 @@
  * on - so a placeholder would only flash and vanish. Once served: the
  * recovery kit comes first (no kit, no encryption), then the Drive key is set
  * up from this browser, then the switch.
+ *
+ * The switch opens "Encrypted files". Nothing moves the rest of the Drive
+ * into it yet, so the card says exactly that rather than show a migration's
+ * progress; the progress line appears only while the ledger holds items a
+ * migration is working through.
  */
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import * as driveKeys from "@/lib/drive/e2ee/key-client";
+import { ENCRYPTED_SOURCE } from "../types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, Card, CardBody, Switch, cn, settingType } from "@polaris/ui";
 
-type Message = "noAccountKey" | "noRecoveryKit" | "purged" | "held" | "failed" | null;
+type Message = "noAccountKey" | "noRecoveryKit" | "purged" | "hasFiles" | "held" | "failed" | null;
 
 export function DriveEncryption() {
     const t = useTranslations("drive");
@@ -46,27 +52,45 @@ export function DriveEncryption() {
         setBusy(true);
         setMessage(null);
         // Shown at once; put back if the server refuses.
-        setState({ ...state, state: next ? "migrating" : "reverting" });
+        setState({ ...state, state: next ? "on" : "off" });
         const result = await driveKeys.setEncryption(next);
         setBusy(false);
         if (result !== "ok") {
             setState(before);
-            setMessage(result === "no-recovery-kit" ? "noRecoveryKit" : result === "purged" ? "purged" : result === "held" ? "held" : "failed");
+            setMessage(
+                result === "no-recovery-kit"
+                    ? "noRecoveryKit"
+                    : result === "purged"
+                      ? "purged"
+                      : result === "has-files"
+                        ? "hasFiles"
+                        : result === "held"
+                          ? "held"
+                          : "failed"
+            );
         }
         await load();
     };
 
     const on = state.state === "migrating" || state.state === "on";
-    const total = state.items.plain + state.items.sealed + state.items.verified + state.items.purged;
+    const total =
+        state.items.plain + state.items.sealed + state.items.verified + state.items.purged;
     const sealed = state.items.verified + state.items.purged;
+    // Progress only while there is migration work in the ledger; otherwise the plain truth of what is encrypted.
+    const migrating = state.state === "migrating" && total > 0;
 
     return (
         <Card>
             <CardBody className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-4">
                     <div className="flex min-w-0 flex-col gap-1">
-                        <span className={cn(settingType.body, "font-medium")}>{t("settings.encryption.title")}</span>
-                        <span id="drive-encryption-hint" className={cn(settingType.body, "text-muted-foreground")}>
+                        <span className={cn(settingType.body, "font-medium")}>
+                            {t("settings.encryption.title")}
+                        </span>
+                        <span
+                            id="drive-encryption-hint"
+                            className={cn(settingType.body, "text-muted-foreground")}
+                        >
                             {t("settings.encryption.hint")}
                         </span>
                     </div>
@@ -82,31 +106,54 @@ export function DriveEncryption() {
                 </div>
                 {!state.hasRecoveryKit ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                        <span className={cn(settingType.body, "min-w-0 flex-[1_1_16rem]")}>{t("settings.encryption.kitFirst")}</span>
+                        <span className={cn(settingType.body, "min-w-0 flex-[1_1_16rem]")}>
+                            {t("settings.encryption.kitFirst")}
+                        </span>
                         <Button className="ms-auto" asChild size="sm" variant="secondary">
                             <Link href="/account/security">{t("settings.encryption.saveKit")}</Link>
                         </Button>
                     </div>
                 ) : !state.key ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                        <span className={cn(settingType.body, "min-w-0 flex-[1_1_16rem]")}>{t("settings.encryption.setUpHint")}</span>
-                        <Button className="ms-auto" size="sm" onClick={() => void setUp()} disabled={busy}>
+                        <span className={cn(settingType.body, "min-w-0 flex-[1_1_16rem]")}>
+                            {t("settings.encryption.setUpHint")}
+                        </span>
+                        <Button
+                            className="ms-auto"
+                            size="sm"
+                            onClick={() => void setUp()}
+                            disabled={busy}
+                        >
                             {t("settings.encryption.setUp")}
                         </Button>
                     </div>
-                ) : state.state === "migrating" ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.encryption.migrating", { sealed, total })}</p>
+                ) : migrating ? (
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("settings.encryption.migrating", { sealed, total })}
+                    </p>
+                ) : on ? (
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("settings.encryption.scope")}
+                    </p>
                 ) : state.state === "reverting" ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.encryption.reverting")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("settings.encryption.reverting")}
+                    </p>
                 ) : null}
                 {state.key && on ? (
                     <div className="flex justify-end">
                         <Button asChild size="sm" variant="secondary">
-                            <Link href="/drive/encrypted">{t("settings.encryption.openFiles")}</Link>
+                            <Link href={`/drive?c=${encodeURIComponent(ENCRYPTED_SOURCE)}`}>
+                                {t("settings.encryption.openFiles")}
+                            </Link>
                         </Button>
                     </div>
                 ) : null}
-                {state.served === "held" ? <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.encryption.held")}</p> : null}
+                {state.served === "held" ? (
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("settings.encryption.held")}
+                    </p>
+                ) : null}
                 {message ? (
                     <p role="alert" className={settingType.error}>
                         {t(`settings.encryption.errors.${message}`)}

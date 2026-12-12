@@ -31,19 +31,21 @@ import {
     CardTitle,
     cn,
     CopyButton,
+    CountryFlag,
     Dialog,
     DialogContent,
     DialogHeader,
     DialogTitle,
     EmptyState,
+    flagKey,
     SegmentedControl,
     Skeleton
 } from "@polaris/ui";
 import { LoadMore } from "./load-more";
 import { avatarShape } from "./session-face";
 import type { AnalyticsReportAnswer } from "./actions";
-import { BarList, Empty, Failure, Rows, useReport, type PanelProps } from "./analytics-reports";
 import { grouped, duration } from "./analytics-format";
+import { BarList, Empty, Failure, Rows, useReport, type PanelProps } from "./analytics-reports";
 
 type Translate = ReturnType<typeof useTranslations<"analytics">>;
 type Journey = NonNullable<Extract<AnalyticsReportAnswer, { kind: "session" }>["session"]>;
@@ -171,11 +173,8 @@ function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactN
 }
 
 function Flag({ code }: { code: string | null }) {
-    const flag = core.countryFlag(code);
-    return flag ? (
-        <span aria-hidden className="w-4 shrink-0 text-center">
-            {flag}
-        </span>
+    return flagKey(code) ? (
+        <CountryFlag code={code} />
     ) : (
         <Globe className="size-4 text-muted-foreground" aria-hidden />
     );

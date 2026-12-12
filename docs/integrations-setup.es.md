@@ -172,6 +172,7 @@ la misma red o desde donde sea, y lista sus pasos.
 | Cuenta Philips | Desde donde sea | Un código que Philips te envía por correo; no oficial, porque Philips no publica una API |
 | Philips Dynalite (pasarela Dynet) | En la misma red | La IP de la pasarela y los números de área que quieres traer |
 | Home Assistant | En la misma red | La dirección a la que lo abres y un token de acceso de larga duración de tu página de perfil |
+| Cuenta de LG ThinQ | Desde donde sea | Un token de acceso personal de la página de tokens de LG, con todos los permisos marcados, y el país en el que se creó tu cuenta de LG |
 | Cuenta de SwitchBot | Desde donde sea | El token y la clave secreta de las opciones de desarrollador de la app SwitchBot |
 | Cuenta de Nuki Web | Desde donde sea | Un token de API de Nuki Web que pueda ver y manejar tus cerraduras |
 | Nuki en tu propia red | En la misma red | La dirección y las credenciales del bróker MQTT que pusiste en la app Nuki |
@@ -218,15 +219,15 @@ Polaris. Instala **Puente de mensajería** desde **Apps > Catálogo**; entonces
 aparece **Gestión > Entrada**. Elige **Conectar canal**, una plataforma y cómo
 conectarla.
 
-| Plataforma | Cómo | Qué le das |
-| --- | --- | --- |
-| Telegram | Un bot de @BotFather | El token que te da @BotFather. Un bot no puede iniciar un chat: la persona abre tu bot y envía /start primero |
-| WhatsApp (QR) | Tu teléfono, vinculado por QR | Nada: elige **Mostrar QR** y luego WhatsApp > Dispositivos vinculados > Vincular un dispositivo. Gratis pero no oficial; usa un número de repuesto |
-| WhatsApp Cloud | La API oficial de Meta, de pago | El token de acceso de Meta y el id del número de la página de configuración de la API de WhatsApp; apunta su webhook a este Polaris |
-| Discord | Una aplicación con bot | El token del bot del Developer Portal. Polaris muestra lo que falta: **Añadir el bot a un servidor** y los dos intents privilegiados que hay que activar en Bot > Privileged Gateway Intents |
-| Webhook de Discord | Avisos en un sentido | Edit > Integrations > Webhooks > New Webhook > Copy Webhook URL del canal |
-| Slack | Una app del workspace | Su Bot User OAuth token (empieza por xoxb-) |
-| Webhook de Slack | Avisos en un sentido | La URL de un Incoming Webhook de tu app de Slack |
+| Plataforma         | Cómo                            | Qué le das                                                                                                                                                                                   |
+| ------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telegram           | Un bot de @BotFather            | El token que te da @BotFather. Un bot no puede iniciar un chat: la persona abre tu bot y envía /start primero                                                                                |
+| WhatsApp (QR)      | Tu teléfono, vinculado por QR   | Nada: elige **Mostrar QR** y luego WhatsApp > Dispositivos vinculados > Vincular un dispositivo. Gratis pero no oficial; usa un número de repuesto                                           |
+| WhatsApp Cloud     | La API oficial de Meta, de pago | El token de acceso de Meta y el id del número de la página de configuración de la API de WhatsApp; apunta su webhook a este Polaris                                                          |
+| Discord            | Una aplicación con bot          | El token del bot del Developer Portal. Polaris muestra lo que falta: **Añadir el bot a un servidor** y los dos intents privilegiados que hay que activar en Bot > Privileged Gateway Intents |
+| Webhook de Discord | Avisos en un sentido            | Edit > Integrations > Webhooks > New Webhook > Copy Webhook URL del canal                                                                                                                    |
+| Slack              | Una app del workspace           | Su Bot User OAuth token (empieza por xoxb-)                                                                                                                                                  |
+| Webhook de Slack   | Avisos en un sentido            | La URL de un Incoming Webhook de tu app de Slack                                                                                                                                             |
 
 ## UniFi UNAS
 

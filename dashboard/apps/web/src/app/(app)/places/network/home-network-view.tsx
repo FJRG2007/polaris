@@ -5,6 +5,8 @@
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
+import { providerOf } from "@/lib/router/equipment/providers";
+import { ReadFailure } from "@/app/(app)/router/read-failure";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { NetworksPanel } from "@/app/(app)/router/equipment/networks-panel";
 import { listEquipmentAction } from "@/app/(app)/router/equipment/actions";
@@ -12,11 +14,17 @@ import { listEquipmentAction } from "@/app/(app)/router/equipment/actions";
 export function HomeNetworkView() {
     const t = useTranslations("router");
     const list = useVpnRead("router:equipment", listEquipmentAction, t("errors.generic"));
-    const routers = list.data?.items.filter((one) => one.kind === "routeros") ?? null;
-    const hasUnifi = list.data?.items.some((one) => one.kind === "unifi") ?? true;
+    const routers =
+        list.data?.items.filter((one) => providerOf(one.kind).role === "router") ?? null;
+    const hasController =
+        list.data?.items.some((one) => providerOf(one.kind).role === "controller") ?? true;
 
-    if (list.error) return <p className="text-sm text-danger">{list.error}</p>;
-    if (routers === null) return <ui.Skeleton className="h-32 w-full" />;
+    if (routers === null)
+        return list.error ? (
+            <ReadFailure error={list.error} onRetry={list.reload} />
+        ) : (
+            <ui.Skeleton className="h-32 w-full" />
+        );
     if (routers.length === 0)
         return (
             <ui.EmptyState
@@ -24,18 +32,18 @@ export function HomeNetworkView() {
                 description={t("equipment.homeNoRouterBody")}
                 action={
                     <ui.Button asChild size="sm">
-                        <Link href="/router/equipment">{t("equipment.addRouter")}</Link>
+                        <Link href="/router/equipment">{t("equipment.addEquipment")}</Link>
                     </ui.Button>
                 }
             />
         );
     return (
         <div className="flex flex-col gap-4">
-            {!hasUnifi ? (
+            {!hasController ? (
                 <p className="text-sm text-muted-foreground">
                     {t("equipment.homeNoUnifi")}{" "}
                     <Link className="underline" href="/router/equipment">
-                        {t("equipment.addUnifi")}
+                        {t("equipment.addEquipment")}
                     </Link>
                 </p>
             ) : null}

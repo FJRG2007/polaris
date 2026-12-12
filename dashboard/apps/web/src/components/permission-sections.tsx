@@ -16,7 +16,7 @@
  * the entries (`renderItems`) and holds whatever they change.
  */
 
-import { Button, Checkbox, Input, cn } from "@polaris/ui";
+import { Badge, Button, Checkbox, Input, SegmentedControl, cn } from "@polaris/ui";
 import { ChevronRight, Search } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
@@ -152,7 +152,7 @@ export function PermissionSections<T extends SectionItem>({
                         const full = whole.get(section.id) ?? section;
                         const expanded = searching || open.has(section.id);
                         const panelId = `${baseId}-${section.id}`;
-                        const app = areaApp(section.id);
+                        const app = section.app !== undefined ? section.app : areaApp(section.id);
                         return (
                             <section
                                 key={section.id}
@@ -289,6 +289,134 @@ export function HeldPermissionSections<Id extends string>({
                         </label>
                     ))}
                 </div>
+            )}
+        />
+    );
+}
+
+/** One permission as a person's overrides draw it. */
+export interface OverrideItem extends SectionItem {
+    /** What their role says on its own: what "follow the role" leaves them with. */
+    readonly inherited: boolean;
+    /** The override set on them, or null when they follow their role. */
+    readonly override: "allow" | "deny" | null;
+}
+
+/** The words an overrides list says, from the caller's own catalog. */
+export interface OverrideWords {
+    readonly onlyOverridden: string;
+    readonly overriddenCount: (count: number) => string;
+    readonly reset: string;
+    readonly roleAllows: string;
+    readonly roleDoesNot: string;
+    readonly inherit: string;
+    readonly inheritTitle: string;
+    readonly allow: string;
+    readonly allowTitle: string;
+    readonly deny: string;
+    readonly denyTitle: string;
+    readonly label: (label: string) => string;
+}
+
+const isOverridden = (item: OverrideItem) => item.override !== null;
+const hasOverride = (section: Section<OverrideItem>) => section.items.some(isOverridden);
+
+/**
+ * One person's permissions with a three-way switch each - follow their role,
+ * allow, deny - folded by area, the overridden areas open on arrival. "Follow
+ * the role" is a real answer and not the same as off: somebody with no override
+ * moves when their role moves. Shared by an instance account's capabilities and
+ * an organization member's own permissions, so both read and behave the same.
+ */
+export function OverridePermissionSections({
+    sections,
+    words,
+    busy,
+    disabled = false,
+    storageKey,
+    onSet,
+    onReset
+}: {
+    sections: readonly Section<OverrideItem>[];
+    words: OverrideWords;
+    /** The entry or area being written, which holds still meanwhile. */
+    busy: string | null;
+    disabled?: boolean;
+    storageKey?: string;
+    onSet: (id: string, state: "inherit" | "allow" | "deny") => void;
+    /** Hand every override in one area back to the role. */
+    onReset: (section: Section<OverrideItem>) => void;
+}) {
+    const [onlyOverridden, setOnlyOverridden] = useState(false);
+    const overriddenTotal = sections.reduce((sum, section) => sum + section.items.filter(isOverridden).length, 0);
+
+    return (
+        <PermissionSections
+            sections={sections}
+            storageKey={storageKey}
+            startOpen={hasOverride}
+            keep={onlyOverridden ? isOverridden : undefined}
+            toolbar={
+                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                    <Checkbox
+                        checked={onlyOverridden}
+                        disabled={overriddenTotal === 0 && !onlyOverridden}
+                        onChange={(event) => setOnlyOverridden(event.target.checked)}
+                    />
+                    {words.onlyOverridden}
+                </label>
+            }
+            summary={(section) => {
+                const count = section.items.filter(isOverridden).length;
+                return count > 0 ? <Badge variant="primary">{words.overriddenCount(count)}</Badge> : null;
+            }}
+            trail={(section) =>
+                hasOverride(section) ? (
+                    <Button
+                        size="xs"
+                        variant="ghost"
+                        disabled={disabled || busy !== null}
+                        onClick={() => onReset(section)}
+                    >
+                        {words.reset}
+                    </Button>
+                ) : null
+            }
+            renderItems={(section) => (
+                <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border">
+                    {section.items.map((item) => {
+                        const held = disabled || busy === item.id || busy === section.id;
+                        return (
+                            <li key={item.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                                <span className="min-w-0 flex-[1_1_12rem]">
+                                    <span className="block break-words text-sm">{item.label}</span>
+                                    <span className="block break-all font-mono text-[0.6875rem] text-foreground-subtle">
+                                        {item.id}
+                                    </span>
+                                </span>
+                                <span
+                                    className={cn(
+                                        "shrink-0 text-xs",
+                                        item.inherited ? "text-muted-foreground" : "text-foreground-subtle"
+                                    )}
+                                >
+                                    {item.inherited ? words.roleAllows : words.roleDoesNot}
+                                </span>
+                                <SegmentedControl
+                                    size="sm"
+                                    value={item.override ?? "inherit"}
+                                    aria-label={words.label(item.label)}
+                                    onValueChange={(next) => onSet(item.id, next as "inherit" | "allow" | "deny")}
+                                    options={[
+                                        { value: "inherit", label: words.inherit, title: words.inheritTitle, disabled: held },
+                                        { value: "allow", label: words.allow, title: words.allowTitle, disabled: held },
+                                        { value: "deny", label: words.deny, title: words.denyTitle, disabled: held }
+                                    ]}
+                                />
+                            </li>
+                        );
+                    })}
+                </ul>
             )}
         />
     );

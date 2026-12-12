@@ -619,7 +619,7 @@ function DatabaseCard({
             {error && <p className="text-xs text-danger">{error}</p>}
 
             {canManage && can("databases.manage") && (
-                <div className="mt-auto flex items-center justify-end gap-1 border-t border-border/60 pt-3">
+                <div className="mt-auto flex flex-wrap items-center justify-end gap-1 border-t border-border/60 pt-3">
                     {!database.cloud && (
                         <Button
                             size="sm"
@@ -761,9 +761,7 @@ function DatabaseConnectionDialog({
                     </DialogTitle>
                 </DialogHeader>
                 {error && <p className="text-sm text-danger">{error}</p>}
-                {!connection && !error && (
-                    <RowSkeletons count={3} />
-                )}
+                {!connection && !error && <RowSkeletons count={3} />}
                 {connection && (
                     <div className="flex flex-col gap-3">
                         <Field
@@ -956,7 +954,8 @@ export function NewServiceDialog({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         {view !== "list" && (
-                            <button data-swipe-back
+                            <button
+                                data-swipe-back
                                 type="button"
                                 onClick={() => onViewChange("list")}
                                 className="-ms-1 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -1882,7 +1881,7 @@ function AutoDeployDialog({
                         />
                     </Field>
                     {error && <p className="text-sm text-danger">{error}</p>}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {t("view.cancel")}
                         </Button>
@@ -2080,7 +2079,10 @@ export function ElsewhereLines({ entries }: { entries: readonly ElsewhereSummary
                         ) : (
                             <span className="truncate text-muted-foreground">{entry.name}</span>
                         )}
-                        <span className="min-w-0 max-w-full shrink-0 truncate text-[0.625rem] text-muted-foreground" title={t("view.production")}>
+                        <span
+                            className="min-w-0 max-w-full shrink-0 truncate text-[0.625rem] text-muted-foreground"
+                            title={t("view.production")}
+                        >
                             {t("view.production")}
                         </span>
                         {entry.domains.length > 1 && (

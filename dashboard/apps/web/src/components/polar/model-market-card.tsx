@@ -12,8 +12,10 @@ import { aiProvidersHref } from "@/lib/connections/hub-href";
 import { marketLogoCandidates } from "@/lib/marketplace/logo";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasIntegrationLogo, IntegrationLogo } from "@/components/logos";
+import * as core from "@polaris/core";
 import { Download } from "lucide-react";
-import { Badge, Button, Card, CardBody, cn, CopyButton, settingType } from "@polaris/ui";
+import type { ModelFacts, TargetFit } from "@/lib/polar/local-models/facts";
+import { Badge, Button, Card, CardBody, cn, CopyButton, settingType, Skeleton } from "@polaris/ui";
 
 type MarketKey = Parameters<ReturnType<typeof useTranslations<"modelMarket">>>[0];
 
@@ -79,6 +81,151 @@ export function repoKey(model: Pick<MarketItem, "modelId">): string {
     return model.modelId.toLowerCase();
 }
 
+/** What the marketplace knows of an open-weight model for the place picked to run it. */
+export interface CardFacts {
+    /** Null while asked, and when the Hub could not say (`refusal`). */
+    readonly facts: ModelFacts | null;
+    readonly refusal: string | null;
+    /** On the picked place; null when there is none, it is not measured, or nothing sizes the model. */
+    readonly fit: TargetFit | null;
+    /** The picked place, or null when this person has nowhere to download to. */
+    readonly target: { readonly name: string; readonly measured: boolean } | null;
+}
+
+const VERDICT_TONE = { fits: "success", tight: "warning", no: "danger" } as const;
+
+/** "2.4 GB" or "0.4 GB - 8.5 GB". Pure. */
+function sizeRange(sizes: readonly number[]): string {
+    const known = sizes.filter((size) => size > 0);
+    if (known.length === 0) return "";
+    const low = Math.min(...known);
+    const high = Math.max(...known);
+    return low === high
+        ? core.formatBytes(low)
+        : `${core.formatBytes(low)} - ${core.formatBytes(high)}`;
+}
+
+/** "8B", "0.5B", "270M". Pure. */
+export function paramsLabel(paramsB: number): string {
+    if (paramsB < 1) return `${Math.round(paramsB * 1000)}M`;
+    return `${paramsB >= 10 ? Math.round(paramsB) : Math.round(paramsB * 10) / 10}B`;
+}
+
+/** The speed badge of a model that runs locally: an estimate on the picked place, or why there is none. */
+function LocalSpeed({ model, local }: { model: MarketItem; local: CardFacts | undefined }) {
+    const t = useTranslations("modelMarket");
+    if (model.kind !== "text") return null;
+    if (!local || (!local.facts && !local.refusal)) return <Skeleton className="h-5 w-20" />;
+    const fit = local.fit;
+    if (fit && local.target) {
+        const where = t("card.local.on", { place: local.target.name });
+        return (
+            <Badge variant={VERDICT_TONE[fit.verdict]} title={where}>
+                {fit.verdict === "no"
+                    ? t("download.verdict.no")
+                    : t("card.local.speed", { count: String(Math.round(fit.tokensPerSecond)) })}
+            </Badge>
+        );
+    }
+    const why =
+        !local.facts && local.refusal
+            ? t("card.local.why.unread")
+            : !local.target
+              ? t("card.local.why.nowhere")
+              : !local.target.measured
+                ? t("card.local.why.unmeasured")
+                : t("card.local.why.unsized");
+    return <Badge title={why}>{t("speed.unmeasured")}</Badge>;
+}
+
+/** Parameters, files and sizes, and the fit on the picked place, for a model that runs locally. */
+function LocalFacts({ model, local }: { model: MarketItem; local: CardFacts | undefined }) {
+    const t = useTranslations("modelMarket");
+    const say = useTranslations("polar");
+    const unknown = t("card.unknown");
+    const facts = local?.facts ?? null;
+    const pending = !local || (!local.facts && !local.refusal);
+    const text = model.kind === "text";
+    const context = facts?.contextLength ?? model.contextTokens;
+    const params = facts?.paramsB ?? model.paramsB ?? null;
+    const missing = (reason: "gated" | "unpublished" | null | undefined) =>
+        reason === "gated"
+            ? t("card.local.missing.gated")
+            : local?.refusal
+              ? t("card.local.why.unread")
+              : t("card.local.missing.unpublished");
+    const cell = (label: string, value: string | null, why: string) => (
+        <div className="min-w-0">
+            <dt>{label}</dt>
+            {value === null && pending ? (
+                <dd>
+                    <Skeleton className="mt-0.5 h-4 w-14" />
+                </dd>
+            ) : (
+                <dd className="truncate" title={value ?? why}>
+                    {value ?? unknown}
+                </dd>
+            )}
+        </div>
+    );
+    const quants = facts?.quants ?? [];
+    const files =
+        quants.length > 0
+            ? t("card.local.files", {
+                  count: String(quants.length),
+                  range:
+                      quants.length > 1
+                          ? `${quants[0]!.quant} - ${quants[quants.length - 1]!.quant}`
+                          : quants[0]!.quant,
+                  sizes: sizeRange(quants.map((entry) => entry.sizeBytes))
+              })
+            : facts?.format === "weights"
+              ? t("card.local.weights", { size: core.formatBytes(facts.weightsBytes) })
+              : null;
+    const fit = local?.fit ?? null;
+    return (
+        <>
+            <dl className={cn(settingType.hint, "grid grid-cols-3 gap-2")}>
+                {text
+                    ? cell(
+                          t("card.context"),
+                          context ? context.toLocaleString() : null,
+                          missing(facts?.missing.context)
+                      )
+                    : null}
+                {cell(
+                    t("card.local.params"),
+                    params ? paramsLabel(params) : null,
+                    missing(facts?.missing.params)
+                )}
+                <div className="min-w-0">
+                    <dt>{t("card.local.price")}</dt>
+                    <dd className="truncate" title={t("card.local.freeHint")}>
+                        {t("card.local.free")}
+                    </dd>
+                </div>
+            </dl>
+            {files ? (
+                <p className={cn(settingType.hint, "truncate")} title={files}>
+                    {files}
+                </p>
+            ) : null}
+            {fit && local?.target && text ? (
+                <p className={cn(settingType.hint, "min-w-0")}>
+                    {t(fit.build ? "card.local.fitBuild" : "card.local.fit", {
+                        place: local.target.name,
+                        quant: fit.quant,
+                        memory: core.formatBytes(fit.memoryBytes),
+                        disk: core.formatBytes(fit.diskNeededBytes)
+                    })}
+                    {` ${t("card.local.engine", { engine: say(`localModels.studio.llama.engines.${fit.engine}`) })}`}
+                    {fit.diskOk ? null : ` ${t("download.estimate.diskShort")}`}
+                </p>
+            ) : null}
+        </>
+    );
+}
+
 /** Download, what it already is, or in one line why it cannot run here. */
 function LocalUse({
     model,
@@ -123,9 +270,12 @@ export function ModelCard({
     hfConnected,
     onConnectHf,
     installed = false,
-    onDownload
+    onDownload,
+    local
 }: {
     model: MarketItem;
+    /** For a model that downloads: its published facts and its fit on the picked place. */
+    local?: CardFacts;
     onToggle: (model: MarketItem) => void;
     onUse: (model: MarketItem) => void;
     busy: boolean;
@@ -141,6 +291,7 @@ export function ModelCard({
     const grade = gradeSpeed(model.tokensPerSec);
     const modalities = [...new Set([...list(model.inputs), ...list(model.outputs)])];
     const unknown = t("card.unknown");
+    const runsLocally = Boolean(onDownload) && downloadable(model);
     return (
         <Card className="h-full">
             <CardBody className="flex h-full flex-col gap-2">
@@ -157,43 +308,51 @@ export function ModelCard({
                             {model.maker || model.source}
                         </p>
                     </div>
-                    <Badge>{t(`speed.${grade}`)}</Badge>
+                    {runsLocally ? (
+                        <LocalSpeed model={model} local={local} />
+                    ) : (
+                        <Badge>{t(`speed.${grade}`)}</Badge>
+                    )}
                 </div>
                 {model.description ? (
                     <p className={cn(settingType.hint, "line-clamp-2")} title={model.description}>
                         {model.description}
                     </p>
                 ) : null}
-                <dl className={cn(settingType.hint, "grid grid-cols-3 gap-2")}>
-                    <div className="min-w-0">
-                        <dt>{t("card.context")}</dt>
-                        <dd
-                            className="truncate"
-                            title={
-                                model.contextTokens === null
+                {runsLocally ? (
+                    <LocalFacts model={model} local={local} />
+                ) : (
+                    <dl className={cn(settingType.hint, "grid grid-cols-3 gap-2")}>
+                        <div className="min-w-0">
+                            <dt>{t("card.context")}</dt>
+                            <dd
+                                className="truncate"
+                                title={
+                                    model.contextTokens === null
+                                        ? unknown
+                                        : model.contextTokens.toLocaleString()
+                                }
+                            >
+                                {model.contextTokens === null
                                     ? unknown
-                                    : model.contextTokens.toLocaleString()
-                            }
-                        >
-                            {model.contextTokens === null
-                                ? unknown
-                                : model.contextTokens.toLocaleString()}
-                        </dd>
-                    </div>
-                    <div className="min-w-0">
-                        <dt>{t("card.priceIn")}</dt>
-                        <dd className="truncate" title={price(model.priceIn, unknown)}>
-                            {price(model.priceIn, unknown)}
-                        </dd>
-                    </div>
-                    <div className="min-w-0">
-                        <dt>{t("card.priceOut")}</dt>
-                        <dd className="truncate" title={price(model.priceOut, unknown)}>
-                            {price(model.priceOut, unknown)}
-                        </dd>
-                    </div>
-                </dl>
-                {model.tokensPerSec ? (
+                                    : model.contextTokens.toLocaleString()}
+                            </dd>
+                        </div>
+                        <div className="min-w-0">
+                            <dt>{t("card.priceIn")}</dt>
+                            <dd className="truncate" title={price(model.priceIn, unknown)}>
+                                {price(model.priceIn, unknown)}
+                            </dd>
+                        </div>
+                        <div className="min-w-0">
+                            <dt>{t("card.priceOut")}</dt>
+                            <dd className="truncate" title={price(model.priceOut, unknown)}>
+                                {price(model.priceOut, unknown)}
+                            </dd>
+                        </div>
+                    </dl>
+                )}
+                {model.tokensPerSec && !runsLocally ? (
                     <p className={settingType.hint}>
                         {t("card.tokensPerSec", { count: String(model.tokensPerSec) })}
                         {model.speedSource

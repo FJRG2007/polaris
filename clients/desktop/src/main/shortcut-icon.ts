@@ -14,7 +14,9 @@
  */
 
 import { app, shell } from "electron";
-import { existsSync, readdirSync, type Dirent } from "node:fs";
+import { existsSync, type Dirent } from "node:fs";
+import { readdir } from "node:fs/promises";
+import { eachInTurn } from "./next-turn";
 import { basename, dirname, join } from "node:path";
 
 /** Where the app's shortcuts live: the Start menu (and one folder down, where
@@ -49,44 +51,55 @@ export function iconChange(
     return { icon: wanted, iconIndex: 0 };
 }
 
-function shortcutsIn(folder: string, depth: number): string[] {
+async function shortcutsIn(folder: string, depth: number): Promise<string[]> {
     let entries: Dirent[];
     try {
-        entries = readdirSync(folder, { withFileTypes: true });
+        entries = await readdir(folder, { withFileTypes: true });
     } catch {
         return [];
     }
-    return entries.flatMap((entry) => {
+    const found: string[] = [];
+    for (const entry of entries) {
         const path = join(folder, entry.name);
-        if (entry.isDirectory()) return depth > 0 ? shortcutsIn(path, depth - 1) : [];
-        return entry.isFile() && entry.name.toLowerCase().endsWith(".lnk") ? [path] : [];
-    });
+        if (entry.isDirectory()) {
+            if (depth > 0) found.push(...(await shortcutsIn(path, depth - 1)));
+        } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".lnk")) found.push(path);
+    }
+    return found;
 }
+
+/** Bumped by each pass, so an older one still walking stops. */
+let pass = 0;
 
 /**
  * Point every shortcut that starts this app at `dressed` (the season's .ico),
  * or back at the app's own icon for null. Windows only, installed only; any
  * shortcut that cannot be read or written is left as it is.
  */
-export function syncShortcutIcons(dressed: string | null): void {
+export async function syncShortcutIcons(dressed: string | null): Promise<void> {
     if (process.platform !== "win32" || !app.isPackaged) return;
+    const mine = ++pass;
     try {
         // A Squirrel install is started from the stub beside Update.exe.
         const stub = join(dirname(dirname(process.execPath)), basename(process.execPath));
         const starter = existsSync(stub) ? stub : process.execPath;
         const starters = [stub, process.execPath];
-        for (const folder of shortcutFolders(app.getPath("appData"), app.getPath("desktop"))) {
-            for (const file of shortcutsIn(folder, 1)) {
+        const files: string[] = [];
+        for (const folder of shortcutFolders(app.getPath("appData"), app.getPath("desktop"))) files.push(...(await shortcutsIn(folder, 1)));
+        await eachInTurn(
+            files,
+            (file) => {
                 try {
                     const link = shell.readShortcutLink(file);
-                    if (!startsApp(link.target, starters)) continue;
+                    if (!startsApp(link.target, starters)) return;
                     const change = iconChange(link, dressed, starter);
                     if (change) shell.writeShortcutLink(file, "update", { target: link.target, ...change });
                 } catch {
                     // Not a shortcut this app can read or write.
                 }
-            }
-        }
+            },
+            () => mine !== pass
+        );
     } catch {
         // The window's own icon is dressed either way.
     }

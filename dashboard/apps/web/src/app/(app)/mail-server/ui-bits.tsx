@@ -97,7 +97,7 @@ export function Field({
 }: {
     label: string;
     hint?: ReactNode;
-    error?: string | null;
+    error?: ReactNode;
     required?: boolean;
     children: (id: string) => ReactNode;
 }) {

@@ -97,10 +97,16 @@ export function DownloadDialog({
     repoId,
     name,
     onClose,
-    onSearchBuilds
+    onSearchBuilds,
+    initialTarget = null,
+    onTargetChange
 }: {
     repoId: string;
     name: string;
+    /** `kind:id` of the place picked on the marketplace, offered first. */
+    initialTarget?: string | null;
+    /** The place picked here, so the marketplace's estimates follow it. */
+    onTargetChange?: (key: string) => void;
     onClose: () => void;
     /** The repository has no GGUF files: look for builds of it that do. */
     onSearchBuilds: (name: string) => void;
@@ -109,7 +115,7 @@ export function DownloadDialog({
     const [context, setContext] = useState(8192);
     const [plan, setPlan] = useState<Plan | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
-    const [targetKey, setTargetKey] = useState<string | null>(null);
+    const [targetKey, setTargetKey] = useState<string | null>(initialTarget);
     const [quant, setQuant] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -293,7 +299,10 @@ export function DownloadDialog({
                                 <Select
                                     aria-label={t("download.target")}
                                     value={target ? keyOf(target) : ""}
-                                    onValueChange={setTargetKey}
+                                    onValueChange={(value) => {
+                                        setTargetKey(value);
+                                        onTargetChange?.(value);
+                                    }}
                                     options={plan.targets.map((entry) => ({
                                         value: keyOf(entry),
                                         label: entry.reason

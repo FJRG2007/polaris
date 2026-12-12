@@ -147,6 +147,10 @@ stale.
   `label`, `hint` and `writes: true` where it changes data. They become roles
   editor rows, API key scopes and MCP scopes under the app's name, and are
   denied to minors until a guardian allows them.
+- `orgPermissionDefs` (top level of `polaris`): what an organization's role
+  may do in the app, `<id>.<action>`, with `label` and `area` in en-US and
+  es-ES. `area` is the app's name: the organization role editor groups by
+  app, one group per app, and a definition without it fails the build.
 - `permissions`: every permission the app checks, its own and core's.
 - Check them in the layout and in every route, server action and tool. The
   UI hides what the reader cannot use, from the same check.

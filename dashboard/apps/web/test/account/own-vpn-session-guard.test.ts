@@ -50,6 +50,8 @@ vi.mock("@/lib/session-directory", () => ({ describeOrigin: vi.fn(() => "Chrome 
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: vi.fn(async () => (key: string) => key) }));
 vi.mock("@/lib/account-rules", () => rules);
 vi.mock("@/lib/vpn/own-exit", () => ownExit);
+// No security profile: the guard behaves as it did before profiles existed.
+vi.mock("@/lib/security-profile", () => ({ securityProfileOf: async () => null }));
 vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: vi.fn(async () => ({ requireSecondFactor: false, requireLoginApproval: false })),
     owesPhishingResistantSignIn: vi.fn(async () => false),

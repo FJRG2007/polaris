@@ -124,7 +124,9 @@ async function cpuRunsDatabase(): Promise<boolean> {
 function failureOf(error: unknown): EquipmentRefusal {
     if (error instanceof EquipmentRefusal) return error;
     const text = error instanceof Error ? error.message : String(error);
-    if (/hostd|ECONNREFUSED|ENOENT|501/i.test(text)) return new EquipmentRefusal("noDaemon");
+    if (/\b501\b/.test(text)) return new EquipmentRefusal("noDaemon");
+    if (/hostd|ECONNREFUSED|ECONNRESET|ENOENT|EPIPE|socket hang up/i.test(text))
+        return new EquipmentRefusal("daemonAway");
     if (/port is already allocated|address already in use/i.test(text))
         return new EquipmentRefusal("portTaken");
     console.error("polaris: the UniFi controller could not be started:", error);
@@ -192,7 +194,7 @@ export async function stopController(): Promise<void> {
         } catch (error) {
             // The reaper takes it down later when the daemon was only away.
             const refusal = failureOf(error);
-            if (refusal.code !== "noDaemon") throw refusal;
+            if (refusal.code !== "noDaemon" && refusal.code !== "daemonAway") throw refusal;
         } finally {
             await ports.dispose();
         }
@@ -314,11 +316,22 @@ async function reach(state: ControllerState, password: string, transport?: Trans
         managed: true,
         addedAt: new Date().toISOString()
     };
-    const latest = await readState();
-    if (!latest?.active || latest.equipmentId) return latest?.equipmentId ? "ready" : "starting";
-    await keepEquipment(stored);
-    await writeState({ ...latest, equipmentId: stored.id });
-    return "ready";
+    return handedOver(stored);
+}
+
+let handoff: Promise<unknown> = Promise.resolve();
+
+/** Puts the controller on the list once, however many views reach it at the same time. */
+function handedOver(stored: StoredEquipment): Promise<ControllerPhase> {
+    const next = handoff.then(async (): Promise<ControllerPhase> => {
+        const latest = await readState();
+        if (!latest?.active || latest.equipmentId) return latest?.equipmentId ? "ready" : "starting";
+        await keepEquipment(stored);
+        await writeState({ ...latest, equipmentId: stored.id });
+        return "ready";
+    });
+    handoff = next.catch(() => undefined);
+    return next;
 }
 
 /** Tells adopted access points to inform this machine, not the container. Best

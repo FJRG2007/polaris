@@ -80,6 +80,8 @@ export {
     emailLinkSignInAllowed,
     advancedProtectionEnrolled,
     advancedProtectionOwesKey,
+    securityProfileOwesKey,
+    securityProfileRequiresKey,
     sessionOpenedWithPasskey,
     setAdvancedProtection,
     ADVANCED_PROTECTION_MIN_PASSKEYS,
@@ -179,6 +181,7 @@ export {
     listTrustedDevices,
     revokeTrustedDevice,
     revokeTrustedDevices,
+    revokeEveryTrustedDevice,
     type DeviceOrigin,
     type TrustedDeviceView
 } from "./two-factor.js";
@@ -245,3 +248,15 @@ export {
     type PolicySummary
 } from "./policies.js";
 export { PROVEN_PASSWORD_LIFETIME_MS, withProvenPassword } from "./proven-password.js";
+export {
+    alwaysAskSecondStepFor,
+    readAccountAlwaysAsk,
+    readAccountSecurityProfile,
+    readInstanceAlwaysAsk,
+    readInstanceSecurityProfile,
+    refusesRememberedDevice,
+    securityProfileFor,
+    setAccountAlwaysAsk,
+    setAccountSecurityProfile,
+    spendOutlivedTrustedPass
+} from "./security-profile.js";

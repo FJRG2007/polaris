@@ -6,7 +6,13 @@
 
 import { describe, expect, it } from "vitest";
 import { reachableApps } from "@/lib/app-access";
-import { APP_SECTIONS, POLARIS_APPS, resolveActiveApp, resolveSubapp } from "@/lib/apps";
+import {
+    APP_SECTIONS,
+    POLARIS_APPS,
+    isSectionActive,
+    resolveActiveApp,
+    resolveSubapp
+} from "@/lib/apps";
 
 const APPS = [
     ["vpn", "/vpn", "/vpn/devices"],
@@ -75,5 +81,21 @@ describe("who is offered them", () => {
             isInstalled: async () => true
         });
         expect(apps.map((app) => app.id)).toContain("vpn");
+    });
+});
+
+describe("the Router app's rail", () => {
+    const visible = (APP_SECTIONS.router ?? []).filter((section) => !section.hidden);
+
+    it("lists the Linux machine and the network equipment as its screens", () => {
+        expect(visible.map((section) => section.href)).toEqual(["/router", "/router/equipment"]);
+        expect(visible.every((section) => section.adminOnly)).toBe(true);
+    });
+
+    it("marks only the screen that is open", () => {
+        const all = APP_SECTIONS.router ?? [];
+        expect(isSectionActive("/router/equipment", "/router", all)).toBe(false);
+        expect(isSectionActive("/router/equipment", "/router/equipment", all)).toBe(true);
+        expect(isSectionActive("/router", "/router", all)).toBe(true);
     });
 });

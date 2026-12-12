@@ -1,10 +1,10 @@
 /**
  * Country and region flags, vendored from flag-icons 7.6.0
  * (https://github.com/lipis/flag-icons, MIT - see ./LICENSE): the ones a
- * language picker can show and every country a phone number can belong to.
- * Each is its own module, loaded the first time its flag is drawn, so a page
- * that never opens a picker never fetches them, a long list fetches only the
- * rows scrolled into view, and nothing is fetched from anywhere but the app
+ * country, region, language or phone-prefix picker or list can show. Each is
+ * its own module, loaded the first time its flag is drawn, so a page that
+ * never opens a picker never fetches them, a long list fetches only the rows
+ * scrolled into view, and nothing is fetched from anywhere but the app
  * itself.
  */
 

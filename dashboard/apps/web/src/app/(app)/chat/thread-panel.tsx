@@ -44,6 +44,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { MessagesSkeleton } from "./messages-skeleton";
 import { knownPeopleOf } from "./known-people";
 import { reactedByMe } from "./sealed-reactions";
+import { refusalWords } from "./refusal-words";
 
 /**
  * What the thread may be narrowed and widened to.
@@ -64,6 +65,8 @@ export function ThreadPanel({
     highlightId = null,
     emoji = null,
     translation = core.NO_CHAT_TRANSLATION,
+    sealed = false,
+    appsOff,
     onClose,
     onChanged
 }: {
@@ -89,6 +92,11 @@ export function ThreadPanel({
     /** This reader's live translation of the conversation, which a thread in
      *  it follows too. */
     translation?: core.ChatTranslationPrefs;
+    /** Whether the conversation seals what is sent into it, as the channel
+     *  behind asked: what cannot be sealed is not offered in the reply box. */
+    sealed?: boolean;
+    /** Why Polar and app commands are off here, as the channel behind says. */
+    appsOff?: string;
 }) {
     const t = useTranslations("chat");
     const { may, viewerName } = useChat();
@@ -303,6 +311,8 @@ export function ThreadPanel({
                     attachable={may.attach}
                     placeholder={t("thread.replyInThisThread")}
                     translateOutgoing={translation.outgoing}
+                    sealed={sealed}
+                    appsOff={appsOff}
                     // A poll belongs in a thread as readily as anywhere else: a side
                     // conversation is exactly where somebody asks the room to pick
                     // between the two things being argued about.
@@ -316,7 +326,8 @@ export function ThreadPanel({
                         onChanged();
                         return {};
                     }}
-                    onMedia={async (address) => {
+                    // Stored by the server in the clear, which a sealed conversation refuses.
+                    onMedia={sealed ? undefined : async (address) => {
                         await runAction(
                             () => actions.sendMediaAction(root.channelId, address, root.id),
                             setError
@@ -348,11 +359,12 @@ export function ThreadPanel({
                                         dropped: t("channelView.fileDropped", { name }),
                                         notSent: t("channelView.fileNotSent", { name })
                                     }),
-                                notSent: t("errors.notSent")
+                                notSent: t("errors.notSent"),
+                                cannotSeal: t("sealedHere.insecureNotSent")
                             });
                             if (answered !== "sent") return answered;
                         } else {
-                            await runAction(
+                            const result = await runAction(
                                 () =>
                                     outbox.sendNow({
                                         channelId: root.channelId,
@@ -363,6 +375,14 @@ export function ThreadPanel({
                                     }),
                                 setError
                             );
+                            // Refused: said here, never passed over as sent, and the words go back
+                            // in the box (`Composer`). A sealed refusal answers an empty sentence,
+                            // which is still one. One that threw was said by `runAction`.
+                            if (!result) return { error: "" };
+                            if (!result.id) {
+                                setError(refusalWords(result.error || t("errors.notSent"), t));
+                                return { error: "" };
+                            }
                         }
                         await load();
                         onChanged();

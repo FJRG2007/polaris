@@ -32,6 +32,21 @@
 }
 
 /*
+ * Drawn without the graphics card.
+ *
+ * The desktop app marks the root with `data-software-compositing` when its
+ * window is composited in software (a blocklisted card, a crashed driver, or
+ * acceleration turned off). There a `backdrop-filter` is redrawn on the
+ * processor every frame the content over it changes, so typing into a dialog
+ * waited on a full-window blur. The dimmed backdrop stays; only the blur goes.
+ */
+:root[data-software-compositing] *,
+:root[data-software-compositing] *::before,
+:root[data-software-compositing] *::after {
+    backdrop-filter: none !important;
+}
+
+/*
  * The size the interface is drawn at.
  *
  * Everything Polaris draws is sized in rem, so this one number moves the text

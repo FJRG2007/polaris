@@ -18,7 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 let grants: Record<string, unknown>[] = [];
 /** What the caller belongs to. */
 let teams: string[] = [];
-let memberships: { orgId: string; role: string }[] = [];
+let memberships: { orgId: string; role: string; suspendedAt?: Date | null }[] = [];
 let roles: { id: string }[] = [];
 /** Which organization the team or role being handed the thing belongs to. */
 let principalOrg = "org-a";
@@ -64,7 +64,10 @@ vi.mock("@polaris/db", () => ({
             },
             deleteMany: async () => ({ count: 1 })
         },
-        organizationMember: { findMany: async () => memberships },
+        organizationMember: {
+            findMany: async ({ where }: { where?: { suspendedAt?: null } } = {}) =>
+                where && "suspendedAt" in where ? memberships.filter((held) => !held.suspendedAt) : memberships
+        },
         orgRole: {
             findMany: async () => roles,
             // A role is only offered by the organization that owns the subject,
@@ -82,6 +85,7 @@ vi.mock("@polaris/db", () => ({
 }));
 
 vi.mock("@/lib/orgs/org-service", () => ({ teamIdsFor: async () => teams }));
+vi.mock("@/lib/access/sharing-service", () => ({ subjectOrg: async () => ({ id: "org-a", name: "Org A" }) }));
 
 const { grantedCapability, grantedSubjects, liveGrants, spendGrant, writeGrant } =
     await import("@/lib/access/grants");
@@ -151,6 +155,13 @@ describe("who a grant reaches", () => {
         memberships = [{ orgId: "o1", role: "support" }];
         roles = [{ id: "role-support" }];
         expect(await grantedCapability("u9", "place.device", "d1")).toBe("control");
+    });
+
+    it("reaches nobody through the role they were parked on while suspended", async () => {
+        grants = [grant({ principalType: "role", principalId: "role-guest" })];
+        memberships = [{ orgId: "o1", role: "restricted", suspendedAt: new Date() }];
+        roles = [{ id: "role-guest" }];
+        expect(await grantedCapability("u9", "place.device", "d1")).toBe("");
     });
 
     it("reaches nothing at all when the subject has no grants", async () => {
@@ -257,6 +268,7 @@ describe("writing one", () => {
                 ["org-a"]
             )
         ).resolves.toBeTruthy();
+        expect(grants.at(-1)).toMatchObject({ principalType: "team", orgId: "org-a" });
     });
 
     it("refuses a team of another organization, whatever the picker offered", async () => {

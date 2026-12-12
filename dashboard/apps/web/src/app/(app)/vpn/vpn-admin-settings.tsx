@@ -5,16 +5,23 @@
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
-import { NodePlaceDialog } from "./node-place-dialog";
-import { NodeReachStatus } from "./node-reach-status";
-import { countryName } from "@/components/map/country-name";
-import { dropServerOptions, ServerPicker } from "@/components/server-picker";
 import { useVpnRead } from "./use-vpn-read";
 import * as actions from "./connect-actions";
 import { setVpnMeshAction } from "./actions";
 import { VpnOverviewSection } from "./overview";
+import { findListed, listEntryKey } from "@/lib/list-entry";
 import { useState, useTransition } from "react";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed
+} from "@/components/already-listed";
+import { NodePlaceDialog } from "./node-place-dialog";
+import { NodeReachStatus } from "./node-reach-status";
+import { countryName } from "@/components/map/country-name";
 import { MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { dropServerOptions, ServerPicker } from "@/components/server-picker";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { DEFAULT_DEVICE_LIMIT, DEFAULT_PORT, isPublicEndpoint } from "@/lib/vpn/wireguard";
 
@@ -119,7 +126,9 @@ export function VpnAdminSettings() {
                         {data.nodes.map((node) => (
                             <li
                                 key={node.id}
-                                className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
+                                id={listedRowId("vpn-node", node.id)}
+                                tabIndex={-1}
+                                className={`flex min-w-0 flex-wrap items-center gap-2 rounded-sm text-sm ${LISTED_ROW_FOCUS}`}
                             >
                                 <span className="min-w-0 truncate font-medium" title={node.name}>
                                     {node.name}
@@ -148,7 +157,11 @@ export function VpnAdminSettings() {
                                         disabled={!mine.has(node.hostId)}
                                         onClick={() => setPlacing(node)}
                                     >
-                                        <MapPin />
+                                        {node.country ? (
+                                            <ui.CountryFlag code={node.country} />
+                                        ) : (
+                                            <MapPin />
+                                        )}
                                         <span className="min-w-0 truncate">
                                             {node.country
                                                 ? [node.city, countryName(node.country, locale)]
@@ -301,6 +314,7 @@ export function VpnAdminSettings() {
             </section>
             {nodeDialog ? (
                 <NodeDialog
+                    nodes={data?.nodes ?? []}
                     node={nodeDialog === "new" ? null : nodeDialog}
                     onClose={() => setNodeDialog(null)}
                     onDone={done(() => setNodeDialog(null))}
@@ -391,10 +405,13 @@ function BrowserRouteIssue({
 const NODE_SERVERS = { root: true, withoutVpnNode: true } as const;
 
 function NodeDialog({
+    nodes,
     node,
     onClose,
     onDone
 }: {
+    /** The nodes already listed: one reached at the same address and port is refused as it is typed. */
+    nodes: readonly NodeRow[];
     node: NodeRow | null;
     onClose: () => void;
     onDone: () => void;
@@ -407,11 +424,25 @@ function NodeDialog({
     const [exit, setExit] = useState(node?.exit === "tor" ? "tor" : "direct");
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // The server refuses the same endpoint and port too (`refuseTakenEndpoint`).
+    const keepsEndpoint =
+        node !== null &&
+        String(node.port) === port &&
+        listEntryKey(node.endpoint) === listEntryKey(endpoint);
+    const listed = keepsEndpoint
+        ? null
+        : findListed(
+              nodes.filter((other) => other.id !== node?.id && String(other.port) === port),
+              endpoint,
+              (other) => other.endpoint
+          );
     const ready =
         (node !== null || hostId !== null) &&
         name.trim() !== "" &&
         endpoint.trim() !== "" &&
-        port !== "";
+        port !== "" &&
+        listed === null;
 
     function save(): void {
         if (!ready || pending) return;
@@ -434,7 +465,7 @@ function NodeDialog({
 
     return (
         <ui.Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-            <ui.DialogContent>
+            <ui.DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <ui.DialogHeader>
                     <ui.DialogTitle>{node ? t("nodes.edit") : t("nodes.add")}</ui.DialogTitle>
                     <ui.DialogDescription>
@@ -483,7 +514,15 @@ function NodeDialog({
                             />
                         </label>
                     </div>
-                    {endpoint.trim() !== "" && !isPublicEndpoint(endpoint.trim()) ? (
+                    {listed ? (
+                        <AlreadyListed
+                            name={listed.name}
+                            onShow={() => {
+                                reveal(listedRowId("vpn-node", listed.id));
+                                onClose();
+                            }}
+                        />
+                    ) : endpoint.trim() !== "" && !isPublicEndpoint(endpoint.trim()) ? (
                         <p className="text-xs text-warning">
                             {t("nodes.privateEndpoint", { port })}
                         </p>

@@ -102,7 +102,8 @@ vi.mock("@/lib/session", () => ({ guardedUser: async () => viewer }));
 vi.mock("@/lib/access/sharing-service", () => ({
     requireMayShare: async () => {
         if (!mayShare) throw new Error("no");
-    }
+    },
+    subjectOrg: async () => null
 }));
 vi.mock("@/lib/privacy-service", () => ({
     contactLines: async (_viewer: unknown, people: { id: string; username: string }[]) =>

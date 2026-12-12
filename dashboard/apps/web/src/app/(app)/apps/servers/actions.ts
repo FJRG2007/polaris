@@ -44,6 +44,7 @@ import {
 import { getLocalHostId, setLocalHostId, setLocalServerName } from "@/lib/local-server";
 import {
     createHost,
+    hostWithAddress,
     listHosts,
     renameHost,
     setHostEnvironment,
@@ -192,6 +193,14 @@ export async function createHostAction(input: unknown): Promise<{ error?: string
     const parsed = createHostSchema.safeParse(input);
     if (!parsed.success)
         return { error: await schemaSay(parsed.error.issues[0]?.message, "errors.invalidHost") };
+    // Before the SSH test: a server already listed is named, not connected to again.
+    const taken = await hostWithAddress(
+        user.id,
+        parsed.data.config.address,
+        parsed.data.config.port
+    );
+    if (taken !== null)
+        return { error: (await getTranslations("servers"))("errors.hostTaken", { name: taken }) };
     try {
         const created = await createHost(user.id, parsed.data);
         await recordAudit({

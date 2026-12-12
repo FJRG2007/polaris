@@ -37,6 +37,8 @@ const keys = vi.hoisted(() => ({
     owesPhishingResistantSignIn: vi.fn(async () => false),
     owesPhone: vi.fn(async (_userId: string, _known?: unknown) => false)
 }));
+// No security profile: the guard behaves as it did before profiles existed.
+vi.mock("@/lib/security-profile", () => ({ securityProfileOf: async () => null }));
 vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: vi.fn(async () => ({ requireSecondFactor: false })),
     ...keys

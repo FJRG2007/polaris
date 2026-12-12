@@ -10,6 +10,11 @@
  *   dialog is open; the Hub is not asked.
  * GET ?q=<words>&sort=<order>&format=<gguf|mlx> - a search of the Hub's GGUF (or MLX) repositories, for
  *   somebody with at least one place to download to.
+ * GET ?facts=<owner/name,...>&context=<tokens> - for up to one page of cards,
+ *   each repository's published facts (parameters, trained context,
+ *   quantizations and sizes) and how it fits on each place this person may
+ *   download to. Facts are written back onto the catalog rows, so the next
+ *   page load shows them without asking the Hub.
  * GET ?installed=1 - the repositories already downloaded somewhere this
  *   person may use, so the cards can say so, and whether they have anywhere
  *   to download to at all.
@@ -22,7 +27,8 @@ import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
 import * as hf from "@/lib/polar/local-models/hf";
 import { readJsonBody, refuse } from "@/lib/polar/local-models/caller";
-import { hfRepo, searchHf } from "@/lib/polar/local-models/hf-service";
+import { hfRepo, modelFacts, searchHf } from "@/lib/polar/local-models/hf-service";
+import { factsIds, fitOn, type ModelFacts } from "@/lib/polar/local-models/facts";
 import { MAX_CONTEXT, MIN_CONTEXT } from "@/lib/polar/local-models/params";
 import { estimateRepo, recommendQuant } from "@/lib/polar/local-models/estimate";
 import {
@@ -51,6 +57,8 @@ export async function GET(request: Request): Promise<Response> {
     if (user instanceof NextResponse) return user;
     const params = new URL(request.url).searchParams;
     const repoId = params.get("repo");
+    if (params.has("facts"))
+        return factsAnswer(user, factsIds(params.get("facts")), contextOf(params.get("context")));
     const reading =
         params.get("installed") === "1" || (params.get("progress") === "1" && hf.isRepoId(repoId));
     const targets = await listTargets(user, !reading);
@@ -100,6 +108,79 @@ export async function GET(request: Request): Promise<Response> {
             };
         })
     });
+}
+
+/** The facts of a page of cards, and how each fits on every place this person may download to. */
+async function factsAnswer(
+    user: { id: string; viewingAs?: unknown },
+    ids: string[],
+    context: number
+): Promise<Response> {
+    if (ids.length === 0) return refuse("invalid", 400);
+    const [targets, read] = await Promise.all([listTargets(user, true), modelFacts(user.id, ids)]);
+    const models: Record<
+        string,
+        {
+            facts: ModelFacts | null;
+            refusal: string | null;
+            fits: Record<string, ReturnType<typeof fitOn>>;
+        }
+    > = {};
+    const known: ModelFacts[] = [];
+    for (const id of ids) {
+        const value = read.get(id) ?? "unavailable";
+        if (typeof value === "string") {
+            models[id] = { facts: null, refusal: value, fits: {} };
+            continue;
+        }
+        known.push(value);
+        const fits: Record<string, ReturnType<typeof fitOn>> = {};
+        for (const target of targets)
+            fits[`${target.kind}:${target.id}`] = target.hardware
+                ? fitOn(value, target.hardware, context, target.kvCacheType)
+                : null;
+        models[id] = { facts: value, refusal: null, fits };
+    }
+    await backfillCatalog(known).catch(() => undefined);
+    return NextResponse.json({
+        context,
+        targets: targets.map((target) => ({
+            kind: target.kind,
+            id: target.id,
+            name: target.name,
+            reason: target.reason,
+            measured: target.hardware !== null
+        })),
+        models
+    });
+}
+
+/** What this process already wrote per row, so a cached page does not write again. Bounded. */
+const backfilled = new Map<string, string>();
+
+/** Writes what the catalog row did not know (it reads size off the name, context never) onto it. */
+async function backfillCatalog(facts: readonly ModelFacts[]): Promise<void> {
+    const { prisma } = await import("@polaris/db");
+    for (const entry of facts) {
+        const id = `huggingface:${entry.id}`.slice(0, 300);
+        const stamp = `${entry.contextLength}:${entry.paramsB}`;
+        if (backfilled.get(id) === stamp) continue;
+        backfilled.set(id, stamp);
+        if (backfilled.size > 5000) backfilled.delete(backfilled.keys().next().value as string);
+        if (entry.contextLength !== null)
+            await prisma.modelMarketEntry.updateMany({
+                where: {
+                    id,
+                    OR: [{ contextTokens: null }, { contextTokens: { not: entry.contextLength } }]
+                },
+                data: { contextTokens: entry.contextLength }
+            });
+        if (entry.paramsB !== null)
+            await prisma.modelMarketEntry.updateMany({
+                where: { id, OR: [{ paramsB: null }, { paramsB: { not: entry.paramsB } }] },
+                data: { paramsB: entry.paramsB }
+            });
+    }
 }
 
 /** The repositories with a finished download on any of `targets`, lower-cased. */

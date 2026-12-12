@@ -185,12 +185,13 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
         setPicked(model.DEFAULT_FILTERS);
     };
 
-    const chosen = computers?.filter((one) => selected.has(one.id)) ?? [];
+    const manageable = computers?.filter((one) => !one.guest) ?? [];
+    const chosen = manageable.filter((one) => selected.has(one.id));
     const chosenIds = chosen.map((one) => one.id);
     const tooMany = chosen.length > MAX_BULK;
 
     const toggle = (computer: model.ComputerCard, range: boolean) => {
-        const ids = computers?.map((one) => one.id) ?? [];
+        const ids = manageable.map((one) => one.id);
         const from = anchor.current ? ids.indexOf(anchor.current) : -1;
         const to = ids.indexOf(computer.id);
         const on = !selected.has(computer.id);
@@ -208,7 +209,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
     };
 
     const toggleAll = () => {
-        const all = computers ?? [];
+        const all = manageable;
         setSelected(chosen.length === all.length ? new Set() : new Set(all.map((one) => one.id)));
     };
 
@@ -290,6 +291,8 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
     const pick = <K extends keyof typeof picked>(key: K) => (value: string) => setPicked((before) => ({ ...before, [key]: value }) as typeof before);
 
     const openFromRow = (event: MouseEvent, computer: model.ComputerCard) => {
+        // Listed by a role that sees every computer without opening them: the row says why.
+        if (computer.connectable === false) return;
         const intent = rowClickIntent({
             target: event.target instanceof Element ? event.target : null,
             button: event.button,
@@ -445,8 +448,8 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                             {manager ? (
                                                 <th scope="col" className="w-0 px-3 py-2">
                                                     <Checkbox
-                                                        checked={computers !== null && computers.length > 0 && chosen.length === computers.length}
-                                                        indeterminate={chosen.length > 0 && chosen.length < (computers?.length ?? 0)}
+                                                        checked={manageable.length > 0 && chosen.length === manageable.length}
+                                                        indeterminate={chosen.length > 0 && chosen.length < manageable.length}
                                                         onChange={toggleAll}
                                                         disabled={computers === null}
                                                         aria-label={t("bulk.all")}
@@ -674,20 +677,24 @@ function ComputerRow({
         .filter(Boolean)
         .join(" · ");
     const unreachable = computer.reach && computer.reach !== "reachable" ? t(`reach.short.${computer.reach}`) : "";
+    const viewOnly = computer.connectable === false;
+    const manages = manager && !computer.guest;
     return (
         <tr
-            className={`cursor-pointer border-t border-border hover:bg-card-hover ${picked ? "bg-card-hover" : ""}`}
-            draggable={manager}
-            onDragStart={manager ? onDrag : undefined}
+            className={`${viewOnly ? "" : "cursor-pointer"} border-t border-border hover:bg-card-hover ${picked ? "bg-card-hover" : ""}`}
+            draggable={manages}
+            onDragStart={manages ? onDrag : undefined}
             onClick={(event) => onOpen(event, computer)}
         >
             {manager ? (
                 <td className="w-0 px-3 py-2" onClick={(event) => event.stopPropagation()}>
-                    <Checkbox
-                        checked={picked}
-                        aria-label={t("bulk.pick", { name: computer.name })}
-                        onChange={(event) => onToggle("shiftKey" in event.nativeEvent && event.nativeEvent.shiftKey === true)}
-                    />
+                    {manages ? (
+                        <Checkbox
+                            checked={picked}
+                            aria-label={t("bulk.pick", { name: computer.name })}
+                            onChange={(event) => onToggle("shiftKey" in event.nativeEvent && event.nativeEvent.shiftKey === true)}
+                        />
+                    ) : null}
                 </td>
             ) : null}
             <td className="w-full max-w-0 px-3 py-2">
@@ -700,9 +707,20 @@ function ComputerRow({
                         )}
                     </span>
                     <div className="flex min-w-0 flex-col">
-                        <Link href={connectHref(computer)} className="truncate font-medium hover:underline" title={computer.name}>
-                            {computer.name}
-                        </Link>
+                        {viewOnly ? (
+                            <span className="truncate font-medium" title={computer.name}>
+                                {computer.name}
+                            </span>
+                        ) : (
+                            <Link href={connectHref(computer)} className="truncate font-medium hover:underline" title={computer.name}>
+                                {computer.name}
+                            </Link>
+                        )}
+                        {viewOnly ? (
+                            <span className="truncate text-xs text-muted-foreground" title={t("card.viewOnly")}>
+                                {t("card.viewOnly")}
+                            </span>
+                        ) : null}
                         {notes ? (
                             <span className="truncate text-xs text-muted-foreground" title={notes}>
                                 {notes}
@@ -745,10 +763,16 @@ function ComputerRow({
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuItem asChild>
-                            <Link href={connectHref(computer)}>{t("actions.connect")}</Link>
-                        </DropdownMenuItem>
-                        {manager ? (
+                        {viewOnly ? (
+                            <DropdownMenuItem disabled title={t("card.viewOnly")}>
+                                {t("actions.connect")}
+                            </DropdownMenuItem>
+                        ) : (
+                            <DropdownMenuItem asChild>
+                                <Link href={connectHref(computer)}>{t("actions.connect")}</Link>
+                            </DropdownMenuItem>
+                        )}
+                        {manages ? (
                             <>
                                 <DropdownMenuItem onSelect={onEdit}>{t("actions.edit")}</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={onMove}>{t("groups.moveToGroup")}</DropdownMenuItem>

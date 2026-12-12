@@ -104,7 +104,8 @@ developer API's own hostname (`api-host-edge.ts`: above the host-less prefixes s
 they do not answer on it, which its one-host rule keeps from reaching any other
 name), 102 the desktop-gateway service's `/api/deploy/ws/desktop` (present only
 while that container is healthy, so desktop sessions fall back to the 100 below
-when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`), 60 the tailnet app paths
+when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`,
+the router app's `/inform` for an access point or switch it manages natively), 60 the tailnet app paths
 (`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
 installed app's own custom-domain routes, 10 the compose-label catch-all.
 
@@ -143,6 +144,18 @@ trust a shared bridge's range: a public IPv6 visitor reaches a published port
 from that bridge's gateway and could forge any address, and so could every
 deployed app on `polaris-proxy`.
 
+**The `/inform` router's own IP allowlist is not enough**, for the same reason:
+a sibling container on `polaris-proxy` can also source from a private address.
+The dashboard is not on that network and cannot list its subnet, so "private
+minus my own bridges" is not enough either. `informSource()`
+(`lib/router/equipment/inform/source.ts`) takes the one hop the edge wrote
+(X-Forwarded-For equal to X-Real-Ip) and accepts it only inside the /24 of a host
+LAN address the mDNS responder published: Docker never allocates a network that
+overlaps a route the host has, so no container address can be in it. The
+dashboard's own subnets and the relay network are refused on top. Adopting a
+waiting device also needs the operator to confirm its MAC and address, and the
+server refuses if the entry's address changed since.
+
 ## The browser bundle never carries this machine's paths
 
 Webpack compiles a bare `import.meta.url` to the module's absolute `file://`
@@ -172,6 +185,43 @@ thousands. Never lay such a list out as buttons, chips or tabs: use `Select` fro
 `@polaris/ui`, which turns into a search from 12 options and draws at most 200
 rows. Query it with a `take`. A set with no sane upper bound needs a search on the
 server, because a picker only searches what it was sent.
+
+## An add dialog refuses a repeat, not just its own save
+
+Every "add" screen that keeps a list - hosts, servers, router equipment, VPN
+servers, email senders, mail-server domains, NAS shares, network-filter
+devices, external analytics sites, notification destinations, and project and
+signed webhooks - shares one comparison instead of each writing its own:
+`listEntryKey`/`emailEntryKey`/`findListed` in `apps/web/src/lib/list-entry.ts`.
+An address compares with its scheme, host case, a trailing dot or slash and the
+scheme's default port ignored (`https://x/`, `x` and `http://x:80` are one
+entry); its path and query keep their case, since a webhook's token lives
+there. An email compares trimmed and lowercased.
+
+- **The dialog checks the list it already holds, as the value is typed**, and
+  keeps Add disabled on a match; `AlreadyListed`
+  (`apps/web/src/components/already-listed.tsx`) names the existing entry with
+  a "Show it" link that closes the dialog with focus on that entry's own row
+  (`listedRowId` plus `useRevealListed`), never back on the Add button.
+- **A list whose values the page never holds asks the server instead, while
+  typing.** Notification destinations and both kinds of webhooks store their
+  target encrypted, so the dialog has nothing local to compare against;
+  `useServerListed` (same file) asks once typing pauses (350 ms), keyed by the
+  typed value, and drops an answer that arrives for a value already changed.
+  A failed ask reads as "not listed", since the save checks again regardless.
+- **The server checks again on save**, because the dialog's list can be stale,
+  and for notification destinations and both kinds of webhooks it is the only
+  place a repeat can be caught at all - their URL is stored encrypted, so the
+  page never holds it. A check the database cannot do itself (the value is
+  encrypted, or the comparison is loose) reads the newest `LISTED_SCAN_LIMIT`
+  (500) rows instead of every one.
+- **Adding or renaming an external analytics site runs inside a transaction
+  under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
+  the hostname check inside that lock, so two requests racing at once cannot
+  both pass.
+- A new add dialog with a list of its own reuses this pair instead of writing
+  another comparison; `findListed` takes the entry's own `keyOf`, so a list of
+  objects - not bare strings - still compares through the same key.
 
 ## Agent session environment
 
@@ -347,6 +397,26 @@ region still renders at once, only the data-shaped area gets the placeholder.
   new app added under `dashboard/apps/` is covered the moment it exists, no
   separate opt-in needed.
 
+## A button row wraps, never spills
+
+An end-aligned row of buttons (`flex justify-end gap-*`) or a spread footer
+that holds buttons without `flex-wrap` keeps every button on one line: at a
+narrow width, a larger text size, zoom or a longer translation the buttons run
+past the dialog's edge and under whatever sits beside them. The share dialog's
+Cancel/Share row and its Copy link/History group did exactly that, and the
+group's own `min-w-0` let it shrink below its buttons' width on top of it
+(`docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`).
+
+- **Every row of buttons wraps.** An end-aligned row whose first child is a
+  button, or a spread footer ruled off with `border-t` that opens with a
+  button, a button group or a labeled switch, gets `flex-wrap`. A group of
+  buttons inside such a row does not also get `min-w-0` - that lets it shrink
+  under its own content instead of wrapping the row.
+- `dashboard/apps/web/test/design/action-rows-wrap.test.ts` scans every app
+  and package for a row or footer matching that shape without `flex-wrap`,
+  and fails on the first one it finds - a new dialog footer is covered the
+  moment it exists, no separate opt-in needed.
+
 ## Minecraft events
 
 Before adding or changing a Game servers event
@@ -459,7 +529,7 @@ it off did nothing.
   grants nothing: whoever holds the permission and has no row gets the app's
   defaults, and its screen offers the row only for people who hold it.
 - A new permission is also listed in every table typed over `Permission` (API
-  key scopes, MCP categories, the minors presets) and labelled in both locales.
+  key scopes, MCP categories, the minors presets) and labeled in both locales.
 - `apps/web/test/access/app-route-guards.test.ts` fails for an app closed per
   person whose permission is missing or never read.
 - A surface outside the dashboard (the browser extension, desktop, TV) offers
@@ -474,6 +544,66 @@ the same dashboard runs fine.
   every 15 s: 1.2-1.5 s of processor and ~3 s of wall time a run, for as long as
   the app was open, and the window stuttered with it. Windows now asks one
   PowerShell that stays open (`WindowsLister` in `clients/desktop/src/main/game-detect.ts`).
+- **A burst of processes started in one turn stalls the whole window.**
+  `execFile` creates each child synchronously, and on Windows an antivirus
+  scanning every new process (or a loaded CPU) stretches that to hundreds of
+  milliseconds; the launcher's listing used to start every `reg query` and
+  PowerShell it needed in one `Promise.all`, holding the main process - and so
+  every window, since input, resizing and IPC all go through it - for seconds.
+  Run that work through `process-queue.ts`'s queue (at most N at once, two for
+  the listing) so each process creation is its own turn of the event loop.
+  `clients/desktop/test/main/process-queue.test.ts` is the regression test;
+  `docs/bugs/BUG-0379-desktop-freezes-while-editing.md` has the measurements.
+- **A window without the graphics card drops the backdrop blur, and the card
+  can go away after the window opens.** Software compositing redraws a
+  full-window `backdrop-filter` (every dialog's dimmed backdrop) on the CPU
+  for each frame, so typing into a dialog waits on it. The main process reads
+  `app.getGPUFeatureStatus().gpu_compositing` (`shared/compositing.ts`) and
+  hands the state to the preload as a window argument when the window is
+  made, then sends it again on every load and whenever Chromium's answer
+  changes (a late `gpu-info-update`, a GPU process that died) through
+  `windows.ts`'s `followSoftwareCompositing` and the `softwareCompositing`
+  IPC channel - a value read only once when the window was made would have
+  kept the dialog slow for the rest of that session. The preload marks the
+  page root with `data-software-compositing`; `globals.css` drops
+  `backdrop-filter` under that mark and keeps the dim.
+  `clients/desktop/test/shared/compositing.test.ts` and
+  `clients/desktop/test/preload/compositing.test.ts` cover it.
+- **Reading every shortcut, or `settings.json`, in one go holds the window
+  too.** `syncShortcutIcons` (`shortcut-icon.ts`) walked the Start menu, the
+  Desktop and the taskbar pins with `shell.readShortcutLink` - a synchronous
+  shell call - and rewrote all of them at once, worst right after an update
+  when Squirrel had just written them again. It, and the launcher's own
+  listing (`launcher-apps.ts` `walk`), now do one shortcut per turn of the
+  event loop through `next-turn.ts`'s `eachInTurn`/`nextTurn`, a newer pass
+  stopping an older one; `settings.ts` parses `settings.json` again only when
+  its modification time or size changed. `clients/desktop/test/main/shortcut-icon.test.ts`
+  is the regression test; `docs/bugs/BUG-0382-desktop-not-responding-during-updates.md`
+  has the measurements.
+- **A plugin package or toolchain archive is hundreds of megabytes, and
+  `unzipSync` inflates it in one turn.** fflate's async `unzip` is no cure: it
+  still inflates every entry under 512 KB inline in one turn and starts a
+  worker of its own for each larger one, all at once - and a worker of ours
+  cannot load fflate from inside `app.asar` (see `hang-watch.ts`), so the work
+  has to stay on the main process. `unzip.ts`'s `unzipInTurns` inflates
+  `UNZIP_SLICE` (16 KB) of compressed data per turn instead, and the digest
+  runs through WebCrypto's thread pool rather than `createHash` on the main
+  process. `clients/desktop/test/main/unzip.test.ts` checks it matches
+  `unzipSync` and never inflates more than a slice a turn.
+- **The clipboard history was written synchronously after every copy.** Up to
+  1,000 clips of 20,000 characters each were serialized, encrypted and written
+  with `writeFileSync` on each one. A burst of copies is now one write, two
+  seconds after the last, written asynchronously (`launcher.ts`); a write
+  still in flight is dropped once the history was turned off, and at quit the
+  pending save is written at once.
+- **Any IPC handler that holds the main process is now named.** `ipc-watch.ts`'s
+  `watchIpc` times every handler registered on `ipcMain`; one that holds the
+  thread for `IPC_SLOW_MS` (1 s) or more is written to `perf.log` as an
+  `ipc-slow channel=<channel> ms=<ms>` line, next to the `main-stuck` lines
+  `hang-watch.ts` already writes. Only the synchronous part is timed - the
+  part that freezes the window - so an async handler waiting on the network
+  or disk does not trip it. `clients/desktop/test/main/ipc-watch.test.ts`
+  covers it.
 - **No `ipcRenderer.sendSync`, and preloads stay small.** A preload runs before
   every load of the dashboard; the full zod build made it ~1 MB. Preloads and the
   schemas they import use `zod/mini`. `clients/desktop/test/build/page-weight.test.ts`

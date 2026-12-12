@@ -8,7 +8,7 @@
  * what the server takes.
  */
 
-import { Input, Select } from "@polaris/ui";
+import { CountryFlag, Input, Select } from "@polaris/ui";
 import { customerProblems, type CustomerInput } from "../model/invoice-schemas";
 
 /** Spain first, then the rest of the EU and the countries a guest at a Spanish venue most often bills from. */
@@ -49,7 +49,7 @@ export function CustomerFields(props: { value: CustomerDraft; onChange: (next: C
     const { value, words } = props;
     const problems = shownProblems(value, props.tried, words);
     const set = (field: keyof CustomerDraft) => (event: { target: { value: string } }) => props.onChange({ ...value, [field]: event.target.value });
-    const options = COUNTRIES.map((code) => ({ value: code, label: countryName(code, props.locale) }));
+    const options = COUNTRIES.map((code) => ({ value: code, label: countryName(code, props.locale), icon: <CountryFlag code={code} /> }));
     const text = (field: Exclude<keyof CustomerDraft, "country">, extra: { autoComplete: string; maxLength: number; inputMode?: "text" | "email" | "numeric"; wide?: boolean }) => (
         <div className={extra.wide ? "flex min-w-0 flex-col gap-1 text-sm sm:col-span-2" : "flex min-w-0 flex-col gap-1 text-sm"}>
             <label className="flex min-w-0 flex-col gap-1">

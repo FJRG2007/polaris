@@ -20,7 +20,8 @@ import { EMPTY_FILTERS, FilterBar, type Filters } from "@/components/polar/model
 import { filtersFromAddress } from "@/lib/marketplace/address";
 import { HubResults } from "@/components/polar/model-market-hub";
 import { DownloadDialog } from "@/components/polar/model-market-download";
-import { repoKey } from "@/components/polar/model-market-card";
+import { FactsTargetPicker, useMarketFacts } from "@/components/polar/model-market-facts";
+import { downloadable, repoKey } from "@/components/polar/model-market-card";
 import {
     Badge,
     Button,
@@ -197,6 +198,13 @@ export function MarketSection({
             .catch(() => undefined);
     }, []);
     useEffect(() => readInstalled(), [readInstalled]);
+
+    // Facts and fit of the open-weight models on screen, for the picked place.
+    const isLocal = useCallback(
+        (model: MarketItem) => canDownload && downloadable(model),
+        [canDownload]
+    );
+    const local = useMarketFacts(items, isLocal);
 
     // The counts in the filter menus; the page works without them.
     useEffect(() => {
@@ -462,30 +470,44 @@ export function MarketSection({
             ) : items.length === 0 && !loading ? (
                 <p className={settingType.hint}>{t("empty")}</p>
             ) : (
-                <ModelGrid
-                    items={items}
-                    hasMore={next !== null}
-                    loading={more}
-                    dimmed={loading}
-                    onMore={() => void loadMore()}
-                    renderCard={(model) => (
-                        <ModelCard
-                            model={model}
-                            busy={busy}
-                            onToggle={(model) => void toggle(model)}
-                            onUse={(model) => void openInChat(model)}
-                            hfConnected={hfConnected}
-                            onConnectHf={() => setHfDialog(true)}
-                            installed={installed.has(repoKey(model))}
-                            onDownload={
-                                canDownload
-                                    ? (model) =>
-                                          setDownloading({ repo: model.modelId, name: model.name })
-                                    : undefined
-                            }
+                <>
+                    {local.targets && items.some(isLocal) ? (
+                        <FactsTargetPicker
+                            targets={local.targets}
+                            value={local.targetKey}
+                            onChange={local.pickTarget}
+                            placeName={local.placeName}
                         />
-                    )}
-                />
+                    ) : null}
+                    <ModelGrid
+                        items={items}
+                        hasMore={next !== null}
+                        loading={more}
+                        dimmed={loading}
+                        onMore={() => void loadMore()}
+                        renderCard={(model) => (
+                            <ModelCard
+                                model={model}
+                                busy={busy}
+                                onToggle={(model) => void toggle(model)}
+                                onUse={(model) => void openInChat(model)}
+                                hfConnected={hfConnected}
+                                onConnectHf={() => setHfDialog(true)}
+                                installed={installed.has(repoKey(model))}
+                                local={isLocal(model) ? local.factsFor(model) : undefined}
+                                onDownload={
+                                    canDownload
+                                        ? (model) =>
+                                              setDownloading({
+                                                  repo: model.modelId,
+                                                  name: model.name
+                                              })
+                                        : undefined
+                                }
+                            />
+                        )}
+                    />
+                </>
             )}
 
             {filters.runsOn.some((place) => place !== "cloud") ? (
@@ -499,6 +521,8 @@ export function MarketSection({
                 <DownloadDialog
                     repoId={downloading.repo}
                     name={downloading.name}
+                    initialTarget={local.targetKey}
+                    onTargetChange={local.pickTarget}
                     onClose={() => {
                         setDownloading(null);
                         readInstalled();

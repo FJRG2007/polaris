@@ -157,3 +157,14 @@ jobs:
           status: ${{ vars.PLAY_STATUS || 'draft' }}
           whatsNewDirectory: ${{ runner.temp }}/whatsnew
           mappingFile: mobile/android/app/build/outputs/mapping/release/mapping.txt
+
+  # Once this release is out, the older android releases nothing reads any
+  # more go, keeping their tags for F-Droid (docs/release-retention.md). Never gating.
+  prune:
+    needs: android-release
+    if: ${{ !cancelled() && needs.android-release.result == 'success' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/prune-releases.yml
+    with:
+      product: android

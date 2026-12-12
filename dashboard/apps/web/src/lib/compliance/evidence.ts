@@ -62,6 +62,7 @@ export const EVIDENCE_CHANGE_ACTIONS: Readonly<Record<EvidenceArea, readonly str
     // The mail channel decides whether an accepted email code can be armed at all.
     authentication: [
         "instance.security.updated",
+        "instance.security.profile",
         "auth-mail.channel.set",
         "auth-mail.channel.cleared"
     ],

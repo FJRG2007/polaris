@@ -115,7 +115,7 @@ export function SelectionTranslation({
                         </>
                     )}
                 </div>
-                <div className="mt-3 flex items-center justify-end gap-1">
+                <div className="mt-3 flex flex-wrap items-center justify-end gap-1">
                     <Button
                         variant="ghost"
                         size="icon-sm"

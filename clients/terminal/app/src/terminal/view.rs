@@ -12197,10 +12197,13 @@ impl TerminalView {
                 ctx.notify();
             }
             ModelEvent::Title(title) => {
-                self.terminal_title = title.to_owned();
+                let changed = self.terminal_title != *title;
+                if changed {
+                    self.terminal_title.clone_from(title);
+                }
                 if self.ignore_next_set_title_event {
                     self.ignore_next_set_title_event = false;
-                } else {
+                } else if changed && !self.cli_agent_title_overrides_terminal_title(ctx) {
                     self.update_pane_configuration(ctx);
                 }
             }
@@ -13956,7 +13959,10 @@ impl TerminalView {
                 event,
                 CLIAgentSessionsModelEvent::Started { .. }
                     | CLIAgentSessionsModelEvent::StatusChanged { .. }
-                    | CLIAgentSessionsModelEvent::SessionUpdated { .. }
+                    | CLIAgentSessionsModelEvent::SessionUpdated {
+                        context_changed: true,
+                        ..
+                    }
                     | CLIAgentSessionsModelEvent::Ended { .. }
             )
         {

@@ -52,12 +52,22 @@ import {
     type SwitchCommand,
     type SwitchSettings
 } from "./switch-kinds";
+import {
+    applyProfile,
+    isProfileKind,
+    profileBadge,
+    profileCommandIssue,
+    profileCommandSchema,
+    type ProfileCommand,
+    type ProfileView
+} from "./profile-kinds";
 
 export * from "./air-kinds";
 export * from "./appliance-kinds";
 export * from "./litter-kinds";
 export * from "./light-kinds";
 export * from "./switch-kinds";
+export * from "./profile-kinds";
 
 /** What a device does, which is what decides the buttons it gets. */
 export const DEVICE_KINDS = [
@@ -71,7 +81,9 @@ export const DEVICE_KINDS = [
     "light",
     "sensor",
     "appliance",
-    "litter"
+    "litter",
+    "machine",
+    "equipment"
 ] as const;
 
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
@@ -87,7 +99,9 @@ export const DEVICE_KIND_LABELS: Readonly<Record<DeviceKind, string>> = {
     light: en("devices.kinds.light"),
     sensor: en("devices.kinds.sensor"),
     appliance: en("devices.kinds.appliance"),
-    litter: en("devices.kinds.litter")
+    litter: en("devices.kinds.litter"),
+    machine: en("devices.kinds.machine"),
+    equipment: en("devices.kinds.equipment")
 };
 
 /** Devices of the same sort, listed together. A place has a handful of doors and
@@ -103,7 +117,9 @@ export const DEVICE_GROUP_LABELS: Readonly<Record<DeviceKind, string>> = {
     light: en("devices.groups.light"),
     sensor: en("devices.groups.sensor"),
     appliance: en("devices.groups.appliance"),
-    litter: en("devices.groups.litter")
+    litter: en("devices.groups.litter"),
+    machine: en("devices.groups.machine"),
+    equipment: en("devices.groups.equipment")
 };
 
 /** Whether a word off a device row is a kind this build knows. A device synced by
@@ -422,7 +438,13 @@ const KIND_ACTIONS: Readonly<Record<DeviceKind, readonly DeviceAction[]>> = {
     appliance: ["stop"],
     // A litter box runs its cycles when told, and is set the way its app sets
     // it. Which settings a box has is the box's (`litterCommandIssue`).
-    litter: ["clean", "pause", "resume", "dump", "reset-deodorizer", "set-option"]
+    litter: ["clean", "pause", "resume", "dump", "reset-deodorizer", "set-option"],
+    // An appliance that describes itself (`profile-kinds`) is switched where its
+    // profile has a power switch - which is what makes it a machine rather than
+    // equipment - and set property by property from its panel. Those settings
+    // are a panel of their own, like a switch's, so they are not buttons here.
+    machine: ["turn-on", "turn-off"],
+    equipment: []
 };
 
 export function actionsFor(kind: string): readonly DeviceAction[] {
@@ -446,7 +468,8 @@ export function isAirKind(kind: string): boolean {
 export function acceptsAction(kind: string, action: DeviceAction): boolean {
     return (
         actionsFor(kind).includes(action) ||
-        (action === "set-option" && isSwitchSettingsKind(deviceKind(kind)))
+        (action === "set-option" &&
+            (isSwitchSettingsKind(deviceKind(kind)) || isProfileKind(deviceKind(kind))))
     );
 }
 
@@ -693,7 +716,7 @@ export function applyClimate(settings: ClimateSettings, command: ClimateCommand)
 /** One change to a device that takes a setting: an air conditioner's or a
  *  purifier's. The two share action words and differ in what they carry. */
 export type DeviceCommand =
-    ClimateCommand | AirCommand | LightCommand | LitterCommand | SwitchCommand;
+    ClimateCommand | AirCommand | LightCommand | LitterCommand | SwitchCommand | ProfileCommand;
 
 /** The shape of a setting as it arrives from anywhere, either kind's. Which kind
  *  it has to be is the device's to decide: `commandIssue` checks it again
@@ -703,7 +726,8 @@ export const deviceCommandSchema = z.union([
     airCommandSchema,
     lightCommandSchema,
     litterCommandSchema,
-    switchCommandSchema
+    switchCommandSchema,
+    profileCommandSchema
 ]);
 
 /** What a device holds that a command is checked against. */
@@ -717,6 +741,8 @@ export interface CommandTarget {
     readonly litter?: LitterView | null;
     /** A switch's or a socket's settings; optional like a light's. */
     readonly switchSettings?: SwitchSettings | null;
+    /** A profiled appliance's; optional like a light's. */
+    readonly profile?: ProfileView | null;
 }
 
 /** The command, read as the device's own kind's, or null when it is not one. */
@@ -729,8 +755,13 @@ export function commandFor(
     | { kind: "light"; command: LightCommand }
     | { kind: "litter"; command: LitterCommand }
     | { kind: "switch"; command: SwitchCommand }
+    | { kind: "profile"; command: ProfileCommand }
     | null {
     const which = deviceKind(kind);
+    if (isProfileKind(which)) {
+        const parsed = profileCommandSchema.safeParse(command);
+        return parsed.success ? { kind: "profile", command: parsed.data } : null;
+    }
     if (which === "climate") {
         const parsed = climateCommandSchema.safeParse(command);
         return parsed.success ? { kind: "climate", command: parsed.data } : null;
@@ -781,6 +812,7 @@ export function commandIssue(device: CommandTarget, command: DeviceCommand): str
     if (read.kind === "litter") return litterCommandIssue(device.litter ?? null, read.command);
     if (read.kind === "switch")
         return switchCommandIssue(device.switchSettings ?? null, read.command);
+    if (read.kind === "profile") return profileCommandIssue(device.profile ?? null, read.command);
     return read.kind === "climate"
         ? climateCommandIssue(device.climate, read.command)
         : airCommandIssue(device.air, read.command);
@@ -797,9 +829,12 @@ export function applyCommand(
     | { light: LightSettings }
     | { litter: LitterView }
     | { switchSettings: SwitchSettings }
+    | { profile: ProfileView }
     | null {
     const read = commandFor(device.kind, command);
     if (!read) return null;
+    if (read.kind === "profile")
+        return device.profile ? { profile: applyProfile(device.profile, read.command) } : null;
     if (read.kind === "light")
         return device.light ? { light: applyLight(device.light, read.command) } : null;
     if (read.kind === "litter")
@@ -854,6 +889,13 @@ export function badgeText(device: DeviceView, t: PlacesTranslator = en): string 
     }
     // A litter box says what it is doing: "Cleaning" rather than "On".
     if (kind === "litter" && device.litter) return litterStatusText(device.litter.status, t);
+    // A profiled appliance says the stage it is at where it reports one:
+    // "Rinsing" rather than "On". Equipment that is never off says so.
+    if (isProfileKind(kind)) {
+        const said = profileBadge(device.profile, t);
+        if (said) return said;
+        if (kind === "equipment") return t("devices.profile.running");
+    }
     if (kind === "climate" && device.state === "on" && device.climate?.mode) {
         return climateModeText(device.climate.mode, t);
     }
@@ -920,6 +962,9 @@ export interface DeviceView {
     /** A switch's or a socket's settings beside on and off, where it reports
      *  any. Null, or absent, for every other kind. */
     readonly switchSettings?: SwitchSettings | null;
+    /** What a profiled appliance reports and accepts (`profile-kinds`). Null,
+     *  or absent, for every other kind. */
+    readonly profile?: ProfileView | null;
     /** Whether it answers on this network or only through its maker's cloud.
      *  Null, or absent, where the make has no such choice. */
     readonly reach?: DeviceReach | null;

@@ -31,6 +31,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import {
     advancedProtectionEnrolled,
     advancedProtectionOwesKey,
+    securityProfileOwesKey,
     ADVANCED_PROTECTION_MIN_PASSKEYS,
     emailLinkSignInAllowed,
     passwordConfirmed,
@@ -50,6 +51,7 @@ import {
     samlSsoPlugin
 } from "./saml-sso.js";
 import { followTrustedDevice, recordTrustedDevice, type DeviceOrigin } from "./two-factor.js";
+import { refusesRememberedDevice, spendOutlivedTrustedPass } from "./security-profile.js";
 import {
     originHost,
     originIp,
@@ -326,6 +328,9 @@ const COOKIE_PREFIX = hostCookies.AUTH_COOKIE_PREFIX;
 /** better-auth's own name for the cookie naming a remembered browser's pass. */
 const TRUST_DEVICE_COOKIE = "trust_device";
 
+/** better-auth's own name for the cookie holding a pending two-factor challenge. */
+const TWO_FACTOR_COOKIE = "two_factor";
+
 /**
  * That cookie as it can appear in a jar: under its stem, which is what
  * `readWireCookies` hands every translated request, and the `__Host-` and
@@ -441,6 +446,62 @@ function describeTrustedDevices(plugin: BetterAuthPlugin): BetterAuthPlugin {
                         const held = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
                         const previous = typeof held === "string" ? held.split("!")[1] : undefined;
                         if (previous) await followTrustedDevice(user.id, previous, origin);
+                    })
+                }
+            ]
+        }
+    };
+}
+
+/**
+ * Hold a remembered browser to the security profile the account is held to.
+ *
+ * better-auth honors a pass for thirty days and renews it on every sign-in it
+ * admits, so on its own "remember this device" never ends. Before a challenged
+ * sign-in runs, a pass older than the profile allows - counted from when the
+ * second step was last answered on that browser - is spent, and the sign-in asks
+ * for the second step as it would on any other browser. Nothing is signed out:
+ * this only ever turns a skipped step back into an asked one, at a sign-in.
+ *
+ * An account that always asks for the second step spends every pass that way,
+ * and answering its challenge never mints a new one: a "remember this device"
+ * sent anyway - the screen hides the box, a hand-made request need not - is
+ * turned off before better-auth reads it.
+ */
+function boundTrustedDevices(plugin: BetterAuthPlugin): BetterAuthPlugin {
+    return {
+        ...plugin,
+        hooks: {
+            ...plugin.hooks,
+            before: [
+                ...(plugin.hooks?.before ?? []),
+                {
+                    matcher: (context) => challengedSignIn(context.path ?? "", context.body),
+                    handler: createAuthMiddleware(async (ctx) => {
+                        const cookie = ctx.context.createAuthCookie(TRUST_DEVICE_COOKIE);
+                        const held = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+                        const identifier =
+                            typeof held === "string" ? held.split("!")[1] : undefined;
+                        if (identifier) await spendOutlivedTrustedPass(identifier);
+                    })
+                },
+                {
+                    matcher: (context) =>
+                        TWO_FACTOR_VERIFY_PATHS.has(context.path ?? "") &&
+                        (context.body as { trustDevice?: unknown } | undefined)?.trustDevice ===
+                            true,
+                    handler: createAuthMiddleware(async (ctx) => {
+                        const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
+                        const challenge = await ctx.getSignedCookie(
+                            cookie.name,
+                            ctx.context.secret
+                        );
+                        // No challenge is better-auth's own refusal to make; leave it to it.
+                        if (typeof challenge !== "string" || !challenge) return;
+                        if (!(await refusesRememberedDevice(challenge))) return;
+                        return {
+                            context: { body: { ...(ctx.body as object), trustDevice: false } }
+                        };
                     })
                 }
             ]
@@ -689,7 +750,7 @@ const recordSignInMethod = createAuthMiddleware(async (ctx) => {
  */
 function buildPlugins(options: AuthOptions, address: string): BetterAuthPlugin[] {
     const plugins: BetterAuthPlugin[] = [
-        twoFactorPlugin(options),
+        boundTrustedDevices(twoFactorPlugin(options)),
         deviceAuthorizationPlugin(),
         connectionSignInPlugin(),
         opaqueSignInPlugin(),
@@ -1233,6 +1294,7 @@ async function sessionHeldBack(
  */
 async function owesKeySignIn(userId: string, sessionId: string): Promise<boolean> {
     if (await advancedProtectionOwesKey(userId, sessionId)) return true;
+    if (await securityProfileOwesKey(userId, sessionId)) return true;
     const row = await prisma.setting.findUnique({
         where: { key: INSTANCE_SECURITY_SETTING_KEY },
         select: { value: true }

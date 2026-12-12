@@ -132,6 +132,7 @@ import {
     Zap,
     type LucideIcon
 } from "lucide-react";
+import { TOOL_GROUPS } from "@/lib/tools/catalog";
 import { bundledNavEntries, bundledSections, bundledSubapps, placeNavEntries } from "@/lib/apps/bundled-apps";
 
 /**
@@ -319,7 +320,7 @@ const CORE_APPS: AppEntry[] = [
         notificationGroups: ["network"],
         category: "infrastructure",
         label: "Router", // i18n-ignore
-        description: "Run a Linux machine as your network's router", // i18n-ignore
+        description: "Run your network's router, access points and Wi-Fi", // i18n-ignore
         icon: Router,
         href: "/router",
         adminOnly: true
@@ -2706,12 +2707,10 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     ],
     router: [
         {
-            // Out of the rail: the app is this one screen. Kept so search finds it.
-            label: "Router setup", // i18n-ignore
+            label: "Linux machine", // i18n-ignore
             href: "/router",
             adminOnly: true,
             icon: Router,
-            hidden: true,
             keywords: [
                 "router",
                 "wan",
@@ -2724,7 +2723,39 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "starlink",
                 "port forward"
             ]
+        },
+        {
+            label: "Network equipment", // i18n-ignore
+            href: "/router/equipment",
+            adminOnly: true,
+            icon: Wifi,
+            keywords: [
+                "access point",
+                "controller",
+                "vlan",
+                "wifi",
+                "ssid",
+                "multi-wan",
+                "load balancing",
+                "mikrotik",
+                "routeros",
+                "unifi"
+            ]
         }
+    ],
+    // Every tool that is built, beside the front page that lists them all; one
+    // that is still coming has no screen yet, so it stays on the front page only.
+    tools: [
+        { label: "All tools", href: "/tools", icon: Wrench, keywords: ["convert", "resize", "optimize"] }, // i18n-ignore
+        ...TOOL_GROUPS.filter((group) => !group.soon).map(
+            (group): AppSection => ({
+                label: group.name,
+                href: group.href,
+                icon: group.icon,
+                keywords: [...group.does],
+                ...(group.permission === "tools.use" ? {} : { needs: group.permission })
+            })
+        )
     ],
     vpn: [
         {

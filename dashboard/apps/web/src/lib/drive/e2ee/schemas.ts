@@ -20,7 +20,16 @@ const driveKeyEnvelope = exactBytes(1 + 12 + 32 + 16);
 /** A 32-byte key sealed with the hybrid envelope: header, X-Wing encapsulation, key, tag. */
 const hybridKeyEnvelope = exactBytes(7 + 1120 + 32 + 16);
 const version = z.number().int().min(1).max(0x7fffffff);
-const grantId = z.string().uuid();
+/**
+ * A UUID, lowercased before anything uses it: ids reach storage paths and the
+ * browser's key bindings, and one id in two spellings would be two names on
+ * a case-sensitive storage and two different bindings.
+ */
+export const lowerUuid = z
+    .string()
+    .uuid()
+    .transform((value) => value.toLowerCase());
+const grantId = lowerUuid;
 
 /** Bytes a node's sealed name and listing facts may take: version, nonce, padded JSON, tag. */
 export const METADATA_MAX_BYTES = 4096;
@@ -31,9 +40,9 @@ const wrappedKey = exactBytes(1 + 12 + 32 + 16);
 const metadata = z.string().min(Math.ceil(((1 + 12 + 64 + 16) * 4) / 3)).max(Math.ceil((METADATA_MAX_BYTES * 4) / 3)).regex(BASE64URL);
 const nameTag = exactBytes(32);
 const signature = exactBytes(64);
-const nodeId = z.string().uuid();
+const nodeId = lowerUuid;
 /** The root, or a node of this account's tree. */
-const parentId = z.union([z.literal("root"), z.string().uuid()]);
+const parentId = z.union([z.literal("root"), lowerUuid]);
 /** The size of a sealed blob: at least its header and one sealed chunk, at most 1 TiB. */
 export const SEALED_MAX_BYTES = 2 ** 40;
 const sealedSize = z.number().int().min(1 + 32 + 16).max(SEALED_MAX_BYTES);
@@ -48,8 +57,12 @@ export const driveE2eeBody = z.discriminatedUnion("op", [
         signPublicKey,
         hpkePublicKey,
         envelope: driveKeyEnvelope,
-        rootEnvelope: hybridKeyEnvelope
+        rootEnvelope: hybridKeyEnvelope,
+        // Optional only for a tab opened before it was sent: a root left unsigned is made again on the next open.
+        rootSignature: signature.optional()
     }),
+    z.object({ op: z.literal("sign-root"), dkVersion: version, rootSignature: signature }),
+    z.object({ op: z.literal("replace-root"), dkVersion: version, rootEnvelope: hybridKeyEnvelope, rootSignature: signature }),
     z.object({ op: z.literal("turn-on") }),
     z.object({ op: z.literal("turn-off") }),
     z.object({ op: z.literal("set-padding"), padding: z.boolean() }),

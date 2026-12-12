@@ -13,6 +13,8 @@ import { getTranslations } from "@/lib/i18n/request";
 import * as service from "@/lib/router/equipment/service";
 import * as networks from "@/lib/router/equipment/network-service";
 import * as controller from "@/lib/router/equipment/controller-service";
+import * as native from "@/lib/router/equipment/inform/service";
+import { normalizeAddressInput } from "@/lib/router/equipment/inform/adopt-input";
 import type { WanPlan } from "@/lib/router/equipment/wan";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
 
@@ -152,7 +154,9 @@ export async function controllerViewAction(): Promise<Result<{ view: controller.
     }
 }
 
-export async function startControllerAction(): Promise<Result<{ view: controller.ControllerView }>> {
+export async function startControllerAction(): Promise<
+    Result<{ view: controller.ControllerView }>
+> {
     const user = await requireAdmin();
     try {
         await controller.startController();
@@ -184,7 +188,9 @@ export async function stopControllerAction(): Promise<Result> {
     }
 }
 
-export async function revealControllerPasswordAction(): Promise<Result<{ username: string; password: string }>> {
+export async function revealControllerPasswordAction(): Promise<
+    Result<{ username: string; password: string }>
+> {
     const user = await requireAdmin();
     try {
         const found = await controller.controllerPassword();
@@ -196,6 +202,73 @@ export async function revealControllerPasswordAction(): Promise<Result<{ usernam
             targetId: "unifi-controller"
         });
         return found;
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function nativeViewAction(): Promise<Result<{ view: native.NativeView }>> {
+    await requireAdmin();
+    try {
+        return { view: await native.nativeView() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function checkInformAction(): Promise<Result<{ check: native.InformCheck }>> {
+    await requireAdmin();
+    try {
+        return { check: await native.checkInformRoute() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function adoptWaitingAction(input: unknown): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await native.adoptWaiting(input);
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.ap.adopt",
+            targetType: "network-equipment",
+            targetId: native.macSchema.parse(input).mac
+        });
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function adoptByAddressAction(input: unknown): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await native.adoptByAddress(input);
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.ap.adopt",
+            targetType: "network-equipment",
+            targetId: normalizeAddressInput((input ?? {}) as object).address
+        });
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function deviceCommandAction(input: unknown): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await native.queueCommand(input);
+        const parsed = native.commandSchema.parse(input);
+        await recordAudit({
+            actorId: user.id,
+            action: `router.equipment.ap.${parsed.command}`,
+            targetType: "network-equipment",
+            targetId: parsed.mac
+        });
+        return {};
     } catch (error) {
         return failed(error);
     }

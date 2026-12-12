@@ -78,6 +78,7 @@ export {
     SEVERITY_ORDER,
     splitPackage,
     VulnerabilityTable,
+    type FindingFilters,
     type ImageFinding,
     type SortKey,
     type VulnerabilityTableLabels

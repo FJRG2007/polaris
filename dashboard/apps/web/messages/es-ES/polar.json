@@ -3287,7 +3287,10 @@
                 "swarm": "Este servidor ejecuta un swarm, que publicaría el servidor de modelos en todas sus direcciones.",
                 "view-as": "Estás viendo como otra persona, así que no se guarda nada.",
                 "too-large-body": "Es demasiado para guardarlo de una vez."
-            }
+            },
+            "notAnsweringTitle": "El servidor de modelos no responde",
+            "restart": "Reiniciar servidor",
+            "restarting": "Reiniciando el servidor de modelos. Tus modelos se conservan."
         },
         "errors": {
             "offline": "Abre Polaris en ese equipo para usar aquí sus modelos.",
@@ -4528,6 +4531,7 @@
             "models": "{count, plural, one {# modelo} other {# modelos}}",
             "lanLabel": "Buscar también en estas direcciones de red",
             "lanHint": "Solo direcciones privadas, como 192.168.1.20. No se accede a nada más de tu red.",
+            "full": "Es el máximo de direcciones que Polaris revisa. Quita una para añadir otra.",
             "add": "Añadir",
             "remove": "Quitar {host}",
             "invalid": "Escribe una IP privada, como 192.168.1.20.",

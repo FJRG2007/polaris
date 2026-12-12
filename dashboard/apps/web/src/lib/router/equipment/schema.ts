@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { isPrivateIp } from "@polaris/core";
+import { providerOf } from "./providers";
 
 export const EQUIPMENT_KINDS = ["routeros", "unifi"] as const;
 export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number];
@@ -64,10 +65,9 @@ export function plainAllowed(host: string): boolean {
     return ipVersion(host) !== 0 && isPrivateIp(host);
 }
 
-/** The port each kind answers on when none is given. */
+/** The port each kind answers on when none is given (its row in `providers.ts`). */
 export function defaultPort(kind: EquipmentKind, scheme: Scheme): number {
-    if (kind === "unifi") return scheme === "https" ? 8443 : 8080;
-    return scheme === "https" ? 443 : 80;
+    return providerOf(kind).ports[scheme];
 }
 
 const host = z

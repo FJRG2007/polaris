@@ -253,7 +253,9 @@ export function SessionsView({
         if (!ok) return;
         setBusyId(group.key);
         setError(null);
-        const result = await gate.run(() => signOutDeviceGroupAction({ key: group.key, label: device, os: group.os }));
+        const result = await gate.run(() =>
+            signOutDeviceGroupAction({ key: group.key, label: device, os: group.os })
+        );
         setBusyId(null);
         if (!result) return;
         if (result.error) setError(result.error);
@@ -272,7 +274,9 @@ export function SessionsView({
         if (!ok) return;
         setBusyId(group.key);
         setError(null);
-        const result = await gate.run(() => blockDeviceAction({ key: group.key, label: device, os: group.os }));
+        const result = await gate.run(() =>
+            blockDeviceAction({ key: group.key, label: device, os: group.os })
+        );
         setBusyId(null);
         if (!result) return;
         if (result.error) setError(result.error);
@@ -317,9 +321,7 @@ export function SessionsView({
                     <CardBody className="flex flex-col gap-3">
                         <div>
                             <h2 className="text-sm font-medium">{t("sessions.pending.title")}</h2>
-                            <p className={settingType.hint}>
-                                {t("sessions.pending.hint")}
-                            </p>
+                            <p className={settingType.hint}>{t("sessions.pending.hint")}</p>
                         </div>
                         {pending.map((session) => (
                             <div
@@ -530,7 +532,7 @@ export function ApproveSignInDialog({
                         />
                     </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>

@@ -45,7 +45,7 @@ import {
 } from "./references";
 import { pollsFor, type ChatPollView } from "./polls";
 import { locationsFor, type ChatLocationView } from "./locations";
-import { mentionsReader, readerTeams } from "./notify";
+import { mentionsReader, readerTeams, sealedNamesReader } from "./notify";
 import {
     noticeExcerpt,
     noticeParts,
@@ -2625,7 +2625,10 @@ export const MESSAGE_SELECT = {
     components: true,
     audience: true,
     // Whether the row is sealed (docs/chat-e2ee-mls.md); the sealed bytes are read apart, by `read-sealed`.
-    e2eeEpoch: true
+    e2eeEpoch: true,
+    // Who a sealed one names, said by its device beside the seal (`sealed-mentions.ts`): for the reader's mark.
+    e2eeMentions: true,
+    e2eeRoomMention: true
 } as const;
 
 interface Row {
@@ -2668,6 +2671,9 @@ interface Row {
     audience?: readonly string[];
     /** Set on a sealed message (the epoch it was sealed in). */
     e2eeEpoch?: bigint | null;
+    /** Who a sealed message names, and the room mention - see `sealed-mentions.ts`. Optional as above. */
+    e2eeMentions?: readonly string[];
+    e2eeRoomMention?: string | null;
 }
 
 /** The buttons and forms a message carries; none once it is deleted. */
@@ -3020,7 +3026,8 @@ export async function decorateMessages(
             .filter(
                 (row) =>
                     row.deletedAt === null &&
-                    mentionsReader(row.body, actor.id, teams, row.authorId === actor.id)
+                    (mentionsReader(row.body, actor.id, teams, row.authorId === actor.id) ||
+                        sealedNamesReader(row, actor.id, row.authorId === actor.id))
             )
             .map((row) => row.id)
     );

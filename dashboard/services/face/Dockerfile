@@ -21,7 +21,9 @@ ENV PYTHONUNBUFFERED=1 \
 # opencv is a hard dependency of the analysis library and wants a couple of
 # system libraries even when nothing is ever drawn on screen. Debian 13, patched
 # at build: its system libraries have fixes 12 lacks.
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+ARG POLARIS_OS_REFRESH=""
+RUN echo "packages as of ${POLARIS_OS_REFRESH:-this build}" && \
+    apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libgl1 libglib2.0-0t64 ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 

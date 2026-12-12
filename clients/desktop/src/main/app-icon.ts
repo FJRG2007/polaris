@@ -434,7 +434,7 @@ function setIcons(window: BrowserWindow | null, icon: AppIcon): void {
             ico = { png: key, file: writeTaskbarIcon(image) };
             // The button of a window that carries the app's id is drawn from the
             // shortcut that carries it, so the shortcuts wear the season too.
-            syncShortcutIcons(image ? ico.file : null);
+            void syncShortcutIcons(image ? ico.file : null);
         }
     }
     const file = process.platform === "win32" ? ico?.file ?? null : null;

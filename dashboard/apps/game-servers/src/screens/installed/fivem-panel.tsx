@@ -1051,7 +1051,7 @@ function PlayerRow({
                         )}
             </td>
             <td className="px-3 py-2">
-                <div className="flex items-center justify-end gap-0.5">
+                <div className="flex flex-wrap items-center justify-end gap-0.5">
                     {busy && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
                     {canModerate && entry.identifier && !entry.allowed && (
                         <PlayerIconAction

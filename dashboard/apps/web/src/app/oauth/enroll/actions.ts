@@ -62,7 +62,7 @@ export interface PendingEnrollment {
  */
 export async function pendingEnrollmentAction(): Promise<PendingEnrollment | null> {
     const user = await resolveSession();
-    if (!user || !(await owesSecondFactor(user.id))) return null;
+    if (!user || !(await owesSecondFactor(user.id, user.sessionCreatedAt))) return null;
     return { account: user.email, name: user.name, options: await enrollmentOptions(user.id) };
 }
 

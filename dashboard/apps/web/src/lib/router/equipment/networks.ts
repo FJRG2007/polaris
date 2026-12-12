@@ -129,6 +129,29 @@ export function wifiWithoutTrunk(plan: Pick<NetworkPlan, "trunkPorts" | "network
     return plan.trunkPorts.length === 0 && plan.networks.some((one) => one.wifi);
 }
 
+const PLAN_PROBLEMS = [
+    "vlanTaken",
+    "subnetOverlap",
+    "portTaken",
+    "duplicate",
+    "oneHomeAutomation"
+] as const;
+
+/** What stops a draft from being applied, said about the network it is on. */
+export function planProblem(
+    draft: NetworkPlanInput
+): { code: (typeof PLAN_PROBLEMS)[number] | "other"; name: string } | null {
+    const check = networkPlanSchema.safeParse(draft);
+    if (check.success) return null;
+    const issue = check.error.issues[0]!;
+    const index =
+        issue.path[0] === "networks" && typeof issue.path[1] === "number" ? issue.path[1] : -1;
+    return {
+        code: PLAN_PROBLEMS.find((one) => one === issue.message) ?? "other",
+        name: (draft.networks[index] as { name?: string } | undefined)?.name ?? ""
+    };
+}
+
 export const EMPTY_NETWORK_PLAN: NetworkPlan = { bridge: "bridge", trunkPorts: [], networks: [] };
 
 /** The suggested home automation network: its own VLAN and subnet, internet off. */
@@ -221,7 +244,11 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
     const controller = context.controllerAddress ?? null;
     const adoption = controller ? option43(controller) : null;
     if (adoption && plan.networks.some(adopts))
-        add("/ip/dhcp-server/option", "unifi:option", { name: ADOPTION_OPTION, code: "43", value: adoption });
+        add("/ip/dhcp-server/option", "unifi:option", {
+            name: ADOPTION_OPTION,
+            code: "43",
+            value: adoption
+        });
 
     for (const network of plan.networks) {
         const names = namesOf(network);

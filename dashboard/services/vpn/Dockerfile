@@ -8,28 +8,28 @@
 # and the entrypoint writes it out. The upstream image is distroless with no
 # shell to do that, so the released binary is put onto a small base that has one.
 #
-# Pinned, and checked against the checksums the release publishes, rather than
-# tracking latest: every device on the tailnet talks to this server, and the
-# control protocol is the last thing that should change under them without
-# anybody choosing to.
-FROM alpine:3.24
+# Pinned to a release rather than tracking latest: every device on the tailnet
+# talks to this server, and the control protocol is the last thing that should
+# change under them without anybody choosing to. The release is compiled here
+# from its tagged source, checked against the commit pinned in
+# docker/go-tools/build.sh, with a current Go and patched libraries: the released
+# binary carries the Go and the libraries that release locked, which is where
+# this image's findings were. The binary still reports the release's own version.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25 AS go-tools
+RUN apk add --no-cache git
 ARG TARGETARCH
-ARG HEADSCALE_VERSION=0.29.6
-# From https://github.com/juanfont/headscale/releases/download/v0.29.6/checksums.txt
-ARG HEADSCALE_SHA256_AMD64=7477c374949eea6fb7cf3cbff14dbef49e4d118d9a33557d6764a77ece617e53
-ARG HEADSCALE_SHA256_ARM64=7b3c792ebe10e1a81a0c8d9674aee8eb540e7dbb7ccb80a98b71024da4c72a48
+COPY docker/go-tools/build.sh /go-tools/build.sh
+RUN OUT=/out sh /go-tools/build.sh headscale
+
+FROM alpine:3.25
+# Changed by CI once a week (dashboard-publish.yml), so the `apk upgrade` below
+# runs again then even when a layer cache holds an older one.
+ARG POLARIS_OS_REFRESH=""
 RUN set -eu; \
+    echo "packages as of ${POLARIS_OS_REFRESH:-this build}"; \
     apk upgrade --no-cache; apk add --no-cache ca-certificates tzdata; \
-    case "$TARGETARCH" in \
-        amd64) sum="$HEADSCALE_SHA256_AMD64" ;; \
-        arm64) sum="$HEADSCALE_SHA256_ARM64" ;; \
-        *) echo "vpn: no Headscale build for $TARGETARCH" >&2; exit 1 ;; \
-    esac; \
-    wget -q -O /usr/local/bin/headscale \
-        "https://github.com/juanfont/headscale/releases/download/v${HEADSCALE_VERSION}/headscale_${HEADSCALE_VERSION}_linux_${TARGETARCH}"; \
-    echo "$sum  /usr/local/bin/headscale" | sha256sum -c -; \
-    chmod +x /usr/local/bin/headscale; \
     mkdir -p /etc/headscale /var/lib/headscale /var/run/headscale
+COPY --from=go-tools /out/headscale /usr/local/bin/headscale
 COPY services/vpn/entrypoint.sh /polaris-entrypoint.sh
 RUN chmod +x /polaris-entrypoint.sh
 

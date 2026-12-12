@@ -8,6 +8,12 @@
 import * as actions from "./actions";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    useRevealListed,
+    useServerListed
+} from "@/components/already-listed";
 import { LINKED_RECORD_CLASS, useLinkedRecord } from "@/components/use-linked-record";
 import { IconAction } from "@/components/icon-action";
 import { RelativeTime } from "@/components/relative-time";
@@ -17,7 +23,11 @@ import { deliveryReason } from "./delivery-reason";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { OutboundHookView } from "@/lib/notifications/outbound-hooks";
-import { MAX_OUTBOUND_WEBHOOKS, outboundWebhookInputSchema, type NotificationGroup } from "@polaris/core";
+import {
+    MAX_OUTBOUND_WEBHOOKS,
+    outboundWebhookInputSchema,
+    type NotificationGroup
+} from "@polaris/core";
 import { NotificationGroupMark } from "@/components/notification-group-mark";
 import {
     KeyRound,
@@ -149,8 +159,13 @@ export function WebhooksView({
                                 <li
                                     key={hook.id}
                                     id={`webhook-${hook.id}`}
+                                    tabIndex={-1}
                                     aria-current={linked === hook.id ? "true" : undefined}
-                                    className={cn("flex flex-col gap-1 px-4 py-3", linked === hook.id && LINKED_RECORD_CLASS)}
+                                    className={cn(
+                                        "flex flex-col gap-1 px-4 py-3",
+                                        LISTED_ROW_FOCUS,
+                                        linked === hook.id && LINKED_RECORD_CLASS
+                                    )}
                                 >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div className="min-w-0 flex-1">
@@ -392,6 +407,14 @@ function EndpointDialog({
             field === "name" ? !name.trim() : field === "url" ? !url.trim() : picked.size === 0;
         return issue && !empty ? issue.message : null;
     };
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // The URL is stored encrypted, so the server compares it as it is typed; adding
+    // refuses the same URL again (`outboundHookTo`).
+    const typedUrl = url.trim();
+    const listed = useServerListed(
+        !hook && outboundWebhookInputSchema.shape.url.safeParse(url).success ? typedUrl : null,
+        () => actions.outboundHookTakenAction(typedUrl)
+    );
     const unchanged =
         hook !== undefined &&
         picked.size === hook.events.length &&
@@ -407,7 +430,7 @@ function EndpointDialog({
     }
 
     function submit() {
-        if (!checked.success) return;
+        if (!checked.success || listed) return;
         setError(null);
         startTransition(async () => {
             if (hook) {
@@ -428,7 +451,7 @@ function EndpointDialog({
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent>
+            <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>
                         {hook
@@ -466,7 +489,15 @@ function EndpointDialog({
                                     onChange={(event) => setUrl(event.target.value)}
                                     placeholder="https://example.com/hooks/polaris"
                                 />
-                                {fieldError("url") ? (
+                                {listed ? (
+                                    <AlreadyListed
+                                        name={listed.name}
+                                        onShow={() => {
+                                            reveal(`webhook-${listed.id}`);
+                                            onClose();
+                                        }}
+                                    />
+                                ) : fieldError("url") ? (
                                     <span className="text-xs text-danger">{fieldError("url")}</span>
                                 ) : null}
                             </label>
@@ -502,7 +533,11 @@ function EndpointDialog({
                                 <fieldset key={group} className="mb-2 last:mb-0">
                                     <legend className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                                         {groupIds.get(group) ? (
-                                            <NotificationGroupMark group={groupIds.get(group)!} label={group} size={14} />
+                                            <NotificationGroupMark
+                                                group={groupIds.get(group)!}
+                                                label={group}
+                                                size={14}
+                                            />
                                         ) : null}
                                         <span className="truncate" title={group}>
                                             {group}
@@ -534,13 +569,13 @@ function EndpointDialog({
                         </div>
                     </div>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose} disabled={pending}>
                             {tc("actions.cancel")}
                         </Button>
                         <Button
                             onClick={submit}
-                            disabled={pending || !checked.success || unchanged}
+                            disabled={pending || !checked.success || unchanged || listed !== null}
                         >
                             {hook ? t("webhooks.form.save") : t("webhooks.list.add")}
                         </Button>

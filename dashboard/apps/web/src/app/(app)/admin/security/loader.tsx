@@ -7,6 +7,7 @@ import { AfterPaint } from "@/components/after-paint";
 import { PasswordMigrationCard } from "./password-migration-card";
 import { ChatMigrationCard } from "./chat-migration-card";
 import { CaptchaCard } from "./captcha-card";
+import { SecurityProfileCard } from "./security-profile-card";
 
 /** Sign-in rules are security settings, so they are never kept in the tab. */
 export function SecurityAdminLoader({ revision }: { revision: number }) {
@@ -18,6 +19,7 @@ export function SecurityAdminLoader({ revision }: { revision: number }) {
             revision={revision}
             skeleton={
                 <>
+                    <CardSkeleton lines={6} />
                     <CardSkeleton lines={4} />
                     <CardSkeleton lines={4} />
                     <CardSkeleton lines={4} className="max-w-2xl" />
@@ -27,16 +29,34 @@ export function SecurityAdminLoader({ revision }: { revision: number }) {
         >
             {(data) => (
                 <>
-                    <SecurityAdmin policy={data.policy} mailReady={data.mailReady} phoneReady={data.phoneReady} />
+                    <div className="max-w-2xl">
+                        <SecurityProfileCard
+                            current={data.profile}
+                            ownKey={data.ownKey}
+                            alwaysAsk={data.alwaysAsk}
+                        />
+                    </div>
+                    <SecurityAdmin
+                        policy={data.policy}
+                        mailReady={data.mailReady}
+                        phoneReady={data.phoneReady}
+                        profileActive={data.profile !== "off"}
+                    />
                     <div className="max-w-2xl">
                         <CaptchaCard current={data.captcha} />
                     </div>
                     <div className="max-w-2xl">
-                        <PasswordMigrationCard moved={data.passwords.moved} total={data.passwords.total} />
+                        <PasswordMigrationCard
+                            moved={data.passwords.moved}
+                            total={data.passwords.total}
+                        />
                     </div>
                     {data.chatMigration ? (
                         <div className="max-w-2xl">
-                            <ChatMigrationCard progress={data.chatMigration.progress} conversations={data.chatMigration.conversations} />
+                            <ChatMigrationCard
+                                progress={data.chatMigration.progress}
+                                conversations={data.chatMigration.conversations}
+                            />
                         </div>
                     ) : null}
                 </>

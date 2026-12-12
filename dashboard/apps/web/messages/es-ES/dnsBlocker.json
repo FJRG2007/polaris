@@ -206,6 +206,7 @@
         "cacheRange": "El tiempo mínimo no puede pasar del máximo."
     },
     "errors": {
+        "deviceTaken": "Esa dirección ya está en la lista de dispositivos.",
         "notInstalled": "Filtro de red no está instalado. Instálalo antes desde Apps de Polaris.",
         "tooLarge": "Estas reglas son demasiado largas para aplicarlas. Quita algunas de las tuyas y guarda de nuevo.",
         "noAddress": "Esta máquina aún no tiene dirección en tu red. Vuelve a comprobarlo en un minuto.",

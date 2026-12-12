@@ -73,7 +73,10 @@ export const DISCOVER_MS = 5 * 60 * SECOND;
 const SLOW_CONNECTIONS: Readonly<Record<string, number>> = {
     "switchbot-cloud": 60 * SECOND,
     // PETKIT's cloud is not a published API; a box is read once a minute.
-    "petkit-cloud": 60 * SECOND
+    "petkit-cloud": 60 * SECOND,
+    // LG publish no request allowance for ThinQ Connect, and answer a busy
+    // account with a refusal: read once a minute, like the other quotas.
+    "lg-thinq": 60 * SECOND
 };
 
 /** Units that wedge when they are asked too often are read at the cloud

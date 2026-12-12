@@ -20,7 +20,7 @@ interface Row {
 }
 
 let rows: Row[] = [];
-let message: { channelId: string; body: string; deletedAt: Date | null } | null = null;
+let message: { channelId: string; body: string; deletedAt: Date | null; e2eeEpoch?: bigint | null } | null = null;
 /** Whether the reader still reaches the room. */
 let reachable = true;
 /** Whether the history floor lets them read this message. */
@@ -272,5 +272,13 @@ describe("firing", () => {
         expect(alerts[0]!.title).toBe("notices.reminderDeleted");
         expect(alerts[0]!.body).toBeUndefined();
         expect(JSON.stringify(alerts[0])).not.toContain("Friday");
+    });
+
+    it("says a neutral line for a sealed message, never an empty notice (its words never reach the server)", async () => {
+        due();
+        message = { channelId: "c1", body: "", deletedAt: null, e2eeEpoch: 3n };
+        expect((await sweepDueReminders(NOW)).sent).toBe(1);
+        expect(alerts[0]!.title).toBe("notices.reminder");
+        expect(alerts[0]!.body).toBe("sealedHere.reminderBody");
     });
 });

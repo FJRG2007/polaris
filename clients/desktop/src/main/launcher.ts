@@ -50,7 +50,7 @@ import { takeFocus } from "./window-front";
 import { launcherBounds, samePlace, type Rect } from "./launcher-placement";
 import { installedApps, installedAppsRead, installedGames, listedApps, openListedApp, type InstalledApp } from "./launcher-apps";
 import { gameExe, iconCandidates, PICTURE_FILE } from "./launcher-icons";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { CLIPBOARD_LIMIT, isConcealed, withClip, type ClipEntry } from "@/shared/clipboard-history";
 import { DEFAULT_LAUNCHER_BINDING, displayAccelerator, launcherAccelerator } from "@/shared/launcher-hotkey";
 import { conflictSentence, findLaunchers, likelyHolders, type FoundLauncher } from "@/shared/launcher-conflicts";
@@ -199,8 +199,41 @@ let clips: readonly ClipEntry[] = [];
 /** The history between runs: encrypted by the system, or memory only (see `clipboard-store`). */
 let store: ClipboardStore | null = null;
 
+/**
+ * The history file is written off the main process's turn: up to a thousand
+ * clips of 20,000 characters each, written synchronously after every copy, held
+ * the window while someone copied and pasted. A write in flight never lands
+ * after the file was removed (`generation`); at quit it is written at once.
+ */
+let clipWrites: Promise<void> = Promise.resolve();
+let clipGeneration = 0;
+let clipWritesSync = false;
+
 function clipboardStore(): ClipboardStore {
     const path = join(app.getPath("userData"), "clipboard-history.bin");
+    const writeNow = (data: Uint8Array) => {
+        const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
+        writeFileSync(temp, data, { mode: 0o600 });
+        try {
+            renameSync(temp, path);
+        } catch (caught) {
+            rmSync(temp, { force: true });
+            throw caught;
+        }
+    };
+    const writeLater = async (data: Uint8Array, generation: number) => {
+        if (generation !== clipGeneration) return;
+        const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
+        await writeFile(temp, data, { mode: 0o600 });
+        if (generation !== clipGeneration) {
+            await rm(temp, { force: true });
+            return;
+        }
+        await rename(temp, path).catch(async (caught: unknown) => {
+            await rm(temp, { force: true });
+            throw caught;
+        });
+    };
     store ??= new ClipboardStore(
         {
             available: () => safeStorage.isEncryptionAvailable(),
@@ -217,19 +250,34 @@ function clipboardStore(): ClipboardStore {
                 }
             },
             write: (data) => {
-                const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
-                writeFileSync(temp, data, { mode: 0o600 });
-                try {
-                    renameSync(temp, path);
-                } catch (caught) {
-                    rmSync(temp, { force: true });
-                    throw caught;
-                }
+                if (clipWritesSync) return writeNow(data);
+                const generation = clipGeneration;
+                clipWrites = clipWrites.then(() => writeLater(data, generation)).catch(() => undefined);
             },
-            remove: () => rmSync(path, { force: true })
+            remove: () => {
+                clipGeneration += 1;
+                rmSync(path, { force: true });
+            }
         }
     );
     return store;
+}
+
+/** How long after a copy the history is written: a burst of copies is one write. */
+const CLIP_SAVE_MS = 2_000;
+let clipSave: NodeJS.Timeout | null = null;
+
+function saveClipsSoon(): void {
+    if (clipSave) return;
+    clipSave = setTimeout(saveClipsNow, CLIP_SAVE_MS);
+    clipSave.unref?.();
+}
+
+function saveClipsNow(): void {
+    if (clipSave) clearTimeout(clipSave);
+    clipSave = null;
+    if (!settings.toggle("launcherClipboard")) return;
+    clips = clipboardStore().save(clips, Date.now(), keepMs());
 }
 
 function keepMs(): number {
@@ -911,6 +959,8 @@ function watchClipboard(): void {
     if (!wanted) {
         if (clipTimer) clearInterval(clipTimer);
         clipTimer = null;
+        if (clipSave) clearTimeout(clipSave);
+        clipSave = null;
         clips = [];
         lastClip = "";
         // Off means kept nowhere: the file goes too.
@@ -955,7 +1005,8 @@ async function lookAtClipboard(): Promise<void> {
     // Copied again while this looked: the newer copy is the next look's.
     if (!concealed && lastClip === text && settings.toggle("launcherClipboard")) {
         const now = Date.now();
-        clips = clipboardStore().save(withClip(clips, text, now, CLIPBOARD_LIMIT), now, keepMs());
+        clips = withClip(clips, text, now, CLIPBOARD_LIMIT);
+        saveClipsSoon();
     }
 }
 
@@ -1091,6 +1142,13 @@ export function stopLauncher(): void {
     release = null;
     if (clipTimer) clearInterval(clipTimer);
     clipTimer = null;
+    // Quitting: the last copies are written now, not after the process is gone.
+    if (clipSave) {
+        // A write still queued holds older clips than this one: it must not land after it.
+        clipGeneration += 1;
+        clipWritesSync = true;
+        saveClipsNow();
+    }
     if (warmTimer) clearTimeout(warmTimer);
     warmTimer = null;
     if (refreshTimer) clearTimeout(refreshTimer);

@@ -206,6 +206,7 @@
         "cacheRange": "The least time cannot be more than the most."
     },
     "errors": {
+        "deviceTaken": "That address is already on the device list.",
         "notInstalled": "Network filter is not installed. Install it from Polaris apps first.",
         "tooLarge": "These rules are too long to apply. Remove some of your own rules and save again.",
         "noAddress": "This machine has no address on your network yet. Check again in a minute.",

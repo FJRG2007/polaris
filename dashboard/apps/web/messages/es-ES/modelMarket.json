@@ -70,6 +70,30 @@
         "noRuntime": {
             "embedding": "Los modelos de embeddings no se usan en el chat.",
             "media": "Los modelos de voz e imagen necesitan un motor que Polaris aún no instala."
+        },
+        "local": {
+            "on": "Estimado en {place}",
+            "speed": "~{count} tokens/s",
+            "params": "Parámetros",
+            "price": "Precio",
+            "free": "Gratis",
+            "freeHint": "Se ejecuta en tu propio hardware: sin precio por token.",
+            "files": "{count} archivos ({range}), {sizes}",
+            "weights": "Solo pesos completos ({size}). Descarga una versión GGUF para ejecutarlo.",
+            "fit": "En {place}: {quant} ocupa {memory} de memoria y {disk} de disco.",
+            "fitBuild": "En {place}: una versión {quant} ocuparía unos {memory} de memoria y {disk} de disco.",
+            "picker": "Estimaciones para",
+            "why": {
+                "nowhere": "Todavía no hay dónde ejecutarlo. Conecta Polaris Desktop o enciende un servidor de modelos.",
+                "unmeasured": "Este equipo aún no ha informado de su memoria.",
+                "unread": "No se pudo leer Hugging Face ahora. Vuelve a abrir la página para intentarlo.",
+                "unsized": "Su editor no indica su tamaño, así que no hay estimación."
+            },
+            "missing": {
+                "gated": "El repositorio es restringido: su editor lo comparte solo tras aceptar sus términos.",
+                "unpublished": "Su editor no lo indica."
+            },
+            "engine": "Más rápido allí con {engine}."
         }
     },
     "empty": "Ningún modelo coincide con estos filtros.",

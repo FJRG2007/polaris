@@ -48,5 +48,24 @@
         "reportUnreadable": "No se pudo leer el informe del analizador. Actualiza Polaris desde Ajustes y vuelve a analizar.",
         "daemonOutdated": "Esto necesita un Polaris más reciente. Actualiza desde Ajustes y vuelve a intentarlo.",
         "noDaemon": "Este Polaris funciona sin su servicio de host y no puede analizar imágenes aquí."
+    },
+    "export": {
+        "button": "Exportar",
+        "all": "Exportar todo",
+        "markdown": "Copiar como Markdown",
+        "json": "Descargar JSON",
+        "csv": "Descargar CSV",
+        "allLabel": "Exportar los hallazgos de todas las imágenes",
+        "imageLabel": "Exportar los hallazgos de {image}",
+        "copied": "Copiado como Markdown.",
+        "copyFailed": "No se pudo copiar. Descarga el JSON o el CSV.",
+        "saved": "Descarga iniciada.",
+        "partial": "No se pudieron leer algunos hallazgos. Esas imágenes van marcadas en la exportación.",
+        "title": "Vulnerabilidades",
+        "exportedAt": "Exportado {when}.",
+        "filters": "Filtros: {list}.",
+        "noFilters": "Sin filtros.",
+        "installed": "Instalada",
+        "unavailable": "Sin hallazgos: el análisis no ha terminado o no se pudieron leer sus hallazgos."
     }
 }

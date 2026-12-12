@@ -372,7 +372,7 @@ public class SelfUpdateTest {
         update.onStatus(REQUEST, SelfUpdate.STATUS_FAILURE_ABORTED);
         update.onStatus(REQUEST, SelfUpdate.STATUS_SUCCESS);
         assertEquals(Arrays.asList("waiting-confirmation", "failed", "done"), net.states());
-        assertEquals("The update was cancelled on the TV.", new JSONObject(net.reports.get(1)).getString("reason"));
+        assertEquals("The update was canceled on the TV.", new JSONObject(net.reports.get(1)).getString("reason"));
     }
 
     @Test

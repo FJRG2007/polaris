@@ -161,7 +161,11 @@ const WATCHED_STATES: Readonly<Record<DeviceKind, readonly kinds.DeviceState[]>>
     // On while it is cooking, set or paused; off in standby.
     appliance: ["on", "off"],
     // On while it runs a cycle; off while it waits for a cat.
-    litter: ["on", "off"]
+    litter: ["on", "off"],
+    // A profiled appliance with a power switch is on or off; one without
+    // (a fridge) is never either, and is watched for answering and nothing else.
+    machine: ["on", "off"],
+    equipment: []
 };
 
 export function watchedStates(kind: string): readonly kinds.DeviceState[] {
@@ -172,6 +176,7 @@ export function watchedStates(kind: string): readonly kinds.DeviceState[] {
 function ownAttributes(kind: string): readonly AutomationAttribute[] {
     const which = kinds.deviceKind(kind);
     if (which === "sensor") return ["reading"];
+    if (which === "equipment") return [];
     if (which === "lock" || which === "opener") return ["state", "door"];
     if (which === "climate") return ["state", "mode"];
     if (which === "air") return ["state", "mode", "filter"];

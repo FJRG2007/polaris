@@ -97,18 +97,7 @@ import {
     useToast
 } from "@polaris/ui";
 import { writeClipboardText } from "@polaris/ui/clipboard";
-
-/** The capabilities this dialog has words for, as `share.capabilities.<id>`. */
-const CAPABILITIES = new Set([
-    "guest",
-    "member",
-    "admin",
-    "view",
-    "control",
-    "edit",
-    "respond",
-    "manage"
-]);
+import { WORDED_CAPABILITIES as CAPABILITIES } from "@/lib/access/capability-words";
 
 /** What a standing looks like beside a row. Only `live` is quiet. */
 const STANDING_TONE: Record<core.GrantStanding, "success" | "warning" | "neutral"> = {
@@ -638,7 +627,7 @@ export function ShareDialog({
                             located={setup?.located ?? null}
                             idPrefix="share-edit"
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="ghost" onClick={() => setEditing(null)}>
                                 {t("share.cancel")}
                             </Button>
@@ -770,7 +759,10 @@ export function ShareDialog({
                                                             </span>
                                                         ) : null}
                                                     </span>
-                                                    <span className="min-w-0 max-w-full shrink-0 truncate text-[11px] text-foreground-subtle" title={t(`share.kinds.${one.type}`)}>
+                                                    <span
+                                                        className="min-w-0 max-w-full shrink-0 truncate text-[11px] text-foreground-subtle"
+                                                        title={t(`share.kinds.${one.type}`)}
+                                                    >
                                                         {t(`share.kinds.${one.type}`)}
                                                     </span>
                                                 </li>
@@ -869,7 +861,7 @@ export function ShareDialog({
                                         ) : null}
                                     </>
                                 ) : null}
-                                <div className="flex justify-end gap-2">
+                                <div className="flex flex-wrap justify-end gap-2">
                                     <Button variant="ghost" onClick={unstageAll}>
                                         {t("share.cancel")}
                                     </Button>
@@ -901,7 +893,10 @@ export function ShareDialog({
                                             {t("share.peopleWithAccess")}
                                         </h3>
                                         {rows !== null ? (
-                                            <span className="min-w-0 max-w-full shrink-0 truncate text-[12px] text-muted-foreground" title={t("share.peopleCount", { count: total })}>
+                                            <span
+                                                className="min-w-0 max-w-full shrink-0 truncate text-[12px] text-muted-foreground"
+                                                title={t("share.peopleCount", { count: total })}
+                                            >
                                                 {t("share.peopleCount", { count: total })}
                                             </span>
                                         ) : null}
@@ -1248,7 +1243,7 @@ export function ShareDialog({
                                                         }
                                                         idPrefix="share-link"
                                                     />
-                                                    <div className="flex justify-end gap-2">
+                                                    <div className="flex flex-wrap justify-end gap-2">
                                                         <Button
                                                             variant="ghost"
                                                             onClick={() => setDraftAudience(null)}
@@ -1321,7 +1316,7 @@ export function ShareDialog({
                 )}
 
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Button
                             variant="outline"
                             disabled={!setup?.url}

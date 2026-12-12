@@ -387,6 +387,7 @@
         "noteDelete": "No se pudo eliminar la nota",
         "change": "No se pudo cambiar eso",
         "invalidHost": "Host no válido",
+        "hostTaken": "Ya está en tu lista como {name}.",
         "connect": "No se pudo conectar con el host",
         "invalidEnvironment": "Ubicación del servidor no válida",
         "notFound": "Servidor inexistente",

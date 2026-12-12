@@ -80,9 +80,15 @@ export async function storeRows(rows: MarketRow[]): Promise<void> {
     for (let i = 0; i < unique.length; i += 200) {
         await prisma.$transaction(
             unique.slice(i, i + 200).map(row => {
-                // A merged source keeps the hosts another source already stamped.
-                const { id, ...rest } = row;
-                return prisma.modelMarketEntry.upsert({ where: { id }, create: row, update: { ...rest, seenAt: new Date() } });
+                // A merged source keeps the hosts another source already stamped. A
+                // size or context the source does not say keeps what was read off
+                // the model's own files (the marketplace's facts) instead of erasing it.
+                const { id, contextTokens, paramsB, ...rest } = row;
+                const known = {
+                    ...(contextTokens !== null ? { contextTokens } : {}),
+                    ...(paramsB !== null && paramsB !== undefined ? { paramsB } : {})
+                };
+                return prisma.modelMarketEntry.upsert({ where: { id }, create: row, update: { ...rest, ...known, seenAt: new Date() } });
             })
         );
     }

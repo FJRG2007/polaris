@@ -286,6 +286,7 @@
             "notFound": "That is no longer here.",
             "noSuchPerson": "Nobody here has that email.",
             "noVpnPermission": "They do not have the VPN. Give it to them in Management > Users first.",
+            "endpointTaken": "Another server is already reached at that address and port.",
             "tooManyNodes": "This Polaris has reached its limit of servers.",
             "invalid": "Check the fields and try again."
         },

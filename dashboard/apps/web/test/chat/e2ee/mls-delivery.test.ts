@@ -105,6 +105,39 @@ const EVE = "33333333-3333-4333-8333-333333333333";
 const CHANNEL = "44444444-4444-4444-8444-444444444444";
 const blob = (fill: number, length = 40) => Buffer.alloc(length, fill).toString("base64url");
 
+/** TLS-encoded MLS pieces (RFC 9420 section 2.1), enough to build the headers the delivery service reads. */
+const uint = (width: number, value: number | bigint) => {
+    const out = Buffer.alloc(width);
+    let rest = BigInt(value);
+    for (let at = width - 1; at >= 0; at--, rest >>= 8n) out[at] = Number(rest & 0xffn);
+    return out;
+};
+const vector = (bytes: Buffer) =>
+    Buffer.concat([bytes.length < 64 ? uint(1, bytes.length) : bytes.length < 16384 ? uint(2, 0x4000 | bytes.length) : uint(4, 0x80000000 | bytes.length), bytes]);
+/** The group every test creates: `create-group` with `blob(1, 16)`. */
+const GROUP_ID = Buffer.alloc(16, 1);
+/** A handshake message (a PrivateMessage's header and a body) naming the group and the epoch it is made in. */
+const mlsCommit = (epoch: number | bigint, fill = 10, groupId = GROUP_ID) =>
+    Buffer.concat([uint(2, 1), uint(2, 2), vector(groupId), uint(8, epoch), Buffer.alloc(40, fill)]).toString("base64url");
+/** A whole GroupInfo naming the group, its suite and the epoch it describes. */
+const mlsGroupInfo = (epoch: number | bigint, fill = 11, options: { groupId?: Buffer; suite?: number; trailing?: boolean } = {}) =>
+    Buffer.concat([
+        uint(2, 1),
+        uint(2, 4),
+        uint(2, 1),
+        uint(2, options.suite ?? 0x004f),
+        vector(options.groupId ?? GROUP_ID),
+        uint(8, epoch),
+        vector(Buffer.alloc(32, fill)),
+        vector(Buffer.alloc(32, fill)),
+        vector(Buffer.alloc(0)),
+        vector(Buffer.alloc(70, fill)),
+        vector(Buffer.alloc(32, fill)),
+        uint(4, 0),
+        vector(Buffer.alloc(64, fill)),
+        options.trailing ? Buffer.alloc(1) : Buffer.alloc(0)
+    ]).toString("base64url");
+
 async function call(body: unknown, as: string | null = ALICE, userAgent?: string) {
     state.user = as ? { id: as } : null;
     const headers: Record<string, string> = { "content-type": "application/json", ...(userAgent ? { "user-agent": userAgent } : {}) };
@@ -179,7 +212,7 @@ describe("/api/e2ee/mls", () => {
         expect((await call({ op: "create-group", channelId: CHANNEL, groupId: blob(1, 16), ciphersuite: 0x004f, groupInfo: blob(2) })).status).toBe(200);
         expect((await call({ op: "create-group", channelId: CHANNEL, groupId: blob(3, 16), ciphersuite: 0x004f, groupInfo: blob(2) })).body.error).toBe("groupExists");
         const commit = (as: string, name: string, payload: number) =>
-            call({ op: "commit", channelId: CHANNEL, device: name, epoch: "0", commit: blob(payload), groupInfo: blob(payload + 1) }, as);
+            call({ op: "commit", channelId: CHANNEL, device: name, epoch: "0", commit: mlsCommit(0, payload), groupInfo: mlsGroupInfo(1, payload + 1) }, as);
         const [first, second] = await Promise.all([commit(ALICE, "alice-laptop", 10), commit(BOB, "bob-phone-1", 20)]);
         expect([first.status, second.status].sort()).toEqual([200, 409]);
         expect([first.body.error, second.body.error]).toContain("staleEpoch");
@@ -211,14 +244,14 @@ describe("/api/e2ee/mls", () => {
         await device(ALICE, "alice-laptop");
         await call({ op: "create-group", channelId: CHANNEL, groupId: blob(1, 16), ciphersuite: 0x004f, groupInfo: blob(2) });
         for (let epoch = 0; epoch < 320; epoch++) {
-            const moved = await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: String(epoch), commit: blob(10), groupInfo: blob(11) });
+            const moved = await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: String(epoch), commit: mlsCommit(epoch), groupInfo: mlsGroupInfo(epoch + 1) });
             expect(moved.status).toBe(200);
         }
         const epochs = state.tables.mlsGroupEvent.map((e) => e.epoch as bigint);
         // The group is at epoch 320, a multiple of 32: everything before 320 - 256 is gone.
         expect(epochs.reduce((a, b) => (a < b ? a : b))).toBe(64n);
         expect(epochs).toHaveLength(256);
-        expect(((await call({ op: "group", channelId: CHANNEL })).body.group as { epoch: string; groupInfo: string }).groupInfo).toBe(blob(11));
+        expect(((await call({ op: "group", channelId: CHANNEL })).body.group as { epoch: string; groupInfo: string }).groupInfo).toBe(mlsGroupInfo(320));
     });
 
     it("keeps a large group's tree in parts: staged before the commit, promoted by it, served, and pruned", async () => {
@@ -228,7 +261,7 @@ describe("/api/e2ee/mls", () => {
         const put = (epoch: string, part: number, parts: number, fill: number, as = ALICE, name = "alice-laptop") =>
             call({ op: "put-tree-part", channelId: CHANNEL, device: name, epoch, part, parts, bytes: blob(fill, 64) }, as);
         const commit = (epoch: string, treeParts?: number) =>
-            call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch, commit: blob(10), groupInfo: blob(11), ...(treeParts ? { treeParts } : {}) });
+            call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch, commit: mlsCommit(BigInt(epoch)), groupInfo: mlsGroupInfo(BigInt(epoch) + 1n), ...(treeParts ? { treeParts } : {}) });
         const tree = (epoch: string, part = 0, as = ALICE) => call({ op: "ratchet-tree", channelId: CHANNEL, epoch, part }, as);
 
         // Only for the epoch the next commit moves into, by the session's own device, with the part inside the count.
@@ -272,7 +305,7 @@ describe("/api/e2ee/mls", () => {
         await device(BOB, "bob-phone-1");
         await call({ op: "create-group", channelId: CHANNEL, groupId: blob(1, 16), ciphersuite: 0x004f, groupInfo: blob(2) });
         const welcomes = [{ recipient: `${BOB}/bob-phone-1`, welcome: blob(30) }];
-        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "0", commit: blob(10), groupInfo: blob(11), welcomes })).status).toBe(200);
+        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "0", commit: mlsCommit(0), groupInfo: mlsGroupInfo(1), welcomes })).status).toBe(200);
         await call({ op: "application", channelId: CHANNEL, device: "alice-laptop", epoch: "1", payload: blob(40) });
         const read = async (as: string, name: string) =>
             ((await call({ op: "events", channelId: CHANNEL, device: name }, as)).body.events as { kind: string }[]).map((e) => e.kind);
@@ -291,22 +324,137 @@ describe("/api/e2ee/mls", () => {
         expect((await call({ op: "events", channelId: CHANNEL, device: "alice-laptop" }, BOB)).status).toBe(403);
         expect((await call({ op: "claim-key-packages", channelId: CHANNEL, userIds: [EVE], ciphersuite: 0x004f })).status).toBe(403);
         const welcomes = [{ recipient: `${EVE}/eve-laptop-1`, welcome: blob(30) }];
-        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "0", commit: blob(10), groupInfo: blob(11), welcomes })).status).toBe(403);
+        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "0", commit: mlsCommit(0), groupInfo: mlsGroupInfo(1), welcomes })).status).toBe(403);
         expect((await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes: [{ recipient: EVE, envelope: blob(8, 100) }] })).status).toBe(403);
         expect(state.tables.mlsGroupEvent ?? []).toHaveLength(0);
     });
 
+    /** A device key pair registered for `userId`, and its signer as `sealSignedHistoryKey` takes it. */
+    async function signingDevice(userId: string, name: string, register = true) {
+        const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+        const signatureKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+        if (register) expect((await call({ op: "register-device", device: name, signatureKey: Buffer.from(signatureKey).toString("base64url"), e2eeVersion: 1 }, userId)).status).toBe(200);
+        const label = new TextEncoder().encode("polaris/chat-e2ee/content-signature/v1\u0000");
+        const sign = async (payload: Uint8Array) => new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, new Uint8Array([...label, ...payload])));
+        return { address: `${userId}/${name}`, signatureKey, sign };
+    }
+
+    const accountPublic = async () => (await accountKeys.accountPublicKeys(accountKeys.generateAccountKey())).hpkePublicKey;
+    const sealedFor = async (signer: Awaited<ReturnType<typeof signingDevice>>, recipient: string, epoch: bigint, publicKey: Uint8Array) =>
+        Buffer.from(await content.sealSignedHistoryKey(publicKey, content.newHistoryKey(), { recipient, conversationId: CHANNEL, epoch }, signer)).toString("base64url");
+
     it("stores history-key envelopes once and serves each account only its own", async () => {
+        const alice = await signingDevice(ALICE, "alice-laptop");
+        expect((await call({ op: "create-group", channelId: CHANNEL, groupId: blob(1, 16), ciphersuite: 0x004f, groupInfo: blob(2) })).status).toBe(200);
+        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "0", commit: mlsCommit(0), groupInfo: mlsGroupInfo(1) })).status).toBe(200);
+        const [aliceKey, bobKey] = [await accountPublic(), await accountPublic()];
         const envelopes = [
-            { recipient: ALICE, envelope: blob(1, 100) },
-            { recipient: BOB, envelope: blob(2, 100) }
+            { recipient: ALICE, envelope: await sealedFor(alice, ALICE, 1n, aliceKey) },
+            { recipient: BOB, envelope: await sealedFor(alice, BOB, 1n, bobKey) }
         ];
         // A recipient that is neither an account nor a signed recovery key of the conversation is refused.
         expect((await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes: [{ recipient: "org", envelope: blob(3, 100) }] })).status).toBe(400);
         expect((await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes })).status).toBe(200);
-        await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes: [{ recipient: BOB, envelope: blob(9, 100) }] });
+        await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes: [{ recipient: BOB, envelope: await sealedFor(alice, BOB, 1n, bobKey) }] });
         const mine = (await call({ op: "history-keys", channelId: CHANNEL }, BOB)).body.historyKeys;
-        expect(mine).toEqual([{ epoch: "1", envelope: blob(2, 100) }]);
+        expect(mine).toEqual([{ epoch: "1", envelope: envelopes[1]!.envelope }]);
+    });
+
+    it("takes a history-key envelope only signed by the writer's own registered device, for an epoch it holds and not ahead of the group", async () => {
+        const alice = await signingDevice(ALICE, "alice-laptop");
+        const bob = await signingDevice(BOB, "bob-phone-1");
+        expect((await call({ op: "create-group", channelId: CHANNEL, groupId: blob(1, 16), ciphersuite: 0x004f, groupInfo: blob(2) })).status).toBe(200);
+        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "0", commit: mlsCommit(0), groupInfo: mlsGroupInfo(1) })).status).toBe(200);
+        const [aliceKey, bobKey] = [await accountPublic(), await accountPublic()];
+        const put = (epoch: bigint, envelopes: { recipient: string; envelope: string }[], as = ALICE) =>
+            call({ op: "put-history-keys", channelId: CHANNEL, epoch: epoch.toString(), envelopes }, as);
+        const refused = { status: 409, body: { error: "historyKeyRefused" } };
+
+        // The unsigned format is no longer taken from a device.
+        const unsigned = Buffer.from(await content.sealHistoryKey(bobKey, content.newHistoryKey(), { recipient: BOB, conversationId: CHANNEL, epoch: 1n })).toString("base64url");
+        expect(await put(1n, [{ recipient: BOB, envelope: unsigned }])).toEqual(refused);
+        // Nothing for an epoch the group has not reached.
+        expect(await put(2n, [{ recipient: BOB, envelope: await sealedFor(alice, BOB, 2n, bobKey) }])).toEqual(refused);
+        // Signed for another epoch than the one it is stored under.
+        expect(await put(1n, [{ recipient: BOB, envelope: await sealedFor(alice, BOB, 0n, bobKey) }])).toEqual(refused);
+        // Signed by a key that is not the one registered for the device it names.
+        const stranger = { ...(await signingDevice(ALICE, "alice-laptop", false)) };
+        expect(await put(1n, [{ recipient: BOB, envelope: await sealedFor(stranger, BOB, 1n, bobKey) }])).toEqual(refused);
+        // Signed by another account's device.
+        expect(await put(1n, [{ recipient: ALICE, envelope: await sealedFor(alice, ALICE, 1n, aliceKey) }], BOB)).toEqual(refused);
+        // A device that holds nothing of the epoch writes only its own account's copy, and only of the current epoch.
+        expect(await put(1n, [{ recipient: ALICE, envelope: await sealedFor(bob, ALICE, 1n, aliceKey) }], BOB)).toEqual(refused);
+        expect((await put(1n, [{ recipient: BOB, envelope: await sealedFor(bob, BOB, 1n, bobKey) }], BOB)).status).toBe(200);
+        // Holding an envelope of the epoch, it may pass the key on.
+        expect((await put(1n, [{ recipient: ALICE, envelope: await sealedFor(bob, ALICE, 1n, aliceKey) }], BOB)).status).toBe(200);
+        // The committer of the epoch may seal it to anybody.
+        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "1", commit: mlsCommit(1), groupInfo: mlsGroupInfo(2) })).status).toBe(200);
+        expect((await put(2n, [{ recipient: BOB, envelope: await sealedFor(alice, BOB, 2n, bobKey) }])).status).toBe(200);
+        // Bob's own copy of an epoch the group has left, holding nothing of it: refused.
+        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "2", commit: mlsCommit(2), groupInfo: mlsGroupInfo(3) })).status).toBe(200);
+        state.tables.chatHistoryKey = (state.tables.chatHistoryKey ?? []).filter((row) => !(row.recipient === BOB && row.epoch === 2n));
+        expect(await put(2n, [{ recipient: BOB, envelope: await sealedFor(bob, BOB, 2n, bobKey) }], BOB)).toEqual(refused);
+        // More than a hundred in one request is not a request this route takes.
+        const many = Array.from({ length: 101 }, () => ({ recipient: BOB, envelope: unsigned }));
+        expect((await put(3n, many)).status).toBe(400);
+    });
+
+    it("stores a sealed message only under the group's current epoch", async () => {
+        const alice = await signingDevice(ALICE, "alice-laptop");
+        expect((await call({ op: "create-group", channelId: CHANNEL, groupId: blob(1, 16), ciphersuite: 0x004f, groupInfo: blob(2) })).status).toBe(200);
+        for (const epoch of [0, 1]) expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: String(epoch), commit: mlsCommit(epoch), groupInfo: mlsGroupInfo(epoch + 1) })).status).toBe(200);
+        const send = async (epoch: bigint) => {
+            const clientKey = crypto.randomUUID();
+            const binding = { conversationId: CHANNEL, epoch, messageId: clientKey, senderLeaf: 0 };
+            const ciphertext = await content.sealMessage(content.newHistoryKey(), binding, new TextEncoder().encode("words"));
+            const signature = await alice.sign(await content.messageSignaturePayload(binding, ciphertext));
+            const text = (value: Uint8Array) => Buffer.from(value).toString("base64url");
+            return call({ op: "send-sealed", channelId: CHANNEL, device: "alice-laptop", clientKey, epoch: epoch.toString(), senderLeaf: 0, ciphertext: text(ciphertext), signature: text(signature) });
+        };
+        expect(await send(1n)).toEqual({ status: 409, body: { error: "olderEpoch" } });
+        expect(await send(3n)).toEqual({ status: 409, body: { error: "futureEpoch" } });
+        expect((await send(2n)).status).toBe(200);
+    });
+
+    it("says the epoch has to move when somebody who left holds its key with no leaf", async () => {
+        await device(ALICE, "alice-laptop");
+        expect((await call({ op: "create-group", channelId: CHANNEL, groupId: blob(1, 16), ciphersuite: 0x004f, groupInfo: blob(2) })).status).toBe(200);
+        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "0", commit: mlsCommit(0), groupInfo: mlsGroupInfo(1) })).status).toBe(200);
+        const roster = () => call({ op: "roster", channelId: CHANNEL, accounts: [ALICE], devices: [], ciphersuite: 0x004f });
+        // Bob is in the conversation with an envelope of the current epoch and no leaf: nothing to do.
+        state.tables.chatHistoryKey = [{ channelId: CHANNEL, epoch: 1n, recipient: BOB, envelope: Buffer.alloc(8) }];
+        expect((await roster()).body).toMatchObject({ departed: [], rekey: false });
+        // Bob leaves: he still holds the current epoch's key.
+        state.members.delete(`${BOB}:${CHANNEL}`);
+        expect((await roster()).body).toMatchObject({ departed: [], rekey: true });
+        // An envelope of an earlier epoch is no reason to move: what is sealed next is not under it.
+        state.tables.chatHistoryKey = [{ channelId: CHANNEL, epoch: 0n, recipient: BOB, envelope: Buffer.alloc(8) }];
+        expect((await roster()).body).toMatchObject({ rekey: false });
+    });
+
+    it("refuses a commit or GroupInfo that does not fit the group, and keeps the GroupInfo it had", async () => {
+        await device(ALICE, "alice-laptop");
+        expect((await call({ op: "create-group", channelId: CHANNEL, groupId: blob(1, 16), ciphersuite: 0x004f, groupInfo: blob(2) })).status).toBe(200);
+        expect((await call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "0", commit: mlsCommit(0), groupInfo: mlsGroupInfo(1) })).status).toBe(200);
+        const commit = (commitBytes: string, groupInfo: string) => call({ op: "commit", channelId: CHANNEL, device: "alice-laptop", epoch: "1", commit: commitBytes, groupInfo });
+        const malformed = { status: 409, body: { error: "malformedCommit" } };
+        for (const [commitBytes, groupInfo] of [
+            [blob(10), mlsGroupInfo(2)],
+            [mlsCommit(1), blob(11)],
+            [mlsCommit(0), mlsGroupInfo(2)],
+            [mlsCommit(1, 10, Buffer.alloc(16, 9)), mlsGroupInfo(2)],
+            [mlsCommit(1), mlsGroupInfo(1)],
+            [mlsCommit(1), mlsGroupInfo(3)],
+            [mlsCommit(1), mlsGroupInfo(2, 11, { groupId: Buffer.alloc(16, 9) })],
+            [mlsCommit(1), mlsGroupInfo(2, 11, { suite: 0x0001 })],
+            [mlsCommit(1), mlsGroupInfo(2, 11, { trailing: true })],
+            [mlsCommit(1), mlsGroupInfo(2).slice(0, -8)]
+        ] as const)
+            expect(await commit(commitBytes, groupInfo)).toEqual(malformed);
+        const group = (await call({ op: "group", channelId: CHANNEL })).body.group as { epoch: string; groupInfo: string };
+        expect(group).toMatchObject({ epoch: "1", groupInfo: mlsGroupInfo(1) });
+        expect(state.tables.mlsGroupEvent.filter((e) => e.kind === "commit")).toHaveLength(1);
+        expect((await commit(mlsCommit(1), mlsGroupInfo(2))).status).toBe(200);
     });
 
     it("serves the public account keys of members only, and answers an outsider like a member with no key", async () => {
@@ -1440,8 +1588,8 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         state.members.delete(`${BOB}:${CHANNEL}`);
         const roster = (accounts: string[], as = ALICE) => call({ op: "roster", channelId: CHANNEL, accounts, ciphersuite: 0x004f }, as);
         // Dave is in the conversation with no device, so there is nothing to add him by.
-        expect((await roster([ALICE, BOB])).body).toEqual({ departed: [BOB], joinable: [CAROL], retired: [] });
-        expect((await roster([ALICE, CAROL])).body).toEqual({ departed: [], joinable: [], retired: [] });
+        expect((await roster([ALICE, BOB])).body).toEqual({ departed: [BOB], joinable: [CAROL], retired: [], rekey: false });
+        expect((await roster([ALICE, CAROL])).body).toEqual({ departed: [], joinable: [], retired: [], rekey: false });
         expect((await roster([ALICE], BOB)).status).toBe(403);
     });
 
@@ -1662,8 +1810,12 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(orkEpochs()).toEqual([]);
         expect((await call({ op: "recovery-keys", channelId: CHANNEL })).body).toEqual({ recoveryKeys: [] });
 
-        // An older tab's `ork:` envelope is dropped; the members' copies beside it are kept.
-        const put = await call({
+        // An older tab's `ork:` envelope is dropped, never stored.
+        const alone = await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "9", envelopes: [{ recipient, envelope: blob(5, 64) }] });
+        expect(alone.status).toBe(200);
+        expect(orkEpochs()).toEqual([]);
+        // Beside it, a member's copy that no device of the caller's signed is refused, and neither is stored.
+        const unsigned = await call({
             op: "put-history-keys",
             channelId: CHANNEL,
             epoch: "9",
@@ -1672,9 +1824,9 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
                 { recipient: ALICE, envelope: blob(6, 64) }
             ]
         });
-        expect(put.status).toBe(200);
+        expect(unsigned.status).toBe(409);
         expect(orkEpochs()).toEqual([]);
-        expect((state.tables.chatHistoryKey ?? []).some((r) => r.recipient === ALICE && r.epoch === 9n)).toBe(true);
+        expect((state.tables.chatHistoryKey ?? []).some((r) => r.recipient === ALICE && r.epoch === 9n)).toBe(false);
     });
 
     it("names who is missing each key the server sealed and forgot, to a holder only, a page of epochs at a time", async () => {

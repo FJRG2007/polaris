@@ -542,6 +542,22 @@ export function agentConcurrencyEnv(cliId: string, max: number | null | undefine
     return {};
 }
 
+/**
+ * How a tool draws its own screen, where the classic way does not hold up in
+ * a long session. Claude Code's inline renderer keeps the whole conversation
+ * in the terminal and redraws more of it the longer the session runs, with
+ * every subagent's progress on top - a long session with several subagents
+ * became one that froze between keystrokes. Its fullscreen renderer draws
+ * only what is on screen, so the cost stays flat however long it runs, and
+ * its docs name tmux - where every session here runs - as where it helps most
+ * (https://code.claude.com/docs/en/fullscreen). Scrolling back is the wheel,
+ * which the attached terminal hands through to it.
+ */
+export function agentScreenEnv(cliId: string): Record<string, string> {
+    if (cliId === "claude") return { CLAUDE_CODE_NO_FLICKER: "1" };
+    return {};
+}
+
 /** See `AgentCli.model`. Exactly one of `env` and `flag`. */
 export interface AgentModelSupport {
     /** The provider's id in the public model index (models.dev). */

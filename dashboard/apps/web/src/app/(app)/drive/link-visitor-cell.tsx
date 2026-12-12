@@ -8,6 +8,7 @@
  */
 
 import Link from "next/link";
+import { CountryFlag } from "@polaris/ui";
 import { Avatar } from "@/components/avatar";
 import type { LinkVisitor } from "@/lib/link-visitor";
 import { countryName } from "@/components/map/country-name";
@@ -67,7 +68,12 @@ export function VisitOriginCell({
             <span className="truncate font-mono" title={ip ?? undefined}>
                 {ip ?? "-"}
             </span>
-            {where ? <span className="truncate text-muted-foreground">{where}</span> : null}
+            {where ? (
+                <span className="truncate text-muted-foreground" title={where}>
+                    <CountryFlag code={country} className="me-1.5 align-middle" />
+                    {where}
+                </span>
+            ) : null}
         </span>
     );
 }

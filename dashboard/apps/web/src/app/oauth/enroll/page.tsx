@@ -29,7 +29,7 @@ export default async function EnrollPage() {
     if (!session) redirect("/oauth/login");
     // Nothing owed means nothing to do here, including for somebody who has just
     // finished: the redirect out is what ends the flow.
-    if (await owesSecondFactor(session.id)) {
+    if (await owesSecondFactor(session.id, session.sessionCreatedAt)) {
         const options = await enrollmentOptions(session.id);
         // Whether this account's own vault could hold the secret being created.
         const vaultHere = (await getVault(session.id)) !== null;

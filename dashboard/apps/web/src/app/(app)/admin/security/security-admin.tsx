@@ -37,10 +37,13 @@ const MESSAGING_PATH = "/admin/integrations/messaging";
 export function SecurityAdmin({
     policy,
     mailReady,
-    phoneReady
+    phoneReady,
+    profileActive = false
 }: {
     policy: InstanceSecurityPolicy;
     mailReady: boolean;
+    /** A security profile is on: it asks for the second step whatever this switch says. */
+    profileActive?: boolean;
     /** Whether a WhatsApp code sender is connected, so a phone can be confirmed at all. */
     phoneReady: boolean;
 }) {
@@ -145,7 +148,11 @@ export function SecurityAdmin({
                         />
                     </div>
                     {!required ? (
-                        <p className={settingType.hint}>{t("security.require.off")}</p>
+                        <p className={settingType.hint}>
+                            {profileActive
+                                ? t("security.profile.keepsSecondFactor")
+                                : t("security.require.off")}
+                        </p>
                     ) : null}
                     {!policy.requireSecondFactor ? (
                         <p

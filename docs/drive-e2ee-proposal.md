@@ -335,11 +335,33 @@ the old `AK`.
 | Migration ledger (`DriveE2eeItem`) and purge rules (14 days, never while reverting) | Ledger and rules built; the sweep that seals and purges is not |
 | Agent grants (`DriveE2eeGrant`): request, approve from another session, expiry, key destruction | Built, tested; not wired into Polar or MCP tools yet |
 | Node tree (`DriveE2eeNode`): sealed names, wrapped folder and content keys, name tags, signed folder and version records | Built, tested (`lib/drive/e2ee/nodes.ts`, `tree-client.ts`) |
-| Upload, download, listing, new folder, rename, delete for new files | Built, tested end to end over a fake database and drive; its own screen at `/drive/encrypted`, not yet inside the shared explorer; uploads are one request per file, not resumable 4 MiB blocks yet |
+| Upload, download, listing, new folder, rename, move, delete for new files | Built, tested end to end over a fake database and drive. The "Encrypted" location of the Drive explorer (`/drive?c=encrypted:drive`; `/drive/encrypted` redirects there), shown while the account's encryption is on. Uploads go in 4 MiB blocks, three in parallel, each retried on its own and skipped when already in; the commit joins them into one blob |
 | Thumbnails, viewers on decrypted streams, Service Worker seeking, zip | Not started (download opens and verifies the whole file in the tab) |
 | Sharing to people and by link, unshare rotation, "Re-encrypt now" | Not started |
 | Search index and segments, Office, versions | Not started |
 | Settings screen (switch, kit check, grant approvals) | Switch and kit check built; grant approvals not |
+
+### Deviations from the design, and why
+
+- **The encrypted location is its own panel inside the explorer**, not the
+  explorer's shared file list. That list keeps listings in `localStorage` for
+  an instant repaint and asks the server for thumbnails, search, activity and
+  archive contents by path; each of those would write a clear name to disk or
+  send a path the server cannot answer. The panel keeps clear names in this
+  tab's memory only.
+- **Moving a file needs the manifest hash its version record signs.** It is
+  kept in the file's sealed metadata (`manifest`, base64url) from now on; a
+  file sealed before that has its blob hashed once, without decrypting, when
+  it is moved. The old record is verified before the new one is signed, so a
+  key the server swapped is refused rather than signed over.
+- **Resuming an upload works within the tab** (per-block retries, waiting
+  for the connection to come back), not across a reload: resuming after a
+  reload would mean writing the content key to storage. Blocks of an upload
+  that was never committed are removed when the next one starts, after seven
+  days (`PARTS_KEPT_MS`).
+- **The open folder is in the address by id** (`p=<id>/<id>`), never by
+  name; a reload opens the chain again, checking each folder sits under the
+  one before it and opens under its key.
 
 ## References
 

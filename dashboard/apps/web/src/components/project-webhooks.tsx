@@ -16,6 +16,13 @@
 import { RowSkeletons } from "@/components/row-skeletons";
 import Link from "next/link";
 import { useEffect, useState, useTransition, type FormEvent } from "react";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed,
+    useServerListed
+} from "@/components/already-listed";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { deliveryText } from "@/lib/notifications/delivery-words";
@@ -35,7 +42,12 @@ import {
     Switch
 } from "@polaris/ui";
 import { CheckCircle2, CircleAlert, Loader2, Plus, Send, Trash2, Webhook } from "lucide-react";
-import { PROJECT_WEBHOOK_EVENTS, WEBHOOK_FORMAT_LABEL, WEBHOOK_FORMATS, type WebhookFormat } from "@polaris/core";
+import {
+    PROJECT_WEBHOOK_EVENTS,
+    WEBHOOK_FORMAT_LABEL,
+    WEBHOOK_FORMATS,
+    type WebhookFormat
+} from "@polaris/core";
 
 /** A deploy event as the catalog names it: `webhooks.events.<event>`. */
 const EVENT_KEYS: Readonly<Record<string, NamespaceKey<"components">>> = {
@@ -52,6 +64,7 @@ import {
     createProjectWebhookAction,
     deleteProjectWebhookAction,
     listProjectWebhooksAction,
+    projectWebhookTakenAction,
     setProjectWebhookEnabledAction,
     testProjectWebhookAction
 } from "@/app/(app)/apps/deploy/project-actions";
@@ -90,7 +103,11 @@ export function ProjectWebhooks({
 
     function toggle(hook: ProjectWebhookView, enabled: boolean) {
         startTransition(async () => {
-            const result = await setProjectWebhookEnabledAction({ projectId, id: hook.id, enabled });
+            const result = await setProjectWebhookEnabledAction({
+                projectId,
+                id: hook.id,
+                enabled
+            });
             if (result.error) setError(result.error);
             load();
         });
@@ -139,7 +156,9 @@ export function ProjectWebhooks({
                     hooks.map((hook) => (
                         <div
                             key={hook.id}
-                            className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
+                            id={listedRowId("project-webhook", hook.id)}
+                            tabIndex={-1}
+                            className={`flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0 ${LISTED_ROW_FOCUS}`}
                         >
                             <div className="min-w-0 flex-[1_1_16rem]">
                                 <p className="flex items-center gap-2 truncate text-sm font-medium">
@@ -147,10 +166,16 @@ export function ProjectWebhooks({
                                     <span className="rounded border border-border/60 px-1.5 py-0.5 text-[0.625rem] text-muted-foreground">
                                         {WEBHOOK_FORMAT_LABEL[hook.format]}
                                     </span>
-                                    {hook.status === "ok" && <CheckCircle2 className="size-3.5 shrink-0 text-success" />}
-                                    {hook.status === "error" && <CircleAlert className="size-3.5 shrink-0 text-danger" />}
+                                    {hook.status === "ok" && (
+                                        <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+                                    )}
+                                    {hook.status === "error" && (
+                                        <CircleAlert className="size-3.5 shrink-0 text-danger" />
+                                    )}
                                 </p>
-                                <p className="truncate font-mono text-xs text-muted-foreground">{hook.targetHint}</p>
+                                <p className="truncate font-mono text-xs text-muted-foreground">
+                                    {hook.targetHint}
+                                </p>
                                 <p
                                     className="truncate text-xs text-muted-foreground"
                                     title={
@@ -167,10 +192,14 @@ export function ProjectWebhooks({
                                         : ""}
                                 </p>
                                 {hook.status === "error" && hook.lastError && (
-                                    <p className="truncate text-xs text-danger">{deliveryText(t, hook.lastError)}</p>
+                                    <p className="truncate text-xs text-danger">
+                                        {deliveryText(t, hook.lastError)}
+                                    </p>
                                 )}
                                 {testResult[hook.id] && (
-                                    <p className="truncate text-xs text-muted-foreground">{testResult[hook.id]}</p>
+                                    <p className="truncate text-xs text-muted-foreground">
+                                        {testResult[hook.id]}
+                                    </p>
                                 )}
                             </div>
                             {canManage && (
@@ -211,7 +240,10 @@ export function ProjectWebhooks({
                     <p className="text-xs text-muted-foreground">
                         {t.rich("webhooks.personal", {
                             link: (chunks) => (
-                                <Link href="/account/notifications" className="text-primary hover:underline">
+                                <Link
+                                    href="/account/notifications"
+                                    className="text-primary hover:underline"
+                                >
                                     {chunks}
                                 </Link>
                             )
@@ -265,7 +297,14 @@ function AddWebhookForm({
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
 
-    const ready = name.trim() !== "" && url.trim() !== "";
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // The URL is the credential and is stored encrypted, so the server compares it
+    // as it is typed; adding refuses the same URL again (`projectWebhookWithUrl`).
+    const typedUrl = url.trim();
+    const listed = useServerListed(/^https?:\/\/\S+$/i.test(typedUrl) ? typedUrl : null, () =>
+        projectWebhookTakenAction({ projectId, url: typedUrl })
+    );
+    const ready = name.trim() !== "" && typedUrl !== "" && listed === null;
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -295,7 +334,7 @@ function AddWebhookForm({
 
     return (
         <Dialog open onOpenChange={(open) => !open && !pending && onCancel()}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{t("webhooks.addTitle")}</DialogTitle>
                     <DialogDescription>{t("webhooks.addDescription")}</DialogDescription>
@@ -303,7 +342,9 @@ function AddWebhookForm({
                 <form className="flex flex-col gap-3" onSubmit={submit}>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <label className="flex flex-col gap-1.5">
-                            <span className="text-xs font-medium text-muted-foreground">{t("modelKeys.name")}</span>
+                            <span className="text-xs font-medium text-muted-foreground">
+                                {t("modelKeys.name")}
+                            </span>
                             <Input
                                 value={name}
                                 onChange={(event) => setName(event.target.value)}
@@ -311,52 +352,86 @@ function AddWebhookForm({
                             />
                         </label>
                         <label className="flex flex-col gap-1.5">
-                            <span className="text-xs font-medium text-muted-foreground">{t("webhooks.format")}</span>
+                            <span className="text-xs font-medium text-muted-foreground">
+                                {t("webhooks.format")}
+                            </span>
                             <Select
                                 value={format}
-                                onValueChange={(value) => setFormat(value as WebhookFormat | "auto")}
+                                onValueChange={(value) =>
+                                    setFormat(value as WebhookFormat | "auto")
+                                }
                                 options={[
                                     { value: "auto", label: t("webhooks.detect") },
-                                    ...WEBHOOK_FORMATS.map((value) => ({ value, label: WEBHOOK_FORMAT_LABEL[value] }))
+                                    ...WEBHOOK_FORMATS.map((value) => ({
+                                        value,
+                                        label: WEBHOOK_FORMAT_LABEL[value]
+                                    }))
                                 ]}
                                 aria-label={t("webhooks.format")}
                             />
                         </label>
                     </div>
                     <label className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium text-muted-foreground">{t("webhooks.url")}</span>
+                        <span className="text-xs font-medium text-muted-foreground">
+                            {t("webhooks.url")}
+                        </span>
                         <Input
                             value={url}
                             onChange={(event) => setUrl(event.target.value)}
                             placeholder="https://discord.com/api/webhooks/..." // i18n-ignore an example address
                             className="font-mono text-xs"
+                            aria-invalid={listed ? true : undefined}
                         />
-                        <span className="text-xs text-muted-foreground">{t("webhooks.urlHint")}</span>
+                        {listed ? (
+                            <AlreadyListed
+                                name={listed.name}
+                                onShow={() => {
+                                    reveal(listedRowId("project-webhook", listed.id));
+                                    onCancel();
+                                }}
+                            />
+                        ) : (
+                            <span className="text-xs text-muted-foreground">
+                                {t("webhooks.urlHint")}
+                            </span>
+                        )}
                     </label>
                     <fieldset className="flex flex-col gap-1.5">
-                        <legend className="text-xs font-medium text-muted-foreground">{t("webhooks.eventsLabel")}</legend>
+                        <legend className="text-xs font-medium text-muted-foreground">
+                            {t("webhooks.eventsLabel")}
+                        </legend>
                         <div className="flex flex-wrap gap-3">
                             {PROJECT_WEBHOOK_EVENTS.map((event) => (
                                 <label key={event.id} className="flex items-center gap-2 text-sm">
                                     <Checkbox
                                         checked={events.includes(event.id)}
-                                        onChange={(input) => toggleEvent(event.id, input.target.checked)}
+                                        onChange={(input) =>
+                                            toggleEvent(event.id, input.target.checked)
+                                        }
                                     />
                                     {eventLabel(t, event.id)}
                                 </label>
                             ))}
                         </div>
-                        <span className="text-xs text-muted-foreground">{t("webhooks.noneMeansAll")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("webhooks.noneMeansAll")}
+                        </span>
                     </fieldset>
 
                     {error && <p className="text-sm text-danger">{error}</p>}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
                             {tcommon("actions.cancel")}
                         </Button>
-                        <Button type="submit" aria-disabled={!ready} disabled={pending} aria-busy={pending}>
-                            {pending && <Loader2 className="size-4 animate-spin" />} {t("webhooks.add")}
+                        <Button
+                            type="submit"
+                            aria-disabled={!ready}
+                            disabled={pending}
+                            aria-busy={pending}
+                        >
+                            {pending && <Loader2 className="size-4 animate-spin" />}{" "}
+                            {t("webhooks.add")}
                         </Button>
                     </div>
                 </form>

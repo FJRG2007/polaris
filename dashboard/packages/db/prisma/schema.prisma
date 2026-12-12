@@ -1688,6 +1688,15 @@ model UserSecurity {
     // the security-key step - no emailed sign-in link is sent, and the last two
     // passkeys cannot be removed, so the account always keeps a spare.
     advancedProtectionAt DateTime?
+    // The security profile the owner holds their own account to ("basic",
+    // "reinforced", "maximum"), stricter than the instance's when both are set.
+    // Null is none. `securityProfileAt` is when it was chosen: sessions opened
+    // before it keep the rules they were opened under.
+    securityProfile   String?
+    securityProfileAt DateTime?
+    // The owner asks for the second step on every sign-in of their own: no
+    // remembered device skips it. Adds to the instance's switch, never lifts it.
+    alwaysAskSecondStep Boolean @default(false)
     // Polar and the agents acting for this account may not reach the web or
     // any outside service while this is on, so a page or a file carrying
     // hidden instructions has nowhere to send what it reads.
@@ -7588,12 +7597,44 @@ model OrganizationMember {
     // running it and on nobody else's.
     restricted Boolean @default(false)
     createdAt DateTime @default(now())
+    // Suspended by whoever runs the roster: kept on it, holding nothing. While set
+    // the row carries the guest role and `restricted`, so every query that already
+    // leaves a guest out leaves them out too; what they held comes back on restore
+    // from the two columns below. Null when not suspended.
+    suspendedAt    DateTime?
+    suspendedById  String?   @db.Uuid
+    // The role they held when suspended, put back on restore.
+    suspendedRole  String?
+    // JSON array of { teamId, role }: the teams they were on, rejoined on restore
+    // where the team still exists.
+    suspendedTeams String?
 
-    org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-    user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+    org         Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+    user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+    permissions OrgMemberPermission[]
 
     @@unique([orgId, userId])
     @@index([userId])
+}
+
+// One organization permission switched on or off for one member, on top of their
+// role. The organization's counterpart of `UserPermission`: for the one person
+// who needs what their role does not carry, or must not have what it does,
+// without a new role per exception. Leaves with the membership.
+model OrgMemberPermission {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    memberId   String   @db.Uuid
+    // An organization permission key, core's or an app's (orgPermissionDefs).
+    permission String
+    // allow | deny
+    effect     String
+    setById    String?  @db.Uuid
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+    member OrganizationMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+    @@unique([memberId, permission])
 }
 
 // Somebody asked to join an organization, waiting on their answer.
@@ -8034,10 +8075,17 @@ model AccessGrant {
     /// above it: it is an attribution, and an account being deleted must not
     /// take the grant with it - the door is still shared.
     grantedById String? @db.Uuid
+    /// The organization that owns the subject, stamped when the grant is written
+    /// (null for something no organization owns). What the organization's People
+    /// page reads to list its outside collaborators: a person holding a grant on
+    /// one of its things without being on its roster.
+    orgId       String? @db.Uuid
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
+    // "Outside collaborators": the person grants on one organization's things.
+    @@index([orgId, principalType, principalId])
     // Both directions are read constantly: "what does this thing hand out" draws
     // a screen, and "what does this person reach" runs on the way into one.
     @@index([subjectType, subjectId])
@@ -11744,6 +11792,13 @@ model ChatMessage {
     e2eeSignature    Bytes?
     e2eeSignatureKey Bytes?
     e2eeRevision     Int?
+    // Who a sealed message names, said beside the seal by the sending device
+    // (`lib/chat/e2ee/sealed-mentions.ts`): account ids only, each a member of
+    // the conversation when it was noted, and "everyone" or "here" for the
+    // room. What the server reads "this names me" from where `body` is empty;
+    // never any of the words.
+    e2eeMentions     String[]  @default([]) @db.Uuid
+    e2eeRoomMention  String?
     createdAt   DateTime  @default(now())
 
     channel     ChatChannel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
@@ -14155,6 +14210,11 @@ model PlaceDevice {
     /// state, indicator light, child lock and timer - as `switch-kinds`
     /// validates it. Null for every other kind, and for one that reports none.
     switchSettings Json?
+    /// What an appliance that describes itself (a machine or equipment, in
+    /// places' profile-kinds) reports and accepts: every property its maker's
+    /// capability profile lists, with what each last read. Null for every
+    /// other kind.
+    profile        Json?
     /// local | cloud | cloud-key | cloud-only - whether it was last read on the
     /// local network or through its maker's cloud, and why not locally. Null for
     /// a make that is only ever reached one way.
@@ -22518,6 +22578,10 @@ model DriveE2eeAccount {
     hpkePublicKey Bytes
     envelope      Bytes
     rootEnvelope  Bytes
+    // DK's Ed25519 signature over (userId, dkVersion, rootEnvelope). Null for a
+    // root made before it was kept, or one carried over by a key rotation,
+    // until a device that proves the root against the signed tree signs it.
+    rootSignature Bytes?
     // "off" | "migrating" | "on" | "reverting". Off until the person turns it on.
     state         String    @default("off")
     // Padme size padding (proposal 3.10); on by default.
@@ -22538,6 +22602,9 @@ model DriveE2eeKeyGeneration {
     signPublicKey   Bytes
     hpkePublicKey   Bytes
     rootEnvelope    Bytes
+    // The generation's own signature over its root envelope, when it had one:
+    // what proves the root a rotation carried over to the next generation.
+    rootSignature   Bytes?
     sealedUnderNext Bytes
     createdAt       DateTime @default(now())
 
@@ -22641,6 +22708,10 @@ model DriveE2eeNode {
 
     @@unique([userId, parentId, nameTag])
     @@index([userId, parentId])
+    // Not unique: rows written before commits were serialized per blob may
+    // repeat one, so the one-node-per-blob rule is kept by the commit itself
+    // (`createFile`, under a transaction lock on the blob id).
+    @@index([blobId])
 }
 
 // A client profile of Polar's gateway (lib/polar/gateway/profiles.ts): what a

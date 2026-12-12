@@ -14,12 +14,17 @@ import { prisma } from "@polaris/db";
 import { hashPassword, verifyPassword as verifyHash } from "better-auth/crypto";
 import type { Auth } from "./auth.js";
 import { repairCredentialAccounts } from "./provision.js";
+import { securityProfileFor } from "./security-profile.js";
 import {
     parseStringList,
+    profileWindowMs,
+    securityProfileBindsSession,
+    SECURITY_PROFILE_RULES,
     stringifyList,
     TWO_FACTOR_DELIVERY_METHODS,
     TWO_FACTOR_METHODS,
     type AccessRulesInput,
+    type ActiveSecurityProfile,
     type AddressPinScope,
     type TwoFactorDeliveryMethod,
     type TwoFactorMethod,
@@ -353,6 +358,36 @@ export async function advancedProtectionOwesKey(
     return true;
 }
 
+/**
+ * Whether the security profile this account is held to asks this session for a
+ * passkey sign-in: the profile is Maximum, the session was opened after it was
+ * chosen, and some other way than a passkey. Like advanced protection, a session
+ * already open when the profile was chosen keeps working - choosing it is never
+ * what signs anybody out.
+ *
+ * `known` is the profile when the caller already read it this request.
+ */
+export async function securityProfileOwesKey(
+    userId: string,
+    sessionId: string,
+    known?: ActiveSecurityProfile | null
+): Promise<boolean> {
+    const profile = known === undefined ? await securityProfileFor(userId) : known;
+    if (!profile || !SECURITY_PROFILE_RULES[profile.level].phishingResistant) return false;
+    const session = await prisma.session.findUnique({
+        where: { id: sessionId },
+        select: { createdAt: true }
+    });
+    if (!session || !securityProfileBindsSession(profile, session.createdAt)) return false;
+    return !(await sessionOpenedWithPasskey(sessionId));
+}
+
+/** Whether the profile this account is held to asks it for passkey sign-ins at all. */
+export async function securityProfileRequiresKey(userId: string): Promise<boolean> {
+    const profile = await securityProfileFor(userId);
+    return profile !== null && SECURITY_PROFILE_RULES[profile.level].phishingResistant;
+}
+
 /** Whether this session's sign-in was recorded as a passkey or a security key. */
 export async function sessionOpenedWithPasskey(sessionId: string): Promise<boolean> {
     const state = await prisma.sessionState.findUnique({
@@ -549,8 +584,10 @@ export async function confirmAccountPassword(
     password: string
 ): Promise<boolean> {
     if (!(await verifyPassword(auth, userId, password))) return false;
+    // A security profile can only shorten the window, never lengthen it.
+    const window = profileWindowMs(await securityProfileFor(userId), "reauthMs", REAUTH_MS);
     await upsertSecurity(userId, {
-        reauthUntil: new Date(Date.now() + REAUTH_MS),
+        reauthUntil: new Date(Date.now() + window),
         reauthSessionId: sessionId
     });
     return true;

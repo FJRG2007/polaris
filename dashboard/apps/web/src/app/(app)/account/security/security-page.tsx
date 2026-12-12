@@ -32,6 +32,12 @@ import { currentDeviceStanding } from "@/lib/device-grace";
 import { listUserSessions } from "@/lib/session-directory";
 import { accountLifecycle } from "@/lib/account-lifecycle";
 import { getInstanceSecurity } from "@/lib/instance-security";
+import {
+    getInstanceAlwaysAsk,
+    getInstanceSecurityProfile,
+    securityProfileOf
+} from "@/lib/security-profile";
+import { SecurityProfileCard } from "./security-profile-card";
 import type { ConnectedSignIn } from "./connected-sign-in-card";
 import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
 import { CONNECTION_PROVIDERS, findConnectionProvider } from "@polaris/core";
@@ -123,7 +129,11 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         twoFactorPolicy,
         vault,
         optIn,
-        passkeySession
+        passkeySession,
+        instanceProfile,
+        profile,
+        session,
+        instanceAlwaysAsk
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
@@ -163,9 +173,15 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         // settings object every other control is drawn from.
         prisma.userSecurity.findUnique({
             where: { userId: user.id },
-            select: { advancedProtectionAt: true, polarLockdown: true }
+            select: { advancedProtectionAt: true, polarLockdown: true, alwaysAskSecondStep: true }
         }),
-        sessionOpenedWithPasskey(user.sessionId)
+        sessionOpenedWithPasskey(user.sessionId),
+        // The security profile: the instance's floor, what the account is held
+        // to, and when this session began, to say whether it follows it yet.
+        getInstanceSecurityProfile(),
+        securityProfileOf(user.id),
+        prisma.session.findUnique({ where: { id: user.sessionId }, select: { createdAt: true } }),
+        getInstanceAlwaysAsk()
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
 
@@ -180,6 +196,27 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                 </p>
             </div>
             <Messages namespaces={["accountSecurity", "validation"]}>
+                {part === "sign-in" ? (
+                    <SecurityProfileCard
+                        lock={lock}
+                        state={{
+                            effective: profile?.level ?? "off",
+                            instance: instanceProfile?.level ?? "off",
+                            fromInstance:
+                                profile !== null &&
+                                profile.level === instanceProfile?.level &&
+                                profile.since.getTime() === instanceProfile.since.getTime(),
+                            sessionPredates:
+                                profile !== null &&
+                                session !== null &&
+                                session.createdAt.getTime() < profile.since.getTime(),
+                            hasTwoFactor,
+                            hasPasskey: passkeys.length > 0,
+                            instanceAlwaysAsk,
+                            ownAlwaysAsk: optIn?.alwaysAskSecondStep === true
+                        }}
+                    />
+                ) : null}
                 <SecurityView
                     part={part}
                     lock={lock}

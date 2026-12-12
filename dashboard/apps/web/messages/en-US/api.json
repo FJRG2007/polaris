@@ -240,6 +240,7 @@
             "unavailable": "VirusTotal is unavailable ({status})"
         },
         "mailChannels": {
+            "taken": "Already on your list as {name}.",
             "enterSecret": "Enter the key or password for this provider.",
             "nameIt": "Give the channel a name.",
             "storeFailed": "Could not store the channel.",

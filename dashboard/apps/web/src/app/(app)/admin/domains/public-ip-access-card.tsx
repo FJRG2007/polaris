@@ -45,7 +45,12 @@ import {
     type PublicIpMode,
     type PublicIpPolicy
 } from "@/lib/public-ip-policy";
-import { createAccessLinkAction, revokeAccessLinkAction, setPublicIpKeptAction, setPublicIpPolicyAction } from "./actions";
+import {
+    createAccessLinkAction,
+    revokeAccessLinkAction,
+    setPublicIpKeptAction,
+    setPublicIpPolicyAction
+} from "./actions";
 
 type Lifetime = (typeof ACCESS_LINK_LIFETIMES)[number];
 
@@ -124,7 +129,13 @@ export function PublicIpAccessCard({
     );
 }
 
-function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (next: PublicIpAccessView) => void }) {
+function PolicyEditor({
+    saved,
+    onSaved
+}: {
+    saved: PublicIpPolicy;
+    onSaved: (next: PublicIpAccessView) => void;
+}) {
     const t = useTranslations("admin");
     const [draft, setDraft] = useState<PublicIpPolicy>(saved);
     const [error, setError] = useState("");
@@ -151,8 +162,14 @@ function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (nex
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
-            <div role="radiogroup" aria-label={t("domains.publicIp.modes.label")} className="flex min-w-0 flex-col gap-2">
-                <span className={cn(settingType.small, "text-muted-foreground")}>{t("domains.publicIp.modes.label")}</span>
+            <div
+                role="radiogroup"
+                aria-label={t("domains.publicIp.modes.label")}
+                className="flex min-w-0 flex-col gap-2"
+            >
+                <span className={cn(settingType.small, "text-muted-foreground")}>
+                    {t("domains.publicIp.modes.label")}
+                </span>
                 {PUBLIC_IP_MODES.map((mode: PublicIpMode) => (
                     <button
                         key={mode}
@@ -162,22 +179,36 @@ function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (nex
                         onClick={() => setDraft({ ...draft, mode })}
                         className={cn(
                             "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-start transition-colors",
-                            draft.mode === mode ? "border-primary bg-primary/10" : "border-border hover:bg-muted"
+                            draft.mode === mode
+                                ? "border-primary bg-primary/10"
+                                : "border-border hover:bg-muted"
                         )}
                     >
-                        <span className={cn(settingType.title, "font-medium")}>{t(`domains.publicIp.modes.${mode}.name`)}</span>
-                        <span className={cn(settingType.hint, "min-w-0 break-words")}>{t(`domains.publicIp.modes.${mode}.hint`)}</span>
+                        <span className={cn(settingType.title, "font-medium")}>
+                            {t(`domains.publicIp.modes.${mode}.name`)}
+                        </span>
+                        <span className={cn(settingType.hint, "min-w-0 break-words")}>
+                            {t(`domains.publicIp.modes.${mode}.hint`)}
+                        </span>
                     </button>
                 ))}
             </div>
             {draft.mode === "open" ? (
-                <p role="note" className={cn(settingType.small, "rounded-lg border border-warning-edge bg-warning-soft px-3 py-2 break-words text-warning-ink")}>
+                <p
+                    role="note"
+                    className={cn(
+                        settingType.small,
+                        "rounded-lg border border-warning-edge bg-warning-soft px-3 py-2 break-words text-warning-ink"
+                    )}
+                >
                     {t("domains.publicIp.openWarning")}
                 </p>
             ) : null}
             {draft.mode === "rules" ? (
                 <div className="flex min-w-0 flex-col gap-3">
-                    <span className={cn(settingType.small, "text-muted-foreground")}>{t("domains.publicIp.rules.title")}</span>
+                    <span className={cn(settingType.small, "text-muted-foreground")}>
+                        {t("domains.publicIp.rules.title")}
+                    </span>
                     <AccessRulesEditor
                         value={network}
                         groups={[]}
@@ -195,10 +226,17 @@ function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (nex
                         }
                     />
                     <ClientRulesEditor
-                        value={{ allowedUserAgents: rules.allowedUserAgents, deniedUserAgents: rules.deniedUserAgents }}
+                        value={{
+                            allowedUserAgents: rules.allowedUserAgents,
+                            deniedUserAgents: rules.deniedUserAgents
+                        }}
                         onChange={(next) => setDraft({ ...draft, rules: { ...rules, ...next } })}
                     />
-                    {!valid ? <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.rules.needOne")}</p> : null}
+                    {!valid ? (
+                        <p className={cn(settingType.hint, "break-words")}>
+                            {t("domains.publicIp.rules.needOne")}
+                        </p>
+                    ) : null}
                 </div>
             ) : null}
             {error ? (
@@ -207,7 +245,12 @@ function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (nex
                 </p>
             ) : null}
             <div className="flex flex-wrap justify-end gap-2">
-                <Button type="button" size="sm" disabled={!dirty || !valid || saving} onClick={() => void save()}>
+                <Button
+                    type="button"
+                    size="sm"
+                    disabled={!dirty || !valid || saving}
+                    onClick={() => void save()}
+                >
                     {t("domains.publicIp.save")}
                 </Button>
             </div>
@@ -215,7 +258,13 @@ function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (nex
     );
 }
 
-function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (next: PublicIpAccessView) => void }) {
+function AccessLinks({
+    view,
+    onSaved
+}: {
+    view: PublicIpAccessView;
+    onSaved: (next: PublicIpAccessView) => void;
+}) {
     const t = useTranslations("admin");
     const [confirm, confirmDialog] = useConfirm();
     const [label, setLabel] = useState("");
@@ -232,7 +281,10 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
         if (busy) return;
         setBusy(true);
         setFormError("");
-        const result = await runAction(() => createAccessLinkAction({ label: label.trim(), hours }), setFormError);
+        const result = await runAction(
+            () => createAccessLinkAction({ label: label.trim(), hours }),
+            setFormError
+        );
         setBusy(false);
         if (result?.error) setFormError(result.error);
         if (result?.url) setCreated(result.url);
@@ -270,10 +322,16 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
             {confirmDialog}
             <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                 <div className="flex min-w-0 grow basis-60 flex-col gap-0.5">
-                    <span className={cn(settingType.title, "font-medium")}>{t("domains.publicIp.links.title")}</span>
-                    <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.hint")}</p>
+                    <span className={cn(settingType.title, "font-medium")}>
+                        {t("domains.publicIp.links.title")}
+                    </span>
+                    <p className={cn(settingType.hint, "break-words")}>
+                        {t("domains.publicIp.links.hint")}
+                    </p>
                     {view.hasDomain && !view.keep && (view.policy?.mode ?? "link") === "link" ? (
-                        <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.closed")}</p>
+                        <p className={cn(settingType.hint, "break-words")}>
+                            {t("domains.publicIp.links.closed")}
+                        </p>
                     ) : null}
                 </div>
                 <Button type="button" size="sm" onClick={() => changeOpen(true)}>
@@ -289,16 +347,30 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
                     </DialogHeader>
                     {created ? (
                         <div className="flex min-w-0 flex-col gap-3">
-                            <div role="status" className="flex min-w-0 flex-col gap-1 rounded-lg border border-border px-3 py-2">
-                                <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.created")}</p>
+                            <div
+                                role="status"
+                                className="flex min-w-0 flex-col gap-1 rounded-lg border border-border px-3 py-2"
+                            >
+                                <p className={cn(settingType.hint, "break-words")}>
+                                    {t("domains.publicIp.links.created")}
+                                </p>
                                 <div className="flex min-w-0 items-center gap-2">
-                                    <code className={cn(settingType.small, "min-w-0 truncate font-mono")} title={created}>
+                                    <code
+                                        className={cn(
+                                            settingType.small,
+                                            "min-w-0 truncate font-mono"
+                                        )}
+                                        title={created}
+                                    >
                                         {created}
                                     </code>
-                                    <CopyButton value={created} label={t("domains.publicIp.links.copy")} />
+                                    <CopyButton
+                                        value={created}
+                                        label={t("domains.publicIp.links.copy")}
+                                    />
                                 </div>
                             </div>
-                            <div className="flex justify-end gap-2">
+                            <div className="flex flex-wrap justify-end gap-2">
                                 <Button type="button" onClick={() => changeOpen(false)}>
                                     {t("domains.publicIp.links.done")}
                                 </Button>
@@ -313,7 +385,9 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
                             }}
                         >
                             <label className="flex min-w-0 flex-col gap-1">
-                                <span className={cn(settingType.small, "text-muted-foreground")}>{t("domains.publicIp.links.label")}</span>
+                                <span className={cn(settingType.small, "text-muted-foreground")}>
+                                    {t("domains.publicIp.links.label")}
+                                </span>
                                 <Input
                                     autoFocus
                                     value={label}
@@ -323,7 +397,9 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
                                 />
                             </label>
                             <div className="flex min-w-0 flex-col gap-1">
-                                <span className={cn(settingType.small, "text-muted-foreground")}>{t("domains.publicIp.links.lifetime")}</span>
+                                <span className={cn(settingType.small, "text-muted-foreground")}>
+                                    {t("domains.publicIp.links.lifetime")}
+                                </span>
                                 <SegmentedControl<`${Lifetime}`>
                                     size="sm"
                                     aria-label={t("domains.publicIp.links.lifetime")}
@@ -341,7 +417,12 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
                                 </p>
                             ) : null}
                             <div className="flex flex-wrap justify-end gap-2">
-                                <Button type="button" variant="ghost" disabled={busy} onClick={() => changeOpen(false)}>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={busy}
+                                    onClick={() => changeOpen(false)}
+                                >
                                     {t("domains.answers.cancel")}
                                 </Button>
                                 <Button type="submit" disabled={busy} aria-busy={busy}>
@@ -362,20 +443,40 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
                     {links.map((link) => {
-                        const status = link.revoked ? "revoked" : Date.parse(link.expiresAt) <= now ? "expired" : "active";
+                        const status = link.revoked
+                            ? "revoked"
+                            : Date.parse(link.expiresAt) <= now
+                              ? "expired"
+                              : "active";
                         return (
-                            <li key={link.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                            <li
+                                key={link.id}
+                                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+                            >
                                 <div className="flex min-w-0 grow basis-40 flex-col">
-                                    <span className={cn(settingType.body, "truncate")} title={link.label || undefined}>
+                                    <span
+                                        className={cn(settingType.body, "truncate")}
+                                        title={link.label || undefined}
+                                    >
                                         {link.label || t("domains.publicIp.links.untitled")}
                                     </span>
-                                    <span className={cn(settingType.small, "flex flex-wrap gap-x-2 text-muted-foreground")}>
+                                    <span
+                                        className={cn(
+                                            settingType.small,
+                                            "flex flex-wrap gap-x-2 text-muted-foreground"
+                                        )}
+                                    >
                                         <span>{t(`domains.publicIp.links.status.${status}`)}</span>
                                         <RelativeTime iso={link.createdAt} />
                                     </span>
                                 </div>
                                 {!link.revoked ? (
-                                    <Button type="button" size="sm" variant="ghost" onClick={() => void revoke(link.id)}>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => void revoke(link.id)}
+                                    >
                                         {t("domains.publicIp.links.revoke")}
                                     </Button>
                                 ) : null}

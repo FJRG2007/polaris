@@ -17,6 +17,7 @@ import { NextResponse } from "next/server";
 import { recordAudit } from "@/lib/audit-service";
 import { backgroundUser, sessionCan } from "@/lib/session";
 
+// i18n-ignore: a status body no screen shows
 const NOT_FOUND = { error: "Not found" } as const;
 
 function json(body: unknown, status = 200): NextResponse {
@@ -84,7 +85,8 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
                         signPublicKey: text(state.key.signPublicKey),
                         hpkePublicKey: text(state.key.hpkePublicKey),
                         envelope: text(state.key.envelope),
-                        rootEnvelope: text(state.key.rootEnvelope)
+                        rootEnvelope: text(state.key.rootEnvelope),
+                        rootSignature: state.key.rootSignature ? text(state.key.rootSignature) : null
                     }
                 });
             }
@@ -95,17 +97,26 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
                     signPublicKey: bytes(body.signPublicKey),
                     hpkePublicKey: bytes(body.hpkePublicKey),
                     envelope: bytes(body.envelope),
-                    rootEnvelope: bytes(body.rootEnvelope)
+                    rootEnvelope: bytes(body.rootEnvelope),
+                    ...(body.rootSignature ? { rootSignature: bytes(body.rootSignature) } : {})
                 });
                 return result === "created" ? json({ created: true }) : json({ error: result }, 409);
             }
+            case "sign-root": {
+                const result = await service.signRoot(user.id, body.dkVersion, bytes(body.rootSignature));
+                return result === "signed" ? json({ signed: true }) : json({ error: result }, 409);
+            }
+            case "replace-root": {
+                const result = await service.replaceRoot(user.id, body.dkVersion, bytes(body.rootEnvelope), bytes(body.rootSignature));
+                return result === "replaced" ? json({ replaced: true }) : json({ error: result }, 409);
+            }
             case "turn-on": {
                 const refusal = await service.turnOn(user.id);
-                return refusal ? json({ error: refusal }, 409) : json({ state: "migrating" });
+                return refusal ? json({ error: refusal }, 409) : json({ state: "on" });
             }
             case "turn-off": {
-                const refusal = await service.turnOff(user.id);
-                return refusal ? json({ error: refusal }, 409) : json({ state: "reverting" });
+                const result = await service.turnOff(user.id);
+                return "refusal" in result ? json({ error: result.refusal }, 409) : json({ state: result.state });
             }
             case "set-padding":
                 return (await service.setPadding(user.id, body.padding)) ? json({ padding: body.padding }) : json({ error: "no-drive-key" }, 409);

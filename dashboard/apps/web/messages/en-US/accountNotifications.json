@@ -46,6 +46,7 @@
         "volume": "Pick a volume between 0 and 100.",
         "checkChoice": "Check the choice.",
         "destinationGone": "One of those destinations no longer exists.",
+        "destinationTaken": "Already on your list as {name}.",
         "checkForm": "Check the form.",
         "tooManyTests": "Too many tests. Wait a moment before sending another."
     },
@@ -788,6 +789,7 @@
             "notFound": "That endpoint no longer exists.",
             "invalid": "Check the form: a name, a full URL and at least one event.",
             "notSaved": "That did not save. Try again.",
+            "taken": "That URL is already on your list.",
             "missingSecret": "Type the secret: none is stored for it yet."
         },
         "request": {

@@ -16,7 +16,7 @@ import { readServerAddress } from "@/shared/server-address";
 import type { WindowPlace } from "@/shared/window-place";
 import { readServers, withServer, type SavedServer } from "@/shared/servers";
 import { DEFAULT_TEXT_SIZE, readTextSize, type TextSize } from "@/shared/text-size";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { readRelaunchMark, type RelaunchMark } from "@/shared/relaunch";
 import { DEFAULT_LAUNCHER_BINDING } from "@/shared/launcher-hotkey";
 import { layoutSchema, voicePlace, withPlace, type PanelPlace } from "@/shared/overlay-layout";
@@ -194,13 +194,36 @@ function withDefaults(settings: Settings): Settings {
     };
 }
 
-function load(): Settings {
+/**
+ * The file as last parsed, with the stamp it had. Every getter here read and
+ * parsed the file again, synchronously, on the main process - dozens of times
+ * at start and on timers; now only a changed file is read again.
+ */
+let cached: { readonly stamp: string; readonly settings: Settings; } | null = null;
+
+function stampOf(path: string): string | null {
     try {
-        const parsed = settingsSchema.safeParse(JSON.parse(readFileSync(file(), "utf8")));
-        return parsed.success ? withDefaults(parsed.data) : { ...EMPTY };
+        const info = statSync(path);
+        return `${info.mtimeMs}:${info.size}`;
     } catch {
-        return { ...EMPTY };
+        return null;
     }
+}
+
+function load(): Settings {
+    const path = file();
+    const stamp = stampOf(path);
+    if (stamp === null) return { ...EMPTY };
+    if (cached?.stamp === stamp) return cached.settings;
+    let settings: Settings;
+    try {
+        const parsed = settingsSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
+        settings = parsed.success ? withDefaults(parsed.data) : { ...EMPTY };
+    } catch {
+        settings = { ...EMPTY };
+    }
+    cached = { stamp, settings };
+    return settings;
 }
 
 /** Written beside the file and renamed over it, so a crash mid-write leaves the
@@ -209,6 +232,9 @@ function save(settings: Settings): void {
     const temp = `${file()}.${process.pid}.tmp`;
     writeFileSync(temp, JSON.stringify(settings, null, 4), { mode: 0o600 });
     renameSync(temp, file());
+    // What was just written is what the next read returns, whatever the clock's resolution.
+    const stamp = stampOf(file());
+    cached = stamp === null ? null : { stamp, settings: withDefaults(settings) };
 }
 
 /** The Polaris this app opens, or null before the first run has asked. */

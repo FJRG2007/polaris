@@ -47,6 +47,7 @@ import { installApp, uninstallApp } from "@/lib/apps/install-service";
 import { answerBlocks, probeDns, tcpListening, type DnsProbeAnswer } from "./probe";
 import { patchInstallConfig, readInstallConfig } from "@/lib/apps/install-config";
 import {
+    addsRepeatedDevice,
     DNS_BLOCKER_APP,
     DNS_ENGINE_APP,
     dnsSettingsSchema,
@@ -73,7 +74,8 @@ export type DnsRefusalCode =
     | "notRunning"
     | "notAnswering"
     | "servicesOffline"
-    | "servicesMissing";
+    | "servicesMissing"
+    | "deviceTaken";
 
 export class DnsBlockerRefusal extends Error {
     constructor(readonly code: DnsRefusalCode) {
@@ -489,7 +491,10 @@ async function storeSettings(input: unknown, actorId: string): Promise<DnsSettin
         ...dnsSettingsSchema.omit({ serviceDomains: true }).parse(input),
         serviceDomains: {}
     });
-    const kept = readDnsSettings(readInstallConfig(row.config)[CONFIG_KEY]).serviceDomains;
+    const stored = readDnsSettings(readInstallConfig(row.config)[CONFIG_KEY]);
+    if (addsRepeatedDevice(parsed.devices, stored.devices))
+        throw new DnsBlockerRefusal("deviceTaken");
+    const kept = stored.serviceDomains;
     const settings = { ...parsed, serviceDomains: await serviceNamesOrRefuse(parsed, kept) };
     // Refused before anything is stored when it would not fit its one value.
     encodedConfig(settings);

@@ -31,7 +31,8 @@
     "card": {
         "neverUsed": "Sin usar aún",
         "ownSignIn": "Entras tú",
-        "via": "Por {name}"
+        "via": "Por {name}",
+        "viewOnly": "Tu rol te deja verlo, no conectarte. Pide acceso a quien gestiona la organización."
     },
     "table": {
         "name": "Nombre",

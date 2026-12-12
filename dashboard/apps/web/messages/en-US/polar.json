@@ -3287,7 +3287,10 @@
                 "swarm": "This server runs a swarm, which would publish the model server on every address.",
                 "view-as": "You are viewing as somebody else, so nothing is saved.",
                 "too-large-body": "That is too much to save at once."
-            }
+            },
+            "notAnsweringTitle": "The model server is not answering",
+            "restart": "Restart model server",
+            "restarting": "Restarting the model server. Your models are kept."
         },
         "errors": {
             "offline": "Open Polaris on that computer to use its models here.",
@@ -4528,6 +4531,7 @@
             "models": "{count, plural, one {# model} other {# models}}",
             "lanLabel": "Also look on these network addresses",
             "lanHint": "Private addresses only, such as 192.168.1.20. Nothing else on your network is reached.",
+            "full": "That is the most addresses Polaris looks on. Remove one to add another.",
             "add": "Add",
             "remove": "Remove {host}",
             "invalid": "Enter a private IP address, such as 192.168.1.20.",

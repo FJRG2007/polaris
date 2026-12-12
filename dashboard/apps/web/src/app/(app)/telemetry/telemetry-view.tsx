@@ -800,7 +800,7 @@ function IssueScreen({
                 />
             </dl>
 
-            <div className="flex gap-1 overflow-x-auto border-b border-border" role="tablist">
+            <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border" role="tablist">
                 {(["latest", "events"] as const).map((key) => (
                     <button
                         key={key}

@@ -82,6 +82,11 @@
             "reference": "Referencia: {digest}",
             "reload": "Recargar",
             "tryAgain": "Reintentar"
+        },
+        "restart": {
+            "updatingTitle": "Actualizando Polaris",
+            "reconnectingTitle": "Reconectando con Polaris",
+            "body": "Esta página se recarga sola en cuanto Polaris vuelva a responder."
         }
     },
     "share": {
@@ -336,5 +341,9 @@
     "listFilter": {
         "search": "Buscar en la lista",
         "noMatch": "Nada coincide con \"{query}\"."
+    },
+    "alreadyListed": {
+        "named": "Ya está en tu lista como {name}.",
+        "show": "Mostrarlo"
     }
 }

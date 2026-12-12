@@ -17,11 +17,11 @@
 import Link from "next/link";
 import { useAppUrl } from "@/components/app-url";
 import { CodeView } from "@/components/json-view";
-import { HeaderPortal, type HeaderScope } from "@/components/header-portal";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDisplayFormat } from "@/components/display-format";
-import { useCallback, useEffect, useState, useTransition } from "react";
 import { ShareDialog } from "@/components/access/share-dialog";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { HeaderPortal, type HeaderScope } from "@/components/header-portal";
 import {
     ANALYTICS_SCOPES,
     scopeNeedsTarget,
@@ -29,8 +29,6 @@ import {
     type SiteOption
 } from "./site-catalog";
 import {
-    countryFlag,
-    countryName,
     type VisitDimension,
     type VisitRange,
     type VisitRow
@@ -54,6 +52,7 @@ import {
     CardHeader,
     CardTitle,
     cn,
+    CountryFlag,
     Input,
     ScrollRow,
     Select,
@@ -67,10 +66,10 @@ import {
     setTrackerEnabledAction,
     type AnalyticsOverview
 } from "./actions";
+import * as polls from "./analytics-polls";
+import { AnalyticsGuideLink } from "./guide-link";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { AnalyticsGuideLink } from "./guide-link";
-import * as polls from "./analytics-polls";
 import {
     BREAKDOWN_FILTER,
     Delta,
@@ -86,14 +85,15 @@ import {
     GeographySection,
     PagesSection,
     RealtimeSection,
+    RowLabel,
     SourcesSection,
     WorldMap,
     sectionTitleKey
 } from "./analytics-sections";
 import { List, Plus } from "lucide-react";
-import { grouped, percent, duration, notesByPoint } from "./analytics-format";
 import { Annotations } from "./annotations";
 import { writeClipboardText } from "@polaris/ui/clipboard";
+import { grouped, percent, duration, notesByPoint } from "./analytics-format";
 
 const RANGES: VisitRange[] = ["24h", "7d", "30d", "90d", "12m"];
 
@@ -843,7 +843,7 @@ function Breakdowns({ data }: { data: AnalyticsOverview | null }) {
                         rows: rows?.country ?? null,
                         dimension: "country",
                         empty: t("breakdowns.noCountries"),
-                        render: (code) => `${countryFlag(code)} ${countryName(code)}`
+                        render: (code) => <RowLabel dimension="country" value={code} />
                     },
                     {
                         label: t("breakdowns.languages"),
@@ -937,7 +937,7 @@ function Recent({ data }: { data: AnalyticsOverview | null }) {
                                 </span>
                                 <span className="flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
                                     <span className="min-w-0 flex-1 truncate">
-                                        {visit.country ? `${countryFlag(visit.country)} ` : ""}
+                                        {visit.country ? <CountryFlag code={visit.country} className="me-1.5 align-middle" /> : null}
                                         {visit.referrerSource ?? t("recent.direct")}
                                         {" - "}
                                         {t("recent.clientOn", { browser: visit.browser, os: visit.os })}
@@ -992,7 +992,7 @@ function Recent({ data }: { data: AnalyticsOverview | null }) {
                                             {visit.ip ?? "-"}
                                         </td>
                                         <td className="whitespace-nowrap px-2 py-1.5">
-                                            {visit.country ? `${countryFlag(visit.country)} ` : ""}
+                                            {visit.country ? <CountryFlag code={visit.country} className="me-1.5 align-middle" /> : null}
                                             {visit.referrerSource ?? t("recent.direct")}
                                         </td>
                                         <td
