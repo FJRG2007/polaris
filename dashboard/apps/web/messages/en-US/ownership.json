@@ -69,7 +69,6 @@
         "busy": "It changed while you were deciding. Open it again.",
         "unsupported": "This cannot go to that owner. Move it to one of your organizations instead.",
         "tooMany": "Too many at once. Move some of them first.",
-        "throttled": "Too many searches, try again in {minutes} min.",
         "noSecondFactor": "Set up two-step sign-in to transfer.",
         "confirmFirst": "Confirm it is you to transfer.",
         "setUpSecondFactor": "Set up two-step sign-in"

@@ -1666,7 +1666,6 @@
         "web/src/components/owner-domains-view.tsx",
         "web/src/components/password-generator.tsx",
         "web/src/components/password-state.tsx",
-        "web/src/components/people-picker.tsx",
         "web/src/components/profile-frame.tsx",
         "web/src/components/public-chrome.tsx",
         "web/src/components/rich-text/document-schema.ts",

@@ -30,7 +30,6 @@ import { INACTIVE_DEVICE_DAYS, inactiveDeviceDays } from "@/lib/chat/e2ee/mls-de
 import { canCreateOrganization } from "@/lib/orgs/policy";
 import * as invitations from "@/lib/orgs/invitation-service";
 import { findInviteCandidates, type InviteCandidate } from "@/lib/orgs/invite-search";
-import { LookupThrottled } from "@/lib/people/lookup-guard";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { orgValidationMessage } from "./org-validation";
@@ -363,7 +362,6 @@ export async function searchOrgInviteesAction(
         await orgs.requireOrgPermission(caller, String(orgId), "people.manage");
         return { people: await findInviteCandidates(String(orgId), caller, parsed.data.query) };
     } catch (caught) {
-        if (caught instanceof LookupThrottled) return { error: (await getTranslations("accountOrgs"))("people.invite.searchLimited") };
         return failure(caught, "people.invite.searchFailed");
     }
 }

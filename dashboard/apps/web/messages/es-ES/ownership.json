@@ -69,9 +69,8 @@
         "busy": "Cambió mientras decidías. Ábrelo de nuevo.",
         "unsupported": "No puede ir a ese propietario. Muévelo a una de tus organizaciones.",
         "tooMany": "Demasiados a la vez. Mueve algunos antes.",
-        "throttled": "Demasiadas búsquedas, inténtalo de nuevo en {minutes} min.",
         "noSecondFactor": "Configura el inicio de sesión en dos pasos para transferir.",
         "confirmFirst": "Confirma que eres tú para transferir.",
-        "setUpSecondFactor": "Configurar el inicio en dos pasos"
+        "setUpSecondFactor": "Activar dos pasos"
     }
 }

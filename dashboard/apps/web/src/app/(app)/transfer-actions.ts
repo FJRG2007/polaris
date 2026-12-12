@@ -16,7 +16,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { transferNeedsProof, transferProofRefusal } from "@/lib/transfer/second-factor";
 import { TransferError } from "@/lib/transfer/errors";
 import { searchDirectory } from "@/lib/people/directory-search";
-import { LookupThrottled, throttledMinutes } from "@/lib/people/lookup-guard";
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { directorySearchSchema, type DirectoryEntry } from "@polaris/core";
 import {
     MAX_BULK_TRANSFER,
@@ -78,8 +78,8 @@ async function failure(caught: unknown): Promise<Failure> {
             error: t(`errors.${caught.code}`, { value: caught.value ?? "" }),
             code: caught.code
         };
-    if (caught instanceof LookupThrottled)
-        return { error: t("errors.throttled", { minutes: throttledMinutes(caught) }), code: "throttled" };
+    const throttled = await throttledMessage(caught);
+    if (throttled !== null) return { error: throttled, code: "throttled" };
     console.error(caught);
     return { error: t("errors.generic") };
 }
