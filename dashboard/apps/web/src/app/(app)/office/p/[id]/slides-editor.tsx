@@ -18,6 +18,7 @@
  * change goes through `deck-edits.ts`, which is also what undo takes back.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as deck from "@/lib/office/deck";
 import * as tables from "@/lib/office/slide-table";
 import * as charts from "@/lib/office/slide-chart";
@@ -434,9 +435,9 @@ export function SlidesEditor({
         if (!slide || chosenBoxes.length === 0) return;
         const groups = new Map<string, string>();
         const copies = deck.stackOrder(chosenBoxes).map((box) => {
-            const copy = deck.copyOf(box, crypto.randomUUID());
+            const copy = deck.copyOf(box, randomUuid());
             if (!box.group) return copy;
-            if (!groups.has(box.group)) groups.set(box.group, crypto.randomUUID());
+            if (!groups.has(box.group)) groups.set(box.group, randomUuid());
             return { ...copy, group: groups.get(box.group)! };
         });
         edits.placeBoxes(doc, slide.id, copies);
@@ -628,13 +629,13 @@ export function SlidesEditor({
             return;
         }
         const boxes = event.clipboardData.getData(deck.CLIPBOARD_TYPE);
-        let pasted = boxes ? deck.readClipboard(boxes, () => crypto.randomUUID()) : [];
+        let pasted = boxes ? deck.readClipboard(boxes, () => randomUuid()) : [];
         if (pasted.length === 0) {
             // Plain words pasted onto a slide become a text box holding them,
             // as they do in every deck editor.
             const words = event.clipboardData.getData("text/plain").trim().slice(0, 20_000);
             if (!words) return;
-            pasted = [{ ...deck.newBox("text", crypto.randomUUID()), text: words }];
+            pasted = [{ ...deck.newBox("text", randomUuid()), text: words }];
         }
         event.preventDefault();
         // Pasted where its original still is, a box steps down and right until
@@ -758,7 +759,9 @@ export function SlidesEditor({
                                                             aria-label={t(
                                                                 "slides.design.newSlideLayout"
                                                             )}
-                                                            title={t("slides.design.newSlideLayout")}
+                                                            title={t(
+                                                                "slides.design.newSlideLayout"
+                                                            )}
                                                         >
                                                             <ChevronDown
                                                                 className="size-3 shrink-0"
@@ -830,7 +833,9 @@ export function SlidesEditor({
                                                     align="start"
                                                     // The new shape takes the focus, not
                                                     // the button that made it.
-                                                    onCloseAutoFocus={(event) => event.preventDefault()}
+                                                    onCloseAutoFocus={(event) =>
+                                                        event.preventDefault()
+                                                    }
                                                 >
                                                     {deck.SHAPES.map((shape) => {
                                                         const Icon = SHAPE_ICON[shape];
@@ -863,11 +868,15 @@ export function SlidesEditor({
                                                         multiple: true,
                                                         onFailed: (title) => toast.show({ title })
                                                     }).then((files) => {
-                                                        if (files.length > 0) void addPictures(files);
+                                                        if (files.length > 0)
+                                                            void addPictures(files);
                                                     })
                                                 }
                                             >
-                                                <ImagePlus className="size-4 shrink-0" aria-hidden />
+                                                <ImagePlus
+                                                    className="size-4 shrink-0"
+                                                    aria-hidden
+                                                />
                                                 <span className="max-2xl:sr-only">
                                                     {t("slides.image.insert")}
                                                 </span>
@@ -898,7 +907,12 @@ export function SlidesEditor({
                                                     boxes={chosenBoxes}
                                                     onPatch={patchChosen}
                                                     onArrange={(how) =>
-                                                        edits.arrangeBox(doc, slide.id, chosenIds, how)
+                                                        edits.arrangeBox(
+                                                            doc,
+                                                            slide.id,
+                                                            chosenIds,
+                                                            how
+                                                        )
                                                     }
                                                     onAlign={alignChosen}
                                                     onDistribute={distributeChosen}
@@ -995,7 +1009,9 @@ export function SlidesEditor({
                                                     <ShortcutHint id="office.slides.presentFromStart" />
                                                 </DropdownMenuItem>
                                                 <DropdownMenuSeparator />
-                                                <DropdownMenuItem onSelect={() => present(at, true)}>
+                                                <DropdownMenuItem
+                                                    onSelect={() => present(at, true)}
+                                                >
                                                     <Presentation aria-hidden />
                                                     {t("slides.presenter.title")}
                                                 </DropdownMenuItem>
@@ -1037,7 +1053,9 @@ export function SlidesEditor({
                                                 chosen={chosenIds}
                                                 editing={editing}
                                                 editingCell={
-                                                    editingCell?.box === editing ? editingCell.at : null
+                                                    editingCell?.box === editing
+                                                        ? editingCell.at
+                                                        : null
                                                 }
                                                 placeholderOf={placeholderOf}
                                                 nameOf={nameOf}
@@ -1062,7 +1080,10 @@ export function SlidesEditor({
                                                 }
                                             />
                                         ) : (
-                                            <SlideDrawing boxes={onSlide} slideId={slide?.id ?? ""} />
+                                            <SlideDrawing
+                                                boxes={onSlide}
+                                                slideId={slide?.id ?? ""}
+                                            />
                                         )}
                                         {previewing && slide ? (
                                             // Played over the canvas; a press anywhere on it stops.

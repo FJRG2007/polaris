@@ -6,8 +6,14 @@
  * screen calls it while `chatE2eeEnabled()` is off.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { IndexedDbMlsStore } from "@polaris/core-rs/mls-store";
-import { fetchTransport, MlsDevice, type MlsDeviceOptions, type MlsMemberClass } from "./mls-client";
+import {
+    fetchTransport,
+    MlsDevice,
+    type MlsDeviceOptions,
+    type MlsMemberClass
+} from "./mls-client";
 import { IndexedDbHistoryKeyStore } from "./mls-history-keys";
 import { deviceAcrossTabs } from "./device-across-tabs";
 import * as peerKeys from "./peer-keys";
@@ -30,9 +36,14 @@ let loading: Promise<MlsMemberClass> | null = null;
 export function loadMlsMember(): Promise<MlsMemberClass> {
     loading ??= (async () => {
         const response = await fetch(`${BASE}manifest.json`, { cache: "no-cache" });
-        if (!response.ok) throw Object.assign(new Error("this build ships without the MLS WebAssembly binding"), { name: MLS_UNAVAILABLE });
+        if (!response.ok)
+            throw Object.assign(new Error("this build ships without the MLS WebAssembly binding"), {
+                name: MLS_UNAVAILABLE
+            });
         const manifest = (await response.json()) as { glue: string; wasm: string };
-        const glue = (await import(/* webpackIgnore: true */ /* @vite-ignore */ `${BASE}${manifest.glue}`)) as {
+        const glue = (await import(
+            /* webpackIgnore: true */ /* @vite-ignore */ `${BASE}${manifest.glue}`
+        )) as {
             default(input: { module_or_path: string }): Promise<unknown>;
             MlsMember: MlsMemberClass;
         };
@@ -50,7 +61,7 @@ export function browserDeviceId(userId: string): string {
     const key = DEVICE_NOTE + userId;
     const known = localStorage.getItem(key);
     if (known) return known;
-    const made = crypto.randomUUID().replaceAll("-", "");
+    const made = randomUuid().replaceAll("-", "");
     localStorage.setItem(key, made);
     return made;
 }
@@ -73,15 +84,42 @@ export function existingBrowserDeviceId(userId: string): string | null {
  * `account` (the account key's HPKE pair) it seals and opens history keys for
  * the account too.
  */
-export async function openBrowserDevice(userId: string, account?: MlsDeviceOptions["account"]): Promise<MlsDevice> {
+export async function openBrowserDevice(
+    userId: string,
+    account?: MlsDeviceOptions["account"]
+): Promise<MlsDevice> {
     const device = browserDeviceId(userId);
-    const [MlsMember, store, historyKeys] = await Promise.all([loadMlsMember(), IndexedDbMlsStore.open(device), IndexedDbHistoryKeyStore.open(device)]);
+    const [MlsMember, store, historyKeys] = await Promise.all([
+        loadMlsMember(),
+        IndexedDbMlsStore.open(device),
+        IndexedDbHistoryKeyStore.open(device)
+    ]);
     // Every tab of this browser shares the device: one operation at a time, each on the newest store (`device-across-tabs`).
     return deviceAcrossTabs(
         device,
         store,
-        (tracked) => MlsDevice.open({ userId, device, MlsMember, store: tracked, historyKeys, ...(account ? { account } : {}), vouch: (channelId, served) => keyLog.vouchedAccounts(userId, channelId, served, peerKeys.refetchServed(channelId)), notes: localStorage, transport: fetchTransport() }),
-        { locks: typeof navigator !== "undefined" ? (navigator.locks ?? null) : null, notes: localStorage },
+        (tracked) =>
+            MlsDevice.open({
+                userId,
+                device,
+                MlsMember,
+                store: tracked,
+                historyKeys,
+                ...(account ? { account } : {}),
+                vouch: (channelId, served) =>
+                    keyLog.vouchedAccounts(
+                        userId,
+                        channelId,
+                        served,
+                        peerKeys.refetchServed(channelId)
+                    ),
+                notes: localStorage,
+                transport: fetchTransport()
+            }),
+        {
+            locks: typeof navigator !== "undefined" ? (navigator.locks ?? null) : null,
+            notes: localStorage
+        },
         (opened) => opened.register()
     );
 }
@@ -98,32 +136,55 @@ export async function openBrowserDevice(userId: string, account?: MlsDeviceOptio
  * holds the sign-out up for long: a request that does not answer in `waitMs`
  * is let go, and the inactivity limit retires the device later instead.
  */
-export async function retireBrowserDevice(userId: string, waitMs = 3_000, transport = fetchTransport()): Promise<void> {
+export async function retireBrowserDevice(
+    userId: string,
+    waitMs = 3_000,
+    transport = fetchTransport()
+): Promise<void> {
     const device = localStorage.getItem(DEVICE_NOTE + userId);
     if (!device) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, waitMs)));
-    await Promise.race([transport({ op: "retire-device", device }).then(() => undefined, () => undefined), late]);
+    await Promise.race([
+        transport({ op: "retire-device", device }).then(
+            () => undefined,
+            () => undefined
+        ),
+        late
+    ]);
     clearTimeout(timer);
 }
 
 export async function forgetBrowserDevice(userId: string): Promise<void> {
     const known = localStorage.getItem(DEVICE_NOTE + userId);
     if (!known) return;
-    await Promise.all([IndexedDbMlsStore.destroy(known), IndexedDbHistoryKeyStore.destroy(known), SealedSearchIndex.destroy(known)]);
+    await Promise.all([
+        IndexedDbMlsStore.destroy(known),
+        IndexedDbHistoryKeyStore.destroy(known),
+        SealedSearchIndex.destroy(known)
+    ]);
     localStorage.removeItem(DEVICE_NOTE + userId);
 }
 
 /** Every account signed out of this browser: delete every MLS device, its kept history keys and its search index. */
-export async function forgetEveryBrowserDevice(factory: IDBFactory = globalThis.indexedDB): Promise<void> {
+export async function forgetEveryBrowserDevice(
+    factory: IDBFactory = globalThis.indexedDB
+): Promise<void> {
     const databases = await factory.databases();
     await Promise.all(
         databases.flatMap(({ name }) =>
-            name && (name.startsWith("polaris-mls/") || name.startsWith("polaris-mls-history/") || name.startsWith("polaris-mls-search/")) ? [new Promise<void>((resolve, reject) => {
-                const request = factory.deleteDatabase(name);
-                request.onsuccess = () => resolve();
-                request.onerror = () => reject(request.error);
-            })] : []
+            name &&
+            (name.startsWith("polaris-mls/") ||
+                name.startsWith("polaris-mls-history/") ||
+                name.startsWith("polaris-mls-search/"))
+                ? [
+                      new Promise<void>((resolve, reject) => {
+                          const request = factory.deleteDatabase(name);
+                          request.onsuccess = () => resolve();
+                          request.onerror = () => reject(request.error);
+                      })
+                  ]
+                : []
         )
     );
     for (let index = localStorage.length - 1; index >= 0; index -= 1) {

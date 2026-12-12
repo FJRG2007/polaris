@@ -11,6 +11,8 @@
  * of an array). Parse trees are inherently untyped, so readers probe them through
  * the narrowing helpers below instead of `any`.
  */
+import { randomUuid } from "@polaris/core/random-uuid";
+
 export type XmlNode = Record<string, unknown>
 
 /** View an unknown parse-tree value as an element node; non-objects read as empty. */
@@ -55,7 +57,7 @@ export function escapeXmlAttr(text: string): string {
 export function creationIdExtXml(): string {
   return (
     '<a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}">' +
-    `<a16:creationId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" id="{${globalThis.crypto.randomUUID().toUpperCase()}}"/>` +
+    `<a16:creationId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" id="{${randomUuid().toUpperCase()}}"/>` +
     '</a:ext>'
   )
 }

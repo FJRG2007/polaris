@@ -15,8 +15,16 @@
  * the same way, so the call goes ahead instead of failing the step.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import type { LanguageModelMiddleware } from "ai";
-import { CALL_MARKERS, RESCUE_SCAN_MOST, rescueToolCalls, toolIndex, type OfferedTool, type RescuedCall } from "@/lib/polar/quality/tool-rescue";
+import {
+    CALL_MARKERS,
+    RESCUE_SCAN_MOST,
+    rescueToolCalls,
+    toolIndex,
+    type OfferedTool,
+    type RescuedCall
+} from "@/lib/polar/quality/tool-rescue";
 
 type WrapStream = NonNullable<LanguageModelMiddleware["wrapStream"]>;
 type StreamResult = Awaited<ReturnType<Parameters<WrapStream>[0]["doStream"]>>;
@@ -34,7 +42,9 @@ const MARKER_MOST = Math.max(...CALL_MARKERS.map((marker) => marker.length));
 
 /** The function tools a call offers that a rescued call may name; none when
  *  the call forbids tools. */
-export function offeredTools(params: Pick<CallParams, "tools" | "toolChoice">): Map<string, OfferedTool> {
+export function offeredTools(
+    params: Pick<CallParams, "tools" | "toolChoice">
+): Map<string, OfferedTool> {
     const choice = params.toolChoice;
     if (choice?.type === "none") return new Map();
     const tools: OfferedTool[] = [];
@@ -47,7 +57,7 @@ export function offeredTools(params: Pick<CallParams, "tools" | "toolChoice">): 
 }
 
 function callId(): string {
-    return `call_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    return `call_${randomUuid().replace(/-/g, "").slice(0, 24)}`;
 }
 
 function toolCallPart(call: RescuedCall): Extract<Content, { type: "tool-call" }> {
@@ -62,7 +72,12 @@ function callsFinish(reason: FinishReason): FinishReason {
 }
 
 const EMPTY_USAGE: GenerateResult["usage"] = {
-    inputTokens: { total: undefined, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
+    inputTokens: {
+        total: undefined,
+        noCache: undefined,
+        cacheRead: undefined,
+        cacheWrite: undefined
+    },
     outputTokens: { total: undefined, text: undefined, reasoning: undefined }
 };
 
@@ -82,7 +97,10 @@ export function failedGeneration(error: unknown, depth = 0): string | null {
         if (entry.code !== "tool_use_failed" && entry.type !== "tool_use_failed") return null;
         return typeof entry.failed_generation === "string" ? entry.failed_generation : null;
     };
-    if (typeof record.responseBody === "string" && record.responseBody.includes("tool_use_failed")) {
+    if (
+        typeof record.responseBody === "string" &&
+        record.responseBody.includes("tool_use_failed")
+    ) {
         try {
             const found = fromEnvelope(JSON.parse(record.responseBody));
             if (found !== null) return found;
@@ -90,11 +108,18 @@ export function failedGeneration(error: unknown, depth = 0): string | null {
             // Not JSON; nothing to read.
         }
     }
-    return fromEnvelope(record.data) ?? fromEnvelope(record) ?? failedGeneration(record.cause, depth + 1);
+    return (
+        fromEnvelope(record.data) ??
+        fromEnvelope(record) ??
+        failedGeneration(record.cause, depth + 1)
+    );
 }
 
 /** A generated answer's text parts read for calls. */
-export function rescueContent(content: readonly Content[], tools: ReadonlyMap<string, OfferedTool>): Content[] | null {
+export function rescueContent(
+    content: readonly Content[],
+    tools: ReadonlyMap<string, OfferedTool>
+): Content[] | null {
     let rescued = false;
     const out: Content[] = [];
     for (const part of content) {
@@ -119,7 +144,10 @@ function jsonVerdict(held: string): "yes" | "no" | "maybe" {
     const text = held.trimStart();
     if (text === "") return "maybe";
     if (text.startsWith("{") || text.startsWith("[")) {
-        if (text.length >= JSON_DECIDE_CHARS && !/["']?name["']?\s{0,4}:/.test(text.slice(0, JSON_DECIDE_CHARS))) {
+        if (
+            text.length >= JSON_DECIDE_CHARS &&
+            !/["']?name["']?\s{0,4}:/.test(text.slice(0, JSON_DECIDE_CHARS))
+        ) {
             return "no";
         }
         return "yes";
@@ -169,12 +197,19 @@ interface Block {
 }
 
 /** The stream with tool calls written as text turned into real ones. */
-export function rescueStream(tools: ReadonlyMap<string, OfferedTool>): TransformStream<StreamPart, StreamPart> {
+export function rescueStream(
+    tools: ReadonlyMap<string, OfferedTool>
+): TransformStream<StreamPart, StreamPart> {
     const blocks = new Map<string, Block>();
     let rescued = false;
     let replacedError = false;
 
-    const show = (controller: TransformStreamDefaultController<StreamPart>, id: string, block: Block, text: string) => {
+    const show = (
+        controller: TransformStreamDefaultController<StreamPart>,
+        id: string,
+        block: Block,
+        text: string
+    ) => {
         if (!text) return;
         if (!block.opened) {
             controller.enqueue(block.start);
@@ -184,7 +219,12 @@ export function rescueStream(tools: ReadonlyMap<string, OfferedTool>): Transform
     };
 
     /** Pass-mode text: shown up to a marker, with a tail that may be one held. */
-    const pass = (controller: TransformStreamDefaultController<StreamPart>, id: string, block: Block, text: string) => {
+    const pass = (
+        controller: TransformStreamDefaultController<StreamPart>,
+        id: string,
+        block: Block,
+        text: string
+    ) => {
         const at = markerIn(text);
         if (at >= 0) {
             show(controller, id, block, text.slice(0, at));
@@ -198,14 +238,23 @@ export function rescueStream(tools: ReadonlyMap<string, OfferedTool>): Transform
         block.tail = text.slice(text.length - keep);
     };
 
-    const release = (controller: TransformStreamDefaultController<StreamPart>, id: string, block: Block) => {
+    const release = (
+        controller: TransformStreamDefaultController<StreamPart>,
+        id: string,
+        block: Block
+    ) => {
         const text = block.held;
         block.held = "";
         block.mode = "pass";
         pass(controller, id, block, text);
     };
 
-    const push = (controller: TransformStreamDefaultController<StreamPart>, id: string, block: Block, delta: string) => {
+    const push = (
+        controller: TransformStreamDefaultController<StreamPart>,
+        id: string,
+        block: Block,
+        delta: string
+    ) => {
         if (block.mode !== "pass") {
             block.held += delta;
             if (block.held.length > RESCUE_SCAN_MOST) {
@@ -216,7 +265,8 @@ export function rescueStream(tools: ReadonlyMap<string, OfferedTool>): Transform
                 block.tail = "";
                 return;
             }
-            if (block.mode === "json" && jsonVerdict(block.held) === "no") release(controller, id, block);
+            if (block.mode === "json" && jsonVerdict(block.held) === "no")
+                release(controller, id, block);
             return;
         }
         const text = block.tail + delta;
@@ -238,7 +288,12 @@ export function rescueStream(tools: ReadonlyMap<string, OfferedTool>): Transform
     };
 
     /** Ends a block: held text read for calls, the rest shown, then the calls. */
-    const end = (controller: TransformStreamDefaultController<StreamPart>, id: string, block: Block, endPart: StreamPart | null) => {
+    const end = (
+        controller: TransformStreamDefaultController<StreamPart>,
+        id: string,
+        block: Block,
+        endPart: StreamPart | null
+    ) => {
         const calls: RescuedCall[] = [];
         if (block.mode !== "pass") {
             const found = rescueToolCalls(block.held, tools);
@@ -260,7 +315,14 @@ export function rescueStream(tools: ReadonlyMap<string, OfferedTool>): Transform
         transform(part, controller) {
             switch (part.type) {
                 case "text-start":
-                    blocks.set(part.id, { mode: "pass", tail: "", held: "", opened: false, seen: false, start: part });
+                    blocks.set(part.id, {
+                        mode: "pass",
+                        tail: "",
+                        held: "",
+                        opened: false,
+                        seen: false,
+                        start: part
+                    });
                     return;
                 case "text-delta": {
                     const block = blocks.get(part.id);
@@ -284,10 +346,15 @@ export function rescueStream(tools: ReadonlyMap<string, OfferedTool>): Transform
                     if (found.text) {
                         const id = `rescued-${callId()}`;
                         controller.enqueue({ type: "text-start", id } as StreamPart);
-                        controller.enqueue({ type: "text-delta", id, delta: found.text } as StreamPart);
+                        controller.enqueue({
+                            type: "text-delta",
+                            id,
+                            delta: found.text
+                        } as StreamPart);
                         controller.enqueue({ type: "text-end", id } as StreamPart);
                     }
-                    for (const call of found.calls) controller.enqueue(toolCallPart(call) as StreamPart);
+                    for (const call of found.calls)
+                        controller.enqueue(toolCallPart(call) as StreamPart);
                     return;
                 }
                 case "finish": {
@@ -296,7 +363,10 @@ export function rescueStream(tools: ReadonlyMap<string, OfferedTool>): Transform
                     if (!rescued) return controller.enqueue(part);
                     const reason =
                         replacedError && part.finishReason.unified === "error"
-                            ? ({ unified: "tool-calls", raw: part.finishReason.raw } as FinishReason)
+                            ? ({
+                                  unified: "tool-calls",
+                                  raw: part.finishReason.raw
+                              } as FinishReason)
                             : callsFinish(part.finishReason);
                     controller.enqueue({ ...part, finishReason: reason });
                     return;
@@ -358,7 +428,9 @@ export const toolRescueMiddleware: LanguageModelMiddleware = {
             } as GenerateResult;
         }
         const content = rescueContent(result.content, tools);
-        return content ? { ...result, content, finishReason: callsFinish(result.finishReason) } : result;
+        return content
+            ? { ...result, content, finishReason: callsFinish(result.finishReason) }
+            : result;
     },
     wrapStream: async ({ doStream, params }) => {
         const tools = offeredTools(params);

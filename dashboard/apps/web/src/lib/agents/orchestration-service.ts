@@ -12,6 +12,7 @@
  * dispatch it once.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as queue from "@/lib/agents/session-queue";
@@ -165,11 +166,15 @@ export async function createRun(input: RunInput): Promise<{ id: string }> {
     if (input.coordinator) {
         // The coordinator runs on the agent the person picked, and on the model
         // the repository keeps for its coordinator when that is the same agent.
-        const coordinator = roles.pickRoleAgent(await repoRoles(run.repoId), "coordinator", { agent: run.cli });
+        const coordinator = roles.pickRoleAgent(await repoRoles(run.repoId), "coordinator", {
+            agent: run.cli
+        });
         const modelChoice =
             input.coordinatorModel ??
             (coordinator.model
-                ? await startModel(run.ownerId, coordinator.agent, coordinator.model).catch(() => null)
+                ? await startModel(run.ownerId, coordinator.agent, coordinator.model).catch(
+                      () => null
+                  )
                 : null);
         const admission = await queue.admitSession(
             sessionInput(run, `Coordinate: ${input.objective}`, null, modelChoice),
@@ -201,7 +206,13 @@ export async function addTasks(
         );
         const run = await tx.agentOrchestrationRun.findUnique({
             where: { id: runId },
-            select: { status: true, maxTasks: true, maxDepth: true, ownerId: true, taskListId: true }
+            select: {
+                status: true,
+                maxTasks: true,
+                maxDepth: true,
+                ownerId: true,
+                taskListId: true
+            }
         });
         if (!run || run.status !== "active") {
             throw new OrchestrationRefusal("That run is not going any more.");
@@ -299,7 +310,7 @@ export async function fanOut(
     return addTasks(
         runId,
         distinct.map((cli) => ({ ...input, title: `${input.title} (${cli})`, cli })),
-        crypto.randomUUID()
+        randomUuid()
     );
 }
 
@@ -349,7 +360,11 @@ export async function advanceRun(runId: string): Promise<void> {
                 status: change.status,
                 blockedBy: change.blockedBy,
                 ...(change.outcome
-                    ? { outcome: change.outcome, result: "Rejected at its gate.", finishedAt: new Date() }
+                    ? {
+                          outcome: change.outcome,
+                          result: "Rejected at its gate.",
+                          finishedAt: new Date()
+                      }
                     : {})
             }
         });
@@ -361,7 +376,10 @@ export async function advanceRun(runId: string): Promise<void> {
         orderBy: { createdAt: "asc" }
     });
     for (const id of plan.toDispatch(tasks, run.maxConcurrent)) {
-        await dispatchTask(run, tasks.find((task) => task.id === id)!);
+        await dispatchTask(
+            run,
+            tasks.find((task) => task.id === id)!
+        );
     }
 
     const coordinatorAlive = run.coordinatorSessionId
@@ -375,7 +393,12 @@ export async function advanceRun(runId: string): Promise<void> {
     });
     if (
         coordinatorAlive === 0 &&
-        plan.runIsDone(latest.map((task) => ({ status: task.status as plan.TaskStatus, blockedBy: task.blockedBy as plan.BlockedBy | null })))
+        plan.runIsDone(
+            latest.map((task) => ({
+                status: task.status as plan.TaskStatus,
+                blockedBy: task.blockedBy as plan.BlockedBy | null
+            }))
+        )
     ) {
         await prisma.agentOrchestrationRun.updateMany({
             where: { id: runId, status: "active" },
@@ -386,7 +409,14 @@ export async function advanceRun(runId: string): Promise<void> {
 
 async function dispatchTask(
     run: { id: string; ownerId: string; repoId: string; baseRef: string; cli: string },
-    task: { id: string; title: string; spec: string; cli: string | null; role: string; model: string | null }
+    task: {
+        id: string;
+        title: string;
+        spec: string;
+        cli: string | null;
+        role: string;
+        model: string | null;
+    }
 ): Promise<void> {
     const claimed = await prisma.agentOrchestrationTask.updateMany({
         where: { id: task.id, status: "ready" },
@@ -404,7 +434,10 @@ async function dispatchTask(
         // Checked again here rather than trusted from the spawn: what a person
         // may start a model on can have changed while the task waited.
         const modelChoice = model ? await startModel(run.ownerId, cli, model) : null;
-        const admission = await queue.admitSession(sessionInput(run, task.title, cli, modelChoice), prompt);
+        const admission = await queue.admitSession(
+            sessionInput(run, task.title, cli, modelChoice),
+            prompt
+        );
         await prisma.agentOrchestrationTask.update({
             where: { id: task.id },
             data: { sessionId: admission.session.id }
@@ -468,7 +501,11 @@ export async function runForCoordinator(caller: {
 }): Promise<{ id: string; ownerId: string } | null> {
     if (caller.sessionId) {
         return prisma.agentOrchestrationRun.findFirst({
-            where: { coordinatorSessionId: caller.sessionId, ownerId: caller.userId, status: "active" },
+            where: {
+                coordinatorSessionId: caller.sessionId,
+                ownerId: caller.userId,
+                status: "active"
+            },
             select: { id: true, ownerId: true }
         });
     }
@@ -494,7 +531,12 @@ export async function report(
 ): Promise<void> {
     const task = await prisma.agentOrchestrationTask.findFirst({
         where: { id: taskId, sessionId, status: "dispatched" },
-        select: { id: true, runId: true, title: true, run: { select: { coordinatorSessionId: true } } }
+        select: {
+            id: true,
+            runId: true,
+            title: true,
+            run: { select: { coordinatorSessionId: true } }
+        }
     });
     if (!task) {
         throw new OrchestrationRefusal(
@@ -570,7 +612,8 @@ export async function messageWorker(runId: string, taskId: string, text: string)
         select: { state: true }
     });
     const state = (session?.state ?? "stopped") as core.AgentSessionState;
-    if (core.isSessionOver(state)) throw new OrchestrationRefusal("That worker's session has ended.");
+    if (core.isSessionOver(state))
+        throw new OrchestrationRefusal("That worker's session has ended.");
     if (core.isSessionQueued(state)) {
         throw new OrchestrationRefusal("That worker is still waiting for a free slot.");
     }
@@ -592,7 +635,8 @@ export async function resolveGate(
             gateResolvedAt: new Date()
         }
     });
-    if (moved.count !== 1) throw new OrchestrationRefusal("That task is not waiting on a decision.");
+    if (moved.count !== 1)
+        throw new OrchestrationRefusal("That task is not waiting on a decision.");
     await advanceRun(runId);
 }
 
@@ -645,7 +689,12 @@ export async function cancelRun(runId: string): Promise<void> {
     }
     await prisma.agentOrchestrationTask.updateMany({
         where: { runId, status: { in: ["pending", "ready", "blocked", "dispatched"] } },
-        data: { status: "failed", outcome: "failed", result: "The run was canceled.", finishedAt: new Date() }
+        data: {
+            status: "failed",
+            outcome: "failed",
+            result: "The run was canceled.",
+            finishedAt: new Date()
+        }
     });
 }
 
@@ -757,7 +806,16 @@ export type RunsOverview = Awaited<ReturnType<typeof runsOverview>>;
 export async function variantGroup(groupId: string, ownerId: string) {
     const tasks = await prisma.agentOrchestrationTask.findMany({
         where: { groupId, run: { ownerId } },
-        select: { id: true, runId: true, title: true, cli: true, status: true, sessionId: true, chosen: true, result: true },
+        select: {
+            id: true,
+            runId: true,
+            title: true,
+            cli: true,
+            status: true,
+            sessionId: true,
+            chosen: true,
+            result: true
+        },
         orderBy: { createdAt: "asc" },
         take: plan.RUN_BOUNDS.maxVariants
     });
@@ -771,7 +829,10 @@ export async function variantGroup(groupId: string, ownerId: string) {
 
 /** The roles a repository keeps; none for a repository that is gone. */
 async function repoRoles(repoId: string): Promise<roles.RoleAgents> {
-    const repo = await prisma.agentRepo.findUnique({ where: { id: repoId }, select: { roleAgents: true } });
+    const repo = await prisma.agentRepo.findUnique({
+        where: { id: repoId },
+        select: { roleAgents: true }
+    });
     return roles.parseRoleAgents(repo?.roleAgents);
 }
 
@@ -804,11 +865,16 @@ export async function spawnWorker(
         });
         const saved = row ? await repoRoles(row.repoId) : {};
         // The same order dispatch resolves the agent in.
-        const cli = input.agent ?? saved[input.role]?.agent ?? row?.cli ?? roles.ROLE_DEFAULTS[input.role].agent;
+        const cli =
+            input.agent ??
+            saved[input.role]?.agent ??
+            row?.cli ??
+            roles.ROLE_DEFAULTS[input.role].agent;
         try {
             await startModel(run.ownerId, cli, input.model);
         } catch (error) {
-            if (error instanceof sessions.SessionRefusal) throw new OrchestrationRefusal(error.message);
+            if (error instanceof sessions.SessionRefusal)
+                throw new OrchestrationRefusal(error.message);
             throw error;
         }
     }
@@ -829,7 +895,11 @@ export async function spawnWorker(
         where: { id: taskId! },
         select: { sessionId: true, status: true }
     });
-    return { taskId: taskId!, sessionId: task?.sessionId ?? null, status: task?.status ?? "pending" };
+    return {
+        taskId: taskId!,
+        sessionId: task?.sessionId ?? null,
+        status: task?.status ?? "pending"
+    };
 }
 
 /** The most children one read lists: every task a run may hold. */
@@ -850,7 +920,9 @@ export async function childSession(
         select: { id: true }
     });
     if (!task) return null;
-    const owned = await prisma.agentSession.count({ where: { id: sessionId, startedById: run.ownerId } });
+    const owned = await prisma.agentSession.count({
+        where: { id: sessionId, startedById: run.ownerId }
+    });
     return owned === 1 ? { taskId: task.id, sessionId } : null;
 }
 
@@ -879,7 +951,15 @@ export async function runChildren(runId: string, now = new Date()): Promise<RunC
     ]);
     const tasks = await prisma.agentOrchestrationTask.findMany({
         where: { runId },
-        select: { id: true, title: true, role: true, status: true, sessionId: true, cli: true, model: true },
+        select: {
+            id: true,
+            title: true,
+            role: true,
+            status: true,
+            sessionId: true,
+            cli: true,
+            model: true
+        },
         orderBy: { createdAt: "asc" },
         take: CHILDREN_CAP
     });
@@ -917,7 +997,9 @@ export async function runChildren(runId: string, now = new Date()): Promise<RunC
             taskStatus: task.status,
             sessionId: task.sessionId,
             agent: row?.cli ?? task.cli,
-            model: row?.model ? `${row.modelProvider ?? ""}/${row.model}`.replace(/^\//, "") : task.model,
+            model: row?.model
+                ? `${row.modelProvider ?? ""}/${row.model}`.replace(/^\//, "")
+                : task.model,
             branch: row?.branch ?? null,
             status: row
                 ? status.deriveSessionStatus(
@@ -931,7 +1013,8 @@ export async function runChildren(runId: string, now = new Date()): Promise<RunC
                       now
                   )
                 : null,
-            pullRequest: row?.prNumber && row.prUrl ? { number: row.prNumber, url: row.prUrl } : null,
+            pullRequest:
+                row?.prNumber && row.prUrl ? { number: row.prNumber, url: row.prUrl } : null,
             checks: own?.checks ?? null,
             review: own?.review ?? null
         };
@@ -962,7 +1045,9 @@ export interface ItemRunInput {
  * spawns beyond them is written into the first item's list. The caller has
  * already checked the person may change every item and owns the repository.
  */
-export async function startRunFromItems(input: ItemRunInput): Promise<{ id: string; sessionId: string | null }> {
+export async function startRunFromItems(
+    input: ItemRunInput
+): Promise<{ id: string; sessionId: string | null }> {
     if (input.items.length === 0 || input.items.length > plan.RUN_BOUNDS.maxTasks) {
         throw new OrchestrationRefusal(`A run takes from 1 to ${plan.RUN_BOUNDS.maxTasks} tasks.`);
     }
@@ -989,7 +1074,9 @@ export async function startRunFromItems(input: ItemRunInput): Promise<{ id: stri
                 // default: that is only for workers nobody chose an agent for.
                 cli: input.cli,
                 gateQuestion: null,
-                model: input.modelChoice ? `${input.modelChoice.provider}/${input.modelChoice.model}` : null,
+                model: input.modelChoice
+                    ? `${input.modelChoice.provider}/${input.modelChoice.model}`
+                    : null,
                 clientKey: `item:${item.id}`,
                 itemId: item.id
             }))

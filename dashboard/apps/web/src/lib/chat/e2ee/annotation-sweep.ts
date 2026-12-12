@@ -34,6 +34,7 @@
  * leaves it.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import { chatE2eeAccounts, sealingAllowed } from "./flag";
 import { conversationSealed, sealedAlready } from "./sealed-conversation";
@@ -67,7 +68,11 @@ const copyBody = (copy: AnnotationCopy): string => JSON.stringify(copy);
 
 /** The sweep epoch this run seals under: below the lowest one used, or null once all are used. */
 export async function nextSweepEpoch(channelId: string): Promise<bigint | null> {
-    const lowest = await prisma.chatHistoryKey.findFirst({ where: { channelId, epoch: sweptEpochs }, orderBy: { epoch: "asc" }, select: { epoch: true } });
+    const lowest = await prisma.chatHistoryKey.findFirst({
+        where: { channelId, epoch: sweptEpochs },
+        orderBy: { epoch: "asc" },
+        select: { epoch: true }
+    });
     const epoch = lowest ? lowest.epoch - 1n : SWEEP_EPOCH_TOP;
     return epoch >= SWEEP_EPOCH_FLOOR ? epoch : null;
 }
@@ -85,7 +90,11 @@ export function sealableEmoji(emoji: readonly string[]): string[] | null {
 }
 
 /** Seal one person's set, opened again and compared; null when it does not open to what it came from. */
-export async function sealSweptReactions(historyKey: Uint8Array, binding: content.ReactionsBinding, emoji: readonly string[]): Promise<Uint8Array | null> {
+export async function sealSweptReactions(
+    historyKey: Uint8Array,
+    binding: content.ReactionsBinding,
+    emoji: readonly string[]
+): Promise<Uint8Array | null> {
     const sealed = await content.sealReactions(historyKey, binding, content.encodeReactions(emoji));
     const opened = await content.openReactions(historyKey, binding, sealed).catch(() => null);
     const back = opened ? content.decodeReactions(opened) : null;
@@ -93,7 +102,11 @@ export async function sealSweptReactions(historyKey: Uint8Array, binding: conten
 }
 
 /** Seal one person's ballot, opened again and compared; null when it does not open to what it came from. */
-export async function sealSweptBallot(historyKey: Uint8Array, binding: content.BallotBinding, picks: readonly number[]): Promise<Uint8Array | null> {
+export async function sealSweptBallot(
+    historyKey: Uint8Array,
+    binding: content.BallotBinding,
+    picks: readonly number[]
+): Promise<Uint8Array | null> {
     const want = [...new Set(picks)].sort((left, right) => left - right);
     const sealed = await content.sealBallot(historyKey, binding, content.encodeBallot(want));
     const opened = await content.openBallot(historyKey, binding, sealed).catch(() => null);
@@ -109,27 +122,41 @@ const owned = (value: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(val
  * (see `sealableEmoji`) - left in the clear, untouched and drawn as before,
  * rather than sealed in part.
  */
-async function sweepReactions(channelId: string, messageId: string, userId: string, key: SweepKey): Promise<boolean | "kept"> {
+async function sweepReactions(
+    channelId: string,
+    messageId: string,
+    userId: string,
+    key: SweepKey
+): Promise<boolean | "kept"> {
     const rows = await prisma.chatReaction.findMany({
         where: { messageId, userId },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { id: true, emoji: true }
     });
     if (!rows.length) return true;
-    const replaced = await prisma.chatSealedReaction.findUnique({ where: { messageId_userId: { messageId, userId } }, select: { messageId: true } });
+    const replaced = await prisma.chatSealedReaction.findUnique({
+        where: { messageId_userId: { messageId, userId } },
+        select: { messageId: true }
+    });
     const emoji = replaced ? [] : sealableEmoji(rows.map((row) => row.emoji));
     if (!emoji) return "kept";
-    const setId = crypto.randomUUID();
+    const setId = randomUuid();
     let sealed: Uint8Array | null = null;
     let epoch = 0n;
     if (emoji.length) {
         const held = await key();
         epoch = held.epoch;
-        sealed = await sealSweptReactions(held.historyKey, { conversationId: channelId, epoch, messageId, setId, reactor: userId }, emoji);
+        sealed = await sealSweptReactions(
+            held.historyKey,
+            { conversationId: channelId, epoch, messageId, setId, reactor: userId },
+            emoji
+        );
         if (!sealed) return false;
     }
     await prisma.$transaction(async (tx) => {
-        const gone = await tx.chatReaction.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
+        const gone = await tx.chatReaction.deleteMany({
+            where: { id: { in: rows.map((row) => row.id) } }
+        });
         if (gone.count !== rows.length) throw new Moved();
         await tx.chatMigrationRollback.createMany({
             data: rows.map((row) => ({
@@ -137,40 +164,71 @@ async function sweepReactions(channelId: string, messageId: string, userId: stri
                 id: row.id,
                 messageId,
                 channelId,
-                body: copyBody({ userId, emoji: row.emoji, ...(replaced ? { superseded: true } : {}) })
+                body: copyBody({
+                    userId,
+                    emoji: row.emoji,
+                    ...(replaced ? { superseded: true } : {})
+                })
             })),
             skipDuplicates: true
         });
         // Created, not upserted: a set the person sent meanwhile fails this and the sweep stands back.
-        if (sealed) await tx.chatSealedReaction.create({ data: { messageId, userId, setId, epoch, sealed: owned(sealed) } });
+        if (sealed)
+            await tx.chatSealedReaction.create({
+                data: { messageId, userId, setId, epoch, sealed: owned(sealed) }
+            });
     });
     return true;
 }
 
 /** Sweep one person's clear vote on one poll; false when it cannot be sealed. */
-async function sweepVote(channelId: string, pollId: string, userId: string, key: SweepKey): Promise<boolean> {
+async function sweepVote(
+    channelId: string,
+    pollId: string,
+    userId: string,
+    key: SweepKey
+): Promise<boolean> {
     const poll = await prisma.chatPoll.findUnique({
         where: { messageId: pollId },
         select: { anonymous: true, options: { orderBy: { position: "asc" }, select: { id: true } } }
     });
     if (!poll) return true;
     const optionIds = poll.options.map((option) => option.id);
-    const rows = await prisma.chatPollVote.findMany({ where: { userId, optionId: { in: optionIds } }, orderBy: { id: "asc" }, select: { id: true, optionId: true } });
+    const rows = await prisma.chatPollVote.findMany({
+        where: { userId, optionId: { in: optionIds } },
+        orderBy: { id: "asc" },
+        select: { id: true, optionId: true }
+    });
     if (!rows.length) return true;
-    const replaced = await prisma.chatPollBallot.findUnique({ where: { pollId_userId: { pollId, userId } }, select: { pollId: true } });
+    const replaced = await prisma.chatPollBallot.findUnique({
+        where: { pollId_userId: { pollId, userId } },
+        select: { pollId: true }
+    });
     const picks = rows.map((row) => optionIds.indexOf(row.optionId));
     if (picks.some((at) => at < 0 || at >= content.BALLOT_MAX_ANSWERS)) return false;
-    const ballotId = crypto.randomUUID();
+    const ballotId = randomUuid();
     let sealed: Uint8Array | null = null;
     let epoch = 0n;
     if (!replaced) {
         const held = await key();
         epoch = held.epoch;
-        sealed = await sealSweptBallot(held.historyKey, { conversationId: channelId, epoch, pollId, ballotId, voter: poll.anonymous ? null : userId }, picks);
+        sealed = await sealSweptBallot(
+            held.historyKey,
+            {
+                conversationId: channelId,
+                epoch,
+                pollId,
+                ballotId,
+                voter: poll.anonymous ? null : userId
+            },
+            picks
+        );
         if (!sealed) return false;
     }
     await prisma.$transaction(async (tx) => {
-        const gone = await tx.chatPollVote.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
+        const gone = await tx.chatPollVote.deleteMany({
+            where: { id: { in: rows.map((row) => row.id) } }
+        });
         if (gone.count !== rows.length) throw new Moved();
         await tx.chatMigrationRollback.createMany({
             data: rows.map((row) => ({
@@ -178,23 +236,36 @@ async function sweepVote(channelId: string, pollId: string, userId: string, key:
                 id: row.id,
                 messageId: pollId,
                 channelId,
-                body: copyBody({ userId, optionId: row.optionId, ...(replaced ? { superseded: true } : {}) })
+                body: copyBody({
+                    userId,
+                    optionId: row.optionId,
+                    ...(replaced ? { superseded: true } : {})
+                })
             })),
             skipDuplicates: true
         });
-        if (sealed) await tx.chatPollBallot.create({ data: { pollId, userId, ballotId, epoch, sealed: owned(sealed) } });
+        if (sealed)
+            await tx.chatPollBallot.create({
+                data: { pollId, userId, ballotId, epoch, sealed: owned(sealed) }
+            });
     });
     return true;
 }
 
 /** Whether a person's sweep stood back because they changed their own rows first. */
 const stoodBack = (caught: unknown): boolean =>
-    caught instanceof Moved || (typeof caught === "object" && caught !== null && (caught as { code?: unknown }).code === "P2002");
+    caught instanceof Moved ||
+    (typeof caught === "object" &&
+        caught !== null &&
+        (caught as { code?: unknown }).code === "P2002");
 
 type Pair = { messageId: string; userId: string };
 
 /** The clear reactions of a conversation, but for the people left in the clear (`kept`). */
-const clearReactions = (channelId: string, kept: readonly Pair[]) => ({ message: { channelId }, ...(kept.length ? { NOT: [...kept] } : {}) });
+const clearReactions = (channelId: string, kept: readonly Pair[]) => ({
+    message: { channelId },
+    ...(kept.length ? { NOT: [...kept] } : {})
+});
 
 /** The people with clear reactions in the conversation, a page of (message, person) pairs, but for those kept. */
 async function reactionPairs(channelId: string, kept: readonly Pair[]): Promise<Pair[]> {
@@ -216,7 +287,11 @@ async function votePairs(channelId: string): Promise<{ pollId: string; userId: s
         take: BATCH
     });
     const seen = new Map<string, { pollId: string; userId: string }>();
-    for (const row of rows) seen.set(`${row.option.pollId}/${row.userId}`, { pollId: row.option.pollId, userId: row.userId });
+    for (const row of rows)
+        seen.set(`${row.option.pollId}/${row.userId}`, {
+            pollId: row.option.pollId,
+            userId: row.userId
+        });
     return [...seen.values()];
 }
 
@@ -224,7 +299,10 @@ async function votePairs(channelId: string): Promise<{ pollId: string; userId: s
 async function hasClear(channelId: string, kept: readonly Pair[] = []): Promise<boolean> {
     const [reactions, votes] = await Promise.all([
         prisma.chatReaction.count({ where: clearReactions(channelId, kept), take: 1 }),
-        prisma.chatPollVote.count({ where: { option: { poll: { message: { channelId } } } }, take: 1 })
+        prisma.chatPollVote.count({
+            where: { option: { poll: { message: { channelId } } } },
+            take: 1
+        })
     ]);
     return reactions + votes > 0;
 }
@@ -240,7 +318,10 @@ export async function sweepConversation(channelId: string): Promise<SweepOutcome
     if (!(await sealingAllowed(channelId))) return "off";
     // Chosen for the pilot is not enough: only a group or a cut has anything to sweep into.
     if (!(await conversationSealed(channelId)) || !(await sealedAlready(channelId))) return "none";
-    const migration = await prisma.chatMigration.findUnique({ where: { channelId }, select: { state: true } });
+    const migration = await prisma.chatMigration.findUnique({
+        where: { channelId },
+        select: { state: true }
+    });
     if (migration?.state === "rolledBack") return "none";
     if (!(await hasClear(channelId))) return "none";
 
@@ -276,7 +357,10 @@ export async function sweepConversation(channelId: string): Promise<SweepOutcome
                     if (swept !== "kept") return swept;
                     if (kept.length >= KEPT_MAX) return false;
                     kept.push(pair);
-                    console.warn("polaris: a person's clear reactions on a message do not fit one sealed set and stay in the clear:", pair.messageId);
+                    console.warn(
+                        "polaris: a person's clear reactions on a message do not fit one sealed set and stay in the clear:",
+                        pair.messageId
+                    );
                     return true;
                 }),
                 ...votes.map((pair) => () => sweepVote(channelId, pair.pollId, pair.userId, key))
@@ -290,7 +374,12 @@ export async function sweepConversation(channelId: string): Promise<SweepOutcome
                 }
             }
             // A full page means more to read; a short one swept everything it found.
-            if (reactions.length < BATCH && votes.length < BATCH && !(await hasClear(channelId, kept))) return done();
+            if (
+                reactions.length < BATCH &&
+                votes.length < BATCH &&
+                !(await hasClear(channelId, kept))
+            )
+                return done();
         }
         return "pending";
     } catch (caught) {
@@ -305,8 +394,18 @@ export async function sweepConversation(channelId: string): Promise<SweepOutcome
 async function nextSealed(after: string | null, take: number): Promise<string[]> {
     const where = after ? { channelId: { gt: after } } : {};
     const [groups, cuts] = await Promise.all([
-        prisma.mlsGroup.findMany({ where, select: { channelId: true }, orderBy: { channelId: "asc" }, take }),
-        prisma.chatMigration.findMany({ where: { ...where, state: "cut" }, select: { channelId: true }, orderBy: { channelId: "asc" }, take })
+        prisma.mlsGroup.findMany({
+            where,
+            select: { channelId: true },
+            orderBy: { channelId: "asc" },
+            take
+        }),
+        prisma.chatMigration.findMany({
+            where: { ...where, state: "cut" },
+            select: { channelId: true },
+            orderBy: { channelId: "asc" },
+            take
+        })
     ]);
     return [...new Set([...groups, ...cuts].map((row) => row.channelId))].sort().slice(0, take);
 }
@@ -316,10 +415,20 @@ async function nextSealed(after: string | null, take: number): Promise<string[]>
  * them. Nothing runs while sealed chat is off or there is no recent backup,
  * the migration's own rule, since it deletes clear rows (into the rollback copy).
  */
-export async function runAnnotationSweep(options: { pauseMs?: number; sleep?: (ms: number) => Promise<void> } = {}): Promise<Record<SweepOutcome, number>> {
-    const counts: Record<SweepOutcome, number> = { sealed: 0, kept: 0, none: 0, pending: 0, failed: 0, off: 0 };
+export async function runAnnotationSweep(
+    options: { pauseMs?: number; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<Record<SweepOutcome, number>> {
+    const counts: Record<SweepOutcome, number> = {
+        sealed: 0,
+        kept: 0,
+        none: 0,
+        pending: 0,
+        failed: 0,
+        off: 0
+    };
     if (!(await chatE2eeAccounts()) || !(await backupReady())) return counts;
-    const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const sleep =
+        options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     let after: string | null = null;
     for (;;) {
         const page = await nextSealed(after, 50);
@@ -331,7 +440,11 @@ export async function runAnnotationSweep(options: { pauseMs?: number; sleep?: (m
                 if (outcome !== "none") await sleep(options.pauseMs ?? 250);
             } catch (caught) {
                 counts.failed++;
-                console.error("polaris: a sealed conversation's clear reactions and votes could not be sealed:", channelId, caught);
+                console.error(
+                    "polaris: a sealed conversation's clear reactions and votes could not be sealed:",
+                    channelId,
+                    caught
+                );
             }
         }
         after = page[page.length - 1]!;

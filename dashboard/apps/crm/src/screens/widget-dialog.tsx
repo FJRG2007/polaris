@@ -7,6 +7,7 @@
  * the server keeps it with before Save is offered.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useState } from "react";
 import { useCrmT } from "./i18n";
 import { useViewName } from "./view-picker";
@@ -41,7 +42,7 @@ export interface WidgetChoices {
 
 export function blankWidget(object: CrmObject): model.Widget {
     return {
-        id: crypto.randomUUID(),
+        id: randomUuid(),
         title: "",
         object,
         chart: "number",

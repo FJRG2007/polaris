@@ -17,6 +17,7 @@
  * Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { configuredRequest } from "@/lib/safe-fetch";
@@ -48,7 +49,9 @@ export interface BotProfile {
     hasPhoto: boolean;
 }
 
-export type FieldResult = { field: BotProfileField; ok: true } | { field: BotProfileField; ok: false; failure: TelegramFailure };
+export type FieldResult =
+    | { field: BotProfileField; ok: true }
+    | { field: BotProfileField; ok: false; failure: TelegramFailure };
 
 export class TelegramCallError extends Error {
     constructor(readonly failure: TelegramFailure) {
@@ -57,7 +60,10 @@ export class TelegramCallError extends Error {
 }
 
 /** What Polaris writes for each managed language. "" is Telegram's default. */
-export const POLARIS_BRANDING: Record<"" | "es", { description: string; shortDescription: string }> = {
+export const POLARIS_BRANDING: Record<
+    "" | "es",
+    { description: string; shortDescription: string }
+> = {
     "": {
         description:
             "Polaris sends sign-in codes and alerts through this bot. To link it, open Security in your Polaris account and choose Telegram.",
@@ -79,14 +85,21 @@ const answerSchema = z.object({
 });
 
 /** Telegram's answer as a failure Polaris can word, or null when it succeeded. */
-export function failureOf(status: number, answer: z.infer<typeof answerSchema> | null): TelegramFailure | null {
+export function failureOf(
+    status: number,
+    answer: z.infer<typeof answerSchema> | null
+): TelegramFailure | null {
     if (answer?.ok) return null;
     const code = answer?.error_code ?? status;
     const retryAfter = answer?.parameters?.retry_after;
-    if (code === 429) return { kind: "rateLimited", retryAfter: Math.max(1, Math.ceil(retryAfter ?? 60)) };
+    if (code === 429)
+        return { kind: "rateLimited", retryAfter: Math.max(1, Math.ceil(retryAfter ?? 60)) };
     if (code === 401 || code === 404) return { kind: "tokenRefused" };
     if (!answer) return { kind: "unreachable" };
-    return { kind: "refused", description: (answer.description ?? "").replace(/^Bad Request:\s*/i, "").slice(0, 300) };
+    return {
+        kind: "refused",
+        description: (answer.description ?? "").replace(/^Bad Request:\s*/i, "").slice(0, 300)
+    };
 }
 
 interface Body {
@@ -101,7 +114,12 @@ async function call<T>(token: string, method: string, body?: Body): Promise<T> {
             `${API_BASE}/bot${token}/${method}`,
             {
                 method: "POST",
-                ...(body ? { headers: { "content-type": body.contentType }, body: body.payload as BodyInit } : {}),
+                ...(body
+                    ? {
+                          headers: { "content-type": body.contentType },
+                          body: body.payload as BodyInit
+                      }
+                    : {}),
                 timeoutMs: CALL_TIMEOUT_MS
             },
             { allowPrivate: false }
@@ -125,10 +143,16 @@ export async function readBotProfile(token: string): Promise<BotProfile> {
     const [name, description, shortDescription, photos] = await Promise.all([
         call<{ name?: string }>(token, "getMyName", json({ language_code: "" })),
         call<{ description?: string }>(token, "getMyDescription", json({ language_code: "" })),
-        call<{ short_description?: string }>(token, "getMyShortDescription", json({ language_code: "" })),
-        call<{ total_count?: number }>(token, "getUserProfilePhotos", json({ user_id: me.id, limit: 1 })).catch(
-            () => ({ total_count: 0 })
-        )
+        call<{ short_description?: string }>(
+            token,
+            "getMyShortDescription",
+            json({ language_code: "" })
+        ),
+        call<{ total_count?: number }>(
+            token,
+            "getUserProfilePhotos",
+            json({ user_id: me.id, limit: 1 })
+        ).catch(() => ({ total_count: 0 }))
     ]);
     return {
         username: me.username ?? null,
@@ -170,7 +194,10 @@ export function photoBody(jpeg: Uint8Array, boundary: string): Body {
     return { contentType: `multipart/form-data; boundary=${boundary}`, payload };
 }
 
-async function settle(field: BotProfileField, steps: (() => Promise<unknown>)[]): Promise<FieldResult> {
+async function settle(
+    field: BotProfileField,
+    steps: (() => Promise<unknown>)[]
+): Promise<FieldResult> {
     try {
         // In order: a rate limit on the first call stops the second asking again.
         for (const step of steps) await step();
@@ -206,12 +233,19 @@ export async function applyPolarisBranding(token: string): Promise<FieldResult[]
         ])
     );
     return Promise.all([
-        settle("name", [setText(token, "name", APP_NAME, ""), setText(token, "name", APP_NAME, "es")]),
+        settle("name", [
+            setText(token, "name", APP_NAME, ""),
+            setText(token, "name", APP_NAME, "es")
+        ]),
         ...texts,
         settle("photo", [
             async () => {
-                const boundary = `polaris${crypto.randomUUID().replace(/-/g, "")}`;
-                return call(token, "setMyProfilePhoto", photoBody(await polarisPicture(), boundary));
+                const boundary = `polaris${randomUuid().replace(/-/g, "")}`;
+                return call(
+                    token,
+                    "setMyProfilePhoto",
+                    photoBody(await polarisPicture(), boundary)
+                );
             }
         ])
     ]);
@@ -222,10 +256,15 @@ export async function applyCustomProfile(
     token: string,
     values: Partial<Record<TextField, string>>
 ): Promise<FieldResult[]> {
-    const fields = (Object.keys(TEXT_METHODS) as TextField[]).filter((field) => values[field] !== undefined);
+    const fields = (Object.keys(TEXT_METHODS) as TextField[]).filter(
+        (field) => values[field] !== undefined
+    );
     return Promise.all(
         fields.map((field) =>
-            settle(field, [setText(token, field, values[field]!, ""), setText(token, field, "", "es")])
+            settle(field, [
+                setText(token, field, values[field]!, ""),
+                setText(token, field, "", "es")
+            ])
         )
     );
 }

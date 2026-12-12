@@ -12,6 +12,7 @@
  * earlier version still open as they are.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as actions from "./actions";
 import { useEffect, useState } from "react";
 import { sendAction } from "@/lib/poll-fetch";
@@ -74,13 +75,18 @@ async function sealed(entry: ChatQueued): Promise<Kept | null> {
     if (!("body" in entry)) return entry;
     const key = await restKey(chatStore, REST_KEY);
     if (!key) return sealedChat.sealedChatActive() ? null : entry;
-    const { translation, ...others } = entry as ChatQueued & { body: string; translation?: OutboxEntry["translation"] };
+    const { translation, ...others } = entry as ChatQueued & {
+        body: string;
+        translation?: OutboxEntry["translation"];
+    };
     const words: Words = translation ? { body: others.body, translation } : { body: others.body };
     return { ...others, body: "", rest: await sealAtRest(key, words, entry.key) } as Kept;
 }
 
 async function readOpened(): Promise<ChatQueued[]> {
-    const all = await Promise.all((await queue.readAll()).map(async (kept) => (await opened(kept)) ?? { ...kept, body: "" }));
+    const all = await Promise.all(
+        (await queue.readAll()).map(async (kept) => (await opened(kept)) ?? { ...kept, body: "" })
+    );
     return all.map((entry) => {
         const { rest: _rest, ...plain } = entry as Kept;
         return plain as ChatQueued;
@@ -101,20 +107,26 @@ export function subscribeOutbox(listener: (event: OutboxEvent | null) => void): 
 
 /** The messages waiting in one conversation (not the changes). */
 export async function readOutbox(channelId: string): Promise<OutboxEntry[]> {
-    return (await readOpened()).filter((entry): entry is OutboxEntry => !isChatChange(entry) && entry.channelId === channelId);
+    return (await readOpened()).filter(
+        (entry): entry is OutboxEntry => !isChatChange(entry) && entry.channelId === channelId
+    );
 }
 
 /** The changes waiting (or not taken) in one conversation, oldest first. */
 export async function readChanges(channelId: string): Promise<ChatChange[]> {
     return (await readOpened())
-        .filter((entry): entry is ChatChange => isChatChange(entry) && entry.channelId === channelId)
+        .filter(
+            (entry): entry is ChatChange => isChatChange(entry) && entry.channelId === channelId
+        )
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 /** Keep a message to send. False when this device cannot keep it (no local
  *  store, a full disk, nowhere to seal it): the caller sends it at once
  *  instead, with the same key. */
-export async function enqueue(entry: Omit<OutboxEntry, "state" | "attempts" | "createdAt">): Promise<boolean> {
+export async function enqueue(
+    entry: Omit<OutboxEntry, "state" | "attempts" | "createdAt">
+): Promise<boolean> {
     // Written under sealed chat: never sent in the clear by a page without it.
     const marked = sealedChat.sealedChatActive() ? { ...entry, sealed: true } : entry;
     const kept = await sealed(marked as OutboxEntry).catch(() => null);
@@ -132,7 +144,10 @@ export function discard(key: string): Promise<void> {
 }
 
 /** A message on its way: an outbox entry, or a thread answer (`parentId`, no key of its own). */
-type Sendable = Pick<OutboxEntry, "channelId" | "body" | "replyToId" | "translation" | "sealed"> & { key?: string; parentId?: string | null };
+type Sendable = Pick<OutboxEntry, "channelId" | "body" | "replyToId" | "translation" | "sealed"> & {
+    key?: string;
+    parentId?: string | null;
+};
 
 /**
  * The ordinary send, through its route (`/api/chat/send`) rather than as a
@@ -179,7 +194,8 @@ export async function sendNow(entry: Sendable): Promise<{ id?: string; error?: s
         sealedChat.forgetSealing(entry.channelId);
     }
     const result = await deliver(entry);
-    if (result === "unreachable" || result === "held") throw new Error("the sealed message could not be sent");
+    if (result === "unreachable" || result === "held")
+        throw new Error("the sealed message could not be sent");
     return "sent" in result ? { id: result.sent } : { error: result.refused };
 }
 
@@ -201,7 +217,7 @@ export async function deliver(entry: Sendable, again = true): Promise<OutboxSend
             const id = await sealedChat.sendSealedMessage({
                 channelId: entry.channelId,
                 body: entry.body,
-                clientKey: entry.key ?? crypto.randomUUID(),
+                clientKey: entry.key ?? randomUuid(),
                 parentId: entry.parentId ?? null,
                 replyToId: entry.replyToId,
                 ...(entry.translation ? { translation: entry.translation } : {})
@@ -243,8 +259,14 @@ export type ChangeRequest =
           readonly sealed?: boolean;
           readonly editedAt?: string;
       }
-    | { readonly op: "react"; readonly channelId: string; readonly messageId: string; readonly emoji: string; readonly on: boolean; }
-    | { readonly op: "delete"; readonly channelId: string; readonly messageId: string; };
+    | {
+          readonly op: "react";
+          readonly channelId: string;
+          readonly messageId: string;
+          readonly emoji: string;
+          readonly on: boolean;
+      }
+    | { readonly op: "delete"; readonly channelId: string; readonly messageId: string };
 
 /** What a change answered when it was sent now (`sealedEditedAt` for a sealed edit, `on` for a reaction). */
 export interface ChangeAnswer {
@@ -253,10 +275,11 @@ export interface ChangeAnswer {
 }
 
 /** Send one change now; throws when the server cannot be reached, answers `{ refused }` when it said no. */
-async function sendChange(change: ChangeRequest): Promise<ChangeAnswer | { refused: string; }> {
+async function sendChange(change: ChangeRequest): Promise<ChangeAnswer | { refused: string }> {
     if (change.op === "edit" && change.sealed) {
         // Sealed only by a page that has the device open: anywhere else it waits.
-        if (!sealedChat.sealedChatActive()) throw new TypeError("sealed chat is not open on this page");
+        if (!sealedChat.sealedChatActive())
+            throw new TypeError("sealed chat is not open on this page");
         try {
             const sealedEditedAt = await sealedChat.editSealedMessage({
                 channelId: change.channelId,
@@ -267,8 +290,9 @@ async function sendChange(change: ChangeRequest): Promise<ChangeAnswer | { refus
             return { sealedEditedAt };
         } catch (caught) {
             // Not answered (or not by the server): sent again later, never in the clear.
-            if (isNetworkFailure(caught) || sealedChat.sealedSendFailure(caught) === "unreachable") throw caught;
-            const text = (caught as { text?: unknown; } | null)?.text;
+            if (isNetworkFailure(caught) || sealedChat.sealedSendFailure(caught) === "unreachable")
+                throw caught;
+            const text = (caught as { text?: unknown } | null)?.text;
             return { refused: typeof text === "string" ? text : "" };
         }
     }
@@ -282,10 +306,19 @@ async function sendChange(change: ChangeRequest): Promise<ChangeAnswer | { refus
     if (change.op === "react") {
         // A sealed conversation's reactions go as this person's sealed set, never in the clear.
         if (sealedReactions.takesSealed(change.messageId)) {
-            const sealed = await sealedReactions.sendSealedReaction(change.channelId, change.messageId, change.emoji, change.on);
+            const sealed = await sealedReactions.sendSealedReaction(
+                change.channelId,
+                change.messageId,
+                change.emoji,
+                change.on
+            );
             return sealed.error ? { refused: sealed.error } : { on: sealed.on ?? change.on };
         }
-        const result = await actions.reactAction({ messageId: change.messageId, emoji: change.emoji, on: change.on });
+        const result = await actions.reactAction({
+            messageId: change.messageId,
+            emoji: change.emoji,
+            on: change.on
+        });
         return result.error ? { refused: result.error } : { on: result.on ?? change.on };
     }
     const result = await actions.deleteMessageAction(change.messageId);
@@ -326,10 +359,22 @@ async function keepChange(change: ChangeRequest): Promise<boolean> {
             change.op === "edit" && first?.op === "edit"
                 ? { ...change, sealed: first.sealed, editedAt: first.editedAt }
                 : change;
-        const entry = await sealed({ ...next, key: newClientKey(), state: "pending", attempts: 0, createdAt: "" } as ChatChange);
+        const entry = await sealed({
+            ...next,
+            key: newClientKey(),
+            state: "pending",
+            attempts: 0,
+            createdAt: ""
+        } as ChatChange);
         if (!entry) return false;
-        const { state: _state, attempts: _attempts, createdAt: _createdAt, ...fields } = entry as Kept;
-        if (!(await queue.enqueue(fields as Omit<Kept, "state" | "attempts" | "createdAt">))) return false;
+        const {
+            state: _state,
+            attempts: _attempts,
+            createdAt: _createdAt,
+            ...fields
+        } = entry as Kept;
+        if (!(await queue.enqueue(fields as Omit<Kept, "state" | "attempts" | "createdAt">)))
+            return false;
         for (const old of replaced) await chatStore.forget("outbox", old.key);
         return true;
     };
@@ -350,7 +395,7 @@ async function keepChange(change: ChangeRequest): Promise<boolean> {
 export async function changeMessage(
     change: ChangeRequest,
     onFailure: (message: string) => void
-): Promise<(ChangeAnswer & { queued?: true; }) | { error: string; } | null> {
+): Promise<(ChangeAnswer & { queued?: true }) | { error: string } | null> {
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     const behind = (await readChanges(change.channelId).catch(() => [])).some(
         (entry) => entry.messageId === change.messageId && entry.state === "pending"
@@ -390,7 +435,11 @@ export function useChatChanges(channelId: string): readonly ChatChange[] {
         let live = true;
         const reload = (): void =>
             void readChanges(channelId).then(
-                (next) => live && setChanges((current) => (current.length === 0 && next.length === 0 ? current : next)),
+                (next) =>
+                    live &&
+                    setChanges((current) =>
+                        current.length === 0 && next.length === 0 ? current : next
+                    ),
                 () => undefined
             );
         reload();

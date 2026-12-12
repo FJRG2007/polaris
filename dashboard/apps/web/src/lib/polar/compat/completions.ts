@@ -11,12 +11,28 @@
  * rather than answered with something that only looks like them.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import type { ModelMessage } from "ai";
 import { compatCaller } from "@/lib/polar/compat/auth";
 import { SSE_HEADERS } from "@/lib/polar/compat/anthropic-stream";
-import { compatError, errorResponse, isCompatError, openaiErrorBody, type CompatError } from "@/lib/polar/compat/errors";
+import {
+    compatError,
+    errorResponse,
+    isCompatError,
+    openaiErrorBody,
+    type CompatError
+} from "@/lib/polar/compat/errors";
 import { finishReasonOf, openaiUsage } from "@/lib/polar/compat/openai-stream";
-import { allFrames, answerFrames, openCall, prepareCall, readJsonBody, type CompatCall, type Part, type WireWriter } from "@/lib/polar/compat/run";
+import {
+    allFrames,
+    answerFrames,
+    openCall,
+    prepareCall,
+    readJsonBody,
+    type CompatCall,
+    type Part,
+    type WireWriter
+} from "@/lib/polar/compat/run";
 import { streamBody } from "@/lib/polar/compat/stream-body";
 import { textTokens } from "@/lib/polar/compat/tokens";
 import { completionRequestSchema } from "@/lib/polar/compat/gateway-schemas";
@@ -24,14 +40,18 @@ import { completionRequestSchema } from "@/lib/polar/compat/gateway-schemas";
 /** OpenAI's default when a request names no length. */
 export const COMPLETION_DEFAULT_TOKENS = 16;
 
-
 // i18n-ignore: read by the model, never shown.
-const CONTINUE = "Continue the text the user sends exactly where it ends. Write only the continuation: no preamble, no quotes, no explanation.";
+const CONTINUE =
+    "Continue the text the user sends exactly where it ends. Write only the continuation: no preamble, no quotes, no explanation.";
 // i18n-ignore: read by the model, never shown.
-const FILL = "Write the text that belongs between the user's text and the text after it. Write only that missing part: no preamble, no quotes, no explanation. The text after it is:\n";
+const FILL =
+    "Write the text that belongs between the user's text and the text after it. Write only that missing part: no preamble, no quotes, no explanation. The text after it is:\n";
 
 /** The prompt as chat messages. Pure. */
-export function completionMessages(prompt: string, suffix: string | null | undefined): ModelMessage[] {
+export function completionMessages(
+    prompt: string,
+    suffix: string | null | undefined
+): ModelMessage[] {
     return [
         { role: "system", content: suffix ? `${FILL}${suffix}` : CONTINUE },
         { role: "user", content: prompt }
@@ -46,12 +66,17 @@ export function completionFrame(frame: CompletionFrame): string {
 
 /** The text completion's chunks for one answer. */
 export class CompletionWriter {
-    readonly id = `cmpl-${crypto.randomUUID().replaceAll("-", "")}`;
+    readonly id = `cmpl-${randomUuid().replaceAll("-", "")}`;
     private readonly created = Math.floor(Date.now() / 1000);
     private done = false;
 
     constructor(
-        private readonly options: { model: string; inputTokens: number; includeUsage: boolean; echo: string | null }
+        private readonly options: {
+            model: string;
+            inputTokens: number;
+            includeUsage: boolean;
+            echo: string | null;
+        }
     ) {}
 
     private chunk(text: string, finish: string | null, usage?: unknown): Record<string, unknown> {
@@ -81,7 +106,11 @@ export class CompletionWriter {
         const reason = finishReasonOf(finish.finishReason, false);
         const out: CompletionFrame[] = [this.chunk("", reason === "tool_calls" ? "stop" : reason)];
         if (this.options.includeUsage) {
-            out.push({ ...this.chunk("", null), choices: [], usage: openaiUsage(finish.totalUsage, this.options.inputTokens) });
+            out.push({
+                ...this.chunk("", null),
+                choices: [],
+                usage: openaiUsage(finish.totalUsage, this.options.inputTokens)
+            });
         }
         out.push("[DONE]");
         return out;
@@ -95,7 +124,10 @@ export class CompletionWriter {
 }
 
 /** The chunks folded into one `text_completion`, or the error they carried. Pure. */
-export function aggregateCompletionText(frames: readonly CompletionFrame[], usage: unknown): Record<string, unknown> {
+export function aggregateCompletionText(
+    frames: readonly CompletionFrame[],
+    usage: unknown
+): Record<string, unknown> {
     let head: Record<string, unknown> | null = null;
     let text = "";
     let finish: unknown = "stop";
@@ -125,7 +157,10 @@ export async function createCompletion(request: Request): Promise<Response> {
     if (isCompatError(body)) return errorResponse(body, "openai");
     const prompt = typeof body.prompt === "string" ? body.prompt : body.prompt[0]!;
     if (!prompt && !body.suffix) {
-        return errorResponse(compatError("invalid_request_error", "prompt: must not be empty."), "openai");
+        return errorResponse(
+            compatError("invalid_request_error", "prompt: must not be empty."),
+            "openai"
+        );
     }
     const call: CompatCall = {
         caller,
@@ -138,7 +173,8 @@ export async function createCompletion(request: Request): Promise<Response> {
         presencePenalty: body.presence_penalty ?? undefined,
         frequencyPenalty: body.frequency_penalty ?? undefined,
         seed: body.seed ?? undefined,
-        stopSequences: body.stop == null ? undefined : typeof body.stop === "string" ? [body.stop] : body.stop,
+        stopSequences:
+            body.stop == null ? undefined : typeof body.stop === "string" ? [body.stop] : body.stop,
         signal: request.signal,
         headers: request.headers
     };
@@ -167,7 +203,10 @@ export async function createCompletion(request: Request): Promise<Response> {
     };
     const frames = answerFrames(opened, wire);
     const cacheHeader = { "x-polar-cache": opened.cached ? "hit" : "miss" };
-    if (streaming) return new Response(streamBody(frames, completionFrame), { headers: { ...SSE_HEADERS, ...cacheHeader } });
+    if (streaming)
+        return new Response(streamBody(frames, completionFrame), {
+            headers: { ...SSE_HEADERS, ...cacheHeader }
+        });
     const completion = aggregateCompletionText(await allFrames(frames), usage);
     if ("error" in completion) {
         const error = completion.error as CompatError;

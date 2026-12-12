@@ -11,6 +11,7 @@
  * jCal (RFC 7265) is accepted on input and read into the same structure.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import ICAL from "ical.js";
 import type * as T from "./types";
 import { absoluteInstant } from "./alarms";
@@ -1104,7 +1105,7 @@ function missingTimezones(components: readonly string[], timezones: readonly str
 /* ------------------------------------------------------------------ building */
 
 function newUid(): string {
-    return globalThis.crypto.randomUUID();
+    return randomUuid();
 }
 
 /** A new event with every field at its default and a fresh UID. */

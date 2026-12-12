@@ -13,6 +13,7 @@
  * Pure.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import type { FinishReason, LanguageModelUsage, TextStreamPart, ToolSet } from "ai";
 import type { CompatError, CompatErrorType } from "@/lib/polar/compat/errors";
 
@@ -57,7 +58,10 @@ export function geminiFinishReason(finish: FinishReason | undefined): string {
     }
 }
 
-export function geminiUsage(usage: Partial<LanguageModelUsage> | undefined, estimatedInput: number) {
+export function geminiUsage(
+    usage: Partial<LanguageModelUsage> | undefined,
+    estimatedInput: number
+) {
     const prompt = usage?.inputTokens ?? estimatedInput;
     const candidates = usage?.outputTokens ?? 0;
     const out: Record<string, number> = {
@@ -73,12 +77,18 @@ export function geminiUsage(usage: Partial<LanguageModelUsage> | undefined, esti
 }
 
 export class GeminiStreamWriter {
-    readonly responseId = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+    readonly responseId = randomUuid().replaceAll("-", "").slice(0, 24);
     private done = false;
 
-    constructor(private readonly options: { model: string; inputTokens: number; includeThoughts: boolean }) {}
+    constructor(
+        private readonly options: { model: string; inputTokens: number; includeThoughts: boolean }
+    ) {}
 
-    private chunk(parts: unknown[], extra: Record<string, unknown> = {}, candidate: Record<string, unknown> = {}): GeminiChunk {
+    private chunk(
+        parts: unknown[],
+        extra: Record<string, unknown> = {},
+        candidate: Record<string, unknown> = {}
+    ): GeminiChunk {
         return {
             candidates: [{ content: { role: "model", parts }, index: 0, ...candidate }],
             ...extra,
@@ -97,16 +107,31 @@ export class GeminiStreamWriter {
             case "text-delta":
                 return part.text ? [this.chunk([{ text: part.text }])] : [];
             case "reasoning-delta":
-                return this.options.includeThoughts && part.text ? [this.chunk([{ text: part.text, thought: true }])] : [];
+                return this.options.includeThoughts && part.text
+                    ? [this.chunk([{ text: part.text, thought: true }])]
+                    : [];
             case "tool-call":
                 if (part.providerExecuted) return [];
-                return [this.chunk([{ functionCall: { name: part.toolName, args: part.input ?? {}, id: part.toolCallId } }])];
+                return [
+                    this.chunk([
+                        {
+                            functionCall: {
+                                name: part.toolName,
+                                args: part.input ?? {},
+                                id: part.toolCallId
+                            }
+                        }
+                    ])
+                ];
             default:
                 return [];
         }
     }
 
-    finish(input: { finishReason: FinishReason | undefined; usage: Partial<LanguageModelUsage> | undefined }): GeminiChunk[] {
+    finish(input: {
+        finishReason: FinishReason | undefined;
+        usage: Partial<LanguageModelUsage> | undefined;
+    }): GeminiChunk[] {
         if (this.done) return [];
         this.done = true;
         return [
@@ -132,7 +157,9 @@ export function geminiSseFrame(chunk: GeminiChunk): string {
 
 /** The chunks as one JSON array, element by element: `[`, then each chunk
  *  after a comma, then `]` once the answer ends. */
-export async function* geminiJsonArray(chunks: AsyncGenerator<GeminiChunk>): AsyncGenerator<string> {
+export async function* geminiJsonArray(
+    chunks: AsyncGenerator<GeminiChunk>
+): AsyncGenerator<string> {
     let first = true;
     for await (const chunk of chunks) {
         yield `${first ? "[" : ",\r\n"}${JSON.stringify(chunk)}`;
@@ -159,14 +186,24 @@ export function aggregateGemini(chunks: readonly GeminiChunk[]): GeminiChunk {
             const last = parts.at(-1);
             if (typeof entry.text === "string") {
                 if (!entry.text) continue;
-                if (last && typeof last.text === "string" && Boolean(last.thought) === Boolean(entry.thought)) {
+                if (
+                    last &&
+                    typeof last.text === "string" &&
+                    Boolean(last.thought) === Boolean(entry.thought)
+                ) {
                     last.text += entry.text;
                 } else parts.push({ ...entry });
             } else parts.push(entry);
         }
     }
     return {
-        candidates: [{ content: { role: "model", parts: parts.length > 0 ? parts : [{ text: "" }] }, finishReason, index: 0 }],
+        candidates: [
+            {
+                content: { role: "model", parts: parts.length > 0 ? parts : [{ text: "" }] },
+                finishReason,
+                index: 0
+            }
+        ],
         usageMetadata: usage,
         modelVersion: head?.modelVersion,
         responseId: head?.responseId

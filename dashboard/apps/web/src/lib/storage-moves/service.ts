@@ -18,6 +18,7 @@
  * Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as plan from "./plan";
 import { prisma } from "@polaris/db";
 import { storageHeld } from "./hold";
@@ -567,12 +568,7 @@ export async function volumeApplication(volumeId: string): Promise<string | null
 }
 
 export type StartRefusal =
-    | "missing"
-    | "notDeployed"
-    | "busy"
-    | "sameLocation"
-    | "notOffered"
-    | "swarm";
+    "missing" | "notDeployed" | "busy" | "sameLocation" | "notOffered" | "swarm";
 
 /**
  * Queue a move of one volume to `destination` (`server` or a connection id) and
@@ -652,7 +648,7 @@ export async function startMove(input: {
             select: { id: true }
         });
         if (running) return null;
-        const id = crypto.randomUUID();
+        const id = randomUuid();
         const destination = plan.destinationPlacement(location, {
             projectSlug: app.environment.project.slug,
             volumeName: volume.name,
@@ -768,7 +764,7 @@ export async function sweepStorageMoves(): Promise<{ resumed: number }> {
 /** Take a free or lapsed lease, answering the token that holds it. */
 async function takeLease(id: string): Promise<string | null> {
     const now = new Date();
-    const token = crypto.randomUUID();
+    const token = randomUuid();
     const taken = await prisma.storageMove.updateMany({
         where: { id, OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] },
         data: { leaseUntil: new Date(now.getTime() + LEASE_MS), leaseToken: token }

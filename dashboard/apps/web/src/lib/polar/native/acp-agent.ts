@@ -23,6 +23,7 @@
  * generated schema. Server-free, like the rest of the bundle.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { z } from "zod";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -69,21 +70,37 @@ export type AcpConfig = z.infer<typeof acpEnvSchema>;
 export function readAcpEnv(env: NodeJS.ProcessEnv): { config: AcpConfig } | { invalid: string[] } {
     const parsed = acpEnvSchema.safeParse(env);
     if (parsed.success) return { config: parsed.data };
-    return { invalid: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))].sort() };
+    return {
+        invalid: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))].sort()
+    };
 }
 
 /** The modes an editor can switch between; the engine's own permission modes. */
 export const ACP_MODES: readonly acp.SessionMode[] = [
     { id: "default", name: "Ask", description: "Asks before changing files or running commands." },
-    { id: "acceptEdits", name: "Accept edits", description: "Edits files without asking; still asks for commands." },
-    { id: "plan", name: "Plan", description: "Reads and plans; changes nothing until the plan is approved." },
+    {
+        id: "acceptEdits",
+        name: "Accept edits",
+        description: "Edits files without asking; still asks for commands."
+    },
+    {
+        id: "plan",
+        name: "Plan",
+        description: "Reads and plans; changes nothing until the plan is approved."
+    },
     { id: "bypassPermissions", name: "Don't ask", description: "Never asks." },
-    { id: "auto", name: "Auto", description: "Works without asking; still asks before anything risky." }
+    {
+        id: "auto",
+        name: "Auto",
+        description: "Works without asking; still asks before anything risky."
+    }
 ];
 
 const promptBlock = z.discriminatedUnion("type", [
     z.object({ type: z.literal("text"), text: z.string() }).passthrough(),
-    z.object({ type: z.literal("resource_link"), uri: z.string(), name: z.string().optional() }).passthrough(),
+    z
+        .object({ type: z.literal("resource_link"), uri: z.string(), name: z.string().optional() })
+        .passthrough(),
     z
         .object({
             type: z.literal("resource"),
@@ -113,7 +130,11 @@ export function promptText(blocks: readonly unknown[]): string {
         else if (block.type === "resource_link") parts.push(`@${fileOf(block.uri)}`);
         else if (block.type === "resource") {
             const file = fileOf(block.resource.uri);
-            parts.push(block.resource.text === undefined ? `@${file}` : `<file path="${file}">\n${block.resource.text}\n</file>`);
+            parts.push(
+                block.resource.text === undefined
+                    ? `@${file}`
+                    : `<file path="${file}">\n${block.resource.text}\n</file>`
+            );
         }
     }
     return parts.join("\n\n").trim();
@@ -133,9 +154,11 @@ function fileOf(uri: string): string {
 /** What kind of work a tool is, for the editor's icon. */
 export function toolKind(name: string): acp.ToolKind {
     if (name === "Read" || name === "LS") return "read";
-    if (name === "Edit" || name === "MultiEdit" || name === "Write" || name === "NotebookEdit") return "edit";
+    if (name === "Edit" || name === "MultiEdit" || name === "Write" || name === "NotebookEdit")
+        return "edit";
     if (name === "Glob" || name === "Grep") return "search";
-    if (name === "Bash" || name === "BashOutput" || name === "KillShell" || name === "KillBash") return "execute";
+    if (name === "Bash" || name === "BashOutput" || name === "KillShell" || name === "KillBash")
+        return "execute";
     if (name === "WebFetch" || name === "WebSearch") return "fetch";
     if (name === "ExitPlanMode") return "switch_mode";
     if (name === "TodoWrite" || name === "Task") return "think";
@@ -148,18 +171,30 @@ function stringField(input: unknown, key: string): string | null {
 }
 
 /** A tool call's title, file and (for an edit) its diff, from its input. */
-export function describeCall(name: string, input: unknown): Pick<acp.ToolCall, "title" | "kind" | "locations" | "content"> {
-    const file = stringField(input, "file_path") ?? stringField(input, "notebook_path") ?? stringField(input, "path");
-    const detail = stringField(input, "command") ?? stringField(input, "pattern") ?? stringField(input, "url") ?? file;
+export function describeCall(
+    name: string,
+    input: unknown
+): Pick<acp.ToolCall, "title" | "kind" | "locations" | "content"> {
+    const file =
+        stringField(input, "file_path") ??
+        stringField(input, "notebook_path") ??
+        stringField(input, "path");
+    const detail =
+        stringField(input, "command") ??
+        stringField(input, "pattern") ??
+        stringField(input, "url") ??
+        file;
     const title = detail ? `${name}: ${detail.split("\n")[0]!.slice(0, 160)}` : name;
     const content: acp.ToolCallContent[] = [];
     if (file && name === "Edit") {
         const oldText = stringField(input, "old_string");
         const newText = (input as Record<string, unknown>)?.new_string;
-        if (typeof newText === "string") content.push({ type: "diff", path: file, oldText, newText });
+        if (typeof newText === "string")
+            content.push({ type: "diff", path: file, oldText, newText });
     } else if (file && name === "Write") {
         const newText = (input as Record<string, unknown>)?.content;
-        if (typeof newText === "string") content.push({ type: "diff", path: file, oldText: null, newText });
+        if (typeof newText === "string")
+            content.push({ type: "diff", path: file, oldText: null, newText });
     }
     return {
         title,
@@ -182,7 +217,16 @@ export function permissionDecision(
                 decision: {
                     behavior: "allow",
                     ...(picked === "allow_always"
-                        ? { updatedPermissions: [{ type: "addRules", rules: [{ toolName: tool }], behavior: "allow", destination: "session" }] }
+                        ? {
+                              updatedPermissions: [
+                                  {
+                                      type: "addRules",
+                                      rules: [{ toolName: tool }],
+                                      behavior: "allow",
+                                      destination: "session"
+                                  }
+                              ]
+                          }
                         : {})
                 }
             }
@@ -193,7 +237,9 @@ export function permissionDecision(
             hookEventName: "PermissionRequest",
             decision: {
                 behavior: "deny",
-                message: picked ? "The user rejected this call. Do something else or ask in your reply." : "The user did not answer."
+                message: picked
+                    ? "The user rejected this call. Do something else or ask in your reply."
+                    : "The user did not answer."
             }
         }
     };
@@ -267,31 +313,63 @@ export function replayUpdates(text: string): acp.SessionUpdate[] {
         } catch {
             continue;
         }
-        if (!record || typeof record !== "object" || record.isSidechain === true || record.isCompactSummary === true) continue;
+        if (
+            !record ||
+            typeof record !== "object" ||
+            record.isSidechain === true ||
+            record.isCompactSummary === true
+        )
+            continue;
         const content = record.message?.content;
         const blocks: ReplayBlock[] =
             typeof content === "string"
                 ? [{ type: "text", text: content }]
                 : Array.isArray(content)
-                  ? content.filter((block): block is ReplayBlock => Boolean(block) && typeof block === "object")
+                  ? content.filter(
+                        (block): block is ReplayBlock => Boolean(block) && typeof block === "object"
+                    )
                   : [];
         for (const block of blocks) {
-            const said = block.type === "text" && typeof block.text === "string" && block.text ? block.text : null;
+            const said =
+                block.type === "text" && typeof block.text === "string" && block.text
+                    ? block.text
+                    : null;
             if (record.type === "user") {
                 if (said && said !== INTERRUPTED_TEXT) {
-                    updates.push({ sessionUpdate: "user_message_chunk", content: { type: "text", text: said } });
-                } else if (block.type === "tool_result" && block.is_error === true && typeof block.tool_use_id === "string") {
+                    updates.push({
+                        sessionUpdate: "user_message_chunk",
+                        content: { type: "text", text: said }
+                    });
+                } else if (
+                    block.type === "tool_result" &&
+                    block.is_error === true &&
+                    typeof block.tool_use_id === "string"
+                ) {
                     const failure = typeof block.content === "string" ? block.content : "";
                     updates.push({
                         sessionUpdate: "tool_call_update",
                         toolCallId: block.tool_use_id,
                         status: "failed",
-                        ...(failure ? { content: [{ type: "content", content: { type: "text", text: failure } }] } : {})
+                        ...(failure
+                            ? {
+                                  content: [
+                                      { type: "content", content: { type: "text", text: failure } }
+                                  ]
+                              }
+                            : {})
                     });
                 }
             } else if (record.type === "assistant") {
-                if (said) updates.push({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: said } });
-                else if (block.type === "tool_use" && typeof block.id === "string" && typeof block.name === "string") {
+                if (said)
+                    updates.push({
+                        sessionUpdate: "agent_message_chunk",
+                        content: { type: "text", text: said }
+                    });
+                else if (
+                    block.type === "tool_use" &&
+                    typeof block.id === "string" &&
+                    typeof block.name === "string"
+                ) {
                     updates.push({
                         sessionUpdate: "tool_call",
                         toolCallId: block.id,
@@ -369,7 +447,8 @@ function protocolHooks(
     };
     const modeChanged = async (payload: HookPayload) => {
         const mode = payload.permission_mode as PermissionMode;
-        if (mode === current.mode || !(PERMISSION_MODES as readonly string[]).includes(mode)) return;
+        if (mode === current.mode || !(PERMISSION_MODES as readonly string[]).includes(mode))
+            return;
         current.mode = mode;
         await notify({ sessionUpdate: "current_mode_update", currentModeId: mode });
     };
@@ -385,7 +464,9 @@ function protocolHooks(
                     sessionUpdate: "tool_call_update",
                     toolCallId: id,
                     status: name === "PostToolUse" ? "completed" : "failed",
-                    ...(text ? { content: [{ type: "content", content: { type: "text", text } }] } : {})
+                    ...(text
+                        ? { content: [{ type: "content", content: { type: "text", text } }] }
+                        : {})
                 });
                 await modeChanged(payload);
             }
@@ -431,13 +512,19 @@ function protocolHooks(
                     hookSpecificOutput: {
                         hookEventName: "PreToolUse",
                         permissionDecision: approved ? "allow" : "deny",
-                        permissionDecisionReason: approved ? "" : "The user did not approve the plan yet. Keep planning."
+                        permissionDecisionReason: approved
+                            ? ""
+                            : "The user did not approve the plan yet. Keep planning."
                     }
                 };
             }
             const decision = permissionDecision(outcome, tool);
             if (outcome?.outcome !== "selected" || !outcome.optionId.startsWith("allow")) {
-                await notify({ sessionUpdate: "tool_call_update", toolCallId: id, status: "failed" });
+                await notify({
+                    sessionUpdate: "tool_call_update",
+                    toolCallId: id,
+                    status: "failed"
+                });
             }
             return decision;
         }
@@ -468,8 +555,10 @@ export function assistantText(line: string): string {
 export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
     const sessions = new Map<string, LiveSession>();
     let capabilities: acp.ClientCapabilities | undefined;
-    const newId = deps.newId ?? (() => crypto.randomUUID());
-    const rules = deps.rules ?? ((cwd: string) => discoverRules({ cwd }).map(({ file, text }) => ({ file, text })));
+    const newId = deps.newId ?? (() => randomUuid());
+    const rules =
+        deps.rules ??
+        ((cwd: string) => discoverRules({ cwd }).map(({ file, text }) => ({ file, text })));
     let fileStore: AcpStore | null = null;
     const store = () => deps.store ?? (fileStore ??= fileAcpStore());
     const modes = () => ({ currentModeId: "default", availableModes: [...ACP_MODES] });
@@ -483,13 +572,20 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
         });
         return listed;
     };
-    const configOptions = async (live: LiveSession) => modelOption(live.model, await models(), deps.modelName);
+    const configOptions = async (live: LiveSession) =>
+        modelOption(live.model, await models(), deps.modelName);
 
     /** One conversation's engine, wired to this editor; a new one or one
      *  read back from its transcript. */
-    const open = (sessionId: string, cwd: string, client: acp.AgentContext, servers: readonly { name: string }[]) => {
+    const open = (
+        sessionId: string,
+        cwd: string,
+        client: acp.AgentContext,
+        servers: readonly { name: string }[]
+    ) => {
         sessions.get(sessionId)?.turn?.abort(new Error("reopened"));
-        const notify: Notify = (update) => client.notify(acp.methods.client.session.update, { sessionId, update });
+        const notify: Notify = (update) =>
+            client.notify(acp.methods.client.session.update, { sessionId, update });
         const current = { call: null as string | null, mode: "default" as PermissionMode };
         const ws = acpWorkspace(nodeWorkspace(cwd), {
             sessionId,
@@ -518,7 +614,10 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
                 const text = assistantText(line);
                 if (!text) return;
                 streamed = streamed.then(() =>
-                    notify({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } })
+                    notify({
+                        sessionUpdate: "agent_message_chunk",
+                        content: { type: "text", text }
+                    })
                 );
             },
             transcriptPath: path.join(transcriptDir(), `${sessionId}.jsonl`),
@@ -570,10 +669,14 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
             if (!live) throw acp.RequestError.sessionNotFound(params.sessionId);
             const text = promptText(params.prompt);
             // Idle, or nothing to say: the client sends it as a prompt instead.
-            return { outcome: text && live.turn && live.engine.steer(text) ? "injected" : "promptRequired" };
+            return {
+                outcome:
+                    text && live.turn && live.engine.steer(text) ? "injected" : "promptRequired"
+            };
         })
         .onRequest(acp.methods.agent.session.new, async ({ params, client }) => {
-            if (!path.isAbsolute(params.cwd)) throw acp.RequestError.invalidParams({ cwd: "must be absolute" });
+            if (!path.isAbsolute(params.cwd))
+                throw acp.RequestError.invalidParams({ cwd: "must be absolute" });
             await deps.checkAccess?.();
             const sessionId = newId();
             const live = open(sessionId, params.cwd, client, params.mcpServers);
@@ -581,8 +684,10 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
             return { sessionId, modes: modes(), configOptions: await configOptions(live) };
         })
         .onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
-            if (!path.isAbsolute(params.cwd)) throw acp.RequestError.invalidParams({ cwd: "must be absolute" });
-            if (!CONVERSATION_ID.test(params.sessionId)) throw acp.RequestError.sessionNotFound(params.sessionId);
+            if (!path.isAbsolute(params.cwd))
+                throw acp.RequestError.invalidParams({ cwd: "must be absolute" });
+            if (!CONVERSATION_ID.test(params.sessionId))
+                throw acp.RequestError.sessionNotFound(params.sessionId);
             const text = store().read(params.sessionId);
             if (text === null) throw acp.RequestError.sessionNotFound(params.sessionId);
             await deps.checkAccess?.();
@@ -596,13 +701,17 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
         .onRequest(acp.methods.agent.session.setConfigOption, async ({ params }) => {
             const live = sessions.get(params.sessionId);
             if (!live) throw acp.RequestError.sessionNotFound(params.sessionId);
-            if (params.configId !== "model") throw acp.RequestError.invalidParams({ configId: "unknown option" });
+            if (params.configId !== "model")
+                throw acp.RequestError.invalidParams({ configId: "unknown option" });
             const value = params.value;
             const choices = await models();
             const known =
                 typeof value === "string" &&
-                (value === deps.modelName || value === live.model || choices.some((choice) => choice.value === value));
-            if (!known) throw acp.RequestError.invalidParams({ value: "not a model this key can use" });
+                (value === deps.modelName ||
+                    value === live.model ||
+                    choices.some((choice) => choice.value === value));
+            if (!known)
+                throw acp.RequestError.invalidParams({ value: "not a model this key can use" });
             live.model = value;
             live.engine.setModel(deps.model(value), value);
             return { configOptions: await configOptions(live) };
@@ -620,7 +729,11 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
         .onRequest(acp.methods.agent.session.prompt, async ({ params, client }) => {
             const live = sessions.get(params.sessionId);
             if (!live) throw acp.RequestError.sessionNotFound(params.sessionId);
-            if (live.turn) throw acp.RequestError.invalidRequest(undefined, "A turn is already running in this session.");
+            if (live.turn)
+                throw acp.RequestError.invalidRequest(
+                    undefined,
+                    "A turn is already running in this session."
+                );
             const text = promptText(params.prompt);
             if (!text) throw acp.RequestError.invalidParams({ prompt: "no text" });
             const controller = new AbortController();
@@ -629,16 +742,25 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
                 if (live.notice) {
                     const notice = live.notice;
                     live.notice = null;
-                    await live.notify({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `${notice}\n\n` } });
+                    await live.notify({
+                        sessionUpdate: "agent_message_chunk",
+                        content: { type: "text", text: `${notice}\n\n` }
+                    });
                 }
                 let result = await live.engine.turn(text, controller.signal);
                 // A message steered in as the turn was ending gets its own turn.
-                for (let late = live.engine.takeLateSteers(); late && !result.interrupted; late = live.engine.takeLateSteers())
+                for (
+                    let late = live.engine.takeLateSteers();
+                    late && !result.interrupted;
+                    late = live.engine.takeLateSteers()
+                )
                     result = await live.engine.turn(late, controller.signal);
                 await live.flushed();
                 if (result.interrupted) return { stopReason: "cancelled" };
                 // Why a turn stopped short reached the editor as its last words.
-                return { stopReason: result.stepLimit || result.loop ? "max_turn_requests" : "end_turn" };
+                return {
+                    stopReason: result.stepLimit || result.loop ? "max_turn_requests" : "end_turn"
+                };
             } catch (error) {
                 if (controller.signal.aborted) return { stopReason: "cancelled" };
                 // The model's refusal (a spent key, no model) is what the person needs to read.
@@ -646,7 +768,10 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
                     sessionId: params.sessionId,
                     update: {
                         sessionUpdate: "agent_message_chunk",
-                        content: { type: "text", text: `Polaris could not answer: ${(error as Error).message}` }
+                        content: {
+                            type: "text",
+                            text: `Polaris could not answer: ${(error as Error).message}`
+                        }
                     }
                 });
                 return { stopReason: "end_turn" };
@@ -695,7 +820,9 @@ const modelListSchema = z.object({
 /** The listing as choices: one per name, the last form listed (the plain
  *  `provider/model` an OpenAI-compatible client sends, `compat/models.ts`),
  *  bounded. */
-export function modelChoices(data: readonly { id: string; display_name?: string }[]): AcpModelChoice[] {
+export function modelChoices(
+    data: readonly { id: string; display_name?: string }[]
+): AcpModelChoice[] {
     const byName = new Map<string, AcpModelChoice>();
     for (const entry of data) {
         const name = entry.display_name || entry.id;
@@ -717,12 +844,24 @@ export function modelOption(
         .filter((id) => !choices.some((choice) => choice.value === id))
         .map((id) => ({ value: id, name: id === ACP_DEFAULT_MODEL ? "Your default model" : id }));
     const options = [...extra, ...choices];
-    return [{ id: "model", name: "Model", category: "model", type: "select", currentValue: current, options }];
+    return [
+        {
+            id: "model",
+            name: "Model",
+            category: "model",
+            type: "select",
+            currentValue: current,
+            options
+        }
+    ];
 }
 
 /** The models this key's owner can address, from the compatible API's
  *  `GET /v1/models`. */
-export async function acpModels(config: AcpConfig, fetchImpl: typeof fetch = fetch): Promise<AcpModelChoice[]> {
+export async function acpModels(
+    config: AcpConfig,
+    fetchImpl: typeof fetch = fetch
+): Promise<AcpModelChoice[]> {
     const response = await fetchImpl(`${config.POLARIS_URL}/api/v1/models`, {
         headers: { authorization: `Bearer ${config.POLARIS_API_KEY}` },
         signal: AbortSignal.timeout(15_000)
@@ -731,7 +870,10 @@ export async function acpModels(config: AcpConfig, fetchImpl: typeof fetch = fet
     return modelChoices(modelListSchema.parse(await response.json()).data);
 }
 
-export async function checkAcpAccess(config: AcpConfig, fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function checkAcpAccess(
+    config: AcpConfig,
+    fetchImpl: typeof fetch = fetch
+): Promise<void> {
     let status: number;
     try {
         const response = await fetchImpl(`${config.POLARIS_URL}/api/v1/chat/completions`, {
@@ -741,18 +883,32 @@ export async function checkAcpAccess(config: AcpConfig, fetchImpl: typeof fetch 
         });
         status = response.status;
     } catch {
-        throw acp.RequestError.internalError(undefined, `Polaris at ${config.POLARIS_URL} could not be reached.`);
+        throw acp.RequestError.internalError(
+            undefined,
+            `Polaris at ${config.POLARIS_URL} could not be reached.`
+        );
     }
-    if (status === 401) throw acp.RequestError.authRequired(undefined, "Polaris did not accept POLARIS_API_KEY. Create a key with the Polar permission.");
-    if (status === 403) throw acp.RequestError.authRequired(undefined, "This API key or account is not allowed to use Polar.");
-    if (status >= 400) throw acp.RequestError.internalError(undefined, `Polaris answered ${status}.`);
+    if (status === 401)
+        throw acp.RequestError.authRequired(
+            undefined,
+            "Polaris did not accept POLARIS_API_KEY. Create a key with the Polar permission."
+        );
+    if (status === 403)
+        throw acp.RequestError.authRequired(
+            undefined,
+            "This API key or account is not allowed to use Polar."
+        );
+    if (status >= 400)
+        throw acp.RequestError.internalError(undefined, `Polaris answered ${status}.`);
 }
 
 /** Serves the agent on standard input and output until the editor closes it. */
 export async function runAcp(env: NodeJS.ProcessEnv): Promise<number> {
     const read = readAcpEnv(env);
     if ("invalid" in read) {
-        process.stderr.write(`polaris-agent acp: missing or malformed: ${read.invalid.join(", ")}\n`);
+        process.stderr.write(
+            `polaris-agent acp: missing or malformed: ${read.invalid.join(", ")}\n`
+        );
         return 2;
     }
     const config = read.config;
@@ -769,7 +925,9 @@ export async function runAcp(env: NodeJS.ProcessEnv): Promise<number> {
     const stream: acp.Stream = {
         writable: framed.writable,
         readable: framed.readable.pipeThrough(
-            validatedFrames((what) => process.stderr.write(`polaris-agent acp: dropped a malformed frame (${what})\n`))
+            validatedFrames((what) =>
+                process.stderr.write(`polaris-agent acp: dropped a malformed frame (${what})\n`)
+            )
         )
     };
     const connection = createAcpAgent({

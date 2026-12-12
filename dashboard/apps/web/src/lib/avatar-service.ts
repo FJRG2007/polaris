@@ -20,6 +20,7 @@
  * the big attachments go to the NAS.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import { setBounded } from "@/lib/bounded-map";
@@ -211,7 +212,7 @@ export async function storeAvatar(
     // another browser still has the old one cached must not be served the new
     // bytes under the old name, and a name cannot escape the folder this way
     // either. The kind is in the name so the two never collide on one disk.
-    const path = `${AVATAR_ROOT}/${owner.kind}-${safeName(owner.id)}-${crypto.randomUUID()}${extension}`;
+    const path = `${AVATAR_ROOT}/${owner.kind}-${safeName(owner.id)}-${randomUuid()}${extension}`;
 
     // Wherever photos are sent, or this server when that storage will not keep
     // them - the same placement a voice message gets, through the same function,

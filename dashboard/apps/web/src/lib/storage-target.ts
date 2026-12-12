@@ -14,6 +14,7 @@
  * records the connection it was written to and stays readable where it is.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import { mkdir } from "node:fs/promises";
 import { loadEnv } from "@polaris/config";
@@ -746,7 +747,7 @@ export async function checkStorageTarget(
     targetId: string,
     localFolder: string
 ): Promise<{ ok: boolean; detail: string }> {
-    const path = `polaris/health/${crypto.randomUUID()}`;
+    const path = `polaris/health/${randomUuid()}`;
     const written = new TextEncoder().encode("polaris storage check");
 
     let driver;

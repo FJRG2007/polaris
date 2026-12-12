@@ -3,6 +3,7 @@
  * Copyright 2026 Mainfunc, Inc.
  */
 
+import { randomUuid } from '@polaris/core/random-uuid'
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import {
   AgentLoop,
@@ -822,7 +823,7 @@ export function AiPanel({
           resolve({ ok: false, error: tGlobal('aiErrStopped'), errKind: 'stopped' })
           return
         }
-        const requestId = crypto.randomUUID()
+        const requestId = randomUuid()
         let buf = ''
         let settled = false
         const finish = (r: LlmResult, cancelUpstream = false) => {

@@ -16,6 +16,7 @@
  * Pure.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { openaiErrorBody, type CompatError } from "@/lib/polar/compat/errors";
 import type { FinishReason, LanguageModelUsage, TextStreamPart, ToolSet } from "ai";
 
@@ -50,7 +51,9 @@ export function openaiUsage(
         completion_tokens: completion,
         total_tokens: prompt + completion,
         prompt_tokens_details: { cached_tokens: usage.inputTokenDetails?.cacheReadTokens ?? 0 },
-        completion_tokens_details: { reasoning_tokens: usage.outputTokenDetails?.reasoningTokens ?? 0 }
+        completion_tokens_details: {
+            reasoning_tokens: usage.outputTokenDetails?.reasoningTokens ?? 0
+        }
     };
 }
 
@@ -69,7 +72,7 @@ export class ChatStreamWriter {
     private finished = false;
 
     constructor(private readonly options: ChatStreamOptions) {
-        this.id = options.id ?? `chatcmpl-${crypto.randomUUID().replaceAll("-", "")}`;
+        this.id = options.id ?? `chatcmpl-${randomUuid().replaceAll("-", "")}`;
         this.created = options.created ?? Math.floor(Date.now() / 1000);
     }
 
@@ -110,30 +113,47 @@ export class ChatStreamWriter {
             case "reasoning-delta":
                 return part.text ? [this.delta({ reasoning_content: part.text })] : [];
             case "tool-input-start":
-                return part.providerExecuted ? [] : [this.toolDelta(part.id, part.toolName, "", true)];
+                return part.providerExecuted
+                    ? []
+                    : [this.toolDelta(part.id, part.toolName, "", true)];
             case "tool-input-delta": {
                 const state = this.tools.get(part.id);
                 if (!state || !part.delta) return [];
-                return [this.delta({ tool_calls: [{ index: state.index, function: { arguments: part.delta } }] })];
+                return [
+                    this.delta({
+                        tool_calls: [{ index: state.index, function: { arguments: part.delta } }]
+                    })
+                ];
             }
             case "tool-call": {
                 if (part.providerExecuted || this.tools.get(part.toolCallId)?.streamed) return [];
-                return [this.toolDelta(part.toolCallId, part.toolName, JSON.stringify(part.input ?? {}), false)];
+                return [
+                    this.toolDelta(
+                        part.toolCallId,
+                        part.toolName,
+                        JSON.stringify(part.input ?? {}),
+                        false
+                    )
+                ];
             }
             default:
                 return [];
         }
     }
 
-    finish(input: { finishReason: FinishReason | undefined; usage: Parameters<typeof openaiUsage>[0] }): (
-        | Chunk
-        | "[DONE]"
-    )[] {
+    finish(input: {
+        finishReason: FinishReason | undefined;
+        usage: Parameters<typeof openaiUsage>[0];
+    }): (Chunk | "[DONE]")[] {
         if (this.finished) return [];
         this.finished = true;
         const out: (Chunk | "[DONE]")[] = [
             this.chunk([
-                { index: 0, delta: {}, finish_reason: finishReasonOf(input.finishReason, this.tools.size > 0) }
+                {
+                    index: 0,
+                    delta: {},
+                    finish_reason: finishReasonOf(input.finishReason, this.tools.size > 0)
+                }
             ])
         ];
         if (this.options.includeUsage) {
@@ -169,13 +189,20 @@ export function aggregateCompletion(chunks: readonly (Chunk | "[DONE]")[], usage
             for (const call of (delta.tool_calls as Record<string, unknown>[] | undefined) ?? []) {
                 const index = call.index as number;
                 const fn = (call.function ?? {}) as { name?: string; arguments?: string };
-                calls[index] ??= { id: call.id as string, type: "function", function: { name: fn.name ?? "", arguments: "" } };
+                calls[index] ??= {
+                    id: call.id as string,
+                    type: "function",
+                    function: { name: fn.name ?? "", arguments: "" }
+                };
                 calls[index].function.arguments += fn.arguments ?? "";
             }
             if (choice.finish_reason) finish = choice.finish_reason;
         }
     }
-    const message: Record<string, unknown> = { role: "assistant", content: text || (calls.length > 0 ? null : "") };
+    const message: Record<string, unknown> = {
+        role: "assistant",
+        content: text || (calls.length > 0 ? null : "")
+    };
     if (reasoning) message.reasoning_content = reasoning;
     if (calls.length > 0) message.tool_calls = calls;
     return {

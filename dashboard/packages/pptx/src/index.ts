@@ -9,6 +9,7 @@
  * Phase 1 scope: openPptx (parsing) + savePptx's "no changes = byte identical"
  * path (proving fidelity). Element-level patch regeneration is left for Phase 3.
  */
+import { randomUuid } from "@polaris/core/random-uuid";
 import JSZip from "jszip";
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from "./zip";
 import { parseClrMap, parseTheme, type Theme } from "./theme";
@@ -3912,7 +3913,7 @@ export function pasteElements(
         xml = xml.replace(
             /(<a16:creationId[^>]*\bid=")\{?[0-9A-Fa-f-]{36}\}?(")/g,
             (_a, pre: string, post: string) =>
-                `${pre}{${globalThis.crypto.randomUUID().toUpperCase()}}${post}`
+                `${pre}{${randomUuid().toUpperCase()}}${post}`
         );
         // Offset only the outermost xfrm's off (group child coordinate systems stay put)
         xml = xml.replace(/<a:off\b[^>]*\/>/, (tag) =>

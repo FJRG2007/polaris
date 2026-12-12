@@ -1,3 +1,4 @@
+import { randomUuid } from "@polaris/core/random-uuid";
 import type * as core from "@polaris/core";
 import { posterFor } from "./video-poster";
 import { measureMedia } from "./media-measure";
@@ -92,7 +93,9 @@ export interface FilesMessage {
  * instead of in what one request may hold. Answers "sent" when the message
  * landed, and otherwise what the box shows on it.
  */
-export async function sendWithFiles(message: FilesMessage): Promise<"sent" | Exclude<SendOutcome, void>> {
+export async function sendWithFiles(
+    message: FilesMessage
+): Promise<"sent" | Exclude<SendOutcome, void>> {
     // A page that seals sends every file sealed, never in the clear instead.
     if (await sealedChat.sealsSendsIn(message.channelId)) return sendSealedWithFiles(message);
     const { channelId, body, files, track, report, notUploaded } = message;
@@ -105,7 +108,9 @@ export async function sendWithFiles(message: FilesMessage): Promise<"sent" | Exc
     // A message sent to be seen once is a few kilobytes of text and rides
     // the message itself, where the server reads it before keeping it.
     const inForm =
-        files.length === 1 && viewOnce.length === 1 && viewOnceText(files[0]!.type) ? files[0]! : null;
+        files.length === 1 && viewOnce.length === 1 && viewOnceText(files[0]!.type)
+            ? files[0]!
+            : null;
     // The still and the shape of each picture or video are worked out
     // while the bytes go, not before: nothing waits on them.
     const stills = files.map((file) => posterFor(file).catch(() => null));
@@ -124,19 +129,23 @@ export async function sendWithFiles(message: FilesMessage): Promise<"sent" | Exc
         if (spoilers.includes(at)) query.set("spoiler", "1");
         const signal = track?.signal(at);
         track?.onFile(at, { phase: "sending", fraction: 0 });
-        const sent = await sendFile(`/api/chat/channels/${channelId}/uploads?${query.toString()}`, file, {
-            // The ring on the picture in the conversation is where
-            // this one's progress is - see `OutgoingFileState`.
-            listed: !track,
-            signal,
-            onProgress: (moved, total) => {
-                report?.({ file: at, files: files.length, moved, total });
-                track?.onFile(at, {
-                    phase: total > 0 && moved >= total ? "processing" : "sending",
-                    fraction: total > 0 ? Math.min(1, moved / total) : 0
-                });
+        const sent = await sendFile(
+            `/api/chat/channels/${channelId}/uploads?${query.toString()}`,
+            file,
+            {
+                // The ring on the picture in the conversation is where
+                // this one's progress is - see `OutgoingFileState`.
+                listed: !track,
+                signal,
+                onProgress: (moved, total) => {
+                    report?.({ file: at, files: files.length, moved, total });
+                    track?.onFile(at, {
+                        phase: total > 0 && moved >= total ? "processing" : "sending",
+                        fraction: total > 0 ? Math.min(1, moved / total) : 0
+                    });
+                }
             }
-        });
+        );
         if (!sent.ok && signal?.aborted) {
             stopped.add(at);
             track?.onFile(at, { phase: "cancelled", fraction: 0 });
@@ -229,7 +238,10 @@ export async function sendWithFiles(message: FilesMessage): Promise<"sent" | Exc
     // is the whole point: a file in Drive is not downloaded here so it
     // can be uploaded back.
     if (fromDrive.length > 0) {
-        form.set("borrowed", JSON.stringify(fromDrive.map((one) => ({ c: one.connectionId, p: one.path }))));
+        form.set(
+            "borrowed",
+            JSON.stringify(fromDrive.map((one) => ({ c: one.connectionId, p: one.path })))
+        );
     }
     message.beforePost?.();
     const response = await fetch(`/api/chat/channels/${channelId}/messages`, {
@@ -251,7 +263,8 @@ export async function sendWithFiles(message: FilesMessage): Promise<"sent" | Exc
     // Which message it became, so the row drawn while it went is the row it
     // lands in - see `landedAs`.
     const stored: unknown = await response.json().catch(() => null);
-    const id = typeof stored === "object" && stored !== null ? (stored as { id?: unknown }).id : null;
+    const id =
+        typeof stored === "object" && stored !== null ? (stored as { id?: unknown }).id : null;
     if (typeof id === "string" && id) track?.onPosted?.(id);
     return "sent";
 }
@@ -272,14 +285,20 @@ export async function sendWithFiles(message: FilesMessage): Promise<"sent" | Exc
  * and reaches the phone's own screen from the page that opened the message.
  * The sender's page keeps no copy, as the plain sender cannot open theirs.
  */
-export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent" | Exclude<SendOutcome, void>> {
+export async function sendSealedWithFiles(
+    message: FilesMessage
+): Promise<"sent" | Exclude<SendOutcome, void>> {
     const { channelId, body, track, report, notUploaded } = message;
-    const viewOnce = (message.viewOnce ?? []).filter((choice) => choice.index < message.files.length);
+    const viewOnce = (message.viewOnce ?? []).filter(
+        (choice) => choice.index < message.files.length
+    );
     // Never scheduled, as the composer and the plain scheduler say (`viewOnce.notScheduled`).
     if (viewOnce.length > 0 && message.sendAt) return { error: message.notSent };
     const once = new Set(viewOnce.map((choice) => choice.index));
     const fromDrive = message.fromDrive ?? [];
-    const copied = fromDrive.length ? await keptAsFiles(fromDrive, message.notSent) : { files: [], failed: [] };
+    const copied = fromDrive.length
+        ? await keptAsFiles(fromDrive, message.notSent)
+        : { files: [], failed: [] };
     if (copied.failed.length) return { error: copied.failed[0]! };
     // Drive copies after the picked files, so every index the tracker knows stays its own.
     const files = [...message.files, ...copied.files];
@@ -299,20 +318,32 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
             file,
             once.has(at)
                 ? {}
-                : { shape, durationMs: sound?.durationMs ?? null, waveform: sound?.waveform ?? null, spoiler: spoilers.includes(at) }
+                : {
+                      shape,
+                      durationMs: sound?.durationMs ?? null,
+                      waveform: sound?.waveform ?? null,
+                      spoiler: spoilers.includes(at)
+                  }
         );
         // A Drive copy has no row in the box's tracker: only the files it was handed.
         const own = at < message.files.length ? track : undefined;
         const signal = own?.signal(at);
         own?.onFile(at, { phase: "sending", fraction: 0 });
-        const sent = await sendFile(`/api/chat/channels/${channelId}/uploads?name=file&sealed=1`, sealing.blob, {
-            listed: !own,
-            signal,
-            onProgress: (moved, total) => {
-                report?.({ file: at, files: files.length, moved, total });
-                own?.onFile(at, { phase: total > 0 && moved >= total ? "processing" : "sending", fraction: total > 0 ? Math.min(1, moved / total) : 0 });
+        const sent = await sendFile(
+            `/api/chat/channels/${channelId}/uploads?name=file&sealed=1`,
+            sealing.blob,
+            {
+                listed: !own,
+                signal,
+                onProgress: (moved, total) => {
+                    report?.({ file: at, files: files.length, moved, total });
+                    own?.onFile(at, {
+                        phase: total > 0 && moved >= total ? "processing" : "sending",
+                        fraction: total > 0 ? Math.min(1, moved / total) : 0
+                    });
+                }
             }
-        });
+        );
         if (!sent.ok) {
             own?.onFile(at, { phase: signal?.aborted ? "cancelled" : "failed", fraction: 0 });
             await discardAll();
@@ -333,7 +364,7 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
             await sealedChat.scheduleSealedMessage({
                 channelId,
                 body,
-                clientKey: crypto.randomUUID(),
+                clientKey: randomUuid(),
                 parentId: fields.parentId ?? null,
                 replyToId: fields.replyToId ?? null,
                 files: refs,
@@ -344,11 +375,13 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
         const id = await sealedChat.sendSealedMessage({
             channelId,
             body,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             parentId: fields.parentId ?? null,
             replyToId: fields.replyToId ?? null,
             ...(message.translation ? { translation: message.translation } : {}),
-            ...(message.forum ? { title: message.forum.title, forumTags: message.forum.tagIds } : {}),
+            ...(message.forum
+                ? { title: message.forum.title, forumTags: message.forum.tagIds }
+                : {}),
             ...(viewOnce.length > 0 ? { viewOnce } : {}),
             ...(message.forwarded ? { forwarded: true as const } : {}),
             files: refs

@@ -14,6 +14,7 @@
  * forward is held to.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { sealedForwardCheckAction } from "./actions";
 import type { RecordedSound } from "./voice-recorder";
 import { sendSealedWithFiles } from "./send-with-files";
@@ -31,7 +32,10 @@ import type { Sent } from "@/components/transfers/move-file";
  */
 export function sealedCarryBlock(
     message: Pick<ChatMessageView, "id" | "sealed" | "sealedEditedAt" | "poll" | "location">,
-    opened: (id: string, editedAt?: string) => sealedChat.SealedContent | null | undefined = sealedChat.openedContent
+    opened: (
+        id: string,
+        editedAt?: string
+    ) => sealedChat.SealedContent | null | undefined = sealedChat.openedContent
 ): "poll" | "location" | "unopened" | null {
     if (message.poll) return "poll";
     if (message.location) return "location";
@@ -53,7 +57,10 @@ async function bytesOf(url: string): Promise<Blob> {
 }
 
 /** The original's files in the clear, in order: sealed ones opened here, plain ones fetched. */
-async function carriedFiles(message: ChatMessageView, content: sealedChat.SealedContent | null): Promise<Carried[]> {
+async function carriedFiles(
+    message: ChatMessageView,
+    content: sealedChat.SealedContent | null
+): Promise<Carried[]> {
     if (content) {
         const out: Carried[] = [];
         for (const ref of content.files ?? []) {
@@ -62,7 +69,10 @@ async function carriedFiles(message: ChatMessageView, content: sealedChat.Sealed
             out.push({
                 file: new File([await bytesOf(url)], ref.name, { type: ref.type }),
                 spoiler: ref.spoiler === true,
-                sound: ref.durationMs && ref.waveform ? { durationMs: ref.durationMs, waveform: ref.waveform } : undefined
+                sound:
+                    ref.durationMs && ref.waveform
+                        ? { durationMs: ref.durationMs, waveform: ref.waveform }
+                        : undefined
             });
         }
         return out;
@@ -73,7 +83,10 @@ async function carriedFiles(message: ChatMessageView, content: sealedChat.Sealed
         out.push({
             file: new File([blob], file.name, { type: file.contentType }),
             spoiler: file.spoiler,
-            sound: file.durationMs && file.waveform ? { durationMs: file.durationMs, waveform: file.waveform } : undefined
+            sound:
+                file.durationMs && file.waveform
+                    ? { durationMs: file.durationMs, waveform: file.waveform }
+                    : undefined
         });
     }
     return out;
@@ -97,9 +110,14 @@ export async function forwardSealed(input: {
 }): Promise<{ error?: string; noteLost?: true }> {
     const { message, channelId } = input;
     if (sealedCarryBlock(message)) return { error: input.notSent };
-    const allowed = await sealedForwardCheckAction({ messageId: message.id, channelId }, input.proof).catch(() => ({ error: input.notSent }));
+    const allowed = await sealedForwardCheckAction(
+        { messageId: message.id, channelId },
+        input.proof
+    ).catch(() => ({ error: input.notSent }));
     if (allowed.error) return { error: allowed.error };
-    const content = message.sealed ? (sealedChat.openedContent(message.id, message.sealedEditedAt) ?? null) : null;
+    const content = message.sealed
+        ? (sealedChat.openedContent(message.id, message.sealedEditedAt) ?? null)
+        : null;
     let files: Carried[];
     try {
         files = await carriedFiles(message, content);
@@ -124,7 +142,7 @@ export async function forwardSealed(input: {
     try {
         await sealedChat.sendSealedMessage({
             channelId,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             body: note,
             ...(input.translation ? { translation: input.translation } : {})
         });

@@ -17,13 +17,21 @@
  * stays on screen with a way to try again.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { Button } from "@polaris/ui";
 import type { ChatStatus, UIMessage } from "ai";
 import { readySentences } from "@/lib/polar/voice-call";
 import { AudioLines, Mic, MicOff, PhoneOff } from "lucide-react";
 import { VoiceOrb, type OrbState } from "@/components/polar/voice-orb";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type ReactNode
+} from "react";
 import { openLiveLink } from "@/lib/polar/live-link";
 import type { RealtimeCall, RealtimeLink, RealtimeSnapshot } from "@/lib/polar/realtime-link";
 import {
@@ -81,12 +89,13 @@ export function spokenAnswer(message: UIMessage | undefined): string | null {
 /** The tool a reply waits on approval for, or null. */
 function waitingApproval(message: UIMessage | undefined): string | null {
     for (const part of message?.parts ?? []) {
-        if ("state" in part && part.state === "approval-requested") return part.type.replace(/^tool-/, "");
+        if ("state" in part && part.state === "approval-requested")
+            return part.type.replace(/^tool-/, "");
     }
     return null;
 }
 
-const newId = () => crypto.randomUUID();
+const newId = () => randomUuid();
 
 /** Longest wait for Polar's answer to an `ask_polar` request. */
 const ASK_TIMEOUT_MS = 180_000;
@@ -102,22 +111,35 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
     const [notSaved, setNotSaved] = useState(false);
     const ledger = useRef(EMPTY_LEDGER);
     /** The `ask_polar` call waiting on the thread's reply. */
-    const asked = useRef<{ from: number; sent: boolean; resolve: (output: string) => void } | null>(null);
+    const asked = useRef<{ from: number; sent: boolean; resolve: (output: string) => void } | null>(
+        null
+    );
 
     /** Exchanges heard while a delegated turn is under way, saved after it. */
     const held = useRef<Array<{ user: string; assistant: string }>>([]);
     /** The reply this call saved last, and the saves still on their way. */
     const lastSaved = useRef<string | null>(null);
     const saving = useRef<Promise<void>>(Promise.resolve());
-    const busyTurn = () => asked.current !== null || latest.current.status === "submitted" || latest.current.status === "streaming";
+    const busyTurn = () =>
+        asked.current !== null ||
+        latest.current.status === "submitted" ||
+        latest.current.status === "streaming";
     const save = useCallback((user: string, assistant: string) => {
         if (busyTurn()) {
             held.current.push({ user, assistant });
             return;
         }
         const { threadId, temporary, projectId, messages } = latest.current;
-        const question: UIMessage = { id: newId(), role: "user", parts: [{ type: "text", text: user }] };
-        const reply: UIMessage = { id: newId(), role: "assistant", parts: [{ type: "text", text: assistant }] };
+        const question: UIMessage = {
+            id: newId(),
+            role: "user",
+            parts: [{ type: "text", text: user }]
+        };
+        const reply: UIMessage = {
+            id: newId(),
+            role: "assistant",
+            parts: [{ type: "text", text: assistant }]
+        };
         const parentId = liveParentId(messages, lastSaved.current);
         lastSaved.current = reply.id;
         latest.current.onSaved([question, reply]);
@@ -132,7 +154,11 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
         // One at a time: an exchange is stored after the one it hangs from,
         // and a chat the call started is made once.
         saving.current = saving.current.then(() =>
-            fetch("/api/polar/voice/live/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body })
+            fetch("/api/polar/voice/live/turn", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body
+            })
                 .then((response) => {
                     if (!response.ok) setNotSaved(true);
                 })
@@ -149,29 +175,45 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
         [save]
     );
 
-    const runTool = useCallback(async (call: RealtimeCall, signal: AbortSignal): Promise<string> => {
-        if (call.name !== ASK_POLAR_TOOL) return JSON.stringify({ error: "There is no tool by that name." });
-        let args: unknown;
-        try {
-            args = JSON.parse(call.arguments || "{}");
-        } catch {
-            args = null;
-        }
-        const parsed = askPolarArgsSchema.safeParse(args);
-        if (!parsed.success) return JSON.stringify({ error: "The request was empty. Nothing was asked." });
-        return new Promise<string>((resolve) => {
-            const done = (output: string) => {
-                clearTimeout(timer);
-                if (asked.current?.resolve === done) asked.current = null;
-                resolve(output);
-            };
-            // A turn that never starts (no model picked) or never ends is let go.
-            const timer = setTimeout(() => done(JSON.stringify({ error: "Polar did not answer in time." })), ASK_TIMEOUT_MS);
-            asked.current = { from: latest.current.messages.length, sent: false, resolve: done };
-            signal.addEventListener("abort", () => done(JSON.stringify({ error: "The call ended." })), { once: true });
-            latest.current.onSend(parsed.data.request);
-        });
-    }, []);
+    const runTool = useCallback(
+        async (call: RealtimeCall, signal: AbortSignal): Promise<string> => {
+            if (call.name !== ASK_POLAR_TOOL)
+                return JSON.stringify({ error: "There is no tool by that name." });
+            let args: unknown;
+            try {
+                args = JSON.parse(call.arguments || "{}");
+            } catch {
+                args = null;
+            }
+            const parsed = askPolarArgsSchema.safeParse(args);
+            if (!parsed.success)
+                return JSON.stringify({ error: "The request was empty. Nothing was asked." });
+            return new Promise<string>((resolve) => {
+                const done = (output: string) => {
+                    clearTimeout(timer);
+                    if (asked.current?.resolve === done) asked.current = null;
+                    resolve(output);
+                };
+                // A turn that never starts (no model picked) or never ends is let go.
+                const timer = setTimeout(
+                    () => done(JSON.stringify({ error: "Polar did not answer in time." })),
+                    ASK_TIMEOUT_MS
+                );
+                asked.current = {
+                    from: latest.current.messages.length,
+                    sent: false,
+                    resolve: done
+                };
+                signal.addEventListener(
+                    "abort",
+                    () => done(JSON.stringify({ error: "The call ended." })),
+                    { once: true }
+                );
+                latest.current.onSend(parsed.data.request);
+            });
+        },
+        []
+    );
 
     // The thread's reply to an `ask_polar` request, once it has finished.
     useEffect(() => {
@@ -185,7 +227,11 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
         const last = props.messages.at(-1);
         const approval = props.messages.length > waiting.from ? waitingApproval(last) : null;
         if (approval) {
-            waiting.resolve(JSON.stringify({ waiting: `Polar needs the person to approve "${approval}" on screen.` }));
+            waiting.resolve(
+                JSON.stringify({
+                    waiting: `Polar needs the person to approve "${approval}" on screen.`
+                })
+            );
             return;
         }
         const answer = props.messages.length > waiting.from ? spokenAnswer(last) : null;
@@ -241,7 +287,9 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
             <LiveShell>
                 <VoiceOrb state="muted" level={() => 0} className="size-20 sm:size-24" />
                 {permission === "ask" ? (
-                    <p className="max-w-full break-words text-center text-sm text-foreground">{t("voice.live.askMic")}</p>
+                    <p className="max-w-full break-words text-center text-sm text-foreground">
+                        {t("voice.live.askMic")}
+                    </p>
                 ) : null}
                 <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
                     {permission === "ask" ? (
@@ -282,7 +330,14 @@ function LiveShell({ children }: { children: ReactNode }) {
 
 function EndButton({ label, onEnd }: { label: string; onEnd: () => void }) {
     return (
-        <Button type="button" variant="hangUp" size="icon" aria-label={label} title={label} onClick={onEnd}>
+        <Button
+            type="button"
+            variant="hangUp"
+            size="icon"
+            aria-label={label}
+            title={label}
+            onClick={onEnd}
+        >
             <PhoneOff />
         </Button>
     );
@@ -331,9 +386,9 @@ function LiveCallView({
                 ? t("voice.errors.rate_limited")
                 : state.error === "time_limit"
                   ? t("voice.live.timeLimit")
-                : state.error
-                  ? t("voice.live.failed")
-                  : null;
+                  : state.error
+                    ? t("voice.live.failed")
+                    : null;
     return (
         <LiveShell>
             <VoiceOrb state={liveOrb(state)} level={link.level} className="size-20 sm:size-24" />
@@ -348,23 +403,37 @@ function LiveCallView({
                         {errorText}
                     </p>
                 ) : (
-                    <p className="max-w-full truncate text-xs text-muted-foreground" title={t("voice.live.description")}>
+                    <p
+                        className="max-w-full truncate text-xs text-muted-foreground"
+                        title={t("voice.live.description")}
+                    >
                         {t("voice.live.description")}
                     </p>
                 )}
-                {notSaved ? <p className="max-w-full break-words text-xs text-danger-ink">{t("voice.live.notSaved")}</p> : null}
+                {notSaved ? (
+                    <p className="max-w-full break-words text-xs text-danger-ink">
+                        {t("voice.live.notSaved")}
+                    </p>
+                ) : null}
             </div>
             {state.heard || state.caption ? (
-                <div aria-live="polite" className="flex w-full min-w-0 flex-col gap-1 text-start text-xs">
+                <div
+                    aria-live="polite"
+                    className="flex w-full min-w-0 flex-col gap-1 text-start text-xs"
+                >
                     {state.heard ? (
                         <p className="min-w-0 break-words text-muted-foreground">
-                            <span className="font-medium text-foreground">{t("voice.live.you")}: </span>
+                            <span className="font-medium text-foreground">
+                                {t("voice.live.you")}:{" "}
+                            </span>
                             {state.heard}
                         </p>
                     ) : null}
                     {state.caption ? (
                         <p className="min-w-0 break-words text-muted-foreground">
-                            <span className="font-medium text-foreground">{t("voice.live.polar")}: </span>
+                            <span className="font-medium text-foreground">
+                                {t("voice.live.polar")}:{" "}
+                            </span>
                             {state.caption}
                         </p>
                     ) : null}
@@ -389,7 +458,12 @@ function LiveCallView({
                         {state.muted ? <MicOff /> : <Mic />}
                     </Button>
                 )}
-                <Button type="button" variant="secondary" className="min-w-0 max-w-full" onClick={onTranscribed}>
+                <Button
+                    type="button"
+                    variant="secondary"
+                    className="min-w-0 max-w-full"
+                    onClick={onTranscribed}
+                >
                     <AudioLines />
                     <span className="truncate">{t("voice.live.useTranscribed")}</span>
                 </Button>

@@ -19,6 +19,7 @@
  * up nothing but itself.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import Link from "next/link";
 import { FilesView } from "./files-view";
 import { EncryptedView } from "./encrypted/encrypted-view";
@@ -339,7 +340,7 @@ export function DriveExplorer({
      * keeps the dashboard usable (a transition), and refreshes the listing after.
      * A structured or thrown error surfaces in a banner instead of failing silently. */
     function runOp(label: string, fn: () => Promise<{ error?: string } | void>) {
-        const id = crypto.randomUUID();
+        const id = randomUuid();
         setOpError(null);
         setOps((prev) => [...prev, { id, label }]);
         startTransition(async () => {

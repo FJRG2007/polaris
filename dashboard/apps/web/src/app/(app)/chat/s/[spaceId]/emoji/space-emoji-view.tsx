@@ -19,6 +19,7 @@
  * than shown controls that would be refused.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { Avatar } from "@/components/avatar";
@@ -196,7 +197,7 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
                       ? t("errors.emojiNameTaken")
                       : null);
             names.add(key);
-            return { key: crypto.randomUUID(), file, preview, name, error, sending: false };
+            return { key: randomUuid(), file, preview, name, error, sending: false };
         });
         setStaged((current) => [...current, ...items]);
         void (async () => {
@@ -257,7 +258,8 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-3">
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href="/chat"
                     aria-label={t("spaceEmoji.back")}
                     className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
@@ -265,7 +267,12 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
                     <ArrowLeft className="size-4" />
                 </Link>
                 <Smile className="size-4 shrink-0 text-primary" />
-                <span className="min-w-0 max-w-full shrink-0 truncate text-sm font-semibold" title={t("spaceEmoji.title")}>{t("spaceEmoji.title")}</span>
+                <span
+                    className="min-w-0 max-w-full shrink-0 truncate text-sm font-semibold"
+                    title={t("spaceEmoji.title")}
+                >
+                    {t("spaceEmoji.title")}
+                </span>
                 {spaceName && (
                     <span
                         className="min-w-0 truncate text-sm text-muted-foreground"
@@ -536,10 +543,13 @@ function EmojiSection({
                     {title}
                 </h2>
                 {items !== null && (
-                    <span className="min-w-0 max-w-full shrink-0 truncate text-xs tabular-nums text-muted-foreground" title={t("spaceEmoji.slots", {
+                    <span
+                        className="min-w-0 max-w-full shrink-0 truncate text-xs tabular-nums text-muted-foreground"
+                        title={t("spaceEmoji.slots", {
                             count: items.length,
                             total: core.CUSTOM_EMOJI_SLOTS
-                        })}>
+                        })}
+                    >
                         {t("spaceEmoji.slots", {
                             count: items.length,
                             total: core.CUSTOM_EMOJI_SLOTS

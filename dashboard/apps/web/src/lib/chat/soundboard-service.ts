@@ -24,6 +24,7 @@
  * Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { loadEnv } from "@polaris/config";
 import { sendToRoom } from "./call-server";
 import type { MeetingSeat } from "./meetings";
@@ -351,7 +352,10 @@ export async function callSoundboard(seat: MeetingSeat): Promise<CallSoundboard>
         spaceId ? spaceAccess(actor, spaceId) : Promise.resolve(null)
     ]);
 
-    const groups = new Map<string, { spaceName: string; spaceColor: string; here: boolean; sounds: SoundView[] }>();
+    const groups = new Map<
+        string,
+        { spaceName: string; spaceColor: string; here: boolean; sounds: SoundView[] }
+    >();
     for (const row of [...here, ...elsewhere]) {
         const group = groups.get(row.spaceId) ?? {
             spaceName: row.space.name,
@@ -436,7 +440,7 @@ export async function playSound(seat: MeetingSeat, ref: string): Promise<rules.S
 
     const message: rules.SoundPlayed = {
         ...played,
-        id: crypto.randomUUID(),
+        id: randomUuid(),
         from: seat.participantId,
         userId
     };
@@ -483,7 +487,8 @@ async function myInstantsPlay(
     } catch (caught) {
         const reason = caught instanceof MyInstantsError ? caught.reason : "unavailable";
         if (reason === "offline") throw new ChatRuleError({ key: "errors.myInstantsOffline" });
-        if (reason === "quota" || reason === "busy") throw new ChatRuleError({ key: "errors.myInstantsBusy" });
+        if (reason === "quota" || reason === "busy")
+            throw new ChatRuleError({ key: "errors.myInstantsBusy" });
         if (reason === "notFound") throw new ChatRuleError({ key: "errors.soundGone" });
         throw new ChatRuleError({ key: "errors.myInstantsUnavailable" });
     }

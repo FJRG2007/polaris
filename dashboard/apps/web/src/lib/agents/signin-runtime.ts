@@ -26,6 +26,7 @@
  * covered by that one's tests; the container lifecycle below is not.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { shellQuote } from "./session-hooks";
@@ -265,7 +266,13 @@ export const LOGIN_COMMANDS: Readonly<Record<string, LoginCommand>> = {
     // ampcode.com/docs/cli: `amp login` adds an account, `amp logout` removes
     // the active one. Whether it finishes without a local browser is not said,
     // so the terminal stays open for whatever it asks.
-    AMP_HOME_LOGIN: { cli: "amp", command: "amp login", logout: "amp logout", flow: "paste", home: true },
+    AMP_HOME_LOGIN: {
+        cli: "amp",
+        command: "amp login",
+        logout: "amp logout",
+        flow: "paste",
+        home: true
+    },
     // docs.autohand.ai/working-with-autohand-code/cli-reference.
     AUTOHAND_HOME_LOGIN: {
         cli: "autohand",
@@ -280,10 +287,22 @@ export const LOGIN_COMMANDS: Readonly<Record<string, LoginCommand>> = {
     AUTOHAND_ACCOUNT_HOME: { cli: "autohand", command: "autohand login", flow: "paste" },
     // fx.sh/docs/getting-started/authentication: without a provider name,
     // `fx login` signs in to Vercel and `fx logout` signs out of it.
-    FX_HOME_LOGIN: { cli: "fx", command: "fx login", logout: "fx logout", flow: "paste", home: true },
+    FX_HOME_LOGIN: {
+        cli: "fx",
+        command: "fx login",
+        logout: "fx logout",
+        flow: "paste",
+        home: true
+    },
     // mimo.mi.com/docs/en-US/tokenplan/integration/mimo-code: `mimo auth login`,
     // then MiMo chosen on the screen. No logout is documented.
-    MIMO_HOME_LOGIN: { cli: "mimo-code", command: "mimo auth login", flow: "paste", home: true, single: true },
+    MIMO_HOME_LOGIN: {
+        cli: "mimo-code",
+        command: "mimo auth login",
+        flow: "paste",
+        home: true,
+        single: true
+    },
     // code.minimax.io/docs/cli/quick-start: `mcode login --region global` for a
     // Global account (the bare command is the Mainland China one), and
     // `mcode logout`.
@@ -337,7 +356,13 @@ export const LOGIN_COMMANDS: Readonly<Record<string, LoginCommand>> = {
     },
     // docs.factory.com/cli/configuration/cli-reference: `/login` signs in to
     // Factory. No ready marker is known, so the dialog offers it as a button.
-    DROID_HOME_LOGIN: { cli: "droid", command: "droid", flow: "paste", home: true, input: { text: "/login" } }
+    DROID_HOME_LOGIN: {
+        cli: "droid",
+        command: "droid",
+        flow: "paste",
+        home: true,
+        input: { text: "/login" }
+    }
 };
 
 /** What an attempt runs: the vendor's login, or its documented sign-out. */
@@ -381,15 +406,22 @@ export function signinCredentialFile(env: string): string | null {
  * written down. Empty for a tool the catalog does not hold, which is the same
  * "nothing sourced" answer as everywhere else.
  */
-export function signinFirstRun(env: string, folderId?: string): readonly core.AgentFirstRunAnswer[] {
+export function signinFirstRun(
+    env: string,
+    folderId?: string
+): readonly core.AgentFirstRunAnswer[] {
     const answers = [...(cliOf(env)?.firstRun ?? []), ...(LOGIN_COMMANDS[env]?.firstRun ?? [])];
     // A login kept in an account folder reads its configuration from there.
     const folder = folderId ? folders.folderLoginFor(env) : null;
-    return folder && folderId ? folders.folderFirstRun(answers, folder.credential, folder.cli.id, folderId) : answers;
+    return folder && folderId
+        ? folders.folderFirstRun(answers, folder.credential, folder.cli.id, folderId)
+        : answers;
 }
 
 function firstRunFor(env: string, folderId?: string): string {
-    return Buffer.from(commands.firstRunScript(signinFirstRun(env, folderId)), "utf8").toString("base64");
+    return Buffer.from(commands.firstRunScript(signinFirstRun(env, folderId)), "utf8").toString(
+        "base64"
+    );
 }
 
 /**
@@ -455,15 +487,24 @@ function machineSigninsOf(envs: Iterable<string>): machine.MachineSignin[] {
     const wanted = new Set(envs);
     return homeSignins()
         .filter((signin) => wanted.has(signin.env))
-        .map((signin) => ({ env: signin.env, slug: signin.slug, label: signin.serves[0]?.label ?? signin.label }));
+        .map((signin) => ({
+            env: signin.env,
+            slug: signin.slug,
+            label: signin.serves[0]?.label ?? signin.label
+        }));
 }
 
 /** A connection row for each of these home logins that has none yet. Never
  *  throws: a row that could not be written is written on the next read. */
 async function ensureMachineRows(userId: string, envs: Iterable<string>): Promise<void> {
-    await machine.ensureMachineLogins(userId, machineSigninsOf(envs)).catch((error: unknown) =>
-        console.warn("[agent-signin] could not write a machine login row:", error instanceof Error ? error.name : "unknown")
-    );
+    await machine
+        .ensureMachineLogins(userId, machineSigninsOf(envs))
+        .catch((error: unknown) =>
+            console.warn(
+                "[agent-signin] could not write a machine login row:",
+                error instanceof Error ? error.name : "unknown"
+            )
+        );
 }
 
 /**
@@ -600,7 +641,10 @@ const guardedPost: direct.DirectPost = async (url, body) => {
         { method: "POST", ...init, timeoutMs: DIRECT_TIMEOUT_MS },
         { allowPrivate: false }
     );
-    const bytes = await readCapped(response as unknown as Parameters<typeof readCapped>[0], DIRECT_MAX_BYTES);
+    const bytes = await readCapped(
+        response as unknown as Parameters<typeof readCapped>[0],
+        DIRECT_MAX_BYTES
+    );
     let json: unknown = null;
     try {
         json = bytes ? JSON.parse(Buffer.from(bytes).toString("utf8")) : null;
@@ -665,7 +709,10 @@ export async function beginSignin(
             });
             return attempt;
         } catch (error) {
-            console.warn("[agent-signin] direct sign-in unavailable, running the CLI:", failureName(error));
+            console.warn(
+                "[agent-signin] direct sign-in unavailable, running the CLI:",
+                failureName(error)
+            );
             fellBack.add(attempt.id);
         }
     }
@@ -676,54 +723,59 @@ export async function beginSignin(
 /** The CLI rung: the vendor's own login in a container. Ends the attempt if the
  *  container cannot be started, since an attempt nobody can reach still counts
  *  against the per-account bound. */
-async function startContainer(userId: string, attempt: SigninAttempt, command: string): Promise<void> {
+async function startContainer(
+    userId: string,
+    attempt: SigninAttempt,
+    command: string
+): Promise<void> {
     try {
         const name = containerName(attempt.id);
-        await upWithFreshImage((pullPolicy) =>
-            new HostdPorts().composeUp({
-                project: name,
-                services: [
-                    {
-                        name,
-                        image: commands.SESSION_IMAGE,
-                        pullPolicy,
-                        env: {
-                            POLARIS_TMUX: TMUX,
-                            POLARIS_COLS: String(commands.SIGNIN_COLS),
-                            POLARIS_ROWS: String(commands.SIGNIN_ROWS),
-                            POLARIS_INSTALL: signinInstall(attempt.env),
-                            POLARIS_FIRST_RUN: firstRunFor(attempt.env, attempt.id),
-                            POLARIS_LOGIN: command,
-                            POLARIS_RUNAS: commands.CONTAINER_USER,
-                            POLARIS_HOME: commands.AGENT_HOME,
-                            // Empty unless the login is kept in an account folder.
-                            POLARIS_ACCOUNT_DIR: "",
-                            ...signinFolderEnv(attempt.env, attempt.id)
-                        },
-                        ports: [],
-                        // This person's own home, the one their sessions run in.
-                        // Nothing else is mounted and no credential is carried in:
-                        // what the login writes is the only thing that leaves here,
-                        // and it leaves by already being in the home.
-                        volumes: [
-                            {
-                                source: commands.agentHomeSource(userId),
-                                target: commands.AGENT_HOME,
-                                kind: "bind" as const
-                            }
-                        ],
-                        labels: { [LABEL_KEY]: attempt.id },
-                        command: commands.bootArgv(SIGNIN_BOOT),
-                        networks: [],
-                        // Never restarted. A login that died is a login to start
-                        // again, not one to resume half way through an OAuth round
-                        // trip that has since expired.
-                        restart: "no"
-                    }
-                ],
-                volumes: [],
-                networks: []
-            }),
+        await upWithFreshImage(
+            (pullPolicy) =>
+                new HostdPorts().composeUp({
+                    project: name,
+                    services: [
+                        {
+                            name,
+                            image: commands.SESSION_IMAGE,
+                            pullPolicy,
+                            env: {
+                                POLARIS_TMUX: TMUX,
+                                POLARIS_COLS: String(commands.SIGNIN_COLS),
+                                POLARIS_ROWS: String(commands.SIGNIN_ROWS),
+                                POLARIS_INSTALL: signinInstall(attempt.env),
+                                POLARIS_FIRST_RUN: firstRunFor(attempt.env, attempt.id),
+                                POLARIS_LOGIN: command,
+                                POLARIS_RUNAS: commands.CONTAINER_USER,
+                                POLARIS_HOME: commands.AGENT_HOME,
+                                // Empty unless the login is kept in an account folder.
+                                POLARIS_ACCOUNT_DIR: "",
+                                ...signinFolderEnv(attempt.env, attempt.id)
+                            },
+                            ports: [],
+                            // This person's own home, the one their sessions run in.
+                            // Nothing else is mounted and no credential is carried in:
+                            // what the login writes is the only thing that leaves here,
+                            // and it leaves by already being in the home.
+                            volumes: [
+                                {
+                                    source: commands.agentHomeSource(userId),
+                                    target: commands.AGENT_HOME,
+                                    kind: "bind" as const
+                                }
+                            ],
+                            labels: { [LABEL_KEY]: attempt.id },
+                            command: commands.bootArgv(SIGNIN_BOOT),
+                            networks: [],
+                            // Never restarted. A login that died is a login to start
+                            // again, not one to resume half way through an OAuth round
+                            // trip that has since expired.
+                            restart: "no"
+                        }
+                    ],
+                    volumes: [],
+                    networks: []
+                }),
             () => new HostdPorts().pull(commands.SESSION_IMAGE)
         );
     } catch (error) {
@@ -1126,7 +1178,9 @@ export const CREDENTIAL_FILE_MAX = 8192;
  * home is the one the attempt mounted.
  */
 export function credentialFileScript(file: string): string {
-    return whoamiScript(`f="$POLARIS_HOME"/${shellQuote(file)}; [ -s "$f" ] && base64 -w0 "$f" || true`);
+    return whoamiScript(
+        `f="$POLARIS_HOME"/${shellQuote(file)}; [ -s "$f" ] && base64 -w0 "$f" || true`
+    );
 }
 
 /**
@@ -1164,13 +1218,21 @@ export function parseCredentialFile(output: string, file = "credentials.json"): 
  * login has not finished: the token it printed, for a login that prints one,
  * otherwise the file it wrote. Throws only when the attempt is not this person's.
  */
-export async function captureSignin(userId: string, id: string, env: string): Promise<string | null> {
+export async function captureSignin(
+    userId: string,
+    id: string,
+    env: string
+): Promise<string | null> {
     if (!(env in LOGIN_COMMANDS) || isHomeSignin(env) || signingOut.has(id)) return null;
     // A login kept in an account folder is kept as the folder: its id is what
     // is stored, once the folder is there.
     const folder = folders.folderLoginFor(env);
     if (folder) {
-        const output = await runIn(userId, id, whoamiScript(folders.folderPresentCommand(folder.cli.id, id)));
+        const output = await runIn(
+            userId,
+            id,
+            whoamiScript(folders.folderPresentCommand(folder.cli.id, id))
+        );
         return output.trim() === id ? id : null;
     }
     if (screens.hasScreenToken(env)) {
@@ -1234,36 +1296,40 @@ export function statusScript(checks: readonly { env: string; command: string }[]
 /** Start a short-lived container on this person's home, run one script in it
  *  as root, and take it away. */
 async function runOnHome(userId: string, prefix: string, script: string): Promise<string> {
-    const name = `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
+    const name = `${prefix}-${randomUuid().slice(0, 12)}`;
     const hostd = new HostdPorts();
     try {
-        await upWithFreshImage((pullPolicy) =>
-            new HostdPorts().composeUp({
-                project: name,
-                services: [
-                    {
-                        name,
-                        image: commands.SESSION_IMAGE,
-                        pullPolicy,
-                        env: { POLARIS_RUNAS: commands.CONTAINER_USER, POLARIS_HOME: commands.AGENT_HOME },
-                        ports: [],
-                        volumes: [
-                            {
-                                source: commands.agentHomeSource(userId),
-                                target: commands.AGENT_HOME,
-                                kind: "bind" as const
-                            }
-                        ],
-                        labels: { [LABEL_KEY]: name },
-                        // Ends on its own if the removal below never lands.
-                        command: commands.bootArgv("exec sleep 120"),
-                        networks: [],
-                        restart: "no"
-                    }
-                ],
-                volumes: [],
-                networks: []
-            }),
+        await upWithFreshImage(
+            (pullPolicy) =>
+                new HostdPorts().composeUp({
+                    project: name,
+                    services: [
+                        {
+                            name,
+                            image: commands.SESSION_IMAGE,
+                            pullPolicy,
+                            env: {
+                                POLARIS_RUNAS: commands.CONTAINER_USER,
+                                POLARIS_HOME: commands.AGENT_HOME
+                            },
+                            ports: [],
+                            volumes: [
+                                {
+                                    source: commands.agentHomeSource(userId),
+                                    target: commands.AGENT_HOME,
+                                    kind: "bind" as const
+                                }
+                            ],
+                            labels: { [LABEL_KEY]: name },
+                            // Ends on its own if the removal below never lands.
+                            command: commands.bootArgv("exec sleep 120"),
+                            networks: [],
+                            restart: "no"
+                        }
+                    ],
+                    volumes: [],
+                    networks: []
+                }),
             () => new HostdPorts().pull(commands.SESSION_IMAGE)
         );
         const result = await hostd.runIn(name, commands.shellArgv(script));
@@ -1278,7 +1344,9 @@ async function runStatusChecks(
     userId: string,
     checks: readonly { env: string; command: string }[]
 ): Promise<Map<string, status.SigninState>> {
-    return status.parseStatusLines(await runOnHome(userId, "polaris-signin-status", statusScript(checks)));
+    return status.parseStatusLines(
+        await runOnHome(userId, "polaris-signin-status", statusScript(checks))
+    );
 }
 
 /**
@@ -1287,7 +1355,11 @@ async function runStatusChecks(
  * never throws - the row is already gone, and a folder left behind is a login
  * nothing hands out any more. The id is checked before it is part of a path.
  */
-export async function clearAccountFolder(userId: string, env: string, folderId: string): Promise<void> {
+export async function clearAccountFolder(
+    userId: string,
+    env: string,
+    folderId: string
+): Promise<void> {
     const folder = folders.folderLoginFor(env);
     if (!folder || !folders.isFolderId(folderId)) return;
     try {
@@ -1297,7 +1369,10 @@ export async function clearAccountFolder(userId: string, env: string, folderId: 
             whoamiScript(folders.clearFolderCommand(folder.cli.id, folderId))
         );
     } catch (error) {
-        console.warn("[agent-signin] could not clear an account folder:", error instanceof Error ? error.name : "unknown");
+        console.warn(
+            "[agent-signin] could not clear an account folder:",
+            error instanceof Error ? error.name : "unknown"
+        );
     }
 }
 
@@ -1320,11 +1395,19 @@ function inOf(statuses: Record<string, status.SigninStatus>): string[] {
 function recordOutcome(userId: string, env: string, mode: "login" | "logout"): void {
     status.recordSigninOutcome(userId, env, mode);
     if (isHomeSignin(env)) {
-        void machine.recordMachineLoginCheck(userId, env, { state: mode === "login" ? "in" : "out", at: Date.now() });
+        void machine.recordMachineLoginCheck(userId, env, {
+            state: mode === "login" ? "in" : "out",
+            at: Date.now()
+        });
     }
-    void homes.markHomeSignin(userId, env, mode === "login").catch((error: unknown) =>
-        console.warn("[agent-signin] could not record a connected agent:", error instanceof Error ? error.name : "unknown")
-    );
+    void homes
+        .markHomeSignin(userId, env, mode === "login")
+        .catch((error: unknown) =>
+            console.warn(
+                "[agent-signin] could not record a connected agent:",
+                error instanceof Error ? error.name : "unknown"
+            )
+        );
     // A sign-out keeps the row: it reads signed out, and Sign in is on it.
     if (mode === "login" && isHomeSignin(env)) void ensureMachineRows(userId, [env]);
 }
@@ -1347,7 +1430,10 @@ export interface SigninStatusRead {
  * last sign-in or sign-out. Never throws: a check that fails leaves the last
  * answer in place.
  */
-export async function signinStatuses(userId: string, envs: readonly string[]): Promise<SigninStatusRead> {
+export async function signinStatuses(
+    userId: string,
+    envs: readonly string[]
+): Promise<SigninStatusRead> {
     const now = Date.now();
     const out: Record<string, status.SigninStatus> = {};
     const toCheck: { env: string; command: string }[] = [];
@@ -1365,7 +1451,10 @@ export async function signinStatuses(userId: string, envs: readonly string[]): P
         const command = signinStatusCommand(env);
         if (!command) {
             const known = status.lastKnownStatus(userId, env);
-            out[env] = known.state === "unknown" && connected?.has(env) ? { state: "in", lastKnown: true } : known;
+            out[env] =
+                known.state === "unknown" && connected?.has(env)
+                    ? { state: "in", lastKnown: true }
+                    : known;
             continue;
         }
         const hit = status.cachedStatus(userId, env, now);
@@ -1374,7 +1463,9 @@ export async function signinStatuses(userId: string, envs: readonly string[]): P
             continue;
         }
         const last = kept.get(env);
-        out[env] = last ? { state: last.state, lastKnown: false, checkedAt: last.at } : status.lastKnownStatus(userId, env);
+        out[env] = last
+            ? { state: last.state, lastKnown: false, checkedAt: last.at }
+            : status.lastKnownStatus(userId, env);
         toCheck.push({ env, command });
     }
     if (toCheck.length === 0) {
@@ -1427,7 +1518,10 @@ function startStatusCheck(
             ])
         )
         .catch((error: unknown) => {
-            console.warn("[agent-signin] status check failed:", error instanceof Error ? error.name : "unknown");
+            console.warn(
+                "[agent-signin] status check failed:",
+                error instanceof Error ? error.name : "unknown"
+            );
             return new Map<string, status.SigninState>();
         })
         .then(async (answers) => {
@@ -1436,17 +1530,22 @@ function startStatusCheck(
             for (const { env } of toCheck) {
                 const state = answers.get(env) ?? "unknown";
                 status.cacheStatus(userId, env, state, at);
-                found[env] = state === "unknown" ? status.lastKnownStatus(userId, env) : { state, lastKnown: false };
+                found[env] =
+                    state === "unknown"
+                        ? status.lastKnownStatus(userId, env)
+                        : { state, lastKnown: false };
                 // An unanswered check says nothing about the login: the last
                 // answer stays on the row.
-                if (state !== "unknown") await machine.recordMachineLoginCheck(userId, env, { state, at });
+                if (state !== "unknown")
+                    await machine.recordMachineLoginCheck(userId, env, { state, at });
             }
             if (firstRead) {
                 await firstList(userId, inOf(found));
             } else {
                 // A login signed in or out outside Polaris, seen by a check.
                 for (const { env } of toCheck) {
-                    if (answers.get(env) === "out") await homes.markHomeSignin(userId, env, false).catch(() => undefined);
+                    if (answers.get(env) === "out")
+                        await homes.markHomeSignin(userId, env, false).catch(() => undefined);
                 }
             }
             return answers;

@@ -17,6 +17,7 @@
  * thermostat's reading is only worth showing while it is current.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { WidgetCard } from "./widget-card";
 import { AppWidgetBody, withPressed } from "./app-widget-card";
 import type { AppWidgetInput } from "@/lib/app-extensions/types";
@@ -39,7 +40,7 @@ let kept: { at: number; cards: Record<string, AppWidgetReadout> } | null = null;
 
 /** A new card's id: what the layout schema stores, lowercase letters and digits. */
 function newCardId(): string {
-    return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    return randomUuid().replace(/-/g, "").slice(0, 16);
 }
 
 /**

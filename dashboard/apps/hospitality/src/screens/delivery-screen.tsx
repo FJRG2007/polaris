@@ -14,9 +14,22 @@
  * replay or a second screen never moves a delivery twice.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardSkeleton } from "./skeleton-shapes";
-import { ArrowLeft, Ban, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, Printer, TriangleAlert } from "lucide-react";
+import {
+    ArrowLeft,
+    Ban,
+    Bike,
+    Check,
+    ChefHat,
+    Clock,
+    MapPin,
+    PackageCheck,
+    Phone,
+    Printer,
+    TriangleAlert
+} from "lucide-react";
 import { Badge, Button, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 import { HINT, TOUCH } from "./touch";
 import { LoadFailed } from "./states";
@@ -32,9 +45,19 @@ import { useHospitalityFormat } from "./format";
 import { useHospitalityLive } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
-import { cancelDeliveryAction, printDeliverySlipAction, readDeliveryBoardAction } from "../actions/delivery";
+import {
+    cancelDeliveryAction,
+    printDeliverySlipAction,
+    readDeliveryBoardAction
+} from "../actions/delivery";
 import type { DeliveryBoard, DeliveryCard } from "../lib/delivery";
-import { BOARD_COLUMNS, canMove, deliveryDone, nextStatus, type DeliveryStatus } from "../model/delivery";
+import {
+    BOARD_COLUMNS,
+    canMove,
+    deliveryDone,
+    nextStatus,
+    type DeliveryStatus
+} from "../model/delivery";
 
 const COLUMN_ICON = { received: Clock, kitchen: ChefHat, ready: PackageCheck, out: Bike } as const;
 
@@ -48,7 +71,9 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [venueId, setVenueId] = useState<string | null>(null);
-    const [board, setBoard] = useState<DeliveryBoard | null>(() => readCache<DeliveryBoard>("delivery"));
+    const [board, setBoard] = useState<DeliveryBoard | null>(() =>
+        readCache<DeliveryBoard>("delivery")
+    );
     const [currency, setCurrency] = useState(() => readCache<string>("delivery:currency") ?? "EUR");
     const [failed, setFailed] = useState<string | null>(null);
     const [canceling, setCanceling] = useState<DeliveryCard | null>(null);
@@ -57,7 +82,13 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     const mayDispatch = useDeviceCan("pickup");
     // The venue's void reasons and PIN setting, as the table's check asks them (model/void-approval).
     const voidReasons = useReasons(board, "void");
-    const cancelAsksPin = canceling !== null && voidAsksPin({ voidApproval: board?.voidApproval, fired: canceling.fired ?? canceling.status !== "received", manager });
+    const cancelAsksPin =
+        canceling !== null &&
+        voidAsksPin({
+            voidApproval: board?.voidApproval,
+            fired: canceling.fired ?? canceling.status !== "received",
+            manager
+        });
 
     const load = useCallback(() => {
         unwrap(() => readDeliveryBoardAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
@@ -69,7 +100,11 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
                 writeCache("delivery", answer.board);
                 writeCache("delivery:currency", answer.currency);
             })
-            .catch((caught: Error) => (shown.current === null ? setFailed(caught.message) : toast.show({ title: t("errors.loadFailed"), body: caught.message })));
+            .catch((caught: Error) =>
+                shown.current === null
+                    ? setFailed(caught.message)
+                    : toast.show({ title: t("errors.loadFailed"), body: caught.message })
+            );
     }, [t, toast]);
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
@@ -85,17 +120,36 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     });
 
     const patch = (orderId: string, change: Partial<DeliveryCard>) =>
-        setBoard((b) => b && { ...b, cards: b.cards.map((c) => (c.orderId === orderId ? { ...c, ...change } : c)) });
+        setBoard(
+            (b) =>
+                b && {
+                    ...b,
+                    cards: b.cards.map((c) => (c.orderId === orderId ? { ...c, ...change } : c))
+                }
+        );
 
     const step = (card: DeliveryCard, to: DeliveryStatus) => {
         patch(card.orderId, { status: to });
         // The payment at the door gets its id here, so a replay of "delivered" pays once.
-        const payload = { orderId: card.orderId, from: card.status, to, ...(to === "delivered" ? { paymentId: crypto.randomUUID() } : {}) };
+        const payload = {
+            orderId: card.orderId,
+            from: card.status,
+            to,
+            ...(to === "delivered" ? { paymentId: randomUuid() } : {})
+        };
         void queue
-            .submit([{ id: `delivery:${card.orderId}:${card.status}:${to}`, kind: "delivery", payload }])
+            .submit([
+                { id: `delivery:${card.orderId}:${card.status}:${to}`, kind: "delivery", payload }
+            ])
             .then((result) => {
                 if (result.left > 0) toast.show({ title: t("offline.queued") });
-                else if (result.refused.length === 0) toast.show({ title: t("delivery.board.moved", { name: card.name, status: t(`delivery.statuses.${to}`) }) });
+                else if (result.refused.length === 0)
+                    toast.show({
+                        title: t("delivery.board.moved", {
+                            name: card.name,
+                            status: t(`delivery.statuses.${to}`)
+                        })
+                    });
             })
             .catch((caught: Error) => {
                 patch(card.orderId, { status: card.status });
@@ -107,7 +161,13 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
         const name = board?.drivers.find((d) => d.id === driverId)?.name ?? "";
         patch(card.orderId, { driverId, driverName: name });
         void queue
-            .submit([{ id: `driver:${card.orderId}:${driverId ?? "none"}:${Date.now()}`, kind: "driver", payload: { orderId: card.orderId, driverId } }])
+            .submit([
+                {
+                    id: `driver:${card.orderId}:${driverId ?? "none"}:${Date.now()}`,
+                    kind: "driver",
+                    payload: { orderId: card.orderId, driverId }
+                }
+            ])
             .then((result) => result.left > 0 && toast.show({ title: t("offline.queued") }))
             .catch((caught: Error) => {
                 patch(card.orderId, { driverId: card.driverId, driverName: card.driverName });
@@ -118,8 +178,14 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     const notice = usePrintNotice();
     const slip = (card: DeliveryCard) =>
         unwrap(() => printDeliverySlipAction({ orderId: card.orderId }), t("errors.saveFailed"))
-            .then((answer) => notice(t("delivery.board.slip"), "slip", answer.printed, () => printDeliverySlipAction({ orderId: card.orderId })))
-            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+            .then((answer) =>
+                notice(t("delivery.board.slip"), "slip", answer.printed, () =>
+                    printDeliverySlipAction({ orderId: card.orderId })
+                )
+            )
+            .catch((caught: Error) =>
+                toast.show({ title: t("errors.saveFailed"), body: caught.message })
+            );
 
     const cards = useMemo(() => board?.cards ?? [], [board]);
     const finished = cards.filter((c) => deliveryDone(c.status));
@@ -135,20 +201,38 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 p-3 sm:p-4">
             {cards.length === 0 ? (
-                <EmptyState title={t("delivery.board.empty")} description={t("delivery.board.emptyHint")} />
+                <EmptyState
+                    title={t("delivery.board.empty")}
+                    description={t("delivery.board.emptyHint")}
+                />
             ) : (
                 <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-4">
                     {BOARD_COLUMNS.map((status) => {
                         const Icon = COLUMN_ICON[status];
                         const column = cards.filter((c) => c.status === status);
                         return (
-                            <section key={status} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted/30 p-2" aria-labelledby={`delivery-${status}`}>
-                                <h2 id={`delivery-${status}`} className="flex min-w-0 items-center gap-2 px-1 text-base font-semibold">
+                            <section
+                                key={status}
+                                className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted/30 p-2"
+                                aria-labelledby={`delivery-${status}`}
+                            >
+                                <h2
+                                    id={`delivery-${status}`}
+                                    className="flex min-w-0 items-center gap-2 px-1 text-base font-semibold"
+                                >
                                     <Icon className="size-5 shrink-0" aria-hidden />
-                                    <span className="truncate">{t(`delivery.statuses.${status}`)}</span>
-                                    <Badge className="ms-auto shrink-0 tabular-nums">{column.length}</Badge>
+                                    <span className="truncate">
+                                        {t(`delivery.statuses.${status}`)}
+                                    </span>
+                                    <Badge className="ms-auto shrink-0 tabular-nums">
+                                        {column.length}
+                                    </Badge>
                                 </h2>
-                                {column.length === 0 ? <p className={cn(HINT, "px-1 py-2")}>{t("delivery.board.column")}</p> : null}
+                                {column.length === 0 ? (
+                                    <p className={cn(HINT, "px-1 py-2")}>
+                                        {t("delivery.board.column")}
+                                    </p>
+                                ) : null}
                                 {column.map((card) => (
                                     <Card
                                         key={card.orderId}
@@ -168,8 +252,13 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
                 </div>
             )}
             {finished.length > 0 ? (
-                <section className="flex min-w-0 flex-col gap-2" aria-labelledby="delivery-finished">
-                    <h2 id="delivery-finished" className="text-base font-semibold">{t("delivery.board.done")}</h2>
+                <section
+                    className="flex min-w-0 flex-col gap-2"
+                    aria-labelledby="delivery-finished"
+                >
+                    <h2 id="delivery-finished" className="text-base font-semibold">
+                        {t("delivery.board.done")}
+                    </h2>
                     <ul className="flex min-w-0 flex-col divide-y rounded-lg border border-border bg-background">
                         {finished.map((card) => (
                             <Finished key={card.orderId} card={card} currency={currency} />
@@ -180,14 +269,21 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
             {canceling ? (
                 <ApprovalDialog
                     title={t("delivery.cancel.title")}
-                    body={<p className={HINT}>{t(cancelAsksPin ? "delivery.cancel.bodyPin" : "delivery.cancel.body")}</p>}
+                    body={
+                        <p className={HINT}>
+                            {t(cancelAsksPin ? "delivery.cancel.bodyPin" : "delivery.cancel.body")}
+                        </p>
+                    }
                     confirmLabel={t("delivery.cancel.confirm")}
                     manager={manager}
                     needsApproval={cancelAsksPin}
                     reasons={voidReasons}
                     onClose={() => setCanceling(null)}
                     run={(reason, pin) =>
-                        unwrap(() => cancelDeliveryAction({ orderId: canceling.orderId, reason, pin }), t("errors.saveFailed")).then(() => {
+                        unwrap(
+                            () => cancelDeliveryAction({ orderId: canceling.orderId, reason, pin }),
+                            t("errors.saveFailed")
+                        ).then(() => {
                             toast.show({ title: t("delivery.cancel.done") });
                             load();
                         })
@@ -218,13 +314,23 @@ function Card(props: {
     // Out needs a driver: the button stays until one is chosen, and says why.
     const blocked = next === "out" && !card.driverId;
     return (
-        <article className={cn("flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-3 shadow-sm", card.late ? "border-danger-solid" : "border-border")} aria-label={card.name}>
+        <article
+            className={cn(
+                "flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-3 shadow-sm",
+                card.late ? "border-danger-solid" : "border-border"
+            )}
+            aria-label={card.name}
+        >
             <header className="flex min-w-0 items-start gap-2">
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-base font-semibold" title={card.name}>{card.name}</span>
+                    <span className="truncate text-base font-semibold" title={card.name}>
+                        {card.name}
+                    </span>
                     <span className="flex items-center gap-1 text-sm tabular-nums">
                         <Clock className="size-4 shrink-0" aria-hidden />
-                        {card.wantedAt ? t("delivery.board.wanted", { time: wanted(card.wantedAt) }) : wanted(null)}
+                        {card.wantedAt
+                            ? t("delivery.board.wanted", { time: wanted(card.wantedAt) })
+                            : wanted(null)}
                     </span>
                 </div>
                 {card.late ? (
@@ -241,20 +347,36 @@ function Card(props: {
             ) : null}
             {card.notes ? <p className={cn(HINT, "break-words")}>{card.notes}</p> : null}
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                <span className="text-muted-foreground">{t("delivery.board.items", { count: card.items })}</span>
+                <span className="text-muted-foreground">
+                    {t("delivery.board.items", { count: card.items })}
+                </span>
                 <span className="font-semibold tabular-nums">{money(card.total)}</span>
                 {card.paid || card.payment === "paid" ? (
-                    <Badge className="bg-success-soft text-success-ink">{card.paid ? t("delivery.board.paid") : t("delivery.payments.paid")}</Badge>
+                    <Badge className="bg-success-soft text-success-ink">
+                        {card.paid ? t("delivery.board.paid") : t("delivery.payments.paid")}
+                    </Badge>
                 ) : (
-                    <span className="min-w-0 truncate" title={t(`delivery.payments.${card.payment}`)}>
-                        {t("delivery.board.collect", { amount: money(card.collect) })} - {t(`delivery.payments.${card.payment}`)}
+                    <span
+                        className="min-w-0 truncate"
+                        title={t(`delivery.payments.${card.payment}`)}
+                    >
+                        {t("delivery.board.collect", { amount: money(card.collect) })} -{" "}
+                        {t(`delivery.payments.${card.payment}`)}
                     </span>
                 )}
-                {card.change > 0 ? <span className="font-medium text-warning-ink">{t("delivery.board.change", { amount: money(card.change) })}</span> : null}
+                {card.change > 0 ? (
+                    <span className="font-medium text-warning-ink">
+                        {t("delivery.board.change", { amount: money(card.change) })}
+                    </span>
+                ) : null}
             </div>
-            <span className={settingType.small}>{t("delivery.board.taken", { time: format.time(card.receivedAt) })}</span>
+            <span className={settingType.small}>
+                {t("delivery.board.taken", { time: format.time(card.receivedAt) })}
+            </span>
             {card.status === "out" ? (
-                <p className="flex items-center gap-1 text-sm"><Bike className="size-4" aria-hidden /> {card.driverName}</p>
+                <p className="flex items-center gap-1 text-sm">
+                    <Bike className="size-4" aria-hidden /> {card.driverName}
+                </p>
             ) : (
                 <Select
                     aria-label={t("delivery.board.driver")}
@@ -262,17 +384,35 @@ function Card(props: {
                     disabled={!props.may}
                     value={card.driverId ?? ""}
                     onValueChange={(v) => props.onDriver(v === "none" ? null : v)}
-                    options={[{ value: "none", label: t("delivery.board.noDriver") }, ...props.drivers.map((d) => ({ value: d.id, label: d.name }))]}
+                    options={[
+                        { value: "none", label: t("delivery.board.noDriver") },
+                        ...props.drivers.map((d) => ({ value: d.id, label: d.name }))
+                    ]}
                 />
             )}
             <div className="flex min-w-0 flex-wrap gap-2">
                 {next ? (
-                    <Button className={cn(TOUCH, "flex-1")} variant="primary" disabled={!props.may || blocked} title={blocked ? t("delivery.noDriver") : undefined} onClick={() => props.onStep(next)}>
-                        <Check aria-hidden /> {t(`delivery.steps.${next as "kitchen" | "ready" | "out" | "delivered"}`)}
+                    <Button
+                        className={cn(TOUCH, "flex-1")}
+                        variant="primary"
+                        disabled={!props.may || blocked}
+                        title={blocked ? t("delivery.noDriver") : undefined}
+                        onClick={() => props.onStep(next)}
+                    >
+                        <Check aria-hidden />{" "}
+                        {t(`delivery.steps.${next as "kitchen" | "ready" | "out" | "delivered"}`)}
                     </Button>
                 ) : null}
                 {back ? (
-                    <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("delivery.back")} title={t("delivery.back")} disabled={!props.may} onClick={() => props.onStep(back)}>
+                    <Button
+                        className={TOUCH}
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("delivery.back")}
+                        title={t("delivery.back")}
+                        disabled={!props.may}
+                        onClick={() => props.onStep(back)}
+                    >
                         <ArrowLeft aria-hidden />
                     </Button>
                 ) : null}
@@ -292,7 +432,13 @@ function Card(props: {
                         </a>
                     </Button>
                 ) : null}
-                <Button className={TOUCH} variant="outline" size="sm" disabled={!props.may} onClick={props.onSlip}>
+                <Button
+                    className={TOUCH}
+                    variant="outline"
+                    size="sm"
+                    disabled={!props.may}
+                    onClick={props.onSlip}
+                >
                     <Printer aria-hidden /> {t("delivery.board.slip")}
                 </Button>
                 {card.paid ? null : (
@@ -312,10 +458,26 @@ function Finished({ card, currency }: { card: DeliveryCard; currency: string }) 
     const at = card.status === "delivered" ? card.times.deliveredAt : card.times.canceledAt;
     return (
         <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-            <span className="min-w-0 flex-1 truncate font-medium" title={card.address}>{card.name}</span>
-            <Badge className={card.status === "delivered" ? "bg-success-soft text-success-ink" : "bg-muted text-muted-foreground"}>{t(`delivery.statuses.${card.status}`)}</Badge>
-            {at ? <span className="tabular-nums text-muted-foreground">{format.time(at)}</span> : null}
-            {card.driverName ? <span className="flex items-center gap-1"><Bike className="size-4" aria-hidden /> {card.driverName}</span> : null}
+            <span className="min-w-0 flex-1 truncate font-medium" title={card.address}>
+                {card.name}
+            </span>
+            <Badge
+                className={
+                    card.status === "delivered"
+                        ? "bg-success-soft text-success-ink"
+                        : "bg-muted text-muted-foreground"
+                }
+            >
+                {t(`delivery.statuses.${card.status}`)}
+            </Badge>
+            {at ? (
+                <span className="tabular-nums text-muted-foreground">{format.time(at)}</span>
+            ) : null}
+            {card.driverName ? (
+                <span className="flex items-center gap-1">
+                    <Bike className="size-4" aria-hidden /> {card.driverName}
+                </span>
+            ) : null}
             <span className="tabular-nums">{money(card.total)}</span>
         </li>
     );

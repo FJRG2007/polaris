@@ -16,6 +16,7 @@
  * them would.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import Fuse from "fuse.js";
 import { Avatar } from "./pickers";
 import { runAction } from "@/lib/run-action";
@@ -301,7 +302,7 @@ export function ShareTargets({
                     channelId = opened.id;
                 }
                 const answer = await runAction(
-                    () => sendAction({ channelId, body, clientKey: crypto.randomUUID() }),
+                    () => sendAction({ channelId, body, clientKey: randomUuid() }),
                     () => undefined
                 );
                 if (!answer || answer.error)
