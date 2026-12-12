@@ -2,49 +2,29 @@
  * Sign-in risk (Account > Security): the risk engine's recent decisions on this
  * account, each with the reasons that produced it - what a sign-in scored and
  * how long it was allowed, every session it asked to confirm its owner again,
- * and every session it ended as stolen and why, with a way to sign in again. Read-only; the engine is lib/session-risk.
+ * and every session it ended as stolen and why, with a way to review the account's
+ * sessions. Read-only; the engine is lib/session-risk.
  */
 
 import Link from "next/link";
 import { getTranslations } from "@/lib/i18n/request";
+import { getDisplayFormat } from "@/lib/display-prefs-service";
 import { Badge, Card, CardBody, cn, settingType } from "@polaris/ui";
 import type { recentRiskDecisions } from "@/lib/session-risk/engine";
+import { SESSION_POLICY_REASONS, SESSION_RISK_BREACHES, SESSION_RISK_SIGNALS } from "@polaris/core";
 
 type Decision = Awaited<ReturnType<typeof recentRiskDecisions>>[number];
 
-const REASON_KEYS = [
-    "private-mode",
-    "new-device",
-    "flagged-device",
-    "geo-jump",
-    "network-jump",
-    "fingerprint-drift",
-    "concurrent-use",
-    "rotor-missing",
-    "device-key-lost",
-    "extension-attested",
-    "token-reuse",
-    "platform",
-    "device-key"
-] as const;
+const REASON_KEYS = [...SESSION_RISK_SIGNALS, ...SESSION_RISK_BREACHES] as const;
 
-const POLICY_KEYS = [
-    "default",
-    "private-mode",
-    "new-device",
-    "flagged-device",
-    "elevated-risk",
-    "high-risk",
-    "profile",
-    "account-limit"
-] as const;
+const POLICY_KEYS = SESSION_POLICY_REASONS;
 
 function known<T extends string>(list: readonly T[], value: string | undefined): value is T {
     return value !== undefined && (list as readonly string[]).includes(value);
 }
 
 export async function SignInRiskCard({ decisions }: { decisions: readonly Decision[] }) {
-    const t = await getTranslations("accountSecurity");
+    const [t, format] = await Promise.all([getTranslations("accountSecurity"), getDisplayFormat()]);
     const reasonLabel = (code: string) => (known(REASON_KEYS, code) ? t(`sessionRisk.reasons.${code}`) : code);
     const length = (minutes: number) =>
         minutes > 1440 && minutes % 1440 === 0
@@ -75,7 +55,7 @@ export async function SignInRiskCard({ decisions }: { decisions: readonly Decisi
                                                       : t("sessionRisk.card.signedIn")}
                                             </Badge>
                                             <time className={settingType.hint} dateTime={decision.at}>
-                                                {new Date(decision.at).toLocaleString()}
+                                                {format.dateTime(decision.at)}
                                             </time>
                                             {decision.sessionMinutes ? (
                                                 <span className={settingType.hint}>
@@ -91,8 +71,8 @@ export async function SignInRiskCard({ decisions }: { decisions: readonly Decisi
                                         ) : null}
                                     </div>
                                     {decision.kind === "revoked" ? (
-                                        <Link href="/oauth/login" className="shrink-0 text-sm font-medium text-primary hover:underline">
-                                            {t("sessionRisk.card.signInAgain")}
+                                        <Link href="/account/sessions" className="shrink-0 text-sm font-medium text-primary hover:underline">
+                                            {t("sessionRisk.card.reviewSessions")}
                                         </Link>
                                     ) : null}
                                 </li>

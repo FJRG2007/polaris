@@ -35,10 +35,11 @@ import {
     platformBreach,
     proofVerdict,
     riskReason,
+    policyCeiling,
     riskSessionPolicy,
     rotorVerdict,
     SESSION_RISK_SIGNALS,
-    shorterCeiling,
+    tightenedCeiling,
     type AddressSighting,
     type DeviceHistory,
     type DeviceTrustState,
@@ -98,7 +99,8 @@ async function accountLimit(userId: string): Promise<number> {
 /**
  * What the policy allows for this set of signals. Only ever tightens a ceiling
  * already set: a signal that clears later does not lengthen a session that a
- * signal shortened.
+ * signal shortened. The default length sets no absolute ceiling, so a session
+ * nothing shortened keeps the rolling expiry it always had.
  */
 async function decide(input: {
     userId: string;
@@ -106,6 +108,8 @@ async function decide(input: {
     privateMode: boolean;
     device: DeviceTrustState;
     previousCeiling: number | null;
+    /** How old the session is: a ceiling tightened mid-session never ends it on the spot. */
+    ageMinutes: number;
 }) {
     const [profile, limit] = await Promise.all([securityProfileOf(input.userId), accountLimit(input.userId)]);
     const decision = decideSessionRisk(null, input.reasons);
@@ -116,8 +120,8 @@ async function decide(input: {
         device: input.device,
         level: decision.level
     });
-    const ceiling = shorterCeiling(policy.sessionMinutes, input.previousCeiling);
-    return { decision, policy, ceiling };
+    const ceiling = tightenedCeiling(policyCeiling(policy), input.previousCeiling, input.ageMinutes);
+    return { decision, policy, ceiling: ceiling > 0 ? ceiling : null };
 }
 
 /** The remembered-device pass this browser holds for the account, if any. */
@@ -232,7 +236,8 @@ export async function openSessionRisk(input: {
             reasons,
             privateMode: false,
             device,
-            previousCeiling: null
+            previousCeiling: null,
+            ageMinutes: 0
         });
         await prisma.sessionRisk.upsert({
             where: { sessionId: input.sessionId },
@@ -261,7 +266,7 @@ export async function openSessionRisk(input: {
                 level: decision.level,
                 reasons: decision.reasons.map((reason) => reason.code),
                 device,
-                sessionMinutes: ceiling,
+                sessionMinutes: ceiling ?? 0,
                 policy: policy.reasons,
                 rememberedPass: pass
             }
@@ -295,7 +300,8 @@ export type RiskJudgment = RiskVerdict | "ask-again" | null;
 export async function deviceKeyLost(
     risk: SessionRiskRow,
     via: "device-key" | "dbsc",
-    detail: Record<string, string | null>
+    detail: Record<string, string | null>,
+    sessionCreatedAt: Date
 ): Promise<"asked" | "unbound" | "unchanged"> {
     try {
         const unbind: Prisma.SessionRiskUpdateManyMutationInput =
@@ -305,7 +311,7 @@ export async function deviceKeyLost(
         const reasons = storedReasons(risk.reasons);
         const { rememberMs: _rememberMs, ...columns } = reasons.some((reason) => reason.code === "device-key-lost")
             ? { rememberMs: 0 }
-            : await rescored(risk, [...reasons, riskReason("device-key-lost")], risk.privateMode === true);
+            : await rescored(risk, [...reasons, riskReason("device-key-lost")], risk.privateMode === true, sessionCreatedAt);
         // Only the binding that was read: two calls racing unbind once.
         const where: Prisma.SessionRiskWhereInput =
             via === "dbsc" ? { sessionId: risk.sessionId, dbscId: risk.dbscId } : { sessionId: risk.sessionId, keyId: risk.keyId };
@@ -336,6 +342,7 @@ export async function deviceKeyLost(
  */
 export async function judgeSessionRisk(input: {
     sessionId: string;
+    sessionCreatedAt: Date;
     risk: SessionRiskRow | null | undefined;
     ip: string | null;
     platform: string | null;
@@ -373,7 +380,7 @@ export async function judgeSessionRisk(input: {
             now
         });
         if (proof === "lapsed") {
-            const lost = await deviceKeyLost(risk, "device-key", { provenAt: risk.provenAt?.toISOString() ?? null });
+            const lost = await deviceKeyLost(risk, "device-key", { provenAt: risk.provenAt?.toISOString() ?? null }, input.sessionCreatedAt);
             return lost === "asked" ? "ask-again" : null;
         }
         if (proof === "start-overdue") data.proofOverdueSince = now;
@@ -383,7 +390,7 @@ export async function judgeSessionRisk(input: {
             if (held === "valid" && risk.dbscOverdueSince) data.dbscOverdueSince = null;
             if (held === "missing") {
                 const dbsc = proofVerdict({ bound: true, provenAt: null, overdueSince: risk.dbscOverdueSince, now });
-                if (dbsc === "lapsed") return (await deviceKeyLost(risk, "dbsc", { presented: "no-cookie" })) === "asked" ? "ask-again" : null;
+                if (dbsc === "lapsed") return (await deviceKeyLost(risk, "dbsc", { presented: "no-cookie" }, input.sessionCreatedAt)) === "asked" ? "ask-again" : null;
                 if (dbsc === "start-overdue") data.dbscOverdueSince = now;
             }
         }
@@ -405,7 +412,8 @@ export async function judgeSessionRisk(input: {
             const { rememberMs: _rememberMs, ...columns } = await rescored(
                 risk,
                 [...reasons, ...added.map((code) => riskReason(code))],
-                risk.privateMode === true
+                risk.privateMode === true,
+                input.sessionCreatedAt
             );
             Object.assign(data, columns);
         }
@@ -420,14 +428,15 @@ export async function judgeSessionRisk(input: {
 }
 
 /** The columns a new set of soft signals rewrites. Only tightens. */
-async function rescored(risk: SessionRiskRow, reasons: SessionRiskReason[], privateMode: boolean) {
+async function rescored(risk: SessionRiskRow, reasons: SessionRiskReason[], privateMode: boolean, sessionCreatedAt: Date) {
     const device = (risk.deviceState ?? "known") as DeviceTrustState;
     const { decision, policy, ceiling } = await decide({
         userId: risk.userId,
         reasons,
         privateMode,
         device,
-        previousCeiling: risk.ceilingMinutes
+        previousCeiling: risk.ceilingMinutes,
+        ageMinutes: (Date.now() - sessionCreatedAt.getTime()) / 60_000
     });
     const stepUpFactor = Math.min(risk.stepUpFactor ?? 1, policy.stepUpFactor);
     const policyReasons = [...new Set([...storedStrings(risk.policyReasons), ...policy.reasons])];
@@ -480,7 +489,7 @@ export async function applyRiskReport(
         if (privateMode) add("private-mode");
         if (moved > 0) add("fingerprint-drift", moved);
         if (report.extensionAttested) reasons.push(riskReason("extension-attested"));
-        const next = await rescored(risk, reasons, privateMode);
+        const next = await rescored(risk, reasons, privateMode, sessionCreatedAt);
         const { rememberMs, ...columns } = next;
         await prisma.sessionRisk.update({
             where: { sessionId },

@@ -588,6 +588,7 @@ export async function guardSession({
         //     gone asks for the second step again instead.
         const stolen = await judgeSessionRisk({
             sessionId,
+            sessionCreatedAt,
             risk: state.risk,
             ip: ip ?? null,
             platform: asked.platform,

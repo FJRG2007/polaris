@@ -144,8 +144,8 @@ function row(overrides: Partial<Row> = {}): Row {
     };
 }
 
-const judge = (risk: Row, platform: string | null = "Windows", ip = "10.0.0.1") =>
-    judgeSessionRisk({ sessionId: "session-a", risk: risk as never, ip, platform, bindClient: true });
+const judge = (risk: Row, platform: string | null = "Windows", ip = "10.0.0.1", sessionCreatedAt = new Date()) =>
+    judgeSessionRisk({ sessionId: "session-a", sessionCreatedAt, risk: risk as never, ip, platform, bindClient: true });
 
 beforeEach(() => {
     rows.clear();
@@ -180,7 +180,14 @@ describe("judgeSessionRisk", () => {
         expect(await judge(row(), "macOS")).toEqual(expect.objectContaining({ breach: "platform" }));
         expect(await judge(row(), "Android")).toBeNull();
         expect(
-            await judgeSessionRisk({ sessionId: "session-a", risk: row() as never, ip: null, platform: "macOS", bindClient: false })
+            await judgeSessionRisk({
+                sessionId: "session-a",
+                sessionCreatedAt: new Date(),
+                risk: row() as never,
+                ip: null,
+                platform: "macOS",
+                bindClient: false
+            })
         ).toBeNull();
     });
 
@@ -202,6 +209,30 @@ describe("judgeSessionRisk", () => {
         });
         // No rotor cookie (soft), and back to the first address (two places at once).
         expect(await judge(risk, "Windows", "10.0.0.1")).toBeNull();
+    });
+
+    it("never shortens an old session's ceiling below its age when soft signals pile up", async () => {
+        const day = 24 * 60;
+        const opened = new Date(Date.now() - 10 * day * 60_000);
+        const risk = row({
+            rotorIssued: 3,
+            rotorSeen: 3,
+            rotorSeenAt: new Date(),
+            reasons: [
+                { code: "network-jump", weight: 10 },
+                { code: "geo-jump", weight: 25 }
+            ],
+            addressTrail: [
+                { ip: "10.0.0.1", at: Date.now() - 60_000 },
+                { ip: "10.0.0.2", at: Date.now() - 30_000 }
+            ]
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "10.0.0.1", opened)).toBeNull();
+        const written = updates.find((data) => "ceilingMinutes" in (data as object)) as { ceilingMinutes: number; level: string };
+        expect(written.level).toBe("high");
+        expect(written.ceilingMinutes).toBeGreaterThan(10 * day);
+        expect(written.ceilingMinutes).toBeLessThanOrEqual(11 * day + 1);
     });
 
     const lapsed = () =>
@@ -312,7 +343,7 @@ describe("POST /api/session/risk", () => {
     });
 
     it("proves the session with the right key and hands out a new rotor generation", async () => {
-        rows.set("session-a", row({ keyId, rotorIssued: 1 }));
+        rows.set("session-a", row({ keyId, rotorIssued: 1, rotorSeen: 1, rotorSeenAt: new Date(Date.now() - 10 * 60_000) }));
         const challenge = keys.issueChallenge("session-a", "proof");
         const response = await route.POST(proofRequest({ challenge, proof: { keyId, signature: signatureBy(keyId, challenge) } }));
         expect(response.status).toBe(200);
@@ -333,6 +364,31 @@ describe("POST /api/session/risk", () => {
             .digest("base64url");
         await route.POST(proofRequest({ challenge, proof: { keyId: first.enroll.keyId, signature } }));
         expect(rows.get("session-a")?.keyId).toBe(first.enroll.keyId);
+    });
+
+    it("hands tabs proving together the same rotor generation", async () => {
+        rows.set("session-a", row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date(Date.now() - 10 * 60_000) }));
+        const first = keys.issueChallenge("session-a", "proof");
+        await route.POST(proofRequest({ challenge: first, capable: false }));
+        expect(jar.get("polaris.session_rotor")).toBe(rotorValue("session-a", 5));
+        jar.clear();
+        await route.POST(proofRequest({ challenge: keys.issueChallenge("session-a", "proof"), capable: false }));
+        expect(jar.get("polaris.session_rotor")).toBe(rotorValue("session-a", 5));
+        expect(rows.get("session-a")?.rotorIssued).toBe(5);
+    });
+
+    it("gives a bound session no new rotor generation from a call its key did not answer", async () => {
+        rows.set("session-a", row({ keyId, rotorIssued: 2, rotorSeen: 2, rotorSeenAt: new Date(Date.now() - 10 * 60_000) }));
+        const response = await route.POST(proofRequest({ challenge: keys.issueChallenge("session-a", "proof") }));
+        expect(response.status).toBe(200);
+        expect(rows.get("session-a")?.rotorIssued).toBe(2);
+        expect(jar.get("polaris.session_rotor")).toBeUndefined();
+    });
+
+    it("gives a session opened before the engine no absolute ceiling", async () => {
+        rows.set("session-a", row());
+        await route.POST(proofRequest({ challenge: keys.issueChallenge("session-a", "proof"), capable: false }));
+        expect(rows.get("session-a")?.ceilingMinutes).toBeNull();
     });
 
     it("refuses a challenge from another session", async () => {

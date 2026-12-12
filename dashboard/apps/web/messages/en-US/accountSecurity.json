@@ -929,7 +929,7 @@
                 "elevated": "Elevated",
                 "high": "High"
             },
-            "signInAgain": "Sign in again"
+            "reviewSessions": "Review sessions"
         },
         "reasons": {
             "private-mode": "Private window",

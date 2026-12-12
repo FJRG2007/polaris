@@ -12,6 +12,12 @@
  * the session as stolen. A bound session whose browser no longer has its key is
  * not: the key may simply have been wiped, so the session is asked for the
  * second step again and then enrolls a new key.
+ *
+ * A copy of the cookie that sends no proof at all is not caught here: the key's
+ * freshness is the session's, kept up by its owner. What ties it to the key is
+ * the rotor - a bound session is handed a new generation only by a call the key
+ * answered, so a copy cannot keep pace and is caught by the rotor when it
+ * presents a generation the owner has moved past.
  */
 
 import { z } from "zod";
@@ -23,7 +29,7 @@ import { revokeStolenSession } from "@/lib/session-guard";
 import { backgroundUser, resolveSession } from "@/lib/session";
 import { clientUserAgentPlatform } from "@/lib/request-context";
 import { attestationValid } from "@/lib/session-risk/extension";
-import { FINGERPRINT_PARTS, type SessionRiskBreach } from "@polaris/core";
+import { FINGERPRINT_PARTS, rotorShouldAdvance, type SessionRiskBreach } from "@polaris/core";
 import { requestTransport, rotorCookies } from "@/lib/session-risk/cookies";
 import { DBSC_CHALLENGE_USE, registrationHeader } from "@/lib/session-risk/dbsc";
 import { applyRiskReport, deviceKeyLost, ensureSessionRisk, riskStatusOf } from "@/lib/session-risk/engine";
@@ -82,6 +88,27 @@ export async function GET(): Promise<Response> {
     );
 }
 
+const ROTOR_COLUMNS = { rotorIssued: true, rotorSeen: true, rotorSeenAt: true } as const;
+
+/**
+ * The generation to hand this call: a new one when `rotorShouldAdvance` allows
+ * it, else the newest again. The advance is a compare-and-set on the generation
+ * read, so calls racing past the check still hand out one generation between them.
+ */
+async function rotorGeneration(sessionId: string, now: Date): Promise<number> {
+    const row = await prisma.sessionRisk.findUnique({ where: { sessionId }, select: ROTOR_COLUMNS });
+    if (!row) return 0;
+    const issued = row.rotorIssued;
+    if (!rotorShouldAdvance({ issued, seen: row.rotorSeen, seenAt: row.rotorSeenAt }, now)) return issued;
+    const { count } = await prisma.sessionRisk.updateMany({
+        where: { sessionId, rotorIssued: issued },
+        data: { rotorIssued: issued + 1 }
+    });
+    if (count > 0) return issued + 1;
+    const current = await prisma.sessionRisk.findUnique({ where: { sessionId }, select: { rotorIssued: true } });
+    return current?.rotorIssued ?? 0;
+}
+
 const KEY_ID = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 const reportSchema = z.object({
@@ -134,6 +161,7 @@ export async function POST(request: Request): Promise<Response> {
     let enroll: { keyId: string; key: string } | null = null;
     let unbound = risk.keyId === null;
     let askAgain = false;
+    let proven = false;
     if (risk.keyId) {
         // Bound: the key must answer, and answer rightly.
         if (body.proof) {
@@ -143,9 +171,10 @@ export async function POST(request: Request): Promise<Response> {
                 where: { sessionId: who.sessionId },
                 data: { provenAt: now, proofOverdueSince: null }
             });
+            proven = true;
         } else if (body.keyMissing) {
             // Gone, not wrong: storage cleared, by the browser or its owner.
-            const lost = await deviceKeyLost(risk, "device-key", { presented: "no-key" });
+            const lost = await deviceKeyLost(risk, "device-key", { presented: "no-key" }, who.createdAt);
             askAgain = lost === "asked";
             unbound = lost === "unbound";
         }
@@ -161,6 +190,7 @@ export async function POST(request: Request): Promise<Response> {
                 where: { sessionId: who.sessionId },
                 data: { keyId: body.proof.keyId, pendingKeyId: null, provenAt: now, proofOverdueSince: null }
             });
+            proven = true;
         }
     }
     if (unbound && !body.proof && body.capable) {
@@ -169,15 +199,15 @@ export async function POST(request: Request): Promise<Response> {
         enroll = { keyId, key: deviceSecret(who.userId, keyId).toString("base64url") };
     }
 
-    // A new generation of the rotating token.
-    const rotated = await prisma.sessionRisk.update({
-        where: { sessionId: who.sessionId },
-        data: { rotorIssued: { increment: 1 } },
-        select: { rotorIssued: true }
-    });
-    const jar = await cookies();
-    for (const wire of rotorCookies(who.sessionId, rotated.rotorIssued, await requestTransport()))
-        jar.set(wire.name, wire.value, wire.options);
+    // The rotating token, for a session no key binds or a call its key answered.
+    if (unbound || proven) {
+        const generation = await rotorGeneration(who.sessionId, now);
+        if (generation > 0) {
+            const jar = await cookies();
+            for (const wire of rotorCookies(who.sessionId, generation, await requestTransport()))
+                jar.set(wire.name, wire.value, wire.options);
+        }
+    }
 
     await applyRiskReport(who.sessionId, who.createdAt, {
         privateMode: body.privateMode,

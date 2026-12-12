@@ -10,6 +10,47 @@ import * as risk from "../src/session-risk.js";
 const now = new Date("2026-12-12T12:00:00Z");
 const ago = (ms: number) => new Date(now.getTime() - ms);
 
+describe("rotor issuing", () => {
+    it("hands out the newest generation again until it has been presented", () => {
+        expect(risk.rotorShouldAdvance({ issued: 0, seen: 0, seenAt: null }, now)).toBe(true);
+        expect(risk.rotorShouldAdvance({ issued: 5, seen: 4, seenAt: ago(60 * 60_000) }, now)).toBe(false);
+    });
+
+    it("advances at most once per gap, however many tabs ask", () => {
+        expect(risk.rotorShouldAdvance({ issued: 5, seen: 5, seenAt: ago(risk.ROTOR_MIN_GAP_MS - 1) }, now)).toBe(false);
+        expect(risk.rotorShouldAdvance({ issued: 5, seen: 5, seenAt: ago(risk.ROTOR_MIN_GAP_MS) }, now)).toBe(true);
+    });
+});
+
+describe("session ceilings", () => {
+    const day = 24 * 60;
+
+    it("sets no absolute ceiling when only the default binds", () => {
+        const policy = risk.riskSessionPolicy({ profile: null, accountMaxMinutes: 0, privateMode: false, device: "known", level: "low" });
+        expect(risk.policyCeiling(policy)).toBe(0);
+        const shortened = risk.riskSessionPolicy({ profile: null, accountMaxMinutes: 0, privateMode: true, device: "known", level: "low" });
+        expect(risk.policyCeiling(shortened)).toBe(risk.PRIVATE_SESSION_MINUTES);
+    });
+
+    it("keeps a fresh session's tightened ceiling as the policy set it", () => {
+        expect(risk.tightenedCeiling(day, null, 0)).toBe(day);
+        expect(risk.tightenedCeiling(0, null, 0)).toBe(0);
+        expect(risk.tightenedCeiling(60, 60, 5)).toBe(60);
+        expect(risk.tightenedCeiling(60, null, 5)).toBe(65);
+    });
+
+    it("never cuts a ceiling below the session's age", () => {
+        expect(risk.tightenedCeiling(day, null, 10 * day)).toBe(11 * day);
+        expect(risk.tightenedCeiling(day, 7 * day, 6 * day)).toBe(7 * day);
+        expect(risk.tightenedCeiling(60, null, 10 * day)).toBe(10 * day + 60);
+    });
+
+    it("never lengthens a ceiling already set", () => {
+        expect(risk.tightenedCeiling(7 * day, day, 0)).toBe(day);
+        expect(risk.tightenedCeiling(0, day, 3 * day)).toBe(day);
+    });
+});
+
 describe("rotating session token", () => {
     it("accepts the newest generation and records a newer one", () => {
         expect(risk.rotorVerdict({ issued: 3, seen: 3, seenAt: ago(60_000) }, 3, now)).toBe("ok");

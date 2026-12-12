@@ -30,6 +30,7 @@ import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { RelativeTime } from "@/components/relative-time";
 import type { VaultClientRow } from "@/lib/vault/devices";
 import type { SessionView } from "@/lib/session-directory";
+import { SESSION_RISK_SIGNALS } from "@polaris/core";
 import { readClientDevice } from "@/lib/vault/client-device";
 import { DeviceSessionRows } from "@/components/device-session-rows";
 import { clientKindText, signInText } from "@/lib/sign-in-words";
@@ -206,18 +207,7 @@ export function AuthorizedBy({
     );
 }
 
-const RISK_REASONS = [
-    "private-mode",
-    "new-device",
-    "flagged-device",
-    "geo-jump",
-    "network-jump",
-    "fingerprint-drift",
-    "concurrent-use",
-    "rotor-missing",
-    "device-key-lost",
-    "extension-attested"
-] as const;
+const RISK_REASONS = SESSION_RISK_SIGNALS;
 
 type RiskReasonCode = (typeof RISK_REASONS)[number];
 

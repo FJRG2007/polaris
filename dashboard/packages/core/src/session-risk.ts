@@ -165,6 +165,21 @@ export function rotorVerdict(state: RotorState, presented: number | null, now: D
     return "reuse";
 }
 
+/** The shortest time between two generations, however many tabs ask. */
+export const ROTOR_MIN_GAP_MS = ROTOR_INTERVAL_MS / 2;
+
+/**
+ * Whether a proof call may hand out a new generation, or must hand out the
+ * newest one again. A new one only once the newest has been presented, and not
+ * sooner than `ROTOR_MIN_GAP_MS` after: tabs proving together all take the same
+ * generation, so no response can land late and put an older one back in the jar.
+ */
+export function rotorShouldAdvance(state: RotorState, now: Date): boolean {
+    if (state.issued === 0) return true;
+    if (state.issued > state.seen) return false;
+    return !state.seenAt || now.getTime() - state.seenAt.getTime() >= ROTOR_MIN_GAP_MS;
+}
+
 // ---------------------------------------------------------------------------
 // (b) The system the session was issued on.
 
@@ -325,15 +340,17 @@ export const REMEMBER_MS = 30 * 24 * 60 * MINUTE;
 export const ELEVATED_REMEMBER_MS = 7 * 24 * 60 * MINUTE;
 
 /** Why a session got the length it did, the binding one first. */
-export type SessionPolicyReason =
-    | "default"
-    | "private-mode"
-    | "new-device"
-    | "flagged-device"
-    | "elevated-risk"
-    | "high-risk"
-    | "profile"
-    | "account-limit";
+export const SESSION_POLICY_REASONS = [
+    "default",
+    "private-mode",
+    "new-device",
+    "flagged-device",
+    "elevated-risk",
+    "high-risk",
+    "profile",
+    "account-limit"
+] as const;
+export type SessionPolicyReason = (typeof SESSION_POLICY_REASONS)[number];
 
 export interface SessionPolicyInput {
     readonly profile: ActiveSecurityProfile | null;
@@ -421,4 +438,25 @@ export function shorterCeiling(a: number, b: number | null | undefined): number 
     if (a <= 0) return other;
     if (other <= 0) return a;
     return Math.min(a, other);
+}
+
+/** The absolute ceiling a policy sets: none when only the default binds. */
+export function policyCeiling(policy: Pick<SessionPolicy, "sessionMinutes" | "reasons">): number {
+    return policy.reasons[0] === "default" ? 0 : policy.sessionMinutes;
+}
+
+/**
+ * The ceiling after a signal seen mid-session tightened it, where 0 means none.
+ * A ceiling is measured from the sign-in, so one cut below the session's age
+ * would end it on the spot; a tightening instead leaves it at least the shorter
+ * of the new limit and `PRIVATE_SESSION_MINUTES` from now, and never lengthens
+ * a ceiling it already had.
+ */
+export function tightenedCeiling(limitMinutes: number, previous: number | null | undefined, ageMinutes: number): number {
+    const before = typeof previous === "number" && previous > 0 ? previous : 0;
+    const next = shorterCeiling(limitMinutes, before);
+    if (next <= 0 || (before > 0 && next >= before)) return next;
+    const floor = Math.ceil(Math.max(0, ageMinutes)) + Math.min(next, PRIVATE_SESSION_MINUTES);
+    if (next >= floor) return next;
+    return before > 0 ? Math.min(before, floor) : floor;
 }

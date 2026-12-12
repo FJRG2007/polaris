@@ -557,6 +557,8 @@
         "web/src/app/(app)/account/security/recommendations-card.tsx",
         "web/src/app/(app)/account/security/security-view.tsx",
         "web/src/app/(app)/account/security/session-binding-card.tsx",
+        "web/src/app/(app)/account/security/sign-in-risk-card.tsx",
+        "web/src/components/session-risk/risk-status.tsx",
         "web/src/app/(app)/account/security/successor-actions.ts",
         "web/src/app/(app)/account/security/successor-card.tsx",
         "web/src/app/(app)/account/security/two-factor-actions.ts",
