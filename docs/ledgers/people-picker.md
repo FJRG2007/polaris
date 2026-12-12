@@ -113,8 +113,7 @@ same way: `test/drive/transfer-people-throttled.test.ts`.
 ## Transfers: a fresh second factor every time
 
 `lib/transfer/second-factor.ts` `withTransferProof` is the one guard every
-caller runs the move through (`transferProofRefusal` stays for a caller with
-nothing to hand back). No second factor: refused with "Set up two-step sign-in
+caller runs the move through. No second factor: refused with "Set up two-step sign-in
 to transfer." and a button to `/account/security/two-factor`
 (`components/transfer/second-factor-notice.tsx`). Otherwise it needs a proof
 for `ownership-transfer` this session gave a moment ago, and spends it before
