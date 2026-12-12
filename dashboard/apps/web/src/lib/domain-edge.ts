@@ -339,6 +339,11 @@ export async function syncDashboardRoute(): Promise<boolean> {
         await import("./api-host-edge")
             .then((module) => module.syncApiHostRoute())
             .catch(() => undefined);
+        // Access points' informs on port 80: written on every occasion, so an
+        // install that predates it gets it with the update and keeps it.
+        await import("./router/equipment/inform/edge")
+            .then((module) => module.syncInformRoute(dashboardOrigin()))
+            .catch(() => undefined);
         // The `.local` name the responder won, when it is not the one the compose
         // labels carry (a second Polaris on the network takes `polaris-2.local`).
         await import("./local-name")

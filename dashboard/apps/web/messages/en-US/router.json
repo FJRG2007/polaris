@@ -325,7 +325,9 @@
             "daemonAway": "The host service did not answer. Try again in a moment.",
             "noAvx": "This server's processor lacks AVX, which the controller's database needs. Add a controller that runs on another machine instead.",
             "portTaken": "Another program on this server already uses port 8443, 8080, 3478 or 10001, which the controller needs. Stop it, then try again.",
-            "controllerRunning": "Polaris already runs a UniFi controller."
+            "controllerRunning": "Polaris already runs a UniFi controller.",
+            "adoptFailed": "The device accepted the sign-in but refused to point at Polaris. Reset it to factory settings and try again.",
+            "noLanAddress": "Polaris does not know its own address on your network yet, so a device would not know where to report. Try again in a minute."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -405,10 +407,10 @@
         "homeNeedsTrunk": "Choose the port your access point is plugged into first, or this Wi-Fi hands out no addresses.",
         "choosePort": "Choose port",
         "controller": {
-            "run": "Run UniFi controller here",
+            "run": "Run full controller",
             "title": "UniFi controller on Polaris",
-            "startTitle": "Run a UniFi controller on this server?",
-            "startBody": "Polaris downloads it (about 600 MB) and keeps it running while it is on this list. It uses up to 2.5 GB of memory. Remove it to stop it.",
+            "startTitle": "Run the full UniFi controller on this server?",
+            "startBody": "Only needed to push Wi-Fi networks from your plan to access points. Polaris downloads it (about 600 MB) and keeps it running while it is on this list; it uses up to 2.5 GB of memory. Adopting and watching access points works without it.",
             "start": "Run controller",
             "phases": {
                 "starting": "Starting",
@@ -441,6 +443,55 @@
             "duplicate": "{name} is listed twice.",
             "oneHomeAutomation": "Only one network can be the home automation network.",
             "other": "{name} has a field to fix. Edit it to see which."
+        },
+        "native": {
+            "title": "Access points",
+            "intro": "Polaris adopts and watches UniFi access points and switches itself, with nothing extra running.",
+            "adoptByAddress": "Adopt by address",
+            "adopt": "Adopt",
+            "adopting": "Adopting",
+            "waiting": "Waiting to be adopted",
+            "wasReset": "Was reset",
+            "claimWaiting": "Waiting for the device at {address} to check in.",
+            "empty": "No access points yet. Adopt one by its address.",
+            "informOk": "Devices report to",
+            "informAddress": "Report address",
+            "informUnreachable": "Devices cannot reach Polaris on port 80 of this server yet. If you just updated, wait a minute and try again; if it persists, check that nothing on your network blocks port 80 to this server.",
+            "noAddress": "Polaris does not know its own address on your network yet. Try again in a minute.",
+            "containerNotice": "The full controller is running on this server. Adopt your access points here, then stop it to free its memory. Devices it adopted need to be adopted again here: reset them, or use the device password from the controller's settings.",
+            "stopControllerBody": "Its containers are removed and its data is kept. Access points it manages stop being managed until you adopt them here.",
+            "wifiNote": "Wi-Fi networks from your network plan are not pushed to access points adopted here yet. To push them, run the full controller.",
+            "forget": "Forget",
+            "forgetTitle": "Forget this device?",
+            "forgetBody": "It is reset to factory settings and stops being managed.",
+            "forgetOfflineBody": "It is offline, so it is only taken off this list. Reset it by hand to adopt it elsewhere.",
+            "needsOnline": "Available once the device is adopted and online.",
+            "mac": "MAC address",
+            "address": "Address",
+            "clients": "Clients",
+            "uptimeValue": "{days}d {hours}h {minutes}m",
+            "commands": {
+                "locate": "Locate",
+                "unlocate": "Stop locating",
+                "reboot": "Restart"
+            },
+            "pending": {
+                "locate": "Locating soon",
+                "unlocate": "Stopping locate",
+                "reboot": "Restarting soon",
+                "forget": "Resetting soon"
+            },
+            "adoptTitle": "Adopt a device by its address",
+            "adoptBody": "Polaris signs in to the device once and tells it to report here with a key of its own.",
+            "addressHint": "Its address on your network, shown in your router's client list.",
+            "passwordHint": "A device reset to factory settings uses ubnt for both.",
+            "problems": {
+                "required": "Required.",
+                "tooLong": "Too long.",
+                "badText": "Remove the control characters.",
+                "badHost": "Enter an address such as 192.168.1.20.",
+                "notLan": "Use an address on your own network."
+            }
         }
     },
     "tryAgain": "Try again"

@@ -18,6 +18,7 @@ import { WanPanel } from "./wan-panel";
 import { ReadFailure } from "../read-failure";
 import { NetworksPanel } from "./networks-panel";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
+import { AccessPointsPanel } from "./access-points-panel";
 import { ControllerPanel, controllerLink } from "./controller-panel";
 import type { ControllerView } from "@/lib/router/equipment/controller-service";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
@@ -126,6 +127,13 @@ export function EquipmentSection() {
                     </ui.Button>
                 ) : null}
             </div>
+            <AccessPointsPanel
+                controller={view}
+                onControllerStopped={() => {
+                    controller.reload();
+                    reloadList();
+                }}
+            />
             {view ? <ControllerPanel view={view} onView={onView} /> : null}
             <ReadFailure error={list.error} onRetry={list.reload} />
             {items === null ? (
