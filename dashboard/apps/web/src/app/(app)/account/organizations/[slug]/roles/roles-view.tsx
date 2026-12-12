@@ -2,8 +2,8 @@
 
 /**
  * The role editor. One card per role, each holding the whole answer to "what can
- * somebody with this role do here" as a grid grouped the way the organization's
- * own screens are.
+ * somebody with this role do here" as a grid grouped by the app each permission
+ * acts in.
  *
  * Save only lights up when the grid differs from what was loaded, so a role you
  * opened, poked at and put back is not a write. Admin is shown but not editable:
@@ -23,7 +23,7 @@ import { runAction } from "@/lib/run-action";
 import { IdCard, Plus, Trash2 } from "lucide-react";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { OrgRoleView } from "@/lib/orgs/role-service";
-import type { NamespaceKey } from "@/lib/i18n/types";
+import { GRANTABLE, useOrgPermissionSections, type AppOrgPermissionView } from "../org-permission-catalog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { HeldPermissionSections } from "@/components/permission-sections";
 import {
@@ -51,59 +51,12 @@ import {
     useResetOnOpen
 } from "@polaris/ui";
 
-/** Everything a role can be given, minus the one every role already has. */
-const GRANTABLE = core.ORG_PERMISSIONS.filter((permission) => permission !== "org.read");
-
-/** An organization permission an installed app brings (`orgPermissionDefs`),
- *  worded on the server in the reader's language. */
-export interface AppOrgPermissionView {
-    readonly key: string;
-    readonly label: string;
-    readonly area: string;
-}
-
-/** The installed apps' own permissions, drawn after Polaris's, one area per app. */
+/** The installed apps' own permissions, drawn after Polaris's, one group per app. */
 const AppPermissions = createContext<readonly AppOrgPermissionView[]>([]);
 
 /** The organization permissions this Polaris lists: those of installed apps and of every
  *  Polaris. Resolved on the server; a grant outside it is kept, only not drawn. */
 const Listed = createContext<ReadonlySet<string>>(new Set(GRANTABLE));
-
-/** The grantable permissions of each area, in the order the areas were declared.
- *  An area whose only entry was `org.read` disappears rather than being drawn
- *  empty. */
-const AREAS = core.ORG_PERMISSION_AREAS.map((area) => ({
-    area,
-    permissions: GRANTABLE.filter(
-        (permission) => core.ORG_PERMISSION_META[permission].area === area
-    )
-})).filter((group) => group.permissions.length > 0);
-
-/** What each permission is called on screen. Core's own labels are the English
- *  source; the keys here are checked against the catalog by the compiler. */
-const PERMISSION_LABELS: Readonly<Record<core.CoreOrgPermission, NamespaceKey<"accountOrgs">>> = {
-    "org.read": "roles.permissions.orgRead",
-    "settings.manage": "roles.permissions.settingsManage",
-    "activity.read": "roles.permissions.activityRead",
-    "people.manage": "roles.permissions.peopleManage",
-    "teams.manage": "roles.permissions.teamsManage",
-    "roles.manage": "roles.permissions.rolesManage",
-    "spaces.manage": "roles.permissions.spacesManage",
-    "deploy.manage": "roles.permissions.deployManage",
-    "domains.manage": "roles.permissions.domainsManage",
-    "vault.manage": "roles.permissions.vaultManage",
-    "drive.manage": "roles.permissions.driveManage",
-    "mail.manage": "roles.permissions.mailManage",
-    "agents.manage": "roles.permissions.agentsManage"
-};
-
-/** The areas the grid is grouped by, by the name core gives them. An area core
- *  adds later is drawn under its own name until it has one here. */
-const AREA_LABELS: Readonly<Record<string, NamespaceKey<"accountOrgs">>> = {
-    General: "roles.areas.general",
-    People: "roles.areas.people",
-    Work: "roles.areas.work"
-};
 
 function sameSet(held: Set<string>, saved: readonly string[]): boolean {
     const relevant = saved.filter((permission) => permission !== "org.read");
@@ -307,35 +260,9 @@ function PermissionGrid({
     storageKey?: string;
     onChange: (next: Set<string>) => void;
 }) {
-    const t = useTranslations("accountOrgs");
     const listed = useContext(Listed);
     const fromApps = useContext(AppPermissions);
-    const sections = useMemo(
-        () => [
-            ...AREAS.map(({ area, permissions }) => {
-                const key = AREA_LABELS[area];
-                return {
-                    id: area,
-                    label: key ? t(key) : area,
-                    items: permissions
-                        .filter((permission) => listed.has(permission))
-                        .map((permission) => ({
-                            id: permission,
-                            label: t(PERMISSION_LABELS[permission])
-                        }))
-                };
-            }),
-            // Each installed app's own, under the area its manifest names.
-            ...[...new Set(fromApps.map((permission) => permission.area))].map((area) => ({
-                id: `app:${area}`,
-                label: area,
-                items: fromApps
-                    .filter((permission) => permission.area === area && listed.has(permission.key))
-                    .map((permission) => ({ id: permission.key, label: permission.label }))
-            }))
-        ].filter((section) => section.items.length > 0),
-        [t, listed, fromApps]
-    );
+    const sections = useOrgPermissionSections(listed, fromApps);
 
     return (
         <HeldPermissionSections

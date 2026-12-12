@@ -138,3 +138,41 @@ test("every app under dashboard/apps declares every surface", () => {
         assert.deepEqual(manifestProblems(pkg, join(apps, name)), [], name);
     }
 });
+
+test("an organization permission without a group in every locale fails, naming it", () => {
+    const pkg = complete();
+    pkg.polaris.orgPermissionDefs = [
+        { key: "bakery.manage", label: { "en-US": "Run the ovens", "es-ES": "Llevar los hornos" } }
+    ];
+    const problems = manifestProblems(pkg);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /orgPermissionDefs\[0\] \(bakery\.manage\)\.area is missing/);
+
+    pkg.polaris.orgPermissionDefs[0].area = { "en-US": "Bakery" };
+    assert.equal(manifestProblems(pkg).length, 1);
+
+    pkg.polaris.orgPermissionDefs[0].area = { "en-US": "Bakery", "es-ES": "Panaderia" };
+    assert.deepEqual(manifestProblems(pkg), []);
+});
+
+test("an app's organization permissions are one group", () => {
+    const pkg = complete();
+    const label = { "en-US": "Run it", "es-ES": "Llevarlo" };
+    pkg.polaris.orgPermissionDefs = [
+        { key: "bakery.ovens", label, area: { "en-US": "Bakery", "es-ES": "Panaderia" } },
+        { key: "bakery.orders", label, area: { "en-US": "Work", "es-ES": "Trabajo" } }
+    ];
+    assert.match(manifestProblems(pkg).join("\n"), /one app is one group/);
+});
+
+test("every bundled app's organization permissions pass the group rule", () => {
+    const apps = join(dashboard, "apps");
+    for (const name of readdirSync(apps)) {
+        const file = join(apps, name, "package.json");
+        if (!existsSync(file)) continue;
+        const pkg = JSON.parse(readFileSync(file, "utf8"));
+        if (!pkg.polaris?.orgPermissionDefs) continue;
+        const problems = manifestProblems(pkg).filter((problem) => problem.includes("orgPermissionDefs"));
+        assert.deepEqual(problems, [], name);
+    }
+});

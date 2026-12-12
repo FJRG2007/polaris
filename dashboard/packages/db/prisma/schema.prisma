@@ -7594,12 +7594,44 @@ model OrganizationMember {
     // running it and on nobody else's.
     restricted Boolean @default(false)
     createdAt DateTime @default(now())
+    // Suspended by whoever runs the roster: kept on it, holding nothing. While set
+    // the row carries the guest role and `restricted`, so every query that already
+    // leaves a guest out leaves them out too; what they held comes back on restore
+    // from the two columns below. Null when not suspended.
+    suspendedAt    DateTime?
+    suspendedById  String?   @db.Uuid
+    // The role they held when suspended, put back on restore.
+    suspendedRole  String?
+    // JSON array of { teamId, role }: the teams they were on, rejoined on restore
+    // where the team still exists.
+    suspendedTeams String?
 
-    org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-    user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+    org         Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+    user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+    permissions OrgMemberPermission[]
 
     @@unique([orgId, userId])
     @@index([userId])
+}
+
+// One organization permission switched on or off for one member, on top of their
+// role. The organization's counterpart of `UserPermission`: for the one person
+// who needs what their role does not carry, or must not have what it does,
+// without a new role per exception. Leaves with the membership.
+model OrgMemberPermission {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    memberId   String   @db.Uuid
+    // An organization permission key, core's or an app's (orgPermissionDefs).
+    permission String
+    // allow | deny
+    effect     String
+    setById    String?  @db.Uuid
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+    member OrganizationMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+    @@unique([memberId, permission])
 }
 
 // Somebody asked to join an organization, waiting on their answer.
