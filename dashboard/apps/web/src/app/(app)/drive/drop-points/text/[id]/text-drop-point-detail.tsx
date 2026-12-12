@@ -24,7 +24,7 @@ import {
     type LinkAdvancedValue
 } from "@/components/link-advanced-fields";
 import { useConfirm } from "@/components/confirm-dialog";
-import { AccountInput } from "@/components/account-input";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { useFormChanged } from "@/lib/use-form-changed";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -349,7 +349,7 @@ export function TextDropPointDetail({
                         </label>
                         <label className="flex flex-col gap-1 text-sm">
                             {t("text.people")}
-                            <AccountInput
+                            <DirectoryPicker mode="text"
                                 name="allowedUsers"
                                 multiple
                                 defaultValue={request.allowedUsers.join(", ")}

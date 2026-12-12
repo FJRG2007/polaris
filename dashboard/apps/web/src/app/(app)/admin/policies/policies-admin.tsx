@@ -28,7 +28,7 @@ import {
     policyTemplateDocument,
     type PolicyTemplateKey
 } from "@polaris/core";
-import { PeoplePicker } from "@/components/people-picker";
+import { DirectoryPicker } from "@/components/directory-picker";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -396,7 +396,7 @@ function PolicyCard({
                 {/* People are found by name rather than listed - a deployment's
                     directory is no select. Picking one attaches at once, as the
                     chips above detach at once. */}
-                <PeoplePicker
+                <DirectoryPicker mode="multiple"
                     picked={[]}
                     label={t("policies.card.attachPerson")}
                     exclude={policy.attachments

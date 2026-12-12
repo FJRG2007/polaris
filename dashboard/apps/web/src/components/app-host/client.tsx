@@ -22,6 +22,8 @@
 import { useAppUrl } from "@/components/app-url";
 import dynamic from "next/dynamic";
 import type { ComponentProps } from "react";
+import type { TextDirectoryProps } from "@/components/directory-picker";
+import type { AccountCandidate } from "@/lib/rich-text/mention-service";
 import { Skeleton } from "@polaris/ui";
 import { provideAppHostUi } from "@polaris/app-host/client";
 import {
@@ -218,7 +220,15 @@ const MediaPlayer = dynamic(
 /** Its module reaches the mention server actions, which nothing that merely
  *  renders a screen should pay for. */
 const AccountInput = dynamic(
-    () => import("@/components/account-input").then((module) => module.AccountInput),
+    () =>
+        import("@/components/directory-picker").then(({ DirectoryPicker }) => {
+            // The host's `accountInput` contract, kept as it was: the one picker
+            // in its text mode, which stores the username or address typed.
+            function AccountInput(props: Omit<TextDirectoryProps<AccountCandidate>, "mode">) {
+                return <DirectoryPicker mode="text" {...props} />;
+            }
+            return AccountInput;
+        }),
     { ssr: false }
 );
 

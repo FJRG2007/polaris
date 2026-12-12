@@ -286,14 +286,14 @@
             "hint": "Los enlaces que ya se han repartido dejarán de funcionar."
         },
         "transfer": {
-            "title": "Traspasarla",
+            "title": "Transferir",
             "nobody": "Solo se puede traspasar la organización a alguien que ya esté en la plantilla, y todavía no hay nadie más.",
-            "to": "Traspasar a",
+            "to": "Transferir a",
             "newOwner": "Nuevo dueño",
-            "choose": "Elige a alguien",
-            "confirmTitle": "¿Traspasar {org} a {name}?",
+            "choose": "Elige a quién",
+            "confirmTitle": "¿Transferir {org} a {name}?",
             "confirmBody": "Pasa a ser el propietario y tú sigues como administrador. Solo esa persona puede deshacerlo.",
-            "confirm": "Traspasar"
+            "confirm": "Transferir"
         },
         "danger": {
             "title": "Eliminar",
@@ -367,7 +367,7 @@
         "saveOrg": "No se ha podido guardar la organización",
         "saveThat": "No se ha podido guardar",
         "changeHandle": "No se cambió el alias",
-        "handOver": "No se ha podido traspasar la organización",
+        "handOver": "No se ha podido transferir la organización",
         "deleteOrg": "No se ha podido eliminar la organización",
         "invite": "No se invitó a esa persona",
         "resend": "No se ha podido reenviar esa invitación",

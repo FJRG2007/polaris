@@ -15,7 +15,7 @@ import { Select } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useState } from "react";
 import type { SharePerson } from "@/lib/drive-sharing";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type DirectoryChoice } from "@/components/directory-picker";
 import { findSharePeopleAction } from "./sharing-actions";
 import * as polls from "./drive-reads";
 
@@ -28,7 +28,7 @@ export function PrincipalPicker({
     onChange: (value: string) => void;
 }) {
     const t = useTranslations("drive");
-    const [picked, setPicked] = useState<readonly PickedPerson[]>([]);
+    const [picked, setPicked] = useState<DirectoryChoice | null>(null);
     const [groups, setGroups] = useState<SharePerson[]>([]);
 
     useEffect(() => {
@@ -42,22 +42,20 @@ export function PrincipalPicker({
 
     return (
         <div className="flex flex-col gap-2">
-            <PeoplePicker
-                picked={picked}
-                onChange={(next) => {
-                    const last = next[next.length - 1];
-                    setPicked(last ? [last] : []);
-                    onChange(last ? `user:${last.id}` : "");
+            <DirectoryPicker
+                value={picked}
+                onChange={(choice) => {
+                    setPicked(choice);
+                    onChange(choice ? `user:${choice.id}` : "");
                 }}
-                max={1}
-                label={t("picker.findAPerson")}
+                aria-label={t("picker.findAPerson")}
                 search={findSharePeopleAction}
             />
             {groups.length > 0 && (
                 <Select
                     value={groupId}
                     onValueChange={(next) => {
-                        setPicked([]);
+                        setPicked(null);
                         onChange(next ? `group:${next}` : "");
                     }}
                     placeholder={t("picker.orAGroup")}

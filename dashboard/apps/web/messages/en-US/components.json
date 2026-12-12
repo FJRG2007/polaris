@@ -844,9 +844,10 @@
         "looking": "Looking",
         "nobody": "Nobody found. An email finds somebody only when typed in full.",
         "failed": "The search did not answer. Try again.",
-        "throttled": "Too many lookups. Try again in {minutes, plural, one {a minute} other {# minutes}}.",
+        "throttled": "Too many searches, try again in {minutes} min.",
         "clear": "Change {name}",
-        "org": "Organization"
+        "org": "Organization",
+        "noIdentity": "No username to send this to"
     },
     "picker": {
         "remove": "Remove {name}",

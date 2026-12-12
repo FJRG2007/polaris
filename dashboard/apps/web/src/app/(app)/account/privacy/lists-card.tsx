@@ -23,7 +23,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { PrivacyListView } from "@/lib/privacy-service";
 import { ListPlus, Loader2, Pencil, Trash2, Users } from "lucide-react";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import {
     createPrivacyListAction,
     deletePrivacyListAction,
@@ -251,7 +251,7 @@ function ListDialog({
                         />
                     </label>
 
-                    <PeoplePicker
+                    <DirectoryPicker mode="multiple"
                         label={t("addSomebody")}
                         picked={editing.members}
                         search={searchPeopleAction}

@@ -286,14 +286,14 @@
             "hint": "Links already handed out will stop working."
         },
         "transfer": {
-            "title": "Hand it over",
+            "title": "Transfer",
             "nobody": "Only somebody already on the roster can be given the organization, and nobody else is on it yet.",
-            "to": "Hand over to",
+            "to": "Transfer to",
             "newOwner": "New owner",
-            "choose": "Choose somebody",
-            "confirmTitle": "Hand {org} to {name}?",
+            "choose": "Choose who",
+            "confirmTitle": "Transfer {org} to {name}?",
             "confirmBody": "They become the owner and you stay on as an admin. Only they can undo it.",
-            "confirm": "Hand over"
+            "confirm": "Transfer"
         },
         "danger": {
             "title": "Delete",
@@ -367,7 +367,7 @@
         "saveOrg": "Could not save the organization",
         "saveThat": "Could not save that",
         "changeHandle": "Could not change the handle",
-        "handOver": "Could not hand over the organization",
+        "handOver": "Could not transfer the organization",
         "deleteOrg": "Could not delete the organization",
         "invite": "Could not invite that person",
         "resend": "Could not send that invitation again",

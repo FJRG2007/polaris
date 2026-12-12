@@ -2,7 +2,7 @@
     "action": "Transfer",
     "actionDenied": "Only whoever manages this can transfer it",
     "title": "Transfer {name}",
-    "description": "Hand it to your account, an organization or another person.",
+    "description": "Transfer it to your account, an organization or another person.",
     "destination": "New owner",
     "destinationPlaceholderAll": "Your account, an organization or a person",
     "destinationSearch": "Search organizations",
@@ -69,6 +69,9 @@
         "busy": "It changed while you were deciding. Open it again.",
         "unsupported": "This cannot go to that owner. Move it to one of your organizations instead.",
         "tooMany": "Too many at once. Move some of them first.",
-        "throttled": "Too many lookups. Try again in {minutes, plural, one {a minute} other {# minutes}}."
+        "throttled": "Too many searches, try again in {minutes} min.",
+        "noSecondFactor": "Set up two-step sign-in to transfer.",
+        "confirmFirst": "Confirm it is you to transfer.",
+        "setUpSecondFactor": "Set up two-step sign-in"
     }
 }

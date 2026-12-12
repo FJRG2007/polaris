@@ -83,7 +83,7 @@ describe("the add-successor dialog", () => {
         expect(screen.getByText("@ana.g")).toBeTruthy();
         expect(screen.queryByTestId("step-up")).toBeNull();
 
-        fireEvent.click(screen.getByText("@ana").closest("button")!);
+        fireEvent.mouseDown(screen.getByText("@ana").closest("[role=option]")!);
         const step = await screen.findByTestId("step-up");
         expect(step.getAttribute("data-purpose")).toBe("account-successor-set:user-heir");
         expect(screen.getByText(/you acknowledge that you own this account/i)).toBeTruthy();
@@ -102,7 +102,7 @@ describe("the add-successor dialog", () => {
         search.mockResolvedValue({ results: [ANA] });
         open();
         type("ana");
-        fireEvent.click((await screen.findByText("@ana")).closest("button")!);
+        fireEvent.mouseDown((await screen.findByText("@ana")).closest("[role=option]")!);
         await screen.findByTestId("step-up");
         fireEvent.click(screen.getByRole("button", { name: "Remove Ana Garcia" }));
         await waitFor(() => expect(screen.queryByTestId("step-up")).toBeNull());

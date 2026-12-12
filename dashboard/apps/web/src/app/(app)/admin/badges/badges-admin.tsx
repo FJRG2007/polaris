@@ -9,7 +9,7 @@
 import * as core from "@polaris/core";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { PeoplePicker } from "@/components/people-picker";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { BadgeIcon } from "@/components/badges/badge-icon";
 import { Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -409,7 +409,7 @@ function HoldersDialog({
                 <DialogHeader>
                     <DialogTitle>{t("admin.manage", { name: badge.name })}</DialogTitle>
                 </DialogHeader>
-                <PeoplePicker
+                <DirectoryPicker mode="multiple"
                     label={t("admin.grant")}
                     picked={[]}
                     exclude={(holders ?? []).map((holder) => holder.id)}

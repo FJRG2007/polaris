@@ -27,7 +27,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import type { StepUpProofInput } from "@polaris/core";
-import { AccountInput } from "@/components/account-input";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { StepUpFields } from "@/components/step-up-fields";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
@@ -228,7 +228,7 @@ function OrgSuccessorDialog({
                         <>
                             <label className={cn(settingType.body, "flex flex-col gap-1")}>
                                 {t("successor.dialog.who")}
-                                <AccountInput
+                                <DirectoryPicker mode="text"
                                     autoFocus
                                     value={identifier}
                                     className="h-9"
