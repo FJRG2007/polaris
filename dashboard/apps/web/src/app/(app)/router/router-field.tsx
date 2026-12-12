@@ -20,7 +20,7 @@ export function Field({
 }: {
     id: string;
     label: string;
-    error?: string | null;
+    error?: React.ReactNode;
     hint?: string;
     children: React.ReactNode;
 }) {

@@ -210,6 +210,19 @@ export async function saveNotificationRuleAction(input: unknown): Promise<{ erro
     return {};
 }
 
+/**
+ * The destination already posting where this form points, asked as it is typed:
+ * targets are stored encrypted, so only the server can compare them. Null for a
+ * form that is not complete yet, or a target that is new.
+ */
+export async function destinationTakenAction(
+    input: unknown
+): Promise<{ id: string; name: string } | null> {
+    const user = await requireUser();
+    const parsed = destinationInputSchema.safeParse(input);
+    return parsed.success ? destinationWithTarget(user.id, parsed.data) : null;
+}
+
 export async function createDestinationAction(
     input: unknown
 ): Promise<{ destination?: DestinationView; error?: string }> {
@@ -226,7 +239,7 @@ export async function createDestinationAction(
     if (taken !== null)
         return {
             error: (await getTranslations("accountNotifications"))("errors.destinationTaken", {
-                name: taken
+                name: taken.name
             })
         };
     const result = await createDestination(user.id, parsed.data);

@@ -179,13 +179,19 @@ export async function resolveDestination(
 export async function destinationWithTarget(
     userId: string,
     input: DestinationInput
-): Promise<string | null> {
+): Promise<{ id: string; name: string } | null> {
     const wanted = listEntryKey(describeTarget(input).target);
     const rows = await prisma.notificationDestination.findMany({
         where: { userId, kind: input.kind },
         orderBy: { createdAt: "desc" },
         take: LISTED_SCAN_LIMIT,
-        select: { name: true, encryptedTarget: true, targetNonce: true, targetKeyId: true }
+        select: {
+            id: true,
+            name: true,
+            encryptedTarget: true,
+            targetNonce: true,
+            targetKeyId: true
+        }
     });
     const key = loadEnv().POLARIS_MASTER_KEY;
     for (const row of rows) {
@@ -199,7 +205,7 @@ export async function destinationWithTarget(
                 },
                 key
             );
-            if (listEntryKey(target) === wanted) return row.name;
+            if (listEntryKey(target) === wanted) return { id: row.id, name: row.name };
         } catch {
             continue;
         }

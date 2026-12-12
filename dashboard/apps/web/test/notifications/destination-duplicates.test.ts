@@ -43,8 +43,12 @@ beforeEach(() => vi.clearAllMocks());
 describe("destinationWithTarget", () => {
     it("names the destination already posting to that URL, read only from the user's same kind", async () => {
         notificationDestination.findMany.mockResolvedValue([
-            { name: "Broken", ...sealed("unreadable") },
-            { name: "Team chat", ...sealed("https://chat.example.test/hooks/T1/AbC") }
+            { id: "fixture-d0", name: "Broken", ...sealed("unreadable") },
+            {
+                id: "fixture-d1",
+                name: "Team chat",
+                ...sealed("https://chat.example.test/hooks/T1/AbC")
+            }
         ]);
         const input = {
             kind: "webhook",
@@ -53,7 +57,10 @@ describe("destinationWithTarget", () => {
             format: "auto",
             minLevel: "info"
         } as const;
-        expect(await destinationWithTarget("u1", input as never)).toBe("Team chat");
+        expect(await destinationWithTarget("u1", input as never)).toEqual({
+            id: "fixture-d1",
+            name: "Team chat"
+        });
         expect(notificationDestination.findMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { userId: "u1", kind: "webhook" }, take: 500 })
         );
@@ -63,10 +70,13 @@ describe("destinationWithTarget", () => {
 
     it("compares a phone number as typed", async () => {
         notificationDestination.findMany.mockResolvedValue([
-            { name: "On call", ...sealed("+34600111222") }
+            { id: "fixture-d2", name: "On call", ...sealed("+34600111222") }
         ]);
         const input = { kind: "sms", label: "x", phone: "+34600111222", minLevel: "info" } as const;
-        expect(await destinationWithTarget("u1", input as never)).toBe("On call");
+        expect(await destinationWithTarget("u1", input as never)).toEqual({
+            id: "fixture-d2",
+            name: "On call"
+        });
     });
 });
 
@@ -74,6 +84,7 @@ describe("projectWebhookWithUrl", () => {
     it("names the project's webhook already posting to that URL", async () => {
         projectWebhook.findMany.mockResolvedValue([
             {
+                id: "fixture-w1",
                 name: "Deploys",
                 encryptedUrl: enc.encode("https://chat.example.test/api/webhooks/1/Tok"),
                 urlNonce: new Uint8Array([1]),
@@ -82,7 +93,7 @@ describe("projectWebhookWithUrl", () => {
         ]);
         expect(
             await projectWebhookWithUrl("p1", "https://chat.example.test/api/webhooks/1/Tok/")
-        ).toBe("Deploys");
+        ).toEqual({ id: "fixture-w1", name: "Deploys" });
         expect(projectWebhook.findMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { projectId: "p1" }, take: 500 })
         );

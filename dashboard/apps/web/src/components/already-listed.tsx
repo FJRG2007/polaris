@@ -9,7 +9,7 @@
  */
 
 import Link from "next/link";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 /** The DOM id of a listed row, so a dialog can point at it. */
@@ -40,6 +40,47 @@ export function useRevealListed() {
         row.focus();
     }, []);
     return { reveal, onCloseAutoFocus };
+}
+
+/** An entry the server says is already listed. */
+export interface ServerListed {
+    readonly id: string;
+    readonly name: string;
+}
+
+/** How long typing pauses before the server is asked. */
+const ASK_DELAY_MS = 350;
+
+/**
+ * The entry the server says `key` repeats, for a list whose values the page never
+ * holds (a webhook URL is a credential). Asked once typing pauses, keyed by `key`
+ * (null asks nothing); an answer for an older key is dropped, and a failed ask
+ * reads as "not listed" since the save checks again.
+ */
+export function useServerListed(
+    key: string | null,
+    ask: () => Promise<ServerListed | null>
+): ServerListed | null {
+    const [answer, setAnswer] = useState<{ key: string; listed: ServerListed | null } | null>(null);
+    const asking = useRef(ask);
+    asking.current = ask;
+    useEffect(() => {
+        if (!key) return;
+        let live = true;
+        const timer = window.setTimeout(() => {
+            void Promise.resolve()
+                .then(() => asking.current())
+                .catch(() => null)
+                .then((listed) => {
+                    if (live) setAnswer({ key, listed });
+                });
+        }, ASK_DELAY_MS);
+        return () => {
+            live = false;
+            window.clearTimeout(timer);
+        };
+    }, [key]);
+    return key && answer?.key === key ? answer.listed : null;
 }
 
 const LISTED_ACTION =

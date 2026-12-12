@@ -256,24 +256,29 @@ export async function listOutboundHooks(userId: string): Promise<OutboundHookVie
 }
 
 /**
- * Whether the user already has an endpoint posting to this URL. The URL is stored
+ * The user's endpoint already posting to this URL, or null. The URL is stored
  * encrypted, so the page cannot tell and this is where the repeat is caught; the
  * user's endpoints are capped (`MAX_OUTBOUND_WEBHOOKS`), so reading them is bounded.
  */
-async function hasHookTo(userId: string, url: string): Promise<boolean> {
+export async function outboundHookTo(
+    userId: string,
+    url: string
+): Promise<{ id: string; name: string } | null> {
     const wanted = listEntryKey(url);
+    if (!wanted) return null;
     const rows = await prisma.outboundWebhook.findMany({
         where: { userId },
-        select: { encryptedUrl: true, urlNonce: true, urlKeyId: true },
+        select: { id: true, name: true, encryptedUrl: true, urlNonce: true, urlKeyId: true },
         take: MAX_OUTBOUND_WEBHOOKS
     });
-    return rows.some((row) => {
+    const found = rows.find((row) => {
         try {
             return listEntryKey(open(row.encryptedUrl, row.urlNonce, row.urlKeyId)) === wanted;
         } catch {
             return false;
         }
     });
+    return found ? { id: found.id, name: found.name } : null;
 }
 
 /** Add an endpoint. The secret is returned here and never again. */
@@ -284,7 +289,7 @@ export async function createOutboundHook(
     if (!(await allowed(userId, "create"))) return { error: "rateLimited" };
     const count = await prisma.outboundWebhook.count({ where: { userId } });
     if (count >= MAX_OUTBOUND_WEBHOOKS) return { error: "limit" };
-    if (await hasHookTo(userId, input.url)) return { error: "taken" };
+    if (await outboundHookTo(userId, input.url)) return { error: "taken" };
     if (!(await addressAllowed(input.url))) return { error: "unreachable" };
 
     const secret = newSigningSecret();

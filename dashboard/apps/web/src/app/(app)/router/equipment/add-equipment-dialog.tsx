@@ -12,6 +12,7 @@
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
+import { AlreadyListed, listedRowId, useRevealListed } from "@/components/already-listed";
 import { useMemo, useState } from "react";
 import { findListed } from "@/lib/list-entry";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -141,6 +142,7 @@ export function AddEquipmentDialog({
         normalizeHost
     );
     const ready = kind !== null && parsed.success && !listed;
+    const { reveal, onCloseAutoFocus } = useRevealListed();
 
     function edited<T>(set: (value: T) => void) {
         return (value: T) => {
@@ -184,7 +186,7 @@ export function AddEquipmentDialog({
     const provider = kind === null ? null : providerOf(kind);
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
-            <ui.DialogContent>
+            <ui.DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("equipment.addTitle")}</ui.DialogTitle>
                     {provider ? (
@@ -258,9 +260,20 @@ export function AddEquipmentDialog({
                             id="equipment-host"
                             label={`${t("equipment.host")} *`}
                             error={
-                                listed
-                                    ? t("equipment.errors.listed", { name: listed.name })
-                                    : issueOf("host")
+                                listed ? (
+                                    <AlreadyListed
+                                        name={listed.name}
+                                        message={t("equipment.errors.listed", {
+                                            name: listed.name
+                                        })}
+                                        onShow={() => {
+                                            reveal(listedRowId("equipment", listed.id));
+                                            onClose();
+                                        }}
+                                    />
+                                ) : (
+                                    issueOf("host")
+                                )
                             }
                             hint={t(`equipment.providerCopy.${provider.kind}.hostHint`)}
                         >

@@ -21,6 +21,7 @@ import { ReadFailure } from "../read-failure";
 import { NetworksPanel } from "./networks-panel";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import { AccessPointsPanel } from "./access-points-panel";
+import { LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
 import { ControllerPanel, controllerLink } from "./controller-panel";
 import type { ControllerView } from "@/lib/router/equipment/controller-service";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
@@ -263,7 +264,7 @@ function EquipmentCard({
     const provider = providerOf(item.kind);
     const Icon = provider.role === "router" ? Router : Wifi;
     return (
-        <ui.Card>
+        <ui.Card id={listedRowId("equipment", item.id)} tabIndex={-1} className={LISTED_ROW_FOCUS}>
             <ui.CardHeader className="flex min-w-0 flex-row flex-wrap items-center gap-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <ui.CardTitle className="min-w-0 truncate" title={item.name}>

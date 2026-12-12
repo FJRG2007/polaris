@@ -26,6 +26,18 @@ async function refusal(code: hooks.HookRefusal | "invalid" | "notSaved"): Promis
         : t(`webhooks.errors.${code}`);
 }
 
+/**
+ * The account's endpoint already posting to this URL, asked as it is typed: the
+ * URL is stored encrypted, so only the server can compare it. Null when it is new.
+ */
+export async function outboundHookTakenAction(
+    url: unknown
+): Promise<{ id: string; name: string } | null> {
+    const user = await requirePermission("automations.use");
+    const parsed = outboundWebhookInputSchema.shape.url.safeParse(url);
+    return parsed.success ? hooks.outboundHookTo(user.id, parsed.data) : null;
+}
+
 export async function createOutboundHookAction(
     input: unknown
 ): Promise<{ hook?: hooks.OutboundHookView; secret?: string; error?: string }> {

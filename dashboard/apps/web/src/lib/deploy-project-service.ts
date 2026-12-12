@@ -676,13 +676,13 @@ export async function listProjectWebhooks(projectId: string): Promise<ProjectWeb
 export async function projectWebhookWithUrl(
     projectId: string,
     url: string
-): Promise<string | null> {
+): Promise<{ id: string; name: string } | null> {
     const wanted = listEntryKey(url);
     const rows = await prisma.projectWebhook.findMany({
         where: { projectId },
         orderBy: { createdAt: "desc" },
         take: LISTED_SCAN_LIMIT,
-        select: { name: true, encryptedUrl: true, urlNonce: true, urlKeyId: true }
+        select: { id: true, name: true, encryptedUrl: true, urlNonce: true, urlKeyId: true }
     });
     const key = loadEnv().POLARIS_MASTER_KEY;
     for (const row of rows) {
@@ -695,7 +695,7 @@ export async function projectWebhookWithUrl(
                 },
                 key
             );
-            if (listEntryKey(stored) === wanted) return row.name;
+            if (listEntryKey(stored) === wanted) return { id: row.id, name: row.name };
         } catch {
             continue;
         }

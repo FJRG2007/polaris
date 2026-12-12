@@ -34,9 +34,9 @@ const CORE = {
     addedAt: "2026-01-01T00:00:00.000Z"
 } as const;
 
-function open(existing: readonly (typeof CORE)[] = []) {
+function open(existing: readonly (typeof CORE)[] = [], onClose: () => void = () => {}) {
     render(
-        <AddEquipmentDialog existing={existing as never} onClose={() => {}} onAdded={() => {}} />,
+        <AddEquipmentDialog existing={existing as never} onClose={onClose} onAdded={() => {}} />,
         {
             wrapper: MessagesWrapper
         }
@@ -117,8 +117,19 @@ describe("AddEquipmentDialog", () => {
                 .getByRole("button", { name: "Read certificate" })
                 .getAttribute("aria-disabled")
         ).toBe("true");
+        expect(within(dialog).getByRole("button", { name: "Show it" })).toBeTruthy();
         // Another port is another device.
         fireEvent.change(within(dialog).getByLabelText("Port"), { target: { value: "8443" } });
         expect(within(dialog).queryByText("Already added as Core router.")).toBeNull();
+    });
+    it("closes on the device already listed when Show it is pressed", () => {
+        const onClose = vi.fn();
+        const dialog = open([CORE], onClose);
+        fireEvent.click(within(dialog).getByRole("button", { name: /MikroTik/ }));
+        fireEvent.change(within(dialog).getByLabelText("Address *"), {
+            target: { value: "192.0.2.1" }
+        });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Show it" }));
+        expect(onClose).toHaveBeenCalled();
     });
 });
