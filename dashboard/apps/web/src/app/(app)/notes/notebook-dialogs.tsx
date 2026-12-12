@@ -15,7 +15,8 @@ import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { Import, Loader2, Trash2, Users } from "lucide-react";
 import { PersonName, PersonRow } from "@/components/person-name";
 import { ChooseFilesDialog } from "@/components/file-picker/choose-files-dialog";
@@ -197,10 +198,7 @@ export function NotebookPeopleDialog({
     const [people, setPeople] = useState<ShelfPerson[]>([]);
     const [teams, setTeams] = useState<ShelfTeam[]>([]);
     const [eligible, setEligible] = useState<{ id: string; name: string }[]>([]);
-    const [query, setQuery] = useState("");
-    const [found, setFound] = useState<{ id: string; name: string }[]>([]);
     const [error, setError] = useState("");
-    const search = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const load = async (id: string) => {
         const result = await actions.spaceAccessAction(id);
@@ -216,28 +214,21 @@ export function NotebookPeopleDialog({
     useEffect(() => {
         if (!spaceId) return;
         setError("");
-        setQuery("");
-        setFound([]);
         void load(spaceId);
     }, [spaceId]);
 
-    // Typed rather than pressed: a picker that waits for a button is a picker
-    // people give up on. Debounced so a name is one query rather than eight.
-    useEffect(() => {
-        if (search.current) clearTimeout(search.current);
-        const term = query.trim();
-        if (term.length < 2) {
-            setFound([]);
-            return;
-        }
-        search.current = setTimeout(async () => {
+    // Somebody already on the notebook is not offered as if adding them did
+    // something.
+    const search = useCallback(
+        async (term: string) => {
             const result = await actions.searchNotePeopleAction(term);
-            setFound(result.results ?? []);
-        }, 250);
-        return () => {
-            if (search.current) clearTimeout(search.current);
-        };
-    }, [query]);
+            const on = new Set(people.map((person) => person.userId));
+            return "error" in result && result.error
+                ? { error: result.error }
+                : { results: (result.results ?? []).filter((person) => !on.has(person.id)) };
+        },
+        [people]
+    );
 
     const act = async (run: () => Promise<{ error?: string }>) => {
         const result = await runAction(run, setError);
@@ -246,8 +237,6 @@ export function NotebookPeopleDialog({
             router.refresh();
         }
     };
-
-    const already = new Set(people.map((person) => person.userId));
 
     return (
         <Dialog open={spaceId !== null} onOpenChange={(next) => !next && onOpenChange(null)}>
@@ -259,41 +248,22 @@ export function NotebookPeopleDialog({
 
                 <div className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">
-                        <Input
-                            value={query}
+                        <DirectoryPicker
+                            value={null}
+                            onChange={(person) => {
+                                if (!person || !spaceId) return;
+                                void act(() =>
+                                    actions.grantSpaceAction({
+                                        spaceId,
+                                        userId: person.id,
+                                        role: "member"
+                                    })
+                                );
+                            }}
+                            search={search}
                             placeholder={t("notebook.findPerson")}
                             aria-label={t("notebook.findPerson")}
-                            onChange={(event) => setQuery(event.target.value)}
                         />
-                        {found.length > 0 && (
-                            <ul className="flex flex-col gap-0.5 rounded-md border border-border p-1">
-                                {found
-                                    .filter((person) => !already.has(person.id))
-                                    .map((person) => (
-                                        <li key={person.id}>
-                                            <PersonRow
-                                                as="button"
-                                                personId={person.id}
-                                                type="button"
-                                                className="w-full rounded px-2 py-1.5 text-start text-sm transition-colors hover:bg-muted"
-                                                onClick={() => {
-                                                    setQuery("");
-                                                    setFound([]);
-                                                    void act(() =>
-                                                        actions.grantSpaceAction({
-                                                            spaceId,
-                                                            userId: person.id,
-                                                            role: "member"
-                                                        })
-                                                    );
-                                                }}
-                                            >
-                                                <PersonName id={person.id} name={person.name} />
-                                            </PersonRow>
-                                        </li>
-                                    ))}
-                            </ul>
-                        )}
                     </div>
 
                     <ul className="flex flex-col gap-1">

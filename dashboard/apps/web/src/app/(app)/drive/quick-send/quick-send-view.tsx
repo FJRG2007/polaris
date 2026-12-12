@@ -15,10 +15,11 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { findTransferPeopleAction } from "../transfer-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useEffect, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useState, type DragEvent } from "react";
+import { DirectoryPicker, type DirectoryAnswer, type FoundPerson, type PickedPerson } from "@/components/directory-picker";
 import type { TransferView } from "@/lib/disposable-transfer-service";
-import { Button, CopyButton, Input, Select, Textarea } from "@polaris/ui";
-import { Clock, Download, FileUp, Send, Trash2, Upload, User, X } from "lucide-react";
+import { Button, CopyButton, Select, Textarea } from "@polaris/ui";
+import { Clock, Download, FileUp, Send, Trash2, Upload, X } from "lucide-react";
 import {
     createQuickSendAction,
     finishQuickSendAction,
@@ -29,12 +30,6 @@ import {
 const EXPIRIES = ["1h", "1d", "3d", "7d", "14d"] as const;
 const DOWNLOADS = [1, 5, 10, 50, 0] as const;
 const MAX_FILES = 50;
-
-interface Person {
-    id: string;
-    name: string;
-    allowed: boolean;
-}
 
 export function QuickSendView({
     initial,
@@ -53,9 +48,7 @@ export function QuickSendView({
     const [expiry, setExpiry] = useState<(typeof EXPIRIES)[number]>("1d");
     const [downloads, setDownloads] = useState<number>(1);
     const [note, setNote] = useState("");
-    const [people, setPeople] = useState<Person[]>([]);
-    const [query, setQuery] = useState("");
-    const [found, setFound] = useState<Person[]>([]);
+    const [people, setPeople] = useState<readonly PickedPerson[]>([]);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [made, setMade] = useState<{ url: string; notified: number; refused: number } | null>(null);
@@ -64,24 +57,21 @@ export function QuickSendView({
 
     useEffect(() => setTransfers(initial), [initial]);
 
-    // People search, debounced; a stale answer never overwrites a newer one.
-    useEffect(() => {
-        const text = query.trim();
-        if (text.length < 2) {
-            setFound([]);
-            return;
-        }
-        let live = true;
-        const timer = setTimeout(() => {
-            void findTransferPeopleAction(text)
-                .then((answer) => live && setFound(answer.results))
-                .catch(() => live && setFound([]));
-        }, 250);
-        return () => {
-            live = false;
-            clearTimeout(timer);
-        };
-    }, [query]);
+    // Somebody who takes no transfers is listed grayed, with the reason.
+    const search = useCallback(
+        async (text: string): Promise<DirectoryAnswer<FoundPerson>> => {
+            const answer = await findTransferPeopleAction(text);
+            if ("error" in answer) return { error: answer.error };
+            return {
+                results: answer.results.map((person) => ({
+                    id: person.id,
+                    name: person.name,
+                    unavailable: person.allowed ? undefined : t("disposable.notReceiving")
+                }))
+            };
+        },
+        [t]
+    );
 
     const total = files.reduce((sum, file) => sum + file.size, 0);
     const tooBig = total > maxBytes;
@@ -268,61 +258,17 @@ export function QuickSendView({
                     </div>
 
                     <div className="flex min-w-0 flex-col gap-2">
-                        <label className="flex min-w-0 flex-col gap-1 text-sm">
-                            {t("disposable.sendTo")}
-                            <Input
-                                value={query}
-                                onChange={(event) => setQuery(event.target.value)}
+                        <div className="flex min-w-0 flex-col gap-1 text-sm">
+                            <span>{t("disposable.sendTo")}</span>
+                            <DirectoryPicker
+                                mode="multiple"
+                                picked={people}
+                                onChange={setPeople}
+                                search={search}
                                 placeholder={t("disposable.sendToHint")}
+                                aria-label={t("disposable.sendTo")}
                             />
-                        </label>
-                        {found.length > 0 ? (
-                            <ul className="flex max-h-48 min-w-0 flex-col overflow-y-auto overscroll-contain rounded-md border border-border">
-                                {found.map((person) => (
-                                    <li key={person.id}>
-                                        <button
-                                            type="button"
-                                            disabled={!person.allowed || people.some((p) => p.id === person.id)}
-                                            title={person.allowed ? undefined : t("disposable.notReceiving")}
-                                            onClick={() => {
-                                                setPeople((current) => [...current, person]);
-                                                setQuery("");
-                                            }}
-                                            className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted disabled:opacity-50"
-                                        >
-                                            <User className="size-4 shrink-0" aria-hidden />
-                                            <span className="min-w-0 flex-1 truncate" title={person.name}>{person.name}</span>
-                                            {!person.allowed ? (
-                                                <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("disposable.notReceiving")}>
-                                                    {t("disposable.notReceiving")}
-                                                </span>
-                                            ) : null}
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        ) : null}
-                        {people.length > 0 ? (
-                            <div className="flex min-w-0 flex-wrap gap-1.5">
-                                {people.map((person) => (
-                                    <span
-                                        key={person.id}
-                                        className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
-                                    >
-                                        <span className="truncate" title={person.name}>{person.name}</span>
-                                        <button
-                                            type="button"
-                                            aria-label={t("disposable.removePerson", { name: person.name })}
-                                            onClick={() =>
-                                                setPeople((current) => current.filter((p) => p.id !== person.id))
-                                            }
-                                        >
-                                            <X className="size-3" />
-                                        </button>
-                                    </span>
-                                ))}
-                            </div>
-                        ) : null}
+                        </div>
                         <Textarea
                             value={note}
                             maxLength={500}

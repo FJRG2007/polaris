@@ -19,6 +19,7 @@ import { requireUser } from "@/lib/session";
 import { withTransferProof } from "@/lib/transfer/second-factor";
 import { revalidatePath } from "next/cache";
 import { findPeople } from "@/lib/people-search";
+import { unlessThrottled } from "@/lib/people/lookup-refusal";
 import { normalizeRelPath } from "@polaris/core";
 import { recordAudit } from "@/lib/audit-service";
 import * as transfers from "@/lib/drive-transfer-service";
@@ -58,20 +59,25 @@ async function refusal(caught: unknown): Promise<{ error: string }> {
  *  is not a way around somebody having taken themselves out of being found. */
 export async function findTransferPeopleAction(
     query: string
-): Promise<{ results: { id: string; name: string; allowed: boolean }[]; withheld: number }> {
+): Promise<
+    | { results: { id: string; name: string; allowed: boolean }[]; withheld: number }
+    | { error: string }
+> {
     const user = await requireUser();
-    const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
-    const allowed = await transfers.mayReceiveFrom(
-        user.id,
-        found.people.map((person) => person.id)
-    );
-    return {
-        // Everybody found is shown, with those who take transfers marked. Hiding
-        // the rest would answer "what is that person's setting" by omission, and
-        // a name that is there but not offered says nothing about why.
-        results: found.people.map((person) => ({ ...person, allowed: allowed.has(person.id) })),
-        withheld: found.withheld
-    };
+    return unlessThrottled(async () => {
+        const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
+        const allowed = await transfers.mayReceiveFrom(
+            user.id,
+            found.people.map((person) => person.id)
+        );
+        return {
+            // Everybody found is shown, with those who take transfers marked. Hiding
+            // the rest would answer "what is that person's setting" by omission, and
+            // a name that is there but not offered says nothing about why.
+            results: found.people.map((person) => ({ ...person, allowed: allowed.has(person.id) })),
+            withheld: found.withheld
+        };
+    });
 }
 
 /** The organizations this account could put something on the shelf of. */

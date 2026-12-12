@@ -78,10 +78,11 @@ export interface DirectoryHit {
     readonly unavailable?: string;
 }
 
-/** Somebody picked in `multiple` mode. */
+/** Somebody picked in `multiple` mode - a person unless `kind` says otherwise. */
 export interface PickedPerson {
     readonly id: string;
     readonly name: string;
+    readonly kind?: DirectoryEntry["kind"];
 }
 
 /** Somebody a people search found. */
@@ -106,6 +107,11 @@ type Search<T> = (query: string) => Promise<DirectoryAnswer<T>>;
 /** One empty answer, so clearing an empty list is not a change React redraws
  *  for - a caller's inline `search` would otherwise ask again on every draw. */
 const NONE: readonly never[] = [];
+
+/** One pick's identity: a person and an organization may share an id. */
+function keyOf(one: { readonly id: string; readonly kind?: string | undefined; }): string {
+    return `${one.kind ?? "user"}:${one.id}`;
+}
 
 /** Stands for "the search threw", worded at render time. */
 const FAILED = "\u0000failed";
@@ -142,6 +148,9 @@ export interface MultipleDirectoryProps<P extends FoundPerson> extends BaseProps
     readonly max?: number;
     readonly label?: string;
     readonly search: Search<P>;
+    /** Options shown before anything is typed (organizations), and kept while
+     *  typing when their name matches. */
+    readonly fixed?: readonly P[];
     /** What to offer beside somebody who cannot be picked - the way to change
      *  that, when there is one. */
     readonly unavailableAction?: (person: P) => ReactNode;
@@ -159,6 +168,10 @@ export interface TextDirectoryProps<T extends DirectoryHit> extends BaseProps {
     readonly onPick?: (hit: T) => void;
     /** Enter pressed with no list open: the form would submit, the caller acts. */
     readonly onEnter?: () => void;
+    /** False: Enter always goes to `onEnter`, and a suggestion is taken by
+     *  click or Tab only - for a field whose Enter acts on exactly what was
+     *  typed, where taking the first suggestion would act on somebody else. */
+    readonly pickOnEnter?: boolean;
     /** Several accounts in one field, separated by commas. */
     readonly multiple?: boolean;
     readonly autoFocus?: boolean;
@@ -641,6 +654,7 @@ function MultiplePicker<P extends FoundPerson>({
     max,
     label,
     search,
+    fixed = NONE,
     unavailableAction,
     placeholder,
     id,
@@ -657,8 +671,16 @@ function MultiplePicker<P extends FoundPerson>({
     const typed = asking.length >= DIRECTORY_SEARCH_MIN;
     const found = useDirectorySearch(typed ? asking : null, search, SEARCH_AFTER);
 
-    const taken = new Set([...exclude, ...picked.map((person) => person.id)]);
-    const offered = found.results.filter((person) => !taken.has(person.id));
+    // A person and an organization never share a key, whatever their ids.
+    const taken = new Set([...exclude.map((one) => keyOf({ id: one })), ...picked.map(keyOf)]);
+    const needle = asking.toLowerCase();
+    const listed = typed
+        ? [...fixed.filter((one) => one.name.toLowerCase().includes(needle)), ...found.results]
+        : fixed;
+    const offered = listed.filter((person, index) => {
+        const key = keyOf(person);
+        return !taken.has(key) && listed.findIndex((other) => keyOf(other) === key) === index;
+    });
     const full = max !== undefined && picked.length >= max;
 
     function choose(person: P): void {
@@ -669,12 +691,15 @@ function MultiplePicker<P extends FoundPerson>({
         setQuery("");
         found.reset();
         setOpen(false);
-        onChange([...picked, { id: person.id, name: person.name }]);
+        const pick: PickedPerson = person.kind && person.kind !== "user"
+            ? { id: person.id, name: person.name, kind: person.kind }
+            : { id: person.id, name: person.name };
+        onChange([...picked, pick]);
     }
     const keys = useListKeys(offered, open, setOpen, choose);
 
     const name = ariaLabel ?? label ?? t("picker.label");
-    const showing = open && typed;
+    const showing = open && (typed || offered.length > 0);
     // Why the list is short, when it is short for a reason: somebody who has
     // just typed a colleague's name and been told "nobody" reads it as a broken
     // search. Only Chat's search holds anybody back, so this is never untrue.
@@ -689,15 +714,15 @@ function MultiplePicker<P extends FoundPerson>({
                 {picked.length > 0 && (
                     <ul className="flex flex-wrap gap-1">
                         {picked.map((person) => (
-                            <li key={person.id} className="min-w-0">
+                            <li key={keyOf(person)} className="min-w-0">
                                 <PersonRow
                                     as="span"
-                                    personId={person.id}
+                                    personId={(person.kind ?? "user") === "user" ? person.id : null}
                                     className="flex min-w-0 items-center gap-1 rounded-full bg-muted py-0.5 ps-0.5 pe-1.5 text-xs"
                                 >
-                                    <Avatar person={person} size={18} />
+                                    <ChoiceFace choice={person} size={18} />
                                     <span className="max-w-[10rem] truncate" title={person.name}>
-                                        <PersonName id={person.id} name={person.name} />
+                                        <HitName hit={person} />
                                     </span>
                                     <button
                                         type="button"
@@ -705,7 +730,7 @@ function MultiplePicker<P extends FoundPerson>({
                                         aria-label={t("picker.remove", { name: person.name })}
                                         onClick={() =>
                                             onChange(
-                                                picked.filter((entry) => entry.id !== person.id)
+                                                picked.filter((entry) => keyOf(entry) !== keyOf(person))
                                             )
                                         }
                                         className="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
@@ -774,6 +799,7 @@ function TextPicker<T extends DirectoryHit>({
     onValueChange,
     onPick,
     onEnter,
+    pickOnEnter = true,
     multiple = false,
     autoFocus = false,
     className,
@@ -905,7 +931,8 @@ function TextPicker<T extends DirectoryHit>({
                             }}
                             onBlur={() => setOpen(false)}
                             onKeyDown={(event) => {
-                                if (showing && (event.key === "Tab" || event.key === "Enter")) {
+                                const enterTyped = event.key === "Enter" && !pickOnEnter;
+                                if (showing && (event.key === "Tab" || (event.key === "Enter" && pickOnEnter))) {
                                     // Enter would submit the form and Tab would leave
                                     // it before the name on show had been taken.
                                     const option = options[keys.active];
@@ -915,8 +942,8 @@ function TextPicker<T extends DirectoryHit>({
                                         return;
                                     }
                                 }
-                                if (keys.onKeyDown(event)) return;
-                                if (event.key === "Enter" && onEnter && !showing) {
+                                if (!enterTyped && keys.onKeyDown(event)) return;
+                                if (event.key === "Enter" && onEnter && (!showing || enterTyped)) {
                                     event.preventDefault();
                                     onEnter();
                                 }

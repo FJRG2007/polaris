@@ -54,7 +54,9 @@ normalized term, as the right caller, and a refused lookup reads nothing.
 ## Picker: screens
 
 One component, `components/directory-picker.tsx`, in three modes: `single`
-(one person or organization), `multiple` (people as chips) and `text` (stores
+(one person or organization), `multiple` (people and organizations as chips,
+with fixed options such as the caller's organizations listed before anything is
+typed) and `text` (stores
 the username or address typed; comma lists; FormData-friendly). The old
 `components/people-picker.tsx` and `components/account-input.tsx` are removed.
 Verified by `test/components/directory-picker.test.tsx` (every mode), the
@@ -92,7 +94,12 @@ typecheck, and every suite that renders the screen (named where one exists).
 | `components/link-advanced-fields.tsx` | text (multiple) | done | `test/components/link-advanced-limits.test.ts` |
 | `components/app-host/client.tsx` `accountInput.AccountInput` (calendar attendees and proposals, game-server players) | text | done | host contract kept; `test/build/app-host-contract.test.ts`, game-server and calendar suites |
 | `tasks/task-share.tsx`, `vault/vaults/vaults-view.tsx`, `vpn/vpn-admin-settings.tsx`, `chat/meetings/meeting-invitation.tsx`, `admin/users/invite-dialog.tsx` (email inputs) | - | exempt | addresses to send to, not accounts to find; task, vault and VPN lookups are guarded server-side |
-| `drive/send-dialog.tsx` (send to people and organizations) | - | not migrated | its own checklist of people and organizations over the guarded `findPeople`; see below |
+| `drive/send-dialog.tsx` (send to people and organizations) | multiple (organizations up front) | done | `test/drive/send-dialog.test.tsx` |
+| `drive/quick-send/quick-send-view.tsx` | multiple | done | `test/drive/quick-send-picker.test.tsx` |
+| `notes/notebook-dialogs.tsx` (a notebook's people) | single (acts on pick) | done | `test/notes/notebook-people-picker.test.tsx` |
+| `account/friends/friends-view.tsx` (add friend) | text (acts on pick; Enter asks by handle) | done | `test/account/add-friend-picker.test.tsx`, `test/chat/remove-friend-everywhere.test.tsx` |
+| `tasks/task-share-sheet.tsx` | - | exempt | chooses conversations; a person found by name is merged into the same list as a chat, so it is a conversation chooser, not an account picker; its search is guarded server-side |
+| game servers `minecraft-players.tsx`, `ark-panel.tsx` (`findXPlayerByUserAction`) | - | exempt | one exact lookup of a linked game account on a button press, not a list |
 
 ## Throttled lookups
 
@@ -100,6 +107,8 @@ One sentence for every throttled or blocked lookup, `components.directory.thrott
 ("Too many searches, try again in N min.", es-ES alongside), mapped from
 `LookupThrottled` with `throttledMinutes()` in each search action;
 `/api/polar/people` answers 429 with `Retry-After`, never 500.
+Drive's `findTransferPeopleAction` (send dialog, quick send) answers it the
+same way: `test/drive/transfer-people-throttled.test.ts`.
 
 ## Transfers: a fresh second factor every time
 
@@ -132,9 +141,6 @@ organization's ownership card and the chat group's.
 
 ## Not done in this branch
 
-- `drive/send-dialog.tsx` keeps its own list of people and organizations with
-  checkboxes (several recipients, organizations listed before typing); folding
-  it into `DirectoryPicker` needs organizations in the `multiple` mode.
 - Step-up has no passkey proof in Polaris today; the second factor a transfer
   asks for is whatever the account armed (authenticator or a delivered code),
   never the password.
