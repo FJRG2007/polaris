@@ -133,8 +133,30 @@ const NAMED: Partial<Record<string, (ids: string[]) => Promise<{ id: string; nam
     "note.space": (ids) => prisma.noteSpace.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
     "chat.space": (ids) => prisma.chatSpace.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
     "remote-desktops.computer": (ids) =>
-        prisma.remoteComputer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })
+        prisma.remoteComputer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
+    "office.document": async (ids) =>
+        (await prisma.officeDocument.findMany({ where: { id: { in: ids } }, select: { id: true, title: true } })).map(
+            (row) => ({ id: row.id, name: row.title })
+        )
 };
+
+/** The readable names of these things, keyed `subject:id`: one query per kind
+ *  that has a name, none for the kinds that do not. */
+export async function subjectNames(
+    things: readonly { subject: string; subjectId: string }[]
+): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    const bySubject = new Map<string, string[]>();
+    for (const thing of things) bySubject.set(thing.subject, [...(bySubject.get(thing.subject) ?? []), thing.subjectId]);
+    await Promise.all(
+        [...bySubject].map(async ([subject, ids]) => {
+            const read = NAMED[subject];
+            if (!read) return;
+            for (const row of await read([...new Set(ids)])) names.set(`${subject}:${row.id}`, row.name);
+        })
+    );
+    return names;
+}
 
 /**
  * Everybody off the roster who holds a grant on one of this organization's
@@ -162,16 +184,7 @@ export async function outsideCollaborators(orgId: string): Promise<OutsideCollab
     const outside = grants.filter((grant) => !onRoster.has(grant.principalId)).reverse();
     if (outside.length === 0) return [];
 
-    const names = new Map<string, string>();
-    const bySubject = new Map<string, string[]>();
-    for (const grant of outside) bySubject.set(grant.subjectType, [...(bySubject.get(grant.subjectType) ?? []), grant.subjectId]);
-    await Promise.all(
-        [...bySubject].map(async ([subject, ids]) => {
-            const read = NAMED[subject];
-            if (!read) return;
-            for (const row of await read([...new Set(ids)])) names.set(`${subject}:${row.id}`, row.name);
-        })
-    );
+    const names = await subjectNames(outside.map((grant) => ({ subject: grant.subjectType, subjectId: grant.subjectId })));
 
     const person = new Map(people.map((row) => [row.id, row]));
     const grouped = new Map<string, OutsideCollaboratorView>();

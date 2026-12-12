@@ -171,6 +171,18 @@
             "revoked": "Access removed.",
             "revokeFailed": "The access could not be removed. Try again.",
             "unnamed": "Unnamed"
+        },
+        "access": {
+            "open": "Access",
+            "title": "What {name} reaches",
+            "hint": "The organization's things shared with this person, one of their teams or their role. Their role also reaches what it allows across every thing of a kind.",
+            "role": "Role: {role}",
+            "empty": "Nothing has been shared with them yet. They reach what their role allows.",
+            "viaPerson": "Shared with them",
+            "viaTeam": "Through the team {name}",
+            "viaRole": "Through the role {name}",
+            "loading": "Loading access",
+            "unnamed": "Unnamed"
         }
     },
     "teams": {
@@ -246,7 +258,10 @@
         "areas": {
             "general": "General",
             "people": "People",
-            "work": "Work"
+            "work": "Work",
+            "notes": "Notes",
+            "tasks": "Tasks",
+            "office": "Office"
         },
         "permissions": {
             "orgRead": "See the organization, its people and its teams",
@@ -261,7 +276,16 @@
             "vaultManage": "Run the shared vault's collections and members",
             "driveManage": "Add to and change the organization's files",
             "mailManage": "Hand out the organization's mailboxes",
-            "agentsManage": "Start the organization's agent sessions and run its environments"
+            "agentsManage": "Start the organization's agent sessions and run its environments",
+            "notesView": "Read the internal notebooks (already included unless the role is Guest)",
+            "notesEdit": "Write in the organization's internal notebooks",
+            "notesManage": "Administer every notebook of the organization",
+            "tasksView": "Read the internal task spaces (already included unless the role is Guest)",
+            "tasksEdit": "Work in the organization's internal task spaces",
+            "tasksManage": "Administer every task space of the organization",
+            "officeView": "Read the organization's documents",
+            "officeEdit": "Edit the organization's documents",
+            "officeManage": "Create documents for the organization and run them all"
         }
     },
     "settings": {
@@ -399,7 +423,8 @@
         "handOut": "That mailbox could not be handed out.",
         "takeBack": "That mailbox could not be taken back.",
         "sealedChatOff": "Encrypted chat is not on in this Polaris.",
-        "sealedDevicesNotShorter": "Pick fewer days than this Polaris already allows."
+        "sealedDevicesNotShorter": "Pick fewer days than this Polaris already allows.",
+        "accessFailed": "The access list could not be read. Try again."
     },
     "quotas": {
         "title": "Limits",

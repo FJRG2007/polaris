@@ -52,6 +52,7 @@ import {
 } from "@/app/(app)/account/organizations/actions";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 import { OutsideCollaborators, type OutsideCollaboratorRow } from "@/components/access/outside-collaborators";
+import { MemberAccessButton } from "./member-access-dialog";
 
 export interface RoleOption {
     readonly slug: string;
@@ -278,6 +279,16 @@ export function PeopleView({
                                                         )}
                                                     </td>
                                                     <td className="px-3 py-2 text-end">
+                                                        <span className="inline-flex items-center justify-end gap-1">
+                                                            {(canManage || self) && (
+                                                                <MemberAccessButton
+                                                                    orgId={orgId}
+                                                                    userId={member.userId}
+                                                                    name={member.name}
+                                                                    roleName={member.roleName}
+                                                                    canRevoke={canManage}
+                                                                />
+                                                            )}
                                                         {!owner && (canManage || self) && (
                                                             <button
                                                                 type="button"
@@ -318,6 +329,7 @@ export function PeopleView({
                                                                 <X className="size-4 shrink-0" />
                                                             </button>
                                                         )}
+                                                        </span>
                                                     </td>
                                                 </PersonRow>
                                             );

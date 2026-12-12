@@ -91,6 +91,42 @@ export const CRM_REQUEST_URL_MAX = 2048;
  * nothing here about the instance: an organization runs its own work, not the
  * Polaris it happens to live on.
  */
+/**
+ * The apps an organization's role is granted per level: `<app>.view`,
+ * `<app>.edit`, `<app>.manage`. An app joins this list when its checks and
+ * lists honor all three, so the role editor never offers a key nothing reads.
+ */
+export const ORG_ACCESS_APPS = ["notes", "tasks", "office"] as const;
+
+export type OrgAccessApp = (typeof ORG_ACCESS_APPS)[number];
+
+/** The apps whose internal things the roster already saw before the levels:
+ *  `<app>.view` is implied by `org.read` there and nowhere else, so no role
+ *  reaches more than it did. */
+const ROSTER_SEES: ReadonlySet<string> = new Set(["notes", "tasks"]);
+
+/** The levels, weakest first: each one implies those before it. */
+export const ORG_ACCESS_LEVELS = ["view", "edit", "manage"] as const;
+
+export type OrgAccessLevel = (typeof ORG_ACCESS_LEVELS)[number];
+
+const ORG_APP_ACCESS_KEYS = [
+    "notes.view",
+    "notes.edit",
+    "notes.manage",
+    "tasks.view",
+    "tasks.edit",
+    "tasks.manage",
+    "office.view",
+    "office.edit",
+    "office.manage"
+] as const;
+
+/** The permission key one app's level is granted as. */
+export function orgAccessKey(app: OrgAccessApp, level: OrgAccessLevel): OrgPermission {
+    return `${app}.${level}`;
+}
+
 export const ORG_PERMISSIONS = [
     "org.read",
     "people.manage",
@@ -114,7 +150,13 @@ export const ORG_PERMISSIONS = [
     // running its shared environments. Seeing them is being on the roster.
     "agents.manage",
     "activity.read",
-    "settings.manage"
+    "settings.manage",
+    // What a role reaches in each app, on the organization's things of that
+    // kind: see, change, run. Each level implies the ones under it, and where
+    // the roster already saw an app's internal things `org.read` implies seeing
+    // them (see `hasOrgPermission`), so a role that existed before these keys
+    // reaches exactly what it did.
+    ...ORG_APP_ACCESS_KEYS
 ] as const;
 
 /** A permission Polaris itself defines for every organization. */
@@ -165,7 +207,16 @@ export const ORG_PERMISSION_META: Readonly<
     "agents.manage": {
         area: "Work",
         label: "Start the organization's agent sessions and run its environments"
-    }
+    },
+    "notes.view": { area: "Notes", label: "Read the internal notebooks (already included unless the role is Guest)" },
+    "notes.edit": { area: "Notes", label: "Write in the organization's internal notebooks" },
+    "notes.manage": { area: "Notes", label: "Administer every notebook of the organization" },
+    "tasks.view": { area: "Tasks", label: "Read the internal task spaces (already included unless the role is Guest)" },
+    "tasks.edit": { area: "Tasks", label: "Work in the organization's internal task spaces" },
+    "tasks.manage": { area: "Tasks", label: "Administer every task space of the organization" },
+    "office.view": { area: "Office", label: "Read the organization's documents" },
+    "office.edit": { area: "Office", label: "Edit the organization's documents" },
+    "office.manage": { area: "Office", label: "Create documents for the organization and run them all" },
 };
 
 /** The areas in the order the editor draws them. Read off the meta rather than
@@ -337,7 +388,18 @@ export const orgRoleSlugField = z
  * admin role without a migration.
  */
 export function hasOrgPermission(granted: readonly string[], permission: OrgPermission): boolean {
-    return granted.includes(ALL_ORG_PERMISSIONS) || granted.includes(permission);
+    if (granted.includes(ALL_ORG_PERMISSIONS) || granted.includes(permission)) return true;
+    const dot = permission.lastIndexOf(".");
+    const app = permission.slice(0, dot) as OrgAccessApp;
+    const level = permission.slice(dot + 1) as OrgAccessLevel;
+    if (!(ORG_ACCESS_APPS as readonly string[]).includes(app)) return false;
+    const rank = ORG_ACCESS_LEVELS.indexOf(level);
+    if (rank < 0) return false;
+    // Where being on the roster already opened an app's internal things, every
+    // role that reads the organization keeps seeing them without the key being
+    // written. Elsewhere seeing is granted, never assumed.
+    if (level === "view" && ROSTER_SEES.has(app) && granted.includes("org.read")) return true;
+    return ORG_ACCESS_LEVELS.slice(rank + 1).some((higher) => granted.includes(`${app}.${higher}`));
 }
 
 /** A role as it is written. The wildcard is absent from the input on purpose:

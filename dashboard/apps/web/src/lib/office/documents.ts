@@ -24,7 +24,7 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import type { SessionUser } from "@/lib/session";
-import { orgIdsWhere } from "@/lib/orgs/org-service";
+import { orgIdsWhere, resolveOrgAccess } from "@/lib/orgs/org-service";
 import { dropGrantsFor, grantedCapability, grantedSubjects } from "@/lib/access/grants";
 
 /** The caller, as the action layer resolved them. */
@@ -80,14 +80,25 @@ export async function documentAccess(
     // rather than off a role's name: an organization names its own roles, and
     // matching on "admin" lists a document to somebody the roster says runs the
     // work and then refuses them when they open it.
+    // Below that, what the organization's role reaches in Office: changing its
+    // documents, or only reading them.
+    let reached: core.OfficeRole | null = null;
     if (document.orgId) {
-        const running = await orgIdsWhere({ id: actor.id, isAdmin: false }, "spaces.manage");
-        if (running.includes(document.orgId)) return { role: "editor", owned: true };
+        const access = await resolveOrgAccess({ id: actor.id, isAdmin: false }, document.orgId);
+        const held = access?.permissions ?? [];
+        if (core.hasOrgPermission(held, "spaces.manage") || core.hasOrgPermission(held, "office.manage")) {
+            return { role: "editor", owned: true };
+        }
+        if (core.hasOrgPermission(held, "office.edit")) reached = "editor";
+        else if (core.hasOrgPermission(held, "office.view")) reached = "viewer";
     }
 
-    // Handed over. Asked last, after every ordinary standing has said no.
+    // Handed over. Asked last, and the stronger of the two wins.
     const granted = await grantedCapability(actor.id, "office.document", documentId);
-    return core.isOfficeRole(granted) ? { role: granted, owned: false } : null;
+    const shared = core.isOfficeRole(granted) ? granted : null;
+    const role =
+        reached && shared ? (core.officeRoleAtLeast(reached, shared) ? reached : shared) : (reached ?? shared);
+    return role ? { role, owned: false } : null;
 }
 
 /** The same, refused loudly, and at least as strong as `minimum`. */
@@ -215,10 +226,15 @@ export async function listDocuments(
     shelfOrgId: string | null,
     query: OfficeListQuery = EMPTY_LIST_QUERY
 ): Promise<OfficeDocumentView[]> {
-    const [running, granted] = await Promise.all([
-        orgIdsWhere({ id: actor.id, isAdmin: false }, "spaces.manage"),
+    const member = { id: actor.id, isAdmin: false };
+    const [spacesRun, officeRun, officeSeen, granted] = await Promise.all([
+        orgIdsWhere(member, "spaces.manage"),
+        orgIdsWhere(member, "office.manage"),
+        // A role that reads the organization's documents without running them.
+        orgIdsWhere(member, "office.view"),
         grantedSubjects(actor.id, "office.document")
     ]);
+    const running = [...new Set([...spacesRun, ...officeRun, ...officeSeen])];
     const sharedIds = [...granted.keys()];
 
     const rows = await prisma.officeDocument.findMany({
@@ -414,7 +430,11 @@ export async function createDocument(
     input: core.OfficeCreateInput
 ): Promise<string> {
     if (input.orgId) {
-        const running = await orgIdsWhere({ id: actor.id, isAdmin: false }, "spaces.manage");
+        const member = { id: actor.id, isAdmin: false };
+        const running = [
+            ...(await orgIdsWhere(member, "spaces.manage")),
+            ...(await orgIdsWhere(member, "office.manage"))
+        ];
         if (!running.includes(input.orgId)) {
             throw new OfficeAccessError("That is not an organization you can create for");
         }

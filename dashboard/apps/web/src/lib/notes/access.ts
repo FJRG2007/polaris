@@ -26,7 +26,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { grantedCapability, grantedSubjects } from "@/lib/access/grants";
-import { administeredOrgIds, memberOrgIds } from "@/lib/orgs/org-service";
+import { administeredOrgIds, memberOrgIds, orgIdsWhere } from "@/lib/orgs/org-service";
 
 /** The caller, as the action layer resolved them. */
 export interface NoteActor {
@@ -115,7 +115,7 @@ export async function resolveSpaceRole(
     if (space.ownerId === actor.id || actor.isAdmin) return "owner";
     if (space.org) {
         if (space.org.ownerId === actor.id) return "owner";
-        if (orgRoleGrants(space.org, "spaces.manage")) return "admin";
+        if (orgRoleGrants(space.org, "spaces.manage") || orgRoleGrants(space.org, "notes.manage")) return "admin";
     }
 
     let role: core.SpaceRole | null =
@@ -128,6 +128,17 @@ export async function resolveSpaceRole(
     // above have no way to say. Same ladder, same strongest-wins rule.
     const shared = await grantedCapability(actor.id, "note.space", spaceId);
     if (core.isSpaceRole(shared)) role = role ? core.strongerRole(role, shared) : shared;
+    // What the organization's role reaches in Notes across its internal
+    // spaces: changing them makes a member, seeing them a guest. Every role but
+    // the restricted one sees, so this only widens what a role was given.
+    if (space.org && space.visibility === "internal") {
+        const reached: core.SpaceRole | null = orgRoleGrants(space.org, "notes.edit")
+            ? "member"
+            : orgRoleGrants(space.org, "notes.view")
+              ? "guest"
+              : null;
+        if (reached) role = role ? core.strongerRole(role, reached) : reached;
+    }
     if (role) return role;
 
     if (space.visibility !== "internal") return null;
@@ -175,12 +186,17 @@ export async function visibleSpaceIds(actor: NoteActor): Promise<string[]> {
         const all = await prisma.noteSpace.findMany({ select: { id: true } });
         return all.map((space) => space.id);
     }
-    const [administered, onRoster, shared] = await Promise.all([
+    const [spacesRun, notesRun, roster, notesSeen, shared] = await Promise.all([
         administeredOrgIds(actor),
+        orgIdsWhere(actor, "notes.manage"),
         memberOrgIds(actor.id),
+        // A role that sees Notes, the restricted one included when it was given that.
+        orgIdsWhere(actor, "notes.view"),
         // Handed to a team, a role, or this person by name.
         grantedSubjects(actor.id, "note.space")
     ]);
+    const administered = [...new Set([...spacesRun, ...notesRun])];
+    const onRoster = [...new Set([...roster, ...notesSeen])];
     const spaces = await prisma.noteSpace.findMany({
         where: {
             OR: [

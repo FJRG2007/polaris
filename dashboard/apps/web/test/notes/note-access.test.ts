@@ -17,7 +17,7 @@ interface SpaceRow {
     teamGrants: { role: string }[];
     org: {
         ownerId: string;
-        members: { role: string }[];
+        members: { role: string; restricted?: boolean }[];
         roles: { slug: string; permissions: string }[];
     } | null;
 }
@@ -43,7 +43,8 @@ vi.mock("@polaris/db", () => ({
 vi.mock("@/lib/workspace-scope", () => ({ scopeOrgIdFor: async () => null }));
 vi.mock("@/lib/orgs/org-service", () => ({
     administeredOrgIds: async () => [],
-    memberOrgIds: async () => []
+    memberOrgIds: async () => [],
+    orgIdsWhere: async () => []
 }));
 
 const access = await import("../../src/lib/notes/access");
@@ -172,5 +173,37 @@ describe("where something is filed", () => {
         await expect(
             access.requirePlacement(me, { spaceId: "s1", folderId: "f1" })
         ).rejects.toThrow(access.NoteAccessError);
+    });
+});
+
+describe("an organization's notebook, by the role's Notes level", () => {
+    const org = (role: string, permissions: string[], restricted = false) => ({
+        ownerId: "boss",
+        members: [{ role, restricted }],
+        roles: [{ slug: role, permissions: JSON.stringify(permissions) }]
+    });
+
+    it("lets a guest role that was given Notes read the internal ones, and no more", async () => {
+        space = shelf({ visibility: "internal", orgId: "o1", org: org("guest-readers", ["notes.view"], true) });
+        await expect(access.resolveSpaceRole(me, "s1")).resolves.toBe("guest");
+        space = shelf({ visibility: "private", orgId: "o1", org: org("guest-readers", ["notes.view"], true) });
+        await expect(access.resolveSpaceRole(me, "s1")).resolves.toBeNull();
+    });
+
+    it("keeps the plain guest role out of the internal ones", async () => {
+        space = shelf({ visibility: "internal", orgId: "o1", org: org("restricted", [], true) });
+        await expect(access.resolveSpaceRole(me, "s1")).resolves.toBeNull();
+    });
+
+    it("makes writing a member, and running every notebook an admin", async () => {
+        space = shelf({ visibility: "internal", orgId: "o1", org: org("writers", ["org.read", "notes.edit"]) });
+        await expect(access.resolveSpaceRole(me, "s1")).resolves.toBe("member");
+        space = shelf({ visibility: "private", orgId: "o1", org: org("leads", ["notes.manage"]) });
+        await expect(access.resolveSpaceRole(me, "s1")).resolves.toBe("admin");
+    });
+
+    it("leaves an ordinary member where they were: a guest on the internal ones", async () => {
+        space = shelf({ visibility: "internal", orgId: "o1", org: org("member", ["org.read"]) });
+        await expect(access.resolveSpaceRole(me, "s1")).resolves.toBe("guest");
     });
 });

@@ -57,6 +57,7 @@ vi.mock("@/lib/access/grants", () => ({
 }));
 
 vi.mock("@/lib/orgs/org-service", () => ({
+    orgIdsWhere: vi.fn(async () => []),
     administeredOrgIds: async () => [],
     memberOrgIds: async () => []
 }));
