@@ -31,6 +31,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import {
     advancedProtectionEnrolled,
     advancedProtectionOwesKey,
+    securityProfileOwesKey,
     ADVANCED_PROTECTION_MIN_PASSKEYS,
     emailLinkSignInAllowed,
     passwordConfirmed,
@@ -50,6 +51,7 @@ import {
     samlSsoPlugin
 } from "./saml-sso.js";
 import { followTrustedDevice, recordTrustedDevice, type DeviceOrigin } from "./two-factor.js";
+import { spendOutlivedTrustedPass } from "./security-profile.js";
 import {
     originHost,
     originIp,
@@ -449,6 +451,38 @@ function describeTrustedDevices(plugin: BetterAuthPlugin): BetterAuthPlugin {
 }
 
 /**
+ * Hold a remembered browser to the security profile the account is held to.
+ *
+ * better-auth honors a pass for thirty days and renews it on every sign-in it
+ * admits, so on its own "remember this device" never ends. Before a challenged
+ * sign-in runs, a pass older than the profile allows - counted from when the
+ * second step was last answered on that browser - is spent, and the sign-in asks
+ * for the second step as it would on any other browser. Nothing is signed out:
+ * this only ever turns a skipped step back into an asked one, at a sign-in.
+ */
+function boundTrustedDevices(plugin: BetterAuthPlugin): BetterAuthPlugin {
+    return {
+        ...plugin,
+        hooks: {
+            ...plugin.hooks,
+            before: [
+                ...(plugin.hooks?.before ?? []),
+                {
+                    matcher: (context) => challengedSignIn(context.path ?? "", context.body),
+                    handler: createAuthMiddleware(async (ctx) => {
+                        const cookie = ctx.context.createAuthCookie(TRUST_DEVICE_COOKIE);
+                        const held = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+                        const identifier =
+                            typeof held === "string" ? held.split("!")[1] : undefined;
+                        if (identifier) await spendOutlivedTrustedPass(identifier);
+                    })
+                }
+            ]
+        }
+    };
+}
+
+/**
  * Signing in by scanning the QR code on the sign-in screen, on better-auth's
  * device-authorization plugin (RFC 8628). The waiting screen holds a device code
  * and polls with it; the phone that scans holds the short user code and answers.
@@ -689,7 +723,7 @@ const recordSignInMethod = createAuthMiddleware(async (ctx) => {
  */
 function buildPlugins(options: AuthOptions, address: string): BetterAuthPlugin[] {
     const plugins: BetterAuthPlugin[] = [
-        twoFactorPlugin(options),
+        boundTrustedDevices(twoFactorPlugin(options)),
         deviceAuthorizationPlugin(),
         connectionSignInPlugin(),
         opaqueSignInPlugin(),
@@ -1233,6 +1267,7 @@ async function sessionHeldBack(
  */
 async function owesKeySignIn(userId: string, sessionId: string): Promise<boolean> {
     if (await advancedProtectionOwesKey(userId, sessionId)) return true;
+    if (await securityProfileOwesKey(userId, sessionId)) return true;
     const row = await prisma.setting.findUnique({
         where: { key: INSTANCE_SECURITY_SETTING_KEY },
         select: { value: true }
