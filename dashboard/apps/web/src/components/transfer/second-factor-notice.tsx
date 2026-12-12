@@ -38,7 +38,7 @@ export function SecondFactorNotice({ message }: { message: string }) {
             role="alert"
             className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3"
         >
-            <p className="min-w-0 flex-1 break-words text-sm">{message}</p>
+            <p className="min-w-0 flex-[1_1_16rem] break-words text-sm">{message}</p>
             <Button asChild size="sm" variant="outline">
                 <Link href="/account/security/two-factor">
                     <ShieldCheck className="size-4" />
