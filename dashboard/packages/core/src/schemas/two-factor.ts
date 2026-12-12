@@ -53,19 +53,22 @@ export const TWO_FACTOR_METHOD_INFO: Record<TwoFactorMethod, TwoFactorMethodInfo
         id: "whatsapp",
         label: "WhatsApp code",
         description: "A code sent to your confirmed number as a WhatsApp message.",
-        requirement: "A confirmed phone number, and WhatsApp codes set up under Integrations > Messaging."
+        requirement:
+            "A confirmed phone number, and WhatsApp codes set up under Integrations > Messaging."
     },
     sms: {
         id: "sms",
         label: "Text message code",
         description: "A code sent to your confirmed number as a text message.",
-        requirement: "A confirmed phone number, and SMS codes turned on under Integrations > Messaging."
+        requirement:
+            "A confirmed phone number, and SMS codes turned on under Integrations > Messaging."
     },
     telegram: {
         id: "telegram",
         label: "Telegram code",
         description: "A code sent to your linked Telegram account by the Polaris bot.",
-        requirement: "Your Telegram account linked, and Telegram codes set up under Integrations > Messaging."
+        requirement:
+            "Your Telegram account linked, and Telegram codes set up under Integrations > Messaging."
     }
 };
 
@@ -102,7 +105,9 @@ export const twoFactorPreferencesSchema = z
         preferred: twoFactorMethodField
     })
     .refine(
-        (value) => value.preferred === "totp" || value.methods.includes(value.preferred as TwoFactorDeliveryMethod),
+        (value) =>
+            value.preferred === "totp" ||
+            value.methods.includes(value.preferred as TwoFactorDeliveryMethod),
         { message: "Turn the method on before making it the default", path: ["preferred"] }
     );
 
@@ -158,7 +163,15 @@ export const otpCodeField = z
  * is an account with no second factor being unable to delete anything it owns,
  * and a gate nobody can pass is a gate people route around.
  */
-export const STEP_UP_PROOFS = ["passkey", "totp", "email", "whatsapp", "sms", "telegram", "password"] as const;
+export const STEP_UP_PROOFS = [
+    "passkey",
+    "totp",
+    "email",
+    "whatsapp",
+    "sms",
+    "telegram",
+    "password"
+] as const;
 
 export type StepUpProof = (typeof STEP_UP_PROOFS)[number];
 

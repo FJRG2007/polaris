@@ -20,7 +20,12 @@ import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { deliverCode, describeTwoFactorMethods } from "@/lib/two-factor-delivery";
 import { z } from "zod";
-import { issueStepUpCode, verifyAccountPassword, verifyStepUpCode, verifyTotpForSession } from "@polaris/auth";
+import {
+    issueStepUpCode,
+    verifyAccountPassword,
+    verifyStepUpCode,
+    verifyTotpForSession
+} from "@polaris/auth";
 import {
     STEP_UP_PROOF_LABELS,
     stepUpProofSchema,
@@ -40,7 +45,9 @@ import { passkeyStepUpAvailable, provePasskeyStepUp } from "@/lib/passkey-step-u
  * over OPAQUE"): the finish of a `proof-start` login instead of the password. It
  * is the account's "password" choice, offered and refused exactly like it.
  */
-export const opaquePasswordProofSchema = opaqueFinish.extend({ proof: z.literal("opaque-password") });
+export const opaquePasswordProofSchema = opaqueFinish.extend({
+    proof: z.literal("opaque-password")
+});
 export type AnyStepUpProof = StepUpProofInput | z.infer<typeof opaquePasswordProofSchema>;
 
 /** The proof a form sent, either shape. */
@@ -92,7 +99,14 @@ export async function stepUpOptions(userId: string): Promise<StepUpOptions> {
 
     const choices: StepUpChoice[] = [
         ...(passkey
-            ? [{ proof: "passkey" as const, label: STEP_UP_PROOF_LABELS.passkey, target: null, sends: false }]
+            ? [
+                  {
+                      proof: "passkey" as const,
+                      label: STEP_UP_PROOF_LABELS.passkey,
+                      target: null,
+                      sends: false
+                  }
+              ]
             : []),
         ...usable.map((status) => ({
             proof: status.method,
@@ -102,7 +116,12 @@ export async function stepUpOptions(userId: string): Promise<StepUpOptions> {
         }))
     ];
     if (usable.length === 0) {
-        choices.push({ proof: "password", label: STEP_UP_PROOF_LABELS.password, target: null, sends: false });
+        choices.push({
+            proof: "password",
+            label: STEP_UP_PROOF_LABELS.password,
+            target: null,
+            sends: false
+        });
     }
     return { choices, preferred: choices[0]!.proof };
 }
@@ -127,7 +146,9 @@ export async function sendStepUpCode(
     options: { anyReachable?: boolean } = {}
 ): Promise<{ error?: string }> {
     const reachable = options.anyReachable
-        ? (await describeTwoFactorMethods(userId)).some((status) => status.method === method && status.available)
+        ? (await describeTwoFactorMethods(userId)).some(
+              (status) => status.method === method && status.available
+          )
         : (await stepUpOptions(userId)).choices.some((choice) => choice.proof === method);
     if (!reachable) {
         return { error: (await readerWords("accountSecurity"))("known.notAWayToConfirm") };
@@ -135,13 +156,25 @@ export async function sendStepUpCode(
 
     // One code per method per resend wait, checked before a code is issued so a
     // refused press leaves the one already sent working.
-    const wait = await rateLimit(`step-up-wait:${userId}:${method}`, 1, TWO_FACTOR_RESEND_SECONDS * 1000);
+    const wait = await rateLimit(
+        `step-up-wait:${userId}:${method}`,
+        1,
+        TWO_FACTOR_RESEND_SECONDS * 1000
+    );
     if (!wait.ok) {
-        return { error: (await readerWords("auth"))("twoFactor.waitBeforeAnother", { seconds: Math.ceil(wait.retryAfterMs / 1000) }) };
+        return {
+            error: (await readerWords("auth"))("twoFactor.waitBeforeAnother", {
+                seconds: Math.ceil(wait.retryAfterMs / 1000)
+            })
+        };
     }
     const throttle = await rateLimit(`step-up-send:${userId}`, PROOF_LIMIT, PROOF_WINDOW_MS);
     if (!throttle.ok) {
-        return { error: (await readerWords("accountSecurity"))("errors.tooManyCodes", { minutes: minutes(throttle.retryAfterMs) }) };
+        return {
+            error: (await readerWords("accountSecurity"))("errors.tooManyCodes", {
+                minutes: minutes(throttle.retryAfterMs)
+            })
+        };
     }
 
     const code = await issueStepUpCode(auth, userId, purpose);
@@ -176,7 +209,11 @@ export async function proveStepUp(
 ): Promise<{ error?: string }> {
     const throttle = await rateLimit(`step-up:${userId}`, PROOF_LIMIT, PROOF_WINDOW_MS);
     if (!throttle.ok) {
-        return { error: (await readerWords("accountSecurity"))("errors.tooManyAttempts", { minutes: minutes(throttle.retryAfterMs) }) };
+        return {
+            error: (await readerWords("accountSecurity"))("errors.tooManyAttempts", {
+                minutes: minutes(throttle.retryAfterMs)
+            })
+        };
     }
 
     // A password proven over OPAQUE is the same "password" choice.
@@ -207,7 +244,11 @@ export async function proveStepUp(
     return result;
 }
 
-async function check(userId: string, purpose: string, proof: AnyStepUpProof): Promise<{ error?: string }> {
+async function check(
+    userId: string,
+    purpose: string,
+    proof: AnyStepUpProof
+): Promise<{ error?: string }> {
     if (proof.proof === "passkey") {
         const result = await provePasskeyStepUp(userId, purpose, proof.response);
         return result.error ? { error: result.error } : {};

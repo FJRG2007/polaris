@@ -116,7 +116,8 @@ export function PasskeysCard({
     const [removing, startRemove] = useTransition();
     const [toggling, setToggling] = useState<PasskeyView | null>(null);
     const enabledCount = passkeys.filter((key) => !key.disabledAt).length;
-    const keepReason = floor > 0 && enabledCount <= floor ? t("passkeys.toggle.keepOn", { count: floor }) : null;
+    const keepReason =
+        floor > 0 && enabledCount <= floor ? t("passkeys.toggle.keepOn", { count: floor }) : null;
 
     useEffect(() => {
         setHere({
@@ -274,29 +275,55 @@ export function PasskeysCard({
                                 passkeys.map((passkey) => (
                                     <tr
                                         key={passkey.id}
-                                        className={cn("border-t border-border", passkey.disabledAt && "bg-surface/40 text-muted-foreground")}
+                                        className={cn(
+                                            "border-t border-border",
+                                            passkey.disabledAt &&
+                                                "bg-surface/40 text-muted-foreground"
+                                        )}
                                     >
                                         <td className="w-full max-w-0 px-3 py-2">
                                             <div className="flex items-center gap-3">
                                                 <KeyRound className="size-4 shrink-0 text-muted-foreground" />
                                                 <div className="min-w-0">
                                                     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                                                        <p className="min-w-0 truncate" title={passkey.name}>
+                                                        <p
+                                                            className="min-w-0 truncate"
+                                                            title={passkey.name}
+                                                        >
                                                             {passkey.name}
                                                         </p>
                                                         {passkey.disabledAt ? (
-                                                            <Badge variant="neutral" className="shrink-0">
+                                                            <Badge
+                                                                variant="neutral"
+                                                                className="shrink-0"
+                                                            >
                                                                 {t("passkeys.toggle.status")}
                                                             </Badge>
                                                         ) : null}
                                                     </div>
                                                     {passkey.disabledAt ? (
-                                                        <p className={cn(settingType.hint, "truncate")}>
-                                                            {t("passkeys.toggle.since")} <RelativeTime iso={passkey.disabledAt} />
+                                                        <p
+                                                            className={cn(
+                                                                settingType.hint,
+                                                                "truncate"
+                                                            )}
+                                                        >
+                                                            {t("passkeys.toggle.since")}{" "}
+                                                            <RelativeTime
+                                                                iso={passkey.disabledAt}
+                                                            />
                                                         </p>
                                                     ) : null}
-                                                    <p className={cn(settingType.hint, "truncate lg:hidden")}>
-                                                        {t("passkeys.browserOn", { browser: passkey.browser, os: passkey.os })}
+                                                    <p
+                                                        className={cn(
+                                                            settingType.hint,
+                                                            "truncate lg:hidden"
+                                                        )}
+                                                    >
+                                                        {t("passkeys.browserOn", {
+                                                            browser: passkey.browser,
+                                                            os: passkey.os
+                                                        })}
                                                     </p>
                                                 </div>
                                             </div>
@@ -358,22 +385,34 @@ export function PasskeysCard({
                                                     size="icon"
                                                     aria-label={
                                                         passkey.disabledAt
-                                                            ? t("passkeys.toggle.enableNamed", { name: passkey.name })
-                                                            : t("passkeys.toggle.disableNamed", { name: passkey.name })
+                                                            ? t("passkeys.toggle.enableNamed", {
+                                                                  name: passkey.name
+                                                              })
+                                                            : t("passkeys.toggle.disableNamed", {
+                                                                  name: passkey.name
+                                                              })
                                                     }
                                                     title={
                                                         lock?.reason ??
                                                         (passkey.disabledAt
                                                             ? t("passkeys.toggle.enable")
-                                                            : (keepReason ?? t("passkeys.toggle.disable")))
+                                                            : (keepReason ??
+                                                              t("passkeys.toggle.disable")))
                                                     }
-                                                    disabled={Boolean(lock) || (!passkey.disabledAt && keepReason !== null)}
+                                                    disabled={
+                                                        Boolean(lock) ||
+                                                        (!passkey.disabledAt && keepReason !== null)
+                                                    }
                                                     onClick={() => {
                                                         setError(null);
                                                         setToggling(passkey);
                                                     }}
                                                 >
-                                                    {passkey.disabledAt ? <Power className="size-4" /> : <PowerOff className="size-4" />}
+                                                    {passkey.disabledAt ? (
+                                                        <Power className="size-4" />
+                                                    ) : (
+                                                        <PowerOff className="size-4" />
+                                                    )}
                                                 </Button>
                                                 <Button
                                                     variant="ghost"
@@ -413,7 +452,9 @@ export function PasskeysCard({
                 )}
 
                 <Feedback error={lock?.reason ?? (asking ? null : error)} />
-                {keepReason && passkeys.length > 0 ? <p className={settingType.hint}>{keepReason}</p> : null}
+                {keepReason && passkeys.length > 0 ? (
+                    <p className={settingType.hint}>{keepReason}</p>
+                ) : null}
                 {confirmElement}
                 {gate.dialog}
                 <PasskeyToggleDialog

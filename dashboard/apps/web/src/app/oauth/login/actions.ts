@@ -150,7 +150,11 @@ export async function passkeysFor(
     if (!value || value.length > 320) return [];
     const rpId = await currentRelyingPartyId();
     if (!rpId) return [];
-    const throttle = await rateLimit(`passkey-allow:${value}`, PASSKEY_HINT_LIMIT, PASSKEY_HINT_WINDOW_MS);
+    const throttle = await rateLimit(
+        `passkey-allow:${value}`,
+        PASSKEY_HINT_LIMIT,
+        PASSKEY_HINT_WINDOW_MS
+    );
     if (!throttle.ok) return [];
     const email = await resolveIdentifier(value);
     if (!email) return [];
@@ -161,7 +165,10 @@ export async function passkeysFor(
     });
     return passkeys.map((passkey) => ({
         id: passkey.credentialID,
-        transports: (passkey.transports ?? "").split(",").map((transport) => transport.trim()).filter(Boolean)
+        transports: (passkey.transports ?? "")
+            .split(",")
+            .map((transport) => transport.trim())
+            .filter(Boolean)
     }));
 }
 
@@ -219,7 +226,10 @@ export async function automaticPasskeys(
     });
     return passkeys.map((passkey) => ({
         id: passkey.credentialID,
-        transports: (passkey.transports ?? "").split(",").map((transport) => transport.trim()).filter(Boolean)
+        transports: (passkey.transports ?? "")
+            .split(",")
+            .map((transport) => transport.trim())
+            .filter(Boolean)
     }));
 }
 
@@ -236,7 +246,9 @@ async function currentRelyingPartyId(): Promise<string | null> {
  * nobody has said who they are yet - so it is throttled per address and the code
  * it hands back is useless until somebody already signed in allows it.
  */
-export async function startQrSignIn(keyOffer?: unknown): Promise<{ code?: QrSignInCode; error?: string }> {
+export async function startQrSignIn(
+    keyOffer?: unknown
+): Promise<{ code?: QrSignInCode; error?: string }> {
     return openSignInCode(keyOffer);
 }
 
@@ -258,7 +270,8 @@ export async function pollQrSignIn(deviceCode: unknown): Promise<QrSignInStatus>
 export async function pollQrSignInWithKeys(
     deviceCode: unknown
 ): Promise<{ status: QrSignInStatus; keys: QrKeyDelivery | null }> {
-    if (typeof deviceCode !== "string" || deviceCode.length === 0) return { status: "expired", keys: null };
+    if (typeof deviceCode !== "string" || deviceCode.length === 0)
+        return { status: "expired", keys: null };
     return redeemSignInCodeWithKeys(deviceCode);
 }
 

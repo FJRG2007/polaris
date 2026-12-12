@@ -153,7 +153,7 @@ const toggleInput = z.object({
  */
 export async function passkeyToggleChallengeAction(
     passkeyId: unknown
-): Promise<{ options?: PasskeyRequestOptions; error?: string; }> {
+): Promise<{ options?: PasskeyRequestOptions; error?: string }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -174,7 +174,7 @@ export async function passkeyToggleChallengeAction(
  * the account can confirm (`stepUpOptions`). Turning one off is held to the same
  * floor as removing it.
  */
-export async function setPasskeyEnabledAction(input: unknown): Promise<{ error?: string; }> {
+export async function setPasskeyEnabledAction(input: unknown): Promise<{ error?: string }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });

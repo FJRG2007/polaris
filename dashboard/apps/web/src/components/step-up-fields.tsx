@@ -22,7 +22,10 @@ import { Button, Input, Select } from "@polaris/ui";
 import type { PasskeyAssertion, StepUpProofInput } from "@polaris/core";
 import { useEffect, useId, useRef, useState } from "react";
 import { useCodeSending } from "@/components/use-code-sending";
-import { passkeyStepUpChallengeAction, sendStepUpCodeAction } from "@/app/(app)/account/step-up-actions";
+import {
+    passkeyStepUpChallengeAction,
+    sendStepUpCodeAction
+} from "@/app/(app)/account/step-up-actions";
 import { assertWithPasskey, passkeysSupported } from "@/lib/passkey-step-up-client";
 import { CodeInput } from "@/components/code-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -124,7 +127,9 @@ export function StepUpFields({
         setAsking(true);
         setError("");
         setAssertion(null);
-        const challenge = await passkeyStepUpChallengeAction(purpose).catch(() => ({ error: t("stepUp.optionsFailed") }));
+        const challenge = await passkeyStepUpChallengeAction(purpose).catch(() => ({
+            error: t("stepUp.optionsFailed")
+        }));
         if (!("options" in challenge) || !challenge.options) {
             setAsking(false);
             setError(challenge.error ?? t("stepUp.optionsFailed"));
@@ -145,7 +150,9 @@ export function StepUpFields({
         auto: true,
         send: async () => {
             if (!proof?.sends) return { error: "" };
-            const result = sendCode ? await sendCode(proof.proof) : await sendStepUpCodeAction(purpose, proof.proof);
+            const result = sendCode
+                ? await sendCode(proof.proof)
+                : await sendStepUpCodeAction(purpose, proof.proof);
             return result.error ? { error: result.error } : {};
         }
     });
@@ -206,29 +213,32 @@ export function StepUpFields({
                     {asking ? t("stepUp.passkeyWaiting") : t("stepUp.usePasskey")}
                 </Button>
             ) : (
-            <label className="text-muted-foreground flex flex-col gap-1 text-xs" htmlFor={fieldId}>
-                {proof ? proofLabel(t, proof) : t("stepUp.confirm")}
-                {password ? (
-                    <Input
-                        id={fieldId}
-                        value={value}
-                        className="h-9"
-                        autoComplete="current-password"
-                        type="password"
-                        autoFocus
-                        placeholder={t("stepUp.proofs.password")}
-                        onChange={(event) => setValue(event.target.value)}
-                    />
-                ) : (
-                    <CodeInput
-                        id={fieldId}
-                        value={value}
-                        autoSubmit={autoSubmit}
-                        placeholder={t("stepUp.codePlaceholder")}
-                        onValueChange={setValue}
-                    />
-                )}
-            </label>
+                <label
+                    className="text-muted-foreground flex flex-col gap-1 text-xs"
+                    htmlFor={fieldId}
+                >
+                    {proof ? proofLabel(t, proof) : t("stepUp.confirm")}
+                    {password ? (
+                        <Input
+                            id={fieldId}
+                            value={value}
+                            className="h-9"
+                            autoComplete="current-password"
+                            type="password"
+                            autoFocus
+                            placeholder={t("stepUp.proofs.password")}
+                            onChange={(event) => setValue(event.target.value)}
+                        />
+                    ) : (
+                        <CodeInput
+                            id={fieldId}
+                            value={value}
+                            autoSubmit={autoSubmit}
+                            placeholder={t("stepUp.codePlaceholder")}
+                            onValueChange={setValue}
+                        />
+                    )}
+                </label>
             )}
             {proof?.proof === "passkey" && !passkeysSupported() ? (
                 <p className="text-muted-foreground text-xs">{t("stepUp.passkeyUnsupported")}</p>

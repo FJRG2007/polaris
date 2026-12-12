@@ -17,15 +17,18 @@ import { z } from "zod";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { localized } from "./security/action-messages";
-import { anyStepUpProofSchema, proveStepUp, sendStepUpCode, stepUpOptions, type StepUpChoice } from "@/lib/step-up";
+import {
+    anyStepUpProofSchema,
+    proveStepUp,
+    sendStepUpCode,
+    stepUpOptions,
+    type StepUpChoice
+} from "@/lib/step-up";
 import { canNameSuccessor, NAME_SUCCESSOR_PURPOSE } from "@/lib/successor-service";
 import { grantStepUp, stepUpRemainingMs, STEP_UP_PURPOSES } from "@/lib/step-up-grant";
 import { passkeyStepUpChallenge } from "@/lib/passkey-step-up";
 import type { PasskeyRequestOptions } from "@polaris/auth";
-import {
-    TWO_FACTOR_DELIVERY_METHODS,
-    type TwoFactorDeliveryMethod
-} from "@polaris/core";
+import { TWO_FACTOR_DELIVERY_METHODS, type TwoFactorDeliveryMethod } from "@polaris/core";
 
 /**
  * What a code may be minted against.
@@ -51,7 +54,10 @@ export async function stepUpOptionsAction(): Promise<{ choices: StepUpChoice[] }
     return { choices };
 }
 
-export async function sendStepUpCodeAction(purpose: unknown, method: unknown): Promise<{ error?: string }> {
+export async function sendStepUpCodeAction(
+    purpose: unknown,
+    method: unknown
+): Promise<{ error?: string }> {
     const user = await requireUser();
     const parsedPurpose = purposeField.safeParse(purpose);
     const parsedMethod = methodField.safeParse(method);
@@ -67,7 +73,13 @@ export async function sendStepUpCodeAction(purpose: unknown, method: unknown): P
             return { error: (await getTranslations("accountSecurity"))("errors.codeNotSent") };
         }
     }
-    return localized(await sendStepUpCode(user.id, parsedPurpose.data, parsedMethod.data as TwoFactorDeliveryMethod));
+    return localized(
+        await sendStepUpCode(
+            user.id,
+            parsedPurpose.data,
+            parsedMethod.data as TwoFactorDeliveryMethod
+        )
+    );
 }
 
 /**
@@ -81,7 +93,8 @@ export async function passkeyStepUpChallengeAction(
 ): Promise<{ options?: PasskeyRequestOptions; error?: string }> {
     const user = await requireUser();
     const parsed = purposeField.safeParse(purpose);
-    if (!parsed.success) return { error: (await getTranslations("accountSecurity"))("errors.unreadable") };
+    if (!parsed.success)
+        return { error: (await getTranslations("accountSecurity"))("errors.unreadable") };
     const { choices } = await stepUpOptions(user.id);
     if (!choices.some((choice) => choice.proof === "passkey")) {
         return { error: (await getTranslations("accountSecurity"))("known.passkeyNoneHere") };
@@ -102,11 +115,15 @@ export async function passkeyStepUpChallengeAction(
  * offer its password instead and quietly turn the gate into the thing it was put
  * there to strengthen.
  */
-export async function proveStepUpAction(purpose: unknown, proof: unknown): Promise<{ error?: string }> {
+export async function proveStepUpAction(
+    purpose: unknown,
+    proof: unknown
+): Promise<{ error?: string }> {
     const user = await requireUser();
     const scope = z.enum(STEP_UP_PURPOSES).safeParse(purpose);
     const parsed = anyStepUpProofSchema.safeParse(proof);
-    if (!scope.success || !parsed.success) return { error: (await getTranslations("accountSecurity"))("errors.unreadable") };
+    if (!scope.success || !parsed.success)
+        return { error: (await getTranslations("accountSecurity"))("errors.unreadable") };
 
     const result = await proveStepUp(user.id, scope.data, parsed.data);
     if (result.error) return localized(result);

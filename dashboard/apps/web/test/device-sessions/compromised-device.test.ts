@@ -14,7 +14,8 @@ const HERE_UA = "Mozilla/5.0 (Macintosh) Safari/18.0";
 const calls: string[] = [];
 let required = false;
 let group: { here: boolean; deviceKeys: string[] } | null = { here: false, deviceKeys: [] };
-let passkeys: { id: string; credentialID: string; userAgent: string; disabledAt?: Date | null }[] = [];
+let passkeys: { id: string; credentialID: string; userAgent: string; disabledAt?: Date | null }[] =
+    [];
 const retired: string[] = [];
 const deletedLocks: string[][] = [];
 
@@ -32,7 +33,9 @@ vi.mock("@polaris/db", () => ({
                     .filter((row) => where.userAgent.in.includes(row.userAgent))
                     .map((row) => ({ ...row, disabledAt: row.disabledAt ?? null })),
             count: async ({ where }: { where: { disabledAt?: null } }) =>
-                passkeys.filter((row) => !("disabledAt" in where) || (row.disabledAt ?? null) === null).length,
+                passkeys.filter(
+                    (row) => !("disabledAt" in where) || (row.disabledAt ?? null) === null
+                ).length,
             deleteMany: ({ where }: { where: { id: { in: string[] } } }) => ({
                 count: where.id.in.length
             })
