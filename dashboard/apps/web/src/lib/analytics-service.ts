@@ -255,36 +255,48 @@ export async function createExternalSite(
     return toSiteView(created);
 }
 
+/** The hostnames an external site measures, from its stored JSON list. */
+function storedHosts(raw: string): string[] {
+    let hosts: unknown;
+    try {
+        hosts = JSON.parse(raw);
+    } catch {
+        return [];
+    }
+    return Array.isArray(hosts) ? hosts.filter((one): one is string => typeof one === "string").map((one) => one.toLowerCase()) : [];
+}
+
+/**
+ * The owner's external sites with the hostnames each measures. Hostnames sit in a
+ * JSON list, so no index can refuse a second one; the owner's sites are capped
+ * (`EXTERNAL_SITE_CAP`), so reading them all is bounded.
+ */
+export async function ownedExternalHosts(
+    ownerId: string
+): Promise<{ scopeId: string; name: string; hostnames: string[] }[]> {
+    const sites = await prisma.analyticsSite.findMany({
+        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } },
+        orderBy: { createdAt: "desc" },
+        select: { scopeId: true, name: true, hostnames: true },
+        take: EXTERNAL_SITE_CAP
+    });
+    return sites.map((site) => ({ scopeId: site.scopeId, name: site.name, hostnames: storedHosts(site.hostnames) }));
+}
+
 /**
  * The name of the owner's external site that already measures this hostname, or
- * null. Hostnames sit in a JSON list, so no index can refuse a second one; the
- * owner's sites are capped (`EXTERNAL_SITE_CAP`), so reading them all is bounded.
+ * null. `exceptScopeId` is the site being edited, which may keep its own address.
  */
 export async function externalSiteWithHost(
     ownerId: string,
-    hostname: string
+    hostname: string,
+    exceptScopeId?: string
 ): Promise<string | null> {
     const wanted = hostname.trim().toLowerCase();
     if (!wanted) return null;
-    const sites = await prisma.analyticsSite.findMany({
-        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } },
-        select: { name: true, hostnames: true },
-        take: EXTERNAL_SITE_CAP
-    });
-    for (const site of sites) {
-        let hosts: unknown;
-        try {
-            hosts = JSON.parse(site.hostnames);
-        } catch {
-            continue;
-        }
-        if (
-            Array.isArray(hosts) &&
-            hosts.some((one) => typeof one === "string" && one.toLowerCase() === wanted)
-        )
-            return site.name;
-    }
-    return null;
+    const sites = await ownedExternalHosts(ownerId);
+    const taken = sites.find((site) => site.scopeId !== exceptScopeId && site.hostnames.includes(wanted));
+    return taken ? taken.name : null;
 }
 
 /** An external site by its scope id, or null. Never creates one. */

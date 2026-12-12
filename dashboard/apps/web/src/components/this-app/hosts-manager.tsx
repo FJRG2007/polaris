@@ -163,7 +163,7 @@ function AddressLine({ state, onShow }: { state: AddressState; onShow: (row: bri
         return (
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-danger-ink" role="alert">
                 <span className="min-w-0">{t("hosts.taken", { name: shownName(state.row) })}</span>
-                <button type="button" className="font-medium underline underline-offset-2" onClick={() => onShow(state.row)}>
+                <button type="button" className="font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center" onClick={() => onShow(state.row)}>
                     {t("hosts.showTaken")}
                 </button>
             </p>

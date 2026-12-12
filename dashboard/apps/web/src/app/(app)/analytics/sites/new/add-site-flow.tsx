@@ -36,7 +36,14 @@ interface Created {
     trackerEnabled: boolean;
 }
 
-export function AddSiteFlow() {
+/** An external site the reader already measures, with the hostnames it answers to. */
+export interface OwnedSite {
+    scopeId: string;
+    name: string;
+    hostnames: string[];
+}
+
+export function AddSiteFlow({ owned }: { owned: readonly OwnedSite[] }) {
     const t = useTranslations("analytics");
     const [road, setRoad] = useState<Road | null>(null);
     const [site, setSite] = useState<Created | null>(null);
@@ -93,7 +100,7 @@ export function AddSiteFlow() {
             ) : null}
 
             {step === 1 && road === "hosted" ? <PickService onPicked={setSite} onBack={() => setRoad(null)} /> : null}
-            {step === 1 && road === "external" ? <ExternalForm onCreated={setSite} onBack={() => setRoad(null)} /> : null}
+            {step === 1 && road === "external" ? <ExternalForm owned={owned} onCreated={setSite} onBack={() => setRoad(null)} /> : null}
             {step === 2 && site ? <Install site={site} onChange={setSite} /> : null}
         </div>
     );
@@ -212,7 +219,15 @@ function PickService({ onPicked, onBack }: { onPicked: (site: Created) => void; 
     );
 }
 
-function ExternalForm({ onCreated, onBack }: { onCreated: (site: Created) => void; onBack: () => void }) {
+function ExternalForm({
+    owned,
+    onCreated,
+    onBack
+}: {
+    owned: readonly OwnedSite[];
+    onCreated: (site: Created) => void;
+    onBack: () => void;
+}) {
     const t = useTranslations("analytics");
     const [name, setName] = useState("");
     const [hostname, setHostname] = useState("");
@@ -222,6 +237,9 @@ function ExternalForm({ onCreated, onBack }: { onCreated: (site: Created) => voi
     // Empty is unfinished, not wrong: only a typed value that cannot be used is flagged.
     const nameBad = name.trim() !== "" && !externalSiteSchema.shape.name.safeParse(name).success;
     const hostBad = hostname.trim() !== "" && !externalSiteSchema.shape.hostname.safeParse(hostname).success;
+    // The server refuses a hostname already measured too (`externalSiteWithHost`); this says so as it is typed.
+    const taken = parsed.success ? (owned.find((one) => one.hostnames.includes(parsed.data.hostname)) ?? null) : null;
+    const ready = parsed.success && !taken;
 
     return (
         <Card>
@@ -233,7 +251,7 @@ function ExternalForm({ onCreated, onBack }: { onCreated: (site: Created) => voi
                     className="flex flex-col gap-4"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!parsed.success || saving) return;
+                        if (!parsed.success || taken || saving) return;
                         startSave(async () => {
                             const result = await createExternalSiteAction(parsed.data);
                             if ("error" in result) {
@@ -273,18 +291,16 @@ function ExternalForm({ onCreated, onBack }: { onCreated: (site: Created) => voi
                             maxLength={260}
                             placeholder="example.com"
                             inputMode="url"
-                            aria-invalid={hostBad || undefined}
+                            aria-invalid={hostBad || taken !== null || undefined}
                         />
-                        <span className={cn("text-xs", hostBad ? "text-danger-ink" : "text-muted-foreground")}>
-                            {hostBad ? t("add.hostnameBad") : t("add.hostnameHint")}
-                        </span>
+                        <HostnameLine taken={taken} bad={hostBad} />
                     </label>
                     {failure ? <p className="text-sm text-danger-ink">{failure}</p> : null}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <Button type="button" variant="ghost" size="sm" onClick={onBack}>
                             {t("add.back")}
                         </Button>
-                        <Button type="submit" size="sm" aria-disabled={!parsed.success || saving} disabled={saving}>
+                        <Button type="submit" size="sm" aria-disabled={!ready || saving} disabled={saving}>
                             {saving ? <Loader2 className="size-4 animate-spin" /> : null}
                             {t("add.create")}
                         </Button>
@@ -292,6 +308,29 @@ function ExternalForm({ onCreated, onBack }: { onCreated: (site: Created) => voi
                 </form>
             </CardBody>
         </Card>
+    );
+}
+
+/** Under the address: the site that already measures it, with a way there, or the usual hint. */
+function HostnameLine({ taken, bad }: { taken: OwnedSite | null; bad: boolean }) {
+    const t = useTranslations("analytics");
+    if (!taken) {
+        return (
+            <span className={cn("text-xs", bad ? "text-danger-ink" : "text-muted-foreground")}>
+                {bad ? t("add.hostnameBad") : t("add.hostnameHint")}
+            </span>
+        );
+    }
+    return (
+        <span className="flex flex-wrap items-center gap-x-2 text-xs text-danger-ink" role="alert">
+            <span className="min-w-0 break-words">{t("errors.siteTaken", { name: taken.name })}</span>
+            <Link
+                href={`/analytics?scope=external&id=${encodeURIComponent(taken.scopeId)}`}
+                className="font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
+            >
+                {t("add.open")}
+            </Link>
+        </span>
     );
 }
 

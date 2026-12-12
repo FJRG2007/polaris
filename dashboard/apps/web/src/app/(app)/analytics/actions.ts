@@ -361,6 +361,10 @@ export async function updateExternalSiteAction(input: {
     if (reached.access.site.scopeType !== "external") return { error: await say("errors.notYoursToChange") };
     const parsed = externalSiteSchema.safeParse(input.site);
     if (!parsed.success) return { error: await say("errors.siteInput") };
+    const { scopeId } = reached.access.site;
+    const owner = scopeId.slice(0, scopeId.lastIndexOf(":"));
+    const taken = owner ? await externalSiteWithHost(owner, parsed.data.hostname, scopeId) : null;
+    if (taken !== null) return { error: await say("errors.siteTaken", { name: taken }) };
     await updateExternalSite(reached.access.site.id, parsed.data.name, parsed.data.hostname);
     await recordAudit({
         actorId: reached.userId,
