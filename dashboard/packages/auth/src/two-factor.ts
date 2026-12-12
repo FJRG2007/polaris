@@ -33,7 +33,11 @@ interface TwoFactorEndpoints {
  * password after forgetting the old one). A wrong code throws inside better-auth;
  * that is a failed check, not an error worth surfacing.
  */
-export async function verifyTotpForSession(auth: Auth, headers: Headers, code: string): Promise<boolean> {
+export async function verifyTotpForSession(
+    auth: Auth,
+    headers: Headers,
+    code: string
+): Promise<boolean> {
     const api = auth.api as unknown as TwoFactorEndpoints;
     try {
         await api.verifyTOTP({ body: { code }, headers });
@@ -45,7 +49,10 @@ export async function verifyTotpForSession(auth: Auth, headers: Headers, code: s
 
 /** Whether the user has a verified authenticator armed. */
 export async function twoFactorEnabled(userId: string): Promise<boolean> {
-    const row = await prisma.user.findUnique({ where: { id: userId }, select: { twoFactorEnabled: true } });
+    const row = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { twoFactorEnabled: true }
+    });
     return row?.twoFactorEnabled === true;
 }
 
@@ -134,7 +141,9 @@ function trustFilter(userId: string) {
 }
 
 export async function countTrustedDevices(userId: string): Promise<number> {
-    return prisma.verification.count({ where: { ...trustFilter(userId), expiresAt: { gt: new Date() } } });
+    return prisma.verification.count({
+        where: { ...trustFilter(userId), expiresAt: { gt: new Date() } }
+    });
 }
 
 /**
@@ -271,7 +280,9 @@ export async function listTrustedDevices(
  */
 export async function revokeTrustedDevice(userId: string, identifier: string): Promise<boolean> {
     if (!identifier.startsWith(TRUST_PREFIX)) return false;
-    const { count } = await prisma.verification.deleteMany({ where: { ...trustFilter(userId), identifier } });
+    const { count } = await prisma.verification.deleteMany({
+        where: { ...trustFilter(userId), identifier }
+    });
     await prisma.trustedDevice.deleteMany({ where: { userId, identifier } });
     return count > 0;
 }
@@ -393,10 +404,14 @@ export async function followTrustedDevice(
         if (!pass) {
             // The pass was refused and expired rather than rotated; the
             // description now names nothing.
-            await prisma.trustedDevice.deleteMany({ where: { userId, identifier: previousIdentifier } });
+            await prisma.trustedDevice.deleteMany({
+                where: { userId, identifier: previousIdentifier }
+            });
             return;
         }
-        const existing = await prisma.trustedDevice.findUnique({ where: { identifier: previousIdentifier } });
+        const existing = await prisma.trustedDevice.findUnique({
+            where: { identifier: previousIdentifier }
+        });
         if (existing && existing.userId === userId) {
             await prisma.trustedDevice.update({
                 where: { identifier: previousIdentifier },

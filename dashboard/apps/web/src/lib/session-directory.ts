@@ -497,7 +497,9 @@ export async function revokeDeviceSessions(
 
 /** Ended sessions take their sealed-chat devices and key requests with them (`device-handover.ts`). */
 async function retireEndedDevices(userId: string): Promise<void> {
-    await import("@/lib/chat/e2ee/device-handover").then((handover) => handover.sessionsEnded(userId)).catch(() => undefined);
+    await import("@/lib/chat/e2ee/device-handover")
+        .then((handover) => handover.sessionsEnded(userId))
+        .catch(() => undefined);
 }
 
 /** End one of the caller's own sessions. */
