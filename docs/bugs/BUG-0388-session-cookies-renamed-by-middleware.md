@@ -45,9 +45,11 @@ valid again as the count climbed back.
   (`forwardedCookies`, which replaces `withBrowserMark`); everything else is
   still stemmed. A planted plain-named rotor is still ignored by
   `heldOwnCookie`.
-- `deviceKeyLost` for the rotor resets only `rotorSeen`/`rotorSeenAt`;
-  `rotorIssued` only goes up, and the next proof hands the newest generation
-  again.
+- `deviceKeyLost` for the rotor clears only `rotorSeenAt`, which marks the
+  loss: `rotorIssued` and `rotorSeen` never go down, so a generation older than
+  the newest one seen still reads as reuse, and the next proof hands out a
+  generation never issued before. A rotor-less request after the loss unbinds
+  again only once a new generation has been seen.
 - No migration: sessions reset by the old code start again from the next
   proof call.
 
@@ -61,7 +63,8 @@ valid again as the count climbed back.
   registration, rotor generations and the proof and DBSC deadlines, with no
   re-ask, no revocation and the rotor only moving forward; a request still
   carrying the previous generation within the grace; a copied cookie with no
-  rotor still asked again). The flow test fails on the old middleware.
+  rotor only unbound, and its older generation still ended as reuse
+  after the loss). The flow test fails on the old middleware.
 - Not exercised against a running deployment or in the desktop app.
 
 ## If it happens again

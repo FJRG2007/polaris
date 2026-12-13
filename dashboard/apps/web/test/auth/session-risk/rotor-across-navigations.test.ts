@@ -352,13 +352,20 @@ describe("one session across navigations", () => {
         expect(asked).toEqual([]);
         expect(rows.get("session-a")?.rotorIssued).toBe(2);
 
-        // The owner's next proof hands the newest generation again, never one
-        // from before, and the owner goes on without being asked again.
+        // The owner's next proof hands a generation never issued before, and the
+        // owner goes on without being asked.
         await prove();
-        expect(browser.get(ROTOR)).toBe(rotorValue("session-a", 2));
+        expect(browser.get(ROTOR)).toBe(rotorValue("session-a", 3));
         expect(browser.get(ROTOR)).not.toBe(spent);
         await browse();
         expect(asked).toEqual([]);
         expect(revoked).toEqual([]);
+
+        // The copied jar's older generation stays spent.
+        current = new Headers({
+            cookie: `polaris.session_token=token; ${ROTOR}=${spent}`,
+            "x-forwarded-proto": "https"
+        });
+        expect(await guard()).toEqual(expect.objectContaining({ breach: "token-reuse" }));
     });
 });

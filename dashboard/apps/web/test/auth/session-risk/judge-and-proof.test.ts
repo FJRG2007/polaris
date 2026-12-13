@@ -267,9 +267,35 @@ describe("judgeSessionRisk", () => {
         expect(await judge(risk)).toBeNull();
         expect(revoked).toEqual([]);
         expect(stepUp.asked).toEqual([]);
-        expect(rows.get("session-a")?.rotorSeen).toBe(0);
+        expect(rows.get("session-a")?.rotorSeen).toBe(4);
+        expect(rows.get("session-a")?.rotorSeenAt).toBeNull();
         // Never issued again from the start: a value from before stays spent.
         expect(rows.get("session-a")?.rotorIssued).toBe(4);
+    });
+
+    it("unbinds a lost rotor only once until a new generation is shown", async () => {
+        const risk = row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date() });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBeNull();
+        const unbinds = () =>
+            updates.filter((data) => (data as Record<string, unknown>).rotorSeenAt === null).length;
+        expect(unbinds()).toBe(1);
+        expect(await judge(rows.get("session-a") as Row)).toBeNull();
+        expect(unbinds()).toBe(1);
+        expect(stepUp.asked).toEqual([]);
+        expect(revoked).toEqual([]);
+    });
+
+    it("still ends a session shown a generation older than the newest after the rotor was lost", async () => {
+        const risk = row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date() });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBeNull();
+        request.cookie = `polaris.session_rotor=${rotorValue("session-a", 2)}`;
+        expect(await judge(rows.get("session-a") as Row)).toEqual(
+            expect.objectContaining({ breach: "token-reuse" })
+        );
+        request.cookie = `polaris.session_rotor=${rotorValue("session-a", 4)}`;
+        expect(await judge(rows.get("session-a") as Row)).toBeNull();
     });
 
     it("unbinds a cookie used without its rotor while the owner keeps proving", async () => {
@@ -279,7 +305,7 @@ describe("judgeSessionRisk", () => {
         expect(await judge(risk)).toBeNull();
         request.cookie = "";
         expect(await judge(rows.get("session-a") as Row)).toBeNull();
-        expect(rows.get("session-a")?.rotorSeen).toBe(0);
+        expect(rows.get("session-a")?.rotorSeenAt).toBeNull();
         expect(stepUp.asked).toEqual([]);
     });
 
