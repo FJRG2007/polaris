@@ -13,6 +13,7 @@
  * replace the whole screen over one refused write (see run-action).
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
@@ -67,6 +68,8 @@ async function failure(caught: unknown, fallback: TaskErrorKey): Promise<{ error
     const t = await getTranslations("tasks");
     const refused = refusalText(t, caught);
     if (refused) return { error: refused };
+    const throttled = await throttledMessage(caught);
+    if (throttled !== null) return { error: throttled };
     if (caught instanceof Error && caught.message && !caught.message.includes("\n"))
         return { error: caught.message };
     console.error(caught);

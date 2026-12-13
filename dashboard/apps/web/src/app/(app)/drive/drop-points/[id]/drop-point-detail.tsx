@@ -26,7 +26,7 @@ import {
 } from "@/components/link-advanced-fields";
 import { useFormChanged } from "@/lib/use-form-changed";
 import { useConfirm } from "@/components/confirm-dialog";
-import { AccountInput } from "@/components/account-input";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { LinkVisitor } from "@/lib/link-visitor";
@@ -308,7 +308,8 @@ export function DropPointDetail({
 
     return (
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
-            <Link data-swipe-back
+            <Link
+                data-swipe-back
                 href="/drive/drop-points"
                 className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -1073,7 +1074,8 @@ function EditDropPointDialog({
                     </div>
                     <label className="flex flex-col gap-1 text-sm">
                         {t("form.users")}
-                        <AccountInput
+                        <DirectoryPicker
+                            mode="text"
                             multiple
                             name="allowedUsers"
                             defaultValue={config.allowedUsers.join(", ")}

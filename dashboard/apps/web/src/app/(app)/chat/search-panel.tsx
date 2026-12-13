@@ -21,7 +21,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChat } from "./chat-context";
 import { PersonName } from "@/components/person-name";
 import { PersonPressable } from "@/components/person-press";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import { searchPeopleAction } from "./actions";
 import { searchChat, stillMatches } from "./sealed-search";
 import { unlockProofFor } from "./lock-session";
@@ -75,7 +75,10 @@ export function SearchPanel({
     const [busy, setBusy] = useState(false);
     // A sealed hit shows what it opens to here; one found by its words that no longer holds them is left out.
     const openedHits = useOpenedWithin(hits);
-    const shownHits = useMemo(() => openedHits?.filter((hit) => stillMatches(hit, term)) ?? null, [openedHits, term]);
+    const shownHits = useMemo(
+        () => openedHits?.filter((hit) => stillMatches(hit, term)) ?? null,
+        [openedHits, term]
+    );
 
     const query = useMemo(
         () => ({
@@ -96,7 +99,9 @@ export function SearchPanel({
     const run = async () => {
         if (empty) return;
         setBusy(true);
-        const found = await searchChat(query, unlockProofFor(channelId)).finally(() => setBusy(false));
+        const found = await searchChat(query, unlockProofFor(channelId)).finally(() =>
+            setBusy(false)
+        );
         setHits(found);
     };
 
@@ -191,7 +196,8 @@ export function SearchPanel({
 
                 {/* One person at most: "from either of these two" is a
                     question nobody asks a chat search. */}
-                <PeoplePicker
+                <DirectoryPicker
+                    mode="multiple"
                     label={t("search.fromSomebodyInParticular")}
                     max={1}
                     picked={author ? [author] : []}
@@ -290,7 +296,9 @@ export function SearchPanel({
                                     <PersonPressable
                                         person={{
                                             id: hit.message.authorId,
-                                            name: hit.message.authorName ?? t("messageList.somebodyWhoHasLeft2")
+                                            name:
+                                                hit.message.authorName ??
+                                                t("messageList.somebodyWhoHasLeft2")
                                         }}
                                         channelId={hit.channelId}
                                         className="self-start"

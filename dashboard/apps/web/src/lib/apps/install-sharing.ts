@@ -21,6 +21,8 @@
  *     still holds. An invite must not be a way to hand out reach you have lost.
  */
 
+import { guardedLookup } from "@/lib/people/lookup-guard";
+import { refuseThrottled } from "@/lib/people/lookup-refusal";
 import { resolveNamedAccount } from "@/lib/people-search";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -200,7 +202,8 @@ export async function shareInstall(input: ShareInstallInput): Promise<ShareInsta
             input.actions.filter((action) => held.includes(action))
         )
     );
-    if (actions.length === 0) return { error: (await readerWords("api"))("refusals.sharing.chooseOne") };
+    if (actions.length === 0)
+        return { error: (await readerWords("api"))("refusals.sharing.chooseOne") };
     // Passing it on is only ever passed on by somebody who holds it.
     const canShare = input.canShare && (user.isAdmin || access.isOwner || rights.mayPassOn);
 
@@ -215,13 +218,13 @@ export async function shareInstall(input: ShareInstallInput): Promise<ShareInsta
     if (!verdict.ok) return { error: verdict.reason };
 
     const attempt = await rateLimit(`share:install:${user.id}`, SHARE_LIMIT, SHARE_WINDOW_MS);
-    if (!attempt.ok)
-        return { error: (await readerWords("api"))("refusals.sharing.tooMany") };
+    if (!attempt.ok) return { error: (await readerWords("api"))("refusals.sharing.tooMany") };
 
     const expiresAt = clampExpiry(input.expiresInDays, rights.until);
 
     if (target) {
-        if (target.id === access.ownerId) return { error: (await readerWords("api"))("refusals.sharing.alreadyOwner") };
+        if (target.id === access.ownerId)
+            return { error: (await readerWords("api"))("refusals.sharing.alreadyOwner") };
         await setResourceGrant({
             principalType: "user",
             principalId: target.id,
@@ -323,10 +326,17 @@ export interface InvitePlayerResult {
  */
 export async function invitePlayer(input: InvitePlayerInput): Promise<InvitePlayerResult> {
     const { user, access } = await requireGameServer("games.manage", input.installedAppId);
-    const email = input.email.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: (await readerWords("api"))("refusals.sharing.enterEmail") };
+    const typed = core.emailField.safeParse(input.email);
+    if (!typed.success) return { error: (await readerWords("api"))("refusals.sharing.enterEmail") };
+    const email = typed.data.toLowerCase();
 
-    const existing = await prisma.user.findFirst({ where: { email }, select: { id: true } });
+    const existing = await guardedLookup(
+        user,
+        { scope: "games", term: email, exact: true },
+        () => prisma.user.findFirst({ where: { email }, select: { id: true } }),
+        (found) => found !== null
+    ).catch(refuseThrottled);
+    if (existing && "error" in existing) return existing;
     if (existing) return { userId: existing.id };
 
     const [rights, policy] = await Promise.all([
@@ -341,8 +351,7 @@ export async function invitePlayer(input: InvitePlayerInput): Promise<InvitePlay
     if (!verdict.ok) return { error: verdict.reason };
 
     const attempt = await rateLimit(`share:install:${user.id}`, SHARE_LIMIT, SHARE_WINDOW_MS);
-    if (!attempt.ok)
-        return { error: (await readerWords("api"))("refusals.sharing.tooMany") };
+    if (!attempt.ok) return { error: (await readerWords("api"))("refusals.sharing.tooMany") };
 
     const created = await createInvite(user.id, {
         email,

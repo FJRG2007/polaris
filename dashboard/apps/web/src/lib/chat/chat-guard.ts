@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { refuseThrottled } from "@/lib/people/lookup-refusal";
 import { ChatAccessError } from "./access";
 import { getLocale } from "@/lib/i18n/request";
 
@@ -19,6 +20,6 @@ export async function guardChat<T>(run: () => Promise<T>): Promise<{ value?: T; 
         return { value: await run() };
     } catch (caught) {
         if (caught instanceof ChatAccessError) return { error: caught.textIn(await getLocale()) };
-        throw caught;
+        return refuseThrottled(caught);
     }
 }

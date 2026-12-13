@@ -40,7 +40,8 @@ import {
     Textarea,
     useResetOnOpen
 } from "@polaris/ui";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { friendMatches } from "@/lib/friend-search";
 import { FRIEND_NOTE_MAX, normalizeFriendNote } from "@/lib/friend-note";
 import { Loader2, MessageSquarePlus, Search, UserMinus, UserPlus, X } from "lucide-react";
@@ -54,13 +55,6 @@ import {
     searchPeopleAction
 } from "../privacy/actions";
 import * as polls from "../account-polls";
-
-/** Below this nothing is asked at all - the floor the server keeps, said here
- *  too so the request is never made. */
-const SHORTEST = 2;
-
-/** How long the field sits still before it asks. */
-const SEARCH_AFTER = 220;
 
 /** The event a friend alert arrives as. The screen listens for this one rather
  *  than for any alert at all, so a deploy finishing does not reload a list of
@@ -481,35 +475,33 @@ function AddFriend({
         setNote("");
         setWriting(false);
     };
-    const [found, setFound] = useState<readonly { id: string; name: string }[]>([]);
-    const [looking, setLooking] = useState(false);
     const [said, setSaid] = useState("");
     useResetOnOpen(open, () => {
         setQuery("");
         setNote("");
         setSaid("");
     });
-    const asked = useRef(0);
 
-    useEffect(() => {
-        const term = query.trim();
-        const mine = ++asked.current;
-        if (term.length < SHORTEST) {
-            setFound([]);
-            setLooking(false);
-            return;
-        }
-        setLooking(true);
-        const timer = setTimeout(async () => {
-            const result = await searchPeopleAction(term);
-            if (mine !== asked.current) return;
-            setFound(result.results ?? []);
-            setLooking(false);
-        }, SEARCH_AFTER);
-        return () => clearTimeout(timer);
-    }, [query]);
+    // Somebody already a friend is not offered again. Read through a ref: the
+    // list is rebuilt on every draw, and a search that changed with it would
+    // ask again each time.
+    const friends = useRef(exclude);
+    friends.current = exclude;
+    const search = useCallback(async (term: string) => {
+        const result = await searchPeopleAction(term);
+        if (result.error) return { error: result.error };
+        return {
+            results: (result.results ?? []).filter((person) => !friends.current.includes(person.id))
+        };
+    }, []);
 
-    const offered = found.filter((person) => !exclude.includes(person.id));
+    const askPerson = async (personId: string) => {
+        if (noteTooLong) return;
+        const words = note;
+        setQuery("");
+        setSaid("");
+        if (await onAsk(() => requestFriendAction(personId, words))) sent();
+    };
 
     const askByHandle = async () => {
         const handle = query.trim();
@@ -539,26 +531,24 @@ function AddFriend({
                     </DialogHeader>
                     <div className="flex flex-col gap-2">
                         <div className="flex items-center gap-2">
-                            <div className="relative min-w-0 flex-1">
-                                <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                                <Input
+                            <div className="min-w-0 flex-1">
+                                {/* A pick sends the request at once, so nothing is
+                                    written back into the box. */}
+                                <DirectoryPicker
+                                    mode="text"
                                     value={query}
-                                    onChange={(event) => {
-                                        setQuery(event.target.value);
+                                    onValueChange={(next) => {
+                                        setQuery(next);
                                         setSaid("");
                                     }}
-                                    onKeyDown={(event) => {
-                                        if (event.key !== "Enter") return;
-                                        event.preventDefault();
-                                        void askByHandle();
-                                    }}
+                                    search={search}
+                                    identity={() => ""}
+                                    onPick={(person) => void askPerson(person.id)}
+                                    onEnter={() => void askByHandle()}
+                                    pickOnEnter={false}
                                     placeholder={t("friends.searchPlaceholder")}
                                     aria-label={t("friends.add")}
-                                    className="ps-7"
                                 />
-                                {looking && (
-                                    <Loader2 className="absolute end-2 top-1/2 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
-                                )}
                             </div>
                             <Button
                                 size="icon"
@@ -606,42 +596,6 @@ function AddFriend({
                                           })}
                                 </span>
                             </div>
-                        )}
-
-                        {offered.length > 0 && (
-                            <ul className="flex flex-col">
-                                {offered.map((person) => (
-                                    <li key={person.id}>
-                                        <PersonRow
-                                            as="button"
-                                            personId={person.id}
-                                            type="button"
-                                            disabled={noteTooLong}
-                                            onClick={async () => {
-                                                const words = note;
-                                                setQuery("");
-                                                setSaid("");
-                                                if (
-                                                    await onAsk(() =>
-                                                        requestFriendAction(person.id, words)
-                                                    )
-                                                )
-                                                    sent();
-                                            }}
-                                            className={cn(
-                                                settingType.body,
-                                                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start transition-colors hover:bg-muted"
-                                            )}
-                                        >
-                                            <Avatar person={person} size={20} />
-                                            <span className="min-w-0 flex-1 truncate">
-                                                <PersonName id={person.id} name={person.name} />
-                                            </span>
-                                            <UserPlus className="size-3.5 shrink-0 text-muted-foreground" />
-                                        </PersonRow>
-                                    </li>
-                                ))}
-                            </ul>
                         )}
 
                         <span className={settingType.hint}>{said || t("friends.hint")}</span>

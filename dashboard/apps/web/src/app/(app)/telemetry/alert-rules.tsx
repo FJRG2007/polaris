@@ -19,8 +19,13 @@ import { BellRing, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AlertFireRow, AlertRuleView } from "@/lib/telemetry/alerts";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
-import { ALERT_TRIGGERS, alertRuleSchema, MAX_RECIPIENTS, type AlertTrigger } from "@/lib/telemetry/alert-schema";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
+import {
+    ALERT_TRIGGERS,
+    alertRuleSchema,
+    MAX_RECIPIENTS,
+    type AlertTrigger
+} from "@/lib/telemetry/alert-schema";
 import {
     Badge,
     Button,
@@ -65,14 +70,20 @@ export function AlertRules({ projectId }: { projectId: string }) {
     }, [load]);
 
     const toggle = async (rule: AlertRuleView, enabled: boolean) => {
-        setRules((current) => current?.map((row) => (row.id === rule.id ? { ...row, enabled } : row)) ?? null);
+        setRules(
+            (current) =>
+                current?.map((row) => (row.id === rule.id ? { ...row, enabled } : row)) ?? null
+        );
         const result = await runAction(
             () => actions.setAlertRuleEnabledAction({ projectId, ruleId: rule.id, enabled }),
             setError
         );
         if (!result || result.error) {
             setRules(
-                (current) => current?.map((row) => (row.id === rule.id ? { ...row, enabled: !enabled } : row)) ?? null
+                (current) =>
+                    current?.map((row) =>
+                        row.id === rule.id ? { ...row, enabled: !enabled } : row
+                    ) ?? null
             );
             if (result?.error) setError(result.error);
         }
@@ -96,7 +107,10 @@ export function AlertRules({ projectId }: { projectId: string }) {
                     {rules && rules.length > 0 ? add : null}
                 </div>
                 {error && (
-                    <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                    <p
+                        role="alert"
+                        className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                    >
                         {error}
                     </p>
                 )}
@@ -216,7 +230,11 @@ function RuleRow({
                         </Badge>
                     ))}
                     {rule.environment && (
-                        <Badge variant="neutral" className="max-w-48 truncate" title={rule.environment}>
+                        <Badge
+                            variant="neutral"
+                            className="max-w-48 truncate"
+                            title={rule.environment}
+                        >
                             {t("search.environmentIs", { value: rule.environment })}
                         </Badge>
                     )}
@@ -235,8 +253,18 @@ function RuleRow({
                 </p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-                <Switch checked={rule.enabled} aria-label={t("alerts.enabled")} onChange={onToggle} />
-                <Button variant="ghost" size="icon-sm" aria-label={t("alerts.edit")} title={t("alerts.edit")} onClick={onEdit}>
+                <Switch
+                    checked={rule.enabled}
+                    aria-label={t("alerts.enabled")}
+                    onChange={onToggle}
+                />
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("alerts.edit")}
+                    title={t("alerts.edit")}
+                    onClick={onEdit}
+                >
                     <Pencil aria-hidden="true" />
                 </Button>
                 <Button
@@ -318,7 +346,10 @@ function RuleDialog({
     const [draft, setDraft] = useState<Draft>(() => draftOf(rule));
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
-    const initial = useMemo(() => JSON.stringify(alertRuleSchema.safeParse(ruleOfDraft(draftOf(rule))).data ?? null), [rule]);
+    const initial = useMemo(
+        () => JSON.stringify(alertRuleSchema.safeParse(ruleOfDraft(draftOf(rule))).data ?? null),
+        [rule]
+    );
     const parsed = alertRuleSchema.safeParse(ruleOfDraft(draft));
     const problem = (field: string): string | null => {
         if (parsed.success) return null;
@@ -337,7 +368,12 @@ function RuleDialog({
         if (!parsed.success || unchanged) return;
         setSaving(true);
         const result = await runAction(
-            () => actions.saveAlertRuleAction({ projectId, ruleId: rule?.id ?? null, rule: parsed.data }),
+            () =>
+                actions.saveAlertRuleAction({
+                    projectId,
+                    ruleId: rule?.id ?? null,
+                    rule: parsed.data
+                }),
             setError
         );
         setSaving(false);
@@ -348,7 +384,10 @@ function RuleDialog({
         await onSaved();
     };
 
-    const search = useCallback((query: string) => actions.searchAssigneesAction(projectId, query), [projectId]);
+    const search = useCallback(
+        (query: string) => actions.searchAssigneesAction(projectId, query),
+        [projectId]
+    );
     const fieldError = (text: string | null) =>
         text ? <p className="text-xs text-danger">{text}</p> : null;
 
@@ -356,7 +395,9 @@ function RuleDialog({
         <Dialog open onOpenChange={onOpenChange}>
             <DialogContent className="max-w-lg">
                 <DialogHeader>
-                    <DialogTitle>{rule ? t("alerts.form.editTitle") : t("alerts.form.newTitle")}</DialogTitle>
+                    <DialogTitle>
+                        {rule ? t("alerts.form.editTitle") : t("alerts.form.newTitle")}
+                    </DialogTitle>
                     <DialogDescription>{t("alerts.form.hint")}</DialogDescription>
                 </DialogHeader>
                 <form
@@ -367,7 +408,9 @@ function RuleDialog({
                     }}
                 >
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">{t("alerts.form.name")} *</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("alerts.form.name")} *
+                        </span>
                         <Input
                             value={draft.name}
                             maxLength={80}
@@ -377,7 +420,9 @@ function RuleDialog({
                     </label>
 
                     <div className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">{t("alerts.form.when")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("alerts.form.when")}
+                        </span>
                         <Select
                             value={draft.trigger}
                             onValueChange={(value) => set({ trigger: value as AlertTrigger })}
@@ -392,7 +437,9 @@ function RuleDialog({
                     {draft.trigger === "frequency" && (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <label className="flex min-w-0 flex-col gap-1">
-                                <span className="text-xs text-muted-foreground">{t("alerts.form.threshold")} *</span>
+                                <span className="text-xs text-muted-foreground">
+                                    {t("alerts.form.threshold")} *
+                                </span>
                                 <Input
                                     type="number"
                                     min={1}
@@ -403,7 +450,9 @@ function RuleDialog({
                                 {fieldError(problem("threshold"))}
                             </label>
                             <label className="flex min-w-0 flex-col gap-1">
-                                <span className="text-xs text-muted-foreground">{t("alerts.form.window")} *</span>
+                                <span className="text-xs text-muted-foreground">
+                                    {t("alerts.form.window")} *
+                                </span>
                                 <Input
                                     type="number"
                                     min={1}
@@ -417,7 +466,9 @@ function RuleDialog({
                     )}
 
                     <fieldset className="flex flex-col gap-1.5">
-                        <legend className="text-xs text-muted-foreground">{t("alerts.form.levels")}</legend>
+                        <legend className="text-xs text-muted-foreground">
+                            {t("alerts.form.levels")}
+                        </legend>
                         <div className="flex flex-wrap gap-x-4 gap-y-1.5">
                             {core.TELEMETRY_LEVELS.map((level) => (
                                 <label key={level} className="flex items-center gap-1.5 text-sm">
@@ -427,7 +478,9 @@ function RuleDialog({
                                             set({
                                                 levels: event.target.checked
                                                     ? [...draft.levels, level]
-                                                    : draft.levels.filter((entry) => entry !== level)
+                                                    : draft.levels.filter(
+                                                          (entry) => entry !== level
+                                                      )
                                             })
                                         }
                                     />
@@ -435,11 +488,15 @@ function RuleDialog({
                                 </label>
                             ))}
                         </div>
-                        <p className="text-xs text-muted-foreground">{t("alerts.form.levelsHint")}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {t("alerts.form.levelsHint")}
+                        </p>
                     </fieldset>
 
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">{t("alerts.form.environment")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("alerts.form.environment")}
+                        </span>
                         <Input
                             value={draft.environment}
                             maxLength={100}
@@ -449,7 +506,9 @@ function RuleDialog({
                     </label>
 
                     <div className="flex flex-col gap-2">
-                        <span className="text-xs text-muted-foreground">{t("alerts.form.notify")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("alerts.form.notify")}
+                        </span>
                         <label className="flex items-center gap-2 text-sm">
                             <Checkbox
                                 checked={draft.notifyMembers}
@@ -457,7 +516,8 @@ function RuleDialog({
                             />
                             {t("alerts.form.members")}
                         </label>
-                        <PeoplePicker
+                        <DirectoryPicker
+                            mode="multiple"
                             picked={draft.people}
                             onChange={(people) => set({ people })}
                             max={MAX_RECIPIENTS}
@@ -468,7 +528,9 @@ function RuleDialog({
                     </div>
 
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">{t("alerts.form.throttle")} *</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("alerts.form.throttle")} *
+                        </span>
                         <Input
                             type="number"
                             min={1}
@@ -477,7 +539,9 @@ function RuleDialog({
                             value={draft.throttleMinutes}
                             onChange={(event) => set({ throttleMinutes: event.target.value })}
                         />
-                        <span className="text-xs text-muted-foreground">{t("alerts.form.throttleHint")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("alerts.form.throttleHint")}
+                        </span>
                         {fieldError(problem("throttleMinutes"))}
                     </label>
 
@@ -534,7 +598,9 @@ function AlertHistory({ projectId, version }: { projectId: string; version: numb
                     <Skeleton className="h-10 w-full" />
                 </div>
             ) : list.items.length === 0 ? (
-                <p className="text-xs text-muted-foreground">{list.error || t("alerts.history.none")}</p>
+                <p className="text-xs text-muted-foreground">
+                    {list.error || t("alerts.history.none")}
+                </p>
             ) : (
                 <ol className="flex max-h-96 flex-col gap-1 overflow-y-auto overscroll-contain">
                     {list.items.map((row) => (
@@ -542,7 +608,10 @@ function AlertHistory({ projectId, version }: { projectId: string; version: numb
                             key={row.id}
                             className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
                         >
-                            <span className="min-w-0 max-w-48 truncate font-medium" title={row.ruleName}>
+                            <span
+                                className="min-w-0 max-w-48 truncate font-medium"
+                                title={row.ruleName}
+                            >
                                 {row.ruleName}
                             </span>
                             <Link
@@ -552,7 +621,10 @@ function AlertHistory({ projectId, version }: { projectId: string; version: numb
                             >
                                 {row.issueTitle}
                             </Link>
-                            <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("alerts.history.notified", { count: row.notified })}>
+                            <span
+                                className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground"
+                                title={t("alerts.history.notified", { count: row.notified })}
+                            >
                                 {t("alerts.history.notified", { count: row.notified })}
                             </span>
                             <span className="shrink-0 text-xs text-muted-foreground">

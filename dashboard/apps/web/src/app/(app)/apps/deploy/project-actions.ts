@@ -12,6 +12,7 @@
  * role gates the project.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import * as recycleBin from "@/lib/deploy/recycle-bin";
 import { firstIssue, reply } from "./reply";
 import { z } from "zod";
@@ -90,6 +91,8 @@ async function attempt<T>(
     } catch (caught) {
         if (caught instanceof promotion.PromotionRefusal)
             return { error: await reply(caught.key, caught.params) };
+        const throttled = await throttledMessage(caught);
+        if (throttled !== null) return { error: throttled };
         return { error: caught instanceof Error ? caught.message : await reply(fallback) };
     }
 }

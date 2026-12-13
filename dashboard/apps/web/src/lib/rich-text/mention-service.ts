@@ -11,6 +11,7 @@
  * had to look its own name up would be a query per chip on every render.
  */
 
+import { guardedLookup } from "@/lib/people/lookup-guard";
 import { prisma, VISIBLE_USER } from "@polaris/db";
 import * as core from "@polaris/core";
 import { blockedBy } from "@/lib/blocks";
@@ -98,7 +99,16 @@ export async function searchMentions(
     const term = query.trim();
     const wanted = new Set(kinds);
     const [people, teams, work] = await Promise.all([
-        wanted.has("user") ? searchPeople(actor, term, limit, where?.channelId) : [],
+        wanted.has("user")
+            ? term
+                ? guardedLookup(
+                      actor,
+                      { scope: "mention", term: core.normalizeLookupTerm(term).value },
+                      () => searchPeople(actor, term, limit, where?.channelId),
+                      (found) => found.length > 0
+                  )
+                : searchPeople(actor, term, limit, where?.channelId)
+            : [],
         wanted.has("team") ? searchTeams(actor, term, limit) : [],
         wanted.has("task") || wanted.has("doc") || wanted.has("note")
             ? searchWork(actor, wanted, term, limit)
@@ -255,6 +265,20 @@ export async function searchAccounts(
     limit: number = PER_KIND
 ): Promise<AccountCandidate[]> {
     const term = query.trim();
+    if (!term) return accountsMatching(actor, term, limit);
+    return guardedLookup(
+        actor,
+        { scope: "picker", term: core.normalizeLookupTerm(term).value },
+        () => accountsMatching(actor, term, limit),
+        (found) => found.length > 0
+    );
+}
+
+async function accountsMatching(
+    actor: access.TaskActor,
+    term: string,
+    limit: number
+): Promise<AccountCandidate[]> {
     const contains = term ? like(term) : undefined;
     const search = await import("@/lib/people-search");
     return accountsInReach(
@@ -373,7 +397,9 @@ async function accountsInReach(
             found.filter((user) => colleagues.has(user.id))
         );
         users = found
-            .filter((user) => (colleagues.has(user.id) && !hidden.has(user.id)) || findable.has(user.id))
+            .filter(
+                (user) => (colleagues.has(user.id) && !hidden.has(user.id)) || findable.has(user.id)
+            )
             .slice(0, limit);
     }
 
@@ -414,11 +440,7 @@ async function reachablePeople(actor: access.TaskActor): Promise<string[]> {
             select: { userId: true }
         })
     ]);
-    return [
-        actor.id,
-        ...granted,
-        ...roster.map((row) => row.userId)
-    ];
+    return [actor.id, ...granted, ...roster.map((row) => row.userId)];
 }
 
 /** Teams are an organization's groups, so the roster is the boundary. */

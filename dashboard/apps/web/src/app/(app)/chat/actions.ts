@@ -14,6 +14,7 @@
  * same shape so a screen never has to know the difference.
  */
 
+import { unlessThrottled } from "@/lib/people/lookup-refusal";
 import { guardChat } from "@/lib/chat/chat-guard";
 import { z } from "zod";
 import { can } from "@polaris/auth";
@@ -46,6 +47,7 @@ import { rereadSchema } from "@/lib/chat/reread-limit";
 import { allChatRules } from "@/lib/chat/rules";
 import { directThreadsAllowed } from "@/lib/chat/dm-threads";
 import { requirePermission } from "@/lib/session";
+import { withTransferProof } from "@/lib/transfer/second-factor";
 import { pressComponent } from "@/lib/chat/component-actions";
 import { dismissEphemeral } from "@/lib/chat/ephemeral";
 import { publishChatChange } from "@/lib/chat/live";
@@ -74,7 +76,14 @@ import {
     sendScheduledNow,
     type ScheduledMessageView
 } from "@/lib/chat/scheduled";
-import { decodeSharedCursor, encodeSharedCursor, searchMessages, searchSealedHits, type ChatSearchHit, type SealedSearchAnswer } from "@/lib/chat/search";
+import {
+    decodeSharedCursor,
+    encodeSharedCursor,
+    searchMessages,
+    searchSealedHits,
+    type ChatSearchHit,
+    type SealedSearchAnswer
+} from "@/lib/chat/search";
 import { callConversationMembers } from "@/lib/chat/meetings";
 import type { ChatInviteOffer, ChatInviteView } from "@/lib/chat/invites";
 import { fetchRemoteMedia, searchTenor, tenorConfigured, type TenorResult } from "@/lib/chat/tenor";
@@ -86,7 +95,13 @@ import type {
     MessageDelivery
 } from "@/lib/chat/messages";
 import type { ChatChannelView, ChatElsewhere, ChatMemberView } from "@/lib/chat/chat-service";
-import { ChatRuleError, reachableChannelIds, requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
+import {
+    ChatRuleError,
+    reachableChannelIds,
+    requirePostable,
+    searchForConversation,
+    selfMatching
+} from "@/lib/chat/access";
 import { sealedConversations } from "@/lib/chat/e2ee/sealed-conversation";
 import { mayChangeChatPicture } from "@/lib/chat/picture-access";
 import { MAX_AVATAR_BYTES, sniffImageMime, storeAvatar } from "@/lib/avatar-service";
@@ -169,7 +184,11 @@ export async function readSinceAction(
     channelId: string,
     afterId: string | null,
     proof?: string | null
-): Promise<{ page?: ChatNewerPage; sealed?: readonly sealedMessages.SealedWireJson[]; error?: string }> {
+): Promise<{
+    page?: ChatNewerPage;
+    sealed?: readonly sealedMessages.SealedWireJson[];
+    error?: string;
+}> {
     const me = await actor();
     const unlock = proofSchema.safeParse(proof);
     const result = await guard(() =>
@@ -213,7 +232,6 @@ export async function readAroundAction(
     );
     return result.error ? { error: result.error } : { page: result.value };
 }
-
 
 /** Messages already on screen, read again because the live channel said they
  *  changed in place. An id missing from the answer is a message that is gone. */
@@ -261,12 +279,14 @@ export async function searchPeopleAction(
     query: string
 ): Promise<{ results?: { id: string; name: string }[]; withheld?: number; error?: string }> {
     const me = await actor();
-    const found = await searchForConversation(me, String(query ?? ""));
-    // The count of who was left out travels with the results: "no results" for
-    // somebody whose name has just been typed reads as a broken search rather
-    // than as an account that cannot receive a message. A number and nothing
-    // else - naming them would say more than the search was asked.
-    return { results: found.people, withheld: found.withheld };
+    return unlessThrottled(async () => {
+        const found = await searchForConversation(me, String(query ?? ""));
+        // The count of who was left out travels with the results: "no results" for
+        // somebody whose name has just been typed reads as a broken search rather
+        // than as an account that cannot receive a message. A number and nothing
+        // else - naming them would say more than the search was asked.
+        return { results: found.people, withheld: found.withheld };
+    });
 }
 
 /**
@@ -278,14 +298,16 @@ export async function searchDirectPeopleAction(
     query: string
 ): Promise<{ results?: { id: string; name: string }[]; withheld?: number; error?: string }> {
     const me = await actor();
-    const term = String(query ?? "");
-    const [found, self] = await Promise.all([
-        searchForConversation(me, term),
-        selfMatching(me, term)
-    ]);
-    if (!self) return { results: found.people, withheld: found.withheld };
-    const name = (await getTranslations("chat"))("sidebar.selfName", { name: self.name });
-    return { results: [{ id: self.id, name }, ...found.people], withheld: found.withheld };
+    return unlessThrottled(async () => {
+        const term = String(query ?? "");
+        const [found, self] = await Promise.all([
+            searchForConversation(me, term),
+            selfMatching(me, term)
+        ]);
+        if (!self) return { results: found.people, withheld: found.withheld };
+        const name = (await getTranslations("chat"))("sidebar.selfName", { name: self.name });
+        return { results: [{ id: self.id, name }, ...found.people], withheld: found.withheld };
+    });
 }
 
 /** Somebody the group picker found, and why they cannot be added when they
@@ -315,50 +337,52 @@ export async function searchGroupPeopleAction(
     invitesInstead?: boolean
 ): Promise<{ results?: GroupCandidate[]; withheld?: number; error?: string }> {
     const me = await actor();
-    const call = z.string().uuid().optional().safeParse(meetingId);
-    const [found, inside] = await Promise.all([
-        searchForConversation(me, String(query ?? "")),
-        call.success && call.data
-            ? callConversationMembers(me, call.data).catch(() => new Set<string>())
-            : new Set<string>()
-    ]);
-    const ids = found.people.map((person) => person.id);
-    const standings = await groupStandings(
-        me.id,
-        ids.filter((id) => !inside.has(id))
-    );
-    const strangers = ids.filter((id) => standings.get(id) === "stranger");
-    // Each person's own "who can add me to groups" decides, the same check the
-    // add itself runs - so the picker never offers somebody the server refuses.
-    const [askable, addable] = await Promise.all([
-        strangers.length > 0
-            ? allowedBy({ id: me.id, isAdmin: false }, "friendRequests", strangers)
-            : new Set<string>(),
-        groupAddable(me.id, standings)
-    ]);
-    const t = await getTranslations("chat");
-    const reason = {
-        pending: t("groupPicker.pending"),
-        stranger: t("groupPicker.stranger"),
-        blocked: t("groupPicker.blocked")
-    } as const;
+    return unlessThrottled(async () => {
+        const call = z.string().uuid().optional().safeParse(meetingId);
+        const [found, inside] = await Promise.all([
+            searchForConversation(me, String(query ?? "")),
+            call.success && call.data
+                ? callConversationMembers(me, call.data).catch(() => new Set<string>())
+                : new Set<string>()
+        ]);
+        const ids = found.people.map((person) => person.id);
+        const standings = await groupStandings(
+            me.id,
+            ids.filter((id) => !inside.has(id))
+        );
+        const strangers = ids.filter((id) => standings.get(id) === "stranger");
+        // Each person's own "who can add me to groups" decides, the same check the
+        // add itself runs - so the picker never offers somebody the server refuses.
+        const [askable, addable] = await Promise.all([
+            strangers.length > 0
+                ? allowedBy({ id: me.id, isAdmin: false }, "friendRequests", strangers)
+                : new Set<string>(),
+            groupAddable(me.id, standings)
+        ]);
+        const t = await getTranslations("chat");
+        const reason = {
+            pending: t("groupPicker.pending"),
+            stranger: t("groupPicker.stranger"),
+            blocked: t("groupPicker.blocked")
+        } as const;
 
-    const results: GroupCandidate[] = found.people.map((person) => {
-        const standing = standings.get(person.id) ?? "stranger";
-        if (inside.has(person.id) || addable.has(person.id)) return person;
-        if (invitesInstead === true && standing !== "blocked") return person;
-        return {
-            ...person,
-            // A friend or colleague who shut their group adds reads as
-            // somebody who cannot be added, never as which setting it was.
-            unavailable: mayJoinGroup(standing)
-                ? t("groupPicker.closed")
-                : reason[standing as keyof typeof reason],
-            requestable: standing === "stranger" && askable.has(person.id)
-        };
+        const results: GroupCandidate[] = found.people.map((person) => {
+            const standing = standings.get(person.id) ?? "stranger";
+            if (inside.has(person.id) || addable.has(person.id)) return person;
+            if (invitesInstead === true && standing !== "blocked") return person;
+            return {
+                ...person,
+                // A friend or colleague who shut their group adds reads as
+                // somebody who cannot be added, never as which setting it was.
+                unavailable: mayJoinGroup(standing)
+                    ? t("groupPicker.closed")
+                    : reason[standing as keyof typeof reason],
+                requestable: standing === "stranger" && askable.has(person.id)
+            };
+        });
+        results.sort((left, right) => Number(!!left.unavailable) - Number(!!right.unavailable));
+        return { results, withheld: found.withheld };
     });
-    results.sort((left, right) => Number(!!left.unavailable) - Number(!!right.unavailable));
-    return { results, withheld: found.withheld };
 }
 
 /**
@@ -414,14 +438,23 @@ const sealedSearchIds = z.array(z.string().uuid()).max(SEARCH_CANDIDATES);
  * through every rule a search answers to (docs/chat-e2ee-mls.md, Search).
  * Nothing while sealed chat is off.
  */
-export async function searchSealedAction(input: unknown, ids: unknown, proof?: string | null): Promise<SealedSearchAnswer> {
+export async function searchSealedAction(
+    input: unknown,
+    ids: unknown,
+    proof?: string | null
+): Promise<SealedSearchAnswer> {
     const me = await actor();
     if (!(await sealedChatServed())) return { hits: [], gone: [] };
     const parsed = core.chatSearchSchema.safeParse(input);
     const named = sealedSearchIds.safeParse(ids);
     if (!parsed.success || !named.success || !parsed.data.term) return { hits: [], gone: [] };
     const unlock = proofSchema.safeParse(proof);
-    return searchSealedHits(me, parsed.data, [...new Set(named.data)], unlock.success ? unlock.data : null);
+    return searchSealedHits(
+        me,
+        parsed.data,
+        [...new Set(named.data)],
+        unlock.success ? unlock.data : null
+    );
 }
 
 /** One tile of the info page's gallery: a picture or a video someone sent here. */
@@ -455,7 +488,11 @@ const sharedMediaSchema = z.object({
 export async function listSharedMediaAction(
     input: unknown,
     proof?: string | null
-): Promise<{ items: readonly SharedMediaItem[]; sealed?: readonly ChatMessageView[]; next: string | null }> {
+): Promise<{
+    items: readonly SharedMediaItem[];
+    sealed?: readonly ChatMessageView[];
+    next: string | null;
+}> {
     const me = await actor();
     const parsed = sharedMediaSchema.safeParse(input);
     if (!parsed.success) return { items: [], next: null };
@@ -486,7 +523,9 @@ export async function listSharedMediaAction(
                 ...(file.sealed ? { sealed: true as const } : {})
             }))
     );
-    const sealed = hits.flatMap(({ message }) => (message.attachments.some((file) => file.sealed) ? [message] : []));
+    const sealed = hits.flatMap(({ message }) =>
+        message.attachments.some((file) => file.sealed) ? [message] : []
+    );
     const last = hits.at(-1);
     return {
         items,
@@ -536,7 +575,9 @@ export async function listRosterAction(
 // Talking
 // ---------------------------------------------------------------------------
 
-export async function sendAction(input: unknown): Promise<{ id?: string; error?: string; sealedOnly?: true }> {
+export async function sendAction(
+    input: unknown
+): Promise<{ id?: string; error?: string; sealedOnly?: true }> {
     const me = await actor();
     const parsed = core.chatSendSchema.safeParse(input);
     if (!parsed.success)
@@ -556,7 +597,9 @@ export async function sendAction(input: unknown): Promise<{ id?: string; error?:
                     me,
                     parsed.data,
                     [],
-                    parsed.data.replyToId ? { messageId: parsed.data.replyToId, forwarded: false } : null
+                    parsed.data.replyToId
+                        ? { messageId: parsed.data.replyToId, forwarded: false }
+                        : null
                 )
             )
             .catch((caught: unknown) => {
@@ -564,7 +607,8 @@ export async function sendAction(input: unknown): Promise<{ id?: string; error?:
                 throw caught;
             })
     );
-    if (result.error) return sealedOnly ? { error: result.error, sealedOnly: true } : { error: result.error };
+    if (result.error)
+        return sealedOnly ? { error: result.error, sealedOnly: true } : { error: result.error };
     return { id: result.value };
 }
 
@@ -638,19 +682,27 @@ export async function forwardAction(
     return result.error ? { error: result.error } : { id: result.value };
 }
 
-const sealedForwardSchema = z.object({ messageId: z.string().trim().min(1).max(64), channelId: z.string().trim().min(1).max(64) });
+const sealedForwardSchema = z.object({
+    messageId: z.string().trim().min(1).max(64),
+    channelId: z.string().trim().min(1).max(64)
+});
 
 /**
  * Whether the page may seal this message's content into a new message in
  * `channelId` (`messages.requireSealedForward`): asked right before a sealed
  * forward, since the server never sees what that new message carries.
  */
-export async function sealedForwardCheckAction(input: unknown, proof?: string | null): Promise<{ error?: string }> {
+export async function sealedForwardCheckAction(
+    input: unknown,
+    proof?: string | null
+): Promise<{ error?: string }> {
     const me = await actor();
     const unlock = proofSchema.safeParse(proof);
     const parsed = sealedForwardSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notForwarded") };
-    return guard(() => messages.requireSealedForward(me, parsed.data, unlock.success ? unlock.data : null));
+    return guard(() =>
+        messages.requireSealedForward(me, parsed.data, unlock.success ? unlock.data : null)
+    );
 }
 
 /** The most conversations one ask about sealing covers; the forward dialog asks for what it lists. */
@@ -663,7 +715,9 @@ const sealedTargetsSchema = z.array(z.string().trim().min(1).max(64)).max(MAX_SE
  * cannot seal into is shown disabled with its reason rather than offered and
  * then refused. Two queries for the lot (`sealedConversations`).
  */
-export async function sealedTargetsAction(channelIds: unknown): Promise<{ sealed?: string[]; error?: string }> {
+export async function sealedTargetsAction(
+    channelIds: unknown
+): Promise<{ sealed?: string[]; error?: string }> {
     const me = await actor();
     const parsed = sealedTargetsSchema.safeParse(channelIds);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notForwarded") };
@@ -685,7 +739,9 @@ export async function editAction(
                 parsed.error.issues[0]?.message ??
                 (await getTranslations("chat"))("errors.notSaved")
         };
-    return guard(() => messages.refusalForPage(pageSeals === true, () => messages.edit(me, parsed.data)));
+    return guard(() =>
+        messages.refusalForPage(pageSeals === true, () => messages.edit(me, parsed.data))
+    );
 }
 
 export async function deleteMessageAction(messageId: string): Promise<{ error?: string }> {
@@ -729,7 +785,12 @@ export async function editHistoryAction(
         // A cursor that is not one is refused rather than read as "from the
         // top", which would hand a scrolling list the first page again.
         if (after && !after.success) throw new ChatRuleError({ key: "errors.historyPageInvalid" });
-        return messages.editHistory(me, messageId, unlock.success ? unlock.data : null, after?.data ?? null);
+        return messages.editHistory(
+            me,
+            messageId,
+            unlock.success ? unlock.data : null,
+            after?.data ?? null
+        );
     });
     return result.error ? { error: result.error } : { history: result.value };
 }
@@ -865,7 +926,8 @@ export async function pollBallotsAction(
 export async function putSealedReactionsAction(input: unknown): Promise<{ error?: string }> {
     const me = await actor();
     const parsed = sealedReactions.putReactionsSchema.safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.sealedOnlyReload") };
+    if (!parsed.success)
+        return { error: (await getTranslations("chat"))("errors.sealedOnlyReload") };
     return guard(() => sealedReactions.putReactions(me, parsed.data));
 }
 
@@ -912,7 +974,10 @@ export async function linkPreviewAction(
  * seals it inside the message (`messages.sealedLinkCard`). Null when there is
  * none or none may be made.
  */
-const sealedCardInput = z.object({ channelId: z.string().uuid(), url: z.string().trim().min(1).max(2048) });
+const sealedCardInput = z.object({
+    channelId: z.string().uuid(),
+    url: z.string().trim().min(1).max(2048)
+});
 
 export async function sealedLinkCardAction(
     channelId: string,
@@ -921,7 +986,9 @@ export async function sealedLinkCardAction(
     const me = await actor();
     const input = sealedCardInput.safeParse({ channelId, url });
     if (!input.success) return { preview: null };
-    const result = await guard(() => messages.sealedLinkCard(me, input.data.channelId, input.data.url));
+    const result = await guard(() =>
+        messages.sealedLinkCard(me, input.data.channelId, input.data.url)
+    );
     return { preview: result.value ?? null };
 }
 
@@ -1170,7 +1237,9 @@ export async function messageDeliveryAction(
 }
 
 /** A report, and for a sealed message the reader's disclosure of it (lib/chat/e2ee/sealed-report). */
-const sealedReportSchema = core.chatReportSchema.extend({ disclosure: z.string().regex(DISCLOSURE_PATTERN).optional() });
+const sealedReportSchema = core.chatReportSchema.extend({
+    disclosure: z.string().regex(DISCLOSURE_PATTERN).optional()
+});
 
 /**
  * Report a message.
@@ -1270,7 +1339,9 @@ const sealedConversationReportSchema = core.chatConversationReportSchema.extend(
 });
 
 /** The sealed messages a report of this conversation would carry, so the browser can hand over their keys. */
-export async function conversationReportSealedAction(channelId: unknown): Promise<{ ids?: string[]; error?: string }> {
+export async function conversationReportSealedAction(
+    channelId: unknown
+): Promise<{ ids?: string[]; error?: string }> {
     const me = await actor();
     const parsed = z.string().uuid().safeParse(channelId);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notAllowedHere") };
@@ -1288,9 +1359,7 @@ export async function reportConversationAction(input: unknown): Promise<{ error?
 }
 
 /** Advanced chat privacy, on or off. The service decides who may. */
-const advancedPrivacySchema = z
-    .object({ channelId: z.string().uuid(), on: z.boolean() })
-    .strict();
+const advancedPrivacySchema = z.object({ channelId: z.string().uuid(), on: z.boolean() }).strict();
 
 export async function setAdvancedPrivacyAction(input: unknown): Promise<{ error?: string }> {
     const me = await actor();
@@ -1302,16 +1371,22 @@ export async function setAdvancedPrivacyAction(input: unknown): Promise<{ error?
     return result.error ? { error: result.error } : {};
 }
 
-/** Hand a group over to somebody already in it. */
+/** Transfer a group to somebody already in it, with a fresh second factor
+ *  (`lib/transfer/second-factor`) like every other transfer. */
 export async function transferGroupAction(
     channelId: string,
     toUserId: string
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; stepUp?: true; code?: string }> {
     const me = await actor();
     const parsed = z.string().uuid().safeParse(toUserId);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.pickInGroup") };
-    const result = await guard(() => chat.transferGroup(me, channelId, parsed.data));
-    return result.error ? { error: result.error } : {};
+    const proven = await withTransferProof(
+        await requirePermission("chat.use"),
+        () => guard(() => chat.transferGroup(me, channelId, parsed.data)),
+        (result) => Boolean(result.error)
+    );
+    if ("refused" in proven) return proven.refused;
+    return proven.done.error ? { error: proven.done.error } : {};
 }
 
 /**
@@ -1541,7 +1616,9 @@ export async function createChannelAction(
     // The channel stands either way: a refusal here is said on the screen,
     // never a reason to undo what was made.
     const memberIds = parsed.data.private ? parsed.data.memberIds : [];
-    const added = memberIds.length ? await guard(() => chat.addChannelMembers(me, id, memberIds)) : null;
+    const added = memberIds.length
+        ? await guard(() => chat.addChannelMembers(me, id, memberIds))
+        : null;
     const groups = parsed.data.private ? parsed.data.groups : [];
     const opened = groups.length ? await guard(() => grantChannelGroups(me, id, groups)) : null;
     revalidatePath(CHAT_PATH);
@@ -1838,7 +1915,8 @@ export async function acceptGroupInviteAction(
 ): Promise<{ error?: string; channelId?: string }> {
     const me = await actor();
     const parsed = z.string().uuid().safeParse(inviteId);
-    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.groupInviteGone") };
+    if (!parsed.success)
+        return { error: (await getTranslations("chat"))("errors.groupInviteGone") };
     const result = await guard(() => groupInvites.acceptGroupInvite(me, parsed.data));
     if (result.error) return { error: result.error };
     revalidatePath(CHAT_PATH);
@@ -1849,7 +1927,8 @@ export async function acceptGroupInviteAction(
 export async function declineGroupInviteAction(inviteId: unknown): Promise<{ error?: string }> {
     const me = await actor();
     const parsed = z.string().uuid().safeParse(inviteId);
-    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.groupInviteGone") };
+    if (!parsed.success)
+        return { error: (await getTranslations("chat"))("errors.groupInviteGone") };
     const result = await guard(() => groupInvites.declineGroupInvite(me, parsed.data));
     return result.error ? { error: result.error } : {};
 }
@@ -2161,9 +2240,7 @@ export async function acceptInviteAction(
 // ---------------------------------------------------------------------------
 
 /** The queue and the switch, for whoever runs the space. */
-export async function joinRequestsAction(
-    spaceId: unknown
-): Promise<{
+export async function joinRequestsAction(spaceId: unknown): Promise<{
     queue?: { requireApproval: boolean; requests: joinRequests.JoinRequestView[] };
     error?: string;
 }> {
@@ -2174,9 +2251,7 @@ export async function joinRequestsAction(
     return result.error ? { error: result.error } : { queue: result.value };
 }
 
-const requireApprovalSchema = z
-    .object({ spaceId: z.string().uuid(), on: z.boolean() })
-    .strict();
+const requireApprovalSchema = z.object({ spaceId: z.string().uuid(), on: z.boolean() }).strict();
 
 export async function setRequireApprovalAction(input: unknown): Promise<{ error?: string }> {
     const me = await actor();
@@ -2376,7 +2451,11 @@ export async function appCommandsAction(): Promise<AppCommandView[]> {
 
 const componentPressSchema = z.object({
     messageId: z.string().uuid(),
-    index: z.number().int().min(0).max(MOST_COMPONENTS - 1),
+    index: z
+        .number()
+        .int()
+        .min(0)
+        .max(MOST_COMPONENTS - 1),
     fields: z.record(z.string().max(32), z.string().max(4000)).optional(),
     values: z.array(z.string().max(100)).max(MOST_CHOICES).optional()
 });
@@ -2386,7 +2465,9 @@ export async function pressComponentAction(input: unknown): Promise<{ error?: st
     const user = await requirePermission("chat.use");
     const parsed = componentPressSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.componentGone") };
-    const result = await guard(() => pressComponent({ id: user.id, isAdmin: user.isAdmin }, parsed.data));
+    const result = await guard(() =>
+        pressComponent({ id: user.id, isAdmin: user.isAdmin }, parsed.data)
+    );
     return result.error ? { error: result.error } : {};
 }
 
@@ -2430,7 +2511,11 @@ export async function sendLocationAction(input: unknown): Promise<{ id?: string;
     const result = await guard(() =>
         messages.send(
             me,
-            { channelId: data.channelId, body: data.mode === "live" ? data.comment : "", parentId: data.parentId ?? null },
+            {
+                channelId: data.channelId,
+                body: data.mode === "live" ? data.comment : "",
+                parentId: data.parentId ?? null
+            },
             [],
             data.replyToId ? { messageId: data.replyToId, forwarded: false } : null,
             null,
@@ -2441,7 +2526,8 @@ export async function sendLocationAction(input: unknown): Promise<{ id?: string;
                 accuracy: point?.accuracy ?? null,
                 placeName: data.mode === "place" ? data.name : null,
                 address: data.mode === "place" ? (data.address ?? null) : null,
-                liveUntil: data.mode === "live" ? new Date(Date.now() + data.minutes * 60_000) : null
+                liveUntil:
+                    data.mode === "live" ? new Date(Date.now() + data.minutes * 60_000) : null
             }
         )
     );
@@ -2464,7 +2550,9 @@ export async function locationAction(
  * the conversation check. Null when it cannot be said; the map shows the
  * coordinates instead.
  */
-export async function locationAddressAction(messageId: string): Promise<{ address: locations.PlaceAddress | null }> {
+export async function locationAddressAction(
+    messageId: string
+): Promise<{ address: locations.PlaceAddress | null }> {
     const me = await actor();
     if (!z.string().uuid().safeParse(messageId).success) return { address: null };
     if (!(await rateLimit(`chat-address:${me.id}`, 30, 60_000)).ok) return { address: null };
@@ -2474,7 +2562,9 @@ export async function locationAddressAction(messageId: string): Promise<{ addres
 }
 
 /** Stop one live share early, or every one of them when no message is named. */
-export async function stopLiveLocationAction(messageId: string | null): Promise<{ error?: string }> {
+export async function stopLiveLocationAction(
+    messageId: string | null
+): Promise<{ error?: string }> {
     const me = await actor();
     if (messageId !== null && !z.string().uuid().safeParse(messageId).success) return {};
     return guard(() => locations.stopLive(me, messageId));
@@ -2494,7 +2584,8 @@ export async function nearbyPlacesAction(
     const t = await getTranslations("chat");
     const parsed = core.nearbyPlacesSchema.safeParse(input);
     if (!parsed.success) return { places: [] };
-    if (!(await rateLimit(`chat-places:${me.id}`, 20, 60_000)).ok) return { error: t("errors.placesBusy") };
+    if (!(await rateLimit(`chat-places:${me.id}`, 20, 60_000)).ok)
+        return { error: t("errors.placesBusy") };
     const found = await locations.nearbyPlaces(parsed.data, (await getLocale()).slice(0, 2));
     return found ? { places: found } : { error: t("errors.placesUnavailable") };
 }
@@ -2505,7 +2596,8 @@ export async function publishMessageAction(
 ): Promise<{ result?: follows.ChatPublishResult; error?: string }> {
     const me = await actor();
     const parsed = core.chatPublishSchema.safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.follow.notPublishable") };
+    if (!parsed.success)
+        return { error: (await getTranslations("chat"))("errors.follow.notPublishable") };
     const result = await guardChat(() => follows.publish(me, parsed.data));
     return result.error ? { error: result.error } : { result: result.value };
 }
@@ -2525,7 +2617,9 @@ export async function followTargetsAction(
     return result.error ? { error: result.error } : { targets: result.value };
 }
 
-export async function followChannelAction(input: unknown): Promise<{ followId?: string; error?: string }> {
+export async function followChannelAction(
+    input: unknown
+): Promise<{ followId?: string; error?: string }> {
     const me = await actor();
     const parsed = core.chatChannelFollowSchema.safeParse(input);
     if (!parsed.success) return followRefused();
@@ -2548,19 +2642,26 @@ export async function unfollowChannelAction(input: unknown): Promise<{ error?: s
 const polarMemberSchema = z.object({ channelId: z.string().uuid(), on: z.boolean() });
 
 /** Whether Polar is in a conversation and whether this reader may change that; null while sealed chat is off. */
-export async function polarMembershipAction(channelId: unknown): Promise<{ membership: polarMember.PolarMembership | null; error?: string }> {
+export async function polarMembershipAction(
+    channelId: unknown
+): Promise<{ membership: polarMember.PolarMembership | null; error?: string }> {
     const me = await actor();
     const parsed = z.string().uuid().safeParse(channelId);
     if (!parsed.success || !(await sealedChatServed())) return { membership: null };
     const result = await guard(() => polarMember.polarMembership(me, parsed.data));
-    return result.error ? { membership: null, error: result.error } : { membership: result.value ?? null };
+    return result.error
+        ? { membership: null, error: result.error }
+        : { membership: result.value ?? null };
 }
 
 /** Add Polar to a sealed conversation, or take it out. */
 export async function setPolarMemberAction(input: unknown): Promise<{ error?: string }> {
     const me = await actor();
     const parsed = polarMemberSchema.safeParse(input);
-    if (!parsed.success || !(await sealedChatServed())) return { error: (await getTranslations("chat"))("info.notSaved") };
-    const result = await guard(() => polarMember.setPolarMember(me, parsed.data.channelId, parsed.data.on));
+    if (!parsed.success || !(await sealedChatServed()))
+        return { error: (await getTranslations("chat"))("info.notSaved") };
+    const result = await guard(() =>
+        polarMember.setPolarMember(me, parsed.data.channelId, parsed.data.on)
+    );
     return result.error ? { error: result.error } : {};
 }

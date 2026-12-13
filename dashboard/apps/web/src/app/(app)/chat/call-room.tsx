@@ -102,7 +102,7 @@ import type { SeatModeration } from "./call-moderation-menu";
 import { callBareFaces, directLayout, type CallPlace } from "./call-band";
 import { CombineRequestDialog, CombineStrip } from "./call-combine-panel";
 import { AnnotateButton, AnnotateLayer, AnnotateProvider, AnnotateStrip } from "./call-annotate";
-import type { PickedPerson } from "@/components/people-picker";
+import type { PickedPerson } from "@/components/directory-picker";
 import {
     ACTIVITY_KEY,
     canShareScreen,

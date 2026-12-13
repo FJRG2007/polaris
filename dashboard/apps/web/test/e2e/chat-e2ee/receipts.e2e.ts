@@ -37,7 +37,11 @@ const LABELS: readonly [Exclude<Tick, "none">, string][] = [
 let browser: Browser;
 const contexts: BrowserContext[] = [];
 /** Kai on a computer, Lea on a phone, and Lea's phone as the app's webview: no window focus. */
-const pages: Record<"kai" | "phone" | "webview", Page | null> = { kai: null, phone: null, webview: null };
+const pages: Record<"kai" | "phone" | "webview", Page | null> = {
+    kai: null,
+    phone: null,
+    webview: null
+};
 /** What Lea's device told the server, in order: the evidence when a tick never comes. */
 const told: string[] = [];
 
@@ -49,7 +53,8 @@ function report(line: string): void {
 
 /** The tick drawn under the row that says `body` on the sender's page. */
 async function tickOf(row: Locator): Promise<Tick> {
-    for (const [tick, label] of LABELS) if ((await row.getByRole("button", { name: label, exact: true }).count()) > 0) return tick;
+    for (const [tick, label] of LABELS)
+        if ((await row.getByRole("button", { name: label, exact: true }).count()) > 0) return tick;
     return "none";
 }
 
@@ -70,6 +75,23 @@ async function ticksUntil(page: Page, body: string, wanted: "delivered" | "read"
     }
 }
 
+/**
+ * Load a conversation and wait until the page is on the live stream. A sealed
+ * message's second tick is said by the device that opens it, and a page opens
+ * one only when its stream tells it one arrived: a message sent while the
+ * reloaded page is still connecting is never announced to it, and stays at one
+ * tick however long the test waits. The stream's headers reach the browser with
+ * its first write, which the route makes once it is subscribed.
+ */
+async function openLive(page: Page, channelId: string): Promise<void> {
+    const live = page.waitForResponse(
+        (answer) => new URL(answer.url()).pathname === "/api/chat/stream" && answer.ok(),
+        { timeout: 60_000 }
+    );
+    await session.openChat(page, channelId);
+    await live;
+}
+
 beforeAll(async () => {
     mkdirSync(ARTIFACTS, { recursive: true });
     browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
@@ -81,8 +103,15 @@ beforeAll(async () => {
     }
     phone.on("requestfinished", (request) => {
         const path = new URL(request.url()).pathname;
-        if (path !== "/api/chat/delivered" && !/^\/api\/chat\/channels\/[^/]+\/read$/.test(path)) return;
-        void request.response().then((answer) => told.push(`${new Date().toISOString()} ${path} ${request.postData() ?? ""} -> ${answer?.status() ?? "no answer"}`));
+        if (path !== "/api/chat/delivered" && !/^\/api\/chat\/channels\/[^/]+\/read$/.test(path))
+            return;
+        void request
+            .response()
+            .then((answer) =>
+                told.push(
+                    `${new Date().toISOString()} ${path} ${request.postData() ?? ""} -> ${answer?.status() ?? "no answer"}`
+                )
+            );
     });
     pages.kai = await session.signIn(desk, "kai");
     pages.phone = await session.signIn(phone, "lea");
@@ -93,14 +122,20 @@ afterEach(async (context) => {
     const name = context.task.name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60);
     for (const [who, page] of Object.entries(pages)) {
         if (!page || page.isClosed()) continue;
-        await page.screenshot({ path: join(ARTIFACTS, `${name}-${who}.png`), fullPage: true }).catch(() => {});
+        await page
+            .screenshot({ path: join(ARTIFACTS, `${name}-${who}.png`), fullPage: true })
+            .catch(() => {});
     }
 });
 
 afterAll(async () => {
-    report(`### What Lea's phone told the server\n\n${told.map((line) => `- ${line}`).join("\n") || "- nothing"}`);
+    report(
+        `### What Lea's phone told the server\n\n${told.map((line) => `- ${line}`).join("\n") || "- nothing"}`
+    );
     for (const [index, context] of contexts.entries()) {
-        await context.tracing.stop({ path: join(ARTIFACTS, `receipts-trace-${index}.zip`) }).catch(() => {});
+        await context.tracing
+            .stop({ path: join(ARTIFACTS, `receipts-trace-${index}.zip`) })
+            .catch(() => {});
         await context.close().catch(() => {});
     }
     await browser?.close();
@@ -120,18 +155,24 @@ describe("ticks reach the sender's open page", () => {
             await session.send(kai, warm);
             await session.seen(lea, warm, 60_000);
 
-            await session.openChat(lea, CHATS[other]);
+            await openLive(lea, CHATS[other]);
             const body = session.tag(`r-${chat}-away`);
             await session.send(kai, body);
             await session.seen(kai, body, 30_000);
             const delivered = await ticksUntil(kai, body, "delivered");
             report(`${chat}, Lea elsewhere: ${delivered.join(" -> ")}`);
-            expect(delivered.at(-1), `${chat}: Kai's ticks while Lea was elsewhere: ${delivered.join(" -> ")}`).toBe("delivered");
+            expect(
+                delivered.at(-1),
+                `${chat}: Kai's ticks while Lea was elsewhere: ${delivered.join(" -> ")}`
+            ).toBe("delivered");
 
             await session.switchChat(lea, CHATS[chat], body);
             const read = await ticksUntil(kai, body, "read");
             report(`${chat}, Lea opens it: ${read.join(" -> ")}`);
-            expect(read.at(-1), `${chat}: Kai's ticks once Lea opened it: ${read.join(" -> ")}`).toBe("read");
+            expect(
+                read.at(-1),
+                `${chat}: Kai's ticks once Lea opened it: ${read.join(" -> ")}`
+            ).toBe("read");
         }, 300_000);
 
         it(`${chat}: read when it lands in the conversation Lea has open`, async () => {
@@ -142,7 +183,10 @@ describe("ticks reach the sender's open page", () => {
             await session.seen(lea, body, 30_000);
             const read = await ticksUntil(kai, body, "read");
             report(`${chat}, Lea in it: ${read.join(" -> ")}`);
-            expect(read.at(-1), `${chat}: Kai's ticks with Lea in the conversation: ${read.join(" -> ")}`).toBe("read");
+            expect(
+                read.at(-1),
+                `${chat}: Kai's ticks with Lea in the conversation: ${read.join(" -> ")}`
+            ).toBe("read");
         }, 300_000);
 
         it(`${chat}: read when the app opens it from cold, with no window focus`, async () => {
@@ -155,7 +199,8 @@ describe("ticks reach the sender's open page", () => {
 
             // The app's webview: the page loads the conversation itself, as a tapped notice
             // does, and `document.hasFocus()` never says yes.
-            const webview = pages.webview ?? (pages.webview = await pages.phone!.context().newPage());
+            const webview =
+                pages.webview ?? (pages.webview = await pages.phone!.context().newPage());
             await webview.addInitScript(() => {
                 Document.prototype.hasFocus = () => false;
             });
@@ -164,7 +209,10 @@ describe("ticks reach the sender's open page", () => {
             const read = await ticksUntil(kai, body, "read");
             report(`${chat}, the app opens it cold: ${read.join(" -> ")}`);
             await webview.goto("about:blank");
-            expect(read.at(-1), `${chat}: Kai's ticks once the app opened it: ${read.join(" -> ")}`).toBe("read");
+            expect(
+                read.at(-1),
+                `${chat}: Kai's ticks once the app opened it: ${read.join(" -> ")}`
+            ).toBe("read");
         }, 300_000);
     }
 });

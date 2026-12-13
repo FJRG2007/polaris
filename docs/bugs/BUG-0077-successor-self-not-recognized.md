@@ -45,9 +45,10 @@ all before the proof is checked.
 ## Follow-up: the field is a people picker
 
 Typing your own name, username or address still answered "That is you. Pick
-somebody else." in red. The field is now the shared people picker
-(`PeoplePicker`) over `searchSuccessors`, which leaves the account that is
-looking out of every read it makes (in the `where`, not afterwards), so your own
+somebody else." in red. The field is now the shared people-and-organization
+picker (`DirectoryPicker`, `components/directory-picker.tsx`) over
+`searchSuccessors`, which leaves the account that is looking out of every
+read it makes (in the `where`, not afterwards), so your own
 identifiers list nobody and a name you share lists only the other account. Two
 people with one name are both listed with their handles instead of being refused
 as ambiguous. The add sends the picked id with the text that offered it; the

@@ -16,9 +16,10 @@
 import { z } from "zod";
 import { getTranslations } from "@/lib/i18n/request";
 import { requireUser } from "@/lib/session";
-import { stepUpRefusal } from "@/lib/step-up-gate";
+import { withTransferProof } from "@/lib/transfer/second-factor";
 import { revalidatePath } from "next/cache";
 import { findPeople } from "@/lib/people-search";
+import { unlessThrottled } from "@/lib/people/lookup-refusal";
 import { normalizeRelPath } from "@polaris/core";
 import { recordAudit } from "@/lib/audit-service";
 import * as transfers from "@/lib/drive-transfer-service";
@@ -58,20 +59,25 @@ async function refusal(caught: unknown): Promise<{ error: string }> {
  *  is not a way around somebody having taken themselves out of being found. */
 export async function findTransferPeopleAction(
     query: string
-): Promise<{ results: { id: string; name: string; allowed: boolean }[]; withheld: number }> {
+): Promise<
+    | { results: { id: string; name: string; allowed: boolean }[]; withheld: number }
+    | { error: string }
+> {
     const user = await requireUser();
-    const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
-    const allowed = await transfers.mayReceiveFrom(
-        user.id,
-        found.people.map((person) => person.id)
-    );
-    return {
-        // Everybody found is shown, with those who take transfers marked. Hiding
-        // the rest would answer "what is that person's setting" by omission, and
-        // a name that is there but not offered says nothing about why.
-        results: found.people.map((person) => ({ ...person, allowed: allowed.has(person.id) })),
-        withheld: found.withheld
-    };
+    return unlessThrottled(async () => {
+        const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
+        const allowed = await transfers.mayReceiveFrom(
+            user.id,
+            found.people.map((person) => person.id)
+        );
+        return {
+            // Everybody found is shown, with those who take transfers marked. Hiding
+            // the rest would answer "what is that person's setting" by omission, and
+            // a name that is there but not offered says nothing about why.
+            results: found.people.map((person) => ({ ...person, allowed: allowed.has(person.id) })),
+            withheld: found.withheld
+        };
+    });
 }
 
 /** The organizations this account could put something on the shelf of. */
@@ -93,17 +99,12 @@ export async function transferOrgsAction(): Promise<{ id: string; name: string }
 
 export async function sendTransferAction(
     input: z.input<typeof sendSchema>
-): Promise<{ sent?: number; error?: string; stepUp?: true }> {
+): Promise<{ sent?: number; error?: string; stepUp?: true; code?: string }> {
     const user = await requireUser();
     const parsed = sendSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("drive"))("errors.notSendable") };
-    // A move leaves the sender without it once it is taken: it needs a fresh proof, a copy does not.
-    if (parsed.data.mode === "move") {
-        const unproved = await stepUpRefusal(user, "ownership-transfer");
-        if (unproved) return unproved;
-    }
-    try {
-        const made = await transfers.sendTransfer({
+    const send = () =>
+        transfers.sendTransfer({
             senderId: user.id,
             connectionId: parsed.data.connectionId,
             path: normalizeRelPath(parsed.data.path),
@@ -111,6 +112,14 @@ export async function sendTransferAction(
             note: parsed.data.note ?? null,
             to: parsed.data.to
         });
+    try {
+        // A move leaves the sender without it once it is taken: it needs a fresh proof, a copy does not.
+        let made: Awaited<ReturnType<typeof send>>;
+        if (parsed.data.mode === "move") {
+            const proven = await withTransferProof(user, send);
+            if ("refused" in proven) return proven.refused;
+            made = proven.done;
+        } else made = await send();
         await recordAudit({
             actorId: user.id,
             action: "drive.transfer.send",

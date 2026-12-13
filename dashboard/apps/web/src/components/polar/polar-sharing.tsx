@@ -40,7 +40,7 @@ import {
     useToast
 } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import type {
     OwnedPolarShare,
     PolarShareLink,
@@ -58,11 +58,15 @@ async function findPeople(query: string) {
     const response = await fetch(`/api/polar/people?q=${encodeURIComponent(query)}`).catch(
         () => null
     );
-    if (!response?.ok) return { results: [] };
-    return (await response.json()) as {
+    if (!response) return { results: [] };
+    const answer = (await response.json().catch(() => ({}))) as {
         results?: { id: string; name: string }[];
         withheld?: number;
+        error?: string;
     };
+    if (response.status === 429 && answer.error) return { results: [], error: answer.error };
+    if (!response.ok) return { results: [] };
+    return answer;
 }
 
 function IconAction({
@@ -355,7 +359,8 @@ export function PolarShareDialog({
                                 {t("sharing.peopleHint")}
                             </p>
                         </div>
-                        <PeoplePicker
+                        <DirectoryPicker
+                            mode="multiple"
                             picked={picked}
                             onChange={setPicked}
                             exclude={(people ?? []).map((person) => person.userId)}

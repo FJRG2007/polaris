@@ -15,6 +15,7 @@
  * it carries an id, a space, a list or a custom field.
  */
 
+import { guardedBatch } from "@/lib/people/lookup-guard";
 import * as access from "./access";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -398,10 +399,16 @@ export async function sendTaskByEmail(
     // An address that belongs to an account is that account: it should get the
     // in-app alert and the private link, not a public token it does not need.
     const byAddress = input.emails.length
-        ? await prisma.user.findMany({
-              where: { email: { in: input.emails } },
-              select: { id: true, email: true }
-          })
+        ? await guardedBatch(
+              sender,
+              { scope: "share", terms: input.emails.map((email) => email.trim().toLowerCase()) },
+              () =>
+                  prisma.user.findMany({
+                      where: { email: { in: input.emails } },
+                      select: { id: true, email: true }
+                  }),
+              (rows) => new Set(rows.map((row) => row.email.toLowerCase()))
+          )
         : [];
     const knownAddress = new Map(byAddress.map((user) => [user.email, user.id]));
     const memberIds = [...new Set([...input.userIds, ...byAddress.map((user) => user.id)])];

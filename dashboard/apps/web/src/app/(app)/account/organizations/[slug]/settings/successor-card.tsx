@@ -27,7 +27,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import type { StepUpProofInput } from "@polaris/core";
-import { AccountInput } from "@/components/account-input";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { StepUpFields } from "@/components/step-up-fields";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
@@ -123,13 +123,24 @@ export function OrgSuccessorCard({
                             </p>
                         </div>
                         {successor.inherited ? (
-                            <span className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")} title={t("successor.fromAccount")}>
+                            <span
+                                className={cn(
+                                    settingType.hint,
+                                    "min-w-0 max-w-full shrink-0 truncate"
+                                )}
+                                title={t("successor.fromAccount")}
+                            >
                                 {t("successor.fromAccount")}
                             </span>
                         ) : null}
                     </div>
                 ) : (
-                    <p className={cn(settingType.small, "border-border text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center")}>
+                    <p
+                        className={cn(
+                            settingType.small,
+                            "border-border text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center"
+                        )}
+                    >
                         {t("successor.nobody")}
                     </p>
                 )}
@@ -222,13 +233,17 @@ function OrgSuccessorDialog({
                 >
                     {clearing ? (
                         <p className={cn(settingType.body, "text-muted-foreground")}>
-                            {t("successor.dialog.removeBody", { name: current?.name ?? "", org: orgName })}
+                            {t("successor.dialog.removeBody", {
+                                name: current?.name ?? "",
+                                org: orgName
+                            })}
                         </p>
                     ) : (
                         <>
                             <label className={cn(settingType.body, "flex flex-col gap-1")}>
                                 {t("successor.dialog.who")}
-                                <AccountInput
+                                <DirectoryPicker
+                                    mode="text"
                                     autoFocus
                                     value={identifier}
                                     className="h-9"
@@ -246,7 +261,11 @@ function OrgSuccessorDialog({
                         </>
                     )}
 
-                    <StepUpFields open={open} purpose="organization-successor" onChange={setProof} />
+                    <StepUpFields
+                        open={open}
+                        purpose="organization-successor"
+                        onChange={setProof}
+                    />
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
                     <DialogFooter>
@@ -257,7 +276,9 @@ function OrgSuccessorDialog({
                             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                             {busy ? (
                                 <SlowSubmitLabel
-                                    busyLabel={clearing ? t("form.remove") : t("successor.dialog.nameThem")}
+                                    busyLabel={
+                                        clearing ? t("form.remove") : t("successor.dialog.nameThem")
+                                    }
                                     protecting={protecting}
                                 />
                             ) : clearing ? (

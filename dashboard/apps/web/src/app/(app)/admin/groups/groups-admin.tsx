@@ -27,7 +27,7 @@ import { PersonName, PersonRow } from "@/components/person-name";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useMemo, useState, useTransition, type FormEvent, type UIEvent } from "react";
 import type { Page } from "@/lib/pagination/cursor";
-import { PeoplePicker } from "@/components/people-picker";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { usePagedList } from "@/components/paged-list/use-paged-list";
 import {
     addGroupMemberAction,
@@ -101,7 +101,10 @@ export function GroupsAdmin({ groups }: { groups: GroupRow[] }) {
     // are matched over the rows already on the page - a deployment's groups are a
     // short list - and members by the server, since only a page of each roster is
     // here.
-    const [byMember, setByMember] = useState<{ query: string; ids: Set<string> }>({ query: "", ids: new Set() });
+    const [byMember, setByMember] = useState<{ query: string; ids: Set<string> }>({
+        query: "",
+        ids: new Set()
+    });
     useEffect(() => {
         const term = query.trim();
         if (term.length < 2) return;
@@ -150,9 +153,16 @@ export function GroupsAdmin({ groups }: { groups: GroupRow[] }) {
 
             <div className="overflow-hidden rounded-lg border border-border">
                 <table className={cn(settingType.body, "w-full")}>
-                    <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
+                    <thead
+                        className={cn(
+                            settingType.small,
+                            "bg-surface/60 text-start text-muted-foreground"
+                        )}
+                    >
                         <tr>
-                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("groups.table.group")}</th>
+                            <th className="w-full max-w-0 px-3 py-2 font-medium">
+                                {t("groups.table.group")}
+                            </th>
                             <th className="hidden px-3 py-2 font-medium sm:table-cell">
                                 {t("groups.table.members")}
                             </th>
@@ -213,10 +223,18 @@ export function GroupsAdmin({ groups }: { groups: GroupRow[] }) {
                                                 {t("groups.nobodyYet")}
                                             </span>
                                         ) : (
-                                            <AvatarStack people={group.members.items} total={group.memberCount} />
+                                            <AvatarStack
+                                                people={group.members.items}
+                                                total={group.memberCount}
+                                            />
                                         )}
                                     </td>
-                                    <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
+                                    <td
+                                        className={cn(
+                                            settingType.hint,
+                                            "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                        )}
+                                    >
                                         {t("groups.peopleCount", { count: group.memberCount })}
                                     </td>
                                 </tr>
@@ -386,7 +404,10 @@ function GroupDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="-mx-1 flex max-h-80 flex-col gap-1 overflow-y-auto overscroll-contain px-1" onScroll={onScroll}>
+                <div
+                    className="-mx-1 flex max-h-80 flex-col gap-1 overflow-y-auto overscroll-contain px-1"
+                    onScroll={onScroll}
+                >
                     {roster.items.length === 0 ? (
                         <p className={cn(settingType.body, "py-2 text-muted-foreground")}>
                             {t("groups.dialog.noMembers")}
@@ -400,7 +421,10 @@ function GroupDialog({
                             >
                                 <Avatar person={member} size={28} />
                                 <div className="min-w-0 flex-1">
-                                    <p className={cn(settingType.body, "truncate")} title={member.name}>
+                                    <p
+                                        className={cn(settingType.body, "truncate")}
+                                        title={member.name}
+                                    >
                                         <PersonName id={member.id} name={member.name} />
                                     </p>
                                     <p className={cn(settingType.hint, "truncate")}>
@@ -430,23 +454,39 @@ function GroupDialog({
                             {t("users.directory.loadingMore")}
                         </p>
                     ) : roster.error ? (
-                        <p className={cn(settingType.hint, "flex items-center justify-center gap-2 py-2")}>
+                        <p
+                            className={cn(
+                                settingType.hint,
+                                "flex items-center justify-center gap-2 py-2"
+                            )}
+                        >
                             {t("users.directory.loadFailed")}
                             <Button size="sm" variant="ghost" onClick={roster.retry}>
                                 {t("users.directory.retry")}
                             </Button>
                         </p>
                     ) : roster.hasMore ? (
-                        <Button size="sm" variant="ghost" className="self-center" onClick={roster.loadMore}>
-                            {t("groups.dialog.showMore", { count: group.memberCount - roster.items.length })}
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            className="self-center"
+                            onClick={roster.loadMore}
+                        >
+                            {t("groups.dialog.showMore", {
+                                count: group.memberCount - roster.items.length
+                            })}
                         </Button>
                     ) : null}
                 </div>
 
                 <div className="mt-3 flex items-center gap-2">
-                    <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <UserPlus
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                    />
                     <div className="min-w-0 flex-1">
-                        <PeoplePicker
+                        <DirectoryPicker
+                            mode="multiple"
                             picked={[]}
                             label={t("groups.dialog.addLabel")}
                             search={(query) => findGroupCandidatesAction(group.id, query)}

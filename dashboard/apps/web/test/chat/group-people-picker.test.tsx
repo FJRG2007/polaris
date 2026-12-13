@@ -13,7 +13,7 @@
 import { useState } from "react";
 import { MessagesWrapper } from "../setup/i18n";
 import userEvent from "@testing-library/user-event";
-import type { PickedPerson } from "@/components/people-picker";
+import type { PickedPerson } from "@/components/directory-picker";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 
@@ -79,7 +79,7 @@ describe("picking people for a group", () => {
         render(<Harness forGroup onPicked={(next) => picks.push(next)} />, {
             wrapper: MessagesWrapper
         });
-        await user.type(screen.getByRole("textbox"), "al");
+        await user.type(screen.getByRole("combobox"), "al");
 
         const alan = (await screen.findByText("Not your friend yet")).closest("li")!;
         const hopper = screen.getByText("Friend request pending").closest("li")!;
@@ -90,11 +90,8 @@ describe("picking people for a group", () => {
         await user.click(within(alan).getByText("Alan"));
         expect(picks).toEqual([]);
 
-        // A friend is a button and becomes a chip.
-        const grace = screen
-            .getAllByRole("button")
-            .find((button) => button.textContent?.includes("Grace"))!;
-        await user.click(grace);
+        // A friend is an option and becomes a chip.
+        await user.click(screen.getByRole("option", { name: /Grace/ }));
         expect(picks.at(-1)).toEqual([{ id: "grace", name: "Grace" }]);
         expect(groupSearches).toBeGreaterThan(0);
         expect(plainSearches).toBe(0);
@@ -103,7 +100,7 @@ describe("picking people for a group", () => {
     it("offers the friend request beside a stranger who takes them, and not beside a waiting one", async () => {
         const user = userEvent.setup();
         render(<Harness forGroup onPicked={() => undefined} />, { wrapper: MessagesWrapper });
-        await user.type(screen.getByRole("textbox"), "al");
+        await user.type(screen.getByRole("combobox"), "al");
 
         const alan = (await screen.findByText("Not your friend yet")).closest("li")!;
         const hopper = screen.getByText("Friend request pending").closest("li")!;
@@ -121,7 +118,7 @@ describe("picking somebody to write to", () => {
         render(<Harness forGroup={false} onPicked={() => undefined} />, {
             wrapper: MessagesWrapper
         });
-        await user.type(screen.getByRole("textbox"), "al");
+        await user.type(screen.getByRole("combobox"), "al");
         await screen.findByText("Alan");
         expect(plainSearches).toBeGreaterThan(0);
         expect(groupSearches).toBe(0);

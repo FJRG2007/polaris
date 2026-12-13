@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
     where: null as unknown,
     take: 0,
-    users: [] as { id: string; name: string; username: string | null; image: null; }[],
+    users: [] as { id: string; name: string; username: string | null; image: null }[],
     hidden: new Set<string>(),
     members: [] as string[],
     invited: [] as string[],
@@ -22,7 +22,7 @@ vi.mock("@polaris/db", () => ({
     VISIBLE_USER: { deletedAt: null },
     prisma: {
         user: {
-            findMany: async ({ where, take }: { where: unknown; take: number; }) => {
+            findMany: async ({ where, take }: { where: unknown; take: number }) => {
                 state.where = where;
                 state.take = take;
                 return state.users;
@@ -30,22 +30,42 @@ vi.mock("@polaris/db", () => ({
         },
         organization: { findUnique: async () => ({ ownerId: "owner" }) },
         organizationMember: { findMany: async () => state.members.map((userId) => ({ userId })) },
-        organizationInvitation: { findMany: async () => state.invited.map((userId) => ({ userId })) }
+        organizationInvitation: {
+            findMany: async () => state.invited.map((userId) => ({ userId }))
+        }
     }
 }));
 vi.mock("@/lib/people-search", () => ({
-    findableBy: async (_viewer: string, ids: string[]) => new Set(ids.filter((id) => !state.hidden.has(id)))
+    findableBy: async (_viewer: string, ids: string[]) =>
+        new Set(ids.filter((id) => !state.hidden.has(id)))
 }));
 vi.mock("@/lib/rich-text/mention-service", () => ({
     like: (term: string) => ({ contains: term, mode: "insensitive" })
 }));
-vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: !state.limited, retryAfterMs: 0 }) }));
+vi.mock("@/lib/people/lookup-guard", () => {
+    class LookupThrottled extends Error {
+        constructor(readonly retryAfterMs: number) {
+            super("lookup throttled");
+        }
+    }
+    return {
+        LookupThrottled,
+        guardedLookup: async (_caller: unknown, _request: unknown, run: () => Promise<unknown>) => {
+            if (state.limited) throw new LookupThrottled(60_000);
+            return run();
+        }
+    };
+});
 vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: "me", isAdmin: false }) }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 // The actions module's step-up and session pieces are not on this path.
 vi.mock("@/lib/step-up", () => ({ anyStepUpProofSchema: {}, proveStepUp: async () => undefined }));
 vi.mock("@/lib/step-up-gate", () => ({ stepUpRefusal: async () => null }));
-vi.mock("@polaris/auth", () => ({ createRequestAuth: () => ({}), canOn: async () => false, grantedResourceIds: async () => [] }));
+vi.mock("@polaris/auth", () => ({
+    createRequestAuth: () => ({}),
+    canOn: async () => false,
+    grantedResourceIds: async () => []
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/lib/orgs/org-service", () => {
     class OrgError extends Error {}
@@ -60,7 +80,12 @@ vi.mock("@/lib/orgs/org-service", () => {
 
 const { findInviteCandidates, inviteMatches } = await import("@/lib/orgs/invite-search");
 
-const person = (id: string, username: string | null = id) => ({ id, name: `Person ${id}`, username, image: null });
+const person = (id: string, username: string | null = id) => ({
+    id,
+    name: `Person ${id}`,
+    username,
+    image: null
+});
 
 beforeEach(() => {
     state.where = null;
@@ -82,7 +107,9 @@ describe("who the invite field may match", () => {
     });
 
     it("matches an email only when it is typed whole", () => {
-        expect(JSON.stringify(inviteMatches("Someone@Example.test"))).toContain('"email":"someone@example.test"');
+        expect(JSON.stringify(inviteMatches("Someone@Example.test"))).toContain(
+            '"email":"someone@example.test"'
+        );
     });
 });
 

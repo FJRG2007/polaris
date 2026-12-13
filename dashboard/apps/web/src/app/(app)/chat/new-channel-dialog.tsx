@@ -48,7 +48,7 @@ import {
 } from "@polaris/ui";
 import { ChatPeoplePicker } from "./chat-people-picker";
 import { ChannelGroupPicker, type PickedGroup } from "./channel-group-picker";
-import type { PickedPerson } from "@/components/people-picker";
+import type { PickedPerson } from "@/components/directory-picker";
 
 /** Each type's icon, shared by its card and the name field. */
 const TYPE_ICONS: Record<core.ChatChannelCreateType, LucideIcon> = {
@@ -115,7 +115,9 @@ export function NewChannelDialog({
                     categoryId,
                     private: privateChannel,
                     memberIds: privateChannel ? members.map((person) => person.id) : [],
-                    groups: privateChannel ? groups.map((group) => ({ type: group.type, id: group.id })) : []
+                    groups: privateChannel
+                        ? groups.map((group) => ({ type: group.type, id: group.id }))
+                        : []
                 }),
             setError
         );
@@ -129,7 +131,8 @@ export function NewChannelDialog({
         setGroups([]);
         onOpenChange(false);
         refresh();
-        if (result.membersError) toast.show({ title: t("newChannel.membersNotAdded"), body: result.membersError });
+        if (result.membersError)
+            toast.show({ title: t("newChannel.membersNotAdded"), body: result.membersError });
         router.push(`/chat/c/${result.id}`);
     };
 
@@ -138,12 +141,18 @@ export function NewChannelDialog({
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{t("newChannel.newChannel")}</DialogTitle>
-                    <DialogDescription>{t("newChannel.inSpace", { name: space?.name ?? t("newChannel.thisSpace") })}</DialogDescription>
+                    <DialogDescription>
+                        {t("newChannel.inSpace", {
+                            name: space?.name ?? t("newChannel.thisSpace")
+                        })}
+                    </DialogDescription>
                 </DialogHeader>
 
                 <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
-                        <p className="text-xs font-medium text-muted-foreground">{t("newChannel.channelType")}</p>
+                        <p className="text-xs font-medium text-muted-foreground">
+                            {t("newChannel.channelType")}
+                        </p>
                         <div
                             role="radiogroup"
                             aria-label={t("newChannel.whatKindOfChannel")}
@@ -161,10 +170,15 @@ export function NewChannelDialog({
                                         onClick={() => setType(option)}
                                         className={cn(
                                             "flex min-w-0 items-center gap-3 rounded-md border px-3 py-2 text-start transition-colors",
-                                            chosen ? "border-primary bg-primary/10" : "border-border hover:bg-card-hover"
+                                            chosen
+                                                ? "border-primary bg-primary/10"
+                                                : "border-border hover:bg-card-hover"
                                         )}
                                     >
-                                        <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                                        <Icon
+                                            aria-hidden
+                                            className="size-5 shrink-0 text-muted-foreground"
+                                        />
                                         <span className="flex min-w-0 flex-1 flex-col">
                                             <span className="truncate text-sm font-medium">
                                                 {t(`newChannel.types.${option}.name`)}
@@ -210,7 +224,9 @@ export function NewChannelDialog({
                         {stored && stored !== name && (
                             <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                                 <NameIcon className="size-3 shrink-0" />
-                                <span className="truncate" title={stored}>{stored}</span>
+                                <span className="truncate" title={stored}>
+                                    {stored}
+                                </span>
                             </p>
                         )}
                     </div>
@@ -248,7 +264,11 @@ export function NewChannelDialog({
                         />
                     )}
                     {privateChannel && space && (
-                        <ChannelGroupPicker spaceId={space.id} picked={groups} onChange={setGroups} />
+                        <ChannelGroupPicker
+                            spaceId={space.id}
+                            picked={groups}
+                            onChange={setGroups}
+                        />
                     )}
 
                     {error && (
@@ -264,7 +284,9 @@ export function NewChannelDialog({
                     </Button>
                     <Button size="sm" disabled={busy || !stored} onClick={() => void create()}>
                         {busy && <Loader2 className="size-4 animate-spin" />}
-                        {type === "voice" || type === "stage" ? t("newChannel.createVoice") : t("newChannel.createText")}
+                        {type === "voice" || type === "stage"
+                            ? t("newChannel.createVoice")
+                            : t("newChannel.createText")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

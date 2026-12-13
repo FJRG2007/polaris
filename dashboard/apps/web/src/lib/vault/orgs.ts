@@ -18,6 +18,7 @@
  * exists and work inside it; they do not create it.
  */
 
+import { guardedLookup } from "@/lib/people/lookup-guard";
 import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { recordAudit } from "@/lib/audit-service";
@@ -96,8 +97,7 @@ function keysUsable(input: NewVaultKeys): boolean {
  */
 async function insertVault(
     owner:
-        | { organizationId: string; name?: undefined }
-        | { organizationId?: undefined; name: string },
+        { organizationId: string; name?: undefined } | { organizationId?: undefined; name: string },
     input: NewVaultKeys
 ): Promise<string> {
     const created = await prisma.vaultOrganization.create({
@@ -292,10 +292,17 @@ async function notTheOwner(orgId: string): Promise<Prisma.VaultOrgUserWhereInput
 export async function inviteMember(
     orgId: string,
     email: string,
-    type: number
+    type: number,
+    /** Who is inviting, for the lookup guard. */
+    caller: { readonly id: string }
 ): Promise<{ ok: boolean }> {
     const stored = address(email);
-    const user = await prisma.user.findUnique({ where: { email: stored }, select: { id: true } });
+    const user = await guardedLookup(
+        caller,
+        { scope: "vault", term: stored, exact: true },
+        () => prisma.user.findUnique({ where: { email: stored }, select: { id: true } }),
+        (found) => found !== null
+    );
     // Re-inviting the owner would rewrite their standing in their own vault.
     const owner = await prisma.vaultOrganization.findUnique({
         where: { id: orgId },
@@ -426,7 +433,10 @@ export async function removeMember(orgId: string, memberId: string): Promise<boo
  * read addresses its members keep to themselves. A pending invitation with no
  * account behind it keeps the address it was sent to - the inviter typed it.
  */
-export async function listMembers(orgId: string, viewer: PrivacyViewer): Promise<Record<string, unknown>[]> {
+export async function listMembers(
+    orgId: string,
+    viewer: PrivacyViewer
+): Promise<Record<string, unknown>[]> {
     const rows = await prisma.vaultOrgUser.findMany({
         where: { orgId },
         orderBy: { createdAt: "asc" },
@@ -447,7 +457,9 @@ export async function listMembers(orgId: string, viewer: PrivacyViewer): Promise
     const lines = await contactLines(
         viewer,
         rows.flatMap((row) =>
-            row.userId ? [{ id: row.userId, email: row.email, username: row.vault?.user.username ?? null }] : []
+            row.userId
+                ? [{ id: row.userId, email: row.email, username: row.vault?.user.username ?? null }]
+                : []
         )
     );
     return rows.map((row) => ({

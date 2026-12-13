@@ -15,6 +15,7 @@
 import * as core from "@polaris/core";
 import type { Prisma } from "@polaris/db";
 import { findableBy } from "@/lib/people-search";
+import { guardedLookup } from "@/lib/people/lookup-guard";
 import { prisma, VISIBLE_USER } from "@polaris/db";
 import { like } from "@/lib/rich-text/mention-service";
 import { DEFAULT_DISCOVERY_POLICY, type DiscoveryPolicy } from "@/lib/discovery-policy";
@@ -44,7 +45,10 @@ const INVITE_POLICY: DiscoveryPolicy = {
 export function inviteMatches(term: string): Prisma.UserWhereInput[] {
     if (core.isEmailIdentifier(term)) {
         const address = term.toLowerCase();
-        return [{ email: address }, { emails: { some: { email: address, verifiedAt: { not: null } } } }];
+        return [
+            { email: address },
+            { emails: { some: { email: address, verifiedAt: { not: null } } } }
+        ];
     }
     const handle = term.replace(/^@/, "").toLowerCase();
     return [
@@ -55,12 +59,26 @@ export function inviteMatches(term: string): Prisma.UserWhereInput[] {
 
 export async function findInviteCandidates(
     orgId: string,
-    viewer: { id: string; },
+    viewer: { id: string },
     query: string,
     limit = core.ORG_INVITE_SEARCH_LIMIT
 ): Promise<InviteCandidate[]> {
     const term = query.trim();
     if (term.length < core.ORG_INVITE_SEARCH_MIN) return [];
+    return guardedLookup(
+        viewer,
+        { scope: "invite", term: core.normalizeLookupTerm(term).value },
+        () => candidatesFor(orgId, viewer, term, limit),
+        (found) => found.length > 0
+    );
+}
+
+async function candidatesFor(
+    orgId: string,
+    viewer: { id: string },
+    term: string,
+    limit: number
+): Promise<InviteCandidate[]> {
     const found = await prisma.user.findMany({
         where: { id: { not: viewer.id }, ...VISIBLE_USER, OR: inviteMatches(term) },
         select: { id: true, name: true, username: true, image: true },
@@ -73,8 +91,14 @@ export async function findInviteCandidates(
     const [findable, org, members, invited] = await Promise.all([
         findableBy(viewer.id, ids, { term, friends: [], policy: INVITE_POLICY }),
         prisma.organization.findUnique({ where: { id: orgId }, select: { ownerId: true } }),
-        prisma.organizationMember.findMany({ where: { orgId, userId: { in: ids } }, select: { userId: true } }),
-        prisma.organizationInvitation.findMany({ where: { orgId, userId: { in: ids } }, select: { userId: true } })
+        prisma.organizationMember.findMany({
+            where: { orgId, userId: { in: ids } },
+            select: { userId: true }
+        }),
+        prisma.organizationInvitation.findMany({
+            where: { orgId, userId: { in: ids } },
+            select: { userId: true }
+        })
     ]);
     const onRoster = new Set([...members.map((row) => row.userId), ...(org ? [org.ownerId] : [])]);
     const asked = new Set(invited.map((row) => row.userId));
