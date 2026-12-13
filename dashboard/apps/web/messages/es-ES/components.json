@@ -2867,6 +2867,7 @@
             "address": "Dirección",
             "key": "Clave",
             "keyHint": "Solo para mirar, por si su lista pide clave. La guardas en el siguiente paso.",
+            "keyHintOnly": "Solo para mirar, por si su lista pide clave. No se guarda.",
             "look": "Buscar",
             "looking": "Buscando...",
             "byHand": "Rellenar a mano",

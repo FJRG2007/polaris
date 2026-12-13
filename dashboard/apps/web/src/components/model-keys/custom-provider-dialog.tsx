@@ -60,6 +60,7 @@ export function CustomProviderDialog({
     onChange,
     refusal,
     taken,
+    keyNext = false,
     startOnForm,
     onClose,
     onSave
@@ -70,6 +71,8 @@ export function CustomProviderDialog({
     refusal: string | null;
     /** Slugs already listed, refused while typed. */
     taken: ReadonlySet<string>;
+    /** A key dialog follows the save. */
+    keyNext?: boolean;
     /** Open on the form rather than the address: a refused save reopening. */
     startOnForm: boolean;
     onClose: () => void;
@@ -208,7 +211,7 @@ export function CustomProviderDialog({
                                 maxLength={4096}
                                 onChange={(event) => setKey(event.target.value)}
                             />
-                            <span className={settingType.hint}>{t("customProvider.find.keyHint")}</span>
+                            <span className={settingType.hint}>{keyNext ? t("customProvider.find.keyHint") : t("customProvider.find.keyHintOnly")}</span>
                         </label>
                         {lookError ? <p className={settingType.error}>{lookError}</p> : null}
                         <div className="flex flex-wrap justify-end gap-2">

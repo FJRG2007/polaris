@@ -2867,6 +2867,7 @@
             "address": "Address",
             "key": "Key",
             "keyHint": "Only used to look, so a list that needs a key can be read. You save the key next.",
+            "keyHintOnly": "Only used to look, so a list that needs a key can be read. It is not saved.",
             "look": "Find it",
             "looking": "Looking...",
             "byHand": "Fill in by hand",

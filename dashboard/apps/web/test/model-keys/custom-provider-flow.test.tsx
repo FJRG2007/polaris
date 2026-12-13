@@ -44,12 +44,12 @@ const actions = {
     reorder: vi.fn(async () => ({}))
 };
 
-function open(admin: boolean, providers: ProviderRow[] = []) {
+function open(admin: boolean, providers: ProviderRow[] = [], listed: string[] = []) {
     render(
         <MessagesWrapper>
             <ConnectionHub>
                 <ProviderLogins actions={LOGINS} />
-                {admin ? <CustomProviderConnect /> : null}
+                {admin ? <CustomProviderConnect listed={listed} /> : null}
                 <ModelKeysView
                     providers={providers}
                     searchProviders={async () => ({ items: providers, next: null })}
@@ -141,6 +141,29 @@ describe("Custom provider in Add connection", () => {
         fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
         expect(await screen.findByText("Another provider already reads this variable.")).toBeTruthy();
         expect((screen.getByRole("textbox", { name: /^Name/ }) as HTMLInputElement).value).toBe("Acme");
+    });
+});
+
+describe("Custom provider repeats", () => {
+    it("refuses a provider already added while its name is typed", async () => {
+        open(true, [], ["acme"]);
+        fireEvent.click(await screen.findByRole("button", { name: /Custom provider/ }));
+        fireEvent.click(await screen.findByRole("button", { name: "Fill in by hand" }));
+        const type = (name: RegExp, value: string) =>
+            fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+        type(/^Name/, "Acme");
+        type(/Base URL/, "api.acme.example/v1");
+        type(/Key variable/, "ACME_API_KEY");
+        type(/Default model/, "acme-large");
+        expect(screen.getByRole("button", { name: "Add provider" }).getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
+        expect(add).not.toHaveBeenCalled();
+    });
+
+    it("says the key is saved next only where a key step follows", async () => {
+        open(true);
+        fireEvent.click(await screen.findByRole("button", { name: /Custom provider/ }));
+        expect(await screen.findByText(/You save the key next/)).toBeTruthy();
     });
 });
 
