@@ -1297,7 +1297,13 @@ async function sessionHeldBack(
 ): Promise<boolean> {
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
-        select: { approval: true, lockedAt: true, stepUp: true, newDeviceRule: true, signInMethod: true }
+        select: {
+            approval: true,
+            lockedAt: true,
+            stepUp: true,
+            newDeviceRule: true,
+            signInMethod: true
+        }
     });
     if (state) {
         return (

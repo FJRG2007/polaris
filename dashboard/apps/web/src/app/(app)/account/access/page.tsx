@@ -23,15 +23,17 @@ export const dynamic = "force-dynamic";
 export default async function AccessPage() {
     const user = await requireUser();
     const t = await getTranslations("account");
-    const [rules, groups, ip, enforced, reputation, ownLimits, inheritedLimits] = await Promise.all([
-        listAccountRules(user.id),
-        listAccessGroups(user.id),
-        clientIp(),
-        resolveEnforcedRules(user.id),
-        reputationAvailable(),
-        accountSessionLimits(user.id),
-        inheritedSessionLimits("account", { userId: user.id, isAdmin: user.isAdmin })
-    ]);
+    const [rules, groups, ip, enforced, reputation, ownLimits, inheritedLimits] = await Promise.all(
+        [
+            listAccountRules(user.id),
+            listAccessGroups(user.id),
+            clientIp(),
+            resolveEnforcedRules(user.id),
+            reputationAvailable(),
+            accountSessionLimits(user.id),
+            inheritedSessionLimits("account", { userId: user.id, isAdmin: user.isAdmin })
+        ]
+    );
 
     return (
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">

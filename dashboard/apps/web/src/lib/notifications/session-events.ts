@@ -34,7 +34,11 @@ export function deviceNoticeKey(sessionId: string): string {
  * session still sitting at the approval screen, which has its own alert and is
  * not yet holding anything.
  */
-export async function notifySessionOpened(input: { userId: string; origin: string; sessionId?: string }): Promise<void> {
+export async function notifySessionOpened(input: {
+    userId: string;
+    origin: string;
+    sessionId?: string;
+}): Promise<void> {
     const t = await wordsFor(input.userId, "notices");
     await notify({
         userId: input.userId,

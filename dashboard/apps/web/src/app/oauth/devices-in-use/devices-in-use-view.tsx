@@ -14,18 +14,20 @@ import { MonitorSmartphone } from "lucide-react";
 import type { SeatRow } from "@/lib/session-seat-gate";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, CardHeader, CardTitle, PolarisMark, pollWhileVisible } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    PolarisMark,
+    pollWhileVisible
+} from "@polaris/ui";
 
 /** How often to ask whether a device stopped being used. */
 const POLL_MS = 15_000;
 
-export function DevicesInUseView({
-    cap,
-    devices
-}: {
-    cap: number;
-    devices: SeatRow[];
-}) {
+export function DevicesInUseView({ cap, devices }: { cap: number; devices: SeatRow[] }) {
     const router = useRouter();
     const t = useTranslations("auth");
     const seatLabel = (row: SeatRow) =>
@@ -75,7 +77,12 @@ export function DevicesInUseView({
                                         </p>
                                         <p className="text-xs text-muted-foreground">
                                             {t.rich("devicesInUse.lastActive", {
-                                                time: <RelativeTime key="time" iso={device.lastSeenAt} />
+                                                time: (
+                                                    <RelativeTime
+                                                        key="time"
+                                                        iso={device.lastSeenAt}
+                                                    />
+                                                )
                                             })}
                                         </p>
                                     </div>
@@ -86,7 +93,9 @@ export function DevicesInUseView({
                     <Button onClick={() => void takeOver()} disabled={busy}>
                         {busy ? t("devicesInUse.takingOver") : t("devicesInUse.takeOver")}
                     </Button>
-                    <p className="text-center text-xs text-muted-foreground">{t("devicesInUse.hint")}</p>
+                    <p className="text-center text-xs text-muted-foreground">
+                        {t("devicesInUse.hint")}
+                    </p>
                     {error ? <p className="text-center text-sm text-danger">{error}</p> : null}
                     <button
                         type="button"

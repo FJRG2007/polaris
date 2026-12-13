@@ -119,7 +119,8 @@ export function SessionLimitsCard({
         if (!parsed.success) {
             for (const issue of parsed.error.issues) {
                 const field = issue.path[0] as NumberField;
-                if (field in BOUNDS) errors[field] ??= t("sessionLimits.errors.range", BOUNDS[field]);
+                if (field in BOUNDS)
+                    errors[field] ??= t("sessionLimits.errors.range", BOUNDS[field]);
             }
             return { layer: null, errors };
         }
@@ -141,7 +142,8 @@ export function SessionLimitsCard({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [draft, inherited]);
 
-    const changed = checked.layer !== null && JSON.stringify(checked.layer) !== JSON.stringify(value);
+    const changed =
+        checked.layer !== null && JSON.stringify(checked.layer) !== JSON.stringify(value);
 
     async function save() {
         if (!checked.layer) return;
@@ -181,7 +183,9 @@ export function SessionLimitsCard({
     }
 
     function numberRow(field: NumberField, unit: "sessions" | "minutes") {
-        const hint = [t(`sessionLimits.fields.${field}.hint`), capHint(field)].filter(Boolean).join(" ");
+        const hint = [t(`sessionLimits.fields.${field}.hint`), capHint(field)]
+            .filter(Boolean)
+            .join(" ");
         const cap = field === "activeWindowMinutes" ? null : (inherited?.[field] ?? null);
         // Nothing left to choose when the cap above is already the smallest allowed.
         const locked = cap !== null && cap <= BOUNDS[field].min;
@@ -273,11 +277,16 @@ export function SessionLimitsCard({
                 <div className="flex flex-col gap-4">
                     <button
                         type="button"
-                        className={cn(settingType.body, "w-fit text-muted-foreground underline-offset-2 hover:underline")}
+                        className={cn(
+                            settingType.body,
+                            "w-fit text-muted-foreground underline-offset-2 hover:underline"
+                        )}
                         aria-expanded={advanced}
                         onClick={() => setAdvanced((open) => !open)}
                     >
-                        {advanced ? t("sessionLimits.hideAdvanced") : t("sessionLimits.showAdvanced")}
+                        {advanced
+                            ? t("sessionLimits.hideAdvanced")
+                            : t("sessionLimits.showAdvanced")}
                     </button>
                     {advanced ? (
                         <>
@@ -288,7 +297,11 @@ export function SessionLimitsCard({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                    <Button onClick={() => void save()} disabled={!changed || busy} aria-disabled={!changed || busy}>
+                    <Button
+                        onClick={() => void save()}
+                        disabled={!changed || busy}
+                        aria-disabled={!changed || busy}
+                    >
                         {busy ? tc("actions.saving") : tc("actions.save")}
                     </Button>
                     {result?.error ? (
@@ -296,7 +309,9 @@ export function SessionLimitsCard({
                             {result.error}
                         </span>
                     ) : result?.ok ? (
-                        <span className={cn(settingType.small, "text-muted-foreground")}>{result.ok}</span>
+                        <span className={cn(settingType.small, "text-muted-foreground")}>
+                            {result.ok}
+                        </span>
                     ) : null}
                 </div>
                 {gate.dialog}

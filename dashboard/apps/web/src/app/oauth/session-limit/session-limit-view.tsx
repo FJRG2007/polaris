@@ -53,7 +53,9 @@ export function SessionLimitView({ cap, sessions }: { cap: number; sessions: Sea
                         {t("sessionLimit.body", { count: cap })}
                     </p>
                     {sessions.length === 0 ? (
-                        <p className="text-center text-sm text-muted-foreground">{t("sessionLimit.empty")}</p>
+                        <p className="text-center text-sm text-muted-foreground">
+                            {t("sessionLimit.empty")}
+                        </p>
                     ) : (
                         <ul className="flex flex-col gap-2">
                             {sessions.map((session) => (
@@ -68,7 +70,12 @@ export function SessionLimitView({ cap, sessions }: { cap: number; sessions: Sea
                                         </p>
                                         <p className="text-xs text-muted-foreground">
                                             {t.rich("sessionLimit.lastActive", {
-                                                time: <RelativeTime key="time" iso={session.lastSeenAt} />
+                                                time: (
+                                                    <RelativeTime
+                                                        key="time"
+                                                        iso={session.lastSeenAt}
+                                                    />
+                                                )
                                             })}
                                         </p>
                                     </div>
@@ -78,7 +85,9 @@ export function SessionLimitView({ cap, sessions }: { cap: number; sessions: Sea
                                         disabled={ending !== null}
                                         onClick={() => void end(session.id)}
                                     >
-                                        {ending === session.id ? t("sessionLimit.ending") : t("sessionLimit.end")}
+                                        {ending === session.id
+                                            ? t("sessionLimit.ending")
+                                            : t("sessionLimit.end")}
                                     </Button>
                                 </li>
                             ))}

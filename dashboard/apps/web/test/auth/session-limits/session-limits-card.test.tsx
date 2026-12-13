@@ -26,7 +26,12 @@ import { SessionLimitsCard } from "@/components/session-limits-card";
 const inherited = core.stackSessionLimits([
     {
         source: "instance",
-        limits: { ...core.EMPTY_SESSION_LIMIT_LAYER, maxSignedIn: 3, maxActive: 1, newDevice: "passkey" }
+        limits: {
+            ...core.EMPTY_SESSION_LIMIT_LAYER,
+            maxSignedIn: 3,
+            maxActive: 1,
+            newDevice: "passkey"
+        }
     }
 ]);
 
@@ -50,7 +55,9 @@ describe("the session-limits card", () => {
             />
         );
         expect(document.body.textContent).toContain("3 at most, set by this Polaris.");
-        expect(document.body.textContent).toContain('At least "Ask for a passkey", set by this Polaris.');
+        expect(document.body.textContent).toContain(
+            'At least "Ask for a passkey", set by this Polaris.'
+        );
         // One device at a time is already the least there is.
         expect(input("maxActive").disabled).toBe(true);
         const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
@@ -61,7 +68,9 @@ describe("the session-limits card", () => {
         expect(save.disabled).toBe(true);
 
         fireEvent.change(input("maxSignedIn"), { target: { value: "abc" } });
-        expect(document.body.textContent).toContain("Enter a whole number from 1 to 100, or leave it empty.");
+        expect(document.body.textContent).toContain(
+            "Enter a whole number from 1 to 100, or leave it empty."
+        );
 
         fireEvent.change(input("maxSignedIn"), { target: { value: "2" } });
         expect(save.disabled).toBe(false);
@@ -86,7 +95,9 @@ describe("the session-limits card", () => {
         const field = input("maxSignedIn");
         fireEvent.change(field, { target: { value: "6" } });
         fireEvent.change(field, { target: { value: "4" } });
-        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(
+            true
+        );
     });
 
     it("speaks Spanish", () => {

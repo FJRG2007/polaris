@@ -112,10 +112,7 @@ export async function enrollmentOptions(userId: string): Promise<EnrollmentOptio
  * once the profile was in force (`sessionCreatedAt`): one already open when it was
  * chosen meets it at its next sign-in, never in the middle of being used.
  */
-export async function owesSecondFactor(
-    userId: string,
-    sessionCreatedAt?: Date
-): Promise<boolean> {
+export async function owesSecondFactor(userId: string, sessionCreatedAt?: Date): Promise<boolean> {
     const policy = await getInstanceSecurity();
     const required =
         policy.requireSecondFactor ||

@@ -41,8 +41,14 @@ describe("stacking", () => {
 
     it("takes the strictest new-device rule and the longest window", () => {
         const stacked = limits.stackSessionLimits([
-            { source: "instance", limits: layer({ newDevice: "passkey", activeWindowMinutes: 10 }) },
-            { source: "organization", limits: layer({ newDevice: "notify", activeWindowMinutes: 30 }) },
+            {
+                source: "instance",
+                limits: layer({ newDevice: "passkey", activeWindowMinutes: 10 })
+            },
+            {
+                source: "organization",
+                limits: layer({ newDevice: "notify", activeWindowMinutes: 30 })
+            },
             { source: "account", limits: layer({ newDevice: "second-step" }) }
         ]);
         expect(stacked.newDevice).toBe("passkey");
@@ -72,20 +78,48 @@ describe("stacking", () => {
 describe("parsing", () => {
     it("reads anything unreadable as no limits", () => {
         expect(limits.parseSessionLimitLayer(null)).toEqual(limits.EMPTY_SESSION_LIMIT_LAYER);
-        expect(limits.parseSessionLimitLayer("{not json")).toEqual(limits.EMPTY_SESSION_LIMIT_LAYER);
-        expect(limits.parseSessionLimitLayer({ maxSignedIn: 0 })).toEqual(limits.EMPTY_SESSION_LIMIT_LAYER);
-        expect(limits.parseSessionLimitLayer({ newDevice: "nuke" })).toEqual(limits.EMPTY_SESSION_LIMIT_LAYER);
+        expect(limits.parseSessionLimitLayer("{not json")).toEqual(
+            limits.EMPTY_SESSION_LIMIT_LAYER
+        );
+        expect(limits.parseSessionLimitLayer({ maxSignedIn: 0 })).toEqual(
+            limits.EMPTY_SESSION_LIMIT_LAYER
+        );
+        expect(limits.parseSessionLimitLayer({ newDevice: "nuke" })).toEqual(
+            limits.EMPTY_SESSION_LIMIT_LAYER
+        );
     });
 
     it("fills fields a newer or older row lacks", () => {
-        expect(limits.parseSessionLimitLayer('{"maxActive":2,"future":true}')).toEqual(layer({ maxActive: 2 }));
+        expect(limits.parseSessionLimitLayer('{"maxActive":2,"future":true}')).toEqual(
+            layer({ maxActive: 2 })
+        );
     });
 
     it("refuses unknown keys and out-of-range values from a screen", () => {
-        expect(limits.sessionLimitLayerInputSchema.safeParse({ ...limits.EMPTY_SESSION_LIMIT_LAYER, extra: 1 }).success).toBe(false);
-        expect(limits.sessionLimitLayerInputSchema.safeParse({ ...limits.EMPTY_SESSION_LIMIT_LAYER, maxActive: 101 }).success).toBe(false);
-        expect(limits.sessionLimitLayerInputSchema.safeParse({ ...limits.EMPTY_SESSION_LIMIT_LAYER, activeWindowMinutes: 1 }).success).toBe(false);
-        expect(limits.sessionLimitLayerInputSchema.safeParse({ ...limits.EMPTY_SESSION_LIMIT_LAYER, maxSignedIn: 1.5 }).success).toBe(false);
+        expect(
+            limits.sessionLimitLayerInputSchema.safeParse({
+                ...limits.EMPTY_SESSION_LIMIT_LAYER,
+                extra: 1
+            }).success
+        ).toBe(false);
+        expect(
+            limits.sessionLimitLayerInputSchema.safeParse({
+                ...limits.EMPTY_SESSION_LIMIT_LAYER,
+                maxActive: 101
+            }).success
+        ).toBe(false);
+        expect(
+            limits.sessionLimitLayerInputSchema.safeParse({
+                ...limits.EMPTY_SESSION_LIMIT_LAYER,
+                activeWindowMinutes: 1
+            }).success
+        ).toBe(false);
+        expect(
+            limits.sessionLimitLayerInputSchema.safeParse({
+                ...limits.EMPTY_SESSION_LIMIT_LAYER,
+                maxSignedIn: 1.5
+            }).success
+        ).toBe(false);
     });
 });
 
@@ -95,19 +129,32 @@ describe("inheritance checks", () => {
     ]);
 
     it("names the fields a layer would loosen", () => {
-        expect(limits.looserThanInherited(layer({ maxSignedIn: 4, activeWindowMinutes: 10 }), inherited)).toEqual([
-            "maxSignedIn",
-            "activeWindowMinutes"
-        ]);
+        expect(
+            limits.looserThanInherited(
+                layer({ maxSignedIn: 4, activeWindowMinutes: 10 }),
+                inherited
+            )
+        ).toEqual(["maxSignedIn", "activeWindowMinutes"]);
         expect(limits.looserThanInherited(layer({ maxSignedIn: 2 }), inherited)).toEqual([]);
         expect(limits.looserThanInherited(limits.EMPTY_SESSION_LIMIT_LAYER, inherited)).toEqual([]);
     });
 
     it("tells lowering from raising", () => {
-        expect(limits.lowersSessionLimits(layer({ maxActive: 2 }), layer({ maxActive: 3 }))).toBe(true);
-        expect(limits.lowersSessionLimits(layer({ maxActive: 2 }), layer({ maxActive: null }))).toBe(true);
-        expect(limits.lowersSessionLimits(layer({ newDevice: "block" }), layer({ newDevice: "notify" }))).toBe(true);
-        expect(limits.lowersSessionLimits(layer({}), layer({ maxActive: 2, newDevice: "block" }))).toBe(false);
+        expect(limits.lowersSessionLimits(layer({ maxActive: 2 }), layer({ maxActive: 3 }))).toBe(
+            true
+        );
+        expect(
+            limits.lowersSessionLimits(layer({ maxActive: 2 }), layer({ maxActive: null }))
+        ).toBe(true);
+        expect(
+            limits.lowersSessionLimits(
+                layer({ newDevice: "block" }),
+                layer({ newDevice: "notify" })
+            )
+        ).toBe(true);
+        expect(
+            limits.lowersSessionLimits(layer({}), layer({ maxActive: 2, newDevice: "block" }))
+        ).toBe(false);
     });
 });
 
@@ -135,7 +182,12 @@ describe("devices in use", () => {
 
     it("leaves out idle, displaced and this device", () => {
         const devices = limits.activeDevices(
-            [row("a", "laptop", 20), row("b", "phone", 1, true), row("c", "tv", 1), row("d", null, 1)],
+            [
+                row("a", "laptop", 20),
+                row("b", "phone", 1, true),
+                row("c", "tv", 1),
+                row("d", null, 1)
+            ],
             now,
             15,
             "tv"
@@ -150,7 +202,10 @@ describe("devices in use", () => {
             15,
             "tv"
         );
-        expect(limits.devicesToPause(devices, 2).map((device) => device.identity)).toEqual(["tablet", "phone"]);
+        expect(limits.devicesToPause(devices, 2).map((device) => device.identity)).toEqual([
+            "tablet",
+            "phone"
+        ]);
         expect(limits.devicesToPause(devices, 4)).toEqual([]);
     });
 
@@ -205,7 +260,9 @@ describe("new devices", () => {
         expect(limits.newDeviceAction(base)).toBe("refuse");
         expect(limits.newDeviceAction({ ...base, isAdmin: true })).toBe("passkey");
         expect(limits.newDeviceAction({ ...base, ruleFrom: "account" })).toBe("passkey");
-        expect(limits.newDeviceAction({ ...base, isAdmin: true, hasPasskey: false, canAskStep: false })).toBe("notify");
+        expect(
+            limits.newDeviceAction({ ...base, isAdmin: true, hasPasskey: false, canAskStep: false })
+        ).toBe("notify");
     });
 
     it("never asks for a step nobody can answer", () => {
@@ -213,9 +270,13 @@ describe("new devices", () => {
         expect(limits.newDeviceAction(rule)).toBe("second-step");
         expect(limits.newDeviceAction({ ...rule, canAskStep: false })).toBe("notify");
         expect(limits.newDeviceAction({ ...rule, secondFactor: "totp" })).toBe("notify");
-        expect(limits.newDeviceAction({ ...rule, secondFactor: "trusted-device" })).toBe("second-step");
+        expect(limits.newDeviceAction({ ...rule, secondFactor: "trusted-device" })).toBe(
+            "second-step"
+        );
         expect(limits.newDeviceAction({ ...rule, signInMethod: "passkey" })).toBe("notify");
-        expect(limits.newDeviceAction({ ...rule, canAskStep: false, alreadyOwesStep: true })).toBe("second-step");
+        expect(limits.newDeviceAction({ ...rule, canAskStep: false, alreadyOwesStep: true })).toBe(
+            "second-step"
+        );
     });
 
     it("asks for a passkey only from an account that holds one", () => {

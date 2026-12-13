@@ -16,7 +16,9 @@ type Row = Record<string, unknown>;
 
 // Held on the global object: a test that reloads the guard (vi.resetModules)
 // loads this file again, and both copies must see the same rows.
-const shared = globalThis as unknown as { __sessionLimitsHarness?: { tables: unknown; world: unknown } };
+const shared = globalThis as unknown as {
+    __sessionLimitsHarness?: { tables: unknown; world: unknown };
+};
 
 function makeTables() {
     return {
@@ -51,7 +53,14 @@ export const tables = shared.__sessionLimitsHarness.tables as ReturnType<typeof 
 export const world = shared.__sessionLimitsHarness.world as ReturnType<typeof makeWorld>;
 
 export function resetWorld(): void {
-    for (const table of [tables.sessions, tables.states, tables.risks, tables.riskDevices, tables.accountDevices]) table.clear();
+    for (const table of [
+        tables.sessions,
+        tables.states,
+        tables.risks,
+        tables.riskDevices,
+        tables.accountDevices
+    ])
+        table.clear();
     tables.ended.length = 0;
     world.isAdmin = false;
     world.passkeys = 0;
@@ -114,7 +123,9 @@ function matches(row: Row, where: Row | undefined): boolean {
 }
 
 function ordered(rows: Row[], orderBy: unknown): Row[] {
-    const keys = (Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : []) as Array<Record<string, "asc" | "desc">>;
+    const keys = (Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : []) as Array<
+        Record<string, "asc" | "desc">
+    >;
     return [...rows].sort((a, b) => {
         for (const key of keys) {
             const [field, direction] = Object.entries(key)[0]!;
@@ -184,7 +195,10 @@ export const prisma = {
         const before = locks.get(key) ?? Promise.resolve();
         let release!: () => void;
         const mine = new Promise<void>((resolve) => (release = resolve));
-        locks.set(key, before.then(() => mine));
+        locks.set(
+            key,
+            before.then(() => mine)
+        );
         await before;
         try {
             return await work(prisma);
@@ -217,8 +231,10 @@ export const prisma = {
         findUnique: async () => ({ sessionLimits: world.accountLimits })
     },
     session: {
-        findUnique: async ({ where }: { where: { id: string } }) => tables.sessions.get(where.id) ?? null,
-        findMany: async ({ where }: { where: Row }) => [...tables.sessions.values()].filter((row) => matches(row, where)),
+        findUnique: async ({ where }: { where: { id: string } }) =>
+            tables.sessions.get(where.id) ?? null,
+        findMany: async ({ where }: { where: Row }) =>
+            [...tables.sessions.values()].filter((row) => matches(row, where)),
         deleteMany: async ({ where }: { where: Row }) => {
             const doomed = [...tables.sessions.values()].filter((row) => matches(row, where));
             return { count: doomed.filter((row) => endSession(row.id as string)).length };
@@ -228,15 +244,34 @@ export const prisma = {
         findUnique: async ({ where, include }: { where: { sessionId: string }; include?: Row }) => {
             const row = tables.states.get(where.sessionId);
             if (!row) return null;
-            return include?.risk ? { ...row, risk: tables.risks.get(where.sessionId) ?? null } : { ...row };
+            return include?.risk
+                ? { ...row, risk: tables.risks.get(where.sessionId) ?? null }
+                : { ...row };
         },
         findFirst: async ({ where, orderBy }: { where: Row; orderBy?: unknown }) =>
-            ordered(states().filter((row) => matches(row, where)), orderBy)[0] ?? null,
-        findMany: async ({ where, orderBy, skip, take }: { where: Row; orderBy?: unknown; skip?: number; take?: number }) =>
-            ordered(states().filter((row) => matches(row, where)), orderBy)
+            ordered(
+                states().filter((row) => matches(row, where)),
+                orderBy
+            )[0] ?? null,
+        findMany: async ({
+            where,
+            orderBy,
+            skip,
+            take
+        }: {
+            where: Row;
+            orderBy?: unknown;
+            skip?: number;
+            take?: number;
+        }) =>
+            ordered(
+                states().filter((row) => matches(row, where)),
+                orderBy
+            )
                 .slice(skip ?? 0, (skip ?? 0) + (take ?? Infinity))
                 .map((row) => ({ ...row })),
-        count: async ({ where }: { where: Row }) => states().filter((row) => matches(row, where)).length,
+        count: async ({ where }: { where: Row }) =>
+            states().filter((row) => matches(row, where)).length,
         create: async ({ data }: { data: Row }) => {
             const sessionId = data.sessionId as string;
             if (tables.states.has(sessionId)) throw new Error("unique constraint");
@@ -266,16 +301,36 @@ export const prisma = {
         }
     },
     riskDevice: {
-        findUnique: async ({ where }: { where: { userId_mark: { userId: string; mark: string } } }) =>
+        findUnique: async ({
+            where
+        }: {
+            where: { userId_mark: { userId: string; mark: string } };
+        }) =>
             tables.riskDevices.get(`${where.userId_mark.userId}|${where.userId_mark.mark}`) ?? null,
-        upsert: async ({ where, create, update }: { where: { userId_mark: { userId: string; mark: string } }; create: Row; update: Row }) => {
+        upsert: async ({
+            where,
+            create,
+            update
+        }: {
+            where: { userId_mark: { userId: string; mark: string } };
+            create: Row;
+            update: Row;
+        }) => {
             const key = `${where.userId_mark.userId}|${where.userId_mark.mark}`;
             const row = tables.riskDevices.get(key);
             if (row) applyData(row, update);
-            else tables.riskDevices.set(key, { sessions: 1, flaggedAt: null, firstSeenAt: new Date(), lastSeenAt: new Date(), ...create });
+            else
+                tables.riskDevices.set(key, {
+                    sessions: 1,
+                    flaggedAt: null,
+                    firstSeenAt: new Date(),
+                    lastSeenAt: new Date(),
+                    ...create
+                });
             return tables.riskDevices.get(key);
         },
-        count: async ({ where }: { where: Row }) => [...tables.riskDevices.values()].filter((row) => matches(row, where)).length
+        count: async ({ where }: { where: Row }) =>
+            [...tables.riskDevices.values()].filter((row) => matches(row, where)).length
     },
     accountDevice: {
         count: async ({ where }: { where: { userId: string } }) =>
@@ -292,7 +347,10 @@ export const prisma = {
 export const dbModule = () => ({ prisma, Prisma: { DbNull: Symbol.for("DbNull") } });
 
 /** A browser signing in: better-auth's session row, as the sign-in leaves it. */
-export function signIn(browser: string | null = world.browser): { sessionId: string; createdAt: Date } {
+export function signIn(browser: string | null = world.browser): {
+    sessionId: string;
+    createdAt: Date;
+} {
     const sessionId = randomUUID();
     const createdAt = new Date();
     tables.sessions.set(sessionId, {
@@ -308,8 +366,9 @@ export function signIn(browser: string | null = world.browser): { sessionId: str
 
 /** The mocked risk engine: dates the device exactly as the real one does. */
 export const engineModule = () => ({
-    deviceMarkOf: (marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined) =>
-        marks?.browserMark ?? marks?.machineMark ?? null,
+    deviceMarkOf: (
+        marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined
+    ) => marks?.browserMark ?? marks?.machineMark ?? null,
     judgeSessionRisk: async () => null,
     afterStolenSession: async () => [],
     openSessionRisk: async (input: {
@@ -326,7 +385,11 @@ export const engineModule = () => ({
                 update: { sessions: { increment: 1 } }
             });
         }
-        tables.risks.set(input.sessionId, { sessionId: input.sessionId, userId: input.userId, ceilingMinutes: null });
+        tables.risks.set(input.sessionId, {
+            sessionId: input.sessionId,
+            userId: input.userId,
+            ceilingMinutes: null
+        });
     }
 });
 
@@ -342,7 +405,14 @@ export function snapshot(): unknown {
         Object.fromEntries(
             Object.entries(row)
                 .filter(([key]) => key !== "token" && key !== "id")
-                .map(([key, value]) => [key, key === "sessionId" ? name(value) : value instanceof Date ? value.getTime() : value])
+                .map(([key, value]) => [
+                    key,
+                    key === "sessionId"
+                        ? name(value)
+                        : value instanceof Date
+                          ? value.getTime()
+                          : value
+                ])
         );
     return {
         sessions: [...tables.sessions.keys()].map(name),

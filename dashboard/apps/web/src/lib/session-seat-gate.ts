@@ -82,7 +82,13 @@ function described(row: {
 }): SeatRow {
     return {
         id: row.sessionId,
-        origin: describeOrigin(row.ip, row.country, row.userAgent, row.userAgentBrands, row.userAgentPlatform),
+        origin: describeOrigin(
+            row.ip,
+            row.country,
+            row.userAgent,
+            row.userAgentBrands,
+            row.userAgentPlatform
+        ),
         host: row.host,
         lastSeenAt: row.lastSeenAt.toISOString()
     };
@@ -128,7 +134,10 @@ export async function devicesInUseNow(
     const devices = await seats.devicesInUse(state, limits, new Date());
     if (devices.length === 0) return [];
     const rows = await prisma.sessionState.findMany({
-        where: { userId: state.userId, sessionId: { in: devices.map((device) => device.sessionIds[0]!) } },
+        where: {
+            userId: state.userId,
+            sessionId: { in: devices.map((device) => device.sessionIds[0]!) }
+        },
         select: DESCRIBED
     });
     const byId = new Map(rows.map((row) => [row.sessionId, row]));

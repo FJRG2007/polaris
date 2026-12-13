@@ -24,10 +24,5 @@ export default async function DevicesInUsePage() {
     ]);
     if (!state) redirect("/oauth/login");
     const devices = await devicesInUseNow(state, limits);
-    return (
-        <DevicesInUseView
-            cap={limits.maxActive ?? devices.length}
-            devices={devices}
-        />
-    );
+    return <DevicesInUseView cap={limits.maxActive ?? devices.length} devices={devices} />;
 }

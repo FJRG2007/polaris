@@ -206,7 +206,10 @@ export function stackSessionLimits(layers: readonly SessionLimitLayerOf[]): Effe
     };
     for (const layer of layers) {
         const { activeWindowMinutes, newDevice, overflow: chosen } = layer.limits;
-        if (activeWindowMinutes !== null && (window.value === null || activeWindowMinutes > window.value)) {
+        if (
+            activeWindowMinutes !== null &&
+            (window.value === null || activeWindowMinutes > window.value)
+        ) {
             window = { value: activeWindowMinutes, from: layer.source };
         }
         if (newDevice !== null && newDeviceRank(newDevice) > newDeviceRank(rule.value)) {
@@ -335,7 +338,8 @@ export function activeDevices(
         const identity = sessionDeviceIdentity(row);
         if (identity === except) continue;
         const seen = byIdentity.get(identity);
-        if (!seen) byIdentity.set(identity, { lastSeenAt: row.lastSeenAt, sessionIds: [row.sessionId] });
+        if (!seen)
+            byIdentity.set(identity, { lastSeenAt: row.lastSeenAt, sessionIds: [row.sessionId] });
         else {
             seen.sessionIds.push(row.sessionId);
             if (row.lastSeenAt > seen.lastSeenAt) seen.lastSeenAt = row.lastSeenAt;
@@ -345,7 +349,8 @@ export function activeDevices(
         .map(([identity, seen]) => ({ identity, ...seen }))
         .sort(
             (a, b) =>
-                b.lastSeenAt.getTime() - a.lastSeenAt.getTime() || a.identity.localeCompare(b.identity)
+                b.lastSeenAt.getTime() - a.lastSeenAt.getTime() ||
+                a.identity.localeCompare(b.identity)
         );
 }
 
@@ -370,20 +375,15 @@ export function sessionsToEnd(
     return [...others]
         .sort(
             (a, b) =>
-                a.lastSeenAt.getTime() - b.lastSeenAt.getTime() || a.sessionId.localeCompare(b.sessionId)
+                a.lastSeenAt.getTime() - b.lastSeenAt.getTime() ||
+                a.sessionId.localeCompare(b.sessionId)
         )
         .slice(0, excess)
         .map((row) => row.sessionId);
 }
 
 /** What a sign-in from an unknown device is held to. */
-export type NewDeviceAction =
-    | "allow"
-    | "notify"
-    | "second-step"
-    | "passkey"
-    | "approve"
-    | "refuse";
+export type NewDeviceAction = "allow" | "notify" | "second-step" | "passkey" | "approve" | "refuse";
 
 /**
  * Decide what a sign-in from a device does under the rule. Never strands anybody
@@ -417,8 +417,7 @@ export function newDeviceAction(input: {
     if (input.signInMethod === "qr-code") return "notify";
     const strongSignIn = input.signInMethod === "passkey";
     const answeredStep =
-        strongSignIn ||
-        (input.secondFactor !== null && input.secondFactor !== "trusted-device");
+        strongSignIn || (input.secondFactor !== null && input.secondFactor !== "trusted-device");
 
     const secondStep = (): NewDeviceAction => {
         if (answeredStep) return "notify";

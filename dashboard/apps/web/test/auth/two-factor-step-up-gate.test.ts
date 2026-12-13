@@ -9,7 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
     user: { findUnique: vi.fn() },
-    sessionState: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findFirst: vi.fn() },
+    sessionState: {
+        findUnique: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
+        updateMany: vi.fn(),
+        findFirst: vi.fn()
+    },
     session: { deleteMany: vi.fn() }
 }));
 const policy = vi.hoisted(() => ({ beginSignInStepUp: vi.fn() }));
@@ -22,7 +28,9 @@ vi.mock("@/lib/account-lifecycle", () => ({ restoreAccount: vi.fn() }));
 vi.mock("@/lib/notifications/session-breach", () => ({ notifySessionCompromised: vi.fn() }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: vi.fn() }));
 vi.mock("@/lib/session-directory", () => ({ describeOrigin: vi.fn(() => "here") }));
-vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: vi.fn(async () => (key: string) => key) }));
+vi.mock("@/lib/notifications/notice-words", () => ({
+    wordsFor: vi.fn(async () => (key: string) => key)
+}));
 vi.mock("@/lib/network-rules", () => ({
     evaluateAccountAccess: vi.fn(async () => ({ allowed: true, reason: null, country: null })),
     evaluateNetworkRules: vi.fn(async () => ({ allowed: true, reason: null, country: null }))
@@ -31,7 +39,14 @@ vi.mock("@/lib/network-rules", () => ({
 vi.mock("@/lib/vpn/own-exit", () => ({ onOwnVpn: vi.fn(async () => false) }));
 vi.mock("@/lib/account-rules", () => ({
     listAccountRules: vi.fn(async () => []),
-    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null, vpnExcused: [], ownVpnExcused: [] }))
+    evaluateAccountRequest: vi.fn(async () => ({
+        action: "allow",
+        source: null,
+        ruleName: null,
+        country: null,
+        vpnExcused: [],
+        ownVpnExcused: []
+    }))
 }));
 const keys = vi.hoisted(() => ({
     owesPhishingResistantSignIn: vi.fn(async () => false),
@@ -43,14 +58,25 @@ vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: vi.fn(async () => ({ requireSecondFactor: false })),
     ...keys
 }));
-vi.mock("@/lib/notifications/session-events", () => ({ notifySessionOpened: vi.fn(), notifySessionsClosed: vi.fn() }));
+vi.mock("@/lib/notifications/session-events", () => ({
+    notifySessionOpened: vi.fn(),
+    notifySessionsClosed: vi.fn()
+}));
 vi.mock("@/lib/two-factor-policy-service", () => ({ ...policy, STEP_UP_PATH: "/oauth/step-up" }));
 vi.mock("@polaris/auth", () => ({
     consumeSessionRotation: vi.fn(async () => false),
     rememberAccountDevice: vi.fn(),
     resolveSignInRules: vi.fn(async () => ({})),
-    resolveEnforcedRules: vi.fn(async () => ({ allowedCidrs: [], allowedCountries: [], allowedContinents: [] })),
-    takeSignInRecord: vi.fn(async () => ({ method: "password", secondFactor: "totp", authorizedBy: null }))
+    resolveEnforcedRules: vi.fn(async () => ({
+        allowedCidrs: [],
+        allowedCountries: [],
+        allowedContinents: []
+    })),
+    takeSignInRecord: vi.fn(async () => ({
+        method: "password",
+        secondFactor: "totp",
+        authorizedBy: null
+    }))
 }));
 vi.mock("@/lib/request-context", () => ({
     clientHost: vi.fn(async () => "polaris.example"),
@@ -172,12 +198,19 @@ describe("a session that still owes factors", () => {
         db.sessionState.findFirst.mockResolvedValue(null);
         policy.beginSignInStepUp.mockResolvedValue({ stepUp: null, country: null });
         await guardSession(input);
-        expect(db.sessionState.findFirst.mock.calls[0]![0].where).toMatchObject({ approval: "approved", stepUp: null });
+        expect(db.sessionState.findFirst.mock.calls[0]![0].where).toMatchObject({
+            approval: "approved",
+            stepUp: null
+        });
     });
 
     it("does not read a sign-in note that ran out as a sign-in with no challenge", async () => {
         const { takeSignInRecord } = await import("@polaris/auth");
-        vi.mocked(takeSignInRecord).mockResolvedValueOnce({ method: null, secondFactor: null, authorizedBy: null } as never);
+        vi.mocked(takeSignInRecord).mockResolvedValueOnce({
+            method: null,
+            secondFactor: null,
+            authorizedBy: null
+        } as never);
         db.sessionState.findUnique.mockResolvedValue(null);
         policy.beginSignInStepUp.mockResolvedValue({ stepUp: '{"need":2}', country: "US" });
         expect(await guardSession(input)).toEqual({ ok: false, redirect: "/oauth/step-up" });
@@ -190,7 +223,12 @@ describe("an instance that requires passkeys or security keys", () => {
         db.sessionState.findUnique.mockResolvedValue(existingState());
         keys.owesPhishingResistantSignIn.mockResolvedValueOnce(true);
         expect(await guardSession(input)).toEqual({ ok: false, redirect: "/oauth/security-key" });
-        expect(keys.owesPhishingResistantSignIn).toHaveBeenCalledWith("user-1", "session-1", false, expect.objectContaining({ newDeviceRule: null }));
+        expect(keys.owesPhishingResistantSignIn).toHaveBeenCalledWith(
+            "user-1",
+            "session-1",
+            false,
+            expect.objectContaining({ newDeviceRule: null })
+        );
     });
 
     it("asks with the account's admin flag, for a requirement on administrators only", async () => {
@@ -213,7 +251,12 @@ describe("an instance that requires passkeys or security keys", () => {
         });
         db.sessionState.findUnique.mockResolvedValue(existingState());
         expect((await guardSession(input)).ok).toBe(true);
-        expect(keys.owesPhishingResistantSignIn).toHaveBeenCalledWith("user-1", "session-1", true, expect.objectContaining({ newDeviceRule: null }));
+        expect(keys.owesPhishingResistantSignIn).toHaveBeenCalledWith(
+            "user-1",
+            "session-1",
+            true,
+            expect.objectContaining({ newDeviceRule: null })
+        );
     });
 });
 
@@ -225,7 +268,10 @@ describe("an instance that requires a phone", () => {
 
     async function requirePhone() {
         const { getInstanceSecurity } = await import("@/lib/instance-security");
-        vi.mocked(getInstanceSecurity).mockResolvedValue({ requireSecondFactor: false, requirePhone: true } as never);
+        vi.mocked(getInstanceSecurity).mockResolvedValue({
+            requireSecondFactor: false,
+            requirePhone: true
+        } as never);
     }
 
     function account(overrides: Record<string, unknown> = {}) {
@@ -255,7 +301,10 @@ describe("an instance that requires a phone", () => {
         db.sessionState.findUnique.mockResolvedValue(existingState());
         keys.owesPhone.mockResolvedValueOnce(true);
         expect(await guardSession(input)).toEqual({ ok: false, redirect: "/oauth/enroll" });
-        expect(keys.owesPhone).toHaveBeenCalledWith("user-1", { isAdmin: false, phoneVerified: false });
+        expect(keys.owesPhone).toHaveBeenCalledWith("user-1", {
+            isAdmin: false,
+            phoneVerified: false
+        });
     });
 
     it("lets it through once the number is confirmed, without asking again", async () => {

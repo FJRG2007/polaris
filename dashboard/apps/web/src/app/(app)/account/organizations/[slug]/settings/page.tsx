@@ -49,7 +49,16 @@ export default async function OrganizationSettingsPage({
     if (!canManage && !canDelete) notFound();
 
     // Each half's inputs are only fetched for somebody who will be shown it.
-    const [members, impact, successor, chatOffered, chat, nameTag, instanceDeviceDays, inheritedLimits] = await Promise.all([
+    const [
+        members,
+        impact,
+        successor,
+        chatOffered,
+        chat,
+        nameTag,
+        instanceDeviceDays,
+        inheritedLimits
+    ] = await Promise.all([
         access.isOwner
             ? listOrgMembers(org.id, { id: user.id, isAdmin: user.isAdmin })
             : Promise.resolve([]),
@@ -94,7 +103,10 @@ export default async function OrganizationSettingsPage({
                 orgImage={chat?.image ? orgAvatarUrl(org.id) : null}
                 sessionLimits={
                     inheritedLimits
-                        ? { value: parseSessionLimitLayer(chat?.sessionLimits ?? null), inherited: inheritedLimits }
+                        ? {
+                              value: parseSessionLimitLayer(chat?.sessionLimits ?? null),
+                              inherited: inheritedLimits
+                          }
                         : null
                 }
                 sealedDevices={

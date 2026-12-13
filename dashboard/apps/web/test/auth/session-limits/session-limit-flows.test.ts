@@ -52,13 +52,17 @@ vi.mock("@/lib/notifications/session-events", async () => {
     return {
         notifySessionOpened: async () => void w.notices.push("opened"),
         notifySessionsClosed: async () => void w.notices.push("closed"),
-        notifyNewDevice: async (entry: { outcome: string }) => void w.notices.push(`new-device:${entry.outcome}`)
+        notifyNewDevice: async (entry: { outcome: string }) =>
+            void w.notices.push(`new-device:${entry.outcome}`)
     };
 });
 vi.mock("@/lib/instance-security", async () => {
     const { tables: t } = await import("./harness");
     return {
-        getInstanceSecurity: async () => ({ requireSecondFactor: false, requireLoginApproval: false }),
+        getInstanceSecurity: async () => ({
+            requireSecondFactor: false,
+            requireLoginApproval: false
+        }),
         owesPhone: async () => false,
         // The new-device half, as the real one answers it.
         owesPhishingResistantSignIn: async (
@@ -68,8 +72,7 @@ vi.mock("@/lib/instance-security", async () => {
             held?: { newDeviceRule?: string | null; signInMethod?: string | null }
         ) => {
             const row = (held ?? t.states.get(sessionId)) as
-                | { newDeviceRule?: string | null; signInMethod?: string | null }
-                | undefined;
+                { newDeviceRule?: string | null; signInMethod?: string | null } | undefined;
             return row?.newDeviceRule === "passkey" && row.signInMethod !== "passkey";
         }
     };
@@ -77,8 +80,12 @@ vi.mock("@/lib/instance-security", async () => {
 vi.mock("@/lib/two-factor-policy-service", async () => {
     const { world: w } = await import("./harness");
     return {
-        beginSignInStepUp: async (input: { country: string | null }) => ({ stepUp: null, country: input.country }),
-        planAskAgain: async () => (w.canAskStep ? JSON.stringify({ need: 1, reason: "new-device" }) : null),
+        beginSignInStepUp: async (input: { country: string | null }) => ({
+            stepUp: null,
+            country: input.country
+        }),
+        planAskAgain: async () =>
+            w.canAskStep ? JSON.stringify({ need: 1, reason: "new-device" }) : null,
         STEP_UP_PATH: "/oauth/step-up"
     };
 });
@@ -113,11 +120,19 @@ vi.mock("@/lib/request-context", async () => {
     };
 });
 vi.mock("@/lib/session-device", () => ({
-    sessionClient: () => ({ label: "Chrome on Windows", os: "Windows", browser: "Chrome", claimedOs: null, claimedBrowser: null })
+    sessionClient: () => ({
+        label: "Chrome on Windows",
+        os: "Windows",
+        browser: "Chrome",
+        claimedOs: null,
+        claimedBrowser: null
+    })
 }));
 vi.mock("@/lib/session-client-version", () => ({ followClientVersion: async () => undefined }));
 vi.mock("@/lib/account-lifecycle", () => ({ restoreAccount: async () => undefined }));
-vi.mock("@/lib/notifications/session-breach", () => ({ notifySessionCompromised: async () => undefined }));
+vi.mock("@/lib/notifications/session-breach", () => ({
+    notifySessionCompromised: async () => undefined
+}));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: async () => undefined }));
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: async () => (key: string) => key }));
 vi.mock("@/lib/session-directory", () => ({ describeOrigin: () => "Chrome on Windows" }));
@@ -217,7 +232,10 @@ function stateOf(b: Browser) {
 }
 
 function setInstance(layer: Partial<core.SessionLimitLayer>): void {
-    world.settings.set(core.SESSION_LIMITS_SETTING_KEY, JSON.stringify({ ...core.EMPTY_SESSION_LIMIT_LAYER, ...layer }));
+    world.settings.set(
+        core.SESSION_LIMITS_SETTING_KEY,
+        JSON.stringify({ ...core.EMPTY_SESSION_LIMIT_LAYER, ...layer })
+    );
 }
 
 /**
@@ -304,7 +322,10 @@ describe("signed-in cap, letting the person choose", () => {
 
         const tablet = signIn(browser("tablet"));
         for (let step = 0; step < 6; step += 1) {
-            expect(await twoTabs(guard, tablet)).toEqual([limits.SESSION_LIMIT_PATH, limits.SESSION_LIMIT_PATH]);
+            expect(await twoTabs(guard, tablet)).toEqual([
+                limits.SESSION_LIMIT_PATH,
+                limits.SESSION_LIMIT_PATH
+            ]);
             expect(await visit(guard, laptop)).toBe("ok");
             expect(await visit(guard, phone, false)).toBe("ok");
             advance(2 * MINUTE);
@@ -312,7 +333,12 @@ describe("signed-in cap, letting the person choose", () => {
         expect(tables.ended).toEqual([]);
 
         // The person picks the phone.
-        await limits.endSessionsForLimit(world.userId, [phone.session!.sessionId], "replaced", tablet.session!.sessionId);
+        await limits.endSessionsForLimit(
+            world.userId,
+            [phone.session!.sessionId],
+            "replaced",
+            tablet.session!.sessionId
+        );
         expect(await twoTabs(guard, tablet)).toEqual(["ok", "ok"]);
         expect(await visit(guard, phone)).toBe("signed-out");
         for (let step = 0; step < 10; step += 1) {
@@ -364,7 +390,9 @@ describe("signed-in cap, ending the oldest", () => {
         const tablet = signIn(browser("tablet"));
         const verdicts = await Promise.all([visit(guard, phone), visit(guard, tablet)]);
         expect([...verdicts].sort()).toEqual([limits.SESSION_LIMIT_PATH, "ok"].sort());
-        expect([...tables.states.values()].filter((row) => row.limitHeldAt === null)).toHaveLength(2);
+        expect([...tables.states.values()].filter((row) => row.limitHeldAt === null)).toHaveLength(
+            2
+        );
     });
 
     it("never lets a sign-in still waiting on a step push anybody out", async () => {
@@ -373,7 +401,8 @@ describe("signed-in cap, ending the oldest", () => {
         const laptop = signIn(browser("laptop"));
         expect(await visit(guard, laptop)).toBe("ok");
         const stranger = signIn(browser("stranger"));
-        for (let step = 0; step < 4; step += 1) expect(await twoTabs(guard, stranger)).toEqual(["/oauth/step-up", "/oauth/step-up"]);
+        for (let step = 0; step < 4; step += 1)
+            expect(await twoTabs(guard, stranger)).toEqual(["/oauth/step-up", "/oauth/step-up"]);
         expect(await visit(guard, laptop)).toBe("ok");
         expect(tables.ended).toEqual([]);
     });
@@ -387,7 +416,10 @@ describe("in-use cap", () => {
         expect(await twoTabs(guard, laptop)).toEqual(["ok", "ok"]);
         const tv = signIn(browser("tv"));
         for (let step = 0; step < 5; step += 1) {
-            expect(await twoTabs(guard, tv)).toEqual([limits.DEVICES_IN_USE_PATH, limits.DEVICES_IN_USE_PATH]);
+            expect(await twoTabs(guard, tv)).toEqual([
+                limits.DEVICES_IN_USE_PATH,
+                limits.DEVICES_IN_USE_PATH
+            ]);
             // A poll from the waiting device is never refused or counted.
             expect(await visit(guard, tv, false)).toBe("ok");
             expect(await visit(guard, laptop)).toBe("ok");
@@ -395,7 +427,9 @@ describe("in-use cap", () => {
         }
         await limits.takeOverSeat(
             stateOf(tv) as unknown as Parameters<Limits["takeOverSeat"]>[0],
-            core.stackSessionLimits([{ source: "instance", limits: { ...core.EMPTY_SESSION_LIMIT_LAYER, maxActive: 1 } }])
+            core.stackSessionLimits([
+                { source: "instance", limits: { ...core.EMPTY_SESSION_LIMIT_LAYER, maxActive: 1 } }
+            ])
         );
         expect(await twoTabs(guard, tv)).toEqual(["ok", "ok"]);
         expect(await visit(guard, laptop)).toBe(limits.DEVICES_IN_USE_PATH);
@@ -453,8 +487,11 @@ describe("new devices", () => {
         const laptop = signIn(browser("laptop"));
         expect(await visit(guard, laptop)).toBe("ok");
         const tablet = signIn(browser("tablet"));
-        for (let step = 0; step < 3; step += 1) expect(await twoTabs(guard, tablet)).toEqual(["/oauth/pending", "/oauth/pending"]);
-        expect(world.audits.map((entry) => entry.action)).toContain("account.signin.awaiting-approval");
+        for (let step = 0; step < 3; step += 1)
+            expect(await twoTabs(guard, tablet)).toEqual(["/oauth/pending", "/oauth/pending"]);
+        expect(world.audits.map((entry) => entry.action)).toContain(
+            "account.signin.awaiting-approval"
+        );
         expect(tables.riskDevices.has(`${world.userId}|tablet`)).toBe(false);
 
         // Allowed from the laptop (Account > Sessions).
@@ -510,7 +547,8 @@ describe("new devices", () => {
         const { guard } = await load(false);
         expect(await visit(guard, signIn(browser("laptop")))).toBe("ok");
         const tablet = signIn(browser("tablet"));
-        for (let step = 0; step < 3; step += 1) expect(await twoTabs(guard, tablet)).toEqual(["/oauth/step-up", "/oauth/step-up"]);
+        for (let step = 0; step < 3; step += 1)
+            expect(await twoTabs(guard, tablet)).toEqual(["/oauth/step-up", "/oauth/step-up"]);
         stateOf(tablet)!.stepUp = null; // answered
         expect(await twoTabs(guard, tablet)).toEqual(["ok", "ok"]);
         expect(tables.riskDevices.has(`${world.userId}|tablet`)).toBe(true);
@@ -539,7 +577,10 @@ describe("new devices", () => {
         expect(await visit(guard, signIn(browser("laptop")))).toBe("ok");
         const tablet = signIn(browser("tablet"));
         for (let step = 0; step < 3; step += 1)
-            expect(await twoTabs(guard, tablet)).toEqual(["/oauth/security-key", "/oauth/security-key"]);
+            expect(await twoTabs(guard, tablet)).toEqual([
+                "/oauth/security-key",
+                "/oauth/security-key"
+            ]);
         const withKey = signIn(browser("tablet"), { method: "passkey" });
         expect(await twoTabs(guard, withKey)).toEqual(["ok", "ok"]);
         expect(tables.riskDevices.has(`${world.userId}|tablet`)).toBe(true);
@@ -598,7 +639,12 @@ describe("administrators", () => {
         // And the caps always leave the newest sign-in a way through.
         const second = signIn(browser("fresh"));
         expect(await visit(guard, second)).toBe(limits.SESSION_LIMIT_PATH);
-        await limits.endSessionsForLimit(world.userId, [fresh.session!.sessionId], "replaced", second.session!.sessionId);
+        await limits.endSessionsForLimit(
+            world.userId,
+            [fresh.session!.sessionId],
+            "replaced",
+            second.session!.sessionId
+        );
         expect(await visit(guard, second)).toBe("ok");
     });
 });

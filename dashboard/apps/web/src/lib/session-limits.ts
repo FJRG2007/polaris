@@ -45,7 +45,9 @@ const organizationLayers = new Map<string, { at: number; layers: core.SessionLim
 export async function instanceSessionLimits(): Promise<core.SessionLimitLayer> {
     if (instanceLayer && Date.now() - instanceLayer.at < LAYER_TTL_MS) return instanceLayer.layer;
     try {
-        const layer = core.parseSessionLimitLayer(await getSetting(core.SESSION_LIMITS_SETTING_KEY));
+        const layer = core.parseSessionLimitLayer(
+            await getSetting(core.SESSION_LIMITS_SETTING_KEY)
+        );
         instanceLayer = { at: Date.now(), layer };
         return layer;
     } catch (error) {
@@ -134,13 +136,15 @@ export async function inheritedSessionLimits(
 }
 
 /** The account's own stored layer. Memoized per request. */
-export const accountSessionLimits = cache(async (userId: string): Promise<core.SessionLimitLayer> => {
-    const row = await prisma.userSecurity.findUnique({
-        where: { userId },
-        select: { sessionLimits: true }
-    });
-    return core.parseSessionLimitLayer(row?.sessionLimits ?? null);
-});
+export const accountSessionLimits = cache(
+    async (userId: string): Promise<core.SessionLimitLayer> => {
+        const row = await prisma.userSecurity.findUnique({
+            where: { userId },
+            select: { sessionLimits: true }
+        });
+        return core.parseSessionLimitLayer(row?.sessionLimits ?? null);
+    }
+);
 
 /** The session columns a seat check reads; all on the row the guard already has. */
 export interface SeatState {
@@ -296,7 +300,13 @@ export async function devicesInUse(
         },
         orderBy: { lastSeenAt: "desc" },
         take: SEAT_READ_MAX,
-        select: { sessionId: true, browserMark: true, machineMark: true, lastSeenAt: true, displacedAt: true }
+        select: {
+            sessionId: true,
+            browserMark: true,
+            machineMark: true,
+            lastSeenAt: true,
+            displacedAt: true
+        }
     });
     return core.activeDevices(
         rows,
@@ -439,7 +449,10 @@ export async function deviceStanding(
         });
         if (own) return { known: own.flaggedAt === null, firstDevice: false };
         const before = await prisma.sessionState.findFirst({
-            where: { ...clearedWhere(userId, sessionId), OR: [{ browserMark: mark }, { machineMark: mark }] },
+            where: {
+                ...clearedWhere(userId, sessionId),
+                OR: [{ browserMark: mark }, { machineMark: mark }]
+            },
             select: { sessionId: true }
         });
         if (before) return { known: true, firstDevice: false };
@@ -448,7 +461,9 @@ export async function deviceStanding(
     // pruned, so an account left unused is not taken for one never used.
     const [devices, sessions, browsers] = await Promise.all([
         prisma.riskDevice.count({ where: { userId } }),
-        prisma.sessionState.count({ where: { userId, sessionId: { not: sessionId }, newDeviceRule: null } }),
+        prisma.sessionState.count({
+            where: { userId, sessionId: { not: sessionId }, newDeviceRule: null }
+        }),
         prisma.accountDevice.count({ where: { userId } })
     ]);
     return { known: false, firstDevice: devices === 0 && sessions === 0 && browsers === 0 };
@@ -495,7 +510,10 @@ export async function releaseNewDevice(state: {
 export async function capNewDeviceSession(sessionId: string, minutes: number): Promise<void> {
     await prisma.sessionRisk
         .updateMany({
-            where: { sessionId, OR: [{ ceilingMinutes: null }, { ceilingMinutes: { gt: minutes } }] },
+            where: {
+                sessionId,
+                OR: [{ ceilingMinutes: null }, { ceilingMinutes: { gt: minutes } }]
+            },
             data: { ceilingMinutes: minutes }
         })
         .catch((error: unknown) => console.error("polaris: new device ceiling not set:", error));

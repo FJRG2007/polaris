@@ -226,7 +226,8 @@ export async function setOrgSessionLimitsAction(
         ]);
         if (core.looserThanInherited(next, inherited).length > 0)
             return { error: t("sessionLimits.errors.looser") };
-        if (JSON.stringify(previous) === JSON.stringify(next)) return { ok: t("sessionLimits.saved") };
+        if (JSON.stringify(previous) === JSON.stringify(next))
+            return { ok: t("sessionLimits.saved") };
         const lowering = core.lowersSessionLimits(previous, next);
         if (lowering) {
             const unproved = await stepUpRefusal(user, "lower-security");
@@ -408,8 +409,13 @@ export async function searchOrgInviteesAction(
     if (!parsed.success) return { people: [] };
     try {
         await orgs.requireOrgPermission(caller, String(orgId), "people.manage");
-        const allowed = await rateLimit(`org-invite-search:${caller.id}`, INVITE_SEARCHES_PER_MINUTE, 60_000);
-        if (!allowed.ok) return { error: (await getTranslations("accountOrgs"))("people.invite.searchLimited") };
+        const allowed = await rateLimit(
+            `org-invite-search:${caller.id}`,
+            INVITE_SEARCHES_PER_MINUTE,
+            60_000
+        );
+        if (!allowed.ok)
+            return { error: (await getTranslations("accountOrgs"))("people.invite.searchLimited") };
         return { people: await findInviteCandidates(String(orgId), caller, parsed.data.query) };
     } catch (caught) {
         return failure(caught, "people.invite.searchFailed");
@@ -815,10 +821,11 @@ export interface OrgMemberDetail {
 export async function orgMemberDetailAction(
     orgId: string,
     userId: string
-): Promise<{ detail?: OrgMemberDetail; error?: string; }> {
+): Promise<{ detail?: OrgMemberDetail; error?: string }> {
     const caller = await actor();
     const ids = memberIds.safeParse({ orgId, userId });
-    if (!ids.success) return { error: (await getTranslations("accountOrgs"))("errors.memberFailed") };
+    if (!ids.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.memberFailed") };
     try {
         const access =
             ids.data.userId === caller.id
@@ -829,7 +836,8 @@ export async function orgMemberDetailAction(
             orgs.orgMemberState(ids.data.orgId, ids.data.userId),
             orgs.listMemberTeams(ids.data.orgId, ids.data.userId)
         ]);
-        if (!state) throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.notMember"));
+        if (!state)
+            throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.notMember"));
         return {
             detail: { ...state, teams, canReadHistory: orgs.orgCan(access, "activity.read") }
         };
@@ -848,11 +856,12 @@ export async function setOrgMemberOverrideAction(
     orgId: string,
     userId: string,
     input: unknown
-): Promise<{ error?: string; }> {
+): Promise<{ error?: string }> {
     const caller = await actor();
     const ids = memberIds.safeParse({ orgId, userId });
     const parsed = core.orgOverrideSchema.safeParse(input);
-    if (!ids.success || !parsed.success) return invalid(parsed.error?.issues[0]?.message, "errors.checkDetails");
+    if (!ids.success || !parsed.success)
+        return invalid(parsed.error?.issues[0]?.message, "errors.checkDetails");
     try {
         if (ids.data.userId === caller.id) {
             throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.overrideSelf"));
@@ -885,10 +894,11 @@ export async function setOrgMemberSuspendedAction(
     orgId: string,
     userId: string,
     suspended: boolean
-): Promise<{ error?: string; }> {
+): Promise<{ error?: string }> {
     const caller = await actor();
     const ids = memberIds.safeParse({ orgId, userId });
-    if (!ids.success || typeof suspended !== "boolean") return invalid(undefined, "errors.checkDetails");
+    if (!ids.success || typeof suspended !== "boolean")
+        return invalid(undefined, "errors.checkDetails");
     try {
         if (ids.data.userId === caller.id) {
             throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.suspendSelf"));
@@ -897,9 +907,14 @@ export async function setOrgMemberSuspendedAction(
         await orgs.requireMemberWithinOwn(access, ids.data.orgId, ids.data.userId);
         if (suspended) await orgs.suspendOrgMember(ids.data.orgId, ids.data.userId, caller.id);
         else await orgs.restoreOrgMember(ids.data.orgId, ids.data.userId);
-        await record(caller.id, ids.data.orgId, suspended ? "org.member.suspend" : "org.member.restore", {
-            userId: ids.data.userId
-        });
+        await record(
+            caller.id,
+            ids.data.orgId,
+            suspended ? "org.member.suspend" : "org.member.restore",
+            {
+                userId: ids.data.userId
+            }
+        );
         refresh();
         return {};
     } catch (caught) {
@@ -927,14 +942,16 @@ export interface MemberAccessRow {
 export async function orgMemberAccessAction(
     orgId: string,
     userId: string
-): Promise<{ rows?: MemberAccessRow[]; error?: string; }> {
+): Promise<{ rows?: MemberAccessRow[]; error?: string }> {
     const caller = await actor();
     const ids = memberIds.safeParse({ orgId, userId });
-    if (!ids.success) return { error: (await getTranslations("accountOrgs"))("errors.accessFailed") };
+    if (!ids.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.accessFailed") };
     try {
         if (ids.data.userId !== caller.id) {
             await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
-        } else if (!(await orgs.resolveOrgAccess(caller, ids.data.orgId))) throw new orgs.OrgAccessError();
+        } else if (!(await orgs.resolveOrgAccess(caller, ids.data.orgId)))
+            throw new orgs.OrgAccessError();
         const { memberGrants } = await import("@/lib/access/org-member-access");
         const { wordGrants } = await import("@/lib/access/grant-words");
         return { rows: await wordGrants(await memberGrants(ids.data.orgId, ids.data.userId)) };
@@ -950,7 +967,7 @@ export interface OrgThingRow {
     readonly name: string;
     readonly kind: string;
     /** The capabilities it can be shared with, weakest first, worded. */
-    readonly capabilities: readonly { value: string; label: string; }[];
+    readonly capabilities: readonly { value: string; label: string }[];
 }
 
 /**
@@ -961,10 +978,13 @@ export interface OrgThingRow {
 export async function findOrgThingsAction(
     orgId: string,
     query: string
-): Promise<{ things?: OrgThingRow[]; error?: string; }> {
+): Promise<{ things?: OrgThingRow[]; error?: string }> {
     const caller = await actor();
-    const ids = z.object({ orgId: z.string().uuid(), query: z.string().trim().max(100) }).safeParse({ orgId, query });
-    if (!ids.success) return { error: (await getTranslations("accountOrgs"))("errors.thingsFailed") };
+    const ids = z
+        .object({ orgId: z.string().uuid(), query: z.string().trim().max(100) })
+        .safeParse({ orgId, query });
+    if (!ids.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.thingsFailed") };
     try {
         await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
         if (ids.data.query.length < 2) return { things: [] };
@@ -1020,16 +1040,20 @@ export interface OrgMemberHistoryRow {
 export async function orgMemberHistoryAction(
     orgId: string,
     userId: string
-): Promise<{ rows?: OrgMemberHistoryRow[]; error?: string; }> {
+): Promise<{ rows?: OrgMemberHistoryRow[]; error?: string }> {
     const caller = await actor();
     const ids = memberIds.safeParse({ orgId, userId });
-    if (!ids.success) return { error: (await getTranslations("accountOrgs"))("errors.historyFailed") };
+    if (!ids.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.historyFailed") };
     try {
         await orgs.requireOrgPermission(caller, ids.data.orgId, "activity.read");
         const { queryAudit } = await import("@/lib/audit-query");
         const page = await queryAudit(
             { kind: "org", orgId: ids.data.orgId },
-            core.auditFilterSchema.parse({ q: `"userId":"${ids.data.userId}"`, limit: MEMBER_HISTORY_MAX })
+            core.auditFilterSchema.parse({
+                q: `"userId":"${ids.data.userId}"`,
+                limit: MEMBER_HISTORY_MAX
+            })
         );
         return {
             rows: page.items.map((entry) => ({
