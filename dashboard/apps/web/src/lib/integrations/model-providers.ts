@@ -939,6 +939,25 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         defaultModel: { label: "GPT 6 Luna (Experiential)", slug: "experiential/gpt-6-luna" }, // i18n-ignore
         free: { kind: "free", note: "Some models are free every day once a card is verified." }
     },
+    {
+        // Not in the public index. Every fact below is from its own guide
+        // (https://cantrustai.xyz/llms.txt, read 2026-12-14) and was observed:
+        // an OpenAI-compatible chat API at /v1 with a Bearer key from its site,
+        // billed in prepaid compute tokens, so no free tier. It serves no
+        // /v1/models (404), so there is no probe and no model list beyond the
+        // default; a key is proven by its first call.
+        slug: "cantrustai",
+        name: "CanTrustAI",
+        kind: "gateway",
+        envVar: "CANTRUST_KEY",
+        summary: "Frontier models behind one key, paid with prepaid compute tokens.",
+        docsUrl: "https://cantrustai.xyz/docs",
+        keyUrl: "https://cantrustai.xyz",
+        outsideIndex: true,
+        baseUrl: "https://api.cantrustai.xyz/v1",
+        wire: "openai",
+        defaultModel: { label: "Claude Sonnet 5.5 (CanTrustAI)", slug: "cantrustai/anthropic/claude-sonnet-5.5" } // i18n-ignore
+    },
     // -----------------------------------------------------------------------
     // Free-tier providers the public index does not carry. Each endpoint is
     // the one the provider documents (read 2026-11-30), every one of them
