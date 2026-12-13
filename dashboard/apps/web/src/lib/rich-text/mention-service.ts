@@ -261,14 +261,21 @@ export async function searchAccounts(
         actor,
         {
             colleagues: contains
-                ? { OR: [{ name: contains }, { email: contains }, { username: contains }] }
+                ? {
+                      OR: [
+                          { name: contains },
+                          { email: contains },
+                          { username: contains },
+                          { contactNamesReceived: { some: { ownerId: actor.id, nickname: contains } } }
+                      ]
+                  }
                 : {},
             term,
             // An empty box offers friends: they are the people this account
             // already chose, and the reason somebody opens a field like this.
             others: (friends, policy) => {
                 if (!term) return friends.length > 0 ? { id: { in: friends } } : null;
-                const matches = search.matchingPeople(term, friends, policy);
+                const matches = search.matchingPeople(term, friends, policy, actor.id);
                 return matches.OR.length > 0 ? matches : null;
             }
         },

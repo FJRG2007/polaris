@@ -138,16 +138,36 @@ function friendMatches(term: string, friends: readonly string[]): Prisma.UserWhe
 }
 
 /**
+ * Somebody by any part of the nickname this viewer gave them (`contact-names.ts`).
+ * It is the name the viewer sees them by, and it is the viewer's own note, so
+ * matching it tells the viewer nothing they did not write; whether the account
+ * may be found at all is still decided by `findableBy`.
+ */
+function nicknameMatches(term: string, viewerId?: string): Prisma.UserWhereInput[] {
+    return viewerId
+        ? [{ contactNamesReceived: { some: { ownerId: viewerId, nickname: like(term) } } }]
+        : [];
+}
+
+/**
  * Who a search for `term` may match: a friend by any part of their name or
- * handle, and anybody else only by what the discovery policy allows - by
- * default their whole username.
+ * handle, anybody the viewer gave a nickname by any part of it, and anybody
+ * else only by what the discovery policy allows - by default their whole
+ * username.
  */
 export function matchingPeople(
     term: string,
     friends: readonly string[],
-    policy: DiscoveryPolicy = DEFAULT_DISCOVERY_POLICY
+    policy: DiscoveryPolicy = DEFAULT_DISCOVERY_POLICY,
+    viewerId?: string
 ): { OR: Prisma.UserWhereInput[] } {
-    return { OR: [...friendMatches(term, friends), ...strangerMatches(term, policy)] };
+    return {
+        OR: [
+            ...friendMatches(term, friends),
+            ...nicknameMatches(term, viewerId),
+            ...strangerMatches(term, policy)
+        ]
+    };
 }
 
 /** What a search was, so each account is held to the setting for the way it
@@ -202,6 +222,7 @@ export async function findableBy(
             ? await Promise.all([
                   idsMatching(wanted, [
                       ...friendMatches(search.term, search.friends),
+                      ...nicknameMatches(search.term, viewerId),
                       ...identityMatches(search.term, search.policy)
                   ]),
                   idsMatching(wanted, contact.where)
@@ -242,7 +263,7 @@ export async function findPeople(
         where: {
             id: { not: viewer.id },
             ...VISIBLE_USER,
-            ...matchingPeople(term, [...friends], policy)
+            ...matchingPeople(term, [...friends], policy, viewer.id)
         },
         select: { id: true, name: true, username: true },
         orderBy: { name: "asc" },
@@ -335,12 +356,25 @@ export async function hiddenAddressMatches(
             !(user.username ?? "").toLowerCase().includes(needle)
     );
     if (byAddressOnly.length === 0) return new Set();
+    // A nickname the viewer gave is a match of its own, whether or not the
+    // caller looked it up: one read for the whole page.
+    const nicknamed = await prisma.contactName.findMany({
+        where: {
+            ownerId: viewer.id,
+            subjectId: { in: byAddressOnly.map((user) => user.id) },
+            nickname: { contains: needle, mode: "insensitive" }
+        },
+        select: { subjectId: true }
+    });
+    const named = new Set(nicknamed.map((row) => row.subjectId));
+    const unnamed = byAddressOnly.filter((user) => !named.has(user.id));
+    if (unnamed.length === 0) return new Set();
     const shown = await allowedBy(
         { id: viewer.id, isAdmin: false },
         "email",
-        byAddressOnly.map((user) => user.id)
+        unnamed.map((user) => user.id)
     );
-    return new Set(byAddressOnly.filter((user) => !shown.has(user.id)).map((user) => user.id));
+    return new Set(unnamed.filter((user) => !shown.has(user.id)).map((user) => user.id));
 }
 
 /**

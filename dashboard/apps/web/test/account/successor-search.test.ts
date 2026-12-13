@@ -63,6 +63,8 @@ function matches(row: Record<string, unknown>, where: Record<string, unknown>): 
         if (key === "OR") return (condition as Record<string, unknown>[]).some((one) => matches(row, one));
         if (key === "AND") return (condition as Record<string, unknown>[]).every((one) => matches(row, one));
         if (key === "NOT") return !matches(row, condition as Record<string, unknown>);
+        // Nobody here has been given a nickname by the viewer.
+        if (key === "contactNamesReceived") return false;
         if (key === "emails" || key === "phones") {
             const some = (condition as { some: Record<string, unknown> }).some;
             return (row[key] as Record<string, unknown>[]).some((item) => matches(item, some));

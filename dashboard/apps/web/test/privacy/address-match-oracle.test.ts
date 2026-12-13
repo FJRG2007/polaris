@@ -6,9 +6,19 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ shown: new Set<string>() }));
+const state = vi.hoisted(() => ({ shown: new Set<string>(), nicknamed: new Set<string>() }));
 
-vi.mock("@polaris/db", () => ({ VISIBLE_USER: {}, prisma: {} }));
+vi.mock("@polaris/db", () => ({
+    VISIBLE_USER: {},
+    prisma: {
+        contactName: {
+            findMany: async ({ where }: { where: { subjectId: { in: string[] } } }) =>
+                where.subjectId.in
+                    .filter((id) => state.nicknamed.has(id))
+                    .map((subjectId) => ({ subjectId }))
+        }
+    }
+}));
 vi.mock("@/lib/blocks", () => ({ blockedBetween: async () => new Set() }));
 vi.mock("@/lib/friends-service", () => ({ friendIds: async () => [] }));
 vi.mock("@/lib/privacy-service", () => ({
@@ -25,7 +35,15 @@ const ADA = { id: "ada", name: "Ada Lovelace", username: "ada", email: "ada.l@ex
 const BO = { id: "bo", name: "Bo", username: "bo", email: "secret.ada.l@example.com" };
 
 describe("matching part of an address", () => {
-    beforeEach(() => state.shown.clear());
+    beforeEach(() => {
+        state.shown.clear();
+        state.nicknamed.clear();
+    });
+
+    it("keeps somebody the viewer gave a nickname that matched", async () => {
+        state.nicknamed.add("bo");
+        expect(await hiddenAddressMatches(VIEWER, "ada.l", [ADA, BO])).toEqual(new Set(["ada"]));
+    });
 
     it("drops somebody found only through an address they hide", async () => {
         expect([...(await hiddenAddressMatches(VIEWER, "ada.l", [ADA, BO]))].sort()).toEqual(["ada", "bo"]);
