@@ -483,5 +483,59 @@
         "emptyTitle": "No devices yet",
         "emptyBody": "Connect from the Polaris app on your computer or the Polaris extension.",
         "removeBody": "It is disconnected and connects again as a new device next time."
+    },
+    "table": {
+        "loadingMore": "Loading more...",
+        "noMatch": "Nothing matches.",
+        "filter": "Show",
+        "actions": "Actions",
+        "devices": {
+            "search": "Search devices",
+            "filters": {
+                "all": "All devices",
+                "online": "Connected",
+                "offline": "Not connected"
+            },
+            "columns": {
+                "device": "Device",
+                "status": "Status",
+                "server": "Server",
+                "owner": "Owner"
+            }
+        },
+        "nodes": {
+            "search": "Search servers",
+            "filters": {
+                "all": "All servers",
+                "direct": "Exit here",
+                "tor": "Exit through Tor"
+            },
+            "columns": {
+                "server": "Server",
+                "address": "Address",
+                "exit": "Exit",
+                "devices": "Devices",
+                "place": "Location",
+                "status": "Status"
+            }
+        },
+        "people": {
+            "search": "Search people",
+            "filters": {
+                "all": "Everybody",
+                "suspended": "Suspended"
+            },
+            "columns": {
+                "person": "Person",
+                "devices": "Devices",
+                "data": "Data",
+                "status": "Status"
+            }
+        }
+    },
+    "map": {
+        "search": "Search locations",
+        "noMatch": "No location matches.",
+        "panel": "Locations"
     }
 }

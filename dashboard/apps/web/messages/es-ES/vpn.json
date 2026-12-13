@@ -483,5 +483,59 @@
         "emptyTitle": "Sin dispositivos",
         "emptyBody": "Conéctate desde la app de Polaris en tu ordenador o desde la extensión de Polaris.",
         "removeBody": "Se desconecta y la próxima vez se conecta como un dispositivo nuevo."
+    },
+    "table": {
+        "loadingMore": "Cargando más...",
+        "noMatch": "No hay coincidencias.",
+        "filter": "Mostrar",
+        "actions": "Acciones",
+        "devices": {
+            "search": "Buscar equipos",
+            "filters": {
+                "all": "Todos",
+                "online": "Conectados",
+                "offline": "Sin conectar"
+            },
+            "columns": {
+                "device": "Equipo",
+                "status": "Estado",
+                "server": "Servidor",
+                "owner": "Dueño"
+            }
+        },
+        "nodes": {
+            "search": "Buscar servidores",
+            "filters": {
+                "all": "Todos",
+                "direct": "Salida aquí",
+                "tor": "Salida por Tor"
+            },
+            "columns": {
+                "server": "Servidor",
+                "address": "Dirección",
+                "exit": "Salida",
+                "devices": "Equipos",
+                "place": "Ubicación",
+                "status": "Estado"
+            }
+        },
+        "people": {
+            "search": "Buscar personas",
+            "filters": {
+                "all": "Todos",
+                "suspended": "Suspendidos"
+            },
+            "columns": {
+                "person": "Persona",
+                "devices": "Equipos",
+                "data": "Datos",
+                "status": "Estado"
+            }
+        }
+    },
+    "map": {
+        "search": "Buscar ubicaciones",
+        "noMatch": "Ninguna ubicación coincide.",
+        "panel": "Ubicaciones"
     }
 }

@@ -42,6 +42,18 @@ import { execCommand, openSshClient } from "@polaris/ssh";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { getHostConnectionUnscoped, type HostConnection } from "@/lib/host-service";
 import { listEntryKey } from "@/lib/list-entry";
+import type { Prisma } from "@polaris/db";
+import { like } from "@/lib/db-like";
+import { after, before, decodeCursor, pageOf, pageSize, type Page } from "@/lib/pagination/cursor";
+import {
+    ONLINE_MS,
+    type AccessListParams,
+    type DeviceListParams,
+    type NodeListParams
+} from "./list-query";
+
+/** Rows in one page of a VPN table, before somebody asks for fewer or more. */
+const VPN_PAGE = 50;
 
 export type WireGuardRefusalCode =
     | "noRoot"
@@ -438,31 +450,74 @@ export async function browserLogin(
     return { ...login, host: node.proxyHost, port: 443 };
 }
 
-export async function listNodes() {
+const NODE_SELECT = {
+    id: true,
+    hostId: true,
+    name: true,
+    endpoint: true,
+    port: true,
+    exit: true,
+    publicKey: true,
+    proxyHost: true,
+    proxyIssue: true,
+    country: true,
+    city: true,
+    latitude: true,
+    longitude: true,
+    placedBy: true,
+    reachVerdict: true,
+    reachCheckedAt: true,
+    host: { select: { name: true, address: true } },
+    _count: { select: { peers: true } }
+} as const;
+
+export type NodeRowView = Prisma.VpnNodeGetPayload<{ select: typeof NODE_SELECT }>;
+
+export async function listNodes(): Promise<NodeRowView[]> {
     return prisma.vpnNode.findMany({
         orderBy: { createdAt: "asc" },
         take: wg.MAX_NODES,
-        select: {
-            id: true,
-            hostId: true,
-            name: true,
-            endpoint: true,
-            port: true,
-            exit: true,
-            publicKey: true,
-            proxyHost: true,
-            proxyIssue: true,
-            country: true,
-            city: true,
-            latitude: true,
-            longitude: true,
-            placedBy: true,
-            reachVerdict: true,
-            reachCheckedAt: true,
-            host: { select: { name: true, address: true } },
-            _count: { select: { peers: true } }
-        }
+        select: NODE_SELECT
     });
+}
+
+/**
+ * One page of the nodes for the administrator's table, oldest first like the
+ * list it replaces, narrowed in the database by a search over the name, the
+ * address devices reach, the town and the machine, and by how traffic comes out.
+ */
+export async function listNodesPage(
+    params: NodeListParams,
+    cursor: string | null,
+    limit?: number
+): Promise<Page<NodeRowView>> {
+    const size = pageSize(limit, VPN_PAGE);
+    const where: Prisma.VpnNodeWhereInput[] = [];
+    if (params.filter !== "all") where.push({ exit: params.filter });
+    if (params.query) {
+        const contains = like(params.query);
+        where.push({
+            OR: [
+                { name: contains },
+                { endpoint: contains },
+                { city: contains },
+                { host: { name: contains } }
+            ]
+        });
+    }
+    const keyset = decodeCursor(cursor);
+    if (keyset) where.push(after("createdAt", keyset));
+    const rows = await prisma.vpnNode.findMany({
+        where: where.length === 0 ? {} : { AND: where },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: size + 1,
+        select: { ...NODE_SELECT, createdAt: true }
+    });
+    const page = pageOf(rows, size, (row) => ({ at: row.createdAt, id: row.id }));
+    return {
+        next: page.next,
+        items: page.items.map(({ createdAt: _createdAt, ...node }) => node)
+    };
 }
 
 /** Every number below the highest in use is reused before a new one is taken. */
@@ -593,10 +648,29 @@ async function syncNodesOf(userId: string): Promise<void> {
     );
 }
 
-export async function listAccess() {
+/**
+ * One page of the people with VPN limits, newest first, narrowed by a search over
+ * their name and email and by whether they are suspended - in the database, on
+ * the `VpnAccess` keyset indexes.
+ */
+export async function listAccessPage(
+    params: AccessListParams,
+    cursor: string | null,
+    limit?: number
+): Promise<Page<AccessRowView>> {
+    const size = pageSize(limit, VPN_PAGE);
+    const where: Prisma.VpnAccessWhereInput[] = [];
+    if (params.filter === "suspended") where.push({ suspended: true });
+    if (params.query) {
+        const contains = like(params.query);
+        where.push({ user: { OR: [{ name: contains }, { email: contains }] } });
+    }
+    const keyset = decodeCursor(cursor);
+    if (keyset) where.push(before("createdAt", keyset, "userId"));
     const rows = await prisma.vpnAccess.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 500,
+        where: where.length === 0 ? {} : { AND: where },
+        orderBy: [{ createdAt: "desc" }, { userId: "desc" }],
+        take: size + 1,
         select: {
             userId: true,
             nodes: true,
@@ -605,19 +679,36 @@ export async function listAccess() {
             expiresAt: true,
             suspended: true,
             usedBytes: true,
+            createdAt: true,
             user: { select: { name: true, email: true, isAdmin: true } }
         }
     });
+    const page = pageOf(rows, size, (row) => ({ at: row.createdAt, id: row.userId }));
     // A row is limits only: whether its person has the VPN at all is `vpn.use`.
     const granted = await vpnPermissionsAmong(
-        rows.filter((row) => !row.user.isAdmin).map((row) => row.userId)
+        page.items.filter((row) => !row.user.isAdmin).map((row) => row.userId)
     );
-    return rows.map(({ usedBytes, user, ...row }) => ({
-        ...row,
-        user: { name: user.name, email: user.email },
-        holdsVpn: user.isAdmin || granted.get(row.userId) === "allow",
-        usedBytes: usedBytes.toString()
-    }));
+    return {
+        next: page.next,
+        items: page.items.map(({ usedBytes, user, createdAt: _createdAt, ...row }) => ({
+            ...row,
+            user: { name: user.name, email: user.email },
+            holdsVpn: user.isAdmin || granted.get(row.userId) === "allow",
+            usedBytes: usedBytes.toString()
+        }))
+    };
+}
+
+export interface AccessRowView {
+    readonly userId: string;
+    readonly nodes: string[];
+    readonly deviceLimit: number;
+    readonly dataLimitGb: number | null;
+    readonly expiresAt: Date | null;
+    readonly suspended: boolean;
+    readonly usedBytes: string;
+    readonly user: { readonly name: string; readonly email: string };
+    readonly holdsVpn: boolean;
 }
 
 /** The nodes a person may pick from. */
@@ -663,12 +754,67 @@ export async function devicesOf(userId: string) {
 }
 
 /**
- * The devices on the VPN's own servers a viewer sees: their own, or every one for
- * an administrator, each with who it belongs to. Newest first, at most a
- * thousand, like `devicesOf`.
+ * One page of the devices on the VPN's own servers a viewer sees: their own, or
+ * every one for an administrator, each with who it belongs to. Newest first,
+ * narrowed in the database by a search (the device, its server, and for an
+ * administrator its owner) and by whether it is online.
  */
-export async function devicesFor(viewer: { id: string; isAdmin: boolean }) {
-    return peersWhere(viewer.isAdmin ? {} : { userId: viewer.id });
+export async function devicesPage(
+    viewer: { id: string; isAdmin: boolean },
+    params: DeviceListParams,
+    cursor: string | null,
+    limit?: number
+): Promise<Page<DeviceRowView>> {
+    const size = pageSize(limit, VPN_PAGE);
+    const where: Prisma.VpnPeerWhereInput[] = viewer.isAdmin ? [] : [{ userId: viewer.id }];
+    const since = new Date(Date.now() - ONLINE_MS);
+    if (params.filter === "online") where.push({ lastHandshake: { gte: since } });
+    if (params.filter === "offline")
+        where.push({ OR: [{ lastHandshake: null }, { lastHandshake: { lt: since } }] });
+    if (params.query) {
+        const contains = like(params.query);
+        where.push({
+            OR: [
+                { name: contains },
+                { node: { name: contains } },
+                ...(viewer.isAdmin
+                    ? [{ user: { OR: [{ name: contains }, { email: contains }] } }]
+                    : [])
+            ]
+        });
+    }
+    const keyset = decodeCursor(cursor);
+    if (keyset) where.push(before("createdAt", keyset));
+    const rows = await prisma.vpnPeer.findMany({
+        where: where.length === 0 ? {} : { AND: where },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: size + 1,
+        select: PEER_SELECT
+    });
+    const page = pageOf(rows, size, (row) => ({ at: row.createdAt, id: row.id }));
+    return { next: page.next, items: page.items.map(peerView) };
+}
+
+const PEER_SELECT = {
+    id: true,
+    name: true,
+    lastHandshake: true,
+    received: true,
+    sent: true,
+    createdAt: true,
+    node: { select: { name: true, exit: true } },
+    user: { select: { id: true, name: true, email: true } }
+} as const;
+
+type PeerRow = Prisma.VpnPeerGetPayload<{ select: typeof PEER_SELECT }>;
+
+export type DeviceRowView = Omit<PeerRow, "received" | "sent" | "createdAt"> & {
+    readonly received: string;
+    readonly sent: string;
+};
+
+function peerView({ received, sent, createdAt: _createdAt, ...peer }: PeerRow): DeviceRowView {
+    return { ...peer, received: received.toString(), sent: sent.toString() };
 }
 
 async function peersWhere(where: { userId?: string }) {

@@ -15,7 +15,7 @@ import { prisma, VISIBLE_USER } from "@polaris/db";
 import * as core from "@polaris/core";
 import { blockedBy } from "@/lib/blocks";
 import type { Prisma } from "@polaris/db";
-import { loadEnv } from "@polaris/config";
+import { like } from "@/lib/db-like";
 import * as access from "@/lib/tasks/access";
 import { spaceGrantees } from "@/lib/tasks/space-service";
 import { allowedBy } from "@/lib/privacy-service";
@@ -65,19 +65,8 @@ const PER_KIND = 6;
 /** "PLR-42" and "42" both mean a number, which is how people quote a task. */
 const REFERENCE_QUERY = /^([a-z]+)?-?(\d+)$/i;
 
-/**
- * A case-insensitive "contains", spelled the way the engine underneath wants it.
- *
- * Postgres has to be told; SQLite's LIKE already ignores case for ASCII and
- * rejects being told, and the container-free local setup runs on SQLite. Typing
- * "ana" and being shown nothing because the account is called "Ana" is the whole
- * reason this is not just `{ contains }`.
- */
-export function like(term: string) {
-    return loadEnv().POLARIS_DB_PROVIDER === "sqlite"
-        ? { contains: term }
-        : { contains: term, mode: "insensitive" as const };
-}
+/** Kept here as well: callers and their tests have always reached it through this module. */
+export { like };
 
 /**
  * Search everything one trigger offers.

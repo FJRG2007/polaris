@@ -55,6 +55,19 @@ export function after(field: string, keyset: Keyset | null): Record<string, unkn
     };
 }
 
+/** The rows after a keyset, for a list ordered descending on `field` then on
+ *  `idField` (newest first). */
+export function before(
+    field: string,
+    keyset: Keyset | null,
+    idField = "id"
+): Record<string, unknown> {
+    if (!keyset) return {};
+    return {
+        OR: [{ [field]: { lt: keyset.at } }, { [field]: keyset.at, [idField]: { lt: keyset.id } }]
+    };
+}
+
 /** A requested page size, held between one and the most anybody gets. */
 export function pageSize(asked: number | undefined, fallback: number): number {
     if (asked === undefined || !Number.isFinite(asked)) return fallback;
