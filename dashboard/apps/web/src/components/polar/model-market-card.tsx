@@ -31,9 +31,14 @@ export function price(value: number | null, unknown: string): string {
 }
 
 /** The first of a catalog entry's logo candidates the registry has a mark for, else the best guess. */
-export function marketLogoSlug(entry: { id: string; source: string; maker: string }, fallback: string): string {
+export function marketLogoSlug(
+    entry: { id: string; source: string; maker: string },
+    fallback: string
+): string {
     const candidates = marketLogoCandidates(entry);
-    return candidates.find((candidate) => hasIntegrationLogo(candidate)) ?? candidates[0] ?? fallback;
+    return (
+        candidates.find((candidate) => hasIntegrationLogo(candidate)) ?? candidates[0] ?? fallback
+    );
 }
 
 /** The maker's own mark when the registry has one, its monogram when not. */

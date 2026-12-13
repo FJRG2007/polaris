@@ -9,7 +9,9 @@
 export const MAX_MODEL_NAME = 200;
 
 /** Every entry with its name told apart from the others' in the same list. Pure. */
-export function distinctNames<M extends { model: string; name: string }>(models: readonly M[]): M[] {
+export function distinctNames<M extends { model: string; name: string }>(
+    models: readonly M[]
+): M[] {
     const counts = new Map<string, number>();
     for (const entry of models) {
         const key = entry.name.toLowerCase();

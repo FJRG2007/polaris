@@ -22,8 +22,24 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { LocalInstallView } from "@/lib/computers/computer-service";
 import { Badge, Button, cn, ProgressBar, settingType } from "@polaris/ui";
-import { Cpu, Download, HardDrive, MemoryStick, Pause, Play, RotateCcw, Trash2, X } from "lucide-react";
-import { installRows, runtimeJob, shownByDefault, jobPercent, type InstallRow } from "@/lib/polar/local-models/install-rows";
+import {
+    Cpu,
+    Download,
+    HardDrive,
+    MemoryStick,
+    Pause,
+    Play,
+    RotateCcw,
+    Trash2,
+    X
+} from "lucide-react";
+import {
+    installRows,
+    runtimeJob,
+    shownByDefault,
+    jobPercent,
+    type InstallRow
+} from "@/lib/polar/local-models/install-rows";
 
 type Say = ReturnType<typeof useTranslations>;
 
@@ -49,9 +65,15 @@ const PLACE_WORDED = new Set([
 function placeWords(t: Say, place: InstallPlace): Say {
     if (place === "computer") return t;
     return ((key: string, values?: Record<string, unknown>) => {
-        const rest = key.startsWith("computers.install.") ? key.slice("computers.install.".length) : null;
-        const worded = rest !== null && PLACE_WORDED.has(rest) ? `computers.install.server.${rest}` : key;
-        return (t as unknown as (key: string, values?: Record<string, unknown>) => string)(worded, values);
+        const rest = key.startsWith("computers.install.")
+            ? key.slice("computers.install.".length)
+            : null;
+        const worded =
+            rest !== null && PLACE_WORDED.has(rest) ? `computers.install.server.${rest}` : key;
+        return (t as unknown as (key: string, values?: Record<string, unknown>) => string)(
+            worded,
+            values
+        );
     }) as unknown as Say;
 }
 
@@ -136,7 +158,9 @@ export function LocalModelsInstall({
     const send = async (key: string, mark: Pending[string], action: core.LocalInstallAction) => {
         setError(null);
         setPending((current) => ({ ...current, [key]: mark }));
-        const result = await onAction(action).catch(() => ({ error: t("computers.local.offline") }));
+        const result = await onAction(action).catch(() => ({
+            error: t("computers.local.offline")
+        }));
         if (result.error) {
             setPending((current) => {
                 const { [key]: _dropped, ...rest } = current;
@@ -189,21 +213,43 @@ export function LocalModelsInstall({
                         row={row}
                         pending={pending[row.variant.tag]}
                         confirming={removing === row.variant.tag}
-                        onPull={() => void send(row.variant.tag, "pull", { kind: "pull", tag: row.variant.tag, sizeBytes: row.variant.sizeBytes })}
-                        onStop={(keep) => void send(row.variant.tag, "stop", { kind: "stop", tag: row.variant.tag, keep })}
+                        onPull={() =>
+                            void send(row.variant.tag, "pull", {
+                                kind: "pull",
+                                tag: row.variant.tag,
+                                sizeBytes: row.variant.sizeBytes
+                            })
+                        }
+                        onStop={(keep) =>
+                            void send(row.variant.tag, "stop", {
+                                kind: "stop",
+                                tag: row.variant.tag,
+                                keep
+                            })
+                        }
                         onRemove={() => setRemoving(row.variant.tag)}
                         onCancelRemove={() => setRemoving(null)}
                         onConfirmRemove={() => {
                             setRemoving(null);
-                            void send(row.variant.tag, "remove", { kind: "remove", tag: row.variant.tag });
+                            void send(row.variant.tag, "remove", {
+                                kind: "remove",
+                                tag: row.variant.tag
+                            });
                         }}
                     />
                 ))}
             </ul>
             {hidden > 0 ? (
                 <div>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setShowAll(!showAll)}>
-                        {showAll ? t("computers.install.showFitting") : t("computers.install.showAll", { count: rows.length })}
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowAll(!showAll)}
+                    >
+                        {showAll
+                            ? t("computers.install.showFitting")
+                            : t("computers.install.showAll", { count: rows.length })}
                     </Button>
                 </div>
             ) : null}
@@ -222,10 +268,19 @@ function HardwareLine({ t, hardware }: { t: Say; hardware: core.LocalHardware | 
             </span>
             {gpus.length > 0 ? (
                 gpus.map((gpu, index) => (
-                    <span key={index} className="inline-flex min-w-0 items-center gap-1" title={gpu.name}>
+                    <span
+                        key={index}
+                        className="inline-flex min-w-0 items-center gap-1"
+                        title={gpu.name}
+                    >
                         <Cpu className="size-3.5 shrink-0" aria-hidden />
                         <span className="min-w-0 truncate">
-                            {gpu.unified ? gpu.name : t("computers.install.gpu", { name: gpu.name, size: core.formatBytes(gpu.vramBytes) })}
+                            {gpu.unified
+                                ? gpu.name
+                                : t("computers.install.gpu", {
+                                      name: gpu.name,
+                                      size: core.formatBytes(gpu.vramBytes)
+                                  })}
                         </span>
                     </span>
                 ))
@@ -238,7 +293,9 @@ function HardwareLine({ t, hardware }: { t: Say; hardware: core.LocalHardware | 
             {hardware.freeDiskBytes !== undefined ? (
                 <span className="inline-flex items-center gap-1">
                     <HardDrive className="size-3.5 shrink-0" aria-hidden />
-                    {t("computers.install.disk", { size: core.formatBytes(hardware.freeDiskBytes) })}
+                    {t("computers.install.disk", {
+                        size: core.formatBytes(hardware.freeDiskBytes)
+                    })}
                 </span>
             ) : null}
         </div>
@@ -274,8 +331,17 @@ function RuntimeLine({
     const running = job && job.step !== "failed";
     let text: string;
     if (pending === "uninstall") text = t("computers.install.runtime.removing");
-    else if (running || pending === "runtime") text = t(`computers.install.steps.${running ? job.step : "download"}` as "computers.install.steps.download");
-    else if (install.runtime) text = t(install.runtime.running ? "computers.install.runtime.ready" : "computers.install.runtime.stopped", { version: install.runtime.version });
+    else if (running || pending === "runtime")
+        text = t(
+            `computers.install.steps.${running ? job.step : "download"}` as "computers.install.steps.download"
+        );
+    else if (install.runtime)
+        text = t(
+            install.runtime.running
+                ? "computers.install.runtime.ready"
+                : "computers.install.runtime.stopped",
+            { version: install.runtime.version }
+        );
     else if (install.installed.length > 0) text = t("computers.install.runtime.own");
     else text = t("computers.install.runtime.none");
     // A server's model server is turned on by hand; a computer's runtime comes with its first model.
@@ -315,8 +381,12 @@ function RuntimeLine({
                 ) : null}
             </div>
             {running || pending === "runtime" ? <ProgressBar value={percent} /> : null}
-            {confirming ? <p className={settingType.hint}>{t("computers.install.runtime.removeHint")}</p> : null}
-            {job?.step === "failed" && !pending ? <p className={settingType.error}>{failure(t, job.code)}</p> : null}
+            {confirming ? (
+                <p className={settingType.hint}>{t("computers.install.runtime.removeHint")}</p>
+            ) : null}
+            {job?.step === "failed" && !pending ? (
+                <p className={settingType.error}>{failure(t, job.code)}</p>
+            ) : null}
         </div>
     );
 }
@@ -355,7 +425,11 @@ function ModelRow({
 
     let actions: ReactNode;
     if (pending) {
-        actions = <span className={cn(settingType.hint, "shrink-0")}>{t("computers.install.starting")}</span>;
+        actions = (
+            <span className={cn(settingType.hint, "shrink-0")}>
+                {t("computers.install.starting")}
+            </span>
+        );
     } else if (confirming) {
         actions = (
             <>
@@ -370,10 +444,24 @@ function ModelRow({
     } else if (state.kind === "pulling") {
         actions = (
             <>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={t("computers.install.pause", { name: model.name })} title={t("computers.install.pause", { name: model.name })} onClick={() => onStop(true)}>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("computers.install.pause", { name: model.name })}
+                    title={t("computers.install.pause", { name: model.name })}
+                    onClick={() => onStop(true)}
+                >
                     <Pause className="size-4" aria-hidden />
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={t("computers.install.cancel", { name: model.name })} title={t("computers.install.cancel", { name: model.name })} onClick={() => onStop(false)}>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("computers.install.cancel", { name: model.name })}
+                    title={t("computers.install.cancel", { name: model.name })}
+                    onClick={() => onStop(false)}
+                >
                     <X className="size-4" aria-hidden />
                 </Button>
             </>
@@ -385,7 +473,14 @@ function ModelRow({
                     <Play className="size-4" aria-hidden />
                     {t("computers.install.resume")}
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={t("computers.install.cancel", { name: model.name })} title={t("computers.install.cancel", { name: model.name })} onClick={() => onStop(false)}>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("computers.install.cancel", { name: model.name })}
+                    title={t("computers.install.cancel", { name: model.name })}
+                    onClick={() => onStop(false)}
+                >
                     <X className="size-4" aria-hidden />
                 </Button>
             </>
@@ -398,7 +493,14 @@ function ModelRow({
                         {t("computers.install.use")}
                     </Link>
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={t("computers.install.remove", { name: model.name })} title={t("computers.install.remove", { name: model.name })} onClick={onRemove}>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("computers.install.remove", { name: model.name })}
+                    title={t("computers.install.remove", { name: model.name })}
+                    onClick={onRemove}
+                >
                     <Trash2 className="size-4" aria-hidden />
                 </Button>
             </>
@@ -410,11 +512,25 @@ function ModelRow({
                 variant={state.kind === "failed" ? "outline" : "primary"}
                 size="sm"
                 aria-disabled={blocked}
-                title={blocked ? t(noDisk ? "computers.install.failures.disk" : "computers.install.tooLarge") : undefined}
+                title={
+                    blocked
+                        ? t(
+                              noDisk
+                                  ? "computers.install.failures.disk"
+                                  : "computers.install.tooLarge"
+                          )
+                        : undefined
+                }
                 onClick={() => !blocked && onPull()}
             >
-                {state.kind === "failed" ? <RotateCcw className="size-4" aria-hidden /> : <Download className="size-4" aria-hidden />}
-                {state.kind === "failed" ? t("computers.install.retry") : t("computers.install.install")}
+                {state.kind === "failed" ? (
+                    <RotateCcw className="size-4" aria-hidden />
+                ) : (
+                    <Download className="size-4" aria-hidden />
+                )}
+                {state.kind === "failed"
+                    ? t("computers.install.retry")
+                    : t("computers.install.install")}
             </Button>
         );
     }
@@ -427,10 +543,22 @@ function ModelRow({
                         <span className="min-w-0 truncate font-medium" title={model.name}>
                             {model.name}
                         </span>
-                        {state.kind === "installed" ? <Badge variant="success">{t("computers.install.installed")}</Badge> : null}
-                        {state.kind === "paused" ? <Badge>{t("computers.install.paused")}</Badge> : null}
+                        {state.kind === "installed" ? (
+                            <Badge variant="success">{t("computers.install.installed")}</Badge>
+                        ) : null}
+                        {state.kind === "paused" ? (
+                            <Badge>{t("computers.install.paused")}</Badge>
+                        ) : null}
                         {estimate && state.kind !== "installed" ? (
-                            <Badge variant={estimate.fit === "fits" ? "success" : estimate.fit === "slow" ? "warning" : "neutral"}>
+                            <Badge
+                                variant={
+                                    estimate.fit === "fits"
+                                        ? "success"
+                                        : estimate.fit === "slow"
+                                          ? "warning"
+                                          : "neutral"
+                                }
+                            >
                                 {t(`computers.install.fit.${estimate.fit}`)}
                             </Badge>
                         ) : null}
@@ -438,10 +566,15 @@ function ModelRow({
                     <span className={cn(settingType.hint, "min-w-0 truncate")} title={detail}>
                         {detail}
                     </span>
-                    <div className={cn(settingType.hint, "flex min-w-0 flex-wrap gap-x-3 gap-y-0.5")}>
+                    <div
+                        className={cn(settingType.hint, "flex min-w-0 flex-wrap gap-x-3 gap-y-0.5")}
+                    >
                         {estimate && estimate.fit !== "no" ? (
                             <span>
-                                {t(`computers.install.placement.${estimate.placement}`)} - {t("computers.install.speed", { rate: Math.round(estimate.tokensPerSecond) })}
+                                {t(`computers.install.placement.${estimate.placement}`)} -{" "}
+                                {t("computers.install.speed", {
+                                    rate: Math.round(estimate.tokensPerSecond)
+                                })}
                             </span>
                         ) : null}
                         {model.uses.map((use) => (
@@ -455,11 +588,19 @@ function ModelRow({
             {state.kind === "pulling" ? (
                 <div className="flex min-w-0 items-center gap-2">
                     <ProgressBar value={state.percent} className="min-w-0 flex-1" />
-                    <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>{state.percent !== null ? `${state.percent}%` : ""}</span>
+                    <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>
+                        {state.percent !== null ? `${state.percent}%` : ""}
+                    </span>
                 </div>
             ) : null}
-            {state.kind === "failed" && !pending ? <p className={settingType.error}>{failure(t, state.code)}</p> : null}
-            {blocked && !pending ? <p className={settingType.hint}>{t(noDisk ? "computers.install.failures.disk" : "computers.install.tooLarge")}</p> : null}
+            {state.kind === "failed" && !pending ? (
+                <p className={settingType.error}>{failure(t, state.code)}</p>
+            ) : null}
+            {blocked && !pending ? (
+                <p className={settingType.hint}>
+                    {t(noDisk ? "computers.install.failures.disk" : "computers.install.tooLarge")}
+                </p>
+            ) : null}
         </li>
     );
 }

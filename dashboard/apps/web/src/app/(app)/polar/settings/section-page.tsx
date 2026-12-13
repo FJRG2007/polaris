@@ -131,13 +131,7 @@ async function ConnectorsSection({
 /** The hooks and the projects they may be scoped to, once read. */
 async function HooksSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
     const [initial, projects] = await Promise.all([listHookSets(userId), listHookProjects(userId)]);
-    return (
-        <PolarHooks
-            initial={initial}
-            projects={projects}
-            readOnly={readOnly}
-        />
-    );
+    return <PolarHooks initial={initial} projects={projects} readOnly={readOnly} />;
 }
 
 /** The quality settings, with the models a Fusion panel may name. */
@@ -168,7 +162,9 @@ async function GatewaySection({ user }: { user: SessionUser }) {
         admin ? gatewaySettings() : Promise.resolve(null)
     ]);
     const models = providers
-        .flatMap((provider) => provider.models.map((option) => `${option.provider}/${option.model}`))
+        .flatMap((provider) =>
+            provider.models.map((option) => `${option.provider}/${option.model}`)
+        )
         .slice(0, 1000);
     return <PolarGateway models={models} options={options} readOnly={Boolean(user.viewingAs)} />;
 }
@@ -190,8 +186,19 @@ async function EnvironmentsSection({ user }: { user: SessionUser }) {
 }
 
 /** The skills, once read; a viewer acting as somebody else reads and never writes. */
-async function SkillsSection({ userId, readOnly, org }: { userId: string; readOnly: boolean; org: PolarOrg }) {
-    const [initial, summaries] = await Promise.all([listSkills(userId, org), overrideSummaries(userId, [])]);
+async function SkillsSection({
+    userId,
+    readOnly,
+    org
+}: {
+    userId: string;
+    readOnly: boolean;
+    org: PolarOrg;
+}) {
+    const [initial, summaries] = await Promise.all([
+        listSkills(userId, org),
+        overrideSummaries(userId, [])
+    ]);
     return <PolarSkills initial={initial} summaries={summaries} readOnly={readOnly} />;
 }
 
@@ -211,7 +218,15 @@ async function EnigmaSection({ userId, readOnly }: { userId: string; readOnly: b
 }
 
 /** The writing settings, with the names of the skills a rewrite may follow. */
-async function WritingSection({ userId, readOnly, org }: { userId: string; readOnly: boolean; org: PolarOrg }) {
+async function WritingSection({
+    userId,
+    readOnly,
+    org
+}: {
+    userId: string;
+    readOnly: boolean;
+    org: PolarOrg;
+}) {
     const skills = await listSkills(userId, org);
     return (
         <PolarWritingSettings
@@ -281,7 +296,9 @@ async function SessionEngineSection({ userId, readOnly }: { userId: string; read
             .then((preferences) => preferences.sessionEngine)
             .catch(() => null)
     ]);
-    const tools = [...new Set(options.map((option) => option.cli))].filter((id) => core.agentCliById(id) !== null);
+    const tools = [...new Set(options.map((option) => option.cli))].filter(
+        (id) => core.agentCliById(id) !== null
+    );
     return <SessionEngineSettings tools={tools} initial={stored} readOnly={readOnly} />;
 }
 
@@ -339,12 +356,8 @@ export async function SettingsSectionPage({
                         <h2 className="text-sm font-medium text-foreground">
                             {account("polarTools.title")}
                         </h2>
-                        <p className={settingType.hint}>
-                            {account("polarTools.intro")}
-                        </p>
-                        <p className={settingType.hint}>
-                            {account("polarTools.stillChecked")}
-                        </p>
+                        <p className={settingType.hint}>{account("polarTools.intro")}</p>
+                        <p className={settingType.hint}>{account("polarTools.stillChecked")}</p>
                     </div>
                     {/* The two lists moved here from the account pages and still
                         read their words from there. */}
@@ -364,9 +377,7 @@ export async function SettingsSectionPage({
                         <h2 className="text-sm font-medium text-foreground">
                             {t("settings.browserSites.title")}
                         </h2>
-                        <p className={settingType.hint}>
-                            {t("settings.browserSites.intro")}
-                        </p>
+                        <p className={settingType.hint}>{t("settings.browserSites.intro")}</p>
                     </div>
                     <PolarBrowserSites />
                 </section>
@@ -384,7 +395,11 @@ export async function SettingsSectionPage({
             return (
                 <div className="flex flex-col gap-8">
                     <Suspense fallback={<ListSkeleton />}>
-                        <SkillsSection userId={user.id} readOnly={Boolean(user.viewingAs)} org={org} />
+                        <SkillsSection
+                            userId={user.id}
+                            readOnly={Boolean(user.viewingAs)}
+                            org={org}
+                        />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
                         <EnigmaSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
@@ -394,7 +409,13 @@ export async function SettingsSectionPage({
         case "agents":
             return (
                 <Suspense fallback={<ListSkeleton />}>
-                    <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="agents" org={org} />
+                    <AgentsSection
+                        userId={user.id}
+                        readOnly={Boolean(user.viewingAs)}
+                        admin={user.isAdmin && !user.viewingAs}
+                        part="agents"
+                        org={org}
+                    />
                 </Suspense>
             );
         case "display":
@@ -427,7 +448,13 @@ export async function SettingsSectionPage({
                         <SessionEngineSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
-                        <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="tools" org={org} />
+                        <AgentsSection
+                            userId={user.id}
+                            readOnly={Boolean(user.viewingAs)}
+                            admin={user.isAdmin && !user.viewingAs}
+                            part="tools"
+                            org={org}
+                        />
                     </Suspense>
                     <PolarRoutingSettings part="tools" />
                 </div>
@@ -462,7 +489,10 @@ export async function SettingsSectionPage({
             return (
                 <div className="flex flex-col gap-8" data-wide="">
                     <FindModelsCard
-                        runsOn={[...(computers ? ["computer" as const] : []), ...(access.servers ? ["server" as const] : [])]}
+                        runsOn={[
+                            ...(computers ? ["computer" as const] : []),
+                            ...(access.servers ? ["server" as const] : [])
+                        ]}
                     />
                     {computers ? <ComputerModels /> : null}
                     {access.servers ? (
@@ -497,7 +527,10 @@ async function ProvidersSection({ user }: { user: SessionUser }) {
             <p className={settingType.hint}>
                 {t.rich("aiKeys.page.marketLink", {
                     link: (chunks) => (
-                        <Link href={settingsSection("marketplace")} className="text-foreground underline underline-offset-2">
+                        <Link
+                            href={settingsSection("marketplace")}
+                            className="text-foreground underline underline-offset-2"
+                        >
                             {chunks}
                         </Link>
                     )
@@ -509,6 +542,9 @@ async function ProvidersSection({ user }: { user: SessionUser }) {
 
 /** The person's custom tools and plugins, read on the server. */
 async function CustomToolsSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
-    const [tools, plugins] = await Promise.all([customTools.listTools(userId), customTools.listPlugins(userId)]);
+    const [tools, plugins] = await Promise.all([
+        customTools.listTools(userId),
+        customTools.listPlugins(userId)
+    ]);
     return <PolarCustomTools tools={tools} plugins={plugins} readOnly={readOnly} />;
 }

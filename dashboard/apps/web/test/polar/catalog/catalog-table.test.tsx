@@ -208,7 +208,11 @@ describe("catalog table width", () => {
         ]);
         // A phone keeps the name, the input price while it fits, and the actions.
         expect(visibleColumns(ALL, 390).map((column) => column.id)).toEqual(["model", "actions"]);
-        expect(visibleColumns(ALL, 480).map((column) => column.id)).toEqual(["model", "priceIn", "actions"]);
+        expect(visibleColumns(ALL, 480).map((column) => column.id)).toEqual([
+            "model",
+            "priceIn",
+            "actions"
+        ]);
         // Never dropped, however narrow: the name and the row's actions.
         expect(visibleColumns(ALL, 100).map((column) => column.id)).toEqual(["model", "actions"]);
     });

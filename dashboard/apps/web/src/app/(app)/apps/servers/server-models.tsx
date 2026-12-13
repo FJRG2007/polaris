@@ -11,15 +11,26 @@ import { Skeleton } from "@polaris/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ServerModelsView } from "@/lib/polar/server-models/service";
-import { LocalModelsInstall, type InstallShow } from "@/components/polar/computers/local-models-install";
-import { serverModelCatalogueAction, serverModelInstallAction, serverModelsAction } from "./server-models-actions";
+import {
+    LocalModelsInstall,
+    type InstallShow
+} from "@/components/polar/computers/local-models-install";
+import {
+    serverModelCatalogueAction,
+    serverModelInstallAction,
+    serverModelsAction
+} from "./server-models-actions";
 
 const BUSY_MS = 3_000;
 const IDLE_MS = 30_000;
 
 /** Whether a pull or the model server's start is under way. */
 function busy(view: ServerModelsView | null): boolean {
-    return Boolean(view?.jobs.some((job) => job.step !== "failed" && job.step !== "done" && job.step !== "paused"));
+    return Boolean(
+        view?.jobs.some(
+            (job) => job.step !== "failed" && job.step !== "done" && job.step !== "paused"
+        )
+    );
 }
 
 export function ServerModels({

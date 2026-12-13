@@ -12,7 +12,12 @@ import { getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 import { appSettingsPath } from "@/lib/apps/app-settings";
 import { MarketSection } from "@/components/polar/model-market";
-import { connectHuggingFaceAction, huggingFaceStatusAction, refreshBedrockAction, refreshMarketAction } from "./actions";
+import {
+    connectHuggingFaceAction,
+    huggingFaceStatusAction,
+    refreshBedrockAction,
+    refreshMarketAction
+} from "./actions";
 
 /** Drawn by the settings screen page, which has already checked for an administrator. */
 export async function PolarMarketplaceScreen() {
@@ -23,14 +28,22 @@ export async function PolarMarketplaceScreen() {
                 <Link
                     data-swipe-back
                     href={appSettingsPath("polar")}
-                    className={cn(settingType.body, "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1")}
+                    className={cn(
+                        settingType.body,
+                        "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1"
+                    )}
                 >
                     <ArrowLeft className="size-4" />
                     {marketplace("detail.settings")}
                 </Link>
                 <MarketSection
                     scopes="instance"
-                    admin={{ refresh: refreshMarketAction, loadBedrock: refreshBedrockAction, huggingFaceStatus: huggingFaceStatusAction, connectHuggingFace: connectHuggingFaceAction }}
+                    admin={{
+                        refresh: refreshMarketAction,
+                        loadBedrock: refreshBedrockAction,
+                        huggingFaceStatus: huggingFaceStatusAction,
+                        connectHuggingFace: connectHuggingFaceAction
+                    }}
                 />
             </div>
         </Messages>
