@@ -56,3 +56,49 @@ describe("the rate limiter in production", () => {
         }
     });
 });
+
+describe("the rate limiter's bounded memory", () => {
+    it("drops the least recently used default-rule buckets first, keeping a sign-in limit", async () => {
+        const limiter = await loadAs("production");
+        let clock = 1_000;
+        const instance = limiter.createRateLimiter({
+            basePath: "/api/auth",
+            maxEntries: 50,
+            now: () => clock
+        });
+        const request = (path: string) =>
+            new Request(`http://polaris.test/api/auth${path}`, {
+                headers: { "x-forwarded-for": "203.0.113.9" }
+            });
+        for (let i = 0; i < 3; i += 1) expect(instance.check(request("/sign-in/email"))).toBeNull();
+        expect(instance.check(request("/probe/kept"))).toBeNull();
+        for (let i = 0; i < 500; i += 1) {
+            clock += 1;
+            expect(instance.check(request(`/flood-${i}`))).toBeNull();
+        }
+        expect(instance.check(request("/sign-in/email"))?.status).toBe(429);
+        for (let i = 0; i < 100; i += 1) expect(instance.check(request("/probe/kept"))).toBeNull();
+        expect(instance.check(request("/probe/kept"))?.status).toBe(429);
+    });
+
+    it("keeps a recently used bucket over an older one when it has to evict", async () => {
+        const limiter = await loadAs("production");
+        let clock = 1_000;
+        const instance = limiter.createRateLimiter({
+            basePath: "/api/auth",
+            maxEntries: 10,
+            now: () => clock
+        });
+        const request = (path: string) =>
+            new Request(`http://polaris.test/api/auth${path}`, {
+                headers: { "x-forwarded-for": "203.0.113.9" }
+            });
+        for (let i = 0; i < 100; i += 1) instance.check(request("/probe/old"));
+        for (let i = 0; i < 20; i += 1) {
+            clock += 1;
+            expect(instance.check(request("/probe/old"))?.status).toBe(429);
+            expect(instance.check(request(`/flood-${i}`))).toBeNull();
+        }
+        expect(instance.check(request("/probe/old"))?.status).toBe(429);
+    });
+});

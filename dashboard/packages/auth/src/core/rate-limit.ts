@@ -195,11 +195,14 @@ export function normalizedPath(url: string, basePath: string): string {
 }
 
 const MAX_ENTRIES = 100_000;
+const SWEEP_INTERVAL_MS = 60_000;
 
 interface Entry {
     count: number;
     lastRequest: number;
     expiresAt: number;
+    /** Counted under a rule stricter than the default; evicted last. */
+    strict: boolean;
 }
 
 export interface RateLimiterOptions {
@@ -209,6 +212,8 @@ export interface RateLimiterOptions {
     /** Plugin rules in plugin order; the first match wins over the special rules. */
     readonly pluginRules?: readonly PathRule[];
     readonly now?: () => number;
+    /** How many buckets are held before the least recently used are dropped. */
+    readonly maxEntries?: number;
 }
 
 export interface RateLimiter {
@@ -220,16 +225,31 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
     const enabled = options.enabled ?? RATE_LIMIT_ON_BY_DEFAULT;
     const base = options.rule ?? DEFAULT_RULE;
     const now = options.now ?? Date.now;
+    const maxEntries = Math.max(1, Math.floor(options.maxEntries ?? MAX_ENTRIES));
+    const shrinkTo = Math.max(1, Math.floor(maxEntries * 0.9));
     const entries = new Map<string, Entry>();
+    let nextSweep = 0;
 
-    const prune = (at: number) => {
+    const sweepExpired = (at: number) => {
         for (const [key, entry] of entries) if (at >= entry.expiresAt) entries.delete(key);
-        if (entries.size <= MAX_ENTRIES) return;
-        let overflow = entries.size - MAX_ENTRIES;
-        for (const key of entries.keys()) {
-            entries.delete(key);
-            if (--overflow <= 0) break;
+        nextSweep = at + SWEEP_INTERVAL_MS;
+    };
+
+    const evictLeastRecent = (keep: (entry: Entry) => boolean) => {
+        for (const [key, entry] of entries) {
+            if (entries.size <= shrinkTo) return;
+            if (!keep(entry)) entries.delete(key);
         }
+    };
+
+    const touch = (key: string, entry: Entry, at: number) => {
+        entries.delete(key);
+        entries.set(key, entry);
+        if (at >= nextSweep) sweepExpired(at);
+        if (entries.size <= maxEntries) return;
+        sweepExpired(at);
+        evictLeastRecent((held) => held.strict);
+        evictLeastRecent(() => false);
     };
 
     const ruleFor = (path: string): RateLimitRule => {
@@ -246,7 +266,6 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
             const path = normalizedPath(request.url, options.basePath);
             const key = `${clientAddress(request.headers) ?? "no-trusted-ip"}|${path}`;
             const rule = ruleFor(path);
-            prune(now());
             const at = now();
             const held = entries.get(key);
             const live = held && at < held.expiresAt ? held : undefined;
@@ -254,10 +273,11 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
             let next: { count: number; lastRequest: number };
             if (!live || at - live.lastRequest >= windowMs) next = { count: 1, lastRequest: at };
             else if (live.count >= rule.max) {
-                const retryAfter = Math.ceil((live.lastRequest + windowMs - now()) / 1000);
+                touch(key, live, at);
+                const retryAfter = Math.ceil((live.lastRequest + windowMs - at) / 1000);
                 return refusal(retryAfter);
             } else next = { count: live.count + 1, lastRequest: at };
-            entries.set(key, { ...next, expiresAt: at + rule.window * 1000 });
+            touch(key, { ...next, expiresAt: at + windowMs, strict: rule !== base }, at);
             return null;
         }
     };
