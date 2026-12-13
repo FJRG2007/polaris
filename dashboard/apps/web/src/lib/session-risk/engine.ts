@@ -465,7 +465,12 @@ export async function judgeSessionRisk(input: {
                     now
                 });
                 if (dbsc === "lapsed") {
-                    await deviceKeyLost(risk, "dbsc", { presented: "no-cookie" }, input.sessionCreatedAt);
+                    await deviceKeyLost(
+                        risk,
+                        "dbsc",
+                        { presented: "no-cookie" },
+                        input.sessionCreatedAt
+                    );
                     return null;
                 }
                 if (dbsc === "start-overdue") data.dbscOverdueSince = now;
