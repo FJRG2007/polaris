@@ -5,7 +5,7 @@
  * The index carries no models for a provider reached by its endpoint (Coarena,
  * an operator's own), so without this a picker offers only the one model its
  * row names. Each such endpoint is asked `GET {baseUrl}/models` - the
- * OpenAI-compatible list, `{ data: [{ id }] }` - and what it answers is stored
+ * OpenAI-compatible list, `{ data: [{ id }] }` (or `{ models }`) - and what it answers is stored
  * in the model catalog under the provider's slug, refreshed with the rest of
  * it once a day.
  *
@@ -49,7 +49,12 @@ const modelId = z
 /** Only what is read: the id of each entry, its name, and the kind the
  *  provider states. Entries that are not usable, or not chat models
  *  (`listedAsChat`), are skipped rather than failing the whole list. */
-const modelListSchema = z.object({ data: z.array(z.unknown()).max(10_000) });
+const entries = z.array(z.unknown()).max(10_000);
+/** The OpenAI-compatible `{ data }`, or `{ models }` as some endpoints (Free.ai) answer. */
+const modelListSchema = z.union([
+    z.object({ data: entries }).transform((list) => list.data),
+    z.object({ models: entries }).transform((list) => list.models)
+]);
 const entrySchema = z.object({
     id: modelId,
     name: z.string().trim().min(1).max(200).optional(),
@@ -66,7 +71,7 @@ export function parseEndpointModels(
     if (!parsed.success) return [];
     const seen = new Set<string>();
     const rows: Array<{ slug: string; provider: string; modelId: string; name: string }> = [];
-    for (const raw of parsed.data.data) {
+    for (const raw of parsed.data) {
         const entry = entrySchema.safeParse(raw);
         if (!entry.success || seen.has(entry.data.id) || !listedAsChat(entry.data)) continue;
         seen.add(entry.data.id);

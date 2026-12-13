@@ -106,8 +106,24 @@ describe("an endpoint's model list", () => {
         expect(rows.map((row) => row.modelId)).toEqual(["llama-3.3-70b-versatile", "venice-uncensored", "odd"]);
     });
 
+    it("reads a list answered as { models }, leaving out its non-chat kinds", () => {
+        const rows = models.parseEndpointModels("free-ai", {
+            models: [
+                { id: "qwen7b", name: "Qwen4 35B", type: "chat" },
+                { id: "kokoro", type: "tts" },
+                { id: "trellis", type: "3d" },
+                { id: "paddle", type: "ocr" },
+                { id: "pyannote", type: "diarization" },
+                { id: "kontext", type: "image_edit" }
+            ],
+            total: 6
+        });
+        expect(rows).toEqual([{ slug: "free-ai/qwen7b", provider: "free-ai", modelId: "qwen7b", name: "Qwen4 35B" }]);
+    });
+
     it("refuses an answer that is not the list shape", () => {
-        expect(models.parseEndpointModels("mine", { models: [{ id: "a" }] })).toEqual([]);
+        expect(models.parseEndpointModels("mine", { items: [{ id: "a" }] })).toEqual([]);
+        expect(models.parseEndpointModels("mine", { models: "a" })).toEqual([]);
         expect(models.parseEndpointModels("mine", null)).toEqual([]);
     });
 

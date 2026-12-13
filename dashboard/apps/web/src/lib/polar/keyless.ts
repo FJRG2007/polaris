@@ -32,7 +32,8 @@ export const KEYLESS_PROVIDERS: readonly KeylessProvider[] = [
     { slug: "llm7", secret: "" },
     { slug: "aihorde", secret: "0000000000" },
     { slug: "kilo", secret: "" },
-    { slug: "ovhcloud", secret: "" }
+    { slug: "ovhcloud", secret: "" },
+    { slug: "free-ai", secret: "" }
 ];
 
 const KEYLESS_SLUGS = new Set(KEYLESS_PROVIDERS.map((provider) => provider.slug));

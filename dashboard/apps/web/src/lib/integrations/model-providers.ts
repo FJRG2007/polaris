@@ -904,6 +904,29 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         anthropicBaseUrl: "https://api.oneaiapikey.com",
         defaultModel: { label: "GPT 6 Luna free (One AI API Key)", slug: "oneaiapikey/gpt-6-luna:free" } // i18n-ignore
     },
+    {
+        // Not in the public index. Every fact below is from its own docs
+        // (https://docs.experientiallabs.ai/docs, read 2026-12-13): an
+        // OpenAI-compatible API at /v1 and an Anthropic-compatible one at the
+        // bare origin, a Bearer `xpl_` key created on its Access page, and a
+        // model list that answers 401 without one (observed), so that list is
+        // the key check. The default is the model its quickstart sends; free
+        // daily models need a verified card there.
+        slug: "experiential",
+        name: "Experiential",
+        kind: "gateway",
+        envVar: "EXPLABS_API_KEY",
+        summary: "Every model behind one key, at provider price, with routing and failover.",
+        docsUrl: "https://docs.experientiallabs.ai/docs/quickstart",
+        keyUrl: "https://platform.experientiallabs.ai/access",
+        probe: "https://api.experientiallabs.ai/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.experientiallabs.ai/v1",
+        wire: "openai",
+        anthropicBaseUrl: "https://api.experientiallabs.ai",
+        defaultModel: { label: "GPT 6 Luna (Experiential)", slug: "experiential/gpt-6-luna" }, // i18n-ignore
+        free: { kind: "free", note: "Some models are free every day once a card is verified." }
+    },
     // -----------------------------------------------------------------------
     // Free-tier providers the public index does not carry. Each endpoint is
     // the one the provider documents (read 2026-11-30), every one of them
@@ -942,6 +965,26 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         wire: "openai",
         defaultModel: { label: "Horde default", slug: "aihorde/koboldcpp/default" }, // i18n-ignore
         free: { kind: "free", note: "Free and anonymous, answered by whichever volunteer worker is free." }
+    },
+    {
+        // Every fact below is from its own docs (https://free.ai/api/, read
+        // 2026-12-13) and was observed: an OpenAI-compatible API at /v1 with a
+        // Bearer key, whose chat endpoint also answers with no key at all from
+        // an anonymous free pool - so an unknown key is not refused and there
+        // is no probe. Its model list is public and answers
+        // `{ models: [...] }` rather than `{ data: [...] }` (`endpoint-models.ts`).
+        // The default is its self-hosted free model.
+        slug: "free-ai",
+        name: "Free.ai",
+        kind: "gateway",
+        envVar: "FREE_AI_API_KEY",
+        summary: "Hundreds of models behind one endpoint, usable without a key.",
+        docsUrl: "https://free.ai/api/",
+        outsideIndex: true,
+        baseUrl: "https://api.free.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Qwen4 35B (Free.ai)", slug: "free-ai/qwen7b" }, // i18n-ignore
+        free: { kind: "free", note: "Anonymous calls are allowed; a confirmed account adds a daily allowance." }
     },
     {
         // The unified endpoint publishable keys use now; its model list is
