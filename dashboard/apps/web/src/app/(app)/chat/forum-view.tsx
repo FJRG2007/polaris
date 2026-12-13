@@ -290,7 +290,13 @@ export function ForumView({
                 void loadForum();
             },
             [channelId, load, loadForum]
-        )
+        ),
+        undefined,
+        // A post made before the stream reached this tab, or during a gap.
+        useCallback(() => {
+            void load();
+            void loadForum();
+        }, [load, loadForum])
     );
 
     const more = async () => {

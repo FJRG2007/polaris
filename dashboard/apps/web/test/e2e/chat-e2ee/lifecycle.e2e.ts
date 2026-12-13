@@ -245,4 +245,49 @@ describe("a sealed conversation over its life", () => {
             expect(await session.rowWith(page, STRINGS.waiting).count(), "a message still waiting after the reload").toBe(0);
         }
     }, 300_000);
+
+    it("e. a device whose live stream reaches it after it read the conversation still shows what was sent in between", async () => {
+        const channel = seed.channels.lifecycle;
+        const noa = await as("noa");
+        await session.openChat(noa, channel);
+        const tag = session.tag("le");
+        const before = `${tag} before the laptop`;
+        const between = `${tag} while the laptop's stream was on its way`;
+        await session.send(noa, before);
+        await session.seen(noa, before, DELIVERY_MS);
+        const since = new Date(Date.now() - 1_000);
+        await storedSealed(channel, seed.users.noa, since, 1);
+
+        // Another computer of Mia's, whose chat stream is held back: it reads the conversation, and
+        // the stream reaches it only after Noa's next message was stored and published to nobody here.
+        const context = await session.personContext(browser);
+        await context.tracing.start({ screenshots: true, snapshots: true });
+        contexts.push(context);
+        let letThrough = () => undefined as void;
+        const held = new Promise<void>((resolve) => {
+            letThrough = resolve;
+        });
+        await context.route("**/api/chat/stream", async (route) => {
+            await held;
+            await route.continue().catch(() => undefined);
+        });
+        const laptop = await session.signIn(context, "mia");
+        pages.set("mia-laptop", laptop);
+        await session.openChat(laptop, channel);
+        // The conversation is read: its rows are drawn (whether the earlier message opens yet depends
+        // on keys that may travel over the held stream, so only that a row is there is waited for).
+        await expect
+            .poll(() => session.rowWith(laptop, before).count(), { timeout: DELIVERY_MS, message: "the earlier message's row on the laptop" })
+            .toBeGreaterThan(0)
+            .catch(async () => {
+                await expect.poll(() => session.rows(laptop).count(), { timeout: DELIVERY_MS, message: "any row on the laptop" }).toBeGreaterThan(0);
+            });
+
+        await session.send(noa, between);
+        await session.seen(noa, between, DELIVERY_MS);
+        await storedSealed(channel, seed.users.noa, since, 2);
+        letThrough();
+        await session.seen(laptop, between, 45_000);
+        await session.seen(laptop, before, 45_000);
+    }, 240_000);
 });
