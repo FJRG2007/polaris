@@ -2137,7 +2137,10 @@ export async function finishDevicePairingAction(): Promise<{
             connected: await deviceAccounts.listAccounts(install.id)
         };
     });
-    if (result.error || !result.value) return { error: result.error };
+    if (result.error || !result.value) {
+        const connected = await guard(() => deviceAccounts.listAccounts(install.id));
+        return { error: result.error, accounts: connected.value };
+    }
     return { devices: result.value.list, accounts: result.value.connected };
 }
 

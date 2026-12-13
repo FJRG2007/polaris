@@ -50,6 +50,8 @@ function matches(row: Row, where: Row | undefined): boolean {
         if ("not" in c && same(value, c.not)) return false;
         if ("gte" in c && !(value instanceof Date && value >= (c.gte as Date))) return false;
         if ("contains" in c && !String(value ?? "").includes(c.contains as string)) return false;
+        if ("startsWith" in c && !String(value ?? "").startsWith(c.startsWith as string))
+            return false;
     }
     return true;
 }

@@ -166,8 +166,8 @@ function brandWords(brand: string, t: PlacesTranslator): string {
 /** What comes back once something is connected: everything the screen behind this
  *  has to redraw, so it never has to go and ask again. */
 export interface Connected {
-    readonly devices: DeviceView[];
-    readonly accounts: DeviceAccountView[];
+    readonly devices?: DeviceView[];
+    readonly accounts?: DeviceAccountView[];
 }
 
 /** What a make brings in, as one line. Written once because the card shows it and
@@ -512,17 +512,13 @@ export function ConnectDialog({
                 setConfirming(false);
                 setPairing(null);
                 setExpired(false);
-                if (!finished || finished.error) {
-                    // The connection is made; only reading its devices failed,
-                    // which the next background read does again.
-                    setError(finished?.error ?? "");
-                    return;
-                }
+                // The connection is made either way; devices a failed read
+                // missed come with the next background read.
                 setFields({});
                 setLabel("");
                 latest.current.onConnected({
-                    devices: finished.devices ?? [],
-                    accounts: finished.accounts ?? []
+                    devices: finished?.devices,
+                    accounts: finished?.accounts
                 });
                 return;
             }

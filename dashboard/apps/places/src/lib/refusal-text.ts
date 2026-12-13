@@ -569,6 +569,13 @@ const SHAPED: readonly {
 }[] = [
     { pattern: /^(.+) has to be connected again$/s, key: "refusals.reconnect", params: ["name"] },
     {
+        // `reconnectAccount` in device-accounts.ts.
+        pattern:
+            /^That sign-in is already connected here as (.+)\. Remove one of the two first\.$/s,
+        key: "refusals.signInTaken",
+        params: ["name"]
+    },
+    {
         // `macNotFound` in driver-addresses.ts.
         pattern:
             /^Nothing on this network answers as ([0-9A-F:]{17})\. Check the device is switched on and on the same network as Polaris, or type its IP address instead\.$/,

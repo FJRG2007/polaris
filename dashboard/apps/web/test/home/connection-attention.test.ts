@@ -35,10 +35,11 @@ vi.mock("@polaris/db", () => ({
                 statusNote: stored.statusNote
             }),
             updateMany: async (args: {
-                where: { id: string; status?: { not: string } };
+                where: { id: string; status?: { not?: string; notIn?: string[] } };
                 data: { status?: string; statusNote?: string | null };
             }) => {
-                if (args.where.status && stored.status === args.where.status.not)
+                const skip = args.where.status;
+                if (skip && (stored.status === skip.not || skip.notIn?.includes(stored.status)))
                     return { count: 0 };
                 if (args.data.status !== undefined) stored.status = args.data.status;
                 if (args.data.statusNote !== undefined) stored.statusNote = args.data.statusNote;
@@ -122,6 +123,15 @@ describe("the account and the bell", () => {
             body: TUYA_LAPSED,
             dedupKey: "places.connection:account-1:lapsed"
         });
+    });
+
+    it("leaves a replaced connection replaced, and says nothing about it", async () => {
+        stored.status = "replaced";
+        stored.statusNote = null;
+        await accountFailed("account-1", new DriverError(TUYA_LAPSED, "lapsed"));
+        expect(stored.status).toBe("replaced");
+        expect(stored.statusNote).toBeNull();
+        expect(notified).toHaveLength(0);
     });
 
     it("tells again once it worked in between", async () => {

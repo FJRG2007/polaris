@@ -48,7 +48,7 @@ export function takesOver(
 
 /** The history entry a move leaves, and what it is recognized by. */
 export const MOVED_ACTION = "moved";
-const MOVED_PREFIX = "moved:";
+export const MOVED_PREFIX = "moved:";
 
 function movedId(from: string, to: string): string {
     return `${MOVED_PREFIX}${from}:${to}:${Date.now()}`;

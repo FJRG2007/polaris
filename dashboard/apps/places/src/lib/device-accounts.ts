@@ -651,11 +651,14 @@ export async function markAccount(
     // the one that changed it - which is what rings the bell once rather than on
     // every failed press. Two racing callers cannot both see a change.
     const changed = await prisma.placeDeviceAccount.updateMany({
-        where: { id, status: { not: status } },
+        where: { id, status: { notIn: [status, handover.REPLACED] } },
         data: { status, statusNote: note }
     });
     if (changed.count > 0) return true;
-    await prisma.placeDeviceAccount.updateMany({ where: { id }, data: { statusNote: note } });
+    await prisma.placeDeviceAccount.updateMany({
+        where: { id, status: { not: handover.REPLACED } },
+        data: { statusNote: note }
+    });
     return false;
 }
 
@@ -787,7 +790,7 @@ async function foldTwins(installedAppId: string): Promise<void> {
     }
     for (const { identityKey, members } of groups.values()) {
         if (members.length === 1 && members[0]!.identityKey === identityKey) continue;
-        await foldGroup(members, identityKey);
+        await foldGroup(installedAppId, members, identityKey);
     }
 }
 
@@ -804,7 +807,11 @@ export function keeperOf<T extends Pick<TwinRow, "status" | "createdAt" | "_coun
     )[0]!;
 }
 
-async function foldGroup(members: readonly TwinRow[], identityKey: string): Promise<void> {
+async function foldGroup(
+    installedAppId: string,
+    members: readonly TwinRow[],
+    identityKey: string
+): Promise<void> {
     const keeper = keeperOf(members);
     for (const other of members) {
         if (other.id === keeper.id) continue;
@@ -823,7 +830,7 @@ async function foldGroup(members: readonly TwinRow[], identityKey: string): Prom
                 })
                 .catch(() => ({ count: 0 }));
         }
-        await repointMoves(other.id, keeper.id);
+        await repointMoves(installedAppId, other.id, keeper.id);
         const left = await prisma.placeDevice.count({ where: { accountId: other.id } });
         if (left > 0) {
             console.warn("places: a duplicate connection still holds devices and was kept");
@@ -865,20 +872,33 @@ async function foldGroup(members: readonly TwinRow[], identityKey: string): Prom
 
 /** Move notes that name a folded twin name the row it was folded into, so the
  *  note above the list still says where the devices came from. */
-async function repointMoves(from: string, to: string): Promise<void> {
-    const entries = await prisma.placeDeviceEvent.findMany({
-        where: { action: handover.MOVED_ACTION, externalId: { contains: from } },
-        take: 1000,
-        select: { id: true, externalId: true }
-    });
-    for (const entry of entries) {
-        const next = entry.externalId?.split(from).join(to);
-        if (!next || next === entry.externalId) continue;
-        await prisma.placeDeviceEvent
-            .updateMany({ where: { id: entry.id }, data: { externalId: next } })
-            .catch(() => undefined);
+async function repointMoves(installedAppId: string, from: string, to: string): Promise<void> {
+    let cursor: string | undefined;
+    for (;;) {
+        const entries = await prisma.placeDeviceEvent.findMany({
+            where: {
+                action: handover.MOVED_ACTION,
+                externalId: { startsWith: handover.MOVED_PREFIX, contains: from },
+                device: { installedAppId }
+            },
+            orderBy: { id: "asc" },
+            take: REPOINT_PAGE,
+            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+            select: { id: true, externalId: true }
+        });
+        for (const entry of entries) {
+            const next = entry.externalId?.split(from).join(to);
+            if (!next || next === entry.externalId) continue;
+            await prisma.placeDeviceEvent
+                .updateMany({ where: { id: entry.id }, data: { externalId: next } })
+                .catch(() => undefined);
+        }
+        if (entries.length < REPOINT_PAGE) return;
+        cursor = entries[entries.length - 1]!.id;
     }
 }
+
+const REPOINT_PAGE = 500;
 
 // ---------------------------------------------------------------------------
 // Finding units
