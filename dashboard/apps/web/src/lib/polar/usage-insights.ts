@@ -194,7 +194,7 @@ export async function usageInsights(who: string | null, range: PolarUsageRange, 
                 : "other"
             : stored.userId === null && stored.orgId === null
               ? "instance"
-              : stored.userId === who
+              : stored.orgId === null && stored.userId === who
                 ? "own"
                 : "other";
         // A person sees their own keys' names and the deployment's; on the

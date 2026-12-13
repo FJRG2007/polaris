@@ -1772,7 +1772,8 @@
             "addNamed": "Add a {name} key",
             "test": "Test",
             "testNamed": "Test {name} in Polar",
-            "testUnavailable": "Turn on a key that has not expired to test this provider."
+            "testUnavailable": "Turn on a key that has not expired to test this provider.",
+            "testFailed": "Could not open Polar for this organization. Try again."
         }
     },
     "signinDialog": {

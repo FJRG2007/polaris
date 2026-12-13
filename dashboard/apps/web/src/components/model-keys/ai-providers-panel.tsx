@@ -41,7 +41,7 @@ import {
     signinEnvsFor,
     INSTANCE
 } from "@/lib/agents/model-keys";
-import { orgKeyOwner } from "@/lib/agents/key-owner";
+import { orgKeyOwner, ownerTag } from "@/lib/agents/key-owner";
 import type { KeyAudience } from "@/lib/agents/key-audience";
 import { ProvidersTable } from "@/components/polar/providers-table";
 import type { LoadPage } from "@/components/paged-list/use-paged-list";
@@ -159,7 +159,11 @@ export async function AiProvidersPanel({
                     {deploymentOrAccount && actions.logins ? <ProviderLogins actions={actions.logins} /> : null}
                     {deploymentOrAccount && actions.clouds ? <CloudAccounts actions={actions.clouds} /> : null}
                     {canAddProviders ? <CustomProviderConnect listed={listed} /> : null}
-                    {table && firstPage ? <ProvidersTable first={firstPage} load={table} /> : null}
+                    {table && firstPage ? <ProvidersTable
+                            first={firstPage}
+                            load={table}
+                            test={org ? { payer: "own", orgId: org.orgId } : { payer: account ? "own" : "instance" }}
+                        /> : null}
                     <ModelKeysView
                         providers={[
                             ...providerRowsFor(keys.map((key) => key.provider)),
@@ -189,7 +193,7 @@ export async function AiProvidersPanel({
                         deployment={fallback?.deployment}
                         audience={
                             audienceSearch && labels
-                                ? { kinds, search: audienceSearch, labels }
+                                ? { kinds, owner: ownerTag(keyOwner), search: audienceSearch, labels }
                                 : undefined
                         }
                     />

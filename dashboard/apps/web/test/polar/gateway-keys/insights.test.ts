@@ -38,7 +38,8 @@ vi.mock("@polaris/db", () => ({
                     return [
                         { keyId: "mine", provider: "groq", _count: { _all: 5 }, _sum: { inputTokens: 50, outputTokens: 10, cachedTokens: 0, costUsd: 0 }, _avg: { answerMs: 900 } },
                         { keyId: "shared", provider: "groq", _count: { _all: 2 }, _sum: { inputTokens: 20, outputTokens: 5, cachedTokens: 0, costUsd: 0 }, _avg: { answerMs: null } },
-                        { keyId: "theirs", provider: "groq", _count: { _all: 1 }, _sum: { inputTokens: 10, outputTokens: 5, cachedTokens: 0, costUsd: 0 }, _avg: { answerMs: null } }
+                        { keyId: "theirs", provider: "groq", _count: { _all: 1 }, _sum: { inputTokens: 10, outputTokens: 5, cachedTokens: 0, costUsd: 0 }, _avg: { answerMs: null } },
+                        { keyId: "team", provider: "groq", _count: { _all: 1 }, _sum: { inputTokens: 10, outputTokens: 5, cachedTokens: 0, costUsd: 0 }, _avg: { answerMs: null } }
                     ];
                 if (by === "fellBackFrom")
                     return [
@@ -63,7 +64,8 @@ vi.mock("@polaris/db", () => ({
                 return [
                     { id: "mine", name: "work", userId: "u1", orgId: null },
                     { id: "shared", name: "deploy-key", userId: null, orgId: null },
-                    { id: "theirs", name: "secret-name", userId: "u2", orgId: null }
+                    { id: "theirs", name: "secret-name", userId: "u2", orgId: null },
+                    { id: "team", name: "org-key", userId: null, orgId: "o1" }
                 ];
             }
         },
@@ -134,9 +136,10 @@ describe("one person's breakdowns", () => {
         expect(found.keys.map((row) => [row.keyId, row.name, row.owner])).toEqual([
             ["mine", "work", "own"],
             ["shared", "deploy-key", "instance"],
-            ["theirs", null, "other"]
+            ["theirs", null, "other"],
+            ["team", null, "other"]
         ]);
-        expect(state.keyReads[0]!.take).toBe(3);
+        expect(state.keyReads[0]!.take).toBe(4);
         expect(found.people).toBeUndefined();
     });
 });
@@ -169,8 +172,9 @@ describe("failures from the router's record of every step", () => {
     });
 
     it("reads every account's steps for the deployment's report", async () => {
-        await insights.usageInsights(null, "7d", NOW);
+        const found = await insights.usageInsights(null, "7d", NOW);
         expect(state.outcomeReads[0]!.where.userId).toBeUndefined();
+        expect(found.keys.find((row) => row.keyId === "team")).toMatchObject({ owner: "other", name: null });
     });
 
     it("falls back to the answers that stood in when the record cannot be read", async () => {
@@ -206,7 +210,7 @@ describe("the deployment's report", () => {
         for (const query of state.groups) expect(query.where.userId).toBeUndefined();
         expect(all.totals).toMatchObject({ answers: 8, inputTokens: 80, outputTokens: 20, unpriced: 1 });
         expect(all.insights?.people).toEqual([{ userId: "u9", name: "Ada", answers: 8, tokens: 100, costUsd: 0.2 }]);
-        expect(all.insights?.keys.map((row) => row.name)).toEqual([null, "deploy-key", null]);
+        expect(all.insights?.keys.map((row) => row.name)).toEqual([null, "deploy-key", null, null]);
         expect(all.chats).toEqual([]);
     });
 

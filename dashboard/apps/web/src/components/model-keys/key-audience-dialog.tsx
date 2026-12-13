@@ -26,6 +26,9 @@ import {
 export interface KeyAudienceActions {
     /** The lists this owner's keys may be restricted by, in order. */
     kinds: readonly AudienceKind[];
+    /** Whose keys these are (`ownerTag`), so one owner's choices are never
+     *  drawn from another's cached page. */
+    owner: string;
     search: (input: unknown) => Promise<AudiencePage>;
     /** Names of the ids a key's audience already holds, by id. */
     labels?: Readonly<Record<string, string>>;
@@ -109,6 +112,7 @@ export function KeyAudienceDialog({
                               <AudiencePicker
                                   key={kind}
                                   kind={kind}
+                                  owner={actions.owner}
                                   values={draft[kind]}
                                   labels={actions.labels}
                                   search={actions.search}
@@ -145,12 +149,14 @@ interface Choice {
 
 function AudiencePicker({
     kind,
+    owner,
     values,
     labels,
     search,
     onChange
 }: {
     kind: AudienceKind;
+    owner: string;
     values: readonly string[];
     labels?: Readonly<Record<string, string>>;
     search: KeyAudienceActions["search"];
@@ -173,7 +179,7 @@ function AudiencePicker({
                 onValuesChange={onChange}
                 selectedLabels={labels}
                 load={load}
-                cacheKey={`key-audience:${kind}`}
+                cacheKey={`key-audience:${owner}:${kind}`}
                 itemValue={(item) => item.id}
                 itemLabel={(item) => item.name}
                 placeholder={t("modelKeys.audience.placeholder")}

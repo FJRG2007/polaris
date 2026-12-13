@@ -269,7 +269,7 @@ import { useViewSubject } from "@/components/notifications/presence-reporter";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { PreviewPickContext } from "@/components/preview/use-preview-picker";
-import { tryChoice, tryProviderOf, withoutTry } from "@/lib/polar/try-provider";
+import { tryChoice, tryPayerOf, tryProviderOf, withoutTry } from "@/lib/polar/try-provider";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
 import {
     PolarContext,
@@ -703,6 +703,9 @@ export function PolarChat({
     const [tryAsked] = useState(() =>
         fullPage && typeof window !== "undefined" ? tryProviderOf(window.location.search) : null
     );
+    const [tryPayer] = useState(() =>
+        fullPage && typeof window !== "undefined" ? tryPayerOf(window.location.search) : null
+    );
     const tryDone = useRef(false);
     const [tryFocus, setTryFocus] = useState<string | null>(null);
     /** The microphone's needs, shared by Chat's composer and Code's. */
@@ -1105,13 +1108,13 @@ export function PolarChat({
         tryDone.current = true;
         const { pathname, search, hash } = window.location;
         window.history.replaceState(window.history.state, "", withoutTry(pathname, search, hash));
-        const picked = tryChoice(providers, tryAsked, "balanced");
+        const picked = tryChoice(providers, tryAsked, "balanced", tryPayer);
         if (picked) {
             pickModel(picked);
             setTryFocus(tryAsked);
         }
         setModelOpen(true);
-    }, [providers, tryAsked, pickModel]);
+    }, [providers, tryAsked, tryPayer, pickModel]);
     const pickEffort = useCallback(
         (level: Intelligence) => {
             if (!choice) return;

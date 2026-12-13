@@ -1772,7 +1772,8 @@
             "addNamed": "Añadir una clave de {name}",
             "test": "Probar",
             "testNamed": "Probar {name} en Polar",
-            "testUnavailable": "Activa una clave que no haya caducado para probar este proveedor."
+            "testUnavailable": "Activa una clave que no haya caducado para probar este proveedor.",
+            "testFailed": "No se pudo abrir Polar para esta organización. Inténtalo de nuevo."
         }
     },
     "signinDialog": {

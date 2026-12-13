@@ -17,14 +17,18 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { Payer } from "@/lib/polar/shared";
+import { formatScope, orgScope } from "@polaris/core";
 import { IntegrationLogo } from "@/components/logos";
+import { setWorkspaceScopeAction } from "@/app/(app)/scope-actions";
 import { formatUsd } from "@/lib/polar/usage-format";
 import { RelativeTime } from "@/components/relative-time";
 import { testable, tryProviderHref } from "@/lib/polar/try-provider";
 import { useConnectionHub } from "@/components/model-keys/connection-hub";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { VirtualTableBody } from "@/components/paged-list/virtual-table-body";
-import { Button, buttonVariants, cn, Input, Skeleton, settingType } from "@polaris/ui";
+import { Button, buttonVariants, cn, Input, Skeleton, settingType, useToast } from "@polaris/ui";
 import { ArrowDown, ArrowUp, ArrowUpDown, FlaskConical, Pencil, Plus } from "lucide-react";
 import type { ProviderSort, ProviderTableRow, ProvidersQuery } from "@/lib/polar/providers-table";
 import { usePagedList, type ListPage, type LoadPage } from "@/components/paged-list/use-paged-list";
@@ -62,13 +66,22 @@ const COLUMNS: ReadonlyArray<{ id: ColumnId; sort: ProviderSort | null; numeric?
 
 const foldOf = (id: ColumnId) => COLUMNS.find((column) => column.id === id)?.fold;
 
+/** Whose keys a row's Test spends: the payer the chat is told to use, and for
+ *  an organization's table the organization whose shelf the chat acts from. */
+export interface ProvidersTestScope {
+    payer: Payer;
+    orgId?: string;
+}
+
 export function ProvidersTable({
     first,
-    load
+    load,
+    test
 }: {
     /** The first page under the default order, rendered with the screen. */
     first: ListPage<ProviderTableRow>;
     load: LoadPage<ProviderTableRow, ProvidersQuery>;
+    test: ProvidersTestScope;
 }) {
     const t = useTranslations("components");
     const tp = useTranslations("polar");
@@ -226,7 +239,7 @@ export function ProvidersTable({
                                         onKeyDown={(event) => event.stopPropagation()}
                                     >
                                         <div className="flex flex-nowrap items-center justify-end gap-1">
-                                            <TestAction row={row} />
+                                            <TestAction row={row} test={test} />
                                             <Button
                                                 type="button"
                                                 size="sm"
@@ -261,8 +274,12 @@ export function ProvidersTable({
 
 /** Test: Polar's chat with the picker open on this provider. Shown disabled,
  *  with the reason, while no key of it can be spent. */
-function TestAction({ row }: { row: ProviderTableRow }) {
+function TestAction({ row, test }: { row: ProviderTableRow; test: ProvidersTestScope }) {
     const t = useTranslations("components");
+    const router = useRouter();
+    const toast = useToast();
+    const href = tryProviderHref(row.slug, test.payer);
+    const orgId = test.orgId;
     const label = t("modelKeys.providersTable.testNamed", { name: row.name });
     if (!testable(row)) {
         const reason = t("modelKeys.providersTable.testUnavailable");
@@ -284,7 +301,20 @@ function TestAction({ row }: { row: ProviderTableRow }) {
     }
     return (
         <Link
-            href={tryProviderHref(row.slug)}
+            href={href}
+            onClick={
+                orgId
+                    ? (event) => {
+                          event.preventDefault();
+                          void setWorkspaceScopeAction(formatScope(orgScope(orgId)))
+                              .then((outcome) => {
+                                  if (outcome.error) toast.show({ title: outcome.error });
+                                  else router.push(href);
+                              })
+                              .catch(() => toast.show({ title: t("modelKeys.providersTable.testFailed") }));
+                      }
+                    : undefined
+            }
             aria-label={label}
             title={label}
             className={buttonVariants({ variant: "ghost", size: "sm" })}

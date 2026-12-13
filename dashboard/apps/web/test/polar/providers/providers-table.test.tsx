@@ -22,6 +22,11 @@ vi.mock("next/link", () => ({
     )
 }));
 
+const push = vi.fn();
+const setScope = vi.fn(async (_value: string) => ({}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/app/(app)/scope-actions", () => ({ setWorkspaceScopeAction: (value: string) => setScope(value) }));
+
 const { ProvidersTable, nextProviderSort, DEFAULT_QUERY } = await import("@/components/polar/providers-table");
 const { ConnectionHub, useHubFlow } = await import("@/components/model-keys/connection-hub");
 
@@ -51,13 +56,17 @@ function Flows({ edit, add }: { edit: (id?: string) => void; add: (slug?: string
     return null;
 }
 
-function draw(items: ProviderTableRow[], load = vi.fn(async () => ({ items, next: null }))) {
+function draw(
+    items: ProviderTableRow[],
+    load = vi.fn(async () => ({ items, next: null })),
+    test: { payer: "own" | "instance"; orgId?: string } = { payer: "own" }
+) {
     const edit = vi.fn();
     const add = vi.fn();
     render(
         <ConnectionHub>
             <Flows edit={edit} add={add} />
-            <ProvidersTable first={{ items, next: null }} load={load} />
+            <ProvidersTable first={{ items, next: null }} load={load} test={test} />
         </ConnectionHub>,
         { wrapper: MessagesWrapper }
     );
@@ -93,7 +102,22 @@ describe("providers table", () => {
     it("links Test to Polar's chat on that provider", () => {
         draw([row()]);
         const test = screen.getByRole("link", { name: "Test Groq in Polar" });
-        expect(test.getAttribute("href")).toBe("/polar?try=groq");
+        expect(test.getAttribute("href")).toBe("/polar?try=groq&payer=own");
+    });
+
+    it("tests the deployment's keys from the deployment's table", () => {
+        draw([row()], undefined, { payer: "instance" });
+        const test = screen.getByRole("link", { name: "Test Groq in Polar" });
+        expect(test.getAttribute("href")).toBe("/polar?try=groq&payer=instance");
+    });
+
+    it("tests an organization's keys from that organization's shelf", async () => {
+        push.mockClear();
+        setScope.mockClear();
+        draw([row()], undefined, { payer: "own", orgId: "o1" });
+        fireEvent.click(screen.getByRole("link", { name: "Test Groq in Polar" }));
+        await waitFor(() => expect(push).toHaveBeenCalledWith("/polar?try=groq&payer=own"));
+        expect(setScope).toHaveBeenCalledWith("org:o1");
     });
 
     it("shows Test disabled with the reason while no key can be spent", () => {
