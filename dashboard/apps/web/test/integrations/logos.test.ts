@@ -23,6 +23,7 @@ import { INTEGRATIONS } from "@/lib/integrations/registry";
 import { DEVICE_CONNECTIONS } from "@polaris-app/places/src/lib/device-connections";
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import { INDEX_MONOGRAMS, PROVIDER_LOGO_FILES } from "@/components/provider-logo-files";
+import { vendorKey } from "@/components/model-keys/connection-hub";
 
 describe("integration logos", () => {
     it("resolves the model makers a picker draws beside a model", () => {
@@ -67,10 +68,7 @@ describe("integration logos", () => {
  * Empty: every seeded provider's mark was found (`PROVIDER_FILES` in
  * `components/logos.tsx` names where each came from).
  */
-const MONOGRAM_PROVIDERS: string[] = [
-    // Added before its official mark was sourced; the brand-logos work wires it.
-    "oneaiapikey"
-];
+const MONOGRAM_PROVIDERS: string[] = [];
 // Every cataloged agent has a mark: Aider and Crush are drawn from the files
 // Agent Orchestrator ships for them, like the agents added from its catalog.
 const MONOGRAM_AGENTS: string[] = [];
@@ -153,6 +151,36 @@ describe("provider and agent logos", () => {
         expect(isMonogram(unknown)).toBe(true);
     });
 
+    it("draws the maker Add connection groups an agent's ways under", () => {
+        // A maker with more than one way in and no provider of its name is an
+        // entry of its own, drawn by its folded name (`groupConnections`).
+        for (const cli of AGENT_CLIS) {
+            if (!cli.vendor.trim()) continue;
+            const slug = vendorKey(cli.vendor);
+            const markup = renderToStaticMarkup(
+                createElement(IntegrationLogo, { slug, name: cli.vendor })
+            );
+            expect(isMonogram(markup), `${cli.id}: ${slug}`).toBe(false);
+        }
+    });
+
+    it("draws a maker a router files under its organization or another case", () => {
+        for (const slug of [
+            "zai-org",
+            "deepseek-ai",
+            "meta-llama",
+            "x-ai",
+            "Qwen",
+            "MiniMaxAI",
+            "~anthropic"
+        ]) {
+            const markup = renderToStaticMarkup(
+                createElement(IntegrationLogo, { slug, name: slug })
+            );
+            expect(isMonogram(markup), slug).toBe(false);
+        }
+    });
+
     it("draws every speech provider's own mark", () => {
         for (const seed of SPEECH_PROVIDER_SEEDS) {
             const markup = renderToStaticMarkup(
@@ -176,7 +204,7 @@ describe("provider and agent logos", () => {
  * reason in `INDEX_MONOGRAMS`, and that list may only get shorter.
  */
 describe("index provider logos", () => {
-    const MONOGRAM_CEILING = 13;
+    const MONOGRAM_CEILING = 0;
 
     it("draws every provider that has a file, from a file that is in public/", () => {
         for (const [slug, file] of Object.entries(PROVIDER_LOGO_FILES)) {
