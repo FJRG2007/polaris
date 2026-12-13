@@ -145,6 +145,48 @@ describe("an instance that requires passkeys or security keys", () => {
     });
 });
 
+describe("a sign-in the new-device rule holds for a passkey", () => {
+    const DOORS = [
+        "/passkey/generate-register-options",
+        "/passkey/verify-registration",
+        "/passkey/delete-passkey",
+        "/change-password",
+        "/revoke-other-sessions",
+        "/two-factor/disable",
+        "/list-sessions"
+    ];
+
+    it("is refused at every door, with its password proved and no key policy on the instance", async () => {
+        readyToRegister();
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            newDeviceRule: "passkey",
+            signInMethod: "password"
+        });
+        passkey.count.mockResolvedValue(1);
+        for (const path of DOORS) {
+            const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path));
+            expect(refusal?.status, path).toBe(403);
+            expect(await refusal?.json(), path).toMatchObject({ code: "SESSION_NOT_CLEARED" });
+        }
+    });
+
+    it("is let through once it signed in with a passkey", async () => {
+        readyToRegister();
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            newDeviceRule: "passkey",
+            signInMethod: "passkey"
+        });
+        passkey.count.mockResolvedValue(1);
+        expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/generate-register-options"))).toBeNull();
+    });
+});
+
 describe("refuseProtectedEndpoint", () => {
     it("ignores every endpoint that does not change the account's protection", async () => {
         for (const path of [

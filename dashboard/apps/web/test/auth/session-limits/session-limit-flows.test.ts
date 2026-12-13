@@ -83,10 +83,12 @@ vi.mock("@/lib/two-factor-policy-service", async () => {
     };
 });
 vi.mock("@polaris/auth", async () => {
-    const { world: w } = await import("./harness");
+    const { world: w, tables: t } = await import("./harness");
     return {
         consumeSessionRotation: async () => false,
-        rememberAccountDevice: async () => undefined,
+        rememberAccountDevice: async (userId: string, origin: { userAgent?: string | null }) => {
+            if (origin.userAgent) t.accountDevices.add(`${userId}|${origin.userAgent}`);
+        },
         takeSignInRecord: async () => ({ ...w.signIn })
     };
 });
@@ -353,6 +355,18 @@ describe("signed-in cap, ending the oldest", () => {
         expect(await visit(guard, laptop)).toBe("ok");
     });
 
+    it("gives the last seat to one of two sign-ins arriving at once, never both", async () => {
+        setInstance({ maxSignedIn: 2 });
+        const { guard, limits } = await load(false);
+        const laptop = signIn(browser("laptop"));
+        expect(await visit(guard, laptop)).toBe("ok");
+        const phone = signIn(browser("phone"));
+        const tablet = signIn(browser("tablet"));
+        const verdicts = await Promise.all([visit(guard, phone), visit(guard, tablet)]);
+        expect([...verdicts].sort()).toEqual([limits.SESSION_LIMIT_PATH, "ok"].sort());
+        expect([...tables.states.values()].filter((row) => row.limitHeldAt === null)).toHaveLength(2);
+    });
+
     it("never lets a sign-in still waiting on a step push anybody out", async () => {
         setInstance({ maxSignedIn: 1, overflow: "end-oldest", newDevice: "second-step" });
         const { guard } = await load(false);
@@ -393,6 +407,17 @@ describe("in-use cap", () => {
         advance(16 * MINUTE);
         expect(await visit(guard, laptop)).toBe("ok");
         expect(await visit(guard, tv)).toBe(limits.DEVICES_IN_USE_PATH);
+    });
+
+    it("never counts a sign-in still waiting for approval as a device in use", async () => {
+        setInstance({ maxActive: 1, newDevice: "block" });
+        const { guard } = await load(false);
+        const laptop = signIn(browser("laptop"));
+        expect(await visit(guard, laptop)).toBe("ok");
+        advance(16 * MINUTE);
+        const stranger = signIn(browser("stranger"));
+        expect(await visit(guard, stranger)).toBe("/oauth/pending");
+        expect(await visit(guard, laptop)).toBe("ok");
     });
 
     it("counts one browser once, however many of its sessions are in use", async () => {
@@ -461,6 +486,17 @@ describe("new devices", () => {
         expect(tables.riskDevices.has(`${world.userId}|tablet`)).toBe(false);
         // The known laptop still signs in.
         expect(await visit(guard, signIn(browser("laptop")))).toBe("ok");
+    });
+
+    it("does not take an account left unused, its devices forgotten, for one never used", async () => {
+        setInstance({ newDevice: "block" });
+        const { guard } = await load(false);
+        const laptop = signIn(browser("laptop"));
+        expect(await visit(guard, laptop)).toBe("ok");
+        tables.sessions.delete(laptop.session!.sessionId);
+        tables.states.delete(laptop.session!.sessionId);
+        tables.riskDevices.clear();
+        expect(await visit(guard, signIn(browser("tablet")))).toBe("/oauth/login?newdevice=1");
     });
 
     it("lets the account's very first device in", async () => {

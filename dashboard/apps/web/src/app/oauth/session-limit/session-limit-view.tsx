@@ -19,6 +19,8 @@ import { Button, Card, CardBody, CardHeader, CardTitle, PolarisMark } from "@pol
 export function SessionLimitView({ cap, sessions }: { cap: number; sessions: SeatRow[] }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const seatLabel = (row: SeatRow) =>
+        row.host ? t("sessionLimit.onHost", { origin: row.origin, host: row.host }) : row.origin;
     const [ending, setEnding] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -61,8 +63,8 @@ export function SessionLimitView({ cap, sessions }: { cap: number; sessions: Sea
                                 >
                                     <MonitorSmartphone className="size-5 shrink-0 text-muted-foreground" />
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm" title={session.label}>
-                                            {session.label}
+                                        <p className="truncate text-sm" title={seatLabel(session)}>
+                                            {seatLabel(session)}
                                         </p>
                                         <p className="text-xs text-muted-foreground">
                                             {t.rich("sessionLimit.lastActive", {

@@ -28,6 +28,8 @@ export function DevicesInUseView({
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const seatLabel = (row: SeatRow) =>
+        row.host ? t("sessionLimit.onHost", { origin: row.origin, host: row.host }) : row.origin;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -68,8 +70,8 @@ export function DevicesInUseView({
                                 >
                                     <MonitorSmartphone className="size-5 shrink-0 text-muted-foreground" />
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm" title={device.label}>
-                                            {device.label}
+                                        <p className="truncate text-sm" title={seatLabel(device)}>
+                                            {seatLabel(device)}
                                         </p>
                                         <p className="text-xs text-muted-foreground">
                                             {t.rich("devicesInUse.lastActive", {

@@ -24,6 +24,7 @@ function makeTables() {
         states: new Map<string, Row>(),
         risks: new Map<string, Row>(),
         riskDevices: new Map<string, Row>(),
+        accountDevices: new Set<string>(),
         ended: [] as Array<{ sessionId: string; reason: string }>
     };
 }
@@ -50,7 +51,7 @@ export const tables = shared.__sessionLimitsHarness.tables as ReturnType<typeof 
 export const world = shared.__sessionLimitsHarness.world as ReturnType<typeof makeWorld>;
 
 export function resetWorld(): void {
-    for (const table of [tables.sessions, tables.states, tables.risks, tables.riskDevices]) table.clear();
+    for (const table of [tables.sessions, tables.states, tables.risks, tables.riskDevices, tables.accountDevices]) table.clear();
     tables.ended.length = 0;
     world.isAdmin = false;
     world.passkeys = 0;
@@ -173,7 +174,24 @@ function endSession(id: string): boolean {
 
 const states = (): Row[] => [...tables.states.values()];
 
+/** Seat decisions taken one at a time per lock key, as the database's advisory lock does. */
+const locks = new Map<string, Promise<void>>();
+
 export const prisma = {
+    $executeRaw: async () => 0,
+    $transaction: async <T>(work: (tx: typeof prisma) => Promise<T>): Promise<T> => {
+        const key = "seat";
+        const before = locks.get(key) ?? Promise.resolve();
+        let release!: () => void;
+        const mine = new Promise<void>((resolve) => (release = resolve));
+        locks.set(key, before.then(() => mine));
+        await before;
+        try {
+            return await work(prisma);
+        } finally {
+            release();
+        }
+    },
     user: {
         findUnique: async () => ({
             bannedAt: null,
@@ -258,6 +276,10 @@ export const prisma = {
             return tables.riskDevices.get(key);
         },
         count: async ({ where }: { where: Row }) => [...tables.riskDevices.values()].filter((row) => matches(row, where)).length
+    },
+    accountDevice: {
+        count: async ({ where }: { where: { userId: string } }) =>
+            [...tables.accountDevices].filter((key) => key.startsWith(`${where.userId}|`)).length
     },
     organization: {
         findMany: async () => world.orgLimits.map((sessionLimits) => ({ sessionLimits }))

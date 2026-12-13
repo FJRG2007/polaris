@@ -175,6 +175,44 @@ function seatedWhere(userId: string, sessionId: string, now: Date) {
     } satisfies Prisma.SessionStateWhereInput;
 }
 
+type LimitEnded = { id: string; token: string };
+
+/** Take the sessions' rows away, through whichever client the caller holds. */
+async function deleteForLimit(
+    client: Pick<typeof prisma, "session">,
+    userId: string,
+    sessionIds: readonly string[]
+): Promise<LimitEnded[]> {
+    if (sessionIds.length === 0) return [];
+    const held = await client.session.findMany({
+        where: { userId, id: { in: [...sessionIds] } },
+        select: { id: true, token: true }
+    });
+    if (held.length === 0) return [];
+    await client.session.deleteMany({ where: { userId, id: { in: held.map((row) => row.id) } } });
+    return held;
+}
+
+/** Tell the browsers that held ended sessions why, and record it on the owner's activity. */
+async function recordLimitEnded(
+    userId: string,
+    ended: readonly LimitEnded[],
+    reason: EndedReason,
+    bySessionId: string
+): Promise<void> {
+    for (const row of ended) {
+        await recordEndedSession({ token: row.token, userId, sessionId: row.id, reason });
+        await recordAudit({
+            actorId: userId,
+            action: "account.session.limit-ended",
+            targetType: "session",
+            targetId: row.id,
+            sessionId: bySessionId,
+            metadata: { reason }
+        });
+    }
+}
+
 /**
  * End sessions for a limit: the rows go, the browsers that held them are told why
  * on their next visit, and the owner's activity records it. Answers how many this
@@ -186,26 +224,9 @@ export async function endSessionsForLimit(
     reason: EndedReason,
     bySessionId: string
 ): Promise<number> {
-    if (sessionIds.length === 0) return 0;
-    const held = await prisma.session.findMany({
-        where: { userId, id: { in: [...sessionIds] } },
-        select: { id: true, token: true }
-    });
-    const { count } = await prisma.session.deleteMany({
-        where: { userId, id: { in: held.map((row) => row.id) } }
-    });
-    for (const row of held) {
-        await recordEndedSession({ token: row.token, userId, sessionId: row.id, reason });
-        await recordAudit({
-            actorId: userId,
-            action: "account.session.limit-ended",
-            targetType: "session",
-            targetId: row.id,
-            sessionId: bySessionId,
-            metadata: { reason }
-        });
-    }
-    return count;
+    const ended = await deleteForLimit(prisma, userId, sessionIds);
+    await recordLimitEnded(userId, ended, reason, bySessionId);
+    return ended.length;
 }
 
 /**
@@ -219,35 +240,42 @@ async function signedInSeat(
 ): Promise<string | null> {
     if (!state.limitHeldAt) return null;
     const cap = limits.maxSignedIn;
-    if (cap !== null) {
-        const seated = await prisma.sessionState.count({
-            where: seatedWhere(state.userId, state.sessionId, now)
-        });
-        if (seated >= cap) {
-            if (limits.overflow !== "end-oldest") return SESSION_LIMIT_PATH;
-            // The oldest beyond the newest cap - 1, in an order two racing
-            // requests agree on, so they end the same sessions rather than two.
-            const excess = await prisma.sessionState.findMany({
-                where: seatedWhere(state.userId, state.sessionId, now),
-                orderBy: [{ lastSeenAt: "desc" }, { sessionId: "asc" }],
-                skip: cap - 1,
-                take: SEAT_READ_MAX,
-                select: { sessionId: true }
+    const { verdict, ended } = await prisma.$transaction(async (tx) => {
+        // One seat decision per account at a time: two sign-ins counted at once
+        // would each leave the other out and both take the last seat.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.session-seats:${state.userId}`}))`;
+        let ended: LimitEnded[] = [];
+        if (cap !== null) {
+            const seated = await tx.sessionState.count({
+                where: seatedWhere(state.userId, state.sessionId, now)
             });
-            await endSessionsForLimit(
-                state.userId,
-                excess.map((row) => row.sessionId),
-                "replaced",
-                state.sessionId
-            );
-            if (excess.length === SEAT_READ_MAX) return SESSION_LIMIT_PATH;
+            if (seated >= cap) {
+                if (limits.overflow !== "end-oldest") return { verdict: SESSION_LIMIT_PATH, ended };
+                // The oldest beyond the newest cap - 1, in an order two racing
+                // requests agree on, so they end the same sessions rather than two.
+                const excess = await tx.sessionState.findMany({
+                    where: seatedWhere(state.userId, state.sessionId, now),
+                    orderBy: [{ lastSeenAt: "desc" }, { sessionId: "asc" }],
+                    skip: cap - 1,
+                    take: SEAT_READ_MAX,
+                    select: { sessionId: true }
+                });
+                ended = await deleteForLimit(
+                    tx,
+                    state.userId,
+                    excess.map((row) => row.sessionId)
+                );
+                if (excess.length === SEAT_READ_MAX) return { verdict: SESSION_LIMIT_PATH, ended };
+            }
         }
-    }
-    await prisma.sessionState.updateMany({
-        where: { sessionId: state.sessionId },
-        data: { limitHeldAt: null }
+        await tx.sessionState.updateMany({
+            where: { sessionId: state.sessionId },
+            data: { limitHeldAt: null }
+        });
+        return { verdict: null, ended };
     });
-    return null;
+    await recordLimitEnded(state.userId, ended, "replaced", state.sessionId);
+    return verdict;
 }
 
 /** The devices in use on an account right now, other than this session's. */
@@ -259,6 +287,10 @@ export async function devicesInUse(
     const rows = await prisma.sessionState.findMany({
         where: {
             ...seatedWhere(state.userId, state.sessionId, now),
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            newDeviceRule: null,
             displacedAt: null,
             lastSeenAt: { gte: new Date(now.getTime() - limits.activeWindowMinutes * 60_000) }
         },
@@ -412,11 +444,14 @@ export async function deviceStanding(
         });
         if (before) return { known: true, firstDevice: false };
     }
-    const [devices, sessions] = await Promise.all([
+    // The account's register of the browsers it was signed in from is never
+    // pruned, so an account left unused is not taken for one never used.
+    const [devices, sessions, browsers] = await Promise.all([
         prisma.riskDevice.count({ where: { userId } }),
-        prisma.sessionState.count({ where: { userId, sessionId: { not: sessionId }, newDeviceRule: null } })
+        prisma.sessionState.count({ where: { userId, sessionId: { not: sessionId }, newDeviceRule: null } }),
+        prisma.accountDevice.count({ where: { userId } })
     ]);
-    return { known: false, firstDevice: devices === 0 && sessions === 0 };
+    return { known: false, firstDevice: devices === 0 && sessions === 0 && browsers === 0 };
 }
 
 /** Whether another session could approve this one from Account > Sessions. */

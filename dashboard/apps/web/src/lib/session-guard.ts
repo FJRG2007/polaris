@@ -1102,6 +1102,7 @@ async function continuesSession(
                 userId,
                 approval: "approved",
                 stepUp: null,
+                newDeviceRule: null,
                 session: { expiresAt: { gt: new Date() } }
             },
             select: { sessionId: true }
@@ -1164,6 +1165,7 @@ async function createSessionState(input: {
                 // A session still owing factors is not signed in yet, so it
                 // cannot be the device asked to let another one in.
                 stepUp: null,
+                newDeviceRule: null,
                 sessionId: { not: input.sessionId },
                 session: { expiresAt: { gt: new Date() } }
             },

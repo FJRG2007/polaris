@@ -21,7 +21,8 @@ export type SeatGate = typeof seats.SESSION_LIMIT_PATH | typeof seats.DEVICES_IN
 /** A session or device on either screen, already described. */
 export interface SeatRow {
     readonly id: string;
-    readonly label: string;
+    readonly origin: string;
+    readonly host: string | null;
     readonly lastSeenAt: string;
 }
 
@@ -79,10 +80,10 @@ function described(row: {
     userAgentPlatform: string | null;
     host: string | null;
 }): SeatRow {
-    const origin = describeOrigin(row.ip, row.country, row.userAgent, row.userAgentBrands, row.userAgentPlatform);
     return {
         id: row.sessionId,
-        label: row.host ? `${origin} - ${row.host}` : origin,
+        origin: describeOrigin(row.ip, row.country, row.userAgent, row.userAgentBrands, row.userAgentPlatform),
+        host: row.host,
         lastSeenAt: row.lastSeenAt.toISOString()
     };
 }

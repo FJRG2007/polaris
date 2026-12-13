@@ -2952,7 +2952,7 @@
                 "hint": "Cuántas sesiones pueden estar iniciadas a la vez. Vacío significa sin límite."
             },
             "overflow": {
-                "label": "Cuando un inicio de sesión lo supera",
+                "label": "Si un nuevo acceso lo supera",
                 "hint": "Qué pasa con un inicio de sesión por encima del límite."
             },
             "maxActive": {
@@ -2960,15 +2960,15 @@
                 "hint": "Cuántos dispositivos se pueden usar al mismo tiempo. Los demás siguen con la sesión iniciada. Vacío significa sin límite."
             },
             "newDevice": {
-                "label": "Inicios de sesión desde un dispositivo nuevo",
+                "label": "Accesos desde dispositivo nuevo",
                 "hint": "Un dispositivo es nuevo hasta que un inicio de sesión en él se completa una vez."
             },
             "activeWindowMinutes": {
-                "label": "Cuenta como en uso durante",
+                "label": "En uso durante",
                 "hint": "Cuánto tiempo después de su última acción un dispositivo sigue contando como en uso. 15 minutos por defecto."
             },
             "newDeviceSessionMinutes": {
-                "label": "Duración de la sesión en un dispositivo nuevo",
+                "label": "Duración en dispositivo nuevo",
                 "hint": "Una sesión en un dispositivo nuevo termina pasado este tiempo. Vacío significa la duración habitual."
             }
         },
@@ -2980,7 +2980,7 @@
             "off": "Permitir",
             "notify": "Permitir y avisar",
             "second-step": "Pedir el segundo paso",
-            "passkey": "Pedir una llave de acceso",
+            "passkey": "Pedir llave de acceso",
             "block": "Solo dispositivos ya usados"
         },
         "sources": {
