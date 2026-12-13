@@ -1,8 +1,9 @@
 # BUG-0385: A table row's actions stacked one on top of the other
 
-- **Area:** UI (every list table with row actions)
-- **Status:** Fixed
-- **Reported:** 2026-12-13, by the owner (AI providers table)
+- Area: UI (every list table with row actions)
+- Status: Fixed
+- Reported: 2026-12-13, by the owner (AI providers table)
+- Where: `dashboard/apps/web/src/components/model-keys/model-keys-view.tsx`, `dashboard/apps/web/test/design/action-rows-wrap.test.ts`
 
 ## What happened
 
@@ -14,8 +15,9 @@ server panels.
 
 ## Why
 
-The button-wrap sweep (BUG-0380) added `flex-wrap` to every end-aligned row of
-buttons, including the actions row inside a table cell. That cell is only as
+The button-wrap sweep (`docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`)
+added `flex-wrap` to every end-aligned row of buttons, including the actions
+row inside a table cell. That cell is only as
 wide as its contents, so the browser wrapped each button onto its own line.
 
 ## Fix
