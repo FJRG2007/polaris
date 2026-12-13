@@ -118,6 +118,7 @@ export * from "./request-origin.js";
 export * from "./user-agent.js";
 export * from "./session-binding.js";
 export * from "./session-risk.js";
+export * from "./session-limits.js";
 export * from "./device-identity.js";
 export * from "./device-pairing.js";
 export * from "./session-names.js";

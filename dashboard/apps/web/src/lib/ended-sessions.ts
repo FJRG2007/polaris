@@ -25,7 +25,18 @@ import { parseCookies } from "better-auth/cookies";
 import { presentedSessionTokens } from "@polaris/auth";
 
 /** Every reason the guard ends a session for. */
-export const ENDED_REASONS = ["banned", "lockdown", "expired", "blocked", "compromised", "denied"] as const;
+export const ENDED_REASONS = [
+    "banned",
+    "lockdown",
+    "expired",
+    "blocked",
+    "compromised",
+    "denied",
+    // Signed out to make room for a newer sign-in under the signed-in cap.
+    "replaced",
+    // A sign-in from a device the account never used, under a rule that refuses one.
+    "new-device"
+] as const;
 export type EndedReason = (typeof ENDED_REASONS)[number];
 
 /** How long a browser is told why it was signed out, if nobody dismisses it. */

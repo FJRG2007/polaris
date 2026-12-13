@@ -17,7 +17,14 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 /** How often to ask whether the decision has been made. */
 const POLL_MS = 5000;
 
-export function PendingView({ requestedAt }: { requestedAt: string }) {
+export function PendingView({
+    requestedAt,
+    newDevice = false
+}: {
+    requestedAt: string;
+    /** Held as a device the account has never used. */
+    newDevice?: boolean;
+}) {
     const router = useRouter();
     const t = useTranslations("auth");
     const [error, setError] = useState<string | null>(null);
@@ -41,7 +48,9 @@ export function PendingView({ requestedAt }: { requestedAt: string }) {
                 </CardHeader>
                 <CardBody className="flex flex-col items-center gap-3 text-center">
                     <ShieldQuestion className="size-8 text-muted-foreground" />
-                    <p className="text-sm text-muted-foreground">{t("pending.body")}</p>
+                    <p className="text-sm text-muted-foreground">
+                        {newDevice ? t("pending.newDevice") : t("pending.body")}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                         {t.rich("pending.requested", {
                             time: <RelativeTime key="time" iso={requestedAt} />

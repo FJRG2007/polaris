@@ -11,7 +11,7 @@
  * other function takes ids that have already been cleared.
  */
 
-import { prisma } from "@polaris/db";
+import { Prisma, prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { organizationPolicy } from "./policy";
 import { roomForOne } from "./quotas";
@@ -573,6 +573,20 @@ export async function orgIdForSlug(slug: string): Promise<string | null> {
  *  is in force is `chat/isolation`, which also asks the instance. */
 export async function setOrgChat(orgId: string, isolated: boolean): Promise<void> {
     await prisma.organization.update({ where: { id: orgId }, data: { chatIsolated: isolated } });
+}
+
+/** The organization's session limits for its members (core session-limits). */
+export async function orgSessionLimits(orgId: string): Promise<core.SessionLimitLayer> {
+    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { sessionLimits: true } });
+    return core.parseSessionLimitLayer(org?.sessionLimits ?? null);
+}
+
+/** Set them; a layer that sets nothing is stored as none. */
+export async function setOrgSessionLimits(orgId: string, layer: core.SessionLimitLayer): Promise<void> {
+    await prisma.organization.update({
+        where: { id: orgId },
+        data: { sessionLimits: core.layerSetsAnything(layer) ? (layer as Prisma.InputJsonObject) : Prisma.DbNull }
+    });
 }
 
 /** The organization's own sealed-chat device limit in days; null is the instance's. */

@@ -47,6 +47,37 @@ export async function notifySessionOpened(input: { userId: string; origin: strin
 }
 
 /**
+ * A sign-in from a device the account has never used, under a new-device rule.
+ * Takes the place of the ordinary "signed in" alert rather than adding to it: one
+ * alert per sign-in, and this one says the part worth reading. `held` is a
+ * sign-in still waiting on something (approval, a second step, a passkey);
+ * `refused` is one the rule turned away.
+ */
+export async function notifyNewDevice(input: {
+    userId: string;
+    origin: string;
+    sessionId: string;
+    outcome: "signed-in" | "held" | "refused";
+}): Promise<void> {
+    const t = await wordsFor(input.userId, "notices");
+    await notify({
+        userId: input.userId,
+        event: "account.session.opened",
+        title: t(
+            input.outcome === "held"
+                ? "session.newDeviceHeld"
+                : input.outcome === "refused"
+                  ? "session.newDeviceRefused"
+                  : "session.newDevice"
+        ),
+        body: input.origin,
+        href: SESSIONS_HREF,
+        actionRequired: input.outcome !== "signed-in",
+        condition: deviceNoticeKey(input.sessionId)
+    });
+}
+
+/**
  * Raise the alert for sessions that have just ended, however many and whatever
  * ended them. `reason` says which, in the recipient's terms: they are reading it
  * to find out whether it was them.

@@ -27,6 +27,7 @@ import { orgChatOffered } from "@/lib/chat/isolation";
 import { sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { INACTIVE_DEVICE_DAYS, inactiveDeviceDays } from "@/lib/chat/e2ee/mls-delivery";
 import { canCreateOrganization } from "@/lib/orgs/policy";
+import { forgetSessionLimits, inheritedSessionLimits } from "@/lib/session-limits";
 import * as invitations from "@/lib/orgs/invitation-service";
 import { findInviteCandidates, type InviteCandidate } from "@/lib/orgs/invite-search";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -195,6 +196,51 @@ export async function setOrgSealedDeviceDaysAction(
         await record(caller.id, orgId, "org.sealed-device-days", { days: parsed.data });
         refresh();
         return {};
+    } catch (caught) {
+        return failure(caught, "errors.saveThat");
+    }
+}
+
+/**
+ * The organization's session limits and new-device rule for its members. Within
+ * the instance's, never past it; loosening the organization's own asks for a
+ * fresh proof. Never binds an instance administrator (core
+ * `sessionLimitLayersFor`), so no organization can lock out who runs Polaris.
+ */
+export async function setOrgSessionLimitsAction(
+    orgId: string,
+    input: unknown
+): Promise<{ error?: string; ok?: string; stepUp?: boolean }> {
+    const user = await requireUser();
+    const caller = { id: user.id, isAdmin: user.isAdmin };
+    const t = await getTranslations("components");
+    const parsedId = z.string().uuid().safeParse(orgId);
+    const parsed = core.sessionLimitLayerInputSchema.safeParse(input);
+    if (!parsedId.success || !parsed.success) return { error: t("sessionLimits.errors.checkForm") };
+    const next = parsed.data;
+    try {
+        await orgs.requireOrgPermission(caller, parsedId.data, "settings.manage");
+        const [inherited, previous] = await Promise.all([
+            inheritedSessionLimits("organization", { userId: user.id, isAdmin: user.isAdmin }),
+            orgs.orgSessionLimits(parsedId.data)
+        ]);
+        if (core.looserThanInherited(next, inherited).length > 0)
+            return { error: t("sessionLimits.errors.looser") };
+        if (JSON.stringify(previous) === JSON.stringify(next)) return { ok: t("sessionLimits.saved") };
+        const lowering = core.lowersSessionLimits(previous, next);
+        if (lowering) {
+            const unproved = await stepUpRefusal(user, "lower-security");
+            if (unproved) return unproved;
+        }
+        await orgs.setOrgSessionLimits(parsedId.data, next);
+        forgetSessionLimits();
+        await record(user.id, parsedId.data, "org.session-limits", {
+            before: previous,
+            after: next,
+            ...(lowering ? { lowered: true } : {})
+        });
+        refresh();
+        return { ok: t("sessionLimits.saved") };
     } catch (caught) {
         return failure(caught, "errors.saveThat");
     }

@@ -2,7 +2,10 @@
     "session": {
         "opened": "Se ha iniciado sesión en tu cuenta",
         "closed": "{count, plural, one {Se ha cerrado una sesión} other {Se han cerrado # sesiones}}",
-        "awaitingApproval": "Un nuevo inicio de sesión espera tu aprobación"
+        "awaitingApproval": "Un nuevo inicio de sesión espera tu aprobación",
+        "newDevice": "Se inició sesión en tu cuenta desde un dispositivo nuevo",
+        "newDeviceHeld": "Un dispositivo nuevo intenta iniciar sesión en tu cuenta",
+        "newDeviceRefused": "Se rechazó un inicio de sesión desde un dispositivo nuevo"
     },
     "breach": {
         "signedOut": "{reason} Se ha cerrado su sesión.",

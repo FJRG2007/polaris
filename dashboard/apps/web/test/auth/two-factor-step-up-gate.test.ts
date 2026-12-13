@@ -190,7 +190,7 @@ describe("an instance that requires passkeys or security keys", () => {
         db.sessionState.findUnique.mockResolvedValue(existingState());
         keys.owesPhishingResistantSignIn.mockResolvedValueOnce(true);
         expect(await guardSession(input)).toEqual({ ok: false, redirect: "/oauth/security-key" });
-        expect(keys.owesPhishingResistantSignIn).toHaveBeenCalledWith("user-1", "session-1", false);
+        expect(keys.owesPhishingResistantSignIn).toHaveBeenCalledWith("user-1", "session-1", false, expect.objectContaining({ newDeviceRule: null }));
     });
 
     it("asks with the account's admin flag, for a requirement on administrators only", async () => {
@@ -213,7 +213,7 @@ describe("an instance that requires passkeys or security keys", () => {
         });
         db.sessionState.findUnique.mockResolvedValue(existingState());
         expect((await guardSession(input)).ok).toBe(true);
-        expect(keys.owesPhishingResistantSignIn).toHaveBeenCalledWith("user-1", "session-1", true);
+        expect(keys.owesPhishingResistantSignIn).toHaveBeenCalledWith("user-1", "session-1", true, expect.objectContaining({ newDeviceRule: null }));
     });
 });
 

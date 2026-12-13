@@ -14,18 +14,23 @@ import { listAccountRules, reputationAvailable } from "@/lib/account-rules";
 import { clientIp } from "@/lib/request-context";
 import { requireUser } from "@/lib/session";
 import { AccessView } from "./access-view";
+import { SessionLimitsCard } from "@/components/session-limits-card";
+import { accountSessionLimits, inheritedSessionLimits } from "@/lib/session-limits";
+import { saveAccountSessionLimitsAction } from "./limit-actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function AccessPage() {
     const user = await requireUser();
     const t = await getTranslations("account");
-    const [rules, groups, ip, enforced, reputation] = await Promise.all([
+    const [rules, groups, ip, enforced, reputation, ownLimits, inheritedLimits] = await Promise.all([
         listAccountRules(user.id),
         listAccessGroups(user.id),
         clientIp(),
         resolveEnforcedRules(user.id),
-        reputationAvailable()
+        reputationAvailable(),
+        accountSessionLimits(user.id),
+        inheritedSessionLimits("account", { userId: user.id, isAdmin: user.isAdmin })
     ]);
 
     return (
@@ -50,6 +55,16 @@ export default async function AccessPage() {
                     enforced={enforced}
                 />
             </Messages>
+            {/* How many sessions and devices, and what a new device has to do:
+                the account's own, inside what the instance and its
+                organizations set. */}
+            <SessionLimitsCard
+                level="account"
+                value={ownLimits}
+                inherited={inheritedLimits}
+                onSave={saveAccountSessionLimitsAction}
+                stepUpPurpose="account-profile"
+            />
         </div>
     );
 }

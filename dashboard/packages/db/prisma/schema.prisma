@@ -1732,6 +1732,10 @@ model UserSecurity {
     // protects an account whose password has just been taken, at the cost of
     // making a genuine new laptop wait, and that is the owner's call to make.
     newDeviceGraceDays   Int       @default(0)
+    // The account's own session limits and new-device rule (@polaris/core
+    // session-limits), as JSON. Null sets nothing. Stacked under the instance's
+    // and every organization's: the account can only tighten them.
+    sessionLimits        Json?
     // Sign-in restrictions set directly on the account, on top of whatever the
     // attached access groups contribute. JSON string arrays for SQLite
     // portability; empty everywhere means no restriction.
@@ -2296,6 +2300,16 @@ model SessionState {
     // says it cannot reach.
     browserMark  String?
     machineMark  String?
+    // Session limits (lib/session-limits). limitHeldAt: a new sign-in not yet
+    // given a seat under the signed-in cap; it counts as signed in once it has
+    // one. displacedAt: another device took this one's place under the
+    // in-use cap - still signed in, not in use until it takes a seat back.
+    // newDeviceRule: the new-device rule this sign-in is held to (second-step,
+    // passkey, block); the device becomes a known one only once it clears.
+    // All three null on every session before this, which is "nothing owed".
+    limitHeldAt   DateTime?
+    displacedAt   DateTime?
+    newDeviceRule String?
     createdAt  DateTime  @default(now())
 
     session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -7347,6 +7361,10 @@ model Organization {
     // several organizations gets the strictest. Null, the default and every
     // existing organization's value, is the instance's limit.
     sealedDeviceDays Int?
+    // The organization's session limits and new-device rule for its members
+    // (@polaris/core session-limits), as JSON. Null sets nothing; the instance's
+    // limits still apply, and a member can only tighten what this sets.
+    sessionLimits Json?
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 

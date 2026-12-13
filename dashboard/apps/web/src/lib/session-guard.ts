@@ -45,6 +45,9 @@ import {
 import {
     bindingBreach,
     describeClient,
+    newDeviceAction,
+    type EffectiveSessionLimits,
+    type NewDeviceAction,
     isHandheld,
     securityProfileBindsSession,
     sessionCeilingMinutes,
@@ -65,9 +68,14 @@ import {
     owesPhishingResistantSignIn,
     owesPhone
 } from "@/lib/instance-security";
-import { beginSignInStepUp, STEP_UP_PATH } from "@/lib/two-factor-policy-service";
+import { beginSignInStepUp, planAskAgain, STEP_UP_PATH } from "@/lib/two-factor-policy-service";
 import { securityProfileOf } from "@/lib/security-profile";
-import { notifySessionOpened, notifySessionsClosed } from "@/lib/notifications/session-events";
+import {
+    notifyNewDevice,
+    notifySessionOpened,
+    notifySessionsClosed
+} from "@/lib/notifications/session-events";
+import * as seats from "@/lib/session-limits";
 import { takeContinuation } from "@/lib/handoff-continuation";
 import {
     consumeSessionRotation,
@@ -341,9 +349,10 @@ export const SECURITY_KEY_PATH = "/oauth/security-key";
 async function phishingResistantVerdict(
     userId: string,
     sessionId: string,
-    isAdmin: boolean
+    isAdmin: boolean,
+    held?: { newDeviceRule: string | null; signInMethod: string | null }
 ): Promise<SessionVerdict | null> {
-    return (await owesPhishingResistantSignIn(userId, sessionId, isAdmin))
+    return (await owesPhishingResistantSignIn(userId, sessionId, isAdmin, held))
         ? { ok: false, redirect: SECURITY_KEY_PATH }
         : null;
 }
@@ -389,7 +398,10 @@ export async function guardSession({
                         pinHash: true,
                         bindSessionsToClient: true,
                         pinSessionsToAddress: true,
-                        lockdownAt: true
+                        lockdownAt: true,
+                        // The account's own session limits; the rest of the
+                        // stack is read only when a seat check is due.
+                        sessionLimits: true
                     }
                 }
             }
@@ -409,6 +421,15 @@ export async function guardSession({
     // tightens applies to sessions opened once it was in force, never to one
     // already open when it was chosen.
     const profile = await securityProfileOf(userId);
+    // The session limits and new-device rule that apply (lib/session-limits).
+    // Read at most once, and only on a request that needs them.
+    let limitsRead: Promise<EffectiveSessionLimits> | null = null;
+    const limits = () =>
+        (limitsRead ??= seats.sessionLimitsFor({
+            userId,
+            isAdmin: record.isAdmin === true,
+            account: settings?.sessionLimits ?? null
+        }));
 
     // 0. What the owner did to their own account, which is decided before
     //    anything about this session because it decides whether there is an
@@ -699,8 +720,15 @@ export async function guardSession({
                 deviceName: claimedKey ? device.name : null,
                 marks,
                 vpnExitIp: ownExit ? (ip ?? null) : null,
-                sessionCreatedAt
+                sessionCreatedAt,
+                limits: await limits(),
+                isAdmin: record.isAdmin === true
             });
+            // Refused as a device the account never used, or gone under us
+            // (the request that won the race refused it): nothing is served.
+            if (created.approval === "refused")
+                return { ok: false, redirect: "/oauth/login?newdevice=1" };
+            if (created.approval === "denied") return { ok: false, redirect: "/oauth/login" };
             if (created.approval === "pending") return { ok: false, redirect: "/oauth/pending" };
             // The sign-in owes more factors than the one it answered: held until
             // it pays them, exactly like a session waiting for approval.
@@ -715,15 +743,31 @@ export async function guardSession({
             // The session is real from here, so it faces the same demand every
             // later request faces. Returning early without asking would let one
             // request through per sign-in, which is one more than none.
-            return (
+            const owedFirst =
                 (await secondFactorVerdict(
                     record.twoFactorEnabled === true,
                     securityProfileBindsSession(profile, sessionCreatedAt)
                 )) ??
                 (await phoneVerdict(userId, record.isAdmin === true, record.phones.length > 0)) ??
-                (await phishingResistantVerdict(userId, sessionId, record.isAdmin === true)) ??
-                ALLOWED
-            );
+                (await phishingResistantVerdict(userId, sessionId, record.isAdmin === true));
+            if (owedFirst) return owedFirst;
+            // Last: a seat under the session limits, once nothing else holds it.
+            const seat = await seats.seatVerdict({
+                state: {
+                    sessionId,
+                    userId,
+                    lastSeenAt: new Date(now),
+                    limitHeldAt: created.limitHeld ? new Date(now) : null,
+                    displacedAt: null,
+                    browserMark: marks.browserMark ?? null,
+                    machineMark: marks.machineMark ?? null
+                },
+                limits: await limits(),
+                touch,
+                firstSight: true,
+                now: new Date(now)
+            });
+            return seat ? { ok: false, redirect: seat } : ALLOWED;
         }
         // On the account's own VPN the session keeps the address (and country) it
         // had outside the tunnel; the exit is recorded beside it.
@@ -785,12 +829,42 @@ export async function guardSession({
     // 6a. The instance's demand that this session was opened with a passkey or a
     //     security key. After the second factor, so an account that has neither
     //     arms the factor first and is not asked two things at once.
-    const keyOwed = await phishingResistantVerdict(userId, sessionId, record.isAdmin === true);
+    const keyOwed = await phishingResistantVerdict(userId, sessionId, record.isAdmin === true, {
+        newDeviceRule: state.newDeviceRule ?? null,
+        signInMethod: state.signInMethod ?? null
+    });
     if (keyOwed) return keyOwed;
 
     // 6b. A temporary password from an administrator. Nothing else is served
     //     until the account replaces it with one only its owner knows.
     if (record.passwordChangeRequired) return { ok: false, redirect: PASSWORD_CHANGE_PATH };
+
+    // 6c. A sign-in from a new device that has cleared what its rule asked - an
+    //     approval, a second step, a passkey: the device is a known one now.
+    if (state.newDeviceRule) await seats.releaseNewDevice(state);
+
+    // 6d. A seat under the session limits: the signed-in cap for a new sign-in
+    //     still waiting for one, the in-use cap for a device coming back after
+    //     the window. Checked only when the stamp below is due anyway, or the
+    //     session is held by one of them, so the session in steady use pays
+    //     nothing - and with no limits configured it is never a query.
+    if (
+        seats.seatCheckDue(state, {
+            firstSight: false,
+            touch,
+            now,
+            staleAfterMs: ACTIVITY_WRITE_INTERVAL_MS
+        })
+    ) {
+        const seat = await seats.seatVerdict({
+            state,
+            limits: await limits(),
+            touch,
+            firstSight: false,
+            now: new Date(now)
+        });
+        if (seat) return { ok: false, redirect: seat };
+    }
 
     // 7. Keep the activity stamp fresh, but not on every single request. A
     //    session opened before the host was recorded adopts it here, which is the
@@ -1076,8 +1150,12 @@ async function createSessionState(input: {
     /** The exit of the account's own VPN the session was opened on, if any. */
     vpnExitIp?: string | null;
     sessionCreatedAt: Date;
-}): Promise<{ approval: string; stepUp: boolean }> {
+    /** The session limits and new-device rule that apply to the account. */
+    limits: EffectiveSessionLimits;
+    isAdmin: boolean;
+}): Promise<{ approval: string; stepUp: boolean; limitHeld?: boolean }> {
     let approval = "approved";
+    const limitHeld = input.limits.maxSignedIn !== null;
     if (input.requireApproval && !(await consumeSessionRotation(input.userId, input.ip ?? null))) {
         const approver = await prisma.sessionState.findFirst({
             where: {
@@ -1123,11 +1201,14 @@ async function createSessionState(input: {
                 deviceKey: input.deviceKey ?? null,
                 deviceName: input.deviceName ?? null,
                 browserMark: input.marks?.browserMark ?? null,
-                machineMark: input.marks?.machineMark ?? null
+                machineMark: input.marks?.machineMark ?? null,
+                // Waiting for a seat under the signed-in cap, which it is given
+                // (or not) once every other gate has let it through.
+                limitHeldAt: limitHeld ? new Date() : null
             }
         });
     } catch {
-        return adoptRacedState(input.sessionId);
+        return { ...(await adoptRacedState(input.sessionId)), limitHeld };
     }
 
     const signIn = await takeSignInRecord(input.userId);
@@ -1161,12 +1242,52 @@ async function createSessionState(input: {
             userAgent: userAgent ?? null
         });
     }
+    // A device the account has never used, under the new-device rule. Decided
+    // before the row is written below, so everything the sign-in owes lands in
+    // one statement: a request racing this one waits for that write and must
+    // never read a row that owes less than it will.
+    const device = continued
+        ? null
+        : await judgeNewDevice({
+              userId: input.userId,
+              sessionId: input.sessionId,
+              mark: deviceMarkOf(input.marks),
+              limits: input.limits,
+              isAdmin: input.isAdmin,
+              signIn,
+              owesStep: policy.stepUp !== null,
+              approval
+          });
+    const origin = () =>
+        describeOrigin(input.ip, input.country, userAgent, userAgentBrands, userAgentPlatform);
+    if (device?.action === "refuse") {
+        if (await revokeSession(input.sessionId, "new-device")) {
+            await recordAudit({
+                actorId: input.userId,
+                action: "account.signin.new-device-refused",
+                targetType: "session",
+                targetId: input.sessionId,
+                metadata: { ip: input.ip ?? null }
+            });
+            await notifyNewDevice({
+                userId: input.userId,
+                sessionId: input.sessionId,
+                outcome: "refused",
+                origin: origin()
+            });
+        }
+        return { approval: "refused", stepUp: false };
+    }
+    const heldApproval = device?.action === "approve" && approval !== "pending";
+    if (heldApproval) approval = "pending";
+    const stepUp = policy.stepUp ?? device?.stepUp ?? null;
     const decided = await prisma.sessionState.updateMany({
         where: { sessionId: input.sessionId },
         data: {
-            ...(continued ? { approval } : {}),
+            ...(continued || heldApproval ? { approval } : {}),
+            ...(device?.held ? { newDeviceRule: device.held } : {}),
             country: policy.country,
-            stepUp: policy.stepUp,
+            stepUp,
             signInMethod: signIn.method,
             secondFactor: signIn.secondFactor,
             // Set only for a sign-in somebody else had to answer for - a
@@ -1179,7 +1300,7 @@ async function createSessionState(input: {
     });
     // The row went away under us (the session was ended mid-request). What is
     // left must not read as a session that owes nothing.
-    if (decided.count === 0) return { approval, stepUp: true };
+    if (decided.count === 0) return { approval, stepUp: true, limitHeld };
 
     // The risk engine's first look: dates the device, scores the sign-in and
     // sets what this session is allowed (lib/session-risk). Never throws.
@@ -1189,8 +1310,12 @@ async function createSessionState(input: {
         sessionCreatedAt: input.sessionCreatedAt,
         marks: input.marks,
         platform: userAgentPlatform ?? null,
-        country: policy.country
+        country: policy.country,
+        // A device still held by the new-device rule is dated once it clears.
+        recordDevice: !device?.held
     });
+    if (device && !device.known && input.limits.newDeviceSessionMinutes !== null)
+        await seats.capNewDeviceSession(input.sessionId, input.limits.newDeviceSessionMinutes);
 
     // The account's register of the browsers it has ever been signed in from,
     // which is what dates a device for the new-device wait. Written here because
@@ -1220,9 +1345,24 @@ async function createSessionState(input: {
             ...(signIn.authorizedBy ? { authorizedBy: signIn.authorizedBy.device } : {}),
             // A move to another address of this Polaris rather than a sign-in:
             // kept in the log as what it was, and not announced.
-            ...(continued ? { continued: true } : {})
+            ...(continued ? { continued: true } : {}),
+            // What the new-device rule did with this sign-in, when it applied.
+            ...(device && !device.known ? { newDevice: device.action } : {})
         }
     });
+    // Announced as a new device rather than as an ordinary sign-in when the
+    // account has a rule about new devices: one alert, the one worth reading.
+    const announceNewDevice = device !== null && !device.known && input.limits.newDevice !== "off";
+    const heldNow = stepUp !== null || device?.held !== null;
+    // A sign-in waiting for approval has its own alert below, which says the same.
+    if (announceNewDevice && approval !== "pending") {
+        await notifyNewDevice({
+            userId: input.userId,
+            sessionId: input.sessionId,
+            outcome: heldNow ? "held" : "signed-in",
+            origin: origin()
+        });
+    }
 
     if (approval === "pending") {
         await recordAudit({
@@ -1245,7 +1385,7 @@ async function createSessionState(input: {
             href: "/account/sessions",
             actionRequired: true
         });
-    } else if (!continued) {
+    } else if (!continued && !announceNewDevice) {
         // Only for a session that can actually be used. One still waiting has its
         // own alert above, and announcing it twice would report a sign-in that
         // has not happened yet as one that has. Nor for a continuation: the same
@@ -1264,5 +1404,81 @@ async function createSessionState(input: {
             )
         });
     }
-    return { approval, stepUp: policy.stepUp !== null };
+    return { approval, stepUp: stepUp !== null, limitHeld };
+}
+
+/**
+ * What the new-device rule does with a sign-in (core `newDeviceAction`), with
+ * what it needs read only when the answer depends on it. Null when neither the
+ * rule nor the new-device ceiling is set, which costs nothing.
+ *
+ * `held` is the rule the session is held to until it clears - the device is
+ * dated as known only then. A step that cannot be asked degrades to an alert:
+ * a rule must never ask for something nobody can answer.
+ */
+async function judgeNewDevice(input: {
+    userId: string;
+    sessionId: string;
+    mark: string | null;
+    limits: EffectiveSessionLimits;
+    isAdmin: boolean;
+    signIn: CollectedSignIn;
+    owesStep: boolean;
+    approval: string;
+}): Promise<{
+    known: boolean;
+    action: NewDeviceAction;
+    held: "second-step" | "passkey" | "block" | null;
+    stepUp: string | null;
+} | null> {
+    const { limits } = input;
+    if (limits.newDevice === "off" && limits.newDeviceSessionMinutes === null) return null;
+    try {
+        const standing = await seats.deviceStanding(input.userId, input.sessionId, input.mark);
+        if (standing.known) return { known: true, action: "allow", held: null, stepUp: null };
+        const rule = limits.newDevice;
+        const [hasPasskey, approver] = await Promise.all([
+            rule === "passkey" || rule === "block"
+                ? prisma.passkey
+                      .count({ where: { userId: input.userId, disabledAt: null } })
+                      .then((count) => count > 0)
+                : false,
+            rule === "block"
+                ? input.approval === "pending" || seats.hasApprover(input.userId, input.sessionId)
+                : false
+        ]);
+        let action = newDeviceAction({
+            rule,
+            ruleFrom: limits.from.newDevice,
+            known: false,
+            firstDevice: standing.firstDevice,
+            isAdmin: input.isAdmin,
+            signInMethod: input.signIn.method,
+            secondFactor: input.signIn.secondFactor,
+            alreadyOwesStep: input.owesStep,
+            // Whether a code can reach the account is asked by planning one.
+            canAskStep: true,
+            hasPasskey,
+            hasApprover: approver
+        });
+        let stepUp: string | null = null;
+        if (action === "second-step" && !input.owesStep) {
+            stepUp = await planAskAgain(input.userId, "new-device");
+            if (!stepUp) action = "notify";
+        }
+        const held =
+            action === "second-step"
+                ? "second-step"
+                : action === "passkey"
+                  ? "passkey"
+                  : action === "approve"
+                    ? "block"
+                    : null;
+        return { known: false, action, held, stepUp };
+    } catch (error) {
+        // An unreadable answer is no rule, the behavior before rules existed:
+        // a lookup failing must not be what locks somebody out.
+        console.error("polaris: new-device rule not applied:", error);
+        return null;
+    }
 }

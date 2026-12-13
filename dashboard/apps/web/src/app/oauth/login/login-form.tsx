@@ -59,7 +59,10 @@ const SESSION_NOTICES: Readonly<Record<string, NamespaceKey<"auth">>> = {
     // Said plainly, because whoever is reading it is either the owner - who
     // pressed this themselves and needs to know it worked - or somebody holding
     // their password, who learns only that it did not.
-    lockdown: "login.sessionNotices.lockdown"
+    lockdown: "login.sessionNotices.lockdown",
+    // A device the account has never used, under a rule that accepts known
+    // devices only. Says what to do, since the owner is usually who reads it.
+    newdevice: "login.sessionNotices.newDevice"
 };
 
 /**
