@@ -4,7 +4,7 @@
 //   node .github/scripts/affected-tests.mjs select <base> [head]   # JSON on stdout
 //   node .github/scripts/affected-tests.mjs plan <selection.json>  # shards, as GitHub output
 //   node .github/scripts/affected-tests.mjs map                    # what each test reads, JSON
-//   node .github/scripts/affected-tests.mjs scopes <base> [head]   # ci_only / scripts, as GitHub output
+//   node .github/scripts/affected-tests.mjs scopes <base> [head]   # ci_only / scripts / standalone, as GitHub output
 //
 // A test is affected when a changed file is the test itself, is in its import
 // graph, or is a file or folder the test (or code it imports) reads by path -
@@ -930,6 +930,67 @@ export function scopes(changed) {
     };
 }
 
+/** The apps Dashboard CI's `apps` job checks, by workspace name (STANDALONE_APPS in dashboard-ci.yml). */
+export const STANDALONE_APPS = ["@polaris/extension", "@polaris/companion", "@polaris/streamdeck", "@polaris/site"];
+
+/** Files at the dashboard's root every workspace's install, typecheck or lint reads. */
+const DASHBOARD_ROOT_INPUTS = /^dashboard\/(package\.json|\.npmrc|tsconfig[^/]*\.json|eslint[^/]*|\.prettierrc[^/]*|prettier[^/]*|patches\/.*)$/;
+
+/**
+ * The workspace folders the standalone apps reach: their own, and every @polaris/*
+ * workspace they depend on, transitively.
+ * @param {Map<string, { dir: string, deps: string[] }>} workspaces by package name
+ * @returns {string[]}
+ */
+export function standaloneDirs(workspaces) {
+    const seen = new Set();
+    const queue = STANDALONE_APPS.filter((name) => workspaces.has(name));
+    while (queue.length) {
+        const name = queue.shift();
+        if (seen.has(name)) continue;
+        seen.add(name);
+        for (const dep of workspaces.get(name).deps) if (workspaces.has(dep)) queue.push(dep);
+    }
+    return [...seen].map((name) => workspaces.get(name).dir).sort();
+}
+
+/**
+ * Whether a change reaches the standalone apps, so their job has something to check
+ * (BUG-0384: it ran on every push and pull request that touched the dashboard).
+ *   changed     the changed paths, or null when they cannot be read (answers true)
+ *   dirs        standaloneDirs()
+ *   lockReaches whether the lockfile change alters what those workspaces install
+ * @param {string[] | null} changed
+ * @param {string[]} dirs
+ * @param {() => boolean} lockReaches
+ */
+export function reachesStandalone(changed, dirs, lockReaches) {
+    if (!changed) return true;
+    return changed.some((file) => {
+        if (dirs.some((dir) => file.startsWith(`${dir}/`))) return true;
+        if (DASHBOARD_ROOT_INPUTS.test(file) || DASHBOARD_CI_INPUTS.test(file)) return true;
+        if (file === "dashboard/package-lock.json") return lockReaches();
+        return false;
+    });
+}
+
+/** Every dashboard workspace on disk, by package name, with its @polaris/* dependencies. */
+function readWorkspaces(root) {
+    const workspaces = new Map();
+    for (const group of ["apps", "packages", "services"]) {
+        const base = path.join(root, "dashboard", group);
+        if (!fs.existsSync(base)) continue;
+        for (const name of fs.readdirSync(base)) {
+            const file = path.join(base, name, "package.json");
+            if (!fs.existsSync(file)) continue;
+            const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+            const deps = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies });
+            workspaces.set(manifest.name, { dir: `dashboard/${group}/${name}`, deps: deps.filter((dep) => dep.startsWith("@polaris/")) });
+        }
+    }
+    return workspaces;
+}
+
 /**
  * How the web suite is laid out for a selection: GitHub output lines.
  * @param {{ mode: string, reason: string, tests: string[], total: number }} selection
@@ -968,7 +1029,18 @@ function main() {
         try {
             if (base) changed = changedFiles(root, base, head).changed;
         } catch {}
-        process.stdout.write(Object.entries(scopes(changed)).map(([key, value]) => `${key}=${value}\n`).join(""));
+        let standalone = true;
+        try {
+            const dirs = standaloneDirs(readWorkspaces(root));
+            const lockReaches = () => {
+                const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "npm-lock-reaches.mjs");
+                const workspaces = ["", ...dirs.map((dir) => dir.replace(/^dashboard\//, ""))];
+                return child.execFileSync(process.execPath, [script, base, head, ...workspaces], { cwd: root, encoding: "utf8" }).trim() !== "false";
+            };
+            standalone = dirs.length === 0 || reachesStandalone(changed, dirs, lockReaches);
+        } catch {}
+        const answer = { ...scopes(changed), standalone };
+        process.stdout.write(Object.entries(answer).map(([key, value]) => `${key}=${value}\n`).join(""));
         return;
     }
     if (command === "map") {
