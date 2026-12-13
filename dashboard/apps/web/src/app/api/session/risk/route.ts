@@ -10,15 +10,15 @@
  * token, and the soft signals only a page can see (a private window, the
  * fingerprint parts, the Polaris extension's statement). A wrong signature ends
  * the session as stolen. A bound session whose browser no longer has its key is
- * not: the key may simply have been wiped, so the session is asked for the
- * second step again and then enrolls a new key.
+ * not: the key may simply have been wiped, so the session is unbound and
+ * enrolls a new key.
  *
  * A copy of the cookie that sends no proof at all is not caught here: the key's
  * freshness is the session's, kept up by its owner. What ties it to the key is
  * the rotor - a bound session is handed a new generation only by a call the key
  * answered, so a copy cannot keep pace and is caught by the rotor when it
- * presents a generation the owner has moved past, or asked for the second step
- * again when it presents none once the owner's browser has shown one.
+ * presents a generation the owner has moved past. One that presents none is
+ * only unbound (BUG-0387).
  */
 
 import { z } from "zod";
@@ -196,7 +196,6 @@ export async function POST(request: Request): Promise<Response> {
     const now = new Date();
     let enroll: { keyId: string; key: string } | null = null;
     let unbound = risk.keyId === null;
-    let askAgain = false;
     let proven = false;
     if (risk.keyId) {
         // Bound: the key must answer, and answer rightly.
@@ -226,7 +225,6 @@ export async function POST(request: Request): Promise<Response> {
                 { presented: "no-key" },
                 who.createdAt
             );
-            askAgain = lost === "asked";
             unbound = lost === "unbound";
         }
     } else if (body.proof) {
@@ -281,7 +279,7 @@ export async function POST(request: Request): Promise<Response> {
     });
     const fresh = await prisma.sessionRisk.findUnique({ where: { sessionId: who.sessionId } });
     return NextResponse.json(
-        { ok: true, enroll, askAgain, status: riskStatusOf(fresh) },
+        { ok: true, enroll, askAgain: false, status: riskStatusOf(fresh) },
         { headers: NO_STORE }
     );
 }

@@ -585,7 +585,7 @@ export async function guardSession({
         //     the rotating token, a hinted system no emulator explains, a device
         //     key that answered wrongly. Each is proof of a second copy, so each
         //     ends the session; soft signals never do. A device key that is only
-        //     gone asks for the second step again instead.
+        //     gone unbinds the session and is served.
         const stolen = await judgeSessionRisk({
             sessionId,
             sessionCreatedAt,
@@ -594,7 +594,6 @@ export async function guardSession({
             platform: asked.platform,
             bindClient: settings?.bindSessionsToClient ?? true
         });
-        if (stolen === "ask-again") return { ok: false, redirect: STEP_UP_PATH };
         if (stolen) {
             await endStolenSession({
                 userId,
