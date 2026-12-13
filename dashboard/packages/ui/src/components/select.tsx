@@ -63,30 +63,34 @@ export const SelectContent = forwardRef<
 >(({ className, children, position = "popper", collisionPadding = 10, ...props }, ref) => {
     useOverflowMarquee();
     return (
-    <RadixSelect.Portal>
-        <RadixSelect.Content
-            ref={ref}
-            position={position}
-            sideOffset={position === "popper" ? 6 : undefined}
-            // Radix's own margin, plus the band the desktop app's window buttons take.
-            collisionPadding={position === "popper" ? clearOfWindowControls(collisionPadding) : collisionPadding}
-            className={cn(
-                "relative z-50 max-h-[--radix-select-content-available-height] min-w-[8rem] overflow-hidden rounded-lg border border-border-strong bg-elevated text-foreground shadow-popover",
-                FLOATING_MOTION,
-                // The menu starts at the trigger's width but is allowed to grow
-                // past it: a narrow trigger must not clip the option it names.
-                // Capped to the viewport so a long option cannot push it off screen.
-                position === "popper" &&
-                    "min-w-[--radix-select-trigger-width] max-w-[calc(100vw-2rem)]",
-                className
-            )}
-            {...props}
-        >
-            <RadixSelect.Viewport className="max-h-72 overflow-y-auto overscroll-contain p-1">
-                {children}
-            </RadixSelect.Viewport>
-        </RadixSelect.Content>
-    </RadixSelect.Portal>
+        <RadixSelect.Portal>
+            <RadixSelect.Content
+                ref={ref}
+                position={position}
+                sideOffset={position === "popper" ? 6 : undefined}
+                // Radix's own margin, plus the band the desktop app's window buttons take.
+                collisionPadding={
+                    position === "popper"
+                        ? clearOfWindowControls(collisionPadding)
+                        : collisionPadding
+                }
+                className={cn(
+                    "relative z-50 max-h-[--radix-select-content-available-height] min-w-[8rem] overflow-hidden rounded-lg border border-border-strong bg-elevated text-foreground shadow-popover",
+                    FLOATING_MOTION,
+                    // The menu starts at the trigger's width but is allowed to grow
+                    // past it: a narrow trigger must not clip the option it names.
+                    // Capped to the viewport so a long option cannot push it off screen.
+                    position === "popper" &&
+                        "min-w-[--radix-select-trigger-width] max-w-[calc(100vw-2rem)]",
+                    className
+                )}
+                {...props}
+            >
+                <RadixSelect.Viewport className="max-h-72 overflow-y-auto overscroll-contain p-1">
+                    {children}
+                </RadixSelect.Viewport>
+            </RadixSelect.Content>
+        </RadixSelect.Portal>
     );
 });
 SelectContent.displayName = "SelectContent";
@@ -167,6 +171,9 @@ export interface SelectProps {
     id?: string;
     name?: string;
     "aria-label"?: string;
+    /** Searched by typing however short the list is - for a list of brands,
+     *  where the name is what somebody looks for. */
+    searchable?: boolean;
 }
 
 /** From this many options a list is searched rather than scrolled. */
@@ -199,7 +206,7 @@ function LongSelect({ name, placeholder = "", ...props }: SelectProps) {
  * options it searches, on every screen, with nothing to change at the call site.
  */
 export function Select(props: SelectProps) {
-    if (props.options.length >= SEARCH_FROM) return <LongSelect {...props} />;
+    if (props.searchable || props.options.length >= SEARCH_FROM) return <LongSelect {...props} />;
     return <ShortSelect {...props} />;
 }
 

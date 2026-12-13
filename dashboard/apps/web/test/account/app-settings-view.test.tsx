@@ -11,12 +11,12 @@
 import { MessagesWrapper } from "../setup/i18n";
 import { COMMAND_ENTRY_FIELDS, navigationEntries } from "@/lib/search/entries";
 import { searchItems } from "@polaris/core/search-text";
-import { APP_SETTINGS } from "@polaris/core/app-settings";
+import { APP_SEARCH_ENGINES, APP_SETTINGS } from "@polaris/core/app-settings";
 import appSettingsMessages from "../../messages/en-US/appSettings.json";
 import { APP_SECTIONS, sectionOffered } from "@/lib/apps";
 import { APP_SETTING_CATEGORIES } from "@polaris/core/app-settings";
 import { ToastProvider } from "@polaris/ui";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(app)/launcher-item-actions", () => ({
@@ -57,12 +57,13 @@ vi.mock("next/navigation", () => ({
 const network = vi.hoisted(() => ({ online: true, recovered: 0 }));
 vi.mock("@enigmax/primitives/react/network", () => ({ useNetworkState: () => network }));
 
-const { AppSettingsView, AppSettingsScreen, forgetAppSettingsSnapshot } = await import(
-    "../../src/app/(app)/account/app/[category]/app-settings-view"
-);
+const { AppSettingsView, AppSettingsScreen, forgetAppSettingsSnapshot } =
+    await import("../../src/app/(app)/account/app/[category]/app-settings-view");
 const { defaultAppSettings } = await import("../../src/components/this-app/app-settings-values");
-const { default: CategoryLoading } = await import("../../src/app/(app)/account/app/[category]/loading");
-const { ThisDeviceApp, forgetDesktopUpdateState } = await import("../../src/components/this-app/this-device-app");
+const { default: CategoryLoading } =
+    await import("../../src/app/(app)/account/app/[category]/loading");
+const { ThisDeviceApp, forgetDesktopUpdateState } =
+    await import("../../src/components/this-app/this-device-app");
 
 const SNAPSHOT = {
     openAtLogin: true,
@@ -97,7 +98,10 @@ function fakeBridge(appSettings: Record<string, unknown> = {}) {
         openWindow: vi.fn(),
         appSettings: {
             get: vi.fn(async () => SNAPSHOT),
-            set: vi.fn(async (change: { key: string; value: unknown }) => ({ ...SNAPSHOT, [change.key]: change.value })),
+            set: vi.fn(async (change: { key: string; value: unknown }) => ({
+                ...SNAPSHOT,
+                [change.key]: change.value
+            })),
             record: vi.fn(async () => undefined),
             setShortcut: vi.fn(async () => SNAPSHOT),
             clearClipboard: vi.fn(async () => undefined),
@@ -141,9 +145,11 @@ describe("the app's settings screen", () => {
     it("draws the values the app answers", async () => {
         install(fakeBridge({ get: vi.fn(async () => ({ ...SNAPSHOT, openAtLogin: false })) }));
         await draw("general");
-        expect(screen.getByRole("switch", { name: "Open with the computer" }).getAttribute("aria-checked")).toBe(
-            "false"
-        );
+        expect(
+            screen
+                .getByRole("switch", { name: "Open with the computer" })
+                .getAttribute("aria-checked")
+        ).toBe("false");
         // Shown only while the switch it depends on is on.
         expect(screen.queryByRole("switch", { name: "Start in the tray" })).toBeNull();
     });
@@ -159,7 +165,9 @@ describe("the app's settings screen", () => {
         expect(set).toHaveBeenCalledWith({ key: "minimizeToTray", value: false });
         expect(toggle.getAttribute("aria-checked")).toBe("false");
         await act(async () => refuse(null));
-        expect(screen.getByRole("switch", { name: "Minimize to tray" }).getAttribute("aria-checked")).toBe("true");
+        expect(
+            screen.getByRole("switch", { name: "Minimize to tray" }).getAttribute("aria-checked")
+        ).toBe("true");
     });
 
     it("offers the overlay's pin, lock key and per-game switch only to an app that has them", async () => {
@@ -185,16 +193,32 @@ describe("the app's settings screen", () => {
             })
         );
         await draw("voice");
-        expect(screen.getByRole("switch", { name: "Pin" }).getAttribute("aria-checked")).toBe("true");
+        expect(screen.getByRole("switch", { name: "Pin" }).getAttribute("aria-checked")).toBe(
+            "true"
+        );
         expect(screen.getByText("Shift+` / Ctrl+Shift+`")).toBeTruthy();
-        expect(screen.getByRole("switch", { name: "Counter-Strike 2" }).getAttribute("aria-checked")).toBe("true");
+        expect(
+            screen.getByRole("switch", { name: "Counter-Strike 2" }).getAttribute("aria-checked")
+        ).toBe("true");
     });
 
     it("names the chosen lock key in the voice widget's hint, and the default keys without one", async () => {
-        const chosen = { ...SNAPSHOT, overlayLockBinding: "Mod+Alt+O", overlayLockKey: "Ctrl+Alt+O", features: ["overlayLockKey"] };
-        install(fakeBridge({ get: vi.fn(async () => chosen), setOverlayShortcut: vi.fn(async () => chosen) }));
+        const chosen = {
+            ...SNAPSHOT,
+            overlayLockBinding: "Mod+Alt+O",
+            overlayLockKey: "Ctrl+Alt+O",
+            features: ["overlayLockKey"]
+        };
+        install(
+            fakeBridge({
+                get: vi.fn(async () => chosen),
+                setOverlayShortcut: vi.fn(async () => chosen)
+            })
+        );
         await draw("voice");
-        expect(screen.getByText("Who is in the call and who is talking. Ctrl+Alt+O unlocks it.")).toBeTruthy();
+        expect(
+            screen.getByText("Who is in the call and who is talking. Ctrl+Alt+O unlocks it.")
+        ).toBeTruthy();
         cleanup();
         forgetAppSettingsSnapshot();
         install(fakeBridge());
@@ -214,9 +238,13 @@ describe("the app's settings screen", () => {
         await draw("voice");
         await act(async () => screen.getByRole("switch", { name: "Counter-Strike 2" }).click());
         expect(setOverlayGame).toHaveBeenCalledWith("cs2.exe", false);
-        expect(screen.getByRole("switch", { name: "Counter-Strike 2" }).getAttribute("aria-checked")).toBe("false");
+        expect(
+            screen.getByRole("switch", { name: "Counter-Strike 2" }).getAttribute("aria-checked")
+        ).toBe("false");
         await act(async () => refuse(null));
-        expect(screen.getByRole("switch", { name: "Counter-Strike 2" }).getAttribute("aria-checked")).toBe("true");
+        expect(
+            screen.getByRole("switch", { name: "Counter-Strike 2" }).getAttribute("aria-checked")
+        ).toBe("true");
     });
 
     it("names the launcher by the key it holds", async () => {
@@ -241,24 +269,50 @@ describe("the app's settings screen", () => {
         expect(screen.getByRole("button", { name: "Restart now" })).toBeTruthy();
     });
 
+    it("picks the web search engine by name, each beside its own logo", async () => {
+        install(fakeBridge());
+        await draw("search");
+        const trigger = await screen.findByRole("button", {
+            name: appSettingsMessages.items.launcherEngine.label
+        });
+        expect(trigger.querySelector("svg")).not.toBeNull();
+        fireEvent.keyDown(trigger, { key: "Enter" });
+        const rows = screen.getAllByRole("menuitem");
+        expect(rows.map((row) => row.textContent)).toEqual(
+            APP_SEARCH_ENGINES.map((id) => expect.stringContaining(appSettingsMessages.engines[id]))
+        );
+        for (const row of rows) expect(row.querySelector("svg")).not.toBeNull();
+        fireEvent.change(screen.getByPlaceholderText("Search"), { target: { value: "duck" } });
+        expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual([
+            expect.stringContaining(appSettingsMessages.engines.duckduckgo)
+        ]);
+    });
+
     it("draws every control at once with the schema's defaults on a device that never saw an answer", async () => {
         install(fakeBridge({ get: vi.fn(() => new Promise(() => undefined)) }));
         await draw("search");
         expect(screen.getByText(appSettingsMessages.items.launcherEngine.label)).toBeTruthy();
         expect(document.querySelector("[aria-busy]")).toBeNull();
         // Each control holds its default from the one schema, not a placeholder.
-        expect(screen.getByRole("switch", { name: "Alt+Space search" }).getAttribute("aria-checked")).toBe("true");
-        expect(screen.getByRole("combobox", { name: appSettingsMessages.items.launcherEngine.label }).textContent).toContain(
-            appSettingsMessages.engines.google
-        );
-        expect(screen.getByRole("button", { name: appSettingsMessages.shortcut.change })).toBeTruthy();
+        expect(
+            screen.getByRole("switch", { name: "Alt+Space search" }).getAttribute("aria-checked")
+        ).toBe("true");
+        expect(
+            screen.getByRole("button", { name: appSettingsMessages.items.launcherEngine.label })
+                .textContent
+        ).toContain(appSettingsMessages.engines.google);
+        expect(
+            screen.getByRole("button", { name: appSettingsMessages.shortcut.change })
+        ).toBeTruthy();
         cleanup();
         install(fakeBridge({ get: vi.fn(() => new Promise(() => undefined)) }));
         await draw("advanced");
         const hardware = APP_SETTINGS.find((entry) => entry.key === "hardwareAcceleration")!;
-        expect(screen.getByRole("switch", { name: appSettingsMessages.items.hardwareAcceleration.label }).getAttribute("aria-checked")).toBe(
-            String(hardware.default)
-        );
+        expect(
+            screen
+                .getByRole("switch", { name: appSettingsMessages.items.hardwareAcceleration.label })
+                .getAttribute("aria-checked")
+        ).toBe(String(hardware.default));
         expect(screen.queryByRole("button", { name: "Restart now" })).toBeNull();
     });
 
@@ -269,14 +323,16 @@ describe("the app's settings screen", () => {
             await draw(category);
             expect(document.querySelector("[aria-busy]")).toBeNull();
             // The voice widget's people limit is a number control, drawn at its default too.
-            if (category === "voice") expect(screen.getAllByRole("slider").length).toBeGreaterThan(0);
+            if (category === "voice")
+                expect(screen.getAllByRole("slider").length).toBeGreaterThan(0);
             cleanup();
         }
     });
 
     it("takes every default from the shared schema", () => {
         const defaults = defaultAppSettings();
-        for (const entry of APP_SETTINGS) expect(defaults[entry.key as keyof typeof defaults]).toEqual(entry.default);
+        for (const entry of APP_SETTINGS)
+            expect(defaults[entry.key as keyof typeof defaults]).toEqual(entry.default);
         expect(defaults.restartPending).toBe(false);
         expect(defaults.features).toEqual([]);
     });
@@ -319,7 +375,10 @@ describe("the app's settings screen", () => {
     });
 
     it("follows the restart a setting needs both ways, and takes the app's word on it", async () => {
-        window.localStorage.setItem("polaris.this-app.advanced", JSON.stringify({ ...SNAPSHOT, hardwareAcceleration: false, restartPending: true }));
+        window.localStorage.setItem(
+            "polaris.this-app.advanced",
+            JSON.stringify({ ...SNAPSHOT, hardwareAcceleration: false, restartPending: true })
+        );
         let accept: (value: unknown) => void = () => undefined;
         const set = vi.fn(() => new Promise((resolve) => (accept = resolve)));
         install(fakeBridge({ get: vi.fn(() => new Promise(() => undefined)), set }));
@@ -330,25 +389,43 @@ describe("the app's settings screen", () => {
         await act(async () => screen.getByRole("switch", { name }).click());
         expect(screen.getByRole("switch", { name }).getAttribute("aria-checked")).toBe("true");
         expect(screen.queryByRole("button", { name: "Restart now" })).toBeNull();
-        await act(async () => accept({ ...SNAPSHOT, hardwareAcceleration: true, restartPending: false }));
+        await act(async () =>
+            accept({ ...SNAPSHOT, hardwareAcceleration: true, restartPending: false })
+        );
         expect(screen.queryByRole("button", { name: "Restart now" })).toBeNull();
     });
 
     it("draws the values kept on this device at once, and swaps only what the app answers differently", async () => {
-        window.localStorage.setItem("polaris.this-app.general", JSON.stringify({ ...SNAPSHOT, openAtLogin: true }));
+        window.localStorage.setItem(
+            "polaris.this-app.general",
+            JSON.stringify({ ...SNAPSHOT, openAtLogin: true })
+        );
         let answer: (value: unknown) => void = () => undefined;
         install(fakeBridge({ get: vi.fn(() => new Promise((resolve) => (answer = resolve))) }));
         await draw("general");
-        expect(screen.getByRole("switch", { name: "Open with the computer" }).getAttribute("aria-checked")).toBe("true");
+        expect(
+            screen
+                .getByRole("switch", { name: "Open with the computer" })
+                .getAttribute("aria-checked")
+        ).toBe("true");
         expect(screen.getByRole("switch", { name: "Start in the tray" })).toBeTruthy();
         expect(document.querySelector("[data-placeholder]")).toBeNull();
         await act(async () => answer({ ...SNAPSHOT, openAtLogin: false }));
-        expect(screen.getByRole("switch", { name: "Open with the computer" }).getAttribute("aria-checked")).toBe("false");
-        expect(JSON.parse(window.localStorage.getItem("polaris.this-app.general")!).openAtLogin).toBe(false);
+        expect(
+            screen
+                .getByRole("switch", { name: "Open with the computer" })
+                .getAttribute("aria-checked")
+        ).toBe("false");
+        expect(
+            JSON.parse(window.localStorage.getItem("polaris.this-app.general")!).openAtLogin
+        ).toBe(false);
     });
 
     it("draws the category in its loading state, before the host answers for the route", async () => {
-        window.localStorage.setItem("polaris.this-app.window", JSON.stringify({ ...SNAPSHOT, minimizeToTray: false }));
+        window.localStorage.setItem(
+            "polaris.this-app.window",
+            JSON.stringify({ ...SNAPSHOT, minimizeToTray: false })
+        );
         install(fakeBridge({ get: vi.fn(() => new Promise(() => undefined)) }));
         route.pathname = "/account/app/window";
         render(
@@ -359,17 +436,30 @@ describe("the app's settings screen", () => {
         await act(async () => {
             await Promise.resolve();
         });
-        expect(screen.getByRole("heading", { name: appSettingsMessages.categories.window.title })).toBeTruthy();
-        expect(screen.getByRole("switch", { name: "Minimize to tray" }).getAttribute("aria-checked")).toBe("false");
+        expect(
+            screen.getByRole("heading", { name: appSettingsMessages.categories.window.title })
+        ).toBeTruthy();
+        expect(
+            screen.getByRole("switch", { name: "Minimize to tray" }).getAttribute("aria-checked")
+        ).toBe("false");
     });
 
     it("puts a kept value back when the app refuses the change", async () => {
         window.localStorage.setItem("polaris.this-app.window", JSON.stringify(SNAPSHOT));
-        install(fakeBridge({ get: vi.fn(() => new Promise(() => undefined)), set: vi.fn(async () => null) }));
+        install(
+            fakeBridge({
+                get: vi.fn(() => new Promise(() => undefined)),
+                set: vi.fn(async () => null)
+            })
+        );
         await draw("window");
         await act(async () => screen.getByRole("switch", { name: "Minimize to tray" }).click());
-        expect(screen.getByRole("switch", { name: "Minimize to tray" }).getAttribute("aria-checked")).toBe("true");
-        expect(JSON.parse(window.localStorage.getItem("polaris.this-app.window")!).minimizeToTray).toBe(true);
+        expect(
+            screen.getByRole("switch", { name: "Minimize to tray" }).getAttribute("aria-checked")
+        ).toBe("true");
+        expect(
+            JSON.parse(window.localStorage.getItem("polaris.this-app.window")!).minimizeToTray
+        ).toBe(true);
     });
 
     it("keeps the update check on Downloads for a connection when the page was opened offline", async () => {
@@ -411,7 +501,10 @@ describe("the app's settings screen", () => {
     });
 
     it("says the restart into the update was refused and keeps the button to try again", async () => {
-        const installUpdate = vi.fn(async () => ({ ok: false, error: "Polaris could not restart into the update." }));
+        const installUpdate = vi.fn(async () => ({
+            ok: false,
+            error: "Polaris could not restart into the update."
+        }));
         install({
             ...fakeBridge(),
             version: "0.1.92",
@@ -427,13 +520,19 @@ describe("the app's settings screen", () => {
             await Promise.resolve();
         });
         await act(async () => screen.getByRole("button", { name: "Restart now" }).click());
-        expect(screen.getAllByText("Polaris could not restart into 0.1.93. Try again.").length).toBeGreaterThan(0);
+        expect(
+            screen.getAllByText("Polaris could not restart into 0.1.93. Try again.").length
+        ).toBeGreaterThan(0);
         await act(async () => screen.getByRole("button", { name: "Restart now" }).click());
         expect(installUpdate).toHaveBeenCalledTimes(2);
     });
 
     it("heads General with the app's version and its check, once", async () => {
-        install({ ...fakeBridge(), version: "0.1.109", checkForUpdates: vi.fn(async () => ({ kind: "current" })) });
+        install({
+            ...fakeBridge(),
+            version: "0.1.109",
+            checkForUpdates: vi.fn(async () => ({ kind: "current" }))
+        });
         render(
             <MessagesWrapper>
                 <AppSettingsScreen category="general" />
@@ -503,9 +602,11 @@ describe("the This app group", () => {
             expect(sectionOffered(section, { ...gate, desktop: true })).toBe(true);
         }
         const found = (desktop?: boolean) =>
-            navigationEntries(false, [], desktop === undefined ? undefined : { held: [], installed: [], desktop }).some(
-                (entry) => entry.href.startsWith("/account/app/")
-            );
+            navigationEntries(
+                false,
+                [],
+                desktop === undefined ? undefined : { held: [], installed: [], desktop }
+            ).some((entry) => entry.href.startsWith("/account/app/"));
         expect(found()).toBe(false);
         expect(found(false)).toBe(false);
         expect(found(true)).toBe(true);
@@ -516,7 +617,9 @@ describe("the This app group", () => {
         for (const setting of APP_SETTINGS) {
             const label = items[setting.key]?.label.replace("{key}", "Alt+Space");
             expect(label, setting.key).toBeTruthy();
-            const hrefs = searchItems(entries, label!, COMMAND_ENTRY_FIELDS).map((entry) => entry.href);
+            const hrefs = searchItems(entries, label!, COMMAND_ENTRY_FIELDS).map(
+                (entry) => entry.href
+            );
             expect(hrefs, label).toContain(`/account/app/${setting.category}`);
         }
     });

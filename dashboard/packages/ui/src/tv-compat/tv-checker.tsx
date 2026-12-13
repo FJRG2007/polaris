@@ -16,7 +16,9 @@ import { Button } from "../components/button";
 import { Select } from "../components/select";
 import { useLocale, useTranslations } from "../i18n";
 import { useMemo, useState, type ReactNode } from "react";
-import { AppWindow, Check, ExternalLink, House, Router, Search } from "lucide-react";
+import { AppWindow, Check, ExternalLink, House, Router, Search, Tv } from "lucide-react";
+import { AndroidMark } from "../downloads/account/client-marks";
+import { GoogleTvMark, LgMark, RokuMark, SamsungMark } from "../downloads/account/service-marks";
 
 /** The guides a result can point at. */
 export type TvGuide = "setup" | "fire" | "network" | "privacy";
@@ -194,9 +196,11 @@ export function TvMissing({ links }: { links: Links }) {
                         aria-label={t("missing.platform")}
                         value={platform}
                         onValueChange={(next) => setPlatform(next as tv.TvPlatform)}
+                        searchable
                         options={tv.TV_PLATFORMS.map((value) => ({
                             value,
-                            label: t(`platforms.${value}`)
+                            label: t(`platforms.${value}`),
+                            icon: PLATFORM_ICONS[value]
                         }))}
                     />
                 </label>
@@ -391,3 +395,21 @@ export function TvPrivacyGuide() {
         </div>
     );
 }
+
+/**
+ * Each platform's mark: webOS and Tizen draw their makers' (LG, Samsung), Android TV
+ * the Android robot. Fire OS, VIDAA and Vizio have no official mark to source and
+ * draw the plain screen, like Other.
+ */
+const PLATFORM_ICONS: Record<tv.TvPlatform, ReactNode> = {
+    "android-tv": <AndroidMark className="size-4" />,
+    "google-tv": <GoogleTvMark className="size-4" />,
+    android: <AndroidMark className="size-4" />,
+    "fire-os": <Tv className="size-4 text-muted-foreground" />,
+    webos: <LgMark className="size-4" />,
+    tizen: <SamsungMark className="size-4" />,
+    roku: <RokuMark className="size-4" />,
+    vizio: <Tv className="size-4 text-muted-foreground" />,
+    vidaa: <Tv className="size-4 text-muted-foreground" />,
+    other: <Tv className="size-4 text-muted-foreground" />
+};

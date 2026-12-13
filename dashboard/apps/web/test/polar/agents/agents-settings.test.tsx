@@ -14,8 +14,16 @@ const savedDefaults: unknown[] = [];
 // The instructions are the shared rich editor, whose surface jsdom cannot type
 // into; a textarea under the same name stands in for it, Markdown in and out.
 vi.mock("@/components/rich-text/markdown-document-field", () => ({
-    MarkdownDocumentField: (props: { value: string; ariaLabel: string; onChange: (next: string) => void }) => (
-        <textarea aria-label={props.ariaLabel} value={props.value} onChange={(event) => props.onChange(event.target.value)} />
+    MarkdownDocumentField: (props: {
+        value: string;
+        ariaLabel: string;
+        onChange: (next: string) => void;
+    }) => (
+        <textarea
+            aria-label={props.ariaLabel}
+            value={props.value}
+            onChange={(event) => props.onChange(event.target.value)}
+        />
     )
 }));
 vi.mock("@/app/(app)/polar/settings/agents-actions", () => ({
@@ -133,9 +141,9 @@ describe("the Agents settings", () => {
         });
         expect(screen.getByLabelText("pdf")).toBeTruthy();
         // Where it works is optional: a new agent is on Polar until asked.
-        expect(screen.queryByRole("combobox", { name: "Works in" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Works in" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Use it in Code with a coding tool" }));
-        await choose("Works in", "Claude Code");
+        await chooseSearched("Works in", "Claude Code");
         // Skills are Polar's; a tool works on its own.
         expect(screen.queryByLabelText("pdf")).toBeNull();
         await pickModel("Claude Opus");
@@ -167,9 +175,12 @@ describe("where each half lives", () => {
         expect(screen.queryByText("Polar and coding tools")).toBeNull();
         expect(screen.getByRole("button", { name: "Create agent" })).toBeTruthy();
         agents.unmount();
-        render(<PolarAgents part="tools" initial={[]} defaults={[]} readOnly={false} picks={picks} />, {
-            wrapper: MessagesWrapper
-        });
+        render(
+            <PolarAgents part="tools" initial={[]} defaults={[]} readOnly={false} picks={picks} />,
+            {
+                wrapper: MessagesWrapper
+            }
+        );
         expect(screen.getByText("Polar and coding tools")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Create agent" })).toBeNull();
     });
@@ -230,7 +241,7 @@ describe("the included tools", () => {
         );
         expect(screen.getByText(/In Code with Claude Code/)).toBeTruthy();
         fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0] as HTMLElement);
-        expect(screen.getByRole("combobox", { name: "Works in" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Works in" })).toBeTruthy();
     });
 });
 
@@ -272,6 +283,12 @@ async function pickModel(name: string) {
     const trigger = screen.getByRole("button", { name: "Add a model" });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
     fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(name) }));
+}
+
+/** Picks an option of the searchable select a label names (the tools, listed with their logos). */
+async function chooseSearched(label: string, option: string) {
+    fireEvent.keyDown(screen.getByRole("button", { name: label }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(option) }));
 }
 
 /** Picks an option of the select a label names. */

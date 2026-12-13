@@ -591,7 +591,11 @@ export function ModelKeysView({
             { value: "all", label: t("modelKeys.table.allProviders") },
             ...[...names.entries()]
                 .sort((a, b) => a[1].localeCompare(b[1]))
-                .map(([value, label]) => ({ value, label }))
+                .map(([value, label]) => ({
+                    value,
+                    label,
+                    icon: <IntegrationLogo slug={value} name={label} className="size-4" />
+                }))
         ];
     }, [entries, t]);
     const kindOptions = useMemo(() => {
@@ -837,6 +841,7 @@ export function ModelKeysView({
                                 }
                                 aria-label={t("modelKeys.table.providerLabel")}
                                 className="w-44"
+                                searchable
                                 options={providerOptions}
                             />
                         ) : null}

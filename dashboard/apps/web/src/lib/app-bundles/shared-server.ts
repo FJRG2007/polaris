@@ -45,6 +45,9 @@ import * as documentReader from "@polaris/core/document-reader";
 import * as catalogSearch from "@polaris/core/catalog-search";
 import * as moneyInput from "@polaris/core/money-input";
 import * as instanceFallback from "@polaris/core/instance-fallback";
+import * as modelMarks from "@polaris/ui/account-downloads/model-marks";
+import * as brandIcons from "@polaris/ui/account-downloads/brand-icons";
+import * as serviceMarks from "@polaris/ui/account-downloads/service-marks";
 
 type Modules = Record<string, object>;
 type Table = { rsc?: Modules; any?: Modules };
@@ -86,6 +89,9 @@ const MODULES: Modules = {
     "@polaris/ssh": ssh,
     "@polaris/storage": storage,
     "@polaris/ui": ui,
+    "@polaris/ui/account-downloads/brand-icons": brandIcons,
+    "@polaris/ui/account-downloads/model-marks": modelMarks,
+    "@polaris/ui/account-downloads/service-marks": serviceMarks,
     "next/cache": cache,
     "next/headers": nextHeaders,
     "next/link": nextLink,

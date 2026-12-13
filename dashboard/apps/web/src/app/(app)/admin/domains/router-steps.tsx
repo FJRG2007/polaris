@@ -17,6 +17,7 @@
  * that was never on.
  */
 
+import { RouterBrandMark } from "@/components/router-brand-mark";
 import { Button, Select } from "@polaris/ui";
 import { useEffect, useRef, useState } from "react";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -132,9 +133,11 @@ export function RouterSteps({
                             picked.current = true;
                             setBrand(value as RouterBrand);
                         }}
+                        searchable
                         options={routerBrandsFor("forward").map((entry) => ({
                             value: entry.id,
-                            label: routerGuideIn(t, entry).label
+                            label: routerGuideIn(t, entry).label,
+                            icon: <RouterBrandMark brand={entry.id} />
                         }))}
                     />
                 </label>

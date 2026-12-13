@@ -1,5 +1,6 @@
 "use client";
 
+import { AgentLogo } from "@/components/logos";
 import Link from "next/link";
 import { runAction } from "@/lib/run-action";
 import { relativeTime } from "@/lib/relative-time";
@@ -273,11 +274,19 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                             {t("repoSchedules.agent")} <span aria-hidden>*</span>
                         </span>
                         <Select
+                            searchable
                             value={draft.cli}
                             onValueChange={(cli) => setDraft({ ...draft, cli })}
                             options={agents.map((agent) => ({
                                 value: agent.id,
-                                label: agent.label
+                                label: agent.label,
+                                icon: (
+                                    <AgentLogo
+                                        id={agent.id}
+                                        label={agent.label}
+                                        className="size-4"
+                                    />
+                                )
                             }))}
                         />
                     </label>

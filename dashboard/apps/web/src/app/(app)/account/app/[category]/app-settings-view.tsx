@@ -23,17 +23,24 @@ import { QuicklinksSection } from "@/components/quicklinks-section";
 import { SnippetsSection } from "@/components/snippets-section";
 import Link from "next/link";
 import { Check } from "lucide-react";
+import { BingMark, DuckDuckGoMark, GoogleMark, StartpageMark } from "@/components/brand-icons";
+import { BraveMark } from "@polaris/ui/account-downloads/client-marks";
 import * as core from "@polaris/core/app-settings";
 import { useDesktopBridge, usePhoneAppSettings } from "@/components/desktop-app";
 import { HostsManager } from "@/components/this-app/hosts-manager";
 import { ThisDeviceApp } from "@/components/this-app/this-device-app";
 import { PhonePerformanceCard } from "@/components/telemetry/phone-perf-card";
 import { phoneAppSettings, phoneHosts, type PhoneAppSettings } from "@/lib/mobile-bridge";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PolarisDesktop } from "@/lib/desktop-bridge";
 import { LauncherStores } from "./launcher-stores";
-import { MaxUsersRow, OverlayGames, ResetOverlay, VoiceWidgetPreview } from "./voice-widget-preview";
+import {
+    MaxUsersRow,
+    OverlayGames,
+    ResetOverlay,
+    VoiceWidgetPreview
+} from "./voice-widget-preview";
 import { useAppSettingsValues } from "@/components/this-app/app-settings-values";
 import {
     Button,
@@ -54,11 +61,16 @@ export { forgetAppSettingsSnapshot } from "@/components/this-app/app-settings-va
 const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
 
 /** Whether a setting is listed: every switch it sits under, all the way up, is on. */
-export function settingShown(entry: core.AppSettingEntry, snapshot: core.AppSettingsSnapshot | null): boolean {
+export function settingShown(
+    entry: core.AppSettingEntry,
+    snapshot: core.AppSettingsSnapshot | null
+): boolean {
     let parent = entry.dependsOn;
     for (let depth = 0; parent && depth < 8; depth++) {
         if (snapshot?.[parent as core.AppSettingKey] !== true) return false;
-        parent = (core.APP_SETTINGS as readonly core.AppSettingEntry[]).find((item) => item.key === parent)?.dependsOn;
+        parent = (core.APP_SETTINGS as readonly core.AppSettingEntry[]).find(
+            (item) => item.key === parent
+        )?.dependsOn;
     }
     return true;
 }
@@ -69,7 +81,9 @@ export function AppSettingsScreen({ category }: { category: core.AppSettingCateg
     return (
         <div className="mx-auto flex max-w-2xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t(`categories.${category}.title`)}</h1>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t(`categories.${category}.title`)}
+                </h1>
                 <AppSettingsIntro category={category} />
             </div>
             {/* The app's version and its updates, first thing under General. */}
@@ -119,7 +133,10 @@ export function AppSettingsView({ category }: { category: core.AppSettingCategor
                         <h2 className="text-sm font-medium">{t("notInApp.title")}</h2>
                         <p className={settingType.hint}>{t("notInApp.body")}</p>
                     </div>
-                    <Link href="/account/downloads" className={buttonVariants({ size: "sm", variant: "secondary" })}>
+                    <Link
+                        href="/account/downloads"
+                        className={buttonVariants({ size: "sm", variant: "secondary" })}
+                    >
                         {t("notInApp.download")}
                     </Link>
                 </CardBody>
@@ -127,7 +144,8 @@ export function AppSettingsView({ category }: { category: core.AppSettingCategor
         );
     }
     // An app that manages its hosts here draws them from its own list, at once.
-    if (category === "hosts" && bridge.appSettings.hosts) return <HostsManager hosts={bridge.appSettings.hosts} />;
+    if (category === "hosts" && bridge.appSettings.hosts)
+        return <HostsManager hosts={bridge.appSettings.hosts} />;
     return <InApp settings={bridge.appSettings} category={category} />;
 }
 
@@ -139,14 +157,19 @@ function InApp({
     category: core.AppSettingCategory;
 }) {
     const t = useTranslations("appSettings");
-    const { snapshot, known, unavailable, refresh, change, keep } = useAppSettingsValues(settings, category);
+    const { snapshot, known, unavailable, refresh, change, keep } = useAppSettingsValues(
+        settings,
+        category
+    );
 
     // Never seen on this device and the app did not answer: the defaults would be a guess, so say so.
     if (!known && unavailable) {
         return (
             <Card>
                 <CardBody className="flex flex-col items-start gap-3">
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("unavailable")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("unavailable")}
+                    </p>
                     <Button size="sm" variant="secondary" onClick={() => void refresh()}>
                         {t("retry")}
                     </Button>
@@ -158,11 +181,16 @@ function InApp({
     // A row only one app's build has waits for that app to list the feature; the rest draw now.
     const entries = core
         .appSettingsIn(category)
-        .filter((entry) => core.appSettingOffered(entry, snapshot.features) && settingShown(entry, snapshot));
+        .filter(
+            (entry) =>
+                core.appSettingOffered(entry, snapshot.features) && settingShown(entry, snapshot)
+        );
 
     return (
         <div className="flex flex-col gap-4">
-            {category === "voice" && snapshot.voiceWidget && <VoiceWidgetPreview snapshot={snapshot} />}
+            {category === "voice" && snapshot.voiceWidget && (
+                <VoiceWidgetPreview snapshot={snapshot} />
+            )}
             {entries.length > 0 && (
                 <Card>
                     <CardBody className="flex flex-col gap-4">
@@ -188,7 +216,9 @@ function InApp({
             {category === "advanced" && snapshot.restartPending && (
                 <Card>
                     <CardBody className="flex flex-wrap items-center justify-between gap-3">
-                        <p className={cn(settingType.body, "min-w-0 text-muted-foreground")}>{t("restart.pending")}</p>
+                        <p className={cn(settingType.body, "min-w-0 text-muted-foreground")}>
+                            {t("restart.pending")}
+                        </p>
                         <Button size="sm" onClick={() => void settings.relaunch()}>
                             {t("restart.now")}
                         </Button>
@@ -207,7 +237,15 @@ function InApp({
     );
 }
 
-function Row({ label, hint, children }: { label: string; hint?: string | null; children: React.ReactNode }) {
+function Row({
+    label,
+    hint,
+    children
+}: {
+    label: string;
+    hint?: string | null;
+    children: React.ReactNode;
+}) {
     return (
         <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -237,7 +275,8 @@ function SettingRow({
     let label: string = t(`items.${key}.label`);
     if (key === "launcher") label = t("items.launcher.label", { key: snapshot.launcherKey });
     let hint: string = t(`items.${key}.hint`);
-    if (key === "launcherClipboard" && !snapshot.launcherClipboardPersists) hint = t("clipboard.memoryOnly");
+    if (key === "launcherClipboard" && !snapshot.launcherClipboardPersists)
+        hint = t("clipboard.memoryOnly");
     // A key somebody chose replaces the default keys the hint names.
     if (key === "voiceWidget" && snapshot.overlayLockBinding && snapshot.overlayLockKey) {
         hint = t("items.voiceWidget.hintKey", { key: snapshot.overlayLockKey });
@@ -286,10 +325,15 @@ function SettingRow({
     }
     if (entry.kind === "choice") {
         const value = snapshot[key] as string;
-        const options = entry.options.map((id) => ({ value: id, label: choiceLabel(t, key, id) }));
+        const options = entry.options.map((id) => ({
+            value: id,
+            label: choiceLabel(t, key, id),
+            icon: choiceIcon(key, id)
+        }));
         return (
             <Row label={label} hint={hint}>
                 <Select
+                    searchable={key === "launcherEngine"}
                     value={value}
                     aria-label={label}
                     options={options}
@@ -315,8 +359,31 @@ function SettingRow({
     );
 }
 
+/** Each launcher engine's own mark; a new engine does not build without one. */
+const ENGINE_MARKS: Record<
+    (typeof core.APP_SEARCH_ENGINES)[number],
+    ComponentType<{ className?: string }>
+> = {
+    google: GoogleMark,
+    duckduckgo: DuckDuckGoMark,
+    bing: BingMark,
+    brave: BraveMark,
+    startpage: StartpageMark
+};
+
+/** A choice's logo: each search engine's own mark, nothing for the rest. */
+function choiceIcon(key: core.AppSettingKey, id: string): React.ReactNode {
+    if (key !== "launcherEngine") return undefined;
+    const Mark = ENGINE_MARKS[id as (typeof core.APP_SEARCH_ENGINES)[number]];
+    return <Mark className="size-4" />;
+}
+
 /** What a choice reads as: the engine and keep names have their own lists, the rest sit under their setting. */
-function choiceLabel(t: ReturnType<typeof useTranslations>, key: core.AppSettingKey, id: string): string {
+function choiceLabel(
+    t: ReturnType<typeof useTranslations>,
+    key: core.AppSettingKey,
+    id: string
+): string {
     if (key === "launcherEngine") return t(`engines.${id}`);
     if (key === "launcherClipboardKeep") return t(`keeps.${id}`);
     return t(`items.${key}.options.${id}`);
@@ -394,7 +461,10 @@ function ShortcutRow({
     return (
         <div className="flex flex-col gap-1">
             <Row label={label} hint={recording ? t("shortcut.escape") : hint}>
-                <kbd className="max-w-48 truncate rounded border border-border px-1.5 py-0.5 font-mono text-xs" title={shown}>
+                <kbd
+                    className="max-w-48 truncate rounded border border-border px-1.5 py-0.5 font-mono text-xs"
+                    title={shown}
+                >
                     {shown}
                 </kbd>
                 {onDefault && !recording && (
@@ -500,23 +570,39 @@ function Hosts({
                 {servers === null ? (
                     <Skeleton aria-busy="true" className="h-5 w-48" />
                 ) : servers.length === 0 ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("hosts.none")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("hosts.none")}
+                    </p>
                 ) : (
                     <ul className="flex flex-col gap-3">
                         {servers.map((host) => (
-                            <li key={host.origin} className="flex min-w-0 items-center justify-between gap-3">
+                            <li
+                                key={host.origin}
+                                className="flex min-w-0 items-center justify-between gap-3"
+                            >
                                 <div className="flex min-w-0 flex-col">
-                                    <span className={cn(settingType.body, "truncate")} title={host.name ?? host.origin}>
+                                    <span
+                                        className={cn(settingType.body, "truncate")}
+                                        title={host.name ?? host.origin}
+                                    >
                                         {host.name ?? host.origin}
                                     </span>
                                     {host.name && (
-                                        <span className={cn(settingType.hint, "truncate")} title={host.origin}>
+                                        <span
+                                            className={cn(settingType.hint, "truncate")}
+                                            title={host.origin}
+                                        >
                                             {host.origin}
                                         </span>
                                     )}
                                 </div>
                                 {host.origin === server && (
-                                    <span className={cn(settingType.hint, "flex shrink-0 items-center gap-1")}>
+                                    <span
+                                        className={cn(
+                                            settingType.hint,
+                                            "flex shrink-0 items-center gap-1"
+                                        )}
+                                    >
                                         <Check className="size-3.5 shrink-0" aria-hidden />
                                         {t("hosts.current")}
                                     </span>
@@ -538,7 +624,13 @@ function Hosts({
 /** The app says a value changed on one of its own screens (its servers, mostly). */
 const PHONE_CHANGED = "polaris-mobile-app-settings";
 
-function InPhone({ settings, category }: { settings: PhoneAppSettings; category: core.AppSettingCategory; }) {
+function InPhone({
+    settings,
+    category
+}: {
+    settings: PhoneAppSettings;
+    category: core.AppSettingCategory;
+}) {
     const t = useTranslations("appSettings");
     const [snapshot, setSnapshot] = useState<core.AppPhoneSnapshot | null>(() => settings.read());
 
@@ -569,7 +661,10 @@ function InPhone({ settings, category }: { settings: PhoneAppSettings; category:
                         <h2 className="text-sm font-medium">{t("phone.notHere.title")}</h2>
                         <p className={settingType.hint}>{t("phone.notHere.body")}</p>
                     </div>
-                    <Link href="/account/app/general" className={buttonVariants({ size: "sm", variant: "secondary" })}>
+                    <Link
+                        href="/account/app/general"
+                        className={buttonVariants({ size: "sm", variant: "secondary" })}
+                    >
                         {t("phone.notHere.back")}
                     </Link>
                 </CardBody>
@@ -580,8 +675,14 @@ function InPhone({ settings, category }: { settings: PhoneAppSettings; category:
         return (
             <Card>
                 <CardBody className="flex flex-col items-start gap-3">
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("unavailable")}</p>
-                    <Button size="sm" variant="secondary" onClick={() => setSnapshot(settings.read())}>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("unavailable")}
+                    </p>
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setSnapshot(settings.read())}
+                    >
                         {t("retry")}
                     </Button>
                 </CardBody>
@@ -605,14 +706,26 @@ function InPhone({ settings, category }: { settings: PhoneAppSettings; category:
                     <Row
                         key={action}
                         label={t(`phone.actions.${action}.label`)}
-                        hint={action === "browser" && snapshot.server ? snapshot.server : t(`phone.actions.${action}.hint`)}
+                        hint={
+                            action === "browser" && snapshot.server
+                                ? snapshot.server
+                                : t(`phone.actions.${action}.hint`)
+                        }
                     >
-                        <Button size="sm" variant="secondary" onClick={() => void settings.open(action)}>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void settings.open(action)}
+                        >
                             {t("phone.open")}
                         </Button>
                     </Row>
                 ))}
-                {snapshot.actions.length === 0 && <p className={cn(settingType.body, "text-muted-foreground")}>{t("phone.none")}</p>}
+                {snapshot.actions.length === 0 && (
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("phone.none")}
+                    </p>
+                )}
             </CardBody>
         </Card>
     );
