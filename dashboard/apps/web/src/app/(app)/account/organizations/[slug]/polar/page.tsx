@@ -68,7 +68,14 @@ async function Counts({ orgId }: { orgId: string }) {
                     <dt className={cn(settingType.small, "truncate text-muted-foreground")}>
                         {t(`polar.${key}`)}
                     </dt>
-                    <dd className="text-lg font-semibold tabular-nums">{counts[key]}</dd>
+                    <dd
+                        className={cn(
+                            settingType.body,
+                            "font-semibold tabular-nums text-foreground"
+                        )}
+                    >
+                        {counts[key]}
+                    </dd>
                 </div>
             ))}
         </dl>
@@ -81,7 +88,7 @@ function CountsSkeleton() {
             {COUNT_KEYS.map((key) => (
                 <div key={key} className="flex flex-col gap-1">
                     <Skeleton className="h-3 w-24" />
-                    <Skeleton className="h-6 w-10" />
+                    <Skeleton className="h-4 w-10" />
                 </div>
             ))}
         </div>

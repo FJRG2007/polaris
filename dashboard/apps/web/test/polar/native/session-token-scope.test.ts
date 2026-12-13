@@ -7,7 +7,7 @@
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hashToken } from "@polaris/core/tokens";
 
@@ -141,7 +141,7 @@ describe("a native session's token", () => {
                     /\.tsx?$/.test(name) &&
                     readFileSync(path, "utf8").includes("nativeSessionForToken(")
                 )
-                    readers.push(relative(src, path));
+                    readers.push(relative(src, path).split(sep).join("/"));
             }
         };
         walk(src);

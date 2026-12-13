@@ -2843,11 +2843,11 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     // that is still coming has no screen yet, so it stays on the front page only.
     tools: [
         {
-            label: "All tools",
+            label: "All tools", // i18n-ignore
             href: "/tools",
             icon: Wrench,
             keywords: ["convert", "resize", "optimize"]
-        }, // i18n-ignore
+        },
         ...TOOL_GROUPS.filter((group) => !group.soon).map((group): AppSection => ({
             label: group.name,
             href: group.href,
