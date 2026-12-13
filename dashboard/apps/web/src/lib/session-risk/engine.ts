@@ -53,7 +53,6 @@ import { keyedHash } from "./keys";
 import { recordAudit } from "@/lib/audit-service";
 import { securityProfileOf } from "@/lib/security-profile";
 import { requestFromTrustedDevice } from "@/lib/device-trust";
-import { askSessionAgain } from "@/lib/two-factor-policy-service";
 import { requestDeviceMarks } from "@/lib/device-sessions/device-key";
 import { readDbscValue, requestDbscCookie, requestRotor } from "./cookies";
 
@@ -370,7 +369,13 @@ export async function deviceKeyLost(
             data: { ...unbind, ...(columns as Prisma.SessionRiskUpdateManyMutationInput) }
         });
         if (count === 0) return "unchanged";
-        const asked = await askSessionAgain(risk.userId, risk.sessionId, "device-key-lost");
+        // Never asks for the second step again here. A browser or the desktop
+        // app that does not keep the key or the rotating cookie across
+        // navigations reported "lost" on every request and asked on every
+        // redirect, locking people out (BUG-0387). The session is only unbound,
+        // the client enrolls a new key, and the raised score still feeds the
+        // risk level.
+        const asked = false;
         await recordAudit({
             actorId: risk.userId,
             action: "account.session.reconfirm",
