@@ -181,10 +181,13 @@ export {
     countTrustedDevices,
     currentTrustedDevice,
     listTrustedDevices,
+    trustedDevicesPage,
+    TRUSTED_DESCRIBED_MAX,
     revokeTrustedDevice,
     revokeTrustedDevices,
     revokeEveryTrustedDevice,
     type DeviceOrigin,
+    type TrustedDevicePageQuery,
     type TrustedDeviceView
 } from "./two-factor.js";
 export {

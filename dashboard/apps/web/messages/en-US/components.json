@@ -3022,5 +3022,41 @@
             "checkForm": "Check the highlighted values.",
             "saveFailed": "Could not save. Try again."
         }
+    },
+    "pagedTable": {
+        "failed": "This list couldn't be loaded.",
+        "retry": "Try again",
+        "loadingMore": "Loading more..."
+    },
+    "accountLists": {
+        "noMatch": "Nothing matches this search or filter.",
+        "used": {
+            "label": "Last used",
+            "any": "Any time",
+            "week": "Past week",
+            "month": "Past month",
+            "quarter": "Past 3 months",
+            "never": "Never used",
+            "stale": "Unused 3+ months"
+        },
+        "seen": {
+            "label": "Last seen",
+            "any": "Any time",
+            "week": "Past week",
+            "month": "Past month",
+            "quarter": "Past 3 months",
+            "never": "Never seen",
+            "stale": "Not seen 3+ months"
+        },
+        "platform": {
+            "label": "System",
+            "all": "Any system",
+            "windows": "Windows",
+            "macos": "macOS",
+            "ios": "iOS",
+            "android": "Android",
+            "chromeos": "ChromeOS",
+            "linux": "Linux"
+        }
     }
 }

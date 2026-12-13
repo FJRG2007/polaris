@@ -253,21 +253,115 @@ export async function listTrustedDevices(
     });
     const byIdentifier = new Map(described.map((row) => [row.identifier, row]));
 
-    return passes.map((pass) => {
-        const details = byIdentifier.get(pass.identifier);
-        return {
-            id: pass.identifier,
-            current: pass.identifier === currentIdentifier,
-            userAgent: details?.userAgent ?? null,
-            userAgentBrands: details?.userAgentBrands ?? null,
-            userAgentPlatform: details?.userAgentPlatform ?? null,
-            ip: details?.ip ?? null,
-            host: details?.host ?? null,
-            rememberedAt: details?.createdAt.toISOString() ?? null,
-            lastSeenAt: details?.lastSeenAt.toISOString() ?? null,
-            expiresAt: pass.expiresAt.toISOString()
-        };
+    return passes.map((pass) =>
+        trustedDeviceView(pass, byIdentifier.get(pass.identifier), currentIdentifier)
+    );
+}
+
+interface TrustPass {
+    identifier: string;
+    expiresAt: Date;
+}
+
+interface TrustDescription {
+    userAgent: string | null;
+    userAgentBrands: string | null;
+    userAgentPlatform: string | null;
+    ip: string | null;
+    host: string | null;
+    createdAt: Date;
+    lastSeenAt: Date;
+}
+
+/** One pass with whatever describes it, as every list shows it. */
+function trustedDeviceView(
+    pass: TrustPass,
+    details: TrustDescription | undefined,
+    currentIdentifier: string | null
+): TrustedDeviceView {
+    return {
+        id: pass.identifier,
+        current: pass.identifier === currentIdentifier,
+        userAgent: details?.userAgent ?? null,
+        userAgentBrands: details?.userAgentBrands ?? null,
+        userAgentPlatform: details?.userAgentPlatform ?? null,
+        ip: details?.ip ?? null,
+        host: details?.host ?? null,
+        rememberedAt: details?.createdAt.toISOString() ?? null,
+        lastSeenAt: details?.lastSeenAt.toISOString() ?? null,
+        expiresAt: pass.expiresAt.toISOString()
+    };
+}
+
+/** How many descriptions a narrowed page of passes is matched against at most. */
+export const TRUSTED_DESCRIBED_MAX = 1000;
+
+/** What a page of passes is narrowed by. Nothing here writes. */
+export interface TrustedDevicePageQuery {
+    /** The pass the caller's own browser holds, if any. */
+    currentIdentifier: string | null;
+    which: "all" | "current" | "other";
+    /** Conditions on the descriptions (a search, when last seen, the system);
+     *  empty for none. A pass nothing describes matches none of them. */
+    described: readonly Record<string, unknown>[];
+    /** Only passes that run out before this, or null for any. */
+    expiringBefore: Date | null;
+    /** The last pass of the page before, by when it was granted and its id. */
+    after: { at: Date; id: string } | null;
+    take: number;
+}
+
+/**
+ * A page of the passes this account holds, newest first, under a narrowing:
+ * the read `listTrustedDevices` does, a page at a time. Ordered on the pass's
+ * own `(value, createdAt, id)` index; a narrowing on the descriptions is
+ * answered by them first, scoped to the account and bounded, and then by the
+ * passes.
+ */
+export async function trustedDevicesPage(
+    userId: string,
+    query: TrustedDevicePageQuery
+): Promise<{ view: TrustedDeviceView; at: Date; key: string }[]> {
+    const now = new Date();
+    const and: Record<string, unknown>[] = [
+        trustFilter(userId),
+        { expiresAt: { gt: now, ...(query.expiringBefore ? { lte: query.expiringBefore } : {}) } }
+    ];
+    if (query.which === "current") and.push({ identifier: query.currentIdentifier ?? "" });
+    if (query.which === "other" && query.currentIdentifier)
+        and.push({ identifier: { not: query.currentIdentifier } });
+    if (query.described.length > 0) {
+        const matches = await prisma.trustedDevice.findMany({
+            where: { userId, AND: [...query.described] },
+            select: { identifier: true },
+            orderBy: { lastSeenAt: "desc" },
+            take: TRUSTED_DESCRIBED_MAX
+        });
+        and.push({ identifier: { in: matches.map((match) => match.identifier) } });
+    }
+    if (query.after)
+        and.push({
+            OR: [
+                { createdAt: { lt: query.after.at } },
+                { createdAt: query.after.at, id: { lt: query.after.id } }
+            ]
+        });
+    const passes = await prisma.verification.findMany({
+        where: { AND: and },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: query.take,
+        select: { id: true, identifier: true, expiresAt: true, createdAt: true }
     });
+    if (passes.length === 0) return [];
+    const described = await prisma.trustedDevice.findMany({
+        where: { userId, identifier: { in: passes.map((pass) => pass.identifier) } }
+    });
+    const byIdentifier = new Map(described.map((row) => [row.identifier, row]));
+    return passes.map((pass) => ({
+        view: trustedDeviceView(pass, byIdentifier.get(pass.identifier), query.currentIdentifier),
+        at: pass.createdAt,
+        key: pass.id
+    }));
 }
 
 /**

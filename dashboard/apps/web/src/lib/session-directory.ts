@@ -366,18 +366,41 @@ export interface TrustedDeviceRow {
  * with.
  */
 export async function listTrustedDeviceRows(userId: string): Promise<TrustedDeviceRow[]> {
-    const devices = await trustedDeviceViews(userId);
+    return trustedDeviceRows(await trustedDeviceViews(userId));
+}
+
+/** Passes as the screen lists them: labeled, with a local address paired with
+ *  the network's public one. */
+export async function trustedDeviceRows(
+    devices: readonly TrustedDeviceView[]
+): Promise<TrustedDeviceRow[]> {
     const publicIp = await pairedPublicIp(devices.map((device) => device.ip));
     return devices.map((device) => toTrustedDeviceRow(device, publicIp));
+}
+
+/** The pass the browser asking holds for this account, read from its own cookie
+ *  - so it only ever means "the screen you are looking at". Reads, never writes. */
+export async function heldTrustedDevice(userId: string): Promise<string | null> {
+    const jar = await cookies();
+    const held = TRUST_DEVICE_COOKIE_NAMES.map((name) => jar.get(name)?.value).find(Boolean);
+    return currentTrustedDevice(held, userId);
 }
 
 /** The passes this account holds, with the one this browser is on resolved and
  *  described. Kept apart from the mapping above because the raw user-agent goes
  *  no further than this module, and matching a device needs it. */
 async function trustedDeviceViews(userId: string): Promise<TrustedDeviceView[]> {
-    const jar = await cookies();
-    const held = TRUST_DEVICE_COOKIE_NAMES.map((name) => jar.get(name)?.value).find(Boolean);
-    const current = currentTrustedDevice(held, userId);
+    return listTrustedDevices(userId, await describeHeldTrustedDevice(userId));
+}
+
+/**
+ * Offer this browser's own pass the description its request carries, so a pass
+ * granted before Polaris described them gets a name the moment its browser
+ * opens the list - the one write the list's first read does. Returns the pass
+ * it held, or null.
+ */
+export async function describeHeldTrustedDevice(userId: string): Promise<string | null> {
+    const current = await heldTrustedDevice(userId);
     if (current) {
         const [userAgent, userAgentBrands, userAgentPlatform, ip, host] = await Promise.all([
             clientUserAgent(),
@@ -394,7 +417,7 @@ async function trustedDeviceViews(userId: string): Promise<TrustedDeviceView[]> 
             host
         });
     }
-    return listTrustedDevices(userId, current);
+    return current;
 }
 
 function toTrustedDeviceRow(device: TrustedDeviceView, publicIp: string | null): TrustedDeviceRow {

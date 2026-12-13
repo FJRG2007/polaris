@@ -11,16 +11,23 @@
  */
 
 import { cn, settingType } from "@polaris/ui";
-import { getUserSecurity } from "@polaris/auth";
+import { countTrustedDevices, getUserSecurity } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { SessionsView } from "./sessions-view";
 import { DeviceAccountsCard } from "@/components/device-accounts";
 import { listVaultClients } from "@/lib/vault/devices";
 import { listDeviceSessions } from "@/lib/device-sessions/sessions";
-import { listBlockedDevices } from "@/lib/device-sessions/device-block";
+import { blockedDevicesPage } from "@/lib/account-lists/blocked-devices";
+import {
+    BLOCKED_DEVICE_FILTER_ALL,
+    blockedDeviceListSchema,
+    TRUSTED_DEVICE_FILTER_ALL,
+    trustedDeviceListSchema
+} from "@/lib/account-lists/filters";
 import { listExtensionSessions } from "@/lib/extension/sessions";
-import { listTrustedDeviceRows, listUserSessions } from "@/lib/session-directory";
+import { describeHeldTrustedDevice, listUserSessions } from "@/lib/session-directory";
+import { trustedDevicesPage } from "@/lib/account-lists/trusted-devices";
 import { prisma } from "@polaris/db";
 import { SealedDevicesCard } from "./sealed-devices-card";
 import { CompromisedDeviceCard, type CompromiseCandidate } from "./compromised-device-card";
@@ -35,10 +42,28 @@ export default async function SessionsPage() {
     // The apps as well as the browsers. A client is a different credential from a
     // session and was listed only under the vault, so somebody who connected the
     // extension and came here to check found no trace of it.
-    const [sessions, trusted, extensions, clients, terminals, pinLength, blockedDevices, sealedDevices] =
+    const [
+        sessions,
+        trusted,
+        extensions,
+        clients,
+        terminals,
+        pinLength,
+        blockedDevices,
+        sealedDevices,
+        trustedTotal
+    ] =
         await Promise.all([
         listUserSessions(user.id, user.sessionId),
-        listTrustedDeviceRows(user.id),
+        // The remembered devices' first page, once this browser's own pass has
+        // been offered the description its request carries.
+        describeHeldTrustedDevice(user.id).then(() =>
+            trustedDevicesPage(
+                user.id,
+                trustedDeviceListSchema.parse({ query: "", filter: TRUSTED_DEVICE_FILTER_ALL }),
+                null
+            )
+        ),
         // The browser extensions, which are connections rather than vault
         // clients: they are listed and ended here like any other device.
         listExtensionSessions(user.id),
@@ -47,8 +72,13 @@ export default async function SessionsPage() {
         listDeviceSessions(user.id),
         // So approving a sign-in checks the PIN on its last digit.
         getUserSecurity(user.id).then((security) => security.pinLength),
-        // The devices this account refused, each with its Unblock.
-        listBlockedDevices(user.id),
+        // The devices this account refused, each with its Unblock: the first
+        // page, the card reads the rest as it is scrolled.
+        blockedDevicesPage(
+            user.id,
+            blockedDeviceListSchema.parse({ query: "", filter: BLOCKED_DEVICE_FILTER_ALL }),
+            null
+        ),
         // The devices in its encrypted chats, each with its Remove. Bounded: an
         // account with more than this has a problem the first page already shows.
         prisma.mlsDevice
@@ -67,7 +97,8 @@ export default async function SessionsPage() {
                 orderBy: { lastSeenAt: "desc" },
                 take: 100
             })
-            .catch(() => [])
+            .catch(() => []),
+        countTrustedDevices(user.id)
     ]);
 
     // One browser, one row. A vault client let in under a connection is that
@@ -121,6 +152,7 @@ export default async function SessionsPage() {
             <SessionsView
                 sessions={sessions}
                 trusted={trusted}
+                trustedTotal={trustedTotal}
                 extensions={extensions}
                 clients={apps}
                 deviceSessions={terminals}

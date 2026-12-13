@@ -203,7 +203,8 @@
                 "address": "Address",
                 "domain": "Domain",
                 "remembered": "Remembered",
-                "until": "Until"
+                "until": "Until",
+                "actions": "Actions"
             },
             "empty": "Nothing is remembered. Every sign-in answers the challenge.",
             "rememberedEarlier": "Remembered earlier",
@@ -213,7 +214,21 @@
             "openThis": "Open this device",
             "forgetButton": "Ask this device for a code again",
             "stopNamed": "Stop remembering {device}",
-            "stopThis": "Stop remembering this device"
+            "stopThis": "Stop remembering this device",
+            "list": {
+                "search": "Search by device, address or domain",
+                "which": "Device",
+                "whichOptions": {
+                    "all": "All devices",
+                    "current": "This device",
+                    "other": "Other devices"
+                },
+                "expiry": "Expires",
+                "expiryOptions": {
+                    "all": "Any time",
+                    "soon": "Within 7 days"
+                }
+            }
         },
         "sealed": {
             "title": "Encrypted chat devices",
@@ -262,7 +277,12 @@
             "unblockTitle": "Unblock {device}?",
             "unblockDescription": "The Polaris apps on {device} can sign in to this account again.",
             "unblockConfirm": "Unblock",
-            "blockedAt": "Blocked <time></time>"
+            "blockedAt": "Blocked <time></time>",
+            "search": "Search blocked devices",
+            "columns": {
+                "device": "Device",
+                "actions": "Actions"
+            }
         },
         "compromised": {
             "title": "Lost or compromised device",
@@ -432,7 +452,8 @@
             "address": "Address",
             "worksOn": "Works on",
             "added": "Added",
-            "lastUsed": "Last used"
+            "lastUsed": "Last used",
+            "actions": "Actions"
         },
         "empty": "No passkeys yet. Add one to sign in with this device.",
         "browserOn": "{browser} on {os}",
@@ -466,6 +487,22 @@
             "useThis": "Use {name} instead",
             "otherHost": "This passkey only works on {host}.",
             "unsupported": "{surface, select, app {This app cannot use passkeys here.} other {This browser cannot use passkeys here.}}"
+        },
+        "list": {
+            "search": "Search by name, address or browser",
+            "emptyBody": "Passkeys and security keys you add show up here.",
+            "kind": "Kind",
+            "kinds": {
+                "all": "Any kind",
+                "passkey": "Passkey",
+                "securityKey": "Security key"
+            },
+            "state": "Status",
+            "states": {
+                "all": "Any status",
+                "on": "Enabled",
+                "off": "Disabled"
+            }
         }
     },
     "emailLink": {

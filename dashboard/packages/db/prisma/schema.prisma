@@ -1274,6 +1274,8 @@ model TrustedDevice {
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
     @@index([userId])
+    // The remembered-devices list's search and cuts, matched within the account.
+    @@index([userId, lastSeenAt])
 }
 
 // Every browser this account has ever signed in from, and when it first did.
@@ -1367,6 +1369,9 @@ model Verification {
     updatedAt  DateTime @updatedAt
 
     @@index([identifier])
+    // An account's remembered-device passes (value is the user id), newest
+    // first, a page at a time.
+    @@index([value, createdAt, id])
 }
 
 // A WebAuthn credential: a passkey held by the user's device or password
@@ -1424,6 +1429,8 @@ model Passkey {
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
     @@index([userId])
+    // The passkeys table, oldest first, a page at a time.
+    @@index([userId, createdAt, id])
     @@index([credentialID])
 }
 
@@ -20561,6 +20568,8 @@ model BlockedDevice {
     createdAt DateTime @default(now())
 
     @@unique([userId, deviceKey])
+    // The blocked devices list, newest first, a page at a time.
+    @@index([userId, createdAt, id])
 }
 
 // Chat end-to-end encryption, phase 1 (docs/chat-e2ee-phase1.md). Behind the

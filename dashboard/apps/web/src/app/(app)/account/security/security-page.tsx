@@ -14,6 +14,8 @@
  * never going to be accepted.
  */
 
+import { passkeysPage } from "@/lib/account-lists/passkeys";
+import { PASSKEY_FILTER_ALL, passkeyListSchema } from "@/lib/account-lists/filters";
 import { cn, settingType } from "@polaris/ui";
 import { loadTwoFactorPolicy } from "@/lib/two-factor-policy-store";
 import { auth } from "@/lib/auth";
@@ -110,6 +112,8 @@ async function connectedSignIns(userId: string): Promise<ConnectedSignIn[]> {
         });
 }
 
+const PASSKEYS_UNNARROWED = { query: "", filter: PASSKEY_FILTER_ALL };
+
 /** Each page's heading, by the keys it reads in `accountSecurity`. */
 const HEADINGS = {
     "sign-in": { title: "page.title", intro: "page.intro" },
@@ -148,7 +152,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         floor,
         riskStatus,
         riskDecisions,
-        profileFloor
+        profileFloor,
+        passkeysFirst
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
@@ -203,7 +208,11 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         sessionRiskStatus(user.sessionId),
         part === "sign-in" ? recentRiskDecisions(user.id).catch(() => []) : Promise.resolve([]),
         // The loosest the account's own profile may be, for Custom's locked rules.
-        accountSecurityFloor(user.isAdmin)
+        accountSecurityFloor(user.isAdmin),
+        // The passkeys table's first page, so it paints with the screen.
+        part === "passkeys"
+            ? passkeysPage(user.id, passkeyListSchema.parse(PASSKEYS_UNNARROWED), null)
+            : Promise.resolve(undefined)
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
     const activeKeys = passkeys.filter((key) => !key.disabledAt).length;
@@ -285,6 +294,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                     questions={questions.map((entry) => entry.question)}
                     passkeys={passkeys}
                     passkeyFloor={floor.floor}
+                    passkeysFirst={passkeysFirst}
                     twoFactorMethods={methods}
                     trustedDevices={trustedDevices}
                     twoFactorPreferred={settings.twoFactorPreferred}

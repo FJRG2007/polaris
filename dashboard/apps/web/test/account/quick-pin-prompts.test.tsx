@@ -41,6 +41,10 @@ vi.mock("@/app/oauth/lock/actions", () => ({ unlockSessionAction: (secret: strin
 vi.mock("@/app/(app)/account/scan/actions", () => ({
     decideQrSignInAction: ({ pin }: { pin: string }) => check(pin)
 }));
+vi.mock("@/app/(app)/account/list-actions", () => ({
+    listTrustedDevicesPageAction: async () => ({ items: [], next: null }),
+    listBlockedDevicesPageAction: async () => ({ items: [], next: null })
+}));
 vi.mock("@/app/(app)/account/sessions/actions", () => ({
     decideLoginApprovalAction: (_id: string, _approve: boolean, pin: string) => check(pin)
 }));

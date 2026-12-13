@@ -39,6 +39,77 @@ export interface PasskeyView {
     lastUsedAt: string | null;
     /** When its owner turned it off, or null while it is on. */
     disabledAt: string | null;
+    /** A credential bound to a removable key (USB, NFC, Bluetooth) or a passkey
+     *  kept by a device or synced across them (`passkeyKind`). */
+    kind: PasskeyKind;
+}
+
+export type PasskeyKind = "passkey" | "securityKey";
+
+/**
+ * Whether a credential is a security key: bound to one authenticator that is
+ * reached over USB, NFC or Bluetooth and is not built in. A synced credential,
+ * one held by the device itself (`internal`) or one whose transports were never
+ * reported is a passkey. `passkeyKindWhere` asks the database the same question.
+ */
+export function passkeyKind(deviceType: string, transports: string | null): PasskeyKind {
+    if (deviceType !== "singleDevice" || !transports) return "passkey";
+    const list = transports.split(",").map((entry) => entry.trim());
+    if (list.includes("internal")) return "passkey";
+    return list.some((entry) => entry === "usb" || entry === "nfc" || entry === "ble")
+        ? "securityKey"
+        : "passkey";
+}
+
+/** What a passkey row is read with: never the credential itself. */
+export const PASSKEY_SELECT = {
+    id: true,
+    name: true,
+    rpId: true,
+    ip: true,
+    userAgent: true,
+    userAgentBrands: true,
+    userAgentPlatform: true,
+    originSeenAt: true,
+    createdAt: true,
+    lastUsedAt: true,
+    disabledAt: true,
+    deviceType: true,
+    transports: true
+} as const;
+
+interface PasskeyRow {
+    id: string;
+    name: string | null;
+    rpId: string | null;
+    ip: string | null;
+    userAgent: string | null;
+    userAgentBrands: string | null;
+    userAgentPlatform: string | null;
+    originSeenAt: Date | null;
+    createdAt: Date;
+    lastUsedAt: Date | null;
+    disabledAt: Date | null;
+    deviceType: string;
+    transports: string | null;
+}
+
+/** One row as every list describes it. `hostOf` from `passkeyHostReader`. */
+export function passkeyViewOf(row: PasskeyRow, hostOf: (rpId: string | null) => string): PasskeyView {
+    const client = describeClient(row.userAgent, row.userAgentBrands, row.userAgentPlatform);
+    return {
+        id: row.id,
+        name: row.name?.trim() || "Unnamed passkey",
+        host: hostOf(row.rpId),
+        browser: client.browser,
+        os: client.os,
+        ip: row.ip,
+        originSeenAt: row.originSeenAt?.toISOString() ?? null,
+        addedAt: row.createdAt.toISOString(),
+        lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+        disabledAt: row.disabledAt?.toISOString() ?? null,
+        kind: passkeyKind(row.deviceType, row.transports)
+    };
 }
 
 /**
@@ -54,36 +125,10 @@ export async function listUserPasskeys(userId: string, userAgent?: string): Prom
     const rows = await prisma.passkey.findMany({
         where: { userId, ...(userAgent ? { userAgent } : {}) },
         orderBy: { createdAt: "asc" },
-        select: {
-            id: true,
-            name: true,
-            rpId: true,
-            ip: true,
-            userAgent: true,
-            userAgentBrands: true,
-            userAgentPlatform: true,
-            originSeenAt: true,
-            createdAt: true,
-            lastUsedAt: true,
-            disabledAt: true
-        }
+        select: PASSKEY_SELECT
     });
     const hostOf = passkeyHostReader();
-    return rows.map((row) => {
-        const client = describeClient(row.userAgent, row.userAgentBrands, row.userAgentPlatform);
-        return {
-            id: row.id,
-            name: row.name?.trim() || "Unnamed passkey",
-            host: hostOf(row.rpId),
-            browser: client.browser,
-            os: client.os,
-            ip: row.ip,
-            originSeenAt: row.originSeenAt?.toISOString() ?? null,
-            addedAt: row.createdAt.toISOString(),
-            lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
-            disabledAt: row.disabledAt?.toISOString() ?? null
-        };
-    });
+    return rows.map((row) => passkeyViewOf(row, hostOf));
 }
 
 /**
