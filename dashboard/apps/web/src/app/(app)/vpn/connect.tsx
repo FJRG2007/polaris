@@ -393,8 +393,13 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
                         </Link>
                     ) : null}
 
-                    <section className="flex min-w-0 flex-col gap-2">
-                        <h2 className="text-sm font-medium">{t("connect.devices")}</h2>
+                    <section className="flex min-w-0 flex-col gap-2 border-t border-border pt-4">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                            <h2 className="text-sm font-medium">{t("connect.devices")}</h2>
+                            <p className="text-xs text-muted-foreground">
+                                {t("connect.devicesHint")}
+                            </p>
+                        </div>
                         {data === null ? (
                             <ui.Skeleton className="h-16 w-full" />
                         ) : data.devices.length === 0 ? (

@@ -260,7 +260,8 @@
     },
     "connect": {
         "allDevices": "See all devices",
-        "devices": "Your devices",
+        "devices": "Devices with VPN access",
+        "devicesHint": "Each computer or phone that has connected gets its own key. Remove one to cut it off; it will need to connect again.",
         "empty": "No devices yet. A device appears here the first time it connects.",
         "noNodes": "No servers are available to you yet.",
         "setUp": "Add servers",

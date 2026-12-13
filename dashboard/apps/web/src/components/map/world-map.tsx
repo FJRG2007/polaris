@@ -222,7 +222,9 @@ function DrawnMap({
         if (!fill || !element || typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(() => {
             const { width, height } = element.getBoundingClientRect();
-            setFitWidth(Math.max(0, Math.min(width, (height * shape.w) / shape.h)));
+            // Cover the box: as wide as the box or as its height asks, whichever is
+            // larger, so a wide screen shows no bands beside the map.
+            setFitWidth(Math.max(0, width, (height * shape.w) / shape.h));
         });
         observer.observe(element);
         return () => observer.disconnect();

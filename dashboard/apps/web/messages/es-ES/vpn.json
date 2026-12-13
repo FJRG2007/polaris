@@ -260,7 +260,8 @@
     },
     "connect": {
         "allDevices": "Todos tus equipos",
-        "devices": "Tus equipos",
+        "devices": "Dispositivos con acceso a la VPN",
+        "devicesHint": "Cada ordenador o móvil que se ha conectado tiene su propia clave. Quita uno para cortarle el acceso; tendrá que volver a conectarse.",
         "empty": "Aún no hay dispositivos. Cada uno aparece aquí al conectarse por primera vez.",
         "noNodes": "Aún no tienes servidores disponibles.",
         "setUp": "Añadir nodos",
