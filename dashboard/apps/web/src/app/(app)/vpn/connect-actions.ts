@@ -16,6 +16,8 @@ import { profilesOf } from "@/lib/vpn/profile-service";
 import { requireAdmin, requireUser } from "@/lib/session";
 import { refreshVpnAccessLater } from "@/lib/vpn/refresh";
 import { vpnMeshOn } from "@/lib/vpn/mesh";
+import * as list from "@/lib/vpn/list-query";
+import { MAX_PAGE, type Page } from "@/lib/pagination/cursor";
 
 type Result<T = object> = { error: string } | ({ error?: undefined } & T);
 
@@ -39,9 +41,14 @@ function spotted<T extends Parameters<typeof places.spotOf>[0]>(place: T): Spott
     return { ...place, latitude: spot?.latitude ?? null, longitude: spot?.longitude ?? null };
 }
 
+/** The newest devices shown beside the map; the rest are on the devices page. */
+const PANEL_DEVICES = 5;
+
 export interface ConnectAnswer {
     readonly nodes: Spotted<Awaited<ReturnType<typeof service.nodesFor>>[number]>[];
     readonly devices: Awaited<ReturnType<typeof service.devicesOf>>;
+    /** Whether the reader has more devices than `devices` holds. */
+    readonly moreDevices: boolean;
     readonly profiles: Spotted<Awaited<ReturnType<typeof profilesOf>>[number]>[];
     readonly standing: wg.AccessStanding | "none";
     readonly deviceLimit: number;
@@ -54,13 +61,14 @@ export async function connectAction(): Promise<Result<ConnectAnswer>> {
     try {
         const [nodes, devices, profiles, access] = await Promise.all([
             service.nodesFor(user),
-            service.devicesOf(user.id),
+            service.devicesOf(user.id, PANEL_DEVICES + 1),
             profilesOf(user.id),
             service.accessOf(user)
         ]);
         return {
             nodes: nodes.map(spotted),
-            devices,
+            devices: devices.slice(0, PANEL_DEVICES),
+            moreDevices: devices.length > PANEL_DEVICES,
             profiles: profiles.map(spotted),
             standing: access ? wg.accessStanding(access, new Date()) : "none",
             deviceLimit: access?.deviceLimit ?? 0,
@@ -126,17 +134,56 @@ export async function removeVpnDeviceAction(input: unknown): Promise<Result> {
     }
 }
 
-/** The devices on the VPN's own servers: the reader's, or everybody's for an
- *  administrator. */
-export async function vpnAppDevicesAction(): Promise<
-    Result<{ devices: Awaited<ReturnType<typeof service.devicesFor>> }>
-> {
-    const user = await requireUser();
+const pageLimitSchema = z.number().int().min(1).max(MAX_PAGE).optional();
+
+/** One page of a VPN table, or the sentence to show when it could not be read. */
+async function paged<T, P>(
+    schema: z.ZodType<P>,
+    input: { cursor: unknown; params: unknown; limit: unknown },
+    read: (params: P, cursor: string | null, limit?: number) => Promise<Page<T>>
+): Promise<Page<T> | { error: string }> {
+    const params = schema.safeParse(input.params);
+    const cursor = list.cursorSchema.safeParse(input.cursor);
+    const limit = pageLimitSchema.safeParse(input.limit);
+    if (!params.success || !cursor.success || !limit.success) return failed(new z.ZodError([]));
     try {
-        return { devices: await service.devicesFor(user) };
+        return await read(params.data, cursor.data, limit.data);
     } catch (error) {
         return failed(error);
     }
+}
+
+/** A page of the devices on the VPN's own servers: the reader's, or everybody's
+ *  for an administrator. */
+export async function listVpnAppDevicesAction(
+    cursor: string | null,
+    params: list.DeviceListParams,
+    limit?: number
+): Promise<Page<service.DeviceRowView> | { error: string }> {
+    const user = await requireUser();
+    return paged(list.deviceListSchema, { cursor, params, limit }, (narrow, from, size) =>
+        service.devicesPage(user, narrow, from, size)
+    );
+}
+
+/** A page of the administrator's nodes table. */
+export async function listVpnNodesAction(
+    cursor: string | null,
+    params: list.NodeListParams,
+    limit?: number
+): Promise<Page<service.NodeRowView> | { error: string }> {
+    await requireAdmin();
+    return paged(list.nodeListSchema, { cursor, params, limit }, service.listNodesPage);
+}
+
+/** A page of the people with VPN limits. */
+export async function listVpnAccessAction(
+    cursor: string | null,
+    params: list.AccessListParams,
+    limit?: number
+): Promise<Page<service.AccessRowView> | { error: string }> {
+    await requireAdmin();
+    return paged(list.accessListSchema, { cursor, params, limit }, service.listAccessPage);
 }
 
 export interface NodesAnswer {
@@ -145,7 +192,6 @@ export interface NodesAnswer {
     readonly mine: string[];
     /** Whether one of their servers could still become a node. */
     readonly canAdd: boolean;
-    readonly access: Awaited<ReturnType<typeof service.listAccess>>;
     /** Whether the device mesh integration is switched on. */
     readonly mesh: boolean;
 }
@@ -153,7 +199,7 @@ export interface NodesAnswer {
 export async function vpnAdminAction(): Promise<Result<NodesAnswer>> {
     const user = await requireAdmin();
     try {
-        const [nodes, free, access, mesh] = await Promise.all([
+        const [nodes, free, mesh] = await Promise.all([
             service.listNodes(),
             // Only whether one exists: the dialog reads the servers themselves a
             // page at a time, under the same filters.
@@ -161,14 +207,13 @@ export async function vpnAdminAction(): Promise<Result<NodesAnswer>> {
                 where: serverOptionsWhere(user.id, "", { root: true, withoutVpnNode: true }),
                 select: { id: true }
             }),
-            service.listAccess(),
             vpnMeshOn()
         ]);
         const owned = await prisma.host.findMany({
             where: { ownerId: user.id, id: { in: nodes.map(({ hostId }) => hostId) } },
             select: { id: true }
         });
-        return { nodes, access, mine: owned.map(({ id }) => id), canAdd: free !== null, mesh };
+        return { nodes, mine: owned.map(({ id }) => id), canAdd: free !== null, mesh };
     } catch (error) {
         return failed(error);
     }

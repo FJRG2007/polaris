@@ -19946,6 +19946,10 @@ model VpnNode {
     createdAt   DateTime  @default(now())
     peers       VpnPeer[]
     proxyUsage  VpnProxyUsage[]
+
+    /// The administrator's table: its keyset, and its cut by exit.
+    @@index([createdAt, id])
+    @@index([exit, createdAt])
 }
 
 /// What a person has used through a node's browser proxy, as last read: its counter
@@ -19987,6 +19991,9 @@ model VpnPeer {
 
     @@unique([nodeId, hostIndex])
     @@index([userId, createdAt])
+    /// The devices table: everybody's keyset, and its online cut.
+    @@index([createdAt, id])
+    @@index([lastHandshake])
 }
 
 /// A VPN one person already has elsewhere, imported from its provider's file. The
@@ -20021,6 +20028,10 @@ model VpnAccess {
     usedBytes   BigInt    @default(0)
     periodStart DateTime  @default(now())
     createdAt   DateTime  @default(now())
+
+    /// The limits table: its keyset, and its suspended cut.
+    @@index([createdAt, userId])
+    @@index([suspended, createdAt])
 }
 
 // One translation somebody made in the Translate app, kept for them alone so

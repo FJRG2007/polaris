@@ -66,6 +66,12 @@ export interface MapPlace {
     readonly longitude?: number | null;
 }
 
+/** A place chosen outside the map, and when, so a repeat still counts. */
+export interface MapFocus {
+    readonly id: string;
+    readonly at: number;
+}
+
 /** A spot of land somebody pressed. */
 export interface MapPick {
     readonly country: string;
@@ -89,6 +95,19 @@ export interface WorldMapProps {
     readonly onPick?: (pick: MapPick) => void;
     /** Which countries `onPick` takes; every one with a code when left out. */
     readonly pickable?: (code: string) => boolean;
+    /**
+     * Fill the box it is put in instead of taking the width and its own height:
+     * the whole world, as large as fits and centered, for a screen that is the map.
+     * The wheel then zooms without the map needing focus first, since there is no
+     * page around it to scroll.
+     */
+    readonly fill?: boolean;
+    /**
+     * A place to bring into view when it is chosen from outside the map (a list).
+     * `at` tells one choice from the next, so choosing the same place again moves
+     * the map back to it.
+     */
+    readonly focus?: MapFocus | null;
 }
 
 /** Sizes in CSS pixels, turned into the outlines' units as the map is drawn. */
@@ -99,6 +118,8 @@ const GROUP = 22;
 const FAN = 28;
 const KEY_ZOOM = 1.5;
 const KEY_PAN = 0.15;
+/** How far a place picked from a list is zoomed to, at least. */
+const FOCUS_ZOOM = 3;
 
 interface Hover {
     readonly text: string;
@@ -121,7 +142,12 @@ export function WorldMap(props: WorldMapProps) {
         };
     }, []);
 
-    if (!shape) return <ui.Skeleton className="aspect-[960/621] w-full" />;
+    if (!shape)
+        return (
+            <ui.Skeleton
+                className={props.fill ? "h-full w-full rounded-none" : "aspect-[960/621] w-full"}
+            />
+        );
     return <DrawnMap shape={shape} {...props} />;
 }
 
@@ -135,7 +161,9 @@ function DrawnMap({
     active = null,
     onSelect,
     onPick,
-    pickable
+    pickable,
+    fill = false,
+    focus = null
 }: WorldMapProps & { readonly shape: WorldShape }) {
     const t = useTranslations("components");
     const locale = useLocale();
@@ -146,6 +174,8 @@ function DrawnMap({
     const [hover, setHover] = useState<Hover | null>(null);
     /** The outlines' units in one CSS pixel, so markers keep their size on a phone. */
     const [unit, setUnit] = useState(1);
+    /** In `fill`, the drawn map's width: as wide as the box allows at its height. */
+    const [fitWidth, setFitWidth] = useState<number | null>(null);
     const pointers = useRef(new Map<number, geo.Point>());
     const gesture = useRef<{ start: geo.Point | null; dragged: boolean }>({
         start: null,
@@ -187,6 +217,42 @@ function DrawnMap({
         return () => observer.disconnect();
     }, [shape]);
 
+    useEffect(() => {
+        const element = box.current;
+        if (!fill || !element || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(() => {
+            const { width, height } = element.getBoundingClientRect();
+            setFitWidth(Math.max(0, Math.min(width, (height * shape.w) / shape.h)));
+        });
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [fill, shape]);
+
+    // A place picked from a list is brought into view when it is off the map's
+    // edge or hidden in a group; one already in sight stays where it is.
+    useEffect(() => {
+        if (!focus) return;
+        const spot = placed.find((place) => place.item.id === focus.id);
+        if (!spot) return;
+        setView((current) => {
+            const at = geo.onScreen(current, spot);
+            const margin = 0.1;
+            const inside =
+                at.x > size.w * margin &&
+                at.x < size.w * (1 - margin) &&
+                at.y > size.h * margin &&
+                at.y < size.h * (1 - margin);
+            if (inside && current.zoom > 1) return current;
+            const zoom = Math.max(current.zoom, FOCUS_ZOOM);
+            return geo.clamp(
+                { zoom, x: size.w / 2 - spot.x * zoom, y: size.h / 2 - spot.y * zoom },
+                size
+            );
+        });
+        setFanned(null);
+        // Only a new choice moves the map, not the places being read again.
+    }, [focus]);
+
     /** A spot of the page, in the drawn map's units. */
     const toMap = (clientX: number, clientY: number): geo.Point => {
         const rect = svg.current?.getBoundingClientRect();
@@ -201,7 +267,12 @@ function DrawnMap({
         // The page keeps scrolling past a map nobody is using: the wheel zooms once
         // the map has focus, or with Ctrl held, the way embedded maps settled on.
         const wheel = (event: WheelEvent) => {
-            if (!event.ctrlKey && !event.metaKey && !element.contains(document.activeElement))
+            if (
+                !fill &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                !element.contains(document.activeElement)
+            )
                 return;
             event.preventDefault();
             const rect = element.getBoundingClientRect();
@@ -214,7 +285,7 @@ function DrawnMap({
         };
         element.addEventListener("wheel", wheel, { passive: false });
         return () => element.removeEventListener("wheel", wheel);
-    }, [shape, size]);
+    }, [shape, size, fill]);
 
     const center = { x: size.w / 2, y: size.h / 2 };
     const zoomBy = (factor: number) =>
@@ -357,12 +428,27 @@ function DrawnMap({
     }
 
     return (
-        <div ref={box} className="relative min-w-0" onPointerLeave={() => setHover(null)}>
+        <div
+            ref={box}
+            className={ui.cn(
+                "relative min-w-0",
+                fill && "flex h-full w-full items-center justify-center overflow-hidden"
+            )}
+            onPointerLeave={() => setHover(null)}
+        >
             <svg
                 ref={svg}
                 viewBox={`0 0 ${shape.w} ${shape.h}`}
-                className="block h-auto w-full touch-pan-y select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                style={view.zoom > 1 ? { touchAction: "none" } : undefined}
+                className={ui.cn(
+                    "block h-auto select-none outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    fill
+                        ? "shrink-0 touch-none focus-visible:ring-inset"
+                        : "w-full touch-pan-y rounded-md"
+                )}
+                style={{
+                    ...(fill ? { width: fitWidth ?? "100%" } : null),
+                    ...(view.zoom > 1 ? { touchAction: "none" } : null)
+                }}
                 role="group"
                 aria-label={label}
                 aria-roledescription={t("map.role")}
