@@ -45,12 +45,16 @@ valid again as the count climbed back.
   (`forwardedCookies`, which replaces `withBrowserMark`); everything else is
   still stemmed. A planted plain-named rotor is still ignored by
   `heldOwnCookie`.
-- `deviceKeyLost` for the rotor clears only `rotorSeenAt`, which marks the
-  loss: `rotorIssued` and `rotorSeen` never go down, so a generation older than
-  the newest one seen still reads as reuse, and the next proof hands out a
-  generation never issued before. A rotor-less request after the loss unbinds
-  again only once a new generation has been seen.
-- No migration: sessions reset by the old code start again from the next
+- `deviceKeyLost` for the rotor only stamps `rotorLostAt` (new column,
+  additive migration `20290307000000_session_risk_rotor_lost`): `rotorIssued`,
+  `rotorSeen` and `rotorSeenAt` never go down, so a generation older than the
+  newest one seen still reads as reuse. The previous generation keeps the
+  rotation's grace, counted from the rotation or the loss, whichever came
+  last, so a tab's request in flight across a loss is never ended; outside
+  that grace it is reuse. A rotor-less request unbinds again only once a new
+  generation has been seen (which clears `rotorLostAt`).
+- Existing rows need no backfill: `rotorLostAt` starts null, which is "no
+  loss noted"; sessions reset by the old code start again from the next
   proof call.
 
 ## Verified
@@ -64,7 +68,9 @@ valid again as the count climbed back.
   re-ask, no revocation and the rotor only moving forward; a request still
   carrying the previous generation within the grace; a copied cookie with no
   rotor only unbound, and its older generation still ended as reuse
-  after the loss). The flow test fails on the old middleware.
+  after the loss; two tabs across a loss, the previous generation passing
+  within the grace with no re-ask and ended as reuse long after). The flow
+  test fails on the old middleware.
 - Not exercised against a running deployment or in the desktop app.
 
 ## If it happens again

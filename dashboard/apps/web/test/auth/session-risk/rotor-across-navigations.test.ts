@@ -46,6 +46,7 @@ interface Row {
     rotorIssued: number;
     rotorSeen: number;
     rotorSeenAt: Date | null;
+    rotorLostAt: Date | null;
     keyId: string | null;
     pendingKeyId: string | null;
     provenAt: Date | null;
@@ -230,6 +231,7 @@ const row = (): Row => ({
     rotorIssued: 0,
     rotorSeen: 0,
     rotorSeenAt: null,
+    rotorLostAt: null,
     keyId: null,
     pendingKeyId: null,
     provenAt: null,
@@ -352,8 +354,13 @@ describe("one session across navigations", () => {
         expect(asked).toEqual([]);
         expect(rows.get("session-a")?.rotorIssued).toBe(2);
 
-        // The owner's next proof hands a generation never issued before, and the
-        // owner goes on without being asked.
+        // The owner's next proof hands the newest generation, never a spent one,
+        // and the owner goes on without being asked; once the gap has passed,
+        // one never issued before.
+        await prove();
+        expect(browser.get(ROTOR)).toBe(rotorValue("session-a", 2));
+        await browse();
+        advance(ROTOR_MIN_GAP_MS + 1_000);
         await prove();
         expect(browser.get(ROTOR)).toBe(rotorValue("session-a", 3));
         expect(browser.get(ROTOR)).not.toBe(spent);
@@ -361,11 +368,58 @@ describe("one session across navigations", () => {
         expect(asked).toEqual([]);
         expect(revoked).toEqual([]);
 
-        // The copied jar's older generation stays spent.
+        // The copied jar's older generation stays spent once the grace is over.
+        advance(ROTOR_GRACE_MS + 1_000);
         current = new Headers({
             cookie: `polaris.session_token=token; ${ROTOR}=${spent}`,
             "x-forwarded-proto": "https"
         });
+        expect(await guard()).toEqual(expect.objectContaining({ breach: "token-reuse" }));
+    });
+
+    /** Two tabs on one jar: the rotor moves to N, a request arrives without it. */
+    async function twoTabsThenLoss(): Promise<{ previous: string }> {
+        await prove();
+        onApi();
+        await guard();
+        const previous = cookieHeader();
+        advance(ROTOR_MIN_GAP_MS + 1_000);
+        // Tab one proves and moves the rotor to 2; tab two's request left before.
+        await prove();
+        onScreen("/home");
+        expect(await guard()).toBeNull();
+        expect(rows.get("session-a")?.rotorSeen).toBe(2);
+        advance(ROTOR_GRACE_MS + 1_000);
+        // A request without the rotor: the loss.
+        current = new Headers({
+            cookie: "polaris.session_token=token",
+            "x-forwarded-proto": "https"
+        });
+        expect(await guard()).toBeNull();
+        expect(rows.get("session-a")?.rotorLostAt).toBeInstanceOf(Date);
+        return { previous };
+    }
+
+    it("lets a tab's request still carrying the previous generation through right after a loss", async () => {
+        const { previous } = await twoTabsThenLoss();
+        const reconfirms = audit.filter((action) => action === "account.session.reconfirm").length;
+        advance(ROTOR_GRACE_MS - 1_000);
+        onApi(previous);
+        expect(await guard()).toBeNull();
+        onScreen("/chat");
+        expect(await guard()).toBeNull();
+        await browse();
+        expect(revoked).toEqual([]);
+        expect(asked).toEqual([]);
+        expect(audit.filter((action) => action === "account.session.reconfirm").length).toBe(
+            reconfirms
+        );
+    });
+
+    it("still ends a copy that shows the previous generation long after a loss", async () => {
+        const { previous } = await twoTabsThenLoss();
+        advance(ROTOR_GRACE_MS + 1_000);
+        onApi(previous);
         expect(await guard()).toEqual(expect.objectContaining({ breach: "token-reuse" }));
     });
 });

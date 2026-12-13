@@ -38,6 +38,7 @@ interface Row {
     rotorIssued: number;
     rotorSeen: number;
     rotorSeenAt: Date | null;
+    rotorLostAt: Date | null;
     keyId: string | null;
     pendingKeyId: string | null;
     provenAt: Date | null;
@@ -153,6 +154,7 @@ function row(overrides: Partial<Row> = {}): Row {
         rotorIssued: 0,
         rotorSeen: 0,
         rotorSeenAt: null,
+        rotorLostAt: null,
         keyId: null,
         pendingKeyId: null,
         provenAt: null,
@@ -268,7 +270,8 @@ describe("judgeSessionRisk", () => {
         expect(revoked).toEqual([]);
         expect(stepUp.asked).toEqual([]);
         expect(rows.get("session-a")?.rotorSeen).toBe(4);
-        expect(rows.get("session-a")?.rotorSeenAt).toBeNull();
+        expect(rows.get("session-a")?.rotorSeenAt).toBeInstanceOf(Date);
+        expect(rows.get("session-a")?.rotorLostAt).toBeInstanceOf(Date);
         // Never issued again from the start: a value from before stays spent.
         expect(rows.get("session-a")?.rotorIssued).toBe(4);
     });
@@ -278,12 +281,30 @@ describe("judgeSessionRisk", () => {
         rows.set("session-a", risk);
         expect(await judge(risk)).toBeNull();
         const unbinds = () =>
-            updates.filter((data) => (data as Record<string, unknown>).rotorSeenAt === null).length;
+            updates.filter((data) => (data as Record<string, unknown>).rotorLostAt instanceof Date)
+                .length;
         expect(unbinds()).toBe(1);
         expect(await judge(rows.get("session-a") as Row)).toBeNull();
         expect(unbinds()).toBe(1);
         expect(stepUp.asked).toEqual([]);
         expect(revoked).toEqual([]);
+    });
+
+    it("gives the previous generation the rotation's grace after the rotor was lost, and no longer", async () => {
+        const risk = row({
+            rotorIssued: 4,
+            rotorSeen: 4,
+            rotorSeenAt: new Date(Date.now() - 10 * 60_000)
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBeNull();
+        request.cookie = `polaris.session_rotor=${rotorValue("session-a", 3)}`;
+        expect(await judge(rows.get("session-a") as Row)).toBeNull();
+        expect(revoked).toEqual([]);
+        (rows.get("session-a") as Row).rotorLostAt = new Date(Date.now() - 3 * 60_000);
+        expect(await judge(rows.get("session-a") as Row)).toEqual(
+            expect.objectContaining({ breach: "token-reuse" })
+        );
     });
 
     it("still ends a session shown a generation older than the newest after the rotor was lost", async () => {
@@ -305,7 +326,7 @@ describe("judgeSessionRisk", () => {
         expect(await judge(risk)).toBeNull();
         request.cookie = "";
         expect(await judge(rows.get("session-a") as Row)).toBeNull();
-        expect(rows.get("session-a")?.rotorSeenAt).toBeNull();
+        expect(rows.get("session-a")?.rotorLostAt).toBeInstanceOf(Date);
         expect(stepUp.asked).toEqual([]);
     });
 

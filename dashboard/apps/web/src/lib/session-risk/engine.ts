@@ -341,15 +341,15 @@ export async function deviceKeyLost(
     sessionCreatedAt: Date
 ): Promise<"unbound" | "unchanged"> {
     try {
-        // The rotor keeps both what it issued and the newest generation it saw,
-        // and drops only when it saw it: an older value stays spent and reads as
-        // reuse, the newest one still passes (the owner may hold it), and the
-        // next proof hands out a generation never issued before.
+        // The rotor keeps what it issued, the newest generation it saw and when,
+        // and only notes the loss: an older value stays spent, the previous one
+        // keeps the rotation's grace from the loss (a tab's request in flight),
+        // and the next proof hands out a generation never issued before.
         const unbind: Prisma.SessionRiskUpdateManyMutationInput =
             via === "dbsc"
                 ? { dbscId: null, dbscKey: Prisma.DbNull, dbscOverdueSince: null }
                 : via === "rotor"
-                  ? { rotorSeenAt: null }
+                  ? { rotorLostAt: new Date() }
                   : { keyId: null, pendingKeyId: null, provenAt: null, proofOverdueSince: null };
         const reasons = storedReasons(risk.reasons);
         const { rememberMs: _rememberMs, ...columns } = reasons.some(
@@ -367,11 +367,7 @@ export async function deviceKeyLost(
             via === "dbsc"
                 ? { sessionId: risk.sessionId, dbscId: risk.dbscId }
                 : via === "rotor"
-                  ? {
-                        sessionId: risk.sessionId,
-                        rotorSeen: risk.rotorSeen,
-                        rotorSeenAt: risk.rotorSeenAt
-                    }
+                  ? { sessionId: risk.sessionId, rotorSeen: risk.rotorSeen, rotorLostAt: null }
                   : { sessionId: risk.sessionId, keyId: risk.keyId };
         const { count } = await prisma.sessionRisk.updateMany({
             where,
@@ -420,7 +416,12 @@ export async function judgeSessionRisk(input: {
         // (a) The rotating token.
         const { generation: presented, sent: rotorSent } = await requestRotor(input.sessionId);
         const rotor = rotorVerdict(
-            { issued: risk.rotorIssued, seen: risk.rotorSeen, seenAt: risk.rotorSeenAt },
+            {
+                issued: risk.rotorIssued,
+                seen: risk.rotorSeen,
+                seenAt: risk.rotorSeenAt,
+                lostAt: risk.rotorLostAt
+            },
             presented,
             now
         );
@@ -430,7 +431,7 @@ export async function judgeSessionRisk(input: {
                 detail: { presented, newest: risk.rotorSeen, issued: risk.rotorIssued }
             };
         }
-        if (!rotorSent && risk.rotorSeen > 0 && risk.rotorSeenAt !== null) {
+        if (!rotorSent && risk.rotorSeen > 0 && !risk.rotorLostAt) {
             await deviceKeyLost(risk, "rotor", { presented: "no-rotor" }, input.sessionCreatedAt);
             return null;
         }
@@ -438,6 +439,7 @@ export async function judgeSessionRisk(input: {
         if (rotor === "advance" && presented !== null) {
             data.rotorSeen = presented;
             data.rotorSeenAt = now;
+            data.rotorLostAt = null;
         }
         // (c) The device key, and DBSC where the browser registered it.
         const proof = proofVerdict({
