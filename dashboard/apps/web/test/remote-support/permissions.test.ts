@@ -61,6 +61,16 @@ function matches(row: Row, where: Row): boolean {
             if (!(value as Row[]).some((part) => matches(row, part))) return false;
             continue;
         }
+        if (key === "AND") {
+            if (!(value as Row[]).every((part) => matches(row, part))) return false;
+            continue;
+        }
+        if (key === "code") {
+            const related = [...state.codes.values()].find((code) => code.sessionId === row.id) ?? null;
+            const is = (value as { is: Row | null }).is;
+            if (is === null ? related !== null : !related || !matches(related, is)) return false;
+            continue;
+        }
         if (value && typeof value === "object" && !(value instanceof Date)) {
             const filter = value as Row;
             const field = row[key] as number | Date | null | undefined;
@@ -217,6 +227,20 @@ describe("issuing a code", () => {
             await support.createSupportCode(user(ME), { role: "host", mode: "view" });
         expect(await refusal(support.createSupportCode(user(ME), { role: "host", mode: "view" }))).toBe("support.errors.busy");
     });
+
+    it("does not count sessions whose code died unredeemed against the cap", async () => {
+        for (let index = 0; index < SUPPORT_LIMITS.liveSessionsPerAccount; index++)
+            await support.createSupportCode(user(ME), { role: "host", mode: "view" });
+        const codes = [...state.codes.values()];
+        codes[0]!.expiresAt = new Date(Date.now() - 1);
+        expect(await support.createSupportCode(user(ME), { role: "host", mode: "view" })).toBeTruthy();
+        expect(await refusal(support.createSupportCode(user(ME), { role: "host", mode: "view" }))).toBe("support.errors.busy");
+        codes[1]!.revokedAt = new Date();
+        expect(await support.createSupportCode(user(ME), { role: "host", mode: "view" })).toBeTruthy();
+        codes[2]!.consumedAt = new Date();
+        codes[2]!.expiresAt = new Date(Date.now() - 1);
+        expect(await refusal(support.createSupportCode(user(ME), { role: "host", mode: "view" }))).toBe("support.errors.busy");
+    });
 });
 
 describe("redeeming a code", () => {
@@ -249,6 +273,13 @@ describe("redeeming a code", () => {
         const worn = await support.createSupportCode(user(STRANGER), { role: "host", mode: "view" });
         [...state.codes.values()].find((row) => row.sessionId === worn.sessionId)!.attempts = SUPPORT_LIMITS.attemptsPerCode;
         expect(await refusal(support.redeemSupportCode(user(ME), { rendezvous: worn.rendezvous }))).toBe("support.errors.codeInvalid");
+    });
+
+    it("refuses the code to the account that showed it, without spending a try", async () => {
+        const issued = await support.createSupportCode(user(ME), { role: "host", mode: "view" });
+        expect(await refusal(support.redeemSupportCode(user(ME), { rendezvous: issued.rendezvous }))).toBe("support.errors.codeInvalid");
+        expect([...state.codes.values()][0]!.attempts).toBe(0);
+        expect(state.sessions.get(issued.sessionId)).toMatchObject({ helperId: null, hostUserId: ME });
     });
 
     it("throttles per account and per address", async () => {

@@ -428,9 +428,9 @@ What was decided while building, where it refines the sketch above.
   instance (unique among live codes) and stored only as a keyed hash, and five
   secret digits, drawn on the device that shows the code and never sent to the
   instance. The secret digits are the SPAKE2 password, so an instance in the
-  middle gets one online guess per handshake; the host counts failed key
-  confirmations itself (`SupportCodeGuard`, three) rather than trusting the
-  instance to report them. Either end may show the code: the helper (a link or
+  middle gets one online guess per handshake; the host counts every hello it
+  answered that was never confirmed (`SupportCodeGuard`, three) rather than
+  trusting the instance to report them. Either end may show the code: the helper (a link or
   digits read to the helped person) or the helped computer.
 - **Handshake.** One X-Wing encapsulation (the host encapsulates to the
   viewer's ephemeral key) plus SPAKE2 over Ed25519 with the code's secret
@@ -463,9 +463,9 @@ What was decided while building, where it refines the sketch above.
   use on any node. Relay: 256 KiB frames, 1000 frames/s per socket, 2 MiB/s per
   direction of a session (8 MiB burst), video dropped above 1 MiB unsent and the
   reader cut off above 8 MiB, 32 sessions per node, 3 per account, hello within
-  10 s, the second end within 10 minutes, 2 minutes of silence ends a session.
-  Nothing but handshake frames crosses before the host's Allow, and a
-  reconnecting end has to be allowed again.
+  10 s, the second end within 10 minutes, an end that dropped within 30 s, 2
+  minutes of silence ends a session. Nothing but handshake frames crosses
+  before the host's Allow, and a reconnecting end has to be allowed again.
 - **Known limit.** Both ends must reach the same node: the stream is too heavy
   for the cross-node path the terminal relay uses. Anonymous or cross-instance
   hosts (open question 1) are not built: in P1 both ends are signed in to the

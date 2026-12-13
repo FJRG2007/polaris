@@ -172,7 +172,7 @@ export const SUPPORT_CODE_LIMITS = Object.freeze({
     ttlMs: 10 * 60_000,
     /** Redemptions of one code, right or wrong, before it is dead. */
     attempts: 5,
-    /** Failed key confirmations the host accepts on one code before refusing it. */
+    /** Hellos the host answers on one code without a valid confirmation before refusing it. */
     confirmFailures: 3
 });
 

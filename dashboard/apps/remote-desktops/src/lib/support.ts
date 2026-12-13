@@ -62,13 +62,25 @@ function ticketFor(sessionId: string, user: SessionUser, role: SupportRole): Pro
     return host.remoteDesktopsHost.mintSupportTicket({ sid: sessionId, uid: user.id, role });
 }
 
-/** Sessions the account has open on either end, not counting ones abandoned long ago. */
+/**
+ * Sessions the account has open on either end, not counting ones abandoned
+ * long ago or ones whose code died unredeemed (the relay refuses those too).
+ */
 function openSessions(userId: string, now: Date): Promise<number> {
     return prisma.supportSession.count({
         where: {
             endedAt: null,
             createdAt: { gt: new Date(now.getTime() - SUPPORT_LIMITS.liveSessionMs) },
-            OR: [{ helperId: userId }, { hostUserId: userId }]
+            AND: [
+                { OR: [{ helperId: userId }, { hostUserId: userId }] },
+                {
+                    OR: [
+                        { code: { is: null } },
+                        { code: { is: { consumedAt: { not: null } } } },
+                        { code: { is: { revokedAt: null, expiresAt: { gt: now } } } }
+                    ]
+                }
+            ]
         }
     });
 }
@@ -164,7 +176,7 @@ export async function redeemSupportCode(
         where: { rendezvousHash },
         select: { id: true, sessionId: true, issuerRole: true, issuerId: true }
     });
-    if (!code) throw invalid();
+    if (!code || code.issuerId === user.id) throw invalid();
     const counted = await prisma.supportCode.updateMany({
         where: {
             id: code.id,
@@ -179,7 +191,7 @@ export async function redeemSupportCode(
 
     const role: SupportRole = code.issuerRole === "host" ? "viewer" : "host";
     if (role === "viewer") await requireHelper(user);
-    if ((await openSessions(user.id, now)) >= SUPPORT_LIMITS.liveSessionsPerAccount && code.issuerId !== user.id)
+    if ((await openSessions(user.id, now)) >= SUPPORT_LIMITS.liveSessionsPerAccount)
         throw new RemoteRefusal("support.errors.busy");
     // The empty end is taken once; a second person typing the same code is refused.
     const slot = role === "viewer" ? "helperId" : "hostUserId";

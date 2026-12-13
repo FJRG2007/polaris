@@ -136,16 +136,38 @@ describe("support handshake", () => {
         const guard = new session.SupportCodeGuard();
         for (let attempt = 0; attempt < 3; attempt++) {
             const viewer = await session.beginViewerHandshake(SECRET, BINDING);
-            const host = await guard.attempt(() => session.answerViewerHandshake(SECRET, BINDING, viewer.hello));
+            const host = await guard.answer(SECRET, BINDING, viewer.hello);
             const forged = new Uint8Array(session.SUPPORT_CONFIRM_BYTES);
             forged[0] = 3;
-            await expect(guard.attempt(() => host.finish(forged))).rejects.toMatchObject({ reason: "confirm_failed" });
+            await expect(host.finish(forged)).rejects.toMatchObject({ reason: "confirm_failed" });
         }
         expect(guard.open).toBe(false);
         const viewer = await session.beginViewerHandshake(SECRET, BINDING);
-        await expect(guard.attempt(() => session.answerViewerHandshake(SECRET, BINDING, viewer.hello))).rejects.toMatchObject({
-            reason: "refused"
-        });
+        await expect(guard.answer(SECRET, BINDING, viewer.hello)).rejects.toMatchObject({ reason: "refused" });
+    });
+
+    it("counts a hello that is never confirmed as a failed guess", async () => {
+        const guard = new session.SupportCodeGuard();
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const guess = await session.beginViewerHandshake(`0000${attempt}`, BINDING);
+            const host = await guard.answer(SECRET, BINDING, guess.hello);
+            await expect(guess.finish(host.reply)).rejects.toMatchObject({ reason: "confirm_failed" });
+        }
+        expect(guard.open).toBe(false);
+        const viewer = await session.beginViewerHandshake(SECRET, BINDING);
+        await expect(guard.answer(SECRET, BINDING, viewer.hello)).rejects.toMatchObject({ reason: "refused" });
+    });
+
+    it("does not charge a malformed hello or a confirmed handshake", async () => {
+        const guard = new session.SupportCodeGuard(1);
+        await expect(guard.answer(SECRET, BINDING, new Uint8Array(10))).rejects.toMatchObject({ reason: "malformed" });
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const viewer = await session.beginViewerHandshake(SECRET, BINDING);
+            const host = await guard.answer(SECRET, BINDING, viewer.hello);
+            const { confirm } = await viewer.finish(host.reply);
+            await host.finish(confirm);
+        }
+        expect(guard.open).toBe(true);
     });
 
     it("carries handshake messages in plaintext handshake frames", () => {

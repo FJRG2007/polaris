@@ -16,7 +16,8 @@
  * - SPAKE2 (the desktop's own exchange, `spake2.ts`) keyed by the code's secret
  *   digits authenticates it: the instance never learns those digits, so in the
  *   middle it gets one online guess per handshake, and the host refuses a code
- *   after `SUPPORT_CODE_LIMITS.confirmFailures` failures (`SupportCodeGuard`).
+ *   after `SUPPORT_CODE_LIMITS.confirmFailures` hellos it answered that were
+ *   never confirmed (`SupportCodeGuard`).
  * - Both secrets and the whole transcript (both public values, the session,
  *   the rendezvous digits and the instance's origin) go through HKDF-SHA256;
  *   each side proves it holds the same keys with an HMAC over the transcript
@@ -460,15 +461,29 @@ export class SupportCodeGuard {
         return this.failures < this.limit;
     }
 
-    /** Run one handshake attempt under the guard; a refused code throws `refused` without trying. */
-    async attempt<T>(run: () => Promise<T>): Promise<T> {
+    /**
+     * Answer one hello under the guard. The reply already carries the host's
+     * confirmation, which lets whoever sent the hello check a guess offline, so
+     * every answered hello counts as a failure until its own confirmation
+     * proves the code; a refused code throws `refused` without answering.
+     */
+    async answer(
+        secret: string,
+        binding: SupportBinding,
+        hello: Uint8Array,
+        random: SupportTestRandom = {}
+    ): Promise<HostHandshake> {
         if (!this.open) throw new SupportHandshakeError("refused");
-        try {
-            return await run();
-        } catch (caught) {
-            if (caught instanceof SupportHandshakeError && caught.reason === "confirm_failed") this.failures += 1;
-            throw caught;
-        }
+        const handshake = await answerViewerHandshake(secret, binding, hello, random);
+        this.failures += 1;
+        return {
+            reply: handshake.reply,
+            finish: async (confirm) => {
+                const cipher = await handshake.finish(confirm);
+                this.failures -= 1;
+                return cipher;
+            }
+        };
     }
 }
 

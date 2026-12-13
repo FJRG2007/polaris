@@ -266,11 +266,37 @@ describe("support relay limits", () => {
         expect(three.host.socket.closed?.code).toBe(SUPPORT_CLOSE.ended);
     });
 
-    it("tells the other end when one leaves", async () => {
-        const { host, viewer } = await paired();
+    it("tells the other end when one leaves, and ends the session if it does not come back", async () => {
+        const { relay, host, viewer, calls, advance } = await paired();
         host.handlers.close();
+        expect(viewer.socket.text).toContainEqual({ type: "peer", state: "left" });
+        expect(viewer.socket.closed).toBeNull();
+        expect(relay.holds(SESSION)).toBe(true);
+        advance(SUPPORT_LIMITS.rejoinMs + 1);
+        relay.sweep();
         expect(viewer.socket.text).toContainEqual({ type: "bye", reason: "peer_left" });
         expect(viewer.socket.closed?.code).toBe(SUPPORT_CLOSE.ended);
+        expect(calls.find((call) => call.op === "ended")).toMatchObject({ reason: "peer_left" });
+    });
+
+    it("lets an end whose socket closed dial again within the grace, asking for Allow again", async () => {
+        const { relay, host, viewer, calls, advance } = await paired();
+        viewer.handlers.close();
+        advance(SUPPORT_LIMITS.rejoinMs - 1);
+        relay.sweep();
+        host.handlers.message(frame(CHANNELS.video), true);
+        const back = await dial(relay, "viewer");
+        back.say({ type: "hello", v: 1, name: "Helper" });
+        expect(host.socket.text.filter((message) => message.type === "peer" && message.state === "joined")).toHaveLength(2);
+        host.handlers.message(frame(CHANNELS.video), true);
+        expect(back.socket.binary).toHaveLength(0);
+        host.say({ type: "consent", decision: "allow", mode: "view" });
+        host.handlers.message(frame(CHANNELS.video), true);
+        expect(back.socket.binary).toHaveLength(1);
+        advance(SUPPORT_LIMITS.rejoinMs);
+        relay.sweep();
+        expect(back.socket.closed).toBeNull();
+        expect(calls.find((call) => call.op === "ended")).toBeUndefined();
     });
 
     it("closes sessions the web app says have ended, and an ended account's at once", async () => {

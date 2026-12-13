@@ -18,8 +18,9 @@
  *
  * Every hop is bounded: frame sizes, frames per second per socket, bytes per
  * second per direction of a session, sessions per node and per account, a
- * deadline for the hello, for the second end to arrive and for silence, and a
- * slow reader drops video before it is cut off.
+ * deadline for the hello, for the second end to arrive, for an end that dropped
+ * to dial again and for silence, and a slow reader drops video before it is cut
+ * off.
  *
  * Both ends must reach the same node: the stream is far too heavy for the
  * loopback-and-notify path the terminal relay forwards across nodes with.
@@ -38,6 +39,8 @@ export const SUPPORT_LIMITS = Object.freeze({
     pairMs: 10 * 60_000,
     /** A session with nothing from either end for this long is closed; both ends ping. */
     idleMs: 2 * 60_000,
+    /** How long an end that lost its socket has to dial again before the session ends. */
+    rejoinMs: 30_000,
     /** Frames a socket may send in a burst, refilled at `ratePerSecond`. */
     burst: 2_000,
     ratePerSecond: 1_000,
@@ -133,8 +136,11 @@ export function createSupportRelay(deps) {
             openedAt: at,
             lastAt: at,
             paired: false,
+            pairedOnce: false,
             allowed: false,
             ended: false,
+            users: { host: null, viewer: null },
+            leftAt: { host: null, viewer: null },
             bytes: { host: 0, viewer: 0 },
             budget: {
                 host: { tokens: SUPPORT_LIMITS.burstBytes, at },
@@ -214,6 +220,7 @@ export function createSupportRelay(deps) {
     function pairIfReady(session) {
         if (session.paired || !session.host?.greeted || !session.viewer?.greeted) return;
         session.paired = true;
+        session.pairedOnce = true;
         sendText(session.host, { type: "peer", state: "joined", name: session.viewer.name, os: session.viewer.os });
         sendText(session.viewer, { type: "peer", state: "joined", name: session.host.name, os: session.host.os });
         report({ op: "paired", sessionId: session.id, hostName: session.host.name ?? null });
@@ -319,7 +326,7 @@ export function createSupportRelay(deps) {
     function sessionsOf(userId) {
         let count = 0;
         for (const session of sessions.values())
-            if (session.host?.userId === userId || session.viewer?.userId === userId) count += 1;
+            if (session.users.host === userId || session.users.viewer === userId) count += 1;
         return count;
     }
 
@@ -343,6 +350,8 @@ export function createSupportRelay(deps) {
             session.allowed = false;
         }
         session[admission.role] = conn;
+        session.users[admission.role] = admission.userId;
+        session.leftAt[admission.role] = null;
         conn.session = session;
         session.lastAt = now();
         return null;
@@ -433,8 +442,15 @@ export function createSupportRelay(deps) {
                 conn.closed = true;
                 connections.delete(conn);
                 if (!session || session[conn.role] !== conn) return;
-                // One end leaving ends the session for the other: it is told, and starts again.
-                endSession(session, "peer_left");
+                // The end has `rejoinMs` to dial again (a network change); pairing and the
+                // host's Allow are asked for again when it does, and the sweep ends the
+                // session for the other end when it does not.
+                session[conn.role] = null;
+                session.paired = false;
+                session.allowed = false;
+                session.leftAt[conn.role] = now();
+                const peer = conn.role === "host" ? session.viewer : session.host;
+                if (peer?.greeted) sendText(peer, { type: "peer", state: "left" });
             }
         };
     }
@@ -447,7 +463,9 @@ export function createSupportRelay(deps) {
                 endSession(conn.session, "protocol", SUPPORT_CLOSE.protocol);
         }
         for (const session of [...sessions.values()]) {
-            if (!session.paired && at - session.openedAt > SUPPORT_LIMITS.pairMs) endSession(session, "expired");
+            const gone = [session.leftAt.host, session.leftAt.viewer].some((left) => left !== null && at - left > SUPPORT_LIMITS.rejoinMs);
+            if (gone) endSession(session, "peer_left");
+            else if (!session.pairedOnce && at - session.openedAt > SUPPORT_LIMITS.pairMs) endSession(session, "expired");
             else if (at - session.lastAt > SUPPORT_LIMITS.idleMs) endSession(session, "expired");
         }
     }
@@ -468,7 +486,7 @@ export function createSupportRelay(deps) {
                 op: "standing",
                 sessions: held.map((session) => ({
                     sessionId: session.id,
-                    userIds: [...new Set([session.host?.userId, session.viewer?.userId].filter((id) => typeof id === "string"))]
+                    userIds: [...new Set([session.users.host, session.users.viewer].filter((id) => typeof id === "string"))]
                 }))
             })
             .catch(() => null);
@@ -483,7 +501,7 @@ export function createSupportRelay(deps) {
     function endUser(userId) {
         let ended = 0;
         for (const session of [...sessions.values()]) {
-            if (session.host?.userId !== userId && session.viewer?.userId !== userId) continue;
+            if (session.users.host !== userId && session.users.viewer !== userId) continue;
             endSession(session, "revoked", SUPPORT_CLOSE.unauthorized);
             ended += 1;
         }
