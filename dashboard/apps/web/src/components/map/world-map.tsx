@@ -174,7 +174,7 @@ function DrawnMap({
     const [hover, setHover] = useState<Hover | null>(null);
     /** The outlines' units in one CSS pixel, so markers keep their size on a phone. */
     const [unit, setUnit] = useState(1);
-    /** In `fill`, the drawn map's width: as wide as the box allows at its height. */
+    /** In `fill`, the drawn map's width: the box's own width, so it shows no side bands. */
     const [fitWidth, setFitWidth] = useState<number | null>(null);
     const pointers = useRef(new Map<number, geo.Point>());
     const gesture = useRef<{ start: geo.Point | null; dragged: boolean }>({
