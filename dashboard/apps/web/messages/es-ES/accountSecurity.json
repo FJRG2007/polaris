@@ -739,9 +739,9 @@
     },
     "recoveryKit": {
         "title": "Kit de recuperación",
-        "saved": "Guardado. Con tu código de recuperación puedes abrir tus chats cifrados en un dispositivo nuevo, aunque pierdas todos los que tienes.",
-        "missing": "Aún sin guardar. Si pierdes todos tus dispositivos con sesión, este código es la única forma de volver a tus chats cifrados. Nadie más, ni un administrador, puede recuperarlos.",
-        "restoreHint": "Este dispositivo no tiene tu clave de chat. Escribe tu código de recuperación para abrir aquí tus chats cifrados.",
+        "saved": "Guardado. Con tu código de recuperación puedes abrir tus chats cifrados y tus archivos cifrados de Drive en un dispositivo nuevo, aunque pierdas todos los que tienes.",
+        "missing": "Aún sin guardar. Si pierdes todos tus dispositivos con sesión, este código es la única forma de volver a tus chats cifrados y tus archivos cifrados de Drive. Nadie más, ni un administrador, puede recuperarlos.",
+        "restoreHint": "Este dispositivo no tiene la clave de tu cuenta. Escribe tu código de recuperación para abrir aquí tus chats y archivos de Drive cifrados.",
         "statusSaved": "Guardado",
         "create": "Crear kit de recuperación",
         "regenerate": "Crear uno nuevo",
@@ -758,20 +758,20 @@
         "print": "Imprimir",
         "done": "Ya lo guardé",
         "createFailed": "No se pudo crear el kit en este dispositivo. Inténtalo de nuevo.",
-        "restoreTitle": "Abre tus chats con tu código de recuperación",
+        "restoreTitle": "Abre tus chats y archivos cifrados con tu código de recuperación",
         "restoreBody": "Escribe o pega el código de 32 caracteres de tu kit de recuperación.",
         "codeLabel": "Código del kit",
         "restoreConfirm": "Recuperar",
         "restoring": "Comprobando el código...",
-        "restored": "Tus chats cifrados están abiertos en este dispositivo.",
+        "restored": "Tus chats y archivos de Drive cifrados están abiertos en este dispositivo.",
         "invalid": "No es un código completo. Tiene 32 letras y cifras.",
         "wrong": "Ese código no coincide. Compáralo con tu kit e inténtalo de nuevo.",
-        "noKit": "Esta cuenta no tiene kit guardado. Entra en un dispositivo que aún tenga tus chats y créalo allí.",
+        "noKit": "Esta cuenta no tiene kit guardado. Entra en un dispositivo que aún abra tus chats o archivos cifrados y créalo allí.",
         "restoreFailed": "No se pudo comprobar el código ahora. Inténtalo de nuevo.",
         "kitHeading": "Kit de recuperación de Polaris",
         "kitAccount": "Cuenta: {account}",
         "kitCreated": "Creado: {date}",
-        "kitInstructions": "Guarda esta hoja en un lugar seguro. En un dispositivo nuevo, inicia sesión, abre Cuenta > Seguridad y escribe este código para recuperar tus chats cifrados. Quien tenga este código y tu acceso puede leerlos.",
+        "kitInstructions": "Guarda esta hoja en un lugar seguro. En un dispositivo nuevo, inicia sesión, abre Cuenta > Seguridad y escribe este código para recuperar tus chats cifrados y tus archivos cifrados de Drive. Quien tenga este código y tu acceso puede leerlos.",
         "qrLabel": "Código de recuperación en QR"
     },
     "keyRotation": {
@@ -823,28 +823,6 @@
         "waitingStrict": "Aprueba este dispositivo en uno donde se abran tus chats. Comprueba este código:",
         "denied": "Otro de tus dispositivos ha rechazado este. Desbloquéalo de otra forma.",
         "noOtherDevice": "No hay otro dispositivo tuyo con sesión. Desbloquéalo de otra forma."
-    },
-    "advanced": {
-        "title": "Protección avanzada",
-        "enrolledTitle": "Protección avanzada activa",
-        "description": "Para cuentas que merece la pena atacar. Solo una passkey o una llave de seguridad abre un inicio de sesión nuevo.",
-        "enroll": "Activar",
-        "leave": "Desactivar",
-        "needsKeys": "Añade antes al menos {count} passkeys, para que perder una nunca te deje fuera.",
-        "addPasskey": "Añadir passkey",
-        "leaveNeedsPasskey": "Para desactivarla, vuelve a iniciar sesión con una passkey o una llave de seguridad.",
-        "effects": {
-            "passkey": "Los inicios de sesión nuevos necesitan una passkey o una llave de seguridad. No basta una contraseña, un enlace por email ni una cuenta conectada.",
-            "links": "No se te envían enlaces de inicio de sesión por email.",
-            "spare": "Siempre conservas al menos {count} passkeys.",
-            "open": "Los dispositivos con la sesión ya iniciada la mantienen."
-        },
-        "confirm": {
-            "enrollTitle": "¿Activar la protección avanzada?",
-            "enrollDescription": "Desde tu próximo inicio de sesión, solo entra una passkey o una llave de seguridad. Donde estás ahora sigues dentro.",
-            "leaveTitle": "¿Desactivar la protección avanzada?",
-            "leaveDescription": "La contraseña y tu segundo paso volverán a abrir inicios de sesión nuevos."
-        }
     },
     "polarLockdown": {
         "title": "Modo de bloqueo para Polar",
@@ -901,7 +879,13 @@
         "belowInstance": "Esta instancia exige un perfil más estricto.",
         "saved": "Guardado. Se aplica desde tu próximo inicio de sesión.",
         "alwaysAskHint": "Ningún dispositivo se recuerda: se te pide el segundo paso cada vez que entras. Los dispositivos ya recordados lo piden la próxima vez. Sigues con la sesión abierta aquí.",
-        "alwaysAskByInstance": "Esta instancia pide el segundo paso en cada inicio de sesión, así que sigue activado."
+        "alwaysAskByInstance": "Esta instancia pide el segundo paso en cada inicio de sesión, así que sigue activado.",
+        "description": "Cada cuánto se te pide demostrar que eres tú, y qué puede abrir un inicio de sesión nuevo.",
+        "policyFloor": "Lo exige la política de seguridad de esta instancia.",
+        "customBelowInstance": "Algunas reglas son más flexibles de lo que permite esta instancia.",
+        "leaveAdvancedNeedsPasskey": "Para desactivar la protección avanzada, vuelve a iniciar sesión con una llave de acceso o de seguridad.",
+        "needsKeys": "Añade antes al menos {count} llaves de acceso, para que perder una nunca te deje fuera.",
+        "advancedOn": "La protección avanzada está activa: solo una llave de acceso o de seguridad abre un inicio de sesión nuevo, no se envían enlaces por email y conservas al menos {count} llaves de acceso."
     },
     "sessionRisk": {
         "open": "Seguridad de sesión",

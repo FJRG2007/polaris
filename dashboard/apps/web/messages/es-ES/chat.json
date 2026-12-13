@@ -3325,7 +3325,7 @@
         }
     },
     "recoveryKitNotice": {
-        "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats cifrados si pierdes todos tus dispositivos.",
+        "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats y archivos de Drive cifrados si pierdes todos tus dispositivos.",
         "action": "Guardarlo ya",
         "later": "Ahora no"
     },

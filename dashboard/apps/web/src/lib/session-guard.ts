@@ -46,9 +46,11 @@ import {
     bindingBreach,
     describeClient,
     isHandheld,
-    securityProfileBindsSession,
+    securityProfileForSession,
+    securityProfileRules,
     sessionCeilingMinutes,
     shorterCeiling,
+    type ActiveSecurityProfile,
     type AddressPinScope,
     type BindingBreach
 } from "@polaris/core";
@@ -299,6 +301,16 @@ export const PASSWORD_CHANGE_PATH = "/oauth/change-password";
  * account was made, so an instance that turns the requirement on meets every
  * existing account at its next request.
  */
+/** Whether the profile binds this session and asks it for a second factor -
+ *  every preset does; Custom may leave it to the instance. */
+function profileOwesSecondFactor(
+    profile: ActiveSecurityProfile | null,
+    sessionCreatedAt: Date
+): boolean {
+    const bound = securityProfileForSession(profile, sessionCreatedAt);
+    return bound !== null && securityProfileRules(bound).secondFactor;
+}
+
 async function secondFactorVerdict(
     hasFactor: boolean,
     profileBinds: boolean
@@ -718,7 +730,7 @@ export async function guardSession({
             return (
                 (await secondFactorVerdict(
                     record.twoFactorEnabled === true,
-                    securityProfileBindsSession(profile, sessionCreatedAt)
+                    profileOwesSecondFactor(profile, sessionCreatedAt)
                 )) ??
                 (await phoneVerdict(userId, record.isAdmin === true, record.phones.length > 0)) ??
                 (await phishingResistantVerdict(userId, sessionId, record.isAdmin === true)) ??
@@ -774,7 +786,7 @@ export async function guardSession({
     //    them to arm a factor through it would be asking the wrong question first.
     const owed = await secondFactorVerdict(
         record.twoFactorEnabled === true,
-        securityProfileBindsSession(profile, sessionCreatedAt)
+        profileOwesSecondFactor(profile, sessionCreatedAt)
     );
     if (owed) return owed;
 

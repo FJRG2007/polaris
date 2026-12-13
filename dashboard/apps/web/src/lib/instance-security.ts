@@ -39,7 +39,8 @@ import {
     INSTANCE_SECURITY_SETTING_KEY,
     instanceSecuritySchema,
     phishingResistantApplies,
-    securityProfileBindsSession,
+    securityProfileForSession,
+    securityProfileRules,
     type InstanceSecurityPolicy,
     type SecondFactorEnrollment
 } from "@polaris/core";
@@ -112,15 +113,14 @@ export async function enrollmentOptions(userId: string): Promise<EnrollmentOptio
  * once the profile was in force (`sessionCreatedAt`): one already open when it was
  * chosen meets it at its next sign-in, never in the middle of being used.
  */
-export async function owesSecondFactor(
-    userId: string,
-    sessionCreatedAt?: Date
-): Promise<boolean> {
+export async function owesSecondFactor(userId: string, sessionCreatedAt?: Date): Promise<boolean> {
     const policy = await getInstanceSecurity();
+    const bound =
+        sessionCreatedAt === undefined
+            ? null
+            : securityProfileForSession(await securityProfileOf(userId), sessionCreatedAt);
     const required =
-        policy.requireSecondFactor ||
-        (sessionCreatedAt !== undefined &&
-            securityProfileBindsSession(await securityProfileOf(userId), sessionCreatedAt));
+        policy.requireSecondFactor || (bound !== null && securityProfileRules(bound).secondFactor);
     if (!required) return false;
     return !(await twoFactorEnabled(userId));
 }

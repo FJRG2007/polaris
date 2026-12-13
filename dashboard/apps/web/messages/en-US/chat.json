@@ -3325,7 +3325,7 @@
         }
     },
     "recoveryKitNotice": {
-        "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
+        "body": "Save your recovery kit: it is the only way to get your encrypted chats and Drive files back if you lose every device.",
         "action": "Save it now",
         "later": "Not now"
     },

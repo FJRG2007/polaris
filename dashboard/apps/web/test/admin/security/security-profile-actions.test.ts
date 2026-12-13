@@ -92,6 +92,38 @@ describe("raising the profile", () => {
         expect(state.writes).toEqual([]);
     });
 
+    it("refuses the levels above Maximum to an administrator who holds no key", async () => {
+        state.ownKeys = 0;
+        for (const level of ["hardened", "lockdown"]) {
+            expect(await saveSecurityProfileAction({ level })).toEqual({
+                error: "security.profile.needOwnKey"
+            });
+        }
+        expect(state.writes).toEqual([]);
+    });
+
+    it("saves Lockdown and ends every remembered browser, since it remembers none", async () => {
+        expect(await saveSecurityProfileAction({ level: "lockdown" })).toEqual({
+            ok: "security.saved"
+        });
+        expect(JSON.parse(state.writes[0]!).level).toBe("lockdown");
+        expect(state.revokeEvery).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves remembered browsers alone for a level that still remembers them", async () => {
+        expect(await saveSecurityProfileAction({ level: "hardened" })).toEqual({
+            ok: "security.saved"
+        });
+        expect(state.revokeEvery).not.toHaveBeenCalled();
+    });
+
+    it("never takes Custom, which only an account can hold", async () => {
+        expect(await saveSecurityProfileAction({ level: "custom" })).toEqual({
+            error: "security.errors.checkForm"
+        });
+        expect(state.writes).toEqual([]);
+    });
+
     it("does not move the moment when the level is already in force", async () => {
         stored("basic");
         expect(await saveSecurityProfileAction({ level: "basic" })).toEqual({

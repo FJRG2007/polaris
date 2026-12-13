@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { Messages } from "@/components/i18n/messages";
 import { RiskStatus } from "@/components/session-risk/risk-status";
 import { getInstanceSecurityProfile } from "@/lib/security-profile";
-import { SECURITY_PROFILE_RULES } from "@polaris/core";
+import { securityProfileRules } from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -191,5 +191,5 @@ export default async function LoginPage({
  *  popover reads as the most this browser could get. 0 for none. */
 async function signInCeilingMinutes(): Promise<number> {
     const profile = await getInstanceSecurityProfile().catch(() => null);
-    return profile ? SECURITY_PROFILE_RULES[profile.level].sessionMaxMinutes : 0;
+    return profile ? securityProfileRules(profile).sessionMaxMinutes : 0;
 }

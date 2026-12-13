@@ -170,13 +170,9 @@ export function SecurityView({
     connectionChallenge: ConnectionChallenge;
     /** Open sessions other than this one, which is what a sign-in is approved from. */
     otherSessions: number;
-    /** Advanced protection and Polar's lockdown mode, both the owner's own choice. */
+    /** Polar's lockdown mode, the owner's own choice, and what the account could still do. */
     advanced: {
-        enrolled: boolean;
         polarLockdown: boolean;
-        /** This session was opened with a passkey, which leaving advanced protection needs. */
-        passkeySession: boolean;
-        minPasskeys: number;
         recommendations: Recommendation[];
     };
     /** The account named to close this one's organizations if its owner dies. */
@@ -559,14 +555,7 @@ export function SecurityView({
 
             {signIn ? (
                 <div id="advanced" className="scroll-mt-20">
-                    <AdvancedCard
-                        enrolled={advanced.enrolled}
-                        passkeys={passkeys.filter((key) => !key.disabledAt).length}
-                        minPasskeys={advanced.minPasskeys}
-                        polarLockdown={advanced.polarLockdown}
-                        passkeySession={advanced.passkeySession}
-                        lock={lock}
-                    />
+                    <AdvancedCard polarLockdown={advanced.polarLockdown} lock={lock} />
                 </div>
             ) : null}
             {signIn ? <LockdownCard standing={standing} lock={lock} /> : null}

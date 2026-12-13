@@ -38,12 +38,19 @@ import {
     securityProfileOf
 } from "@/lib/security-profile";
 import { SecurityProfileCard } from "./security-profile-card";
+import { accountSecurityFloor } from "@/lib/security-profile-floor";
 import { SignInRiskCard } from "./sign-in-risk-card";
 import { RiskStatus } from "@/components/session-risk/risk-status";
 import { recentRiskDecisions, sessionRiskStatus } from "@/lib/session-risk/engine";
 import type { ConnectedSignIn } from "./connected-sign-in-card";
 import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
-import { CONNECTION_PROVIDERS, findConnectionProvider } from "@polaris/core";
+import {
+    CONNECTION_PROVIDERS,
+    findConnectionProvider,
+    NO_PROFILE_RULES,
+    securityProfileRules,
+    type SecurityProfileRules
+} from "@polaris/core";
 import { passkeyFloor } from "@/lib/passkey-floor";
 import { connectionSignInAllowed, listConnections } from "@/lib/connections/store";
 import {
@@ -140,7 +147,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         instanceAlwaysAsk,
         floor,
         riskStatus,
-        riskDecisions
+        riskDecisions,
+        profileFloor
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
@@ -193,9 +201,22 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         passkeyFloor(user.id),
         // The risk engine's view of this session and its recent decisions.
         sessionRiskStatus(user.sessionId),
-        part === "sign-in" ? recentRiskDecisions(user.id).catch(() => []) : Promise.resolve([])
+        part === "sign-in" ? recentRiskDecisions(user.id).catch(() => []) : Promise.resolve([]),
+        // The loosest the account's own profile may be, for Custom's locked rules.
+        accountSecurityFloor(user.isAdmin)
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
+    const activeKeys = passkeys.filter((key) => !key.disabledAt).length;
+    // Advanced protection is part of the profile. An account that enrolled before
+    // it was reads as Custom: the rules it was held to, with advanced protection on.
+    const enrolled = Boolean(optIn?.advancedProtectionAt);
+    const heldRules = profile ? securityProfileRules(profile) : NO_PROFILE_RULES;
+    const effectiveRules: SecurityProfileRules =
+        enrolled && !heldRules.advancedProtection
+            ? { ...heldRules, phishingResistant: true, advancedProtection: true }
+            : heldRules;
+    const effectiveLevel =
+        enrolled && !heldRules.advancedProtection ? ("custom" as const) : (profile?.level ?? "off");
 
     return (
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
@@ -217,9 +238,12 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                     <SecurityProfileCard
                         lock={lock}
                         state={{
-                            effective: profile?.level ?? "off",
+                            effective: effectiveLevel,
+                            effectiveRules,
                             instance: instanceProfile?.level ?? "off",
+                            floor: profileFloor,
                             fromInstance:
+                                effectiveLevel !== "custom" &&
                                 profile !== null &&
                                 profile.level === instanceProfile?.level &&
                                 profile.since.getTime() === instanceProfile.since.getTime(),
@@ -228,7 +252,10 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                                 session !== null &&
                                 session.createdAt.getTime() < profile.since.getTime(),
                             hasTwoFactor,
-                            hasPasskey: passkeys.some((key) => !key.disabledAt),
+                            hasPasskey: activeKeys > 0,
+                            passkeys: activeKeys,
+                            minPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS,
+                            passkeySession,
                             instanceAlwaysAsk,
                             ownAlwaysAsk: optIn?.alwaysAskSecondStep === true
                         }}
@@ -269,17 +296,14 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                     }}
                     otherSessions={sessions.filter((session) => !session.current).length}
                     advanced={{
-                        enrolled: Boolean(optIn?.advancedProtectionAt),
                         polarLockdown: optIn?.polarLockdown === true,
-                        passkeySession,
-                        minPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS,
                         recommendations: securityRecommendations({
                             sessions,
                             passkeys: passkeys.filter((key) => !key.disabledAt).length,
                             twoFactorEnabled: hasTwoFactor,
                             backupCodesRemaining: backupCodes ?? 0,
                             hasSuccessor: successor !== null,
-                            advancedEnrolled: Boolean(optIn?.advancedProtectionAt),
+                            advancedEnrolled: effectiveRules.advancedProtection,
                             advancedMinPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS
                         })
                     }}

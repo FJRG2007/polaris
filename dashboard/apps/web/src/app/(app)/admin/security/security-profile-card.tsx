@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Admin > Security, the instance's security profile: the three profiles side by
+ * Admin > Security, the instance's security profile: the profiles side by
  * side, and Save. Lowering one goes through the same risk dialog and fresh proof
  * as lowering any other protection on this screen.
  */
@@ -16,10 +16,18 @@ import { Feedback } from "@/app/(app)/account/security/setting-card";
 import { Button, Card, CardBody, cn, settingType } from "@polaris/ui";
 import { RiskAcceptanceDialog } from "@/components/risk-acceptance-dialog";
 import { SecurityProfilePicker } from "@/components/security-profile-picker";
-import { securityProfileRank, type SecurityProfileChoice } from "@polaris/core";
+import {
+    SECURITY_PROFILE_RULES,
+    securityProfileRank,
+    type SecurityProfileChoice
+} from "@polaris/core";
 
-/** Where an administrator adds the key Maximum needs them to hold. */
+/** Where an administrator adds the key the levels from Maximum up need them to hold. */
 const PASSKEYS_PATH = "/account/security/passkeys";
+
+/** Whether a level asks every new sign-in for a passkey or a security key. */
+const needsKey = (level: SecurityProfileChoice) =>
+    level !== "off" && SECURITY_PROFILE_RULES[level].phishingResistant;
 
 export function SecurityProfileCard({
     current,
@@ -27,7 +35,7 @@ export function SecurityProfileCard({
     alwaysAsk: savedAlwaysAsk = false
 }: {
     current: SecurityProfileChoice;
-    /** Whether the administrator holds a passkey, which Maximum needs. */
+    /** Whether the administrator holds a passkey, which the levels from Maximum up need. */
     ownKey: boolean;
     /** Whether the instance asks for the second step on every sign-in. */
     alwaysAsk?: boolean;
@@ -74,7 +82,7 @@ export function SecurityProfileCard({
                         setChoice(next);
                     }}
                     unavailable={(option) =>
-                        option === "maximum" && !ownKey && current !== "maximum"
+                        needsKey(option) && !ownKey && !needsKey(current)
                             ? t("security.profile.needOwnKey")
                             : null
                     }
@@ -88,7 +96,7 @@ export function SecurityProfileCard({
                         locked: null
                     }}
                 />
-                {!ownKey && current !== "maximum" ? (
+                {!ownKey && !needsKey(current) ? (
                     <Button asChild variant="outline" size="sm" className="w-fit">
                         <Link href={PASSKEYS_PATH}>{t("security.profile.addKey")}</Link>
                     </Button>

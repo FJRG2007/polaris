@@ -2823,12 +2823,18 @@
             "off": "Sin perfil",
             "basic": "Básico",
             "reinforced": "Reforzado",
-            "maximum": "Máximo"
+            "maximum": "Máximo",
+            "hardened": "Blindado",
+            "lockdown": "Hermético",
+            "custom": "A medida"
         },
         "summaries": {
             "basic": "Pide un segundo paso en cada inicio de sesión, con los plazos habituales.",
             "reinforced": "Vuelves a entrar más a menudo, y los dispositivos recordados piden el código antes.",
-            "maximum": "Inicio de sesión con llave de acceso o llave de seguridad, con los plazos más cortos."
+            "maximum": "Inicio de sesión con llave de acceso o llave de seguridad, con los plazos más cortos.",
+            "hardened": "Inicio de sesión con llave de acceso, y los dispositivos recordados vuelven a pedir el segundo paso a las pocas horas.",
+            "lockdown": "No se recuerda ningún dispositivo: segundo paso en cada inicio de sesión. Solo una llave de acceso abre un inicio de sesión nuevo.",
+            "custom": "Ajusta cada regla tú mismo, nunca más flexible de lo que permite esta instancia."
         },
         "rows": {
             "secondFactor": "Segundo paso al entrar",
@@ -2836,7 +2842,8 @@
             "session": "Volver a entrar tras",
             "stepUp": "Las acciones delicadas vuelven a preguntar tras",
             "reauth": "Contraseña pedida de nuevo tras",
-            "phishingResistant": "Entrar con llave de acceso o de seguridad"
+            "phishingResistant": "Entrar con llave de acceso o de seguridad",
+            "advancedProtection": "Protección avanzada"
         },
         "hints": {
             "secondFactor": "Después de la contraseña, Polaris pide un código del móvil o una llave de seguridad. Quien sepa tu contraseña sigue sin poder entrar.",
@@ -2845,7 +2852,8 @@
             "stepUp": "Las acciones delicadas son cosas como cambiar tu contraseña, quitar una llave de acceso o hacer una transferencia. Tras confirmar que eres tú para una, Polaris no vuelve a preguntar durante este tiempo.",
             "reauth": "Algunas acciones te piden escribir de nuevo tu contraseña. Después, sirve durante este tiempo antes de que Polaris la vuelva a pedir.",
             "phishingResistant": "Entras con una llave de acceso o de seguridad en lugar de un código. Una página de acceso falsa no puede copiarla, así que un enlace de phishing no consigue nada.",
-            "alwaysAsk": "Conviene donde los dispositivos se comparten o se pierden con facilidad: un dispositivo recordado deja que quien lo tenga se salte el segundo paso solo con la contraseña."
+            "alwaysAsk": "Conviene donde los dispositivos se comparten o se pierden con facilidad: un dispositivo recordado deja que quien lo tenga se salte el segundo paso solo con la contraseña.",
+            "advancedProtection": "Decide qué puede abrir un inicio de sesión nuevo: solo una llave de acceso o de seguridad. No se envían enlaces de inicio de sesión por email, siempre conservas al menos dos llaves de acceso y los dispositivos con la sesión ya iniciada la mantienen. Desactivarla requiere entrar con una llave de acceso."
         },
         "required": "Obligatoria",
         "notRequired": "No obligatoria",
@@ -2858,7 +2866,14 @@
         },
         "never": "Nunca",
         "alwaysAsk": "Pedir siempre el segundo paso",
-        "infoLabel": "Qué significa \"{row}\""
+        "infoLabel": "Qué significa \"{row}\"",
+        "custom": {
+            "title": "Tus reglas",
+            "hint": "Elige cada regla. No se ofrece nada más flexible de lo que permite esta instancia.",
+            "atMost": "Limitado a {value}. {reason}",
+            "advancedNeedsKey": "La protección avanzada entra con una llave de acceso, así que esto sigue activado.",
+            "invalid": "Estas reglas no encajan entre sí. Revísalas e inténtalo de nuevo."
+        }
     },
     "customProvider": {
         "title": "Añadir proveedor",

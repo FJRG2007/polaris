@@ -581,7 +581,17 @@ a couple of those doors, and review had to close them after.
   keeps a floor of `ADVANCED_PROTECTION_MIN_PASSKEYS` (2) passkeys, and
   **leaving it needs a session already opened with a passkey**, not just the
   dialog's own proof - proof only shows who is at the keyboard, not what
-  unlocked this session.
+  unlocked this session. It no longer has a screen of its own: it is the top
+  rule of the account's security profile (Account > Security) - Lockdown turns
+  it on, Custom carries it as a tickable rule - and `setOwnSecurityProfileAction`
+  (`account/security/profile-actions.ts`) is what calls `setAdvancedProtection`
+  and enforces the floor and the passkey-session check on the way out, same as
+  enrolling and leaving always asked. `advancedProtectionEnrolled`
+  (`packages/auth/src/security.ts`) reads true from either side - the account's
+  own `advancedProtectionAt`, or a profile that turns it on for every account
+  held to it - but `advancedProtectionOwesKey` still only reads the account's
+  own enrollment; a profile-derived requirement reaches `owesKeySignIn` through
+  `securityProfileOwesKey` instead, so both have to be checked there.
 - **Removing a passkey under that floor is one atomic step**,
   `removePasskeyAboveFloor` (`packages/auth/src/security.ts`, a `Serializable`
   transaction), never a count-then-delete: two removals racing over the last

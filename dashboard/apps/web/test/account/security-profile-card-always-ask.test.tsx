@@ -7,6 +7,7 @@
  */
 
 import { MessagesWrapper } from "../setup/i18n";
+import { NO_PROFILE_RULES, SECURITY_PROFILE_RULES } from "@polaris/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { SecurityProfileState } from "@/app/(app)/account/security/security-profile-card";
@@ -29,11 +30,16 @@ afterEach(() => {
 
 const BASE: SecurityProfileState = {
     effective: "basic",
+    effectiveRules: SECURITY_PROFILE_RULES.basic,
     instance: "off",
+    floor: NO_PROFILE_RULES,
     fromInstance: false,
     sessionPredates: false,
     hasTwoFactor: true,
     hasPasskey: false,
+    passkeys: 0,
+    minPasskeys: 2,
+    passkeySession: false,
     instanceAlwaysAsk: false,
     ownAlwaysAsk: false
 };
@@ -52,7 +58,8 @@ describe("always asking on one's own account", () => {
     it("turns on and saves with the profile left as it is", async () => {
         draw();
         fireEvent.click(toggle());
-        expect(screen.getAllByText("Never").length).toBe(3);
+        // Every card, Custom included: five presets and Custom.
+        expect(screen.getAllByText("Never").length).toBe(6);
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
         await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
         expect(save.mock.calls[0]![0]).toEqual({ level: "basic", alwaysAsk: true });

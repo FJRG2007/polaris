@@ -22,7 +22,7 @@
  * Every decision carries the codes that produced it, so a screen can say why.
  */
 
-import { SECURITY_PROFILE_RULES, type ActiveSecurityProfile } from "./schemas/security-profile.js";
+import { securityProfileRules, type ActiveSecurityProfile } from "./schemas/security-profile.js";
 
 /** What ends a session as stolen. */
 export const SESSION_RISK_BREACHES = ["token-reuse", "platform", "device-key"] as const;
@@ -448,7 +448,7 @@ export function riskSessionPolicy(input: SessionPolicyInput): SessionPolicy {
     if (input.accountMaxMinutes > 0)
         limits.push({ minutes: input.accountMaxMinutes, reason: "account-limit" });
     if (input.profile) {
-        const rules = SECURITY_PROFILE_RULES[input.profile.level];
+        const rules = securityProfileRules(input.profile);
         if (rules.sessionMaxMinutes > 0)
             limits.push({ minutes: rules.sessionMaxMinutes, reason: "profile" });
         rememberMs = Math.min(rememberMs, rules.trustedDeviceMs);

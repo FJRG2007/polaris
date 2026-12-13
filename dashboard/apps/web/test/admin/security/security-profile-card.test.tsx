@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 function draw(
-    current: "off" | "basic" | "reinforced" | "maximum" = "off",
+    current: "off" | "basic" | "reinforced" | "maximum" | "hardened" | "lockdown" = "off",
     ownKey = true,
     alwaysAsk = false
 ) {
@@ -45,6 +45,12 @@ describe("the comparison", () => {
         expect(option("Basic")).toBeTruthy();
         expect(option("Reinforced")).toBeTruthy();
         expect(option("Maximum")).toBeTruthy();
+        expect(option("Hardened")).toBeTruthy();
+        expect(option("Lockdown")).toBeTruthy();
+        // Custom is the account's own; the instance only picks a preset.
+        expect(screen.queryByRole("radio", { name: /^Custom/ })).toBeNull();
+        // Lockdown remembers no device.
+        expect(screen.getAllByText("Never").length).toBe(1);
         expect(screen.getByText("30 days")).toBeTruthy();
         expect(screen.getAllByText("12 hours").length).toBe(2);
         expect(screen.getAllByText("Required").length).toBeGreaterThanOrEqual(4);
@@ -87,6 +93,9 @@ describe("an administrator with no key", () => {
         expect(option("Maximum").getAttribute("aria-disabled")).toBe("true");
         fireEvent.click(option("Maximum"));
         expect(option("Maximum").getAttribute("aria-checked")).toBe("false");
+        expect(option("Hardened").getAttribute("aria-disabled")).toBe("true");
+        expect(option("Lockdown").getAttribute("aria-disabled")).toBe("true");
+        expect(option("Reinforced").getAttribute("aria-disabled")).toBe("false");
         expect(screen.getByRole("link", { name: "Add a passkey" }).getAttribute("href")).toBe(
             "/account/security/passkeys"
         );
@@ -100,7 +109,7 @@ describe("always asking for the second step", () => {
         draw("basic");
         expect(screen.getByText("30 days")).toBeTruthy();
         fireEvent.click(toggle());
-        expect(screen.getAllByText("Never").length).toBe(3);
+        expect(screen.getAllByText("Never").length).toBe(5);
         expect(screen.queryByText("30 days")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
         await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
@@ -122,8 +131,8 @@ describe("always asking for the second step", () => {
 
     it("explains every line, and the switch, behind an info icon reachable by tap and keyboard", async () => {
         draw();
-        // Six lines in each of the three cards, and the switch.
-        expect(screen.getAllByRole("button", { name: /^What ".+" means$/ }).length).toBe(19);
+        // Seven lines in each of the five cards, and the switch.
+        expect(screen.getAllByRole("button", { name: /^What ".+" means$/ }).length).toBe(36);
         expect(screen.queryByRole("tooltip")).toBeNull();
         const session = screen.getAllByRole("button", {
             name: 'What "Sign in again after" means'

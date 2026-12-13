@@ -14,14 +14,16 @@ import {
     ALWAYS_ASK_SECOND_STEP_SETTING_KEY,
     parseAlwaysAskSecondStep,
     parseStoredSecurityProfile,
+    SECURITY_PROFILE_RULES,
     SECURITY_PROFILE_SETTING_KEY,
     strictestSecurityProfile,
     type ActiveSecurityProfile,
+    type PresetSecurityProfile,
     type SecurityProfileLevel
 } from "@polaris/core";
 
 /** The instance's profile, or none. Memoized per request. */
-export const getInstanceSecurityProfile = cache(async (): Promise<ActiveSecurityProfile | null> =>
+export const getInstanceSecurityProfile = cache(async (): Promise<PresetSecurityProfile | null> =>
     parseStoredSecurityProfile(await getSetting(SECURITY_PROFILE_SETTING_KEY))
 );
 
@@ -39,6 +41,8 @@ export const securityProfileOf = cache(
 /**
  * Set or clear the instance's profile. Choosing the level already in force keeps
  * its `since`, so sessions are not re-measured by a save that changed nothing.
+ * A level that remembers no device ends every remembered browser, as the
+ * instance's "always ask" does.
  */
 export async function setInstanceSecurityProfile(
     level: SecurityProfileLevel | null
@@ -49,6 +53,9 @@ export async function setInstanceSecurityProfile(
         SECURITY_PROFILE_SETTING_KEY,
         level ? JSON.stringify({ level, since: new Date().toISOString() }) : null
     );
+    if (level && SECURITY_PROFILE_RULES[level].trustedDeviceMs === 0) {
+        await revokeEveryTrustedDevice();
+    }
 }
 
 /** Whether the instance asks for the second step on every sign-in. Memoized per request. */

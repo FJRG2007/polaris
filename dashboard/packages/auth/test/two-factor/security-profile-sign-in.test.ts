@@ -20,6 +20,7 @@ const world = vi.hoisted(() => ({
     account: null as {
         securityProfile: string | null;
         securityProfileAt: Date | null;
+        securityProfileRules?: unknown;
         alwaysAskSecondStep?: boolean;
     } | null,
     challenge: null as { value: string } | null,
@@ -116,6 +117,40 @@ describe("a remembered browser under a profile", () => {
         };
         world.pass = { id: "v1", value: USER, createdAt: new Date(Date.now() - 13 * HOUR) };
         expect(await spendOutlivedTrustedPass(PASS)).toBe(true);
+    });
+
+    it("is spent under Lockdown however fresh, since Lockdown remembers no device", async () => {
+        instanceProfile("lockdown", new Date(Date.now() - 48 * HOUR));
+        world.pass = { id: "v1", value: USER, createdAt: new Date() };
+        world.device = { userId: USER, createdAt: new Date(Date.now() - 1000) };
+        expect(await spendOutlivedTrustedPass(PASS)).toBe(true);
+        expect(world.deleted).toEqual(["verification", "device"]);
+    });
+
+    it("is spent under the account's own Custom that remembers no device", async () => {
+        world.account = {
+            securityProfile: "custom",
+            securityProfileAt: new Date(Date.now() - HOUR),
+            securityProfileRules: {
+                secondFactor: true,
+                trustedDeviceMs: 0,
+                sessionMaxMinutes: 0,
+                stepUpGrantMs: 120_000,
+                reauthMs: 300_000,
+                phishingResistant: false,
+                advancedProtection: false
+            }
+        };
+        world.pass = { id: "v1", value: USER, createdAt: new Date() };
+        expect(await spendOutlivedTrustedPass(PASS)).toBe(true);
+    });
+
+    it("refuses to remember the device on a challenge under Lockdown", async () => {
+        world.challenge = { value: USER };
+        instanceProfile("maximum", new Date(0));
+        expect(await refusesRememberedDevice("challenge-id")).toBe(false);
+        instanceProfile("lockdown", new Date(0));
+        expect(await refusesRememberedDevice("challenge-id")).toBe(true);
     });
 
     it("ignores anything that is not a remembered-browser pass", async () => {

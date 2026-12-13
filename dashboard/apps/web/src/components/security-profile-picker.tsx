@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The three security profiles side by side, each one a choice.
+ * The security profiles side by side, each one a choice.
  *
  * Shared by Admin > Security, where it sets the instance's profile, and Account >
  * Security, where a person raises their own. The cards are the comparison: every
@@ -9,6 +9,9 @@
  * enforces (`SECURITY_PROFILE_RULES`), so the screen cannot promise a window the
  * server does not keep. Every line carries an info icon saying, in plain words,
  * what it is and what it changes day to day.
+ *
+ * With `custom` (the account screen only) there is one more card, Custom, and
+ * choosing it opens the rules to set one by one.
  *
  * With `alwaysAsk` it also carries the switch that stops remembered devices from
  * skipping the second step at all, and the cards show that as "Never".
@@ -20,59 +23,30 @@ import { InfoTip } from "@/components/info-tip";
 import { cn, settingType, Switch } from "@polaris/ui";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { RuleLabel, ruleValue } from "@/components/security-profile-rule";
+import { CustomRulesEditor, type CustomRulesControl } from "@/components/security-profile-custom";
 import {
     SECURITY_PROFILE_RULES,
     SECURITY_PROFILES,
-    type SecurityProfileChoice,
-    type SecurityProfileLevel
+    SECURITY_RULE_KEYS,
+    type AccountSecurityProfileChoice,
+    type SecurityProfileRules,
+    type SecurityRuleKey
 } from "@polaris/core";
 
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-/** A window in the largest unit that divides it. */
-function duration(ms: number, t: NamespaceTranslator<"components">): string {
-    if (ms % DAY === 0) return t("securityProfile.duration.days", { count: ms / DAY });
-    if (ms % HOUR === 0) return t("securityProfile.duration.hours", { count: ms / HOUR });
-    if (ms % MINUTE === 0) return t("securityProfile.duration.minutes", { count: ms / MINUTE });
-    return t("securityProfile.duration.seconds", { count: Math.round(ms / SECOND) });
-}
-
-/** The rules a card lists; each names a row label and its explanation. */
-type RuleRow =
-    "secondFactor" | "trustedDevice" | "session" | "stepUp" | "reauth" | "phishingResistant";
-
-/** One line per rule, in the order the cards show them. Each key names its label and its explanation. */
+/** One line per rule, in the order the cards show them. */
 function ruleLines(
-    level: SecurityProfileLevel,
+    rules: SecurityProfileRules,
     t: NamespaceTranslator<"components">,
     alwaysAsk: boolean
-): { key: RuleRow; value: string }[] {
-    const rules = SECURITY_PROFILE_RULES[level];
-    return [
-        { key: "secondFactor", value: t("securityProfile.required") },
-        {
-            key: "trustedDevice",
-            value: alwaysAsk ? t("securityProfile.never") : duration(rules.trustedDeviceMs, t)
-        },
-        {
-            key: "session",
-            value:
-                rules.sessionMaxMinutes === 0
-                    ? t("securityProfile.noLimit")
-                    : duration(rules.sessionMaxMinutes * MINUTE, t)
-        },
-        { key: "stepUp", value: duration(rules.stepUpGrantMs, t) },
-        { key: "reauth", value: duration(rules.reauthMs, t) },
-        {
-            key: "phishingResistant",
-            value: rules.phishingResistant
-                ? t("securityProfile.required")
-                : t("securityProfile.notRequired")
-        }
-    ];
+): { key: SecurityRuleKey; value: string }[] {
+    return SECURITY_RULE_KEYS.map((key) => ({
+        key,
+        value:
+            key === "trustedDeviceMs" && alwaysAsk
+                ? t("securityProfile.never")
+                : ruleValue(key, rules[key], t)
+    }));
 }
 
 /** The "always ask for the second step" switch, as the screen holding it wires it. */
@@ -85,29 +59,43 @@ export interface AlwaysAskControl {
     locked: string | null;
 }
 
-export function SecurityProfilePicker({
+export function SecurityProfilePicker<Choice extends AccountSecurityProfileChoice>({
     value,
     onChange,
     unavailable,
     label,
-    alwaysAsk
+    alwaysAsk,
+    custom
 }: {
-    value: SecurityProfileChoice;
-    onChange: (next: SecurityProfileChoice) => void;
+    value: Choice;
+    onChange: (next: Choice) => void;
     /** Why a choice cannot be picked right now, or null when it can. */
-    unavailable: (choice: SecurityProfileChoice) => string | null;
+    unavailable: (choice: Choice) => string | null;
     /** The radio group's accessible name. */
     label: string;
     alwaysAsk?: AlwaysAskControl;
+    /** Offers Custom, and sets its rules. The account screen only. */
+    custom?: CustomRulesControl;
 }) {
     const t = useTranslations("components");
-    const offReason = unavailable("off");
+    const offReason = unavailable("off" as Choice);
     const alwaysAskId = useId();
+    const cards: { choice: Choice; rules: SecurityProfileRules }[] = [
+        ...SECURITY_PROFILES.map((level) => ({
+            choice: level as Choice,
+            rules: SECURITY_PROFILE_RULES[level]
+        })),
+        ...(custom ? [{ choice: "custom" as Choice, rules: custom.rules }] : [])
+    ];
 
     return (
         <div className="flex flex-col gap-3">
-            <div role="radiogroup" aria-label={label} className="grid gap-3 sm:grid-cols-3">
-                {SECURITY_PROFILES.map((level) => {
+            <div
+                role="radiogroup"
+                aria-label={label}
+                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+            >
+                {cards.map(({ choice: level, rules }) => {
                     const reason = unavailable(level);
                     const chosen = value === level;
                     const choose = () => {
@@ -152,40 +140,32 @@ export function SecurityProfilePicker({
                                     ) : null}
                                 </span>
                                 <span className={settingType.hint}>
-                                    {t(`securityProfile.summaries.${level}`)}
+                                    {t(
+                                        `securityProfile.summaries.${level as Exclude<Choice, "off">}`
+                                    )}
                                 </span>
                             </button>
                             <dl className="flex flex-col gap-1.5 border-t border-border pt-2">
-                                {ruleLines(level, t, alwaysAsk?.value === true).map((line) => {
-                                    const rowLabel = t(`securityProfile.rows.${line.key}`);
-                                    return (
-                                        <div key={line.key} className="flex min-w-0 flex-col">
-                                            <dt
-                                                className={cn(
-                                                    settingType.small,
-                                                    "flex min-w-0 items-start gap-1 text-foreground-subtle"
-                                                )}
-                                            >
-                                                <span className="min-w-0">{rowLabel}</span>
-                                                <InfoTip
-                                                    label={t("securityProfile.infoLabel", {
-                                                        row: rowLabel
-                                                    })}
-                                                    text={t(`securityProfile.hints.${line.key}`)}
-                                                    className="-my-0.5"
-                                                />
-                                            </dt>
-                                            <dd
-                                                className={cn(
-                                                    settingType.small,
-                                                    "font-medium text-foreground"
-                                                )}
-                                            >
-                                                {line.value}
-                                            </dd>
-                                        </div>
-                                    );
-                                })}
+                                {ruleLines(rules, t, alwaysAsk?.value === true).map((line) => (
+                                    <div key={line.key} className="flex min-w-0 flex-col">
+                                        <dt
+                                            className={cn(
+                                                settingType.small,
+                                                "text-foreground-subtle"
+                                            )}
+                                        >
+                                            <RuleLabel rule={line.key} />
+                                        </dt>
+                                        <dd
+                                            className={cn(
+                                                settingType.small,
+                                                "font-medium text-foreground"
+                                            )}
+                                        >
+                                            {line.value}
+                                        </dd>
+                                    </div>
+                                ))}
                             </dl>
                             {reason !== null ? (
                                 <span className={cn(settingType.small, "text-warning-ink")}>
@@ -196,6 +176,7 @@ export function SecurityProfilePicker({
                     );
                 })}
             </div>
+            {custom && value === "custom" ? <CustomRulesEditor control={custom} /> : null}
             <label
                 className={cn(
                     "flex w-fit items-center gap-2",
@@ -207,7 +188,7 @@ export function SecurityProfilePicker({
                     className="size-3.5 accent-primary"
                     checked={value === "off"}
                     disabled={offReason !== null}
-                    onChange={() => onChange("off")}
+                    onChange={() => onChange("off" as Choice)}
                 />
                 <span className={settingType.body}>{t("securityProfile.levels.off")}</span>
                 {offReason !== null ? (
