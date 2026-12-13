@@ -25,13 +25,22 @@ interface Row {
     disabledAt: null;
 }
 
-function account(id: string, name: string, username: string | null, email: string, extra: string[] = []): Row {
+function account(
+    id: string,
+    name: string,
+    username: string | null,
+    email: string,
+    extra: string[] = []
+): Row {
     return {
         id,
         name,
         username,
         email,
-        emails: extra.map((one) => ({ email: one, verifiedAt: new Date("2026-01-01T00:00:00.000Z") })),
+        emails: extra.map((one) => ({
+            email: one,
+            verifiedAt: new Date("2026-01-01T00:00:00.000Z")
+        })),
         phones: [],
         bannedAt: null,
         disabledAt: null
@@ -51,7 +60,10 @@ function passes(value: unknown, condition: unknown): boolean {
     if (condition === null || typeof condition !== "object") return value === condition;
     const rule = condition as Record<string, unknown>;
     if ("contains" in rule)
-        return typeof value === "string" && value.toLowerCase().includes(String(rule.contains).toLowerCase());
+        return (
+            typeof value === "string" &&
+            value.toLowerCase().includes(String(rule.contains).toLowerCase())
+        );
     if ("not" in rule && (rule.not === null ? value === null : value === rule.not)) return false;
     if ("in" in rule && !(rule.in as unknown[]).includes(value)) return false;
     return true;
@@ -60,8 +72,10 @@ function passes(value: unknown, condition: unknown): boolean {
 /** Whether a row matches a Prisma `where`, for the shapes the people search writes. */
 function matches(row: Record<string, unknown>, where: Record<string, unknown>): boolean {
     return Object.entries(where).every(([key, condition]) => {
-        if (key === "OR") return (condition as Record<string, unknown>[]).some((one) => matches(row, one));
-        if (key === "AND") return (condition as Record<string, unknown>[]).every((one) => matches(row, one));
+        if (key === "OR")
+            return (condition as Record<string, unknown>[]).some((one) => matches(row, one));
+        if (key === "AND")
+            return (condition as Record<string, unknown>[]).every((one) => matches(row, one));
         if (key === "NOT") return !matches(row, condition as Record<string, unknown>);
         // Nobody here has been given a nickname by the viewer.
         if (key === "contactNamesReceived") return false;
@@ -160,7 +174,10 @@ describe("searching for a successor", () => {
     });
 
     it("lists both people who share a name instead of refusing", async () => {
-        expect(ids(await searchSuccessors(ME, "ana garcia")).sort()).toEqual(["user-ana", "user-ana2"]);
+        expect(ids(await searchSuccessors(ME, "ana garcia")).sort()).toEqual([
+            "user-ana",
+            "user-ana2"
+        ]);
     });
 
     it("finds nobody it may not find, by name, username or address", async () => {

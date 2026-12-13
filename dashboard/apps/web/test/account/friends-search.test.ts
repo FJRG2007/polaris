@@ -71,9 +71,15 @@ describe("friends search", () => {
     });
 
     it("filters what the screen holds by the nickname too", () => {
-        const friend = { name: "Sample Person", contact: "@fixture_handle", nickname: "Fixture Nick" };
+        const friend = {
+            name: "Sample Person",
+            contact: "@fixture_handle",
+            nickname: "Fixture Nick"
+        };
         expect(friendMatches(friend, "nick")).toBe(true);
-        expect(friendMatches({ name: "Sample Person", contact: "@fixture_handle" }, "nick")).toBe(false);
+        expect(friendMatches({ name: "Sample Person", contact: "@fixture_handle" }, "nick")).toBe(
+            false
+        );
     });
 
     it("never matches an address shown as the contact line, as the server does not", () => {

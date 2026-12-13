@@ -411,10 +411,7 @@ export async function resolveNamedAccount(
     const found = await prisma.user.findFirst({
         where: {
             ...(options.excludeViewer ? { NOT: { id: viewer.id } } : {}),
-            OR: [
-                { username: handle },
-                ...(email ? addressMatches(email) : [])
-            ]
+            OR: [{ username: handle }, ...(email ? addressMatches(email) : [])]
         },
         select: { id: true, name: true, username: true }
     });

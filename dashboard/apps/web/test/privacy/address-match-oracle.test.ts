@@ -26,7 +26,10 @@ vi.mock("@/lib/privacy-service", () => ({
     allowedBy: async (_viewer: unknown, _field: string, ids: string[]) =>
         new Set(ids.filter((id) => state.shown.has(id)))
 }));
-vi.mock("@/lib/setting-store", () => ({ getSetting: async () => null, setSetting: async () => undefined }));
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async () => null,
+    setSetting: async () => undefined
+}));
 
 import { hiddenAddressMatches } from "@/lib/people-search";
 
@@ -46,7 +49,10 @@ describe("matching part of an address", () => {
     });
 
     it("drops somebody found only through an address they hide", async () => {
-        expect([...(await hiddenAddressMatches(VIEWER, "ada.l", [ADA, BO]))].sort()).toEqual(["ada", "bo"]);
+        expect([...(await hiddenAddressMatches(VIEWER, "ada.l", [ADA, BO]))].sort()).toEqual([
+            "ada",
+            "bo"
+        ]);
     });
 
     it("keeps somebody whose name or handle matched", async () => {
@@ -59,10 +65,14 @@ describe("matching part of an address", () => {
     });
 
     it("keeps somebody found by a nickname the viewer gave them", async () => {
-        expect(await hiddenAddressMatches(VIEWER, "secret", [BO], new Set(["bo"]))).toEqual(new Set());
+        expect(await hiddenAddressMatches(VIEWER, "secret", [BO], new Set(["bo"]))).toEqual(
+            new Set()
+        );
     });
 
     it("holds an administrator to nothing", async () => {
-        expect(await hiddenAddressMatches({ id: "root", isAdmin: true }, "ada.l", [ADA, BO])).toEqual(new Set());
+        expect(
+            await hiddenAddressMatches({ id: "root", isAdmin: true }, "ada.l", [ADA, BO])
+        ).toEqual(new Set());
     });
 });

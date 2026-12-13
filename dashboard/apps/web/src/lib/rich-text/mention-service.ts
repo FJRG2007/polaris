@@ -267,7 +267,11 @@ export async function searchAccounts(
                           { name: contains },
                           { email: contains },
                           { username: contains },
-                          { contactNamesReceived: { some: { ownerId: actor.id, nickname: contains } } }
+                          {
+                              contactNamesReceived: {
+                                  some: { ownerId: actor.id, nickname: contains }
+                              }
+                          }
                       ]
                   }
                 : {},
@@ -381,7 +385,9 @@ async function accountsInReach(
             found.filter((user) => colleagues.has(user.id))
         );
         users = found
-            .filter((user) => (colleagues.has(user.id) && !hidden.has(user.id)) || findable.has(user.id))
+            .filter(
+                (user) => (colleagues.has(user.id) && !hidden.has(user.id)) || findable.has(user.id)
+            )
             .slice(0, limit);
     }
 
@@ -422,11 +428,7 @@ async function reachablePeople(actor: access.TaskActor): Promise<string[]> {
             select: { userId: true }
         })
     ]);
-    return [
-        actor.id,
-        ...granted,
-        ...roster.map((row) => row.userId)
-    ];
+    return [actor.id, ...granted, ...roster.map((row) => row.userId)];
 }
 
 /** Teams are an organization's groups, so the roster is the boundary. */

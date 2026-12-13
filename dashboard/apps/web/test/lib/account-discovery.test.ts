@@ -307,7 +307,11 @@ describe("finding somebody by email or phone", () => {
     });
 
     it("leaves a username search alone whatever the email and phone settings say", async () => {
-        await setDiscoveryPolicy({ ...DEFAULT_DISCOVERY_POLICY, emailExact: true, phoneExact: true });
+        await setDiscoveryPolicy({
+            ...DEFAULT_DISCOVERY_POLICY,
+            emailExact: true,
+            phoneExact: true
+        });
         hiddenByContact = new Map([
             ["findByEmail", new Set(["stranger"])],
             ["findByPhone", new Set(["stranger"])]
