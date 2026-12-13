@@ -30,6 +30,7 @@ import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { RelativeTime } from "@/components/relative-time";
 import type { VaultClientRow } from "@/lib/vault/devices";
 import type { SessionView } from "@/lib/session-directory";
+import { SESSION_RISK_SIGNALS } from "@polaris/core";
 import { readClientDevice } from "@/lib/vault/client-device";
 import { DeviceSessionRows } from "@/components/device-session-rows";
 import { clientKindText, signInText } from "@/lib/sign-in-words";
@@ -203,6 +204,41 @@ export function AuthorizedBy({
                 <Badge variant="warning">{t("sessionsTable.signedOutSince")}</Badge>
             ) : null}
         </p>
+    );
+}
+
+const RISK_REASONS = SESSION_RISK_SIGNALS;
+
+type RiskReasonCode = (typeof RISK_REASONS)[number];
+
+function isRiskReason(code: string): code is RiskReasonCode {
+    return (RISK_REASONS as readonly string[]).includes(code);
+}
+
+/**
+ * The risk engine's standing, only where it says something: an elevated or high
+ * score, or a flagged device. The reasons are its title, so the badge explains
+ * itself (lib/session-risk).
+ */
+function RiskBadge({ risk }: { risk: SessionView["risk"] | undefined }) {
+    const t = useTranslations("components");
+    if (!risk) return null;
+    const flagged = risk.deviceState === "flagged";
+    if (risk.level !== "elevated" && risk.level !== "high" && !flagged) return null;
+    const reasons = risk.reasons
+        .filter(isRiskReason)
+        .map((code) => t(`sessionsTable.risk.reasons.${code}`))
+        .join(", ");
+    const label =
+        risk.level === "high"
+            ? t("sessionsTable.risk.high")
+            : risk.level === "elevated"
+              ? t("sessionsTable.risk.elevated")
+              : t("sessionsTable.risk.flagged");
+    return (
+        <Badge variant={risk.level === "high" ? "danger" : "warning"} title={reasons || label}>
+            {label}
+        </Badge>
     );
 }
 
@@ -502,6 +538,7 @@ export function SessionsTable({
                                 />
                                 {inUseNow(session, now) ? <ActiveNowBadge /> : null}
                                 {session.locked ? <Badge>{t("sessionsTable.locked")}</Badge> : null}
+                                <RiskBadge risk={session.risk} />
                                 {/* How it got in, beside what it is: the two questions a
                                                     person scanning this list is asking at once. */}
                                 <Badge className="max-w-full" title={signInText(t, session.signIn)}>

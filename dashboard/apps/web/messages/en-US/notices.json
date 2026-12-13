@@ -8,7 +8,10 @@
         "signedOut": "{reason} It has been signed out.",
         "reasons": {
             "client": "It was used from a different browser and system than the one it was opened in.",
-            "address": "It was used from a different network address than the one it was opened at."
+            "address": "It was used from a different network address than the one it was opened at.",
+            "token-reuse": "An old copy of its session cookie was used after the browser had moved on to a newer one, so the session existed in two places.",
+            "platform": "It was used from a different operating system than the one it was opened on.",
+            "device-key": "The browser using it answered with the wrong device key."
         },
         "device": "Your device",
         "whoever": "Whoever used it:",

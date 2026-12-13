@@ -1,0 +1,777 @@
+/**
+ * The session risk and trust engine: the I/O around the rules in
+ * `@polaris/core` session-risk.
+ *
+ * Three moments:
+ *
+ * - `openSessionRisk`, once, when the session guard first sees a new session:
+ *   dates the device, scores the sign-in and sets what the session is allowed
+ *   (its length, whether a remembered device stands, how long a step-up lasts).
+ * - `judgeSessionRisk`, on every request the guard serves: the hard signals
+ *   that end a session as stolen, and the cheap bookkeeping behind them. One
+ *   row read with the session's own state, and a write only when something
+ *   moved.
+ * - `reportSessionRisk`, from the browser's own proof call: the device key's
+ *   answer, a new rotor generation, and the soft signals only a page can see.
+ *
+ * Soft signals never end a session (`decideSessionRisk`); they only shorten
+ * what it is allowed, and only ever inside the security profile's ceilings.
+ *
+ * Every function here is security-only bookkeeping, and none throws into the
+ * request that called it: a check that could not be made is a session judged
+ * as before, never one refused for it.
+ */
+
+import { cookies } from "next/headers";
+import { prisma, Prisma } from "@polaris/db";
+import { TRUST_DEVICE_COOKIE_NAMES, currentTrustedDevice } from "@polaris/auth";
+import {
+    concurrentUse,
+    decideSessionRisk,
+    deviceTrustState,
+    fingerprintDrift,
+    followAddress,
+    FINGERPRINT_PARTS,
+    platformBreach,
+    proofVerdict,
+    riskReason,
+    policyCeiling,
+    riskSessionPolicy,
+    rotorVerdict,
+    SESSION_RISK_SIGNALS,
+    tightenedCeiling,
+    type AddressSighting,
+    type DeviceHistory,
+    type DeviceTrustState,
+    type FingerprintPart,
+    type SessionPolicyReason,
+    type SessionRiskBreach,
+    type SessionRiskReason,
+    type SessionRiskSignal
+} from "@polaris/core";
+import { keyedHash } from "./keys";
+import { recordAudit } from "@/lib/audit-service";
+import { securityProfileOf } from "@/lib/security-profile";
+import { requestFromTrustedDevice } from "@/lib/device-trust";
+import { askSessionAgain } from "@/lib/two-factor-policy-service";
+import { requestDeviceMarks } from "@/lib/device-sessions/device-key";
+import { readDbscValue, requestDbscCookie, requestRotor } from "./cookies";
+
+/** The row as the guard reads it beside the session's state. */
+export type SessionRiskRow = Prisma.SessionRiskGetPayload<object>;
+
+const reasonCodes = new Set<string>(SESSION_RISK_SIGNALS);
+
+/** The stored reasons, read defensively: a row is data, never trusted shape. */
+export function storedReasons(value: unknown): SessionRiskReason[] {
+    if (!Array.isArray(value)) return [];
+    return value.flatMap((entry) => {
+        if (!entry || typeof entry !== "object") return [];
+        const { code, weight } = entry as { code?: unknown; weight?: unknown };
+        return typeof code === "string" && reasonCodes.has(code) && typeof weight === "number"
+            ? [{ code: code as SessionRiskSignal, weight }]
+            : [];
+    });
+}
+
+function storedTrail(value: unknown): AddressSighting[] {
+    if (!Array.isArray(value)) return [];
+    return value.flatMap((entry) => {
+        const { ip, at } = (entry ?? {}) as { ip?: unknown; at?: unknown };
+        return typeof ip === "string" && typeof at === "number" ? [{ ip, at }] : [];
+    });
+}
+
+function storedStrings(value: unknown): string[] {
+    return Array.isArray(value)
+        ? value.filter((entry): entry is string => typeof entry === "string")
+        : [];
+}
+
+/** The mark a session's device is dated by: its browser, else its computer. */
+export function deviceMarkOf(
+    marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined
+) {
+    return marks?.browserMark ?? marks?.machineMark ?? null;
+}
+
+async function accountLimit(userId: string): Promise<number> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { sessionMaxMinutes: true }
+    });
+    return row?.sessionMaxMinutes ?? 0;
+}
+
+/**
+ * What the policy allows for this set of signals. Only ever tightens a ceiling
+ * already set: a signal that clears later does not lengthen a session that a
+ * signal shortened. The default length sets no absolute ceiling, so a session
+ * nothing shortened keeps the rolling expiry it always had.
+ */
+async function decide(input: {
+    userId: string;
+    reasons: SessionRiskReason[];
+    privateMode: boolean;
+    device: DeviceTrustState;
+    previousCeiling: number | null;
+    /** How old the session is: a ceiling tightened mid-session never ends it on the spot. */
+    ageMinutes: number;
+}) {
+    const [profile, limit] = await Promise.all([
+        securityProfileOf(input.userId),
+        accountLimit(input.userId)
+    ]);
+    const decision = decideSessionRisk(null, input.reasons);
+    const policy = riskSessionPolicy({
+        profile,
+        accountMaxMinutes: limit,
+        privateMode: input.privateMode,
+        device: input.device,
+        level: decision.level
+    });
+    const ceiling = tightenedCeiling(
+        policyCeiling(policy),
+        input.previousCeiling,
+        input.ageMinutes
+    );
+    return { decision, policy, ceiling: ceiling > 0 ? ceiling : null };
+}
+
+/** The remembered-device pass this browser holds for the account, if any. */
+async function heldPass(userId: string) {
+    let held: string | undefined;
+    try {
+        const jar = await cookies();
+        held = TRUST_DEVICE_COOKIE_NAMES.map((name) => jar.get(name)?.value).find(Boolean);
+    } catch {
+        return null;
+    }
+    const identifier = currentTrustedDevice(held, userId);
+    if (!identifier) return null;
+    return prisma.verification.findFirst({
+        where: { identifier, value: userId, expiresAt: { gt: new Date() } },
+        select: { id: true, identifier: true, createdAt: true, expiresAt: true }
+    });
+}
+
+/**
+ * Hold this browser's remembered-device pass to the policy: spent when the
+ * policy offers no remembering and the pass was granted by this sign-in, and
+ * otherwise cut to the policy's duration. A pass older than the session is a
+ * device the account remembered before and is left to its own rules.
+ */
+async function holdPassToPolicy(
+    userId: string,
+    since: Date,
+    rememberMs: number
+): Promise<"spent" | "shortened" | null> {
+    const pass = await heldPass(userId);
+    if (!pass) return null;
+    if (rememberMs <= 0) {
+        if (pass.createdAt.getTime() < since.getTime() - 60_000) return null;
+        await prisma.$transaction([
+            prisma.verification.deleteMany({ where: { id: pass.id } }),
+            prisma.trustedDevice.deleteMany({ where: { identifier: pass.identifier, userId } })
+        ]);
+        return "spent";
+    }
+    const until = new Date(pass.createdAt.getTime() + rememberMs);
+    if (until >= pass.expiresAt) return null;
+    await prisma.verification.updateMany({ where: { id: pass.id }, data: { expiresAt: until } });
+    return "shortened";
+}
+
+/**
+ * What the account knows of a device: its own record, or - for a device used
+ * before the engine kept one - the sessions that already carry its mark, so an
+ * existing install does not read every browser as new on its first sign-in.
+ */
+async function deviceHistory(
+    userId: string,
+    sessionId: string | null,
+    mark: string
+): Promise<DeviceHistory | null> {
+    const own = await prisma.riskDevice.findUnique({
+        where: { userId_mark: { userId, mark } },
+        select: { firstSeenAt: true, sessions: true, flaggedAt: true }
+    });
+    if (own) return own;
+    const where = {
+        userId,
+        ...(sessionId ? { sessionId: { not: sessionId } } : {}),
+        OR: [{ browserMark: mark }, { machineMark: mark }]
+    };
+    const [first, sessions] = await Promise.all([
+        prisma.sessionState.findFirst({
+            where,
+            orderBy: { createdAt: "asc" },
+            select: { createdAt: true }
+        }),
+        prisma.sessionState.count({ where })
+    ]);
+    return first ? { firstSeenAt: first.createdAt, sessions, flaggedAt: null } : null;
+}
+
+/** Pure: whether a sign-in's country differs from the account's previous one. */
+export function countryJump(
+    previous: string | null | undefined,
+    now: string | null | undefined
+): boolean {
+    return Boolean(previous && now && previous !== now);
+}
+
+/**
+ * The first look at a new session. Never throws.
+ */
+export async function openSessionRisk(input: {
+    userId: string;
+    sessionId: string;
+    sessionCreatedAt: Date;
+    marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined;
+    platform: string | null;
+    country: string | null;
+}): Promise<void> {
+    try {
+        const now = new Date();
+        const mark = deviceMarkOf(input.marks);
+        const history = mark ? await deviceHistory(input.userId, input.sessionId, mark) : null;
+        const remembered = history ? await requestFromTrustedDevice(input.userId) : false;
+        // A browser that sends no mark cannot be dated: it reads as new.
+        const device = deviceTrustState(history, now, remembered);
+        if (mark) {
+            await prisma.riskDevice.upsert({
+                where: { userId_mark: { userId: input.userId, mark } },
+                create: {
+                    userId: input.userId,
+                    mark,
+                    sessions: (history?.sessions ?? 0) + 1,
+                    firstSeenAt: history?.firstSeenAt ?? now
+                },
+                update: { sessions: { increment: 1 }, lastSeenAt: now }
+            });
+        }
+        const previous = await prisma.sessionState.findFirst({
+            where: {
+                userId: input.userId,
+                sessionId: { not: input.sessionId },
+                country: { not: null }
+            },
+            orderBy: { createdAt: "desc" },
+            select: { country: true }
+        });
+        const reasons: SessionRiskReason[] = [];
+        if (device === "new") reasons.push(riskReason("new-device"));
+        if (device === "flagged") reasons.push(riskReason("flagged-device"));
+        if (countryJump(previous?.country, input.country)) reasons.push(riskReason("geo-jump"));
+        const { decision, policy, ceiling } = await decide({
+            userId: input.userId,
+            reasons,
+            privateMode: false,
+            device,
+            previousCeiling: null,
+            ageMinutes: 0
+        });
+        await prisma.sessionRisk.upsert({
+            where: { sessionId: input.sessionId },
+            create: {
+                sessionId: input.sessionId,
+                userId: input.userId,
+                issuedPlatform: input.platform,
+                score: decision.score,
+                level: decision.level,
+                reasons: decision.reasons as unknown as Prisma.InputJsonValue,
+                deviceState: device,
+                ceilingMinutes: ceiling,
+                stepUpFactor: policy.stepUpFactor,
+                policyReasons: policy.reasons as unknown as Prisma.InputJsonValue
+            },
+            update: {}
+        });
+        const pass = await holdPassToPolicy(
+            input.userId,
+            input.sessionCreatedAt,
+            policy.rememberMs
+        );
+        await recordAudit({
+            actorId: input.userId,
+            action: "account.session.risk",
+            targetType: "session",
+            targetId: input.sessionId,
+            metadata: {
+                score: decision.score,
+                level: decision.level,
+                reasons: decision.reasons.map((reason) => reason.code),
+                device,
+                sessionMinutes: ceiling ?? 0,
+                policy: policy.reasons,
+                rememberedPass: pass
+            }
+        });
+    } catch (error) {
+        console.error("polaris: session risk not opened:", error);
+    }
+}
+
+export interface RiskVerdict {
+    readonly breach: SessionRiskBreach;
+    /** What was compared, for the audit entry. */
+    readonly detail: Record<string, string | number | null>;
+}
+
+/** What the guard does with a session the engine judged: end it, ask it again, or serve it. */
+export type RiskJudgment = RiskVerdict | "ask-again" | null;
+
+/**
+ * A bound session whose browser no longer has its key: the key was wiped (a
+ * browser that clears storage it has not seen used for a week, site data
+ * cleared, a private window closed), or a copy of the cookie is being used
+ * where the key never was. Nothing tells the two apart, so this never ends the
+ * session. It raises the score, unbinds the session so the browser can enroll a
+ * new key, and asks for the second step again first, so a copied cookie gets no
+ * further than that step. Says whether a step is now owed ("asked"), or the
+ * session was only unbound because no step can be asked ("unbound": the browser
+ * enrolls again), or nothing changed because another call got there first or
+ * the write failed. Never throws.
+ */
+export async function deviceKeyLost(
+    risk: SessionRiskRow,
+    via: "device-key" | "dbsc" | "rotor",
+    detail: Record<string, string | null>,
+    sessionCreatedAt: Date
+): Promise<"asked" | "unbound" | "unchanged"> {
+    try {
+        const unbind: Prisma.SessionRiskUpdateManyMutationInput =
+            via === "dbsc"
+                ? { dbscId: null, dbscKey: Prisma.DbNull, dbscOverdueSince: null }
+                : via === "rotor"
+                  ? { rotorIssued: 0, rotorSeen: 0, rotorSeenAt: null }
+                  : { keyId: null, pendingKeyId: null, provenAt: null, proofOverdueSince: null };
+        const reasons = storedReasons(risk.reasons);
+        const { rememberMs: _rememberMs, ...columns } = reasons.some(
+            (reason) => reason.code === "device-key-lost"
+        )
+            ? { rememberMs: 0 }
+            : await rescored(
+                  risk,
+                  [...reasons, riskReason("device-key-lost")],
+                  risk.privateMode === true,
+                  sessionCreatedAt
+              );
+        // Only the binding that was read: two calls racing unbind once.
+        const where: Prisma.SessionRiskWhereInput =
+            via === "dbsc"
+                ? { sessionId: risk.sessionId, dbscId: risk.dbscId }
+                : via === "rotor"
+                  ? { sessionId: risk.sessionId, rotorSeen: risk.rotorSeen }
+                  : { sessionId: risk.sessionId, keyId: risk.keyId };
+        const { count } = await prisma.sessionRisk.updateMany({
+            where,
+            data: { ...unbind, ...(columns as Prisma.SessionRiskUpdateManyMutationInput) }
+        });
+        if (count === 0) return "unchanged";
+        const asked = await askSessionAgain(risk.userId, risk.sessionId, "device-key-lost");
+        await recordAudit({
+            actorId: risk.userId,
+            action: "account.session.reconfirm",
+            targetType: "session",
+            targetId: risk.sessionId,
+            metadata: { reasons: ["device-key-lost"], via, asked, ...detail }
+        });
+        return asked ? "asked" : "unbound";
+    } catch (error) {
+        console.error("polaris: lost device key not handled:", error);
+        return "unchanged";
+    }
+}
+
+/**
+ * The hard signals, on a request the guard is serving. Returns the breach that
+ * ends the session, or null. Bookkeeping writes are made here; the revocation
+ * itself is the guard's. Never throws.
+ */
+export async function judgeSessionRisk(input: {
+    sessionId: string;
+    sessionCreatedAt: Date;
+    risk: SessionRiskRow | null | undefined;
+    ip: string | null;
+    platform: string | null;
+    /** The account's "keep a session to the browser and system it was opened in". */
+    bindClient: boolean;
+}): Promise<RiskJudgment> {
+    const risk = input.risk;
+    if (!risk) return null;
+    try {
+        const now = new Date();
+        // (b) The hinted system.
+        if (input.bindClient && platformBreach(risk.issuedPlatform, input.platform)) {
+            return {
+                breach: "platform",
+                detail: { issued: risk.issuedPlatform, now: input.platform }
+            };
+        }
+        // (a) The rotating token.
+        const { generation: presented, sent: rotorSent } = await requestRotor(input.sessionId);
+        const rotor = rotorVerdict(
+            { issued: risk.rotorIssued, seen: risk.rotorSeen, seenAt: risk.rotorSeenAt },
+            presented,
+            now
+        );
+        if (rotor === "reuse") {
+            return {
+                breach: "token-reuse",
+                detail: { presented, newest: risk.rotorSeen, issued: risk.rotorIssued }
+            };
+        }
+        if (!rotorSent && risk.rotorSeen > 0) {
+            const lost = await deviceKeyLost(
+                risk,
+                "rotor",
+                { presented: "no-rotor" },
+                input.sessionCreatedAt
+            );
+            return lost === "asked" ? "ask-again" : null;
+        }
+        const data: Prisma.SessionRiskUpdateInput = {};
+        if (rotor === "advance" && presented !== null) {
+            data.rotorSeen = presented;
+            data.rotorSeenAt = now;
+        }
+        // (c) The device key, and DBSC where the browser registered it.
+        const proof = proofVerdict({
+            bound: risk.keyId !== null,
+            provenAt: risk.provenAt,
+            overdueSince: risk.proofOverdueSince,
+            now
+        });
+        if (proof === "lapsed") {
+            const lost = await deviceKeyLost(
+                risk,
+                "device-key",
+                { provenAt: risk.provenAt?.toISOString() ?? null },
+                input.sessionCreatedAt
+            );
+            return lost === "asked" ? "ask-again" : null;
+        }
+        if (proof === "start-overdue") data.proofOverdueSince = now;
+        if (risk.dbscId) {
+            const held = readDbscValue(
+                input.sessionId,
+                risk.dbscId,
+                await requestDbscCookie(),
+                now.getTime()
+            );
+            if (held === "invalid") return { breach: "device-key", detail: { via: "dbsc" } };
+            if (held === "valid" && risk.dbscOverdueSince) data.dbscOverdueSince = null;
+            if (held === "missing") {
+                const dbsc = proofVerdict({
+                    bound: true,
+                    provenAt: null,
+                    overdueSince: risk.dbscOverdueSince,
+                    now
+                });
+                if (dbsc === "lapsed")
+                    return (await deviceKeyLost(
+                        risk,
+                        "dbsc",
+                        { presented: "no-cookie" },
+                        input.sessionCreatedAt
+                    )) === "asked"
+                        ? "ask-again"
+                        : null;
+                if (dbsc === "start-overdue") data.dbscOverdueSince = now;
+            }
+        }
+        // Soft: the rotor missing, and two places at once.
+        const soft: SessionRiskSignal[] = [];
+        if (rotor === "missing") soft.push("rotor-missing");
+        if (input.ip) {
+            const trail = storedTrail(risk.addressTrail);
+            const next = followAddress(trail, input.ip, now.getTime());
+            if (
+                next.length !== trail.length ||
+                next.some((entry, index) => entry.ip !== trail[index]?.ip)
+            ) {
+                data.addressTrail = next as unknown as Prisma.InputJsonValue;
+                if (concurrentUse(next, now.getTime())) soft.push("concurrent-use");
+                if (trail.length > 0 && trail[trail.length - 1]?.ip !== input.ip)
+                    soft.push("network-jump");
+            }
+        }
+        const reasons = storedReasons(risk.reasons);
+        const added = soft.filter((code) => !reasons.some((reason) => reason.code === code));
+        if (added.length > 0) {
+            const { rememberMs: _rememberMs, ...columns } = await rescored(
+                risk,
+                [...reasons, ...added.map((code) => riskReason(code))],
+                risk.privateMode === true,
+                input.sessionCreatedAt
+            );
+            Object.assign(data, columns);
+        }
+        if (Object.keys(data).length > 0) {
+            await prisma.sessionRisk.updateMany({
+                where: { sessionId: input.sessionId },
+                data: data as Prisma.SessionRiskUpdateManyMutationInput
+            });
+        }
+        return null;
+    } catch (error) {
+        console.error("polaris: session risk not judged:", error);
+        return null;
+    }
+}
+
+/** The columns a new set of soft signals rewrites. Only tightens. */
+async function rescored(
+    risk: SessionRiskRow,
+    reasons: SessionRiskReason[],
+    privateMode: boolean,
+    sessionCreatedAt: Date
+) {
+    const device = (risk.deviceState ?? "known") as DeviceTrustState;
+    const { decision, policy, ceiling } = await decide({
+        userId: risk.userId,
+        reasons,
+        privateMode,
+        device,
+        previousCeiling: risk.ceilingMinutes,
+        ageMinutes: (Date.now() - sessionCreatedAt.getTime()) / 60_000
+    });
+    const stepUpFactor = Math.min(risk.stepUpFactor ?? 1, policy.stepUpFactor);
+    const policyReasons = [...new Set([...storedStrings(risk.policyReasons), ...policy.reasons])];
+    return {
+        reasons: decision.reasons as unknown as Prisma.InputJsonValue,
+        score: decision.score,
+        level: decision.level,
+        ceilingMinutes: ceiling,
+        stepUpFactor,
+        policyReasons: orderReasons(
+            policyReasons,
+            policy.reasons[0]
+        ) as unknown as Prisma.InputJsonValue,
+        rememberMs: policy.rememberMs
+    };
+}
+
+function orderReasons(reasons: string[], first: string | undefined): string[] {
+    return first
+        ? [first, ...reasons.filter((reason) => reason !== first && reason !== "default")]
+        : reasons;
+}
+
+/** What the browser's proof call reports, already validated by the route. */
+export interface RiskReport {
+    readonly privateMode: boolean | null;
+    readonly fingerprint: Partial<Record<FingerprintPart, string>>;
+    readonly extensionAttested: boolean;
+}
+
+/**
+ * The soft signals a page reported. A private window shortens the session to a
+ * day and spends a remembered-device pass this sign-in granted. Never throws.
+ */
+export async function applyRiskReport(
+    sessionId: string,
+    sessionCreatedAt: Date,
+    report: RiskReport
+): Promise<void> {
+    try {
+        const risk = await prisma.sessionRisk.findUnique({ where: { sessionId } });
+        if (!risk) return;
+        const hashed: Partial<Record<FingerprintPart, string>> = {};
+        for (const part of FINGERPRINT_PARTS) {
+            const value = report.fingerprint[part];
+            if (value)
+                hashed[part] = keyedHash(
+                    "fingerprint",
+                    `${risk.userId}\u0000${part}\u0000${value}`
+                );
+        }
+        const issued = (risk.fingerprint ?? null) as Partial<
+            Record<FingerprintPart, string>
+        > | null;
+        const moved = fingerprintDrift(issued, hashed);
+        const reasons = storedReasons(risk.reasons).filter(
+            (reason) => reason.code !== "extension-attested"
+        );
+        const add = (code: SessionRiskSignal, parts?: number) => {
+            if (!reasons.some((reason) => reason.code === code))
+                reasons.push(riskReason(code, parts));
+        };
+        const privateMode = risk.privateMode === true || report.privateMode === true;
+        if (privateMode) add("private-mode");
+        if (moved > 0) add("fingerprint-drift", moved);
+        if (report.extensionAttested) reasons.push(riskReason("extension-attested"));
+        const next = await rescored(risk, reasons, privateMode, sessionCreatedAt);
+        const { rememberMs, ...columns } = next;
+        await prisma.sessionRisk.update({
+            where: { sessionId },
+            data: {
+                ...columns,
+                privateMode: report.privateMode === null ? risk.privateMode : privateMode,
+                ...(issued ? {} : Object.keys(hashed).length > 0 ? { fingerprint: hashed } : {}),
+                ...(report.extensionAttested ? { extensionAt: new Date() } : {})
+            }
+        });
+        await holdPassToPolicy(risk.userId, sessionCreatedAt, rememberMs);
+    } catch (error) {
+        console.error("polaris: session risk report not applied:", error);
+    }
+}
+
+/** What Account > Security and the sign-in screen's popover show. */
+export interface SessionRiskStatus {
+    readonly deviceState: DeviceTrustState | null;
+    readonly sessionMinutes: number | null;
+    readonly policyReasons: SessionPolicyReason[];
+    readonly score: number;
+    readonly level: string;
+    readonly reasons: SessionRiskSignal[];
+    readonly privateMode: boolean | null;
+    readonly deviceKeyBound: boolean;
+    readonly dbscBound: boolean;
+}
+
+export function riskStatusOf(risk: SessionRiskRow | null): SessionRiskStatus {
+    return {
+        deviceState: (risk?.deviceState as DeviceTrustState | null | undefined) ?? null,
+        sessionMinutes: risk?.ceilingMinutes ?? null,
+        policyReasons: storedStrings(risk?.policyReasons) as SessionPolicyReason[],
+        score: risk?.score ?? 0,
+        level: risk?.level ?? "low",
+        reasons: storedReasons(risk?.reasons).map((reason) => reason.code),
+        privateMode: risk?.privateMode ?? null,
+        deviceKeyBound: Boolean(risk?.keyId),
+        dbscBound: Boolean(risk?.dbscId)
+    };
+}
+
+export async function sessionRiskStatus(sessionId: string): Promise<SessionRiskStatus> {
+    const risk = await prisma.sessionRisk.findUnique({ where: { sessionId } }).catch(() => null);
+    return riskStatusOf(risk);
+}
+
+/**
+ * After the guard ended a session as stolen: the device it was opened on is
+ * flagged (its next sign-in is held short and offered no remembering), and the
+ * sessions this one let in go with it - a stolen session approving a device is
+ * how a thief keeps a way in. Never throws.
+ */
+export async function afterStolenSession(input: {
+    userId: string;
+    sessionId: string;
+    breach: SessionRiskBreach;
+    mark: string | null;
+}): Promise<string[]> {
+    try {
+        if (input.mark) {
+            await prisma.riskDevice.upsert({
+                where: { userId_mark: { userId: input.userId, mark: input.mark } },
+                create: {
+                    userId: input.userId,
+                    mark: input.mark,
+                    flaggedAt: new Date(),
+                    flaggedReason: input.breach
+                },
+                update: { flaggedAt: new Date(), flaggedReason: input.breach }
+            });
+        }
+        const family = await prisma.sessionState.findMany({
+            where: { userId: input.userId, authorizedBySessionId: input.sessionId },
+            select: { sessionId: true },
+            take: 50
+        });
+        return family.map((row) => row.sessionId);
+    } catch (error) {
+        console.error("polaris: stolen session follow-up failed:", error);
+        return [];
+    }
+}
+
+/** Recent decisions for Account > Security: each with its reasons. */
+export async function recentRiskDecisions(userId: string, take = 10) {
+    const rows = await prisma.auditLog.findMany({
+        where: {
+            actorId: userId,
+            action: {
+                in: [
+                    "account.session.risk",
+                    "account.session.compromised",
+                    "account.session.reconfirm"
+                ]
+            }
+        },
+        orderBy: { at: "desc" },
+        take,
+        select: { id: true, action: true, at: true, metadata: true }
+    });
+    return rows.map((row) => {
+        let meta: Record<string, unknown> = {};
+        try {
+            const parsed: unknown = row.metadata ? JSON.parse(row.metadata) : null;
+            if (parsed && typeof parsed === "object") meta = parsed as Record<string, unknown>;
+        } catch {
+            meta = {};
+        }
+        return {
+            id: row.id,
+            kind:
+                row.action === "account.session.compromised"
+                    ? ("revoked" as const)
+                    : row.action === "account.session.reconfirm"
+                      ? ("asked" as const)
+                      : ("signed-in" as const),
+            at: row.at.toISOString(),
+            breach: typeof meta.breach === "string" ? meta.breach : null,
+            reasons: storedStrings(meta.reasons),
+            policy: storedStrings(meta.policy),
+            sessionMinutes: typeof meta.sessionMinutes === "number" ? meta.sessionMinutes : null,
+            device: typeof meta.device === "string" ? meta.device : null
+        };
+    });
+}
+
+/**
+ * This session's row, made now for a session opened before the engine existed.
+ * Such a session is judged from here on but given nothing it did not have: no
+ * ceiling, its remembered device untouched, and the system it is on now taken
+ * as the one it was issued on.
+ */
+export async function ensureSessionRisk(input: {
+    userId: string;
+    sessionId: string;
+    platform: string | null;
+}): Promise<SessionRiskRow | null> {
+    const found = await prisma.sessionRisk.findUnique({ where: { sessionId: input.sessionId } });
+    if (found) return found.userId === input.userId ? found : null;
+    try {
+        return await prisma.sessionRisk.create({
+            data: {
+                sessionId: input.sessionId,
+                userId: input.userId,
+                issuedPlatform: input.platform,
+                deviceState: "known"
+            }
+        });
+    } catch {
+        return prisma.sessionRisk.findUnique({ where: { sessionId: input.sessionId } });
+    }
+}
+
+/**
+ * Whether the second-step screen may offer "remember this device" to the account
+ * signing in: only on a browser the account already knows. A new or flagged one
+ * is never offered it. Read before any session exists, from the browser's own
+ * mark; false whenever it cannot be told.
+ */
+export async function rememberOffered(userId: string): Promise<boolean> {
+    try {
+        const mark = deviceMarkOf(await requestDeviceMarks(null));
+        if (!mark) return false;
+        const state = deviceTrustState(await deviceHistory(userId, null, mark), new Date());
+        return state === "known" || state === "trusted";
+    } catch {
+        return false;
+    }
+}

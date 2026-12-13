@@ -38,6 +38,9 @@ import {
     securityProfileOf
 } from "@/lib/security-profile";
 import { SecurityProfileCard } from "./security-profile-card";
+import { SignInRiskCard } from "./sign-in-risk-card";
+import { RiskStatus } from "@/components/session-risk/risk-status";
+import { recentRiskDecisions, sessionRiskStatus } from "@/lib/session-risk/engine";
 import type { ConnectedSignIn } from "./connected-sign-in-card";
 import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
 import { CONNECTION_PROVIDERS, findConnectionProvider } from "@polaris/core";
@@ -135,7 +138,9 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         profile,
         session,
         instanceAlwaysAsk,
-        floor
+        floor,
+        riskStatus,
+        riskDecisions
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
@@ -185,16 +190,24 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         prisma.session.findUnique({ where: { id: user.sessionId }, select: { createdAt: true } }),
         getInstanceAlwaysAsk(),
         // How many passkeys must stay on, for the switch that turns one off.
-        passkeyFloor(user.id)
+        passkeyFloor(user.id),
+        // The risk engine's view of this session and its recent decisions.
+        sessionRiskStatus(user.sessionId),
+        part === "sign-in" ? recentRiskDecisions(user.id).catch(() => []) : Promise.resolve([])
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
 
     return (
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
-                    {t(HEADINGS[part].title)}
-                </h1>
+                <div className="flex items-center justify-between gap-2">
+                    <h1 className="min-w-0 text-[1.0625rem] font-semibold tracking-tight">
+                        {t(HEADINGS[part].title)}
+                    </h1>
+                    <Messages namespaces={["accountSecurity"]}>
+                        <RiskStatus status={riskStatus} />
+                    </Messages>
+                </div>
                 <p className={cn(settingType.body, "text-muted-foreground")}>
                     {t(HEADINGS[part].intro)}
                 </p>
@@ -280,6 +293,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                             : null
                     }
                 />
+                {part === "sign-in" ? <SignInRiskCard decisions={riskDecisions} /> : null}
             </Messages>
         </div>
     );

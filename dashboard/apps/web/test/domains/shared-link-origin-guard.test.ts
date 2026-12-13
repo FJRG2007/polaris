@@ -47,6 +47,7 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         count: 1,
         reason: "the visited site's origin, matched against saved logins"
     },
+    "apps/extension/src/entrypoints/integrity.ts": { count: 2, reason: MESSAGE },
     "apps/extension/src/lib/polar-panel.ts": { count: 1, reason: MESSAGE },
     "apps/game-servers/src/screens/installed/use-console-stream.ts": {
         count: 1,
@@ -127,6 +128,7 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         reason: "tells a link to this instance from an outside one"
     },
     "apps/web/src/lib/polar/embed-bridge.ts": { count: 1, reason: MESSAGE },
+    "apps/web/src/lib/session-risk/client.ts": { count: 2, reason: MESSAGE },
     "apps/web/src/lib/vault/passkey-client.ts": { count: 2, reason: PASSKEY },
     "packages/core/src/integrity-guard.ts": { count: 1, reason: SAME_TAB },
     "packages/core/src/passkeys.ts": { count: 1, reason: PASSKEY },

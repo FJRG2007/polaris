@@ -29,7 +29,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { profileWindowMs } from "@polaris/core";
+import { profileWindowMs, riskAdjustedWindowMs } from "@polaris/core";
 import { securityProfileOf } from "@/lib/security-profile";
 
 /**
@@ -68,6 +68,20 @@ export const STEP_UP_PURPOSES = [
 
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
+/** What the risk engine multiplies this session's step-up window by, or null.
+ *  An unreadable answer is no change: the profile's window stands. */
+async function riskStepUpFactor(sessionId: string): Promise<number | null> {
+    try {
+        const risk = await prisma.sessionRisk.findUnique({
+            where: { sessionId },
+            select: { stepUpFactor: true }
+        });
+        return risk?.stepUpFactor ?? null;
+    } catch {
+        return null;
+    }
+}
+
 /**
  * Record that this session proved itself for this purpose.
  *
@@ -82,7 +96,12 @@ export async function grantStepUp(
     purpose: StepUpPurpose
 ): Promise<void> {
     const profile = await securityProfileOf(userId);
-    const window = profileWindowMs(profile, "stepUpGrantMs", STEP_UP_GRANT_MS);
+    // Shortened, never lengthened, by what the risk engine thinks of this
+    // session (lib/session-risk): a risky session proves itself more often.
+    const window = riskAdjustedWindowMs(
+        profileWindowMs(profile, "stepUpGrantMs", STEP_UP_GRANT_MS),
+        await riskStepUpFactor(sessionId)
+    );
     const expiresAt = new Date(Date.now() + window);
     await prisma.stepUpGrant.upsert({
         where: { sessionId_purpose: { sessionId, purpose } },

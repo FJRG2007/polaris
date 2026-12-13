@@ -34,12 +34,21 @@ import {
 } from "@/lib/device-sessions/device-key";
 import { restoreAccount } from "@/lib/account-lifecycle";
 import { notifySessionCompromised } from "@/lib/notifications/session-breach";
+import { reportStolenAddress } from "@/lib/session-risk/firewall";
+import {
+    afterStolenSession,
+    deviceMarkOf,
+    judgeSessionRisk,
+    openSessionRisk,
+    type RiskVerdict
+} from "@/lib/session-risk/engine";
 import {
     bindingBreach,
     describeClient,
     isHandheld,
     securityProfileBindsSession,
     sessionCeilingMinutes,
+    shorterCeiling,
     type AddressPinScope,
     type BindingBreach
 } from "@polaris/core";
@@ -385,7 +394,7 @@ export async function guardSession({
                 }
             }
         }),
-        prisma.sessionState.findUnique({ where: { sessionId } })
+        prisma.sessionState.findUnique({ where: { sessionId }, include: { risk: true } })
     ]);
 
     if (!record) return { ok: false, redirect: "/oauth/login" };
@@ -432,10 +441,11 @@ export async function guardSession({
     // 1. Absolute lifetime. A session past its ceiling is over, not locked:
     //    the user signs in again with their password.
     //    The shorter of the account's own ceiling and its security profile's.
-    const ceilingMinutes = sessionCeilingMinutes(
-        settings?.sessionMaxMinutes ?? 0,
-        profile,
-        sessionCreatedAt
+    //    And the risk engine's own, set at sign-in from what it saw (a private
+    //    window, a new device) - only ever shorter, never past the profile.
+    const ceilingMinutes = shorterCeiling(
+        sessionCeilingMinutes(settings?.sessionMaxMinutes ?? 0, profile, sessionCreatedAt),
+        state?.risk?.ceilingMinutes
     );
     if (ceilingMinutes > 0) {
         const expiresAt = sessionCreatedAt.getTime() + ceilingMinutes * 60_000;
@@ -570,6 +580,32 @@ export async function guardSession({
             return { ok: false, redirect: "/oauth/login?compromised=1" };
         }
         await followClientVersion(sessionId, state, asked);
+
+        // 2a. The risk engine's hard signals (lib/session-risk): an old copy of
+        //     the rotating token, a hinted system no emulator explains, a device
+        //     key that answered wrongly. Each is proof of a second copy, so each
+        //     ends the session; soft signals never do. A device key that is only
+        //     gone asks for the second step again instead.
+        const stolen = await judgeSessionRisk({
+            sessionId,
+            sessionCreatedAt,
+            risk: state.risk,
+            ip: ip ?? null,
+            platform: asked.platform,
+            bindClient: settings?.bindSessionsToClient ?? true
+        });
+        if (stolen === "ask-again") return { ok: false, redirect: STEP_UP_PATH };
+        if (stolen) {
+            await endStolenSession({
+                userId,
+                sessionId,
+                state,
+                verdict: stolen,
+                ip: ip ?? null,
+                asked
+            });
+            return { ok: false, redirect: "/oauth/login?compromised=1" };
+        }
     }
 
     // 3. First sight of this session, a move to a new address, or the periodic
@@ -663,7 +699,8 @@ export async function guardSession({
                 deviceKey: claimedKey,
                 deviceName: claimedKey ? device.name : null,
                 marks,
-                vpnExitIp: ownExit ? (ip ?? null) : null
+                vpnExitIp: ownExit ? (ip ?? null) : null,
+                sessionCreatedAt
             });
             if (created.approval === "pending") return { ok: false, redirect: "/oauth/pending" };
             // The sign-in owes more factors than the one it answered: held until
@@ -771,6 +808,98 @@ export async function guardSession({
     }
 
     return { ok: true, view: state };
+}
+
+/**
+ * End a session the risk engine proved was in two places, and say so: the audit
+ * entry with what was compared, the account's alert, the device flagged, the
+ * sessions it let in ended with it, and the address handed to the firewall as a
+ * browser check (never a block - it may be a network the owner shares).
+ * Only the request that actually ended it reports.
+ */
+async function endStolenSession(input: {
+    userId: string;
+    sessionId: string;
+    state: {
+        userAgent: string | null;
+        userAgentBrands: string | null;
+        userAgentPlatform: string | null;
+        browserMark: string | null;
+        machineMark: string | null;
+    };
+    verdict: RiskVerdict;
+    ip: string | null;
+    asked: { userAgent: string | null; brands: string | null; platform: string | null };
+}): Promise<void> {
+    const { userId, sessionId, state, verdict, ip, asked } = input;
+    if (!(await revokeSession(sessionId, "compromised"))) return;
+    const family = await afterStolenSession({
+        userId,
+        sessionId,
+        breach: verdict.breach,
+        mark: deviceMarkOf(state)
+    });
+    for (const member of family) await revokeSession(member, "compromised");
+    await recordAudit({
+        actorId: userId,
+        action: "account.session.compromised",
+        targetType: "session",
+        targetId: sessionId,
+        metadata: {
+            breach: verdict.breach,
+            reasons: [verdict.breach],
+            ip,
+            was: sessionClient({ userAgent: null, state }).label,
+            now: describeClient(asked.userAgent, asked.brands, asked.platform).label,
+            nowPlatform: asked.platform,
+            family: family.length,
+            ...verdict.detail
+        }
+    });
+    await notifySessionCompromised({
+        userId,
+        report: {
+            device: sessionClient({ userAgent: null, state }).label,
+            breach: verdict.breach,
+            ip,
+            userAgent: asked.userAgent,
+            brands: asked.brands,
+            platform: asked.platform,
+            at: new Date()
+        }
+    });
+    await reportStolenAddress(ip, verdict.breach);
+}
+
+/**
+ * End a session as stolen from outside the guard: the browser's own proof call
+ * found a device key that answered wrongly, or a session that lost its key.
+ */
+export async function revokeStolenSession(
+    userId: string,
+    sessionId: string,
+    verdict: RiskVerdict
+): Promise<void> {
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: {
+            userId: true,
+            userAgent: true,
+            userAgentBrands: true,
+            userAgentPlatform: true,
+            browserMark: true,
+            machineMark: true
+        }
+    });
+    if (!state || state.userId !== userId) return;
+    await endStolenSession({
+        userId,
+        sessionId,
+        state,
+        verdict,
+        ip: (await clientIp()) ?? null,
+        asked: await requestClient()
+    });
 }
 
 /** What this request said it was, in the three headers that say it. Read once:
@@ -947,6 +1076,7 @@ async function createSessionState(input: {
     marks?: DeviceMarks;
     /** The exit of the account's own VPN the session was opened on, if any. */
     vpnExitIp?: string | null;
+    sessionCreatedAt: Date;
 }): Promise<{ approval: string; stepUp: boolean }> {
     let approval = "approved";
     if (input.requireApproval && !(await consumeSessionRotation(input.userId, input.ip ?? null))) {
@@ -1051,6 +1181,17 @@ async function createSessionState(input: {
     // The row went away under us (the session was ended mid-request). What is
     // left must not read as a session that owes nothing.
     if (decided.count === 0) return { approval, stepUp: true };
+
+    // The risk engine's first look: dates the device, scores the sign-in and
+    // sets what this session is allowed (lib/session-risk). Never throws.
+    await openSessionRisk({
+        userId: input.userId,
+        sessionId: input.sessionId,
+        sessionCreatedAt: input.sessionCreatedAt,
+        marks: input.marks,
+        platform: userAgentPlatform ?? null,
+        country: policy.country
+    });
 
     // The account's register of the browsers it has ever been signed in from,
     // which is what dates a device for the new-device wait. Written here because

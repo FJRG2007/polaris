@@ -1488,6 +1488,26 @@
             "block": "Bloquear este equipo",
             "blockHere": "Estás usando este dispositivo, así que no se puede bloquear desde aquí",
             "blockNamed": "Bloquear {device}"
+        },
+        "risk": {
+            "elevated": "Riesgo elevado",
+            "high": "Riesgo alto",
+            "flagged": "Equipo marcado",
+            "reasons": {
+                "private-mode": "Ventana privada",
+                "new-device": "Equipo nuevo",
+                "flagged-device": "Dispositivo marcado tras un robo",
+                "geo-jump": "País distinto al del último inicio de sesión",
+                "network-jump": "Cambió a otra red",
+                "fingerprint-drift": "El navegador parece distinto al de cuando inició sesión",
+                "concurrent-use": "Se usó desde dos lugares a la vez",
+                "rotor-missing": "Falta la cookie de sesión rotatoria",
+                "extension-attested": "{surface, select, app {La extensión de Polaris respaldó esta app} other {La extensión de Polaris respaldó este navegador}}",
+                "token-reuse": "Se usó una copia antigua de la cookie de sesión",
+                "platform": "Cambió el sistema operativo",
+                "device-key": "La clave del dispositivo respondió mal",
+                "device-key-lost": "{surface, select, app {La clave del dispositivo ya no estaba en esta app} other {La clave del dispositivo ya no estaba en este navegador}}"
+            }
         }
     },
     "modelKeys": {

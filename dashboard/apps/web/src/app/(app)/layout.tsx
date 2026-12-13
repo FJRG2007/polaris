@@ -13,6 +13,7 @@ import { requireUser } from "@/lib/session";
 import { AppChrome } from "@/components/app-chrome";
 import { ProvideAppHostUi } from "@/components/app-host/client";
 import { SessionKeeper } from "@/components/session-keeper";
+import { SessionRiskKeeper } from "@/components/session-risk/session-risk-keeper";
 import { AccountWatcher } from "@/components/account-watcher";
 import { OfflineWrites } from "@/components/offline-writes";
 import { DeviceKeyHandover } from "@/components/device-key-handover";
@@ -36,8 +37,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <ProvideAppHostUi />
             {/* Apps published after this image: what the held catalog lists, never waiting on it. */}
             {/* And how each installed app plugs into the shared surfaces (`polaris.integrations`). */}
-            <RuntimeAppsRegistrar apps={heldRuntimeAppViews(locale)} integrations={integrationViewsOf(loadedBundles(), locale)} />
+            <RuntimeAppsRegistrar
+                apps={heldRuntimeAppViews(locale)}
+                integrations={integrationViewsOf(loadedBundles(), locale)}
+            />
             <SessionKeeper />
+            {/* The session's device proof and rotating token (lib/session-risk). */}
+            {user.viewingAs ? null : <SessionRiskKeeper />}
             {/* How long this screen took to load, into Polaris' own Telemetry. */}
             <PageTiming />
             {/* Inside the phone apps only: what makes a screen lag, kept until sent from This app. */}

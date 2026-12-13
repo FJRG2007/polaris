@@ -1488,6 +1488,26 @@
             "block": "Block this device",
             "blockHere": "You are using this device, so it cannot be blocked from here",
             "blockNamed": "Block {device}"
+        },
+        "risk": {
+            "elevated": "Elevated risk",
+            "high": "High risk",
+            "flagged": "Flagged device",
+            "reasons": {
+                "private-mode": "Private window",
+                "new-device": "New device",
+                "flagged-device": "Device flagged after a takeover",
+                "geo-jump": "Different country from the last sign-in",
+                "network-jump": "Moved to another network",
+                "fingerprint-drift": "Browser looks different from when it signed in",
+                "concurrent-use": "Used from two places at once",
+                "rotor-missing": "Rotating session cookie missing",
+                "extension-attested": "{surface, select, app {Polaris extension vouched for this app} other {Polaris extension vouched for this browser}}",
+                "token-reuse": "An old copy of the session cookie was used",
+                "platform": "The operating system changed",
+                "device-key": "The device key answered wrongly",
+                "device-key-lost": "{surface, select, app {The device key was gone from this app} other {The device key was gone from this browser}}"
+            }
         }
     },
     "modelKeys": {

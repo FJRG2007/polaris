@@ -42,7 +42,12 @@ import * as devicePairing from "@/lib/device-pairing";
 import { displayHost, isBlockedHost, matchesPage, rankForPage } from "@/lib/matching";
 import { servedPath, sriDigest } from "@polaris/core/integrity";
 import { checkPage, originPattern, readFiles } from "@/lib/integrity";
-import { INTEGRITY_CHECK, type IntegrityReply } from "@/lib/integrity-messages";
+import {
+    INTEGRITY_CHECK,
+    SESSION_ATTEST,
+    type IntegrityReply,
+    type SessionAttestReply
+} from "@/lib/integrity-messages";
 import { BLOCKED_HOSTS_KEY, PAGE_FILLING_KEY } from "@/lib/page-filling";
 import * as launcherStore from "@/lib/launcher-settings";
 import { DEFAULT_TIMEOUT_MS, deadlineFrom, hasExpired, readTimeout } from "@/lib/lock";
@@ -296,9 +301,12 @@ const LINK_CHECKED = storage.defineItem<number | null>("session:link.checkedAt",
 });
 /** The last attempt to pair this connection with Polaris Desktop on the same
  *  computer (`lib/device-pairing`). */
-const DEVICE_PAIRING = storage.defineItem<devicePairing.PairingMemory | null>("local:link.devicePairing", {
-    fallback: null
-});
+const DEVICE_PAIRING = storage.defineItem<devicePairing.PairingMemory | null>(
+    "local:link.devicePairing",
+    {
+        fallback: null
+    }
+);
 
 const BLOCKED = storage.defineItem<string[]>(BLOCKED_HOSTS_KEY, { fallback: [] });
 const DEVICE = storage.defineItem<string | null>("local:vault.device", { fallback: null });
@@ -1173,7 +1181,11 @@ async function closeForbiddenVault(): Promise<void> {
  * never again for this connection. Quiet whatever happens: no desktop app, an
  * old server or a refusal just leaves the sessions screen as it was.
  */
-async function pairWithDesktopIfDue(origin: string, token: string, accountId: string): Promise<void> {
+async function pairWithDesktopIfDue(
+    origin: string,
+    token: string,
+    accountId: string
+): Promise<void> {
     const connection = `${origin} ${accountId}`;
     const now = Date.now();
     if (!devicePairing.pairingDue(await DEVICE_PAIRING.getValue(), connection, now)) return;
@@ -1183,7 +1195,10 @@ async function pairWithDesktopIfDue(origin: string, token: string, accountId: st
     const outcome = await devicePairing
         .pairWithDesktop(origin, token, {
             fetch: (input, init) => fetch(input, init),
-            sendNative: typeof runtime.sendNativeMessage === "function" ? (host, message) => runtime.sendNativeMessage!(host, message) : null,
+            sendNative:
+                typeof runtime.sendNativeMessage === "function"
+                    ? (host, message) => runtime.sendNativeMessage!(host, message)
+                    : null,
             runtimeId: browser.runtime.id ?? null
         })
         .catch((): devicePairing.PairingOutcome => "failed");
@@ -1495,7 +1510,10 @@ async function readLogin(cipher: Record<string, unknown>): Promise<Login | null>
 }
 
 /** The custom fields an identity's personal details are kept in. */
-const PERSON_FIELD_NAMES = new Set<string>([...Object.values(PERSON_FIELDS), ...Object.values(ADDRESS_FIELDS)]);
+const PERSON_FIELD_NAMES = new Set<string>([
+    ...Object.values(PERSON_FIELDS),
+    ...Object.values(ADDRESS_FIELDS)
+]);
 
 /** The identity type, as the wire numbers it. */
 const CIPHER_IDENTITY = 4;
@@ -1783,7 +1801,9 @@ async function pendingOffer(page: PageContext): Promise<messages.OfferedCapture>
             newAccount: waiting.newAccount
         }
     );
-    return reply.ok && "offer" in reply ? reply.offer : { kind: "none", name: null, username: null };
+    return reply.ok && "offer" in reply
+        ? reply.offer
+        : { kind: "none", name: null, username: null };
 }
 
 /**
@@ -3220,7 +3240,9 @@ async function installType(): Promise<string | null> {
 
 /** Where the browser fetches new versions of this copy from, or null when it names none. */
 async function updateUrl(): Promise<string | null> {
-    const self = (await browser.management.getSelf().catch(() => null)) as { updateUrl?: unknown } | null;
+    const self = (await browser.management.getSelf().catch(() => null)) as {
+        updateUrl?: unknown;
+    } | null;
     return typeof self?.updateUrl === "string" && self.updateUrl !== "" ? self.updateUrl : null;
 }
 
@@ -3291,7 +3313,8 @@ async function updaterTroubleFor(behind: boolean): Promise<selfUpdate.UpdaterTro
 /** `updaterTroubleFor`, behind the stored notice. */
 async function updaterTroubleNow(): Promise<selfUpdate.UpdaterTrouble | null> {
     const held = await UPDATE.getValue();
-    const newer = held !== null && update.isNewer(held.version, browser.runtime.getManifest().version);
+    const newer =
+        held !== null && update.isNewer(held.version, browser.runtime.getManifest().version);
     return updaterTroubleFor(newer && (await diskVersion()) === null);
 }
 
@@ -3435,7 +3458,9 @@ async function checkForUpdateIfDue(): Promise<void> {
 async function scheduleUpdateCheck(): Promise<void> {
     const held = await browser.alarms.get(update.UPDATE_CHECK_ALARM).catch(() => undefined);
     if (!update.alarmNeedsCreating(held)) return;
-    await browser.alarms.create(update.UPDATE_CHECK_ALARM, { periodInMinutes: UPDATE_EVERY_MINUTES });
+    await browser.alarms.create(update.UPDATE_CHECK_ALARM, {
+        periodInMinutes: UPDATE_EVERY_MINUTES
+    });
 }
 
 /** Polar using this browser (`lib/polar-browser.ts`): asks for each site when it first needs it. */
@@ -3521,7 +3546,10 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 // the key was pressed (launcher.ts ignores frames).
                 if (!sender.tab?.id) return { ok: false, error: "" };
                 await browser.scripting
-                    .executeScript({ target: { tabId: sender.tab.id, frameIds: [0] }, files: ["/launcher-ui.js"] })
+                    .executeScript({
+                        target: { tabId: sender.tab.id, frameIds: [0] },
+                        files: ["/launcher-ui.js"]
+                    })
                     .catch(() => undefined);
                 return { ok: true };
             }
@@ -4995,12 +5023,26 @@ const INTEGRITY_ID = "polaris-integrity";
 async function syncIntegrity(): Promise<void> {
     if (!browser.scripting?.registerContentScripts) return;
     const servers = await savedServers().catch(() => []);
-    const matches = [...new Set(servers.map((server) => originPattern(server.origin)).filter((p): p is string => p !== null))];
-    await browser.scripting.unregisterContentScripts({ ids: [INTEGRITY_ID] }).catch(() => undefined);
+    const matches = [
+        ...new Set(
+            servers
+                .map((server) => originPattern(server.origin))
+                .filter((p): p is string => p !== null)
+        )
+    ];
+    await browser.scripting
+        .unregisterContentScripts({ ids: [INTEGRITY_ID] })
+        .catch(() => undefined);
     if (matches.length === 0) return;
     await browser.scripting
         .registerContentScripts([
-            { id: INTEGRITY_ID, js: ["integrity.js"], matches, runAt: "document_idle", persistAcrossSessions: true }
+            {
+                id: INTEGRITY_ID,
+                js: ["integrity.js"],
+                matches,
+                runAt: "document_idle",
+                persistAcrossSessions: true
+            }
         ])
         .catch(() => undefined);
 }
@@ -5010,7 +5052,10 @@ async function syncIntegrity(): Promise<void> {
  * from the browser, not the message - is one of the saved servers, so no other
  * site can use this to make the worker fetch anything.
  */
-async function answerIntegrity(raw: unknown, senderUrl: string | undefined): Promise<IntegrityReply> {
+async function answerIntegrity(
+    raw: unknown,
+    senderUrl: string | undefined
+): Promise<IntegrityReply> {
     let origin: string;
     try {
         origin = new URL(senderUrl ?? "").origin;
@@ -5026,8 +5071,14 @@ async function answerIntegrity(raw: unknown, senderUrl: string | undefined): Pro
         files.map(async (file) => {
             if (file.digest) return file;
             try {
-                const response = await fetch(`${origin}${servedPath(file.path)}`, { credentials: "omit", cache: "force-cache" });
-                return { path: file.path, digest: response.ok ? await sriDigest(await response.arrayBuffer()) : "" };
+                const response = await fetch(`${origin}${servedPath(file.path)}`, {
+                    credentials: "omit",
+                    cache: "force-cache"
+                });
+                return {
+                    path: file.path,
+                    digest: response.ok ? await sriDigest(await response.arrayBuffer()) : ""
+                };
             } catch {
                 return file;
             }
@@ -5056,9 +5107,45 @@ async function answerIntegrity(raw: unknown, senderUrl: string | undefined): Pro
 }
 
 browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
-    if (sender.id !== browser.runtime.id || (raw as { kind?: unknown })?.kind !== INTEGRITY_CHECK) return false;
+    if (sender.id !== browser.runtime.id || (raw as { kind?: unknown })?.kind !== INTEGRITY_CHECK)
+        return false;
     if (sender.tab?.id === undefined || sender.frameId !== 0) return false;
     void answerIntegrity(raw, sender.url).then(sendResponse, () => sendResponse({ ok: false }));
+    return true;
+});
+
+/**
+ * A statement for the page's session check that this extension runs in this
+ * browser: asked of the server with the connection's own token, and only for a
+ * page of the server it is connected to - the address taken from the browser,
+ * not the message.
+ */
+async function answerAttest(senderUrl: string | undefined): Promise<SessionAttestReply> {
+    try {
+        const origin = new URL(senderUrl ?? "").origin;
+        const [home, token] = await Promise.all([currentOrigin(), LINK_TOKEN.getValue()]);
+        if (!token || !home || readOrigin(home) !== origin) return { attestation: null };
+        const response = await fetch(`${origin}/api/extension/session/attest`, {
+            method: "POST",
+            credentials: "omit",
+            headers: { authorization: `Bearer ${token}` }
+        });
+        if (!response.ok) return { attestation: null };
+        const body = (await response.json()) as { attestation?: unknown };
+        return {
+            attestation:
+                typeof body.attestation === "string" ? body.attestation.slice(0, 200) : null
+        };
+    } catch {
+        return { attestation: null };
+    }
+}
+
+browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
+    if (sender.id !== browser.runtime.id || (raw as { kind?: unknown })?.kind !== SESSION_ATTEST)
+        return false;
+    if (sender.tab?.id === undefined || sender.frameId !== 0) return false;
+    void answerAttest(sender.url).then(sendResponse, () => sendResponse({ attestation: null }));
     return true;
 });
 
@@ -5081,7 +5168,11 @@ async function syncLauncher(): Promise<void> {
     await browser.scripting.unregisterContentScripts({ ids: [LAUNCHER_ID] }).catch(() => undefined);
     if (!settings) return;
     const homeOrigin = home ? readOrigin(home) : null;
-    const { matches, excludeMatches } = launcherStore.launcherPatterns(held.origins ?? [], settings, homeOrigin);
+    const { matches, excludeMatches } = launcherStore.launcherPatterns(
+        held.origins ?? [],
+        settings,
+        homeOrigin
+    );
     if (matches.length === 0) return;
     await browser.scripting
         .registerContentScripts([
@@ -5121,9 +5212,17 @@ async function launcherEntries(): Promise<messages.Reply> {
         hintClose: await say("launcher.hintClose"),
         close: await say("launcher.close")
     };
-    const first: messages.LauncherEntry = { label: await say("launcher.openPolaris"), context: "", href: "/" };
-    const fresh = launcherIndex && launcherIndex.origin === origin && Date.now() - launcherIndex.at < LAUNCHER_INDEX_TTL_MS;
-    if (fresh && launcherIndex) return { ok: true, launcher: { entries: [first, ...launcherIndex.entries], words } };
+    const first: messages.LauncherEntry = {
+        label: await say("launcher.openPolaris"),
+        context: "",
+        href: "/"
+    };
+    const fresh =
+        launcherIndex &&
+        launcherIndex.origin === origin &&
+        Date.now() - launcherIndex.at < LAUNCHER_INDEX_TTL_MS;
+    if (fresh && launcherIndex)
+        return { ok: true, launcher: { entries: [first, ...launcherIndex.entries], words } };
     try {
         // The browser's own Polaris session, as the dashboard's palette asks: the
         // extension's account key reaches the vault only.
@@ -5133,15 +5232,26 @@ async function launcherEntries(): Promise<messages.Reply> {
             cache: "no-store"
         });
         if (reply.status === 401) {
-            const signIn: messages.LauncherEntry = { label: await say("launcher.signIn"), context: "", href: "/" };
+            const signIn: messages.LauncherEntry = {
+                label: await say("launcher.signIn"),
+                context: "",
+                href: "/"
+            };
             return { ok: true, launcher: { entries: [signIn], words } };
         }
         if (!reply.ok) return { ok: false, error: await say("launcher.unreachable") };
         const body = (await reply.json()) as { resources?: unknown };
-        const text = (value: unknown, max: number): string => (typeof value === "string" ? value.slice(0, max) : "");
+        const text = (value: unknown, max: number): string =>
+            typeof value === "string" ? value.slice(0, max) : "";
         const entries = (Array.isArray(body.resources) ? body.resources : [])
-            .map((raw) => (typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {}))
-            .map((raw) => ({ label: text(raw.label, 200), context: text(raw.context, 200), href: text(raw.href, 2048) }))
+            .map((raw) =>
+                typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {}
+            )
+            .map((raw) => ({
+                label: text(raw.label, 200),
+                context: text(raw.context, 200),
+                href: text(raw.href, 2048)
+            }))
             .filter((entry) => entry.label !== "" && launcherPath(entry.href));
         launcherIndex = { origin, at: Date.now(), entries };
         return { ok: true, launcher: { entries: [first, ...entries], words } };
@@ -5173,7 +5283,8 @@ export default defineBackground(() => {
     browser.permissions.onAdded.addListener(() => void syncLauncher());
     browser.permissions.onRemoved.addListener(() => void syncLauncher());
     browser.storage.onChanged.addListener((changes, area) => {
-        if (area === "local" && changes[launcherStore.LAUNCHER_KEY.slice("local:".length)]) void syncLauncher();
+        if (area === "local" && changes[launcherStore.LAUNCHER_KEY.slice("local:".length)])
+            void syncLauncher();
     });
     browser.permissions.onRemoved.addListener(() => void syncAutofill());
 

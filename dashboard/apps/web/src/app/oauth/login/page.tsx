@@ -1,4 +1,8 @@
 import { auth } from "@/lib/auth";
+import { Messages } from "@/components/i18n/messages";
+import { RiskStatus } from "@/components/session-risk/risk-status";
+import { getInstanceSecurityProfile } from "@/lib/security-profile";
+import { SECURITY_PROFILE_RULES } from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -32,11 +36,10 @@ export const dynamic = "force-dynamic";
  */
 async function signInProviders(): Promise<SignInProvider[]> {
     const offered = await Promise.all(
-        CONNECTION_PROVIDERS.map(
-            async (provider): Promise<SignInProvider | null> =>
-                (await connectionSignInOffered(provider.slug))
-                    ? { slug: provider.slug, name: provider.name }
-                    : null
+        CONNECTION_PROVIDERS.map(async (provider): Promise<SignInProvider | null> =>
+            (await connectionSignInOffered(provider.slug))
+                ? { slug: provider.slug, name: provider.name }
+                : null
         )
     );
     return offered.filter((provider): provider is SignInProvider => provider !== null);
@@ -52,14 +55,18 @@ async function signedInHere(accounts: readonly DeviceAccount[]): Promise<SignedI
     if (accounts.length === 0) return [];
     const phones = await prisma.userPhone
         .findMany({
-            where: { userId: { in: accounts.map((account) => account.userId) }, verifiedAt: { not: null } },
+            where: {
+                userId: { in: accounts.map((account) => account.userId) },
+                verifiedAt: { not: null }
+            },
             select: { userId: true, phone: true, primary: true },
             orderBy: [{ primary: "desc" }, { createdAt: "asc" }],
             take: accounts.length * 10
         })
         .catch(() => []);
     const phonesOf = new Map<string, string[]>();
-    for (const row of phones) phonesOf.set(row.userId, [...(phonesOf.get(row.userId) ?? []), row.phone]);
+    for (const row of phones)
+        phonesOf.set(row.userId, [...(phonesOf.get(row.userId) ?? []), row.phone]);
     return accounts.map((account) => ({
         id: account.sessionId,
         userId: account.userId,
@@ -83,7 +90,10 @@ async function signedInHere(accounts: readonly DeviceAccount[]): Promise<SignedI
 async function signedOutHere(onDevice: readonly DeviceAccount[]): Promise<EndedAccount[]> {
     try {
         const sessionCookie = (await auth.$context).authCookies.sessionToken.name;
-        const presented = presentedDigests(stemmedHeaders(await headers()).get("cookie"), sessionCookie);
+        const presented = presentedDigests(
+            stemmedHeaders(await headers()).get("cookie"),
+            sessionCookie
+        );
         return await endedAccounts(
             presented,
             onDevice.map((account) => account.userId)
@@ -167,7 +177,19 @@ export default async function LoginPage({
             signedIn={signedIn}
             phoneCountry={phoneCountry}
             opaqueSignIn={passwordLockEnabled()}
-            chatKeys={(await sealedChatServed())}
+            chatKeys={await sealedChatServed()}
+            riskStatus={
+                <Messages namespaces={["accountSecurity"]}>
+                    <RiskStatus ceilingMinutes={await signInCeilingMinutes()} />
+                </Messages>
+            }
         />
     );
+}
+
+/** The instance profile's session ceiling, which the sign-in screen's status
+ *  popover reads as the most this browser could get. 0 for none. */
+async function signInCeilingMinutes(): Promise<number> {
+    const profile = await getInstanceSecurityProfile().catch(() => null);
+    return profile ? SECURITY_PROFILE_RULES[profile.level].sessionMaxMinutes : 0;
 }
