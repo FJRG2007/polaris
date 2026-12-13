@@ -14,6 +14,8 @@ const db = {
     updates: [] as { model: string; args: Record<string, unknown> }[],
     bindingRows: [] as { apiKeyId: string }[],
     profileOwned: true,
+    profileWhere: null as null | Record<string, unknown>,
+    keyOrg: null as string | null,
     keyOwned: true,
     counts: 0,
     keyLookups: 0,
@@ -39,7 +41,10 @@ const prisma = {
         }
     },
     polarGatewayProfile: {
-        findFirst: async () => (db.profileOwned ? { id: "p1" } : null),
+        findFirst: async (args: { where: Record<string, unknown> }) => {
+            db.profileWhere = args.where;
+            return db.profileOwned ? { id: "p1" } : null;
+        },
         count: async () => db.counts,
         create: async (args: { data: Record<string, unknown> }) => ({ id: "p-new", ...args.data }),
         updateMany: async (args: Record<string, unknown>) => {
@@ -58,7 +63,7 @@ const prisma = {
             return args;
         },
         findMany: async () => db.bindingRows,
-        findFirst: async () => ({ apiKeyId: "k1" }),
+        findFirst: async () => ({ apiKeyId: "k1", orgId: db.keyOrg }),
         findUnique: async () => {
             db.keyLookups += 1;
             return { profile: { id: "p1", name: "P", systemPrompt: "S", model: null, monthlyTokens: null, monthlyRequests: null } };
@@ -89,6 +94,8 @@ beforeEach(() => {
     db.updates = [];
     db.bindingRows = [];
     db.profileOwned = true;
+    db.profileWhere = null;
+    db.keyOrg = null;
     db.keyOwned = true;
     db.counts = 0;
     db.keyLookups = 0;
@@ -139,6 +146,13 @@ describe("URL tokens", () => {
         expect(await store.createUrlToken("u1", { name: "x", profileId: null })).toBe("too_many");
     });
 
+    it("look for the profile in the organization they are made for", async () => {
+        await store.createUrlToken("u1", { name: "x", profileId: "p1" }, "org-a");
+        expect(db.profileWhere).toEqual({ id: "p1", userId: "u1", orgId: "org-a" });
+        await store.createUrlToken("u1", { name: "x", profileId: "p1" });
+        expect(db.profileWhere).toEqual({ id: "p1", userId: "u1", orgId: null });
+    });
+
     it("cannot be bound to somebody else's profile", async () => {
         db.profileOwned = false;
         expect(await store.createUrlToken("u1", { name: "x", profileId: "theirs" })).toBe("not_found");
@@ -159,6 +173,15 @@ describe("gateway keys", () => {
         db.keyOwned = false;
         expect(await store.setKeyProfile("u1", "theirs", "p1")).toBe(false);
         expect(db.created).toHaveLength(0);
+    });
+
+    it("are bound only to a profile of the organization they act for", async () => {
+        db.keyOrg = "org-a";
+        await store.setKeyProfile("u1", "k1", "p1", null);
+        expect(db.profileWhere).toEqual({ id: "p1", userId: "u1", orgId: "org-a" });
+        db.keyOrg = null;
+        await store.setKeyProfile("u1", "k1", "p1", "org-b");
+        expect(db.profileWhere).toEqual({ id: "p1", userId: "u1", orgId: null });
     });
 
     it("read their profile once and trust it for a few seconds", async () => {

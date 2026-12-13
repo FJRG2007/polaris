@@ -143,11 +143,20 @@ export async function gatewayView(userId: string): Promise<GatewayView> {
 /** Why a change was refused, as a code the screen has words for. */
 export type GatewayRefusal = "not_found" | "too_many";
 
-/** Whether this person owns the profile; null always passes (no profile). */
-export async function ownsProfile(userId: string, profileId: string | null): Promise<boolean> {
+/** Whether this person owns the profile and it belongs to the same
+ *  organization as the credential it is for (`orgId`, null for the person's
+ *  own); null always passes (no profile). */
+export async function ownsProfile(userId: string, profileId: string | null, orgId: string | null = null): Promise<boolean> {
     if (!profileId) return true;
-    const row = await prisma.polarGatewayProfile.findFirst({ where: { id: profileId, userId }, select: { id: true } });
+    const row = await prisma.polarGatewayProfile.findFirst({ where: { id: profileId, userId, orgId }, select: { id: true } });
     return row !== null;
+}
+
+/** The organization one of this person's keys acts for: its binding's, or
+ *  null for a key with none. */
+export async function keyOrgId(userId: string, apiKeyId: string): Promise<string | null> {
+    const row = await prisma.polarGatewayKey.findFirst({ where: { apiKeyId, userId }, select: { orgId: true } });
+    return row?.orgId ?? null;
 }
 
 /** Make a profile; `orgId` only for somebody the caller has checked holds
@@ -213,7 +222,8 @@ export async function setKeyProfile(
     profileId: string | null,
     orgId: string | null = null
 ): Promise<boolean> {
-    if (!(await ownsProfile(userId, profileId))) return false;
+    const bound = await prisma.polarGatewayKey.findFirst({ where: { apiKeyId, userId }, select: { orgId: true } });
+    if (!(await ownsProfile(userId, profileId, bound ? (bound.orgId ?? null) : orgId))) return false;
     const key = await prisma.apiKey.findFirst({ where: { id: apiKeyId, userId }, select: { id: true } });
     if (!key) return false;
     await prisma.polarGatewayKey.upsert({
@@ -238,7 +248,7 @@ export async function createUrlToken(
     input: { name: string; profileId: string | null },
     orgId: string | null = null
 ): Promise<{ id: string; secret: string } | GatewayRefusal> {
-    if (!(await ownsProfile(userId, input.profileId))) return "not_found";
+    if (!(await ownsProfile(userId, input.profileId, orgId))) return "not_found";
     const count = await prisma.polarGatewayToken.count({ where: { userId, revokedAt: null } });
     if (count >= TOKENS_MOST) return "too_many";
     const { prefix, secret } = newUrlToken();

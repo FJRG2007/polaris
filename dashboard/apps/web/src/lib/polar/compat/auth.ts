@@ -54,7 +54,7 @@ const LEFT_ORG = "This credential was made for an organization this account is n
 
 /** Whether a credential made for an organization may still act for it: its
  *  maker must be on the roster. A roster that cannot be read refuses. */
-async function orgStillHeld(userId: string, orgId: string | null): Promise<boolean> {
+export async function orgStillHeld(userId: string, orgId: string | null): Promise<boolean> {
     if (!orgId) return true;
     return stillOnRoster(userId, orgId).catch((error: unknown) => {
         console.error("polar gateway: roster lookup failed", error instanceof Error ? error.message : error);
