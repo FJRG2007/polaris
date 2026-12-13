@@ -21,7 +21,17 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useDetectedRegion } from "@/components/display-format";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, CountryFlag, LanguageFlag, LocaleSelect, localeChoices, Select, type SelectOption } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    CountryFlag,
+    LanguageFlag,
+    LocaleSelect,
+    localeChoices,
+    Select,
+    type SelectOption
+} from "@polaris/ui";
 import {
     CURRENCIES,
     THEMES,
@@ -59,7 +69,12 @@ const SAMPLE_AMOUNT = 12345.67;
  * sorts, each with the sample amount as it would be written there. Automatic
  * leads and names where it puts this reader.
  */
-function regionOptions(t: Translate, locale: Locale, currency: string, detected: string): FieldOption[] {
+function regionOptions(
+    t: Translate,
+    locale: Locale,
+    currency: string,
+    detected: string
+): FieldOption[] {
     let names: Intl.DisplayNames | null = null;
     try {
         names = new Intl.DisplayNames([locale], { type: "region" });
@@ -68,7 +83,10 @@ function regionOptions(t: Translate, locale: Locale, currency: string, detected:
     }
     const name = (code: string) => names?.of(code) ?? code;
     const sample = (code: string) =>
-        new Intl.NumberFormat(numberLocaleFor(locale, code), { style: "currency", currency }).format(SAMPLE_AMOUNT);
+        new Intl.NumberFormat(numberLocaleFor(locale, code), {
+            style: "currency",
+            currency
+        }).format(SAMPLE_AMOUNT);
     const automatic = t("display.region.automatic", { region: name(detected) });
     return [
         {
@@ -109,7 +127,14 @@ function timeZoneOptions(automatic: string): FieldOption[] {
         zones = [];
     }
     if (zones.length === 0) {
-        zones = ["UTC", "Europe/London", "Europe/Madrid", "Europe/Berlin", "America/New_York", "America/Los_Angeles"];
+        zones = [
+            "UTC",
+            "Europe/London",
+            "Europe/Madrid",
+            "Europe/Berlin",
+            "America/New_York",
+            "America/Los_Angeles"
+        ];
     }
     return [
         { value: AUTOMATIC_TIME_ZONE, label: automatic, short: automatic },
@@ -268,7 +293,11 @@ function buildFields(
 }
 
 function toSelectOptions(options: FieldOption[]): SelectOption[] {
-    return options.map((option) => ({ value: option.value, label: option.label, icon: option.icon }));
+    return options.map((option) => ({
+        value: option.value,
+        label: option.label,
+        icon: option.icon
+    }));
 }
 
 /** Same keys, same values - a save is only offered when something differs. */
@@ -308,21 +337,35 @@ export function DisplayPreferencesForm({
     const [done, setDone] = useState(false);
     const detected = useDetectedRegion();
 
-    const effective = useMemo(() => resolveDisplayPreferences(fallback, values), [fallback, values]);
+    const effective = useMemo(
+        () => resolveDisplayPreferences(fallback, values),
+        [fallback, values]
+    );
     const fields = useMemo(() => {
-        return buildFields(t, locale, tc("languagePicker.partial"), { currency: effective.currency, detected }).filter(
-            (field) => (allowTheme || field.key !== "theme") && (allowLanguage || field.key !== "language")
+        return buildFields(t, locale, tc("languagePicker.partial"), {
+            currency: effective.currency,
+            detected
+        }).filter(
+            (field) =>
+                (allowTheme || field.key !== "theme") && (allowLanguage || field.key !== "language")
         );
     }, [t, tc, locale, allowTheme, allowLanguage, effective.currency, detected]);
     // Automatic previews as what it means for whoever is looking at the form.
     const format = useMemo(
-        () => createDisplayFormat(effective.region === AUTOMATIC_REGION ? { ...effective, region: detected } : effective),
+        () =>
+            createDisplayFormat(
+                effective.region === AUTOMATIC_REGION
+                    ? { ...effective, region: detected }
+                    : effective
+            ),
         [effective, detected]
     );
     const changed = !same(values, saved);
     // The schema the server checks the save against, so a value it would refuse
     // is never sent: the platform's set is complete, an account's may be partial.
-    const valid = (allowInherit ? userDisplayPreferencesSchema : displayPreferencesSchema).safeParse(values).success;
+    const valid = (
+        allowInherit ? userDisplayPreferencesSchema : displayPreferencesSchema
+    ).safeParse(values).success;
 
     function pick(key: keyof UserDisplayPreferences, value: string) {
         setDone(false);
@@ -378,7 +421,9 @@ export function DisplayPreferencesForm({
                                             aria-label={field.label}
                                         />
                                         {field.hint ? (
-                                            <span className="text-xs text-muted-foreground">{field.hint}</span>
+                                            <span className="text-xs text-muted-foreground">
+                                                {field.hint}
+                                            </span>
                                         ) : null}
                                     </label>
                                 );
@@ -408,7 +453,9 @@ export function DisplayPreferencesForm({
                                         aria-label={field.label}
                                     />
                                     {field.hint ? (
-                                        <span className="text-xs text-muted-foreground">{field.hint}</span>
+                                        <span className="text-xs text-muted-foreground">
+                                            {field.hint}
+                                        </span>
                                     ) : null}
                                 </label>
                             );
@@ -430,14 +477,26 @@ export function DisplayPreferencesForm({
                                     : effective.timeZone.replace(/_/g, " ")
                             }
                         />
-                        <Sample label={t("display.sample.temperature")} value={format.temperature(21.4)} />
-                        <Sample label={t("display.sample.amount")} value={format.currency(SAMPLE_AMOUNT)} />
+                        <Sample
+                            label={t("display.sample.temperature")}
+                            value={format.temperature(21.4)}
+                        />
+                        <Sample
+                            label={t("display.sample.amount")}
+                            value={format.currency(SAMPLE_AMOUNT)}
+                        />
                     </dl>
 
                     <div className="flex items-center justify-between gap-2">
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        {done && !error ? <p className="text-sm text-success">{t("display.saved")}</p> : null}
-                        <Button type="submit" disabled={busy || !changed || !valid} className="ms-auto">
+                        {done && !error ? (
+                            <p className="text-sm text-success">{t("display.saved")}</p>
+                        ) : null}
+                        <Button
+                            type="submit"
+                            disabled={busy || !changed || !valid}
+                            className="ms-auto"
+                        >
                             {busy ? tc("actions.saving") : tc("actions.save")}
                         </Button>
                     </div>

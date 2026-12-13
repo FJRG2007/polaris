@@ -167,11 +167,7 @@ export {
     type LanguageChoice,
     type LanguageSelectProps
 } from "./components/language-select";
-export {
-    LocaleSelect,
-    localeChoices,
-    type LocaleSelectProps
-} from "./components/locale-select";
+export { LocaleSelect, localeChoices, type LocaleSelectProps } from "./components/locale-select";
 export { LanguageFlag, languageFlagCode } from "./components/language-flag";
 export { CountryFlag, flagKey } from "./components/country-flag";
 export {
