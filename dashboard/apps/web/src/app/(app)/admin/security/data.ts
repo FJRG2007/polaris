@@ -10,6 +10,8 @@ import { chatE2eeEnabled } from "@/lib/chat/e2ee/flag";
 import { getCaptchaConfig } from "@/lib/captcha/providers";
 import { passwordMigrationCounts } from "@/lib/chat/e2ee/opaque-service";
 import { migratedConversations, migrationProgress } from "@/lib/chat/e2ee/legacy-migration";
+import { getSetting } from "@/lib/setting-store";
+import { parseSessionLimitLayer, SESSION_LIMITS_SETTING_KEY } from "@polaris/core";
 
 /** The sign-in rules and what they depend on, asked for after the paint. */
 export async function loadSecurityAdminAction() {
@@ -23,7 +25,8 @@ export async function loadSecurityAdminAction() {
         captcha,
         profile,
         ownKeys,
-        alwaysAsk
+        alwaysAsk,
+        sessionLimits
     ] = await Promise.all([
         getInstanceSecurity(),
         getAuthMailStatus(),
@@ -48,7 +51,9 @@ export async function loadSecurityAdminAction() {
         getInstanceSecurityProfile(),
         // Maximum asks the administrator for a key too, so the screen knows whether they hold one.
         prisma.passkey.count({ where: { userId: admin.id, disabledAt: null } }),
-        getInstanceAlwaysAsk()
+        getInstanceAlwaysAsk(),
+        // Read fresh, not from the guard's short-lived copy: this is the screen that changes it.
+        getSetting(SESSION_LIMITS_SETTING_KEY).then(parseSessionLimitLayer)
     ]);
     return {
         policy,
@@ -59,6 +64,7 @@ export async function loadSecurityAdminAction() {
         captcha,
         profile: profile?.level ?? ("off" as const),
         ownKey: ownKeys > 0,
-        alwaysAsk
+        alwaysAsk,
+        sessionLimits
     };
 }

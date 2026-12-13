@@ -1272,8 +1272,9 @@ async function deviceStepUpGranted(userId: string, sessionId: string): Promise<b
 
 /**
  * Whether the dashboard would turn this session away right now: held for
- * approval, refused, locked, or still owing factors its account's second-factor
- * policy asks for (`stepUp`, which also covers the moment that is being decided).
+ * approval, refused, locked, held for a passkey by the new-device rule, or still
+ * owing factors its account's second-factor policy asks for (`stepUp`, which
+ * also covers the moment that is being decided).
  *
  * A session the dashboard has never seen has no state row yet, and is judged the
  * way the guard will judge it on its first page: held when the account asks for
@@ -1296,10 +1297,21 @@ async function sessionHeldBack(
 ): Promise<boolean> {
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
-        select: { approval: true, lockedAt: true, stepUp: true }
+        select: {
+            approval: true,
+            lockedAt: true,
+            stepUp: true,
+            newDeviceRule: true,
+            signInMethod: true
+        }
     });
     if (state) {
-        return state.approval !== "approved" || state.lockedAt !== null || state.stepUp !== null;
+        return (
+            state.approval !== "approved" ||
+            state.lockedAt !== null ||
+            state.stepUp !== null ||
+            (state.newDeviceRule === "passkey" && state.signInMethod !== "passkey")
+        );
     }
     if (twoFactorEnabled) return holdUnseenChallenged;
     const security = await prisma.userSecurity.findUnique({
@@ -1312,6 +1324,7 @@ async function sessionHeldBack(
             userId,
             approval: "approved",
             stepUp: null,
+            newDeviceRule: null,
             sessionId: { not: sessionId },
             session: { expiresAt: { gt: new Date() } }
         },

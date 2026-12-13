@@ -2953,5 +2953,74 @@
             "invalid": "Check the values and try again.",
             "failed": "Could not save it. Try again."
         }
+    },
+    "sessionLimits": {
+        "title": "Sessions and devices",
+        "intro": {
+            "instance": "Limits for every account on this Polaris. Organizations and people can only make them stricter.",
+            "organization": "Limits for the members of this organization, within this Polaris's. Members can only make them stricter. They never apply to administrators.",
+            "account": "Limits for your own account, within what this Polaris and your organizations set."
+        },
+        "fields": {
+            "maxSignedIn": {
+                "label": "Signed-in sessions",
+                "hint": "How many sessions can be signed in at once. Empty means no limit."
+            },
+            "overflow": {
+                "label": "When a new sign-in goes over",
+                "hint": "What happens to a sign-in past the signed-in limit."
+            },
+            "maxActive": {
+                "label": "Devices in use at once",
+                "hint": "How many devices can be used at the same time. Others stay signed in. Empty means no limit."
+            },
+            "newDevice": {
+                "label": "Sign-ins from a new device",
+                "hint": "A device is new until a sign-in on it has gone through once."
+            },
+            "activeWindowMinutes": {
+                "label": "Counts as in use for",
+                "hint": "How long after its last action a device still counts as in use. Default 15 minutes."
+            },
+            "newDeviceSessionMinutes": {
+                "label": "Session length on a new device",
+                "hint": "A session on a new device ends after this long. Empty means the usual length."
+            }
+        },
+        "overflow": {
+            "choose": "Ask which session to sign out",
+            "end-oldest": "Sign out the least recently used"
+        },
+        "rules": {
+            "off": "Allow",
+            "notify": "Allow and alert",
+            "second-step": "Ask for the second step",
+            "passkey": "Ask for a passkey",
+            "block": "Only devices already used"
+        },
+        "sources": {
+            "instance": "this Polaris",
+            "organization": "your organization",
+            "account": "you"
+        },
+        "units": {
+            "sessions": "max",
+            "minutes": "min"
+        },
+        "noLimit": "No limit",
+        "inheritedCap": "{value} at most, set by {source}.",
+        "inheritedWindow": "At least {value} min, set by {source}.",
+        "inheritedRule": "At least \"{rule}\", set by {source}.",
+        "showAdvanced": "Advanced settings",
+        "hideAdvanced": "Hide advanced settings",
+        "saved": "Saved",
+        "errors": {
+            "range": "Enter a whole number from {min} to {max}, or leave it empty.",
+            "overCap": "Can't be more than {value}, set by {source}.",
+            "windowShorter": "Can't be shorter than {value} min, set by {source}.",
+            "looser": "Some values are looser than the limits above them.",
+            "checkForm": "Check the highlighted values.",
+            "saveFailed": "Could not save. Try again."
+        }
     }
 }

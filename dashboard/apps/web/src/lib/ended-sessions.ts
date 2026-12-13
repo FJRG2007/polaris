@@ -25,7 +25,18 @@ import { parseCookies } from "better-auth/cookies";
 import { presentedSessionTokens } from "@polaris/auth";
 
 /** Every reason the guard ends a session for. */
-export const ENDED_REASONS = ["banned", "lockdown", "expired", "blocked", "compromised", "denied"] as const;
+export const ENDED_REASONS = [
+    "banned",
+    "lockdown",
+    "expired",
+    "blocked",
+    "compromised",
+    "denied",
+    // Signed out to make room for a newer sign-in under the signed-in cap.
+    "replaced",
+    // A sign-in from a device the account never used, under a rule that refuses one.
+    "new-device"
+] as const;
 export type EndedReason = (typeof ENDED_REASONS)[number];
 
 /** How long a browser is told why it was signed out, if nobody dismisses it. */
@@ -64,12 +75,19 @@ export async function recordEndedSession(input: {
     try {
         await prisma.endedSession.upsert({
             where: { tokenHash },
-            create: { tokenHash, userId: input.userId, sessionId: input.sessionId, reason: input.reason },
+            create: {
+                tokenHash,
+                userId: input.userId,
+                sessionId: input.sessionId,
+                reason: input.reason
+            },
             update: { reason: input.reason, endedAt: new Date() }
         });
         // Swept here rather than on a schedule: sessions end rarely, and the
         // index on endedAt makes this one bounded statement.
-        await prisma.endedSession.deleteMany({ where: { endedAt: { lt: new Date(Date.now() - ENDED_TTL_MS) } } });
+        await prisma.endedSession.deleteMany({
+            where: { endedAt: { lt: new Date(Date.now() - ENDED_TTL_MS) } }
+        });
     } catch (error) {
         console.error("polaris: could not record why a session ended:", error);
     }
@@ -78,7 +96,10 @@ export async function recordEndedSession(input: {
 /** The hashes the ended cookie carries, whatever was written into it. */
 export function endedCookieDigests(value: string | null | undefined): string[] {
     if (!value) return [];
-    return Array.from(new Set(value.split(".").filter((entry) => DIGEST.test(entry)))).slice(0, ENDED_COOKIE_MAX);
+    return Array.from(new Set(value.split(".").filter((entry) => DIGEST.test(entry)))).slice(
+        0,
+        ENDED_COOKIE_MAX
+    );
 }
 
 /** The ended cookie's value for `digests`, newest first, capped. */
@@ -152,7 +173,9 @@ export async function endedAccounts(
     const live = new Set(liveUserIds);
     const answered = rows.filter((row) => live.has(row.userId)).map((row) => row.tokenHash);
     if (answered.length > 0) {
-        await prisma.endedSession.deleteMany({ where: { tokenHash: { in: answered } } }).catch(() => undefined);
+        await prisma.endedSession
+            .deleteMany({ where: { tokenHash: { in: answered } } })
+            .catch(() => undefined);
     }
     const ordered = [
         ...rows.filter((row) => row.tokenHash === presented.active),
@@ -179,7 +202,10 @@ export async function endedAccounts(
 export async function recordedDigests(digests: readonly string[]): Promise<string[]> {
     if (digests.length === 0) return [];
     const rows = await prisma.endedSession.findMany({
-        where: { tokenHash: { in: [...digests] }, endedAt: { gte: new Date(Date.now() - ENDED_TTL_MS) } },
+        where: {
+            tokenHash: { in: [...digests] },
+            endedAt: { gte: new Date(Date.now() - ENDED_TTL_MS) }
+        },
         select: { tokenHash: true },
         take: ENDED_COOKIE_MAX
     });

@@ -371,7 +371,7 @@ unstyled in Electron and does not match the theme anywhere.
   standalone surface - another desktop window
   (`clients/desktop/src/renderer/*.html`), a kiosk, a future mobile web view -
   does not, and needs its own call to `listenForTitles` (or `<TitleTooltips
-  />` where Tailwind is loaded) before a `title` on it shows anything on
+/>` where Tailwind is loaded) before a `title` on it shows anything on
   hover.
 - No test greps for a missing one, the way `shell-scrolls-its-content.test.ts`
   does for the window-scroll rule: a surface that forgets this still works,
@@ -607,6 +607,54 @@ a couple of those doors, and review had to close them after.
   stops a turned-off passkey from signing in. Turning one off or on is itself
   gated behind a fresh step-up proof, and a passkey being toggled is one of the
   two factors that may answer with itself (`passkey-step-up.ts`'s `only`).
+
+## Session limits and the new-device rule
+
+How many sessions an account may hold, how many devices may be in use at once,
+and what a sign-in from a device the account has never used has to do - set on
+Admin > Security (the instance), an organization's own Settings, and Account >
+Access (the account), and stacked. The rules themselves are pure and live in
+`@polaris/core` (`session-limits.ts`); the dashboard reads the three layers and
+holds a session to them in `apps/web/src/lib/session-limits.ts` and
+`lib/session-guard.ts`.
+
+- **A layer can only tighten, never loosen, what the layer above it chose.**
+  Stacking (`stackSessionLimits`) takes the smallest signed-in and in-use cap
+  any layer set, the longest "still in use" window, and the strictest
+  new-device rule (`off` < `notify` < `second-step` < `passkey` < `block`);
+  what to do over the signed-in cap (ask, or end the oldest) is not a
+  restriction either way, so the most specific layer that chose wins instead.
+  An organization's own screen and the account's own screen both refuse a save
+  that would read as looser than what is inherited
+  (`looserThanInherited`/`lowersSessionLimits`).
+- **Nothing set anywhere is exactly the behavior before any of this
+  existed**: every field defaults to null/"no limit", `NO_SESSION_LIMITS` is a
+  no-op, and a seat check costs no query at all until an administrator, an
+  organization owner, or the account itself opens one of the three screens.
+- **An instance administrator answers only to the instance and to their own
+  account, never to an organization's layer** (`sessionLimitLayersFor`) - an
+  organization they belong to cannot lock the person who runs the deployment
+  out of it, so their organization layers are not even read.
+- **The new-device rule never strands a sign-in with no way through**
+  (`newDeviceAction` in `@polaris/core`): a step nobody can answer (no passkey
+  for the `passkey` rule, no way to deliver a code for `second-step`) degrades
+  to the next weaker one that can be, and `block` only ever refuses outright
+  when the rule came from above the account, no other live session exists to
+  approve it, and the account is not an instance administrator - otherwise it
+  falls back to `passkey`/a second step. A read that fails (a corrupted layer,
+  a database hiccup) is treated as "no rule", not a lockout.
+- **Counting signed-in seats and in-use devices is a race**, so
+  `signedInSeat` takes a per-account `pg_advisory_xact_lock` before counting
+  and ending the excess, and `sessionsToEnd`/`devicesToPause` break ties by id
+  so two requests racing for the same sign-in agree on which sessions they end
+  or pause rather than each taking a different one. A device over the in-use
+  cap is not "in use" again until it explicitly takes a seat back
+  (`/oauth/devices-in-use`) - its session stays signed in throughout.
+- A session held by either cap or by the new-device rule is sent to
+  `/oauth/session-limit` or `/oauth/devices-in-use`
+  (`apps/web/src/lib/session-seat-gate.ts`); both screens re-ask the guard
+  itself before rendering, so a session the guard would hold for any other
+  reason (a lock, a pending approval) is never shown one of these instead.
 
 ## This machine
 

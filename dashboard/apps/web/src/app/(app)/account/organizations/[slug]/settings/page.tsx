@@ -27,6 +27,8 @@ import { orgAvatarUrl } from "@/lib/avatar-url";
 import { tagOfOrg } from "@/lib/name-tags/name-tag-service";
 import { sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { inactiveDeviceDays } from "@/lib/chat/e2ee/mls-delivery";
+import { inheritedSessionLimits } from "@/lib/session-limits";
+import { parseSessionLimitLayer } from "@polaris/core";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +49,16 @@ export default async function OrganizationSettingsPage({
     if (!canManage && !canDelete) notFound();
 
     // Each half's inputs are only fetched for somebody who will be shown it.
-    const [members, impact, successor, chatOffered, chat, nameTag, instanceDeviceDays] = await Promise.all([
+    const [
+        members,
+        impact,
+        successor,
+        chatOffered,
+        chat,
+        nameTag,
+        instanceDeviceDays,
+        inheritedLimits
+    ] = await Promise.all([
         access.isOwner
             ? listOrgMembers(org.id, { id: user.id, isAdmin: user.isAdmin })
             : Promise.resolve([]),
@@ -61,11 +72,15 @@ export default async function OrganizationSettingsPage({
         orgChatOffered(),
         prisma.organization.findUnique({
             where: { id: org.id },
-            select: { chatIsolated: true, image: true, sealedDeviceDays: true }
+            select: { chatIsolated: true, image: true, sealedDeviceDays: true, sessionLimits: true }
         }),
         canManage ? tagOfOrg(org.id) : Promise.resolve(null),
         // Only while sealed chat is served: the limit means nothing otherwise.
-        canManage && (await sealedChatServed()) ? inactiveDeviceDays() : Promise.resolve(null)
+        canManage && (await sealedChatServed()) ? inactiveDeviceDays() : Promise.resolve(null),
+        // What the instance sets above the organization's session limits.
+        canManage
+            ? inheritedSessionLimits("organization", { userId: user.id, isAdmin: user.isAdmin })
+            : Promise.resolve(null)
     ]);
 
     // The photo card is the account screens' own, and reads their namespace.
@@ -86,6 +101,14 @@ export default async function OrganizationSettingsPage({
                 nameTag={nameTag}
                 nameTagStaff={user.isAdmin}
                 orgImage={chat?.image ? orgAvatarUrl(org.id) : null}
+                sessionLimits={
+                    inheritedLimits
+                        ? {
+                              value: parseSessionLimitLayer(chat?.sessionLimits ?? null),
+                              inherited: inheritedLimits
+                          }
+                        : null
+                }
                 sealedDevices={
                     instanceDeviceDays === null
                         ? null

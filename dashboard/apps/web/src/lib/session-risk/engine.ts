@@ -230,6 +230,12 @@ export async function openSessionRisk(input: {
     marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined;
     platform: string | null;
     country: string | null;
+    /**
+     * Whether this sign-in dates its device. False for a sign-in a new-device
+     * rule is still holding (lib/session-limits): retrying must not be what
+     * makes a device known. Defaults to true, which is every sign-in before.
+     */
+    recordDevice?: boolean;
 }): Promise<void> {
     try {
         const now = new Date();
@@ -238,7 +244,7 @@ export async function openSessionRisk(input: {
         const remembered = history ? await requestFromTrustedDevice(input.userId) : false;
         // A browser that sends no mark cannot be dated: it reads as new.
         const device = deviceTrustState(history, now, remembered);
-        if (mark) {
+        if (mark && input.recordDevice !== false) {
             await prisma.riskDevice.upsert({
                 where: { userId_mark: { userId: input.userId, mark } },
                 create: {

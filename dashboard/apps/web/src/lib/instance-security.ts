@@ -188,8 +188,25 @@ export async function owesPhone(
 export async function owesPhishingResistantSignIn(
     userId: string,
     sessionId: string,
-    isAdmin?: boolean
+    isAdmin?: boolean,
+    /**
+     * The session's own row, when the caller already holds it (the guard does
+     * on every request after the first). Without it the row is read only when
+     * an answer depends on it.
+     */
+    held?: { newDeviceRule?: string | null; signInMethod?: string | null }
 ): Promise<boolean> {
+    // A sign-in from a device the account never used, under a rule that asks
+    // for a passkey there (lib/session-limits). The page that clears this asks
+    // the same question, so the guard and the page cannot disagree into a loop.
+    const fromNewDevice =
+        held ??
+        (await prisma.sessionState.findUnique({
+            where: { sessionId },
+            select: { newDeviceRule: true, signInMethod: true }
+        }));
+    if (fromNewDevice?.newDeviceRule === "passkey" && fromNewDevice.signInMethod !== "passkey")
+        return true;
     // The account's own advanced protection asks the same of new sign-ins,
     // whatever the instance requires.
     if (await advancedProtectionOwesKey(userId, sessionId)) return true;

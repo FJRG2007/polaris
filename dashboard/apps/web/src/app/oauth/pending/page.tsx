@@ -21,10 +21,17 @@ export default async function PendingPage() {
 
     const state = await prisma.sessionState.findUnique({
         where: { sessionId: session.sessionId },
-        select: { approval: true, createdAt: true }
+        select: { approval: true, createdAt: true, newDeviceRule: true }
     });
     if (!state || state.approval === "approved") redirect("/");
     if (state.approval === "denied") redirect("/oauth/login?denied=1");
 
-    return <PendingView requestedAt={state.createdAt.toISOString()} />;
+    // Held because the account accepts new devices only once a known one allows
+    // them: said as that, so the person knows which device to reach for.
+    return (
+        <PendingView
+            requestedAt={state.createdAt.toISOString()}
+            newDevice={state.newDeviceRule === "block"}
+        />
+    );
 }

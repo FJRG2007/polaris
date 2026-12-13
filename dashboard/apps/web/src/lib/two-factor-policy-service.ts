@@ -171,8 +171,10 @@ async function riskCheck(input: {
 }
 
 /**
- * A session already in use asked to show again that its owner is the one using
- * it: one factor, from the account's own methods, or - with none set up - from
+ * A session asked to show again that its owner is the one using it - one already
+ * in use whose device key went missing, or a sign-in from a device the account
+ * has never used under a rule that asks for the second step there: one
+ * factor, from the account's own methods, or - with none set up - from
  * any way a code can reach it, exactly as the sign-in risk check offers. Only
  * when nothing else is already owed, and false when nothing can be asked: a
  * step nobody can answer would lock the owner out of their own session.
@@ -180,8 +182,27 @@ async function riskCheck(input: {
 export async function askSessionAgain(
     userId: string,
     sessionId: string,
-    reason: "device-key-lost"
+    reason: "device-key-lost" | "new-device"
 ): Promise<boolean> {
+    const stepUp = await planAskAgain(userId, reason);
+    if (!stepUp) return false;
+    await prisma.sessionState.updateMany({
+        where: { sessionId, stepUp: null },
+        data: { stepUp }
+    });
+    return true;
+}
+
+/**
+ * The step askSessionAgain would write, serialized, or null when nothing can be
+ * asked. For a caller that writes the session's row itself - the sign-in that
+ * opens it, which must write everything it owes in one statement so a request
+ * racing it never reads the row half decided.
+ */
+export async function planAskAgain(
+    userId: string,
+    reason: "device-key-lost" | "new-device"
+): Promise<string | null> {
     const accepted = await acceptedForSignIn(userId);
     const available =
         accepted.length > 0
@@ -190,12 +211,7 @@ export async function askSessionAgain(
                   .filter((status) => status.method !== "totp" && status.available)
                   .map((status) => status.method);
     const plan = planRiskCheck({ available, reason });
-    if (!plan) return false;
-    await prisma.sessionState.updateMany({
-        where: { sessionId, stepUp: null },
-        data: { stepUp: serializeStepUp(plan) }
-    });
-    return true;
+    return plan ? serializeStepUp(plan) : null;
 }
 
 /**

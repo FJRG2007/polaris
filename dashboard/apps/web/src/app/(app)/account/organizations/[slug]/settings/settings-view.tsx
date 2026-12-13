@@ -17,6 +17,8 @@
 
 import { useState } from "react";
 import { cn, settingType, useOptimisticToggle, useOptimisticValue } from "@polaris/ui";
+import type { EffectiveSessionLimits, SessionLimitLayer } from "@polaris/core";
+import { SessionLimitsCard } from "@/components/session-limits-card";
 import * as core from "@polaris/core";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -38,6 +40,7 @@ import {
     setOrgChatAction,
     setOrgNameTagAction,
     setOrgSealedDeviceDaysAction,
+    setOrgSessionLimitsAction,
     transferOrgAction,
     updateOrgAction
 } from "@/app/(app)/account/organizations/actions";
@@ -68,7 +71,8 @@ export function SettingsView({
     nameTag,
     nameTagStaff,
     orgImage,
-    sealedDevices
+    sealedDevices,
+    sessionLimits = null
 }: {
     org: OrgDetail;
     isOwner: boolean;
@@ -98,6 +102,9 @@ export function SettingsView({
      *  and the instance's own; null while sealed chat is off or for somebody who
      *  cannot manage it. */
     sealedDevices: { days: number | null; instance: number } | null;
+    /** The organization's session limits and what the instance sets above them;
+     *  null for somebody who cannot manage them. */
+    sessionLimits?: { value: SessionLimitLayer; inherited: EffectiveSessionLimits } | null;
 }) {
     const tt = useTranslations("badges");
     const router = useRouter();
@@ -144,6 +151,15 @@ export function SettingsView({
                         organization is called. */}
                     {chatOffered && <ChatCard orgId={org.id} isolated={chatIsolated} onRun={run} />}
                     {sealedDevices && <SealedDevicesCard orgId={org.id} {...sealedDevices} />}
+                    {sessionLimits && (
+                        <SessionLimitsCard
+                            level="organization"
+                            value={sessionLimits.value}
+                            inherited={sessionLimits.inherited}
+                            onSave={(layer) => setOrgSessionLimitsAction(org.id, layer)}
+                            stepUpPurpose="lower-security"
+                        />
+                    )}
                     {nameTag && (
                         <NameTagEditor
                             title={tt("nameTags.org.title")}

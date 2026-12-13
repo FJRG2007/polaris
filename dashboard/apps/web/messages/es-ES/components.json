@@ -2953,5 +2953,74 @@
             "invalid": "Revisa los valores y reinténtalo.",
             "failed": "No se pudo guardar. Inténtalo otra vez."
         }
+    },
+    "sessionLimits": {
+        "title": "Sesiones y dispositivos",
+        "intro": {
+            "instance": "Límites para todas las cuentas de este Polaris. Las organizaciones y las personas solo pueden hacerlos más estrictos.",
+            "organization": "Límites para los miembros de esta organización, dentro de los de este Polaris. Los miembros solo pueden hacerlos más estrictos. Nunca se aplican a los administradores.",
+            "account": "Límites para tu propia cuenta, dentro de lo que fijan este Polaris y tus organizaciones."
+        },
+        "fields": {
+            "maxSignedIn": {
+                "label": "Sesiones iniciadas",
+                "hint": "Cuántas sesiones pueden estar iniciadas a la vez. Vacío significa sin límite."
+            },
+            "overflow": {
+                "label": "Si un nuevo acceso lo supera",
+                "hint": "Qué pasa con un inicio de sesión por encima del límite."
+            },
+            "maxActive": {
+                "label": "Dispositivos en uso a la vez",
+                "hint": "Cuántos dispositivos se pueden usar al mismo tiempo. Los demás siguen con la sesión iniciada. Vacío significa sin límite."
+            },
+            "newDevice": {
+                "label": "Accesos desde dispositivo nuevo",
+                "hint": "Un dispositivo es nuevo hasta que un inicio de sesión en él se completa una vez."
+            },
+            "activeWindowMinutes": {
+                "label": "En uso durante",
+                "hint": "Cuánto tiempo después de su última acción un dispositivo sigue contando como en uso. 15 minutos por defecto."
+            },
+            "newDeviceSessionMinutes": {
+                "label": "Duración en dispositivo nuevo",
+                "hint": "Una sesión en un dispositivo nuevo termina pasado este tiempo. Vacío significa la duración habitual."
+            }
+        },
+        "overflow": {
+            "choose": "Preguntar qué sesión cerrar",
+            "end-oldest": "Cerrar la usada hace más tiempo"
+        },
+        "rules": {
+            "off": "Permitir",
+            "notify": "Permitir y avisar",
+            "second-step": "Pedir el segundo paso",
+            "passkey": "Pedir llave de acceso",
+            "block": "Solo dispositivos ya usados"
+        },
+        "sources": {
+            "instance": "este Polaris",
+            "organization": "tu organización",
+            "account": "ti"
+        },
+        "units": {
+            "sessions": "máx.",
+            "minutes": "min"
+        },
+        "noLimit": "Sin límite",
+        "inheritedCap": "Como mucho {value}, fijado por {source}.",
+        "inheritedWindow": "Al menos {value} min, fijado por {source}.",
+        "inheritedRule": "Al menos \"{rule}\", fijado por {source}.",
+        "showAdvanced": "Ajustes avanzados",
+        "hideAdvanced": "Ocultar ajustes avanzados",
+        "saved": "Guardado",
+        "errors": {
+            "range": "Escribe un número entero de {min} a {max}, o déjalo vacío.",
+            "overCap": "No puede ser más de {value}, fijado por {source}.",
+            "windowShorter": "No puede ser menos de {value} min, fijado por {source}.",
+            "looser": "Algunos valores son menos estrictos que los límites por encima.",
+            "checkForm": "Revisa los valores marcados.",
+            "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+        }
     }
 }

@@ -11,7 +11,7 @@
  * other function takes ids that have already been cleared.
  */
 
-import { prisma } from "@polaris/db";
+import { Prisma, prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { organizationPolicy } from "./policy";
 import { roomForOne } from "./quotas";
@@ -388,7 +388,8 @@ export async function orgPeopleHolding(
     const roles = new Map<string, readonly string[]>();
     const people = [org.ownerId];
     for (const member of org.members) {
-        if (!roles.has(member.role)) roles.set(member.role, (await roleFor(orgId, member.role)).permissions);
+        if (!roles.has(member.role))
+            roles.set(member.role, (await roleFor(orgId, member.role)).permissions);
         if (core.hasOrgPermission(memberHolds(roles.get(member.role) ?? [], member), permission)) {
             people.push(member.userId);
         }
@@ -412,7 +413,9 @@ export async function listAdministeredOrgs(
     return listOrgsByIds(await administeredOrgIds(actor));
 }
 
-export async function listOrgsByIds(ids: readonly string[]): Promise<{ id: string; name: string }[]> {
+export async function listOrgsByIds(
+    ids: readonly string[]
+): Promise<{ id: string; name: string }[]> {
     if (ids.length === 0) return [];
     return prisma.organization.findMany({
         where: { id: { in: [...ids] } },
@@ -573,6 +576,30 @@ export async function orgIdForSlug(slug: string): Promise<string | null> {
  *  is in force is `chat/isolation`, which also asks the instance. */
 export async function setOrgChat(orgId: string, isolated: boolean): Promise<void> {
     await prisma.organization.update({ where: { id: orgId }, data: { chatIsolated: isolated } });
+}
+
+/** The organization's session limits for its members (core session-limits). */
+export async function orgSessionLimits(orgId: string): Promise<core.SessionLimitLayer> {
+    const org = await prisma.organization.findUnique({
+        where: { id: orgId },
+        select: { sessionLimits: true }
+    });
+    return core.parseSessionLimitLayer(org?.sessionLimits ?? null);
+}
+
+/** Set them; a layer that sets nothing is stored as none. */
+export async function setOrgSessionLimits(
+    orgId: string,
+    layer: core.SessionLimitLayer
+): Promise<void> {
+    await prisma.organization.update({
+        where: { id: orgId },
+        data: {
+            sessionLimits: core.layerSetsAnything(layer)
+                ? (layer as Prisma.InputJsonObject)
+                : Prisma.DbNull
+        }
+    });
 }
 
 /** The organization's own sealed-chat device limit in days; null is the instance's. */
@@ -1199,14 +1226,20 @@ export interface OrgMemberState {
     readonly overrides: readonly core.OrgPermissionOverride[];
 }
 
-export async function orgMemberState(orgId: string, userId: string): Promise<OrgMemberState | null> {
+export async function orgMemberState(
+    orgId: string,
+    userId: string
+): Promise<OrgMemberState | null> {
     const member = await prisma.organizationMember.findUnique({
         where: { orgId_userId: { orgId, userId } },
         select: {
             role: true,
             suspendedAt: true,
             suspendedRole: true,
-            permissions: { orderBy: { createdAt: "asc" }, select: { permission: true, effect: true } }
+            permissions: {
+                orderBy: { createdAt: "asc" },
+                select: { permission: true, effect: true }
+            }
         }
     });
     if (!member) return null;
@@ -1245,12 +1278,12 @@ export async function setOrgMemberOverride(
 }
 
 /** Rows of `suspendedTeams`, the malformed ones dropped. */
-function suspendedTeamsOf(raw: string | null): { teamId: string; role: string; }[] {
+function suspendedTeamsOf(raw: string | null): { teamId: string; role: string }[] {
     try {
         const parsed: unknown = JSON.parse(raw ?? "[]");
         if (!Array.isArray(parsed)) return [];
         return parsed.flatMap((one: unknown) => {
-            const row = one as { teamId?: unknown; role?: unknown; } | null;
+            const row = one as { teamId?: unknown; role?: unknown } | null;
             return row && typeof row.teamId === "string" && typeof row.role === "string"
                 ? [{ teamId: row.teamId, role: row.role }]
                 : [];
@@ -1352,7 +1385,9 @@ export async function restoreOrgMember(orgId: string, userId: string): Promise<v
 export async function removeOrgMember(orgId: string, userId: string): Promise<void> {
     await prisma.$transaction([
         prisma.teamMember.deleteMany({ where: { userId, team: { orgId } } }),
-        prisma.accessGrant.deleteMany({ where: { orgId, principalType: "user", principalId: userId } }),
+        prisma.accessGrant.deleteMany({
+            where: { orgId, principalType: "user", principalId: userId }
+        }),
         prisma.organizationMember.deleteMany({ where: { orgId, userId } })
     ]);
 }
@@ -1460,7 +1495,6 @@ export async function setTeamMemberRole(
 export async function removeTeamMember(teamId: string, userId: string): Promise<void> {
     await prisma.teamMember.deleteMany({ where: { teamId, userId } });
 }
-
 
 /** The teams one member is on in one organization, by name. */
 export async function listMemberTeams(
