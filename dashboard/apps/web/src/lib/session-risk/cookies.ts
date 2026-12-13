@@ -60,8 +60,14 @@ export function readRotorValue(sessionId: string, value: string | null | undefin
     return sameText(rotorMac(sessionId, generation), match[2] as string) ? generation : null;
 }
 
-/** The rotor generation this request carries for the session, or null. */
-export async function requestRotor(sessionId: string): Promise<number | null> {
+/**
+ * The rotor generation this request carries for the session, or null, and
+ * whether it carried a rotor cookie at all - another session's one included, as
+ * a browser holding several accounts does after switching between them.
+ */
+export async function requestRotor(
+    sessionId: string
+): Promise<{ generation: number | null; sent: boolean }> {
     try {
         const sent = await headers();
         const held = heldOwnCookie(
@@ -70,9 +76,9 @@ export async function requestRotor(sessionId: string): Promise<number | null> {
             await requestTransport(),
             (value) => value
         );
-        return readRotorValue(sessionId, held);
+        return { generation: readRotorValue(sessionId, held), sent: held !== null };
     } catch {
-        return null;
+        return { generation: null, sent: true };
     }
 }
 

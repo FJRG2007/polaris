@@ -17,7 +17,8 @@
  * freshness is the session's, kept up by its owner. What ties it to the key is
  * the rotor - a bound session is handed a new generation only by a call the key
  * answered, so a copy cannot keep pace and is caught by the rotor when it
- * presents a generation the owner has moved past.
+ * presents a generation the owner has moved past, or asked for the second step
+ * again when it presents none once the owner's browser has shown one.
  */
 
 import { z } from "zod";
@@ -200,18 +201,23 @@ export async function POST(request: Request): Promise<Response> {
     if (risk.keyId) {
         // Bound: the key must answer, and answer rightly.
         if (body.proof) {
-            if (
-                body.proof.keyId !== risk.keyId ||
-                !deviceProofValid(who.userId, risk.keyId, body.challenge, body.proof.signature)
-            )
+            const signed = deviceProofValid(
+                who.userId,
+                body.proof.keyId,
+                body.challenge,
+                body.proof.signature
+            );
+            if (signed && body.proof.keyId === risk.keyId) {
+                await prisma.sessionRisk.update({
+                    where: { sessionId: who.sessionId },
+                    data: { provenAt: now, proofOverdueSince: null }
+                });
+                proven = true;
+            } else if (!signed) {
                 return stolen("device-key", {
                     presented: body.proof.keyId === risk.keyId ? "bad-signature" : "other-key"
                 });
-            await prisma.sessionRisk.update({
-                where: { sessionId: who.sessionId },
-                data: { provenAt: now, proofOverdueSince: null }
-            });
-            proven = true;
+            }
         } else if (body.keyMissing) {
             // Gone, not wrong: storage cleared, by the browser or its owner.
             const lost = await deviceKeyLost(
@@ -236,8 +242,8 @@ export async function POST(request: Request): Promise<Response> {
             known &&
             deviceProofValid(who.userId, body.proof.keyId, body.challenge, body.proof.signature)
         ) {
-            await prisma.sessionRisk.update({
-                where: { sessionId: who.sessionId },
+            const { count } = await prisma.sessionRisk.updateMany({
+                where: { sessionId: who.sessionId, keyId: null },
                 data: {
                     keyId: body.proof.keyId,
                     pendingKeyId: null,
@@ -245,16 +251,17 @@ export async function POST(request: Request): Promise<Response> {
                     proofOverdueSince: null
                 }
             });
-            proven = true;
+            proven = count > 0;
         }
     }
     if (unbound && !body.proof && body.capable) {
         const keyId = newRiskId();
-        await prisma.sessionRisk.update({
-            where: { sessionId: who.sessionId },
+        const { count } = await prisma.sessionRisk.updateMany({
+            where: { sessionId: who.sessionId, keyId: null },
             data: { pendingKeyId: keyId }
         });
-        enroll = { keyId, key: deviceSecret(who.userId, keyId).toString("base64url") };
+        if (count > 0)
+            enroll = { keyId, key: deviceSecret(who.userId, keyId).toString("base64url") };
     }
 
     // The rotating token, for a session no key binds or a call its key answered.

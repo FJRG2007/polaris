@@ -46,5 +46,6 @@ CREATE TABLE IF NOT EXISTS "RiskDevice" (
     CONSTRAINT "RiskDevice_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "RiskDevice_userId_mark_key" ON "RiskDevice"("userId", "mark");
+CREATE INDEX IF NOT EXISTS "RiskDevice_lastSeenAt_idx" ON "RiskDevice"("lastSeenAt");
 ALTER TABLE "RiskDevice" DROP CONSTRAINT IF EXISTS "RiskDevice_userId_fkey";
 ALTER TABLE "RiskDevice" ADD CONSTRAINT "RiskDevice_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

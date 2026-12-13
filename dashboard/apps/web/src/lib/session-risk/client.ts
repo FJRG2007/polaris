@@ -16,7 +16,7 @@
  *   itself (`polaris:attest`).
  */
 
-import { detectPrivateMode } from "./private-mode";
+import { reportedPrivateMode } from "./private-mode";
 import { FINGERPRINT_PARTS, type FingerprintPart } from "@polaris/core";
 
 export const RISK_ENDPOINT = "/api/session/risk";
@@ -341,7 +341,7 @@ export async function proveSession(): Promise<ProofResult> {
         }
     }
     const [privateMode, fingerprint, extension] = await Promise.all([
-        detectPrivateMode(),
+        reportedPrivateMode(),
         collectFingerprint(),
         extensionStatement()
     ]);

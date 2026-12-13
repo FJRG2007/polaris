@@ -337,6 +337,9 @@ export type DeviceTrustState = (typeof DEVICE_TRUST_STATES)[number];
 /** How long a device stays flagged after a session on it was revoked. */
 export const FLAG_MS = 30 * 24 * 60 * 60_000;
 
+/** How long a device nobody signed in from is remembered before its record goes. */
+export const DEVICE_FORGET_MS = 180 * 24 * 60 * 60_000;
+
 /** How long and how often a device must have been used to become trusted. */
 export const TRUSTED_AGE_MS = 14 * 24 * 60 * 60_000;
 export const TRUSTED_SESSIONS = 3;

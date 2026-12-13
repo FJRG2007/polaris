@@ -28,6 +28,7 @@ import { sweepRateLimits } from "@/lib/rate-limit-service";
 import { sweepDueSends } from "@/lib/mailbox/compose";
 import { pruneOrphanDelegateDrafts } from "@/lib/mailbox/delegate-act";
 import { pruneTelemetry } from "@/lib/telemetry/store";
+import { pruneRiskDevices } from "@/lib/session-risk/prune";
 import { runPerformanceJob } from "@/lib/telemetry/performance-store";
 import { runAutoscale } from "@/lib/deploy/autoscaler";
 import { appJobs } from "@/lib/app-extensions/registry";
@@ -377,6 +378,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // zero; nothing is written and nothing is lost.
         leaseMs: null,
         run: pruneTelemetry
+    },
+    {
+        key: "risk-devices-prune",
+        // Daily: a device record goes after months unseen, so a day late
+        // removes the same rows.
+        everyMs: 24 * HOUR,
+        // Unleased. Two runners delete the same rows and one of them counts zero.
+        leaseMs: null,
+        run: () => pruneRiskDevices()
     },
     {
         key: "telemetry-performance",

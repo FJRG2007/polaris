@@ -13,7 +13,8 @@
  * 2. The engine's private-window tell:
  *    - Chromium caps a private window's storage quota far below a normal one's,
  *      so a quota under twice the JS heap limit (or 1 GiB where that is not
- *      exposed) reads as private.
+ *      exposed) reads as private. A small disk caps it too, so this answer is shown
+ *      on the page and never reported (`reportablePrivateMode`).
  *    - Firefox and Safari refuse the origin-private file system in a private
  *      window: `navigator.storage.getDirectory()` rejects (Firefox with a
  *      security error, Safari with "unknown transient reason").
@@ -88,4 +89,17 @@ export async function detectPrivateMode(): Promise<boolean | null> {
     const heap = (performance as Performance & { memory?: { jsHeapSizeLimit?: number } }).memory
         ?.jsHeapSizeLimit;
     return privateModeFor(detectEngine(), navigator.storage as StorageLike | undefined, heap);
+}
+
+/**
+ * The answer the server may act on. Chromium's quota tell is a guess that a
+ * small disk gives too, so its "private" stays on this page and is never sent.
+ */
+export function reportablePrivateMode(engine: Engine, answer: boolean | null): boolean | null {
+    return answer === true && engine === "chromium" ? null : answer;
+}
+
+/** The answer for this page, as the proof call reports it. */
+export async function reportedPrivateMode(): Promise<boolean | null> {
+    return reportablePrivateMode(detectEngine(), await detectPrivateMode());
 }

@@ -940,7 +940,7 @@
             "profile": "Set by the security profile.",
             "account-limit": "Set by your own session limit."
         },
-        "localNote": "The ad blocker and private window are checked on this device and never sent anywhere.",
+        "localNote": "The ad blocker is checked on this device and never sent. Whether this is a private window is sent to set how long the session lasts.",
         "card": {
             "title": "Sign-in risk",
             "description": "What Polaris noticed about your recent sign-ins, and what it did about it.",

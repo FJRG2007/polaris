@@ -243,8 +243,8 @@ describe("judgeSessionRisk", () => {
     it("never ends a session for soft signals alone, however many", async () => {
         const risk = row({
             rotorIssued: 3,
-            rotorSeen: 3,
-            rotorSeenAt: new Date(),
+            rotorSeen: 0,
+            rotorSeenAt: null,
             reasons: [
                 { code: "private-mode", weight: 15 },
                 { code: "geo-jump", weight: 25 },
@@ -256,8 +256,36 @@ describe("judgeSessionRisk", () => {
                 { ip: "10.0.0.2", at: Date.now() - 30_000 }
             ]
         });
-        // No rotor cookie (soft), and back to the first address (two places at once).
+        // No rotor cookie on a browser that never showed one (soft), and back to
+        // the first address (two places at once).
         expect(await judge(risk, "Windows", "10.0.0.1")).toBeNull();
+    });
+
+    it("asks again, never ends, a session that stops sending the rotor its browser already showed", async () => {
+        const risk = row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date() });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBe("ask-again");
+        expect(revoked).toEqual([]);
+        expect(stepUp.asked).toEqual(["session-a"]);
+        expect(rows.get("session-a")?.rotorSeen).toBe(0);
+        expect(rows.get("session-a")?.rotorIssued).toBe(0);
+    });
+
+    it("keeps asking a cookie copied without its rotor while the owner keeps proving", async () => {
+        const risk = row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date() });
+        rows.set("session-a", risk);
+        request.cookie = `polaris.session_rotor=${rotorValue("session-a", 4)}`;
+        expect(await judge(risk)).toBeNull();
+        request.cookie = "";
+        expect(await judge(rows.get("session-a") as Row)).toBe("ask-again");
+    });
+
+    it("leaves a rotor newer than any issued (a restored database) a soft signal", async () => {
+        request.cookie = `polaris.session_rotor=${rotorValue("session-a", 9)}`;
+        const risk = row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date() });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBeNull();
+        expect(stepUp.asked).toEqual([]);
     });
 
     it("never shortens an old session's ceiling below its age when soft signals pile up", async () => {
@@ -265,8 +293,8 @@ describe("judgeSessionRisk", () => {
         const opened = new Date(Date.now() - 10 * day * 60_000);
         const risk = row({
             rotorIssued: 3,
-            rotorSeen: 3,
-            rotorSeenAt: new Date(),
+            rotorSeen: 0,
+            rotorSeenAt: null,
             reasons: [
                 { code: "network-jump", weight: 10 },
                 { code: "geo-jump", weight: 25 }
@@ -353,17 +381,92 @@ describe("POST /api/session/risk", () => {
         expect(revoked).toEqual([expect.objectContaining({ breach: "device-key" })]);
     });
 
-    it("ends the session when another key answers for it", async () => {
+    it("ends the session when another key id is presented with a signature it did not make", async () => {
         rows.set("session-a", row({ keyId }));
         const challenge = keys.issueChallenge("session-a", "proof");
         const other = "C".repeat(43);
         await route.POST(
             proofRequest({
                 challenge,
-                proof: { keyId: other, signature: signatureBy(other, challenge) }
+                proof: { keyId: other, signature: signatureBy(other, challenge, "user-b") }
             })
         );
         expect(revoked[0]?.breach).toBe("device-key");
+    });
+
+    it("never ends a session for a key this account was handed that lost the race to bind", async () => {
+        rows.set(
+            "session-a",
+            row({
+                keyId,
+                rotorIssued: 1,
+                rotorSeen: 1,
+                rotorSeenAt: new Date(Date.now() - 10 * 60_000)
+            })
+        );
+        const challenge = keys.issueChallenge("session-a", "proof");
+        const other = "C".repeat(43);
+        const response = await route.POST(
+            proofRequest({
+                challenge,
+                proof: { keyId: other, signature: signatureBy(other, challenge) }
+            })
+        );
+        expect(response.status).toBe(200);
+        expect(revoked).toEqual([]);
+        expect(rows.get("session-a")?.keyId).toBe(keyId);
+        expect(rows.get("session-a")?.provenAt).toBeNull();
+        expect(rows.get("session-a")?.rotorIssued).toBe(1);
+    });
+
+    it("lets two tabs enrolling one unbound session together bind one key and end nothing", async () => {
+        rows.set("session-a", row());
+        const challengeA = keys.issueChallenge("session-a", "proof");
+        const challengeB = keys.issueChallenge("session-a", "proof");
+        const tabA = (await (await route.POST(proofRequest({ challenge: challengeA }))).json()) as {
+            enroll: { keyId: string; key: string };
+        };
+        const tabB = (await (await route.POST(proofRequest({ challenge: challengeB }))).json()) as {
+            enroll: { keyId: string; key: string };
+        };
+        const sign = (key: string, challenge: string) =>
+            createHmac("sha512", Buffer.from(key, "base64url"))
+                .update(keys.proofMessage(challenge))
+                .digest("base64url");
+        await route.POST(
+            proofRequest({
+                challenge: challengeB,
+                proof: { keyId: tabB.enroll.keyId, signature: sign(tabB.enroll.key, challengeB) }
+            })
+        );
+        const late = await route.POST(
+            proofRequest({
+                challenge: challengeA,
+                proof: { keyId: tabA.enroll.keyId, signature: sign(tabA.enroll.key, challengeA) }
+            })
+        );
+        expect(late.status).toBe(200);
+        expect(revoked).toEqual([]);
+        expect(rows.get("session-a")?.keyId).toBe(tabB.enroll.keyId);
+    });
+
+    it("offers no key to enroll once another tab bound the session", async () => {
+        const stale = row();
+        rows.set("session-a", row({ keyId }));
+        const original = prisma.sessionRisk.findUnique;
+        let reads = 0;
+        prisma.sessionRisk.findUnique = async (args) => (reads++ === 0 ? stale : original(args));
+        try {
+            const answer = (await (
+                await route.POST(
+                    proofRequest({ challenge: keys.issueChallenge("session-a", "proof") })
+                )
+            ).json()) as { enroll: unknown };
+            expect(answer.enroll).toBeNull();
+            expect(rows.get("session-a")?.pendingKeyId).toBeNull();
+        } finally {
+            prisma.sessionRisk.findUnique = original;
+        }
     });
 
     it("never ends a session whose key the browser wiped: asks the second step, then enrolls a new key", async () => {

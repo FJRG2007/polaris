@@ -2384,6 +2384,7 @@ model RiskDevice {
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
     @@unique([userId, mark])
+    @@index([lastSeenAt])
 }
 
 // Why Polaris ended a session, for the browser that held it. The refusal can land

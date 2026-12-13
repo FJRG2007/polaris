@@ -336,7 +336,7 @@ export type RiskJudgment = RiskVerdict | "ask-again" | null;
  */
 export async function deviceKeyLost(
     risk: SessionRiskRow,
-    via: "device-key" | "dbsc",
+    via: "device-key" | "dbsc" | "rotor",
     detail: Record<string, string | null>,
     sessionCreatedAt: Date
 ): Promise<"asked" | "unbound" | "unchanged"> {
@@ -344,7 +344,9 @@ export async function deviceKeyLost(
         const unbind: Prisma.SessionRiskUpdateManyMutationInput =
             via === "dbsc"
                 ? { dbscId: null, dbscKey: Prisma.DbNull, dbscOverdueSince: null }
-                : { keyId: null, pendingKeyId: null, provenAt: null, proofOverdueSince: null };
+                : via === "rotor"
+                  ? { rotorIssued: 0, rotorSeen: 0, rotorSeenAt: null }
+                  : { keyId: null, pendingKeyId: null, provenAt: null, proofOverdueSince: null };
         const reasons = storedReasons(risk.reasons);
         const { rememberMs: _rememberMs, ...columns } = reasons.some(
             (reason) => reason.code === "device-key-lost"
@@ -360,7 +362,9 @@ export async function deviceKeyLost(
         const where: Prisma.SessionRiskWhereInput =
             via === "dbsc"
                 ? { sessionId: risk.sessionId, dbscId: risk.dbscId }
-                : { sessionId: risk.sessionId, keyId: risk.keyId };
+                : via === "rotor"
+                  ? { sessionId: risk.sessionId, rotorSeen: risk.rotorSeen }
+                  : { sessionId: risk.sessionId, keyId: risk.keyId };
         const { count } = await prisma.sessionRisk.updateMany({
             where,
             data: { ...unbind, ...(columns as Prisma.SessionRiskUpdateManyMutationInput) }
@@ -407,7 +411,7 @@ export async function judgeSessionRisk(input: {
             };
         }
         // (a) The rotating token.
-        const presented = await requestRotor(input.sessionId);
+        const { generation: presented, sent: rotorSent } = await requestRotor(input.sessionId);
         const rotor = rotorVerdict(
             { issued: risk.rotorIssued, seen: risk.rotorSeen, seenAt: risk.rotorSeenAt },
             presented,
@@ -418,6 +422,15 @@ export async function judgeSessionRisk(input: {
                 breach: "token-reuse",
                 detail: { presented, newest: risk.rotorSeen, issued: risk.rotorIssued }
             };
+        }
+        if (!rotorSent && risk.rotorSeen > 0) {
+            const lost = await deviceKeyLost(
+                risk,
+                "rotor",
+                { presented: "no-rotor" },
+                input.sessionCreatedAt
+            );
+            return lost === "asked" ? "ask-again" : null;
         }
         const data: Prisma.SessionRiskUpdateInput = {};
         if (rotor === "advance" && presented !== null) {

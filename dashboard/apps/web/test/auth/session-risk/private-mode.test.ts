@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import {
     chromiumQuotaLimit,
     engineFromMessageLength,
-    privateModeFor
+    privateModeFor,
+    reportablePrivateMode
 } from "../../../src/lib/session-risk/private-mode";
 
 describe("engine", () => {
@@ -63,5 +64,15 @@ describe("private window", () => {
             await privateModeFor("unknown", { estimate: async () => ({ quota: 1 }) }, heap)
         ).toBeNull();
         expect(await privateModeFor("chromium", undefined, heap)).toBeNull();
+    });
+});
+
+describe("what the proof call reports", () => {
+    it("keeps Chromium's quota guess of a private window to the page", () => {
+        expect(reportablePrivateMode("chromium", true)).toBeNull();
+        expect(reportablePrivateMode("chromium", false)).toBe(false);
+        expect(reportablePrivateMode("gecko", true)).toBe(true);
+        expect(reportablePrivateMode("webkit", true)).toBe(true);
+        expect(reportablePrivateMode("unknown", null)).toBeNull();
     });
 });

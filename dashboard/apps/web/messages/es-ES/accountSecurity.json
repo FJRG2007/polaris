@@ -940,7 +940,7 @@
             "profile": "Lo fija el perfil de seguridad.",
             "account-limit": "Lo fija tu propio límite de sesión."
         },
-        "localNote": "El bloqueador de anuncios y la ventana privada se comprueban en este dispositivo y nunca se envían.",
+        "localNote": "El bloqueador de anuncios se comprueba en este dispositivo y nunca se envía. Si es una ventana privada sí se envía, para fijar cuánto dura la sesión.",
         "card": {
             "title": "Acceso y riesgo",
             "description": "Lo que Polaris notó en tus últimos inicios de sesión y lo que hizo al respecto.",
