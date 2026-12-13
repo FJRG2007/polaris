@@ -35,7 +35,12 @@ import * as jsxRuntime from "react/jsx-runtime";
 import * as nextNavigation from "next/navigation";
 import * as hostClient from "@polaris/app-host/client";
 import { fromWire, toWire } from "@/lib/app-bundles/wire";
-import { probe, retryAddress, withRetry, reportPartFailure } from "@/components/app-bundles/part-retry";
+import {
+    probe,
+    retryAddress,
+    withRetry,
+    reportPartFailure
+} from "@/components/app-bundles/part-retry";
 import * as receiptPrint from "@polaris/core/receipt-print";
 import * as documentReader from "@polaris/core/document-reader";
 import * as catalogSearch from "@polaris/core/catalog-search";
