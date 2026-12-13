@@ -75,12 +75,18 @@ export function monthStart(now: Date): Date {
 export function searchRows(rows: readonly ProviderTableRow[], q: string): ProviderTableRow[] {
     const needle = q.trim().toLowerCase();
     if (!needle) return [...rows];
-    return rows.filter((row) => row.slug.toLowerCase().includes(needle) || row.name.toLowerCase().includes(needle));
+    return rows.filter(
+        (row) => row.slug.toLowerCase().includes(needle) || row.name.toLowerCase().includes(needle)
+    );
 }
 
 /** Rows in the asked order, ties broken by name then slug so a page boundary
  *  never moves. A missing figure sorts last either way. Pure. */
-export function sortRows(rows: readonly ProviderTableRow[], sort: ProviderSort, dir: "asc" | "desc"): ProviderTableRow[] {
+export function sortRows(
+    rows: readonly ProviderTableRow[],
+    sort: ProviderSort,
+    dir: "asc" | "desc"
+): ProviderTableRow[] {
     const sign = dir === "asc" ? 1 : -1;
     const value = (row: ProviderTableRow): number | string | null => {
         if (sort === "name") return row.name.toLowerCase();
@@ -123,7 +129,11 @@ export async function providerRows(owner: KeyOwner, now = new Date()): Promise<P
         }),
         prisma.userModelKey.groupBy({
             by: ["provider"],
-            where: { ...where, enabled: true, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+            where: {
+                ...where,
+                enabled: true,
+                OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
+            },
             _count: { _all: true },
             orderBy: { provider: "asc" },
             take: PROVIDERS_READ
@@ -162,13 +172,21 @@ export async function providerRows(owner: KeyOwner, now = new Date()): Promise<P
         const count = group._count._all;
         row.keys += count;
         if (group.enabled) row.enabled += count;
-        const state = group.probeState === "ready" || group.probeState === "refused" ? group.probeState : "unknown";
+        const state =
+            group.probeState === "ready" || group.probeState === "refused"
+                ? group.probeState
+                : "unknown";
         row.probe[state] += count;
         const cooling = group._max.coolingUntil;
-        if (cooling && cooling > now && (!row.coolingUntil || cooling.toISOString() > row.coolingUntil))
+        if (
+            cooling &&
+            cooling > now &&
+            (!row.coolingUntil || cooling.toISOString() > row.coolingUntil)
+        )
             row.coolingUntil = cooling.toISOString();
         const used = group._max.lastUsedAt;
-        if (used && (!row.lastUsedAt || used.toISOString() > row.lastUsedAt)) row.lastUsedAt = used.toISOString();
+        if (used && (!row.lastUsedAt || used.toISOString() > row.lastUsedAt))
+            row.lastUsedAt = used.toISOString();
         rows.set(group.provider, row);
     }
     return [...rows.values()];
@@ -190,7 +208,10 @@ async function monthSpend(owner: KeyOwner, now: Date): Promise<Map<string, numbe
             _sum: { costUsd: true }
         })
         .catch((error: unknown) => {
-            console.error("polar providers: month spend unreadable", error instanceof Error ? error.message : error);
+            console.error(
+                "polar providers: month spend unreadable",
+                error instanceof Error ? error.message : error
+            );
             return [];
         });
     const byProvider = new Map<string, number>();
@@ -239,9 +260,17 @@ export async function answerProvidersPage(
     const parsed = providersPageInput.safeParse({ cursor, params, limit: limit ?? undefined });
     if (!parsed.success) return { error: "invalid" };
     try {
-        return await providersPage(owner, parsed.data.params, parsed.data.cursor, parsed.data.limit);
+        return await providersPage(
+            owner,
+            parsed.data.params,
+            parsed.data.cursor,
+            parsed.data.limit
+        );
     } catch (error) {
-        console.error("polar providers: page unreadable", error instanceof Error ? error.message : error);
+        console.error(
+            "polar providers: page unreadable",
+            error instanceof Error ? error.message : error
+        );
         return { error: "failed" };
     }
 }

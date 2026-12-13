@@ -28,13 +28,22 @@ vi.mock("@polaris/db", () => ({
         },
         team: {
             count: async ({ where }: { where: { orgId?: string; id: { in: string[] } } }) =>
-                state.teams.filter((team) => where.id.in.includes(team.id) && (!where.orgId || team.orgId === where.orgId)).length
+                state.teams.filter(
+                    (team) =>
+                        where.id.in.includes(team.id) &&
+                        (!where.orgId || team.orgId === where.orgId)
+                ).length
         },
         orgRole: {
             count: async ({ where }: { where: { orgId: string; slug: { in: string[] } } }) =>
-                state.orgRoles.filter((role) => role.orgId === where.orgId && where.slug.in.includes(role.slug)).length
+                state.orgRoles.filter(
+                    (role) => role.orgId === where.orgId && where.slug.in.includes(role.slug)
+                ).length
         },
-        group: { count: async ({ where }: { where: { id: { in: string[] } } }) => state.groups.filter((id) => where.id.in.includes(id)).length },
+        group: {
+            count: async ({ where }: { where: { id: { in: string[] } } }) =>
+                state.groups.filter((id) => where.id.in.includes(id)).length
+        },
         role: { count: async () => 0 }
     }
 }));
@@ -53,7 +62,9 @@ vi.mock("@/lib/agents/model-key-actions", () => {
     };
 });
 vi.mock("@/lib/agents/key-transfer-actions", () => ({}));
-vi.mock("@/lib/polar/providers-table", () => ({ answerProvidersPage: async () => ({ items: [], next: null }) }));
+vi.mock("@/lib/polar/providers-table", () => ({
+    answerProvidersPage: async () => ({ items: [], next: null })
+}));
 
 const actions = await import("@/app/(app)/account/organizations/[slug]/polar/actions");
 const { audienceRefusal } = await import("@/lib/agents/key-audience-read");
@@ -103,24 +114,40 @@ describe("organization key actions", () => {
 
     it("refuse an id that is not an organization", async () => {
         await expect(actions.addOrgModelKeyAction("not-a-uuid", {})).rejects.toThrow();
-        await expect(actions.addOrgModelKeyAction("0190a000-0000-7000-8000-0000000000ff", {})).rejects.toThrow();
+        await expect(
+            actions.addOrgModelKeyAction("0190a000-0000-7000-8000-0000000000ff", {})
+        ).rejects.toThrow();
         expect(state.scopes).toEqual([]);
     });
 });
 
 describe("what an audience may name", () => {
     it("lets an organization key name its own teams and roles", async () => {
-        expect(await audienceRefusal(orgKeyOwner(ORG_A), { ...EVERYONE, teams: [TEAM_A], orgRoles: ["admin"] })).toBeNull();
+        expect(
+            await audienceRefusal(orgKeyOwner(ORG_A), {
+                ...EVERYONE,
+                teams: [TEAM_A],
+                orgRoles: ["admin"]
+            })
+        ).toBeNull();
     });
 
     it("refuses another organization's team, an unknown role, and the deployment's groups", async () => {
-        expect(await audienceRefusal(orgKeyOwner(ORG_A), { ...EVERYONE, teams: [TEAM_B] })).toBe("teams");
-        expect(await audienceRefusal(orgKeyOwner(ORG_A), { ...EVERYONE, orgRoles: ["ghost"] })).toBe("orgRoles");
-        expect(await audienceRefusal(orgKeyOwner(ORG_A), { ...EVERYONE, groups: [GROUP] })).toBe("groups");
+        expect(await audienceRefusal(orgKeyOwner(ORG_A), { ...EVERYONE, teams: [TEAM_B] })).toBe(
+            "teams"
+        );
+        expect(
+            await audienceRefusal(orgKeyOwner(ORG_A), { ...EVERYONE, orgRoles: ["ghost"] })
+        ).toBe("orgRoles");
+        expect(await audienceRefusal(orgKeyOwner(ORG_A), { ...EVERYONE, groups: [GROUP] })).toBe(
+            "groups"
+        );
     });
 
     it("lets a deployment key name its groups and any team, never an organization role", async () => {
-        expect(await audienceRefusal(null, { ...EVERYONE, groups: [GROUP], teams: [TEAM_B] })).toBeNull();
+        expect(
+            await audienceRefusal(null, { ...EVERYONE, groups: [GROUP], teams: [TEAM_B] })
+        ).toBeNull();
         expect(await audienceRefusal(null, { ...EVERYONE, orgRoles: ["admin"] })).toBe("orgRoles");
     });
 

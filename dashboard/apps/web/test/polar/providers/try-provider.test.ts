@@ -4,13 +4,22 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { testable, tryChoice, tryPayerOf, tryProviderHref, tryProviderOf, withoutTry } from "@/lib/polar/try-provider";
+import {
+    testable,
+    tryChoice,
+    tryPayerOf,
+    tryProviderHref,
+    tryProviderOf,
+    withoutTry
+} from "@/lib/polar/try-provider";
 
 describe("the address", () => {
     it("links to the chat with the provider", () => {
         expect(tryProviderHref("groq")).toBe("/polar?try=groq");
         expect(tryProviderOf("?try=groq")).toBe("groq");
-        expect(tryProviderOf(new URL(`https://x.test${tryProviderHref("google-ai")}`).search)).toBe("google-ai");
+        expect(tryProviderOf(new URL(`https://x.test${tryProviderHref("google-ai")}`).search)).toBe(
+            "google-ai"
+        );
     });
 
     it("carries whose keys the test spends", () => {
@@ -37,7 +46,13 @@ describe("the address", () => {
 
 describe("the model it picks", () => {
     const providers = [
-        { provider: "groq", models: [{ provider: "groq", model: "llama-a" }, { provider: "groq", model: "llama-b" }] },
+        {
+            provider: "groq",
+            models: [
+                { provider: "groq", model: "llama-a" },
+                { provider: "groq", model: "llama-b" }
+            ]
+        },
         { provider: "xai", models: [] }
     ];
 
@@ -52,8 +67,17 @@ describe("the model it picks", () => {
     });
 
     it("pays with the owner the table asked for, and only when that owner reaches the provider", () => {
-        const paid = [{ provider: "groq", payers: ["own" as const], models: [{ provider: "groq", model: "llama-a" }] }];
-        expect(tryChoice(paid, "groq", "balanced", "own")).toMatchObject({ model: "llama-a", payer: "own" });
+        const paid = [
+            {
+                provider: "groq",
+                payers: ["own" as const],
+                models: [{ provider: "groq", model: "llama-a" }]
+            }
+        ];
+        expect(tryChoice(paid, "groq", "balanced", "own")).toMatchObject({
+            model: "llama-a",
+            payer: "own"
+        });
         expect(tryChoice(paid, "groq", "balanced", "instance")).toBeNull();
     });
 

@@ -38,7 +38,10 @@ const ownerKey = (owner: KeyOwner) => ownerTag(owner);
 
 /** Every strategy this owner set, by provider. A provider absent from the map
  *  is on the default. */
-export async function keyStrategies(owner: KeyOwner, now = Date.now()): Promise<Map<string, KeyStrategy>> {
+export async function keyStrategies(
+    owner: KeyOwner,
+    now = Date.now()
+): Promise<Map<string, KeyStrategy>> {
     const key = ownerKey(owner);
     const known = held.get(key);
     if (known && now - known.at < STRATEGY_TTL_MS) return known.strategies;
@@ -47,7 +50,9 @@ export async function keyStrategies(owner: KeyOwner, now = Date.now()): Promise<
         select: { provider: true, strategy: true },
         take: STRATEGIES_READ
     });
-    const strategies = new Map(rows.map((row) => [row.provider, keyStrategyOf(row.strategy)] as const));
+    const strategies = new Map(
+        rows.map((row) => [row.provider, keyStrategyOf(row.strategy)] as const)
+    );
     held.delete(key);
     held.set(key, { at: now, strategies });
     while (held.size > STRATEGY_OWNERS_MOST) {
@@ -74,7 +79,11 @@ export async function keyStrategyFor(owner: KeyOwner, provider: string): Promise
  * its owner: an account can only ever change its own row, and the
  * deployment's row is the one with no owner.
  */
-export async function setKeyStrategy(owner: KeyOwner, provider: string, strategy: KeyStrategy): Promise<void> {
+export async function setKeyStrategy(
+    owner: KeyOwner,
+    provider: string,
+    strategy: KeyStrategy
+): Promise<void> {
     held.delete(ownerKey(owner));
     if (strategy === DEFAULT_KEY_STRATEGY) {
         await prisma.modelKeyStrategy.deleteMany({ where: { ...ownerWhere(owner), provider } });
@@ -91,7 +100,10 @@ export async function setKeyStrategy(owner: KeyOwner, provider: string, strategy
         // Another request created the row between the two writes: the unique
         // index refused this one, and the update now finds it.
         if ((caught as { code?: string })?.code !== "P2002") throw caught;
-        await prisma.modelKeyStrategy.updateMany({ where: { ...ownerWhere(owner), provider }, data: { strategy } });
+        await prisma.modelKeyStrategy.updateMany({
+            where: { ...ownerWhere(owner), provider },
+            data: { strategy }
+        });
     }
 }
 
@@ -114,7 +126,8 @@ export async function orderByStrategy<T extends Distributable>(
     if (keys.length < 2) return [...keys];
     const strategy = await keyStrategyFor(owner, provider);
     if (strategy === "failover") return [...keys];
-    if (strategy === "round_robin") return distribute(keys, strategy, { turn: nextTurn(ownerTag(owner), provider) });
+    if (strategy === "round_robin")
+        return distribute(keys, strategy, { turn: nextTurn(ownerTag(owner), provider) });
     try {
         const ids = keys.flatMap((key) => (key.keyId ? [key.keyId] : []));
         const spend = await keySpend(ids);

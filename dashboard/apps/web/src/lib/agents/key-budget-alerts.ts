@@ -92,8 +92,17 @@ export function levelOf(used: number, cap: number): AlertLevel | null {
  * the cap that reached it - the fullest, when two reach the same level. A
  * period below 80% on every cap has none. Pure.
  */
-export function budgetCrossings(limits: KeyLimits, spend: KeySpend | undefined, now: Date): BudgetCrossing[] {
-    const spent: KeySpend = spend ?? { requestsToday: 0, tokensToday: 0, tokensThisMonth: 0, requestsThisMonth: 0 };
+export function budgetCrossings(
+    limits: KeyLimits,
+    spend: KeySpend | undefined,
+    now: Date
+): BudgetCrossing[] {
+    const spent: KeySpend = spend ?? {
+        requestsToday: 0,
+        tokensToday: 0,
+        tokensThisMonth: 0,
+        requestsThisMonth: 0
+    };
     const periods = periodsOf(now);
     const found: BudgetCrossing[] = [];
     const groups = [
@@ -108,7 +117,11 @@ export function budgetCrossings(limits: KeyLimits, spend: KeySpend | undefined, 
             const used = USED[field](spent);
             const level = levelOf(used, cap);
             if (level === null) continue;
-            if (!best || level > best.level || (level === best.level && used / cap > best.used / best.cap)) {
+            if (
+                !best ||
+                level > best.level ||
+                (level === best.level && used / cap > best.used / best.cap)
+            ) {
                 best = { period: group.period, scope: group.scope, level, field, used, cap };
             }
         }
@@ -215,7 +228,12 @@ export function webhookPayload(key: AlertKey, crossing: BudgetCrossing, now: Dat
     return {
         event: "polar.key.budget",
         at: now.toISOString(),
-        key: { id: key.id, name: key.name, provider: key.provider, owner: key.userId ? "account" : key.orgId ? "organization" : "deployment" },
+        key: {
+            id: key.id,
+            name: key.name,
+            provider: key.provider,
+            owner: key.userId ? "account" : key.orgId ? "organization" : "deployment"
+        },
         period: crossing.period,
         scope: crossing.scope,
         level: crossing.level,
@@ -241,7 +259,12 @@ export function webhookAddressOf(value: string | null | undefined): string | nul
 
 /** POST one crossing to the deployment's webhook. A webhook that fails is
  *  logged and not retried: the notification is the alert, the webhook a copy. */
-async function postWebhook(address: string, key: AlertKey, crossing: BudgetCrossing, now: Date): Promise<void> {
+async function postWebhook(
+    address: string,
+    key: AlertKey,
+    crossing: BudgetCrossing,
+    now: Date
+): Promise<void> {
     try {
         const response = await configuredRequest(
             address,
@@ -278,7 +301,11 @@ export async function sweepKeyBudgets(now = new Date()): Promise<AlertRun> {
     const run: AlertRun = { looked: 0, sent: 0 };
     while (run.looked < ALERT_KEYS_PER_RUN) {
         const page = await prisma.userModelKey.findMany({
-            where: { enabled: true, NOT: { limits: "{}" }, ...(cursor ? { id: { gt: cursor } } : {}) },
+            where: {
+                enabled: true,
+                NOT: { limits: "{}" },
+                ...(cursor ? { id: { gt: cursor } } : {})
+            },
             select: {
                 id: true,
                 userId: true,
@@ -301,13 +328,19 @@ export async function sweepKeyBudgets(now = new Date()): Promise<AlertRun> {
             .map((row) => ({ row, limits: keyLimitsOf(row.limits) }))
             .filter((entry) => hasPeriodLimits(entry.limits));
         if (limited.length > 0) {
-            const spend = await keySpend(limited.map((entry) => entry.row.id), now);
+            const spend = await keySpend(
+                limited.map((entry) => entry.row.id),
+                now
+            );
             for (const { row, limits } of limited) {
                 for (const crossing of budgetCrossings(limits, spend.get(row.id), now)) {
                     if (!(await claimAlert(row.id, crossing))) continue;
                     run.sent += 1;
                     await announce(row, crossing).catch((caught: unknown) =>
-                        console.warn("polar: budget alert not delivered", caught instanceof Error ? caught.message : "")
+                        console.warn(
+                            "polar: budget alert not delivered",
+                            caught instanceof Error ? caught.message : ""
+                        )
                     );
                     if (webhook) await postWebhook(webhook, row, crossing, now);
                 }

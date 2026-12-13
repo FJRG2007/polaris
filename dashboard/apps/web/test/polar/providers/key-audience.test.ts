@@ -40,10 +40,25 @@ describe("stored audience", () => {
 
     it("stores everyone as empty and the same restriction as the same string", () => {
         expect(storeAudience(EVERYONE)).toBe("");
-        const one = storeAudience({ groups: [GROUP, GROUP], roles: [], teams: [TEAM], orgRoles: [] });
-        const two = storeAudience({ groups: [GROUP], roles: [], teams: [TEAM, TEAM], orgRoles: [] });
+        const one = storeAudience({
+            groups: [GROUP, GROUP],
+            roles: [],
+            teams: [TEAM],
+            orgRoles: []
+        });
+        const two = storeAudience({
+            groups: [GROUP],
+            roles: [],
+            teams: [TEAM, TEAM],
+            orgRoles: []
+        });
         expect(one).toBe(two);
-        expect(readAudience(one)).toEqual({ groups: [GROUP], roles: [], teams: [TEAM], orgRoles: [] });
+        expect(readAudience(one)).toEqual({
+            groups: [GROUP],
+            roles: [],
+            teams: [TEAM],
+            orgRoles: []
+        });
     });
 
     it("refuses a value that does not read rather than opening the key", () => {
@@ -61,22 +76,41 @@ describe("who an audience admits", () => {
     });
 
     it("admits a listed group, role or team, and nobody else", () => {
-        expect(audienceAdmits(only({ groups: [GROUP] }), member({ groups: new Set([GROUP]) }), null)).toBe(true);
-        expect(audienceAdmits(only({ roles: [ROLE] }), member({ roles: new Set([ROLE]) }), null)).toBe(true);
-        expect(audienceAdmits(only({ teams: [TEAM] }), member({ teams: new Set([TEAM]) }), ORG)).toBe(true);
-        expect(audienceAdmits(only({ groups: [GROUP] }), member({ roles: new Set([ROLE]) }), null)).toBe(false);
+        expect(
+            audienceAdmits(only({ groups: [GROUP] }), member({ groups: new Set([GROUP]) }), null)
+        ).toBe(true);
+        expect(
+            audienceAdmits(only({ roles: [ROLE] }), member({ roles: new Set([ROLE]) }), null)
+        ).toBe(true);
+        expect(
+            audienceAdmits(only({ teams: [TEAM] }), member({ teams: new Set([TEAM]) }), ORG)
+        ).toBe(true);
+        expect(
+            audienceAdmits(only({ groups: [GROUP] }), member({ roles: new Set([ROLE]) }), null)
+        ).toBe(false);
     });
 
     it("matches an organization role only in the key's own organization", () => {
         const holder = member({ orgRoles: new Map([[ORG, "admin"]]) });
         expect(audienceAdmits(only({ orgRoles: ["admin"] }), holder, ORG)).toBe(true);
         expect(audienceAdmits(only({ orgRoles: ["admin"] }), holder, null)).toBe(false);
-        expect(audienceAdmits(only({ orgRoles: ["admin"] }), holder, "0190a000-0000-7000-8000-00000000000b")).toBe(false);
+        expect(
+            audienceAdmits(
+                only({ orgRoles: ["admin"] }),
+                holder,
+                "0190a000-0000-7000-8000-00000000000b"
+            )
+        ).toBe(false);
     });
 
     it("always admits the organization's owner, and a restricted member only by a listed role", () => {
-        expect(audienceAdmits(only({ teams: [TEAM] }), member({ ownedOrgs: new Set([ORG]) }), ORG)).toBe(true);
-        const guest = member({ orgRoles: new Map([[ORG, "guest"]]), restrictedOrgs: new Set([ORG]) });
+        expect(
+            audienceAdmits(only({ teams: [TEAM] }), member({ ownedOrgs: new Set([ORG]) }), ORG)
+        ).toBe(true);
+        const guest = member({
+            orgRoles: new Map([[ORG, "guest"]]),
+            restrictedOrgs: new Set([ORG])
+        });
         expect(audienceAdmits("", guest, ORG)).toBe(false);
         expect(audienceAdmits(only({ orgRoles: ["guest"] }), guest, ORG)).toBe(true);
     });

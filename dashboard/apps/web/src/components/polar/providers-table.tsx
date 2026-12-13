@@ -49,11 +49,17 @@ export function nextProviderSort(current: ProvidersQuery, by: ProviderSort): Pro
     return { ...current, sort: "name", dir: "asc" };
 }
 
-type ColumnId = "provider" | "keys" | "enabled" | "probe" | "cooling" | "lastUsed" | "spend" | "strategy";
+type ColumnId =
+    "provider" | "keys" | "enabled" | "probe" | "cooling" | "lastUsed" | "spend" | "strategy";
 
 /** The columns in order; `fold` hides the ones that matter least on a narrow
  *  screen, so the table never needs a sideways scroll. */
-const COLUMNS: ReadonlyArray<{ id: ColumnId; sort: ProviderSort | null; numeric?: boolean; fold?: string }> = [
+const COLUMNS: ReadonlyArray<{
+    id: ColumnId;
+    sort: ProviderSort | null;
+    numeric?: boolean;
+    fold?: string;
+}> = [
     { id: "provider", sort: "name" },
     { id: "keys", sort: "keys", numeric: true },
     { id: "enabled", sort: null, numeric: true, fold: "hidden md:table-cell" },
@@ -137,20 +143,30 @@ export function ProvidersTable({
                                 />
                             ))}
                             <th scope="col" className="px-3 py-2">
-                                <span className="sr-only">{t("modelKeys.providersTable.columns.actions")}</span>
+                                <span className="sr-only">
+                                    {t("modelKeys.providersTable.columns.actions")}
+                                </span>
                             </th>
                         </tr>
                     </thead>
                     {list.items.length === 0 ? (
                         <tbody>
                             <tr className="border-t border-border">
-                                <td colSpan={span} className="px-3 py-6 text-center text-muted-foreground">
+                                <td
+                                    colSpan={span}
+                                    className="px-3 py-6 text-center text-muted-foreground"
+                                >
                                     {list.loading ? (
                                         <Skeleton className="h-4 w-full" aria-hidden />
                                     ) : list.error ? (
                                         <span className="inline-flex flex-wrap items-center justify-center gap-2">
                                             {t("modelKeys.providersTable.failed")}
-                                            <Button type="button" size="sm" variant="ghost" onClick={list.retry}>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={list.retry}
+                                            >
                                                 {t("modelKeys.providersTable.retry")}
                                             </Button>
                                         </span>
@@ -183,7 +199,9 @@ export function ProvidersTable({
                                     key={row.slug}
                                     {...virtual}
                                     tabIndex={0}
-                                    aria-label={t("modelKeys.providersTable.open", { name: row.name })}
+                                    aria-label={t("modelKeys.providersTable.open", {
+                                        name: row.name
+                                    })}
                                     className="cursor-pointer border-t border-border hover:bg-card-hover focus-visible:bg-card-hover focus-visible:outline-none"
                                     onClick={() => open(row)}
                                     onKeyDown={(event) => {
@@ -196,41 +214,82 @@ export function ProvidersTable({
                                 >
                                     <td className="w-full max-w-0 px-3 py-2">
                                         <span className="flex min-w-0 items-center gap-2 font-medium">
-                                            <IntegrationLogo slug={row.slug} name={row.name} className="size-4 shrink-0" />
-                                            <span className="min-w-0 truncate" title={`${row.name}\n${row.slug}`}>
+                                            <IntegrationLogo
+                                                slug={row.slug}
+                                                name={row.name}
+                                                className="size-4 shrink-0"
+                                            />
+                                            <span
+                                                className="min-w-0 truncate"
+                                                title={`${row.name}\n${row.slug}`}
+                                            >
                                                 {row.name}
                                             </span>
                                         </span>
                                     </td>
-                                    <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">{row.keys}</td>
-                                    <td className={cn("whitespace-nowrap px-3 py-2 text-end tabular-nums", foldOf("enabled"))}>
+                                    <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">
+                                        {row.keys}
+                                    </td>
+                                    <td
+                                        className={cn(
+                                            "whitespace-nowrap px-3 py-2 text-end tabular-nums",
+                                            foldOf("enabled")
+                                        )}
+                                    >
                                         {row.enabled}/{row.keys}
                                     </td>
-                                    <td className={cn("whitespace-nowrap px-3 py-2", foldOf("probe"))}>
+                                    <td
+                                        className={cn(
+                                            "whitespace-nowrap px-3 py-2",
+                                            foldOf("probe")
+                                        )}
+                                    >
                                         <ProbeCell probe={row.probe} />
                                     </td>
-                                    <td className={cn("whitespace-nowrap px-3 py-2", foldOf("cooling"))}>
+                                    <td
+                                        className={cn(
+                                            "whitespace-nowrap px-3 py-2",
+                                            foldOf("cooling")
+                                        )}
+                                    >
                                         {row.coolingUntil ? (
                                             <RelativeTime iso={row.coolingUntil} tense="future" />
                                         ) : (
                                             <span className="text-muted-foreground">-</span>
                                         )}
                                     </td>
-                                    <td className={cn("whitespace-nowrap px-3 py-2", foldOf("lastUsed"))}>
+                                    <td
+                                        className={cn(
+                                            "whitespace-nowrap px-3 py-2",
+                                            foldOf("lastUsed")
+                                        )}
+                                    >
                                         {row.lastUsedAt ? (
                                             <RelativeTime iso={row.lastUsedAt} />
                                         ) : (
-                                            <span className="text-muted-foreground">{t("modelKeys.providersTable.never")}</span>
+                                            <span className="text-muted-foreground">
+                                                {t("modelKeys.providersTable.never")}
+                                            </span>
                                         )}
                                     </td>
-                                    <td className={cn("whitespace-nowrap px-3 py-2 text-end tabular-nums", foldOf("spend"))}>
+                                    <td
+                                        className={cn(
+                                            "whitespace-nowrap px-3 py-2 text-end tabular-nums",
+                                            foldOf("spend")
+                                        )}
+                                    >
                                         {row.monthSpendUsd === null ? (
                                             <span className="text-muted-foreground">-</span>
                                         ) : (
                                             formatUsd(row.monthSpendUsd, locale)
                                         )}
                                     </td>
-                                    <td className={cn("whitespace-nowrap px-3 py-2", foldOf("strategy"))}>
+                                    <td
+                                        className={cn(
+                                            "whitespace-nowrap px-3 py-2",
+                                            foldOf("strategy")
+                                        )}
+                                    >
                                         {tp(`gatewayKeys.strategy.${row.strategy}`)}
                                     </td>
                                     <td
@@ -244,8 +303,13 @@ export function ProvidersTable({
                                                 type="button"
                                                 size="sm"
                                                 variant="ghost"
-                                                aria-label={t("modelKeys.providersTable.editNamed", { name: row.name })}
-                                                title={t("modelKeys.providersTable.editNamed", { name: row.name })}
+                                                aria-label={t(
+                                                    "modelKeys.providersTable.editNamed",
+                                                    { name: row.name }
+                                                )}
+                                                title={t("modelKeys.providersTable.editNamed", {
+                                                    name: row.name
+                                                })}
                                                 onClick={() => open(row)}
                                             >
                                                 <Pencil className="size-4" aria-hidden />
@@ -254,8 +318,12 @@ export function ProvidersTable({
                                                 type="button"
                                                 size="sm"
                                                 variant="ghost"
-                                                aria-label={t("modelKeys.providersTable.addNamed", { name: row.name })}
-                                                title={t("modelKeys.providersTable.addNamed", { name: row.name })}
+                                                aria-label={t("modelKeys.providersTable.addNamed", {
+                                                    name: row.name
+                                                })}
+                                                title={t("modelKeys.providersTable.addNamed", {
+                                                    name: row.name
+                                                })}
                                                 onClick={() => hub?.open("key", row.slug)}
                                             >
                                                 <Plus className="size-4" aria-hidden />
@@ -311,7 +379,9 @@ function TestAction({ row, test }: { row: ProviderTableRow; test: ProvidersTestS
                                   if (outcome.error) toast.show({ title: outcome.error });
                                   else router.push(href);
                               })
-                              .catch(() => toast.show({ title: t("modelKeys.providersTable.testFailed") }));
+                              .catch(() =>
+                                  toast.show({ title: t("modelKeys.providersTable.testFailed") })
+                              );
                       }
                     : undefined
             }
@@ -348,14 +418,21 @@ function Header({
         <th
             scope="col"
             aria-sort={active ? (query.dir === "asc" ? "ascending" : "descending") : undefined}
-            className={cn("whitespace-nowrap px-3 py-2 font-medium", numeric ? "text-end" : "text-start", fold)}
+            className={cn(
+                "whitespace-nowrap px-3 py-2 font-medium",
+                numeric ? "text-end" : "text-start",
+                fold
+            )}
         >
             {by === null ? (
                 label
             ) : (
                 <button
                     type="button"
-                    className={cn("inline-flex items-center gap-1 rounded hover:text-foreground", active && "text-foreground")}
+                    className={cn(
+                        "inline-flex items-center gap-1 rounded hover:text-foreground",
+                        active && "text-foreground"
+                    )}
                     title={`${sortLabel}: ${label}`}
                     onClick={() => onSort(by)}
                 >
@@ -378,7 +455,11 @@ function ProbeCell({ probe }: { probe: ProviderTableRow["probe"] }) {
     return (
         <span
             className={cn(
-                probe.refused > 0 ? "text-danger" : probe.ready > 0 ? "text-foreground" : "text-muted-foreground"
+                probe.refused > 0
+                    ? "text-danger"
+                    : probe.ready > 0
+                      ? "text-foreground"
+                      : "text-muted-foreground"
             )}
         >
             {parts.join(" / ")}

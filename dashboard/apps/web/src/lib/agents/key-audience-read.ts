@@ -16,15 +16,31 @@ const MEMBERSHIPS_READ = 1_000;
 /** What this person is a member of, in five indexed reads. */
 export async function membershipOf(userId: string): Promise<Membership> {
     const [groups, roles, teams, members, owned] = await Promise.all([
-        prisma.groupMember.findMany({ where: { userId }, select: { groupId: true }, take: MEMBERSHIPS_READ }),
-        prisma.userRole.findMany({ where: { userId }, select: { roleId: true }, take: MEMBERSHIPS_READ }),
-        prisma.teamMember.findMany({ where: { userId }, select: { teamId: true }, take: MEMBERSHIPS_READ }),
+        prisma.groupMember.findMany({
+            where: { userId },
+            select: { groupId: true },
+            take: MEMBERSHIPS_READ
+        }),
+        prisma.userRole.findMany({
+            where: { userId },
+            select: { roleId: true },
+            take: MEMBERSHIPS_READ
+        }),
+        prisma.teamMember.findMany({
+            where: { userId },
+            select: { teamId: true },
+            take: MEMBERSHIPS_READ
+        }),
         prisma.organizationMember.findMany({
             where: { userId },
             select: { orgId: true, role: true, restricted: true, suspendedAt: true },
             take: MEMBERSHIPS_READ
         }),
-        prisma.organization.findMany({ where: { ownerId: userId }, select: { id: true }, take: MEMBERSHIPS_READ })
+        prisma.organization.findMany({
+            where: { ownerId: userId },
+            select: { id: true },
+            take: MEMBERSHIPS_READ
+        })
     ]);
     return {
         groups: new Set(groups.map((row) => row.groupId)),
@@ -33,7 +49,9 @@ export async function membershipOf(userId: string): Promise<Membership> {
         orgRoles: new Map(members.map((row) => [row.orgId, row.role] as const)),
         ownedOrgs: new Set(owned.map((row) => row.id)),
         restrictedOrgs: new Set(
-            members.filter((row) => row.restricted || row.suspendedAt !== null).map((row) => row.orgId)
+            members
+                .filter((row) => row.restricted || row.suspendedAt !== null)
+                .map((row) => row.orgId)
         )
     };
 }
@@ -77,20 +95,35 @@ export async function searchAudience(
     if (!audienceKindsFor(owner).includes(kind)) return { items: [], next: null };
     const skip = cursor ? Math.max(0, Number.parseInt(cursor, 10) || 0) : 0;
     const name = query ? { name: { contains: query, mode: "insensitive" as const } } : {};
-    const page = { orderBy: [{ name: "asc" as const }, { id: "asc" as const }], skip, take: AUDIENCE_PAGE + 1 };
+    const page = {
+        orderBy: [{ name: "asc" as const }, { id: "asc" as const }],
+        skip,
+        take: AUDIENCE_PAGE + 1
+    };
     const orgId = isOrgOwner(owner) ? owner.orgId : null;
     let rows: AudienceChoice[];
     if (kind === "groups") {
-        rows = await prisma.group.findMany({ where: name, select: { id: true, name: true }, ...page });
+        rows = await prisma.group.findMany({
+            where: name,
+            select: { id: true, name: true },
+            ...page
+        });
     } else if (kind === "roles") {
-        rows = await prisma.role.findMany({ where: name, select: { id: true, name: true }, ...page });
+        rows = await prisma.role.findMany({
+            where: name,
+            select: { id: true, name: true },
+            ...page
+        });
     } else if (kind === "teams") {
         const teams = await prisma.team.findMany({
             where: { ...name, ...(orgId ? { orgId } : {}) },
             select: { id: true, name: true, org: { select: { name: true } } },
             ...page
         });
-        rows = teams.map((team) => ({ id: team.id, name: orgId ? team.name : `${team.org.name} / ${team.name}` }));
+        rows = teams.map((team) => ({
+            id: team.id,
+            name: orgId ? team.name : `${team.org.name} / ${team.name}`
+        }));
     } else {
         const roles = await prisma.orgRole.findMany({
             where: { ...name, orgId: orgId ?? undefined },
@@ -100,19 +133,31 @@ export async function searchAudience(
         rows = roles.map((role) => ({ id: role.slug, name: role.name }));
     }
     const more = rows.length > AUDIENCE_PAGE;
-    return { items: rows.slice(0, AUDIENCE_PAGE), next: more ? String(skip + AUDIENCE_PAGE) : null };
+    return {
+        items: rows.slice(0, AUDIENCE_PAGE),
+        next: more ? String(skip + AUDIENCE_PAGE) : null
+    };
 }
 
 /** The names of the ids an audience holds, so a dialog opens with its chips
  *  named. An id that no longer exists is left out. */
-export async function audienceLabels(owner: KeyOwner, audience: KeyAudience): Promise<Record<string, string>> {
+export async function audienceLabels(
+    owner: KeyOwner,
+    audience: KeyAudience
+): Promise<Record<string, string>> {
     const orgId = isOrgOwner(owner) ? owner.orgId : null;
     const [groups, roles, teams, orgRoles] = await Promise.all([
         audience.groups.length
-            ? prisma.group.findMany({ where: { id: { in: audience.groups } }, select: { id: true, name: true } })
+            ? prisma.group.findMany({
+                  where: { id: { in: audience.groups } },
+                  select: { id: true, name: true }
+              })
             : [],
         audience.roles.length
-            ? prisma.role.findMany({ where: { id: { in: audience.roles } }, select: { id: true, name: true } })
+            ? prisma.role.findMany({
+                  where: { id: { in: audience.roles } },
+                  select: { id: true, name: true }
+              })
             : [],
         audience.teams.length
             ? prisma.team.findMany({
@@ -146,7 +191,10 @@ export async function audienceRefusal(
 ): Promise<keyof KeyAudience | "owner" | null> {
     if (typeof owner === "string") {
         const restricted =
-            audience.groups.length + audience.roles.length + audience.teams.length + audience.orgRoles.length;
+            audience.groups.length +
+            audience.roles.length +
+            audience.teams.length +
+            audience.orgRoles.length;
         return restricted > 0 ? "owner" : null;
     }
     if (isOrgOwner(owner)) {
@@ -157,7 +205,9 @@ export async function audienceRefusal(
                 ? prisma.team.count({ where: { orgId: owner.orgId, id: { in: audience.teams } } })
                 : 0,
             audience.orgRoles.length
-                ? prisma.orgRole.count({ where: { orgId: owner.orgId, slug: { in: audience.orgRoles } } })
+                ? prisma.orgRole.count({
+                      where: { orgId: owner.orgId, slug: { in: audience.orgRoles } }
+                  })
                 : 0
         ]);
         if (teams !== new Set(audience.teams).size) return "teams";
@@ -186,7 +236,10 @@ export async function audienceRefusal(
  */
 export function audienceReader(userId: string | null) {
     let member: Promise<Membership> | null = null;
-    return async <T extends { audience?: string }>(rows: T[], orgId: string | null): Promise<T[]> => {
+    return async <T extends { audience?: string }>(
+        rows: T[],
+        orgId: string | null
+    ): Promise<T[]> => {
         if (userId === null || rows.length === 0) return rows;
         // An organization's keys are always checked: even one open to everyone
         // is not for a restricted or suspended member of it.

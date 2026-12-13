@@ -52,7 +52,10 @@ import { ProviderSelect, type ProviderReader } from "@/components/model-keys/pro
 import type { KeyHealthView, KeyLimits } from "@/lib/agents/key-limits";
 import { isCoolingState, revivedStatus } from "@/lib/agents/key-status";
 import { KeyLimitsDialog, KeyStanding } from "@/components/model-keys/key-standing";
-import { KeyAudienceDialog, type KeyAudienceActions } from "@/components/model-keys/key-audience-dialog";
+import {
+    KeyAudienceDialog,
+    type KeyAudienceActions
+} from "@/components/model-keys/key-audience-dialog";
 import { isEveryone, type KeyAudience } from "@/lib/agents/key-audience";
 import { AddConnectionDialog } from "@/components/model-keys/add-connection";
 import { useHubFlow, type ConnectionOption } from "@/components/model-keys/connection-hub";
@@ -1121,7 +1124,9 @@ export function ModelKeysView({
                                             }
                                             onRevive={revive ? () => void revive(row) : null}
                                             onAudience={
-                                                canRestrict && !env ? () => setAudiencing(row) : null
+                                                canRestrict && !env
+                                                    ? () => setAudiencing(row)
+                                                    : null
                                             }
                                             machine={
                                                 signin
@@ -1579,7 +1584,9 @@ function KeyRow({
                         </Badge>
                     ) : null}
                     {row.enabled ? null : <Badge className="shrink-0">{t("modelKeys.off")}</Badge>}
-                    {onAudience && row.audience !== undefined && (row.audience === null || !isEveryone(row.audience)) ? (
+                    {onAudience &&
+                    row.audience !== undefined &&
+                    (row.audience === null || !isEveryone(row.audience)) ? (
                         <Badge className="shrink-0" title={t("modelKeys.audience.restrictedHint")}>
                             {t("modelKeys.audience.restricted")}
                         </Badge>

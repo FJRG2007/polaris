@@ -78,11 +78,7 @@ export function ConnectionHub({ children }: { children: ReactNode }) {
     );
 
     const register = useCallback(
-        (
-            method: HubFlow,
-            opener: ConnectionOpener,
-            options: readonly ConnectionOption[]
-        ) => {
+        (method: HubFlow, opener: ConnectionOpener, options: readonly ConnectionOption[]) => {
             openers.current.set(method, opener);
             setRegistered((current) => new Map(current).set(method, options));
             return () => {

@@ -25,9 +25,12 @@ vi.mock("next/link", () => ({
 const push = vi.fn();
 const setScope = vi.fn(async (_value: string) => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@/app/(app)/scope-actions", () => ({ setWorkspaceScopeAction: (value: string) => setScope(value) }));
+vi.mock("@/app/(app)/scope-actions", () => ({
+    setWorkspaceScopeAction: (value: string) => setScope(value)
+}));
 
-const { ProvidersTable, nextProviderSort, DEFAULT_QUERY } = await import("@/components/polar/providers-table");
+const { ProvidersTable, nextProviderSort, DEFAULT_QUERY } =
+    await import("@/components/polar/providers-table");
 const { ConnectionHub, useHubFlow } = await import("@/components/model-keys/connection-hub");
 
 afterEach(cleanup);
@@ -131,11 +134,15 @@ describe("providers table", () => {
     it("asks the server again for a search, and says when nothing matches", async () => {
         const load = vi.fn(async () => ({ items: [] as ProviderTableRow[], next: null }));
         draw([row()], load);
-        fireEvent.change(screen.getByRole("searchbox", { name: "Search providers" }), { target: { value: "zzz" } });
+        fireEvent.change(screen.getByRole("searchbox", { name: "Search providers" }), {
+            target: { value: "zzz" }
+        });
         await waitFor(() => expect(load).toHaveBeenCalled());
         const [, params] = load.mock.calls.at(-1) as unknown as [string | null, { q: string }];
         expect(params.q).toBe("zzz");
-        await waitFor(() => expect(screen.getByText("No provider matches that search.")).toBeTruthy());
+        await waitFor(() =>
+            expect(screen.getByText("No provider matches that search.")).toBeTruthy()
+        );
     });
 
     it("says so when the owner has no keys", () => {
@@ -149,7 +156,13 @@ describe("sorting by a header", () => {
         const spend = nextProviderSort(DEFAULT_QUERY, "spend");
         expect(spend).toMatchObject({ sort: "spend", dir: "desc" });
         expect(nextProviderSort(spend, "spend")).toMatchObject({ sort: "spend", dir: "asc" });
-        expect(nextProviderSort(nextProviderSort(spend, "spend"), "spend")).toMatchObject({ sort: "name", dir: "asc" });
-        expect(nextProviderSort(DEFAULT_QUERY, "name")).toMatchObject({ sort: "name", dir: "desc" });
+        expect(nextProviderSort(nextProviderSort(spend, "spend"), "spend")).toMatchObject({
+            sort: "name",
+            dir: "asc"
+        });
+        expect(nextProviderSort(DEFAULT_QUERY, "name")).toMatchObject({
+            sort: "name",
+            dir: "desc"
+        });
     });
 });

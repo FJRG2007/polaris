@@ -19,9 +19,27 @@ vi.mock("@polaris/db", () => ({
                 calls.where.push(args.where);
                 if (args.by.length === 1) return [{ provider: "groq", _count: { _all: 1 } }];
                 return [
-                    { provider: "groq", enabled: true, probeState: "ready", _count: { _all: 1 }, _max: { lastUsedAt: EARLIER, coolingUntil: LATER } },
-                    { provider: "groq", enabled: false, probeState: "refused", _count: { _all: 1 }, _max: { lastUsedAt: null, coolingUntil: EARLIER } },
-                    { provider: "anthropic", enabled: false, probeState: "unknown", _count: { _all: 3 }, _max: { lastUsedAt: null, coolingUntil: null } }
+                    {
+                        provider: "groq",
+                        enabled: true,
+                        probeState: "ready",
+                        _count: { _all: 1 },
+                        _max: { lastUsedAt: EARLIER, coolingUntil: LATER }
+                    },
+                    {
+                        provider: "groq",
+                        enabled: false,
+                        probeState: "refused",
+                        _count: { _all: 1 },
+                        _max: { lastUsedAt: null, coolingUntil: EARLIER }
+                    },
+                    {
+                        provider: "anthropic",
+                        enabled: false,
+                        probeState: "unknown",
+                        _count: { _all: 3 },
+                        _max: { lastUsedAt: null, coolingUntil: null }
+                    }
                 ];
             }),
             findMany: vi.fn(async (args: { distinct?: string[] }) =>
@@ -46,7 +64,9 @@ vi.mock("@polaris/db", () => ({
                 ];
             })
         },
-        modelKeyStrategy: { findMany: vi.fn(async () => [{ provider: "groq", strategy: "round_robin" }]) }
+        modelKeyStrategy: {
+            findMany: vi.fn(async () => [{ provider: "groq", strategy: "round_robin" }])
+        }
     }
 }));
 
@@ -78,13 +98,22 @@ describe("provider rows", () => {
             firstKeyId: "g1"
         });
         const anthropic = rows.find((row) => row.slug === "anthropic");
-        expect(anthropic).toMatchObject({ keys: 3, enabled: 0, usable: 0, monthSpendUsd: null, strategy: "failover", coolingUntil: null });
+        expect(anthropic).toMatchObject({
+            keys: 3,
+            enabled: 0,
+            usable: 0,
+            monthSpendUsd: null,
+            strategy: "failover",
+            coolingUntil: null
+        });
     });
 
     it("reads one owner's rows only, and this month's spend", async () => {
         await table.providerRows(orgKeyOwner(ORG), NOW);
         for (const where of calls.where) expect(where).toMatchObject({ userId: null, orgId: ORG });
-        expect(calls.usage[0]).toMatchObject({ where: { createdAt: { gte: new Date("2026-12-01T00:00:00Z") } } });
+        expect(calls.usage[0]).toMatchObject({
+            where: { createdAt: { gte: new Date("2026-12-01T00:00:00Z") } }
+        });
         calls.where = [];
         await table.providerRows(null, NOW);
         for (const where of calls.where) expect(where).toMatchObject({ userId: null, orgId: null });
@@ -93,10 +122,20 @@ describe("provider rows", () => {
 
 describe("a page", () => {
     it("is sorted on the server and cut with a cursor", async () => {
-        const first = await table.providersPage(null, { q: "", sort: "keys", dir: "desc" }, null, 1);
+        const first = await table.providersPage(
+            null,
+            { q: "", sort: "keys", dir: "desc" },
+            null,
+            1
+        );
         expect(first.items.map((row) => row.slug)).toEqual(["anthropic"]);
         expect(first.next).toBe("1");
-        const second = await table.providersPage(null, { q: "", sort: "keys", dir: "desc" }, first.next, 1);
+        const second = await table.providersPage(
+            null,
+            { q: "", sort: "keys", dir: "desc" },
+            first.next,
+            1
+        );
         expect(second.items.map((row) => row.slug)).toEqual(["groq"]);
         expect(second.next).toBeNull();
     });
@@ -107,8 +146,12 @@ describe("a page", () => {
     });
 
     it("refuses input that does not validate", async () => {
-        expect(await table.answerProvidersPage(null, null, { sort: "nope" }, 10)).toEqual({ error: "invalid" });
-        expect(await table.answerProvidersPage(null, "x".repeat(50), {}, 10)).toEqual({ error: "invalid" });
+        expect(await table.answerProvidersPage(null, null, { sort: "nope" }, 10)).toEqual({
+            error: "invalid"
+        });
+        expect(await table.answerProvidersPage(null, "x".repeat(50), {}, 10)).toEqual({
+            error: "invalid"
+        });
     });
 });
 
@@ -119,7 +162,15 @@ describe("sorting", () => {
             { slug: "b", name: "B", monthSpendUsd: 2 },
             { slug: "c", name: "C", monthSpendUsd: 1 }
         ] as unknown as Parameters<typeof table.sortRows>[0];
-        expect(table.sortRows(rows, "spend", "desc").map((row) => row.slug)).toEqual(["b", "c", "a"]);
-        expect(table.sortRows(rows, "spend", "asc").map((row) => row.slug)).toEqual(["c", "b", "a"]);
+        expect(table.sortRows(rows, "spend", "desc").map((row) => row.slug)).toEqual([
+            "b",
+            "c",
+            "a"
+        ]);
+        expect(table.sortRows(rows, "spend", "asc").map((row) => row.slug)).toEqual([
+            "c",
+            "b",
+            "a"
+        ]);
     });
 });

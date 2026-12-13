@@ -24,7 +24,15 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         $queryRaw: async (query: { strings: TemplateStringsArray; values: unknown[] }) => {
             state.raw.push(query);
-            return [{ day: new Date("2026-11-30T09:00:00Z"), answers: 4n, input: 40n, output: 10n, cost: 0.1 }];
+            return [
+                {
+                    day: new Date("2026-11-30T09:00:00Z"),
+                    answers: 4n,
+                    input: 40n,
+                    output: 10n,
+                    cost: 0.1
+                }
+            ];
         },
         polarUsage: {
             groupBy: async (args: Record<string, any>) => {
@@ -32,21 +40,67 @@ vi.mock("@polaris/db", () => ({
                 const by = args.by.join(",");
                 if (by === "provider")
                     return [
-                        { provider: "groq", _count: { _all: 8 }, _sum: { inputTokens: 80, outputTokens: 20, cachedTokens: 5, costUsd: 0 }, _avg: { answerMs: 1200.4 } }
+                        {
+                            provider: "groq",
+                            _count: { _all: 8 },
+                            _sum: {
+                                inputTokens: 80,
+                                outputTokens: 20,
+                                cachedTokens: 5,
+                                costUsd: 0
+                            },
+                            _avg: { answerMs: 1200.4 }
+                        }
                     ];
                 if (by === "keyId,provider")
                     return [
-                        { keyId: "mine", provider: "groq", _count: { _all: 5 }, _sum: { inputTokens: 50, outputTokens: 10, cachedTokens: 0, costUsd: 0 }, _avg: { answerMs: 900 } },
-                        { keyId: "shared", provider: "groq", _count: { _all: 2 }, _sum: { inputTokens: 20, outputTokens: 5, cachedTokens: 0, costUsd: 0 }, _avg: { answerMs: null } },
-                        { keyId: "theirs", provider: "groq", _count: { _all: 1 }, _sum: { inputTokens: 10, outputTokens: 5, cachedTokens: 0, costUsd: 0 }, _avg: { answerMs: null } },
-                        { keyId: "team", provider: "groq", _count: { _all: 1 }, _sum: { inputTokens: 10, outputTokens: 5, cachedTokens: 0, costUsd: 0 }, _avg: { answerMs: null } }
+                        {
+                            keyId: "mine",
+                            provider: "groq",
+                            _count: { _all: 5 },
+                            _sum: {
+                                inputTokens: 50,
+                                outputTokens: 10,
+                                cachedTokens: 0,
+                                costUsd: 0
+                            },
+                            _avg: { answerMs: 900 }
+                        },
+                        {
+                            keyId: "shared",
+                            provider: "groq",
+                            _count: { _all: 2 },
+                            _sum: { inputTokens: 20, outputTokens: 5, cachedTokens: 0, costUsd: 0 },
+                            _avg: { answerMs: null }
+                        },
+                        {
+                            keyId: "theirs",
+                            provider: "groq",
+                            _count: { _all: 1 },
+                            _sum: { inputTokens: 10, outputTokens: 5, cachedTokens: 0, costUsd: 0 },
+                            _avg: { answerMs: null }
+                        },
+                        {
+                            keyId: "team",
+                            provider: "groq",
+                            _count: { _all: 1 },
+                            _sum: { inputTokens: 10, outputTokens: 5, cachedTokens: 0, costUsd: 0 },
+                            _avg: { answerMs: null }
+                        }
                     ];
                 if (by === "fellBackFrom")
                     return [
                         { fellBackFrom: "groq/llama", _count: { _all: 2 } },
                         { fellBackFrom: "cerebras/glm", _count: { _all: 3 } }
                     ];
-                if (by === "userId") return [{ userId: "u9", _count: { _all: 8 }, _sum: { inputTokens: 80, outputTokens: 20, costUsd: 0.2 } }];
+                if (by === "userId")
+                    return [
+                        {
+                            userId: "u9",
+                            _count: { _all: 8 },
+                            _sum: { inputTokens: 80, outputTokens: 20, costUsd: 0.2 }
+                        }
+                    ];
                 return [];
             },
             count: async (args: Record<string, any>) => {
@@ -55,7 +109,11 @@ vi.mock("@polaris/db", () => ({
             },
             aggregate: async (args: Record<string, any>) => {
                 state.aggregates.push(args);
-                return { _count: { _all: 8 }, _avg: { answerMs: 1000.6 }, _sum: { inputTokens: 80, outputTokens: 20, cachedTokens: 5, costUsd: 0.2 } };
+                return {
+                    _count: { _all: 8 },
+                    _avg: { answerMs: 1000.6 },
+                    _sum: { inputTokens: 80, outputTokens: 20, cachedTokens: 5, costUsd: 0.2 }
+                };
             }
         },
         userModelKey: {
@@ -114,7 +172,14 @@ describe("the pure parts", () => {
 
     it("lists a provider that only refused, at a rate of nothing", () => {
         const slices = insights.providerSlices([], new Map([["cerebras", 2]]));
-        expect(slices).toEqual([expect.objectContaining({ provider: "cerebras", answers: 0, failures: 2, successRate: 0 })]);
+        expect(slices).toEqual([
+            expect.objectContaining({
+                provider: "cerebras",
+                answers: 0,
+                failures: 2,
+                successRate: 0
+            })
+        ]);
     });
 });
 
@@ -129,10 +194,12 @@ describe("one person's breakdowns", () => {
         expect(state.groups.some((query) => query.by[0] === "userId")).toBe(false);
         expect(found).toMatchObject({ attempts: 13, failures: 5, cacheHits: 3, avgAnswerMs: 1001 });
         expect(found.successRate).toBeCloseTo(8 / 13);
-        expect(found.providers.map((row) => [row.provider, row.failures, row.successRate])).toEqual([
-            ["groq", 2, 0.8],
-            ["cerebras", 3, 0]
-        ]);
+        expect(found.providers.map((row) => [row.provider, row.failures, row.successRate])).toEqual(
+            [
+                ["groq", 2, 0.8],
+                ["cerebras", 3, 0]
+            ]
+        );
         expect(found.keys.map((row) => [row.keyId, row.name, row.owner])).toEqual([
             ["mine", "work", "own"],
             ["shared", "deploy-key", "instance"],
@@ -154,7 +221,11 @@ describe("failures from the router's record of every step", () => {
     });
 
     it("counts each refused step against the provider that refused, a call that failed everywhere included", async () => {
-        state.outcomes = [step("groq", "ok", 8), step("groq", "rate", 1), step("mistral", "down", 4)];
+        state.outcomes = [
+            step("groq", "ok", 8),
+            step("groq", "rate", 1),
+            step("mistral", "down", 4)
+        ];
         const found = await insights.usageInsights("u1", "7d", NOW);
         expect(found).toMatchObject({ attempts: 13, failures: 5 });
         expect(found.providers.map((row) => [row.provider, row.failures])).toEqual([
@@ -167,14 +238,19 @@ describe("failures from the router's record of every step", () => {
         await insights.usageInsights("u1", "7d", NOW);
         expect(state.outcomeReads).toHaveLength(1);
         expect(state.outcomeReads[0]!.where.userId).toBe("u1");
-        expect(state.outcomeReads[0]!.where.createdAt.gte.toISOString()).toBe("2026-11-24T00:00:00.000Z");
+        expect(state.outcomeReads[0]!.where.createdAt.gte.toISOString()).toBe(
+            "2026-11-24T00:00:00.000Z"
+        );
         expect(state.outcomeReads[0]!.take).toBeGreaterThan(0);
     });
 
     it("reads every account's steps for the deployment's report", async () => {
         const found = await insights.usageInsights(null, "7d", NOW);
         expect(state.outcomeReads[0]!.where.userId).toBeUndefined();
-        expect(found.keys.find((row) => row.keyId === "team")).toMatchObject({ owner: "other", name: null });
+        expect(found.keys.find((row) => row.keyId === "team")).toMatchObject({
+            owner: "other",
+            name: null
+        });
     });
 
     it("falls back to the answers that stood in when the record cannot be read", async () => {
@@ -204,12 +280,21 @@ describe("the deployment's report", () => {
         expect(all.bucket).toBe("hour");
         expect(all.days).toHaveLength(24);
         expect(new Date(all.from).toISOString()).toBe("2026-11-29T11:00:00.000Z");
-        expect(all.days.find((bucket) => bucket.answers > 0)?.t).toBe(Date.parse("2026-11-30T09:00:00Z"));
+        expect(all.days.find((bucket) => bucket.answers > 0)?.t).toBe(
+            Date.parse("2026-11-30T09:00:00Z")
+        );
         expect(state.raw[0]!.strings.join("?")).toContain("date_trunc('hour'");
         expect(state.raw[0]!.strings.join("?")).not.toContain("userId");
         for (const query of state.groups) expect(query.where.userId).toBeUndefined();
-        expect(all.totals).toMatchObject({ answers: 8, inputTokens: 80, outputTokens: 20, unpriced: 1 });
-        expect(all.insights?.people).toEqual([{ userId: "u9", name: "Ada", answers: 8, tokens: 100, costUsd: 0.2 }]);
+        expect(all.totals).toMatchObject({
+            answers: 8,
+            inputTokens: 80,
+            outputTokens: 20,
+            unpriced: 1
+        });
+        expect(all.insights?.people).toEqual([
+            { userId: "u9", name: "Ada", answers: 8, tokens: 100, costUsd: 0.2 }
+        ]);
         expect(all.insights?.keys.map((row) => row.name)).toEqual([null, "deploy-key", null, null]);
         expect(all.chats).toEqual([]);
     });

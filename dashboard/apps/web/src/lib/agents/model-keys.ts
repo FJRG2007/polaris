@@ -37,7 +37,13 @@ import {
     ANTHROPIC_HEADERS_ENV,
     ANTHROPIC_WORKSPACE_HEADER
 } from "@/lib/agents/agent-providers";
-import { agentSignins, isSigninRow, isSigninSlug, SIGNIN_PREFIX, signinSlug } from "@/lib/agents/agent-signins";
+import {
+    agentSignins,
+    isSigninRow,
+    isSigninSlug,
+    SIGNIN_PREFIX,
+    signinSlug
+} from "@/lib/agents/agent-signins";
 import {
     encryptSecret,
     decryptSecret,
@@ -57,7 +63,14 @@ import {
     type CloudCredential
 } from "@/lib/agents/cloud-credentials";
 import { freshLogin } from "@/lib/agents/provider-login-refresh";
-import { INSTANCE, isOrgOwner, orgKeyOwner, ownerData, ownerWhere, type KeyOwner } from "@/lib/agents/key-owner";
+import {
+    INSTANCE,
+    isOrgOwner,
+    orgKeyOwner,
+    ownerData,
+    ownerWhere,
+    type KeyOwner
+} from "@/lib/agents/key-owner";
 import { readAudience, type KeyAudience } from "@/lib/agents/key-audience";
 import { audienceReader } from "@/lib/agents/key-audience-read";
 
@@ -230,7 +243,9 @@ export async function listModelKeys(owner: KeyOwner): Promise<ModelKeyView[]> {
     const missing = rows.filter((row) => row.keyHint === null).map((row) => row.id);
     if (missing.length === 0) return rows.map(toView);
     const filled = await backfillKeyHints(missing);
-    return rows.map((row) => toView(filled.has(row.id) ? { ...row, keyHint: filled.get(row.id)! } : row));
+    return rows.map((row) =>
+        toView(filled.has(row.id) ? { ...row, keyHint: filled.get(row.id)! } : row)
+    );
 }
 
 /**
@@ -244,7 +259,14 @@ export async function listModelKeys(owner: KeyOwner): Promise<ModelKeyView[]> {
 async function backfillKeyHints(ids: string[]): Promise<Map<string, string>> {
     const rows = await prisma.userModelKey.findMany({
         where: { id: { in: ids }, keyHint: null },
-        select: { id: true, provider: true, config: true, encryptedSecret: true, secretNonce: true, secretKeyId: true }
+        select: {
+            id: true,
+            provider: true,
+            config: true,
+            encryptedSecret: true,
+            secretNonce: true,
+            secretKeyId: true
+        }
     });
     const filled = new Map<string, string>();
     for (const row of rows) {
@@ -254,7 +276,10 @@ async function backfillKeyHints(ids: string[]): Promise<Map<string, string>> {
     }
     await Promise.all(
         [...filled].map(([id, hint]) =>
-            prisma.userModelKey.updateMany({ where: { id, keyHint: null }, data: { keyHint: hint } })
+            prisma.userModelKey.updateMany({
+                where: { id, keyHint: null },
+                data: { keyHint: hint }
+            })
         )
     );
     return filled;
@@ -290,7 +315,10 @@ export async function heldModelKey(
     });
     if (!row) return null;
     const secret = readSecret(row);
-    return { secret: secret === null ? null : spendableSecret(secret), workspaceId: workspaceOf(row.config) };
+    return {
+        secret: secret === null ? null : spendableSecret(secret),
+        workspaceId: workspaceOf(row.config)
+    };
 }
 
 /** The stored cloud credential of one of this owner's keys, for the server to
@@ -315,7 +343,10 @@ export async function heldCloudCredential(
     if (!row) return null;
     const secret = readSecret(row);
     const credential = secret === null ? null : readCloudSecret(secret);
-    return { provider: row.provider, credential: credential?.provider === row.provider ? credential : null };
+    return {
+        provider: row.provider,
+        credential: credential?.provider === row.provider ? credential : null
+    };
 }
 
 /**
@@ -435,7 +466,11 @@ export async function storedSecretIndexes(
 
 /** The names this owner's keys already use, for naming imported ones. */
 export async function modelKeyNames(owner: KeyOwner, take = 2_000): Promise<Set<string>> {
-    const rows = await prisma.userModelKey.findMany({ where: ownerWhere(owner), select: { name: true }, take });
+    const rows = await prisma.userModelKey.findMany({
+        where: ownerWhere(owner),
+        select: { name: true },
+        take
+    });
     return new Set(rows.map((row) => row.name.toLowerCase()));
 }
 
@@ -566,7 +601,11 @@ export async function setModelKeyLimits(
 /** Set who may spend one of a deployment's or organization's keys
  *  (`key-audience.ts`). False when the owner holds no such key. The caller has
  *  checked every id in it against the owner (`audienceRefusal`). */
-export async function setModelKeyAudience(owner: KeyOwner, id: string, audience: string): Promise<boolean> {
+export async function setModelKeyAudience(
+    owner: KeyOwner,
+    id: string,
+    audience: string
+): Promise<boolean> {
     const result = await prisma.userModelKey.updateMany({
         where: { id, ...ownerWhere(owner) },
         data: { audience }
@@ -663,7 +702,8 @@ export async function probeCandidates(now: Date, take: number): Promise<ProbeCan
     });
     return rows.map((row) => {
         const read = readSecret(row);
-        const plain = read !== null && read !== "" && !readOAuthSecret(read) && !readCloudSecret(read);
+        const plain =
+            read !== null && read !== "" && !readOAuthSecret(read) && !readCloudSecret(read);
         return {
             id: row.id,
             userId: row.userId,
@@ -688,7 +728,16 @@ export async function probeCandidates(now: Date, take: number): Promise<ProbeCan
 export async function revealModelKeys(
     owner: KeyOwner,
     take: number
-): Promise<Array<{ id: string; provider: string; name: string; secret: string | null; limits: KeyLimits; config: Record<string, unknown> }>> {
+): Promise<
+    Array<{
+        id: string;
+        provider: string;
+        name: string;
+        secret: string | null;
+        limits: KeyLimits;
+        config: Record<string, unknown>;
+    }>
+> {
     const rows = await prisma.userModelKey.findMany({
         where: { ...ownerWhere(owner), NOT: { provider: { startsWith: SIGNIN_PREFIX } } },
         select: {
@@ -763,7 +812,10 @@ async function storedKeys(owner: KeyOwner): Promise<StoredKey[]> {
 
 /** The deployment's spendable keys this person may spend: none when the
  *  deployment does not share them. */
-async function instanceKeysFor(userId: string | null, admit = audienceReader(userId)): Promise<StoredKey[]> {
+async function instanceKeysFor(
+    userId: string | null,
+    admit = audienceReader(userId)
+): Promise<StoredKey[]> {
     if (!(await instanceKeysAreShared())) return [];
     return admit(await storedKeys(INSTANCE), null);
 }
@@ -1080,7 +1132,12 @@ export async function chatCredentialsFor(
             const orgId = options.orgId ?? null;
             if (payer !== "instance") {
                 owners.push(["own", userId, () => storedKeys(userId)]);
-                if (orgId) owners.push(["own", orgKeyOwner(orgId), () => orgKeysFor(userId, orgId, admit)]);
+                if (orgId)
+                    owners.push([
+                        "own",
+                        orgKeyOwner(orgId),
+                        () => orgKeysFor(userId, orgId, admit)
+                    ]);
             }
             if (instanceAllowed && payer !== "own")
                 owners.push(["instance", INSTANCE, () => instanceKeysFor(userId, admit)]);
@@ -1099,7 +1156,10 @@ export async function chatCredentialsFor(
                 if (read === null) continue;
                 const { secret, oauth } = await unwrapLogin(row, read);
                 const credential = credentialOf(row, source, secret, oauth);
-                if (credential) mine.push(isOrgOwner(owner) ? { ...credential, orgId: owner.orgId } : credential);
+                if (credential)
+                    mine.push(
+                        isOrgOwner(owner) ? { ...credential, orgId: owner.orgId } : credential
+                    );
             }
             found.push(...(await orderByStrategy(owner, provider, mine)));
             if (found.length >= most) return found.slice(0, most);
@@ -1109,7 +1169,13 @@ export async function chatCredentialsFor(
         if (instanceAllowed && payer !== "own" && found.length < most) {
             const anonymous = await keylessSecret(provider);
             if (anonymous !== null) {
-                found.push({ provider, source: "instance", secret: anonymous, baseUrl: null, gatewayModel: null });
+                found.push({
+                    provider,
+                    source: "instance",
+                    secret: anonymous,
+                    baseUrl: null,
+                    gatewayModel: null
+                });
             }
         }
         return found;
@@ -1124,7 +1190,10 @@ async function sharedAdmitted<T extends { userId: string | null; audience?: stri
     rows: T[],
     userId: string | null
 ): Promise<T[]> {
-    const shared = await audienceReader(userId)(rows.filter((row) => row.userId === null), null);
+    const shared = await audienceReader(userId)(
+        rows.filter((row) => row.userId === null),
+        null
+    );
     const kept = new Set(shared);
     return rows.filter((row) => row.userId !== null || kept.has(row));
 }
@@ -1269,7 +1338,8 @@ export async function sessionSecretsFor(
             // A login kept in an account folder lives in its owner's home, which
             // nobody else's session mounts: only the person's own rows count.
             const picked =
-                firstUsable(own, signin.slug) ?? (signin.folder ? null : firstUsable(instance, signin.slug));
+                firstUsable(own, signin.slug) ??
+                (signin.folder ? null : firstUsable(instance, signin.slug));
             if (!picked || !picked.secret) continue;
             secrets[signin.env] = (await unwrapLogin(picked.row, picked.secret)).secret;
             used.push(picked.row.id);
@@ -1395,12 +1465,22 @@ export async function signinOptionsFor(
             where: {
                 AND: [
                     {
-                        OR: [...(userId ? [{ userId }] : []), ...(shared ? [{ userId: null, orgId: null }] : [])]
+                        OR: [
+                            ...(userId ? [{ userId }] : []),
+                            ...(shared ? [{ userId: null, orgId: null }] : [])
+                        ]
                     },
                     spendable()
                 ]
             },
-            select: { id: true, userId: true, provider: true, name: true, config: true, audience: true },
+            select: {
+                id: true,
+                userId: true,
+                provider: true,
+                name: true,
+                config: true,
+                audience: true
+            },
             orderBy: [...BY_PRIORITY]
         });
         const envOf = new Map(agentSignins().map((signin) => [signin.slug, signin.env]));
@@ -1439,10 +1519,9 @@ export async function apiKeyOptionsFor(
     userId: string | null
 ): Promise<Array<{ id: string; env: string; name: string; source: KeySource }>> {
     const envOf = new Map(
-        modelProviders().filter((provider) => provider.slug !== GATEWAY_SLUG).map((provider) => [
-            provider.slug,
-            provider.envVar
-        ])
+        modelProviders()
+            .filter((provider) => provider.slug !== GATEWAY_SLUG)
+            .map((provider) => [provider.slug, provider.envVar])
     );
     try {
         const shared = await instanceKeysAreShared();
@@ -1450,7 +1529,10 @@ export async function apiKeyOptionsFor(
             where: {
                 AND: [
                     {
-                        OR: [...(userId ? [{ userId }] : []), ...(shared ? [{ userId: null, orgId: null }] : [])]
+                        OR: [
+                            ...(userId ? [{ userId }] : []),
+                            ...(shared ? [{ userId: null, orgId: null }] : [])
+                        ]
                     },
                     { provider: { in: [...envOf.keys()] } },
                     spendable()
@@ -1553,7 +1635,10 @@ export async function secretForAccount(
                 AND: [
                     { id: accountId },
                     {
-                        OR: [...(userId ? [{ userId }] : []), ...(shared ? [{ userId: null, orgId: null }] : [])]
+                        OR: [
+                            ...(userId ? [{ userId }] : []),
+                            ...(shared ? [{ userId: null, orgId: null }] : [])
+                        ]
                     },
                     spendable()
                 ]

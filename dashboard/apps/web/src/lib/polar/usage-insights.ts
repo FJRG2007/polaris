@@ -43,7 +43,12 @@ export const REPORT_PEOPLE = 20;
 
 interface Sums {
     _count: { _all: number };
-    _sum: { inputTokens: number | null; outputTokens: number | null; cachedTokens?: number | null; costUsd: number | null };
+    _sum: {
+        inputTokens: number | null;
+        outputTokens: number | null;
+        cachedTokens?: number | null;
+        costUsd: number | null;
+    };
     _avg?: { answerMs: number | null };
 }
 
@@ -53,7 +58,10 @@ const sliceOf = (row: Sums) => ({
     outputTokens: row._sum.outputTokens ?? 0,
     cachedTokens: row._sum.cachedTokens ?? 0,
     costUsd: row._sum.costUsd ?? 0,
-    avgAnswerMs: row._avg?.answerMs === null || row._avg?.answerMs === undefined ? null : Math.round(row._avg.answerMs)
+    avgAnswerMs:
+        row._avg?.answerMs === null || row._avg?.answerMs === undefined
+            ? null
+            : Math.round(row._avg.answerMs)
 });
 
 /** A share as a rate, or null with nothing to divide. Pure. */
@@ -64,7 +72,9 @@ export function rate(answers: number, failures: number): number | null {
 
 /** The refusals per provider, from `fellBackFrom` ("provider/model") counts.
  *  Pure. */
-export function failuresByProvider(rows: ReadonlyArray<{ from: string | null; count: number }>): Map<string, number> {
+export function failuresByProvider(
+    rows: ReadonlyArray<{ from: string | null; count: number }>
+): Map<string, number> {
     const found = new Map<string, number>();
     for (const row of rows) {
         if (!row.from) continue;
@@ -76,7 +86,9 @@ export function failuresByProvider(rows: ReadonlyArray<{ from: string | null; co
 }
 
 /** The refused steps per provider, from the router's record. Pure. */
-export function outcomeFailuresByProvider(outcomes: readonly Pick<ModelOutcomes, "provider" | "failures">[]): Map<string, number> {
+export function outcomeFailuresByProvider(
+    outcomes: readonly Pick<ModelOutcomes, "provider" | "failures">[]
+): Map<string, number> {
     const found = new Map<string, number>();
     for (const outcome of outcomes) {
         if (outcome.failures <= 0) continue;
@@ -95,7 +107,12 @@ export function providerSlices(
         seen.add(row.provider);
         const slice = sliceOf(row);
         const failed = failures.get(row.provider) ?? 0;
-        return { provider: row.provider, ...slice, failures: failed, successRate: rate(slice.answers, failed) };
+        return {
+            provider: row.provider,
+            ...slice,
+            failures: failed,
+            successRate: rate(slice.answers, failed)
+        };
     });
     // A provider that only ever refused in the period still belongs on the list.
     for (const [provider, failed] of failures) {
@@ -113,7 +130,11 @@ export function providerSlices(
         });
     }
     return slices
-        .sort((a, b) => b.answers + b.failures - (a.answers + a.failures) || a.provider.localeCompare(b.provider))
+        .sort(
+            (a, b) =>
+                b.answers + b.failures - (a.answers + a.failures) ||
+                a.provider.localeCompare(b.provider)
+        )
         .slice(0, INSIGHT_ROWS);
 }
 
@@ -121,7 +142,11 @@ export function providerSlices(
  * The breakdowns of one window. `who` is the person, or null for every
  * account (the deployment's report, administrators only).
  */
-export async function usageInsights(who: string | null, range: PolarUsageRange, now = new Date()): Promise<PolarUsageInsights> {
+export async function usageInsights(
+    who: string | null,
+    range: PolarUsageRange,
+    now = new Date()
+): Promise<PolarUsageInsights> {
     const { from } = windowDays(range, now);
     const since = new Date(from);
     const where = who ? { userId: who, createdAt: { gte: since } } : { createdAt: { gte: since } };
@@ -152,10 +177,15 @@ export async function usageInsights(who: string | null, range: PolarUsageRange, 
             take: FAILURE_SOURCES
         }),
         // A record that cannot be read leaves the older reading standing.
-        routeOutcomes({ scope: who ? { userId: who } : { deployment: true }, since }).catch((error: unknown) => {
-            console.error("polar: route outcomes not read", error instanceof Error ? error.message : error);
-            return [] as ModelOutcomes[];
-        }),
+        routeOutcomes({ scope: who ? { userId: who } : { deployment: true }, since }).catch(
+            (error: unknown) => {
+                console.error(
+                    "polar: route outcomes not read",
+                    error instanceof Error ? error.message : error
+                );
+                return [] as ModelOutcomes[];
+            }
+        ),
         prisma.polarUsage.count({ where: { ...where, cached: true } }),
         prisma.polarUsage.aggregate({ where, _count: { _all: true }, _avg: { answerMs: true } }),
         who
@@ -172,7 +202,9 @@ export async function usageInsights(who: string | null, range: PolarUsageRange, 
 
     const failures = steps.length
         ? outcomeFailuresByProvider(steps)
-        : failuresByProvider(refusals.map((row) => ({ from: row.fellBackFrom, count: row._count._all })));
+        : failuresByProvider(
+              refusals.map((row) => ({ from: row.fellBackFrom, count: row._count._all }))
+          );
     const failed = [...failures.values()].reduce((sum, count) => sum + count, 0);
     const answers = overall._count._all;
 
@@ -200,14 +232,26 @@ export async function usageInsights(who: string | null, range: PolarUsageRange, 
         // A person sees their own keys' names and the deployment's; on the
         // deployment's report, another person's key is never named.
         const named = stored && (owner === "instance" || (who !== null && owner === "own"));
-        return [{ keyId: row.keyId, provider: row.provider, name: named ? stored.name : null, owner, ...sliceOf(row) }];
+        return [
+            {
+                keyId: row.keyId,
+                provider: row.provider,
+                name: named ? stored.name : null,
+                owner,
+                ...sliceOf(row)
+            }
+        ];
     });
 
     let peopleRows: PolarUsagePerson[] | undefined;
     if (people) {
         const ids = people.map((row) => row.userId);
         const users = ids.length
-            ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true }, take: ids.length })
+            ? await prisma.user.findMany({
+                  where: { id: { in: ids } },
+                  select: { id: true, name: true },
+                  take: ids.length
+              })
             : [];
         const names = new Map(users.map((user) => [user.id, user.name]));
         peopleRows = people.map((row) => ({
@@ -247,7 +291,10 @@ const DEPLOYMENT_MODELS = 200;
  * same totals, buckets and models as a person's report, no chats (those are
  * each person's own), and the breakdowns with who spent the most.
  */
-export async function deploymentUsageReport(range: PolarUsageRange, now = new Date()): Promise<PolarUsageReport> {
+export async function deploymentUsageReport(
+    range: PolarUsageRange,
+    now = new Date()
+): Promise<PolarUsageReport> {
     const { from, to } = windowDays(range, now);
     const since = new Date(from);
     const [dayRows, models, unpriced, insights, whole, unpricedAll] = await Promise.all([
@@ -285,7 +332,8 @@ export async function deploymentUsageReport(range: PolarUsageRange, now = new Da
         }),
         prisma.polarUsage.count({ where: { createdAt: { gte: since }, costUsd: null } })
     ]);
-    const key = (row: { provider: string; model: string; payer: string }) => `${row.provider}\u0000${row.model}\u0000${row.payer}`;
+    const key = (row: { provider: string; model: string; payer: string }) =>
+        `${row.provider}\u0000${row.model}\u0000${row.payer}`;
     const missing = new Map(unpriced.map((row) => [key(row), row._count._all]));
     const modelRows: PolarUsageModel[] = models
         .map((row) => ({

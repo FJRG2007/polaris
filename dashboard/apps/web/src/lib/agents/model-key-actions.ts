@@ -152,7 +152,9 @@ export async function addKey(scope: KeyScope, input: unknown): Promise<KeyAction
         return { error: (await readerWords("api"))("refusals.aiKeys.notAProvider") };
     // A login kept in an account folder is stored by its sign-in, as the id of
     // the folder it made in this person's home: nothing typed can be one.
-    const folderLogin = agentSignins().find((signin) => signin.slug === parsed.data.provider && signin.folder);
+    const folderLogin = agentSignins().find(
+        (signin) => signin.slug === parsed.data.provider && signin.folder
+    );
     if (folderLogin && (typeof scope.owner !== "string" || !isFolderId(parsed.data.secret)))
         return { error: (await readerWords("api"))("refusals.aiKeys.signInHere") };
 
@@ -202,7 +204,8 @@ export async function addKey(scope: KeyScope, input: unknown): Promise<KeyAction
             expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null
         });
     } catch (caught) {
-        if (caught instanceof RawCloudSecretError) return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
+        if (caught instanceof RawCloudSecretError)
+            return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
         const clash = conflict(caught);
         if (clash) return { error: clash === "secret" ? SECRET_TAKEN : NAME_TAKEN };
         throw caught;
@@ -302,7 +305,8 @@ export async function editKey(scope: KeyScope, input: unknown): Promise<KeyActio
             expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null
         });
     } catch (caught) {
-        if (caught instanceof RawCloudSecretError) return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
+        if (caught instanceof RawCloudSecretError)
+            return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
         const clash = conflict(caught);
         if (clash) return { error: clash === "secret" ? SECRET_TAKEN : NAME_TAKEN };
         throw caught;
@@ -324,7 +328,8 @@ export async function editKey(scope: KeyScope, input: unknown): Promise<KeyActio
 
 /** What a cloud key's edit form opens with. A raw key (stored before the
  *  structured form, or unreadable here) opens on the method picker. */
-export type CloudEditRead = { state: "cloud"; view: CloudEditView } | { state: "raw" } | { state: "gone" };
+export type CloudEditRead =
+    { state: "cloud"; view: CloudEditView } | { state: "raw" } | { state: "gone" };
 
 export async function readCloudKey(scope: KeyScope, input: unknown): Promise<CloudEditRead> {
     const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
@@ -350,7 +355,8 @@ export async function editCloudKey(scope: KeyScope, input: unknown): Promise<Clo
         .object({ id: z.string().uuid(), credential: z.record(z.string(), z.unknown()) })
         .and(updateModelKeySchema.pick({ name: true, expiresAt: true }))
         .safeParse(input);
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? words("refusals.aiKeys.checkKey") };
+    if (!parsed.success)
+        return { error: parsed.error.issues[0]?.message ?? words("refusals.aiKeys.checkKey") };
     const { id, name, expiresAt } = parsed.data;
     if (await ownerHasModelKeyName(scope.owner, name, id)) return { error: NAME_TAKEN };
     const held = await heldCloudCredential(scope.owner, id);
@@ -358,7 +364,11 @@ export async function editCloudKey(scope: KeyScope, input: unknown): Promise<Clo
     if (!isCloudProvider(held.provider)) return { error: words("refusals.aiKeys.checkKey") };
 
     const draft = cloudCredentialSchema.safeParse(
-        mergeCloudDraft(held.provider, held.credential as Record<string, unknown> | null, parsed.data.credential)
+        mergeCloudDraft(
+            held.provider,
+            held.credential as Record<string, unknown> | null,
+            parsed.data.credential
+        )
     );
     if (!draft.success) return { reason: "invalid" };
     const checked = await checkCloudCredential(draft.data);
@@ -411,11 +421,13 @@ const bulkIds = z.array(z.string().uuid()).min(1).max(200);
  */
 export async function removeKeys(scope: KeyScope, input: unknown): Promise<BulkKeyResult> {
     const parsed = z.object({ ids: bulkIds }).safeParse(input);
-    if (!parsed.success) return { done: [], error: (await readerWords("api"))("refusals.aiKeys.pickKey") };
+    if (!parsed.success)
+        return { done: [], error: (await readerWords("api"))("refusals.aiKeys.pickKey") };
     const done: string[] = [];
     for (const id of new Set(parsed.data.ids)) if (await removeOne(scope, id)) done.push(id);
     revalidatePath(scope.path);
-    if (done.length === 0) return { done, error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
+    if (done.length === 0)
+        return { done, error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
     return { done };
 }
 
@@ -443,9 +455,14 @@ async function removeOne(scope: KeyScope, id: string): Promise<boolean> {
 
 /** The account folder a stored row names (`account-folders.ts`), or null for
  *  any other row. */
-async function accountFolderOf(owner: string, id: string): Promise<{ env: string; id: string } | null> {
+async function accountFolderOf(
+    owner: string,
+    id: string
+): Promise<{ env: string; id: string } | null> {
     const provider = await providerOfModelKey(owner, id);
-    const signin = provider ? agentSignins().find((one) => one.slug === provider && one.folder) : undefined;
+    const signin = provider
+        ? agentSignins().find((one) => one.slug === provider && one.folder)
+        : undefined;
     if (!signin) return null;
     const held = await heldModelKey(owner, id);
     return held?.secret && isFolderId(held.secret) ? { env: signin.env, id: held.secret } : null;
@@ -464,12 +481,14 @@ export async function toggleKey(scope: KeyScope, input: unknown): Promise<KeyAct
 /** Switch several on or off, each through the owner-scoped write one switch uses. */
 export async function toggleKeys(scope: KeyScope, input: unknown): Promise<BulkKeyResult> {
     const parsed = z.object({ ids: bulkIds, enabled: z.boolean() }).safeParse(input);
-    if (!parsed.success) return { done: [], error: (await readerWords("api"))("refusals.aiKeys.pickKey") };
+    if (!parsed.success)
+        return { done: [], error: (await readerWords("api"))("refusals.aiKeys.pickKey") };
     const done: string[] = [];
     for (const id of new Set(parsed.data.ids))
         if (await toggleOne(scope, id, parsed.data.enabled)) done.push(id);
     revalidatePath(scope.path);
-    if (done.length === 0) return { done, error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
+    if (done.length === 0)
+        return { done, error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
     return { done };
 }
 
@@ -531,12 +550,20 @@ export async function reviveKey(scope: KeyScope, input: unknown): Promise<KeyAct
  *  a list forged from another organization never lands on a key. */
 export async function setKeyAudience(scope: KeyScope, input: unknown): Promise<KeyActionResult> {
     const t = await readerWords("api");
-    const parsed = z.object({ id: z.string().uuid(), audience: keyAudienceSchema }).safeParse(input);
+    const parsed = z
+        .object({ id: z.string().uuid(), audience: keyAudienceSchema })
+        .safeParse(input);
     if (!parsed.success) return { error: t("refusals.aiKeys.pickKey") };
     if (await audienceRefusal(scope.owner, parsed.data.audience)) {
         return { error: t("refusals.aiKeys.audienceUnknown") };
     }
-    if (!(await setModelKeyAudience(scope.owner, parsed.data.id, storeAudience(parsed.data.audience)))) {
+    if (
+        !(await setModelKeyAudience(
+            scope.owner,
+            parsed.data.id,
+            storeAudience(parsed.data.audience)
+        ))
+    ) {
         return { error: t("refusals.aiKeys.keyGone") };
     }
     await recordAudit({
@@ -553,7 +580,12 @@ export async function setKeyAudience(scope: KeyScope, input: unknown): Promise<K
 const audienceSearchSchema = z.object({
     kind: z.enum(["groups", "roles", "teams", "orgRoles"]),
     query: z.string().trim().max(100).default(""),
-    cursor: z.string().trim().regex(/^\d{1,6}$/).nullable().default(null)
+    cursor: z
+        .string()
+        .trim()
+        .regex(/^\d{1,6}$/)
+        .nullable()
+        .default(null)
 });
 
 /** One page of the choices the "Available to" picker offers this owner. */

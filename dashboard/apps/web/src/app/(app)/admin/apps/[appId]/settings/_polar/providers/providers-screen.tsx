@@ -25,7 +25,11 @@ import { CustomProvidersCard } from "./custom-providers-card";
 import { catalogRefreshedAt } from "@/lib/agents/model-catalog";
 import { CardSkeleton } from "@/app/(app)/admin/region-skeletons";
 import { AiProvidersPanel } from "@/components/model-keys/ai-providers-panel";
-import { ensureProviderCatalog, listCustomProviders, providerIndexState } from "@/lib/integrations/provider-catalog";
+import {
+    ensureProviderCatalog,
+    listCustomProviders,
+    providerIndexState
+} from "@/lib/integrations/provider-catalog";
 import { getSetting } from "@/lib/setting-store";
 import { enabledKeyless, KEYLESS_PROVIDERS } from "@/lib/polar/keyless";
 import { BUDGET_WEBHOOK_SETTING } from "@/lib/agents/key-budget-alerts";
@@ -35,7 +39,10 @@ import { DeploymentUsageCard } from "./deployment-usage-card";
 
 /** Drawn by the settings screen page, which has already checked for an administrator. */
 export async function PolarProvidersScreen() {
-    const [t, marketplace] = await Promise.all([getTranslations("polar"), getTranslations("marketplace")]);
+    const [t, marketplace] = await Promise.all([
+        getTranslations("polar"),
+        getTranslations("marketplace")
+    ]);
 
     return (
         <Messages namespaces={["polar", "modelMarket"]}>
@@ -43,12 +50,18 @@ export async function PolarProvidersScreen() {
                 <Link
                     data-swipe-back
                     href={appSettingsPath("polar")}
-                    className={cn(settingType.body, "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1")}
+                    className={cn(
+                        settingType.body,
+                        "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1"
+                    )}
                 >
                     <ArrowLeft className="size-4" />
                     {marketplace("detail.settings")}
                 </Link>
-                <PageHeader title={t("admin.providers.title")} description={t("admin.providers.intro")} />
+                <PageHeader
+                    title={t("admin.providers.title")}
+                    description={t("admin.providers.intro")}
+                />
                 {/* Streamed, so the heading paints before the read. */}
                 <Suspense
                     fallback={
@@ -59,7 +72,10 @@ export async function PolarProvidersScreen() {
                     }
                 >
                     <AiProvidersPanel
-                        owner={{ kind: "deployment", footer: (shared) => <KeySharingCard shared={shared} /> }}
+                        owner={{
+                            kind: "deployment",
+                            footer: (shared) => <KeySharingCard shared={shared} />
+                        }}
                         actions={INSTANCE_ACTIONS}
                         copy={{
                             title: t("admin.providers.keys.title"),
@@ -82,7 +98,11 @@ export async function PolarProvidersScreen() {
                 <p className={settingType.hint}>
                     {t.rich("admin.providers.marketLink", {
                         link: (chunks) => (
-                            <Link key="marketplace" href={`${appSettingsPath("polar")}/marketplace`} className="text-primary hover:underline">
+                            <Link
+                                key="marketplace"
+                                href={`${appSettingsPath("polar")}/marketplace`}
+                                className="text-primary hover:underline"
+                            >
                                 {chunks}
                             </Link>
                         )
@@ -105,7 +125,10 @@ async function GatewaySettings() {
         getSetting(BUDGET_WEBHOOK_SETTING).catch(() => null),
         ensureProviderCatalog()
     ]);
-    const keyless = KEYLESS_PROVIDERS.map((provider) => ({ slug: provider.slug, name: modelProviderName(provider.slug) }));
+    const keyless = KEYLESS_PROVIDERS.map((provider) => ({
+        slug: provider.slug,
+        name: modelProviderName(provider.slug)
+    }));
     return <GatewaySettingsCard keyless={keyless} enabled={[...enabled]} webhook={webhook ?? ""} />;
 }
 
@@ -116,5 +139,11 @@ async function Catalog() {
         catalogRefreshedAt(),
         providerIndexState()
     ]);
-    return <CatalogCard models={models} refreshedAt={at?.toISOString() ?? null} index={index ?? null} />;
+    return (
+        <CatalogCard
+            models={models}
+            refreshedAt={at?.toISOString() ?? null}
+            index={index ?? null}
+        />
+    );
 }

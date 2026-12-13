@@ -8,7 +8,13 @@ import { AiProvidersPanel } from "@/components/model-keys/ai-providers-panel";
 import { ACCOUNT_ACTIONS, SIGNIN_ACTIONS } from "./account-actions";
 import { providersPageAction } from "./actions";
 
-export async function AccountProvidersPanel({ userId, narrow = false }: { userId: string; narrow?: boolean }) {
+export async function AccountProvidersPanel({
+    userId,
+    narrow = false
+}: {
+    userId: string;
+    narrow?: boolean;
+}) {
     const t = await getTranslations("account");
     return (
         <AiProvidersPanel

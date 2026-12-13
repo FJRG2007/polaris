@@ -118,13 +118,21 @@ export async function sweepExpiringModelKeys(now = new Date()): Promise<void> {
         await Promise.all(
             told.map(async (userId) => {
                 const t = await wordsFor(userId, "notices");
-                const words = { provider, name: row.name, whose: mine ? "mine" : row.orgId ? "org" : "deployment" };
+                const words = {
+                    provider,
+                    name: row.name,
+                    whose: mine ? "mine" : row.orgId ? "org" : "deployment"
+                };
                 return notify({
                     userId,
                     event: expiring ? "account.aiKey.expiring" : "account.aiKey.expired",
-                    title: expiring ? t("modelKeys.expiringTitle", words) : t("modelKeys.expiredTitle", words),
+                    title: expiring
+                        ? t("modelKeys.expiringTitle", words)
+                        : t("modelKeys.expiredTitle", words),
                     body: expiring
-                        ? t("modelKeys.expiringBody", { count: daysLeft(row.expiresAt as Date, now) })
+                        ? t("modelKeys.expiringBody", {
+                              count: daysLeft(row.expiresAt as Date, now)
+                          })
                         : mine
                           ? t("modelKeys.expiredMine")
                           : row.orgId

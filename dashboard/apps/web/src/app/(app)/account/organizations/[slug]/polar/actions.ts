@@ -52,65 +52,110 @@ async function orgScope(orgId: unknown): Promise<keys.KeyScope> {
     };
 }
 
-export async function addOrgModelKeyAction(orgId: unknown, input: unknown): Promise<keys.KeyActionResult> {
+export async function addOrgModelKeyAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.KeyActionResult> {
     return keys.addKey(await orgScope(orgId), input);
 }
 
-export async function updateOrgModelKeyAction(orgId: unknown, input: unknown): Promise<keys.KeyActionResult> {
+export async function updateOrgModelKeyAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.KeyActionResult> {
     return keys.editKey(await orgScope(orgId), input);
 }
 
-export async function deleteOrgModelKeyAction(orgId: unknown, input: unknown): Promise<keys.KeyActionResult> {
+export async function deleteOrgModelKeyAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.KeyActionResult> {
     return keys.removeKey(await orgScope(orgId), input);
 }
 
-export async function deleteOrgModelKeysAction(orgId: unknown, input: unknown): Promise<keys.BulkKeyResult> {
+export async function deleteOrgModelKeysAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.BulkKeyResult> {
     return keys.removeKeys(await orgScope(orgId), input);
 }
 
-export async function reorderOrgModelKeysAction(orgId: unknown, input: unknown): Promise<keys.KeyActionResult> {
+export async function reorderOrgModelKeysAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.KeyActionResult> {
     return keys.reorderKeys(await orgScope(orgId), input);
 }
 
-export async function toggleOrgModelKeyAction(orgId: unknown, input: unknown): Promise<keys.KeyActionResult> {
+export async function toggleOrgModelKeyAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.KeyActionResult> {
     return keys.toggleKey(await orgScope(orgId), input);
 }
 
-export async function toggleOrgModelKeysAction(orgId: unknown, input: unknown): Promise<keys.BulkKeyResult> {
+export async function toggleOrgModelKeysAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.BulkKeyResult> {
     return keys.toggleKeys(await orgScope(orgId), input);
 }
 
-export async function limitOrgModelKeyAction(orgId: unknown, input: unknown): Promise<keys.KeyActionResult> {
+export async function limitOrgModelKeyAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.KeyActionResult> {
     return keys.limitKey(await orgScope(orgId), input);
 }
 
-export async function reviveOrgModelKeyAction(orgId: unknown, input: unknown): Promise<keys.KeyActionResult> {
+export async function reviveOrgModelKeyAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.KeyActionResult> {
     return keys.reviveKey(await orgScope(orgId), input);
 }
 
 /** Who may spend one of the organization's keys. */
-export async function audienceOrgModelKeyAction(orgId: unknown, input: unknown): Promise<keys.KeyActionResult> {
+export async function audienceOrgModelKeyAction(
+    orgId: unknown,
+    input: unknown
+): Promise<keys.KeyActionResult> {
     return keys.setKeyAudience(await orgScope(orgId), input);
 }
 
 /** The organization's teams and roles the "Available to" picker offers. */
-export async function searchOrgKeyAudienceAction(orgId: unknown, input: unknown): Promise<AudiencePage> {
+export async function searchOrgKeyAudienceAction(
+    orgId: unknown,
+    input: unknown
+): Promise<AudiencePage> {
     return keys.searchKeyAudience(await orgScope(orgId), input);
 }
 
-export async function previewOrgKeyImportAction(orgId: unknown, input: unknown): Promise<transfer.ImportPreview> {
+export async function previewOrgKeyImportAction(
+    orgId: unknown,
+    input: unknown
+): Promise<transfer.ImportPreview> {
     return transfer.previewImport(await orgScope(orgId), input);
 }
 
-export async function importOrgKeysAction(orgId: unknown, input: unknown): Promise<transfer.ImportResult> {
+export async function importOrgKeysAction(
+    orgId: unknown,
+    input: unknown
+): Promise<transfer.ImportResult> {
     return transfer.importKeys(await orgScope(orgId), input);
 }
 
-export async function exportOrgKeysAction(orgId: unknown, input: unknown): Promise<transfer.ExportResult> {
+export async function exportOrgKeysAction(
+    orgId: unknown,
+    input: unknown
+): Promise<transfer.ExportResult> {
     return transfer.exportKeys(await orgScope(orgId), input);
 }
 
-export async function setOrgKeyStrategyAction(orgId: unknown, input: unknown): Promise<{ error?: string }> {
+export async function setOrgKeyStrategyAction(
+    orgId: unknown,
+    input: unknown
+): Promise<{ error?: string }> {
     return transfer.chooseStrategy(await orgScope(orgId), input);
 }
 

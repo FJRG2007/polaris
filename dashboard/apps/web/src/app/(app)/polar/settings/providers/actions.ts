@@ -135,7 +135,8 @@ export async function beginAgentSignoutAction(
     const user = await requireUser();
     const parsed = agentSigninEnvSchema.safeParse(env);
     const t = await getTranslations("account");
-    if (!parsed.success || !canSignout(parsed.data)) return { error: t("aiKeys.errors.notAssisted") };
+    if (!parsed.success || !canSignout(parsed.data))
+        return { error: t("aiKeys.errors.notAssisted") };
     try {
         const attempt = await beginSignin(user.id, parsed.data, "logout");
         return { id: attempt.id };

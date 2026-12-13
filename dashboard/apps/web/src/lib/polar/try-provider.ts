@@ -70,7 +70,9 @@ export function tryChoice(
     const entry = providers.find((candidate) => candidate.provider === slug);
     if (payer && entry?.payers && !entry.payers.includes(payer)) return null;
     const model = entry?.models[0];
-    return model ? { kind: "language", provider: model.provider, model: model.model, intelligence, payer } : null;
+    return model
+        ? { kind: "language", provider: model.provider, model: model.model, intelligence, payer }
+        : null;
 }
 
 /** Whether a providers table row can be tested: at least one of its keys is on

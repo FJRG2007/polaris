@@ -30,10 +30,7 @@ export const keyAudienceSchema = z.object({
     groups: ids.default([]),
     roles: ids.default([]),
     teams: ids.default([]),
-    orgRoles: z
-        .array(z.string().trim().min(1).max(64))
-        .max(AUDIENCE_LIST_MOST)
-        .default([])
+    orgRoles: z.array(z.string().trim().min(1).max(64)).max(AUDIENCE_LIST_MOST).default([])
 });
 
 /** A key's audience. Every list empty is everyone. */

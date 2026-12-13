@@ -31,7 +31,12 @@
 
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
-import { moveAgentToAccount, promptMovedAgent, queueTurnAgain, type AgentMove } from "@/lib/agents/session-runtime";
+import {
+    moveAgentToAccount,
+    promptMovedAgent,
+    queueTurnAgain,
+    type AgentMove
+} from "@/lib/agents/session-runtime";
 import { instanceKeysAreShared } from "@/lib/agents/model-keys";
 import { audienceReader } from "@/lib/agents/key-audience-read";
 import { refusedAccountName } from "@/lib/agents/signin-refusal";
@@ -136,12 +141,26 @@ function offsetOf(at: number, zone: string): number {
         second: "numeric"
     }).formatToParts(new Date(at));
     const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value);
-    const wall = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"));
+    const wall = Date.UTC(
+        part("year"),
+        part("month") - 1,
+        part("day"),
+        part("hour"),
+        part("minute"),
+        part("second")
+    );
     return wall - Math.floor(at / SECOND) * SECOND;
 }
 
 /** A wall-clock time in a zone, as an instant. */
-function zoned(year: number, month: number, day: number, hour: number, minute: number, zone: string): number {
+function zoned(
+    year: number,
+    month: number,
+    day: number,
+    hour: number,
+    minute: number,
+    zone: string
+): number {
     const wall = Date.UTC(year, month, day, hour, minute);
     const first = wall - offsetOf(wall, zone);
     const second = wall - offsetOf(first, zone);
@@ -151,7 +170,11 @@ function zoned(year: number, month: number, day: number, hour: number, minute: n
 /** The calendar day an instant falls on in a zone. */
 function dayIn(at: number, zone: string): { year: number; month: number; day: number } {
     const shifted = new Date(at + offsetOf(at, zone));
-    return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth(), day: shifted.getUTCDate() };
+    return {
+        year: shifted.getUTCFullYear(),
+        month: shifted.getUTCMonth(),
+        day: shifted.getUTCDate()
+    };
 }
 
 /** The next time a clock reads `hour:minute` in a zone, after `now`. */
@@ -180,7 +203,10 @@ export function resetFromText(text: string, now = Date.now()): number | null {
     if (epoch) at = Number(epoch[1]) * SECOND;
     // Claude Code: "resets 2:40pm (Europe/Istanbul)", "resets 2am",
     // "resets 12:30pm" (anthropics/claude-code issue titles).
-    const claude = /resets (\d{1,2})(?::(\d{2}))?\s*(am|pm)(?:\s*\(([A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*)\))?/i.exec(text);
+    const claude =
+        /resets (\d{1,2})(?::(\d{2}))?\s*(am|pm)(?:\s*\(([A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*)\))?/i.exec(
+            text
+        );
     if (at === null && claude) {
         const hour = hour24(Number(claude[1]), claude[3]!);
         const minute = Number(claude[2] ?? 0);
@@ -193,14 +219,18 @@ export function resetFromText(text: string, now = Date.now()): number | null {
     // Codex: " Try again at 3:05 PM." today, or
     // " Try again at Nov 20th, 2026 3:05 PM." (format_retry_timestamp,
     // codex-rs/protocol/src/error.rs).
-    const codex = /try again at (?:([A-Za-z]{3}) (\d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}):(\d{2}) (AM|PM)/i.exec(text);
+    const codex =
+        /try again at (?:([A-Za-z]{3}) (\d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}):(\d{2}) (AM|PM)/i.exec(
+            text
+        );
     if (at === null && codex) {
         const hour = hour24(Number(codex[4]), codex[6]!);
         const minute = Number(codex[5]);
         const month = codex[1] ? MONTHS.indexOf(codex[1].toLowerCase()) : -1;
-        at = codex[1] && month >= 0
-            ? Date.UTC(Number(codex[3]), month, Number(codex[2]), hour, minute)
-            : nextWallTime(hour, minute, "UTC", now);
+        at =
+            codex[1] && month >= 0
+                ? Date.UTC(Number(codex[3]), month, Number(codex[2]), hour, minute)
+                : nextWallTime(hour, minute, "UTC", now);
     }
     // Gemini API: "Please retry in 40.025771073s." or "Please retry in 900.2ms."
     // (gemini-cli packages/core/src/utils/googleQuotaErrors.test.ts).
@@ -256,7 +286,12 @@ export function failureOf(payload: unknown): TurnFailure {
     if (!payload || typeof payload !== "object") return { error: "", text: "" };
     const record = payload as Record<string, unknown>;
     const error = typeof record.error === "string" ? record.error : "";
-    const text = [said(record.error), said(record.error_details), said(record.last_assistant_message), said(record.message)]
+    const text = [
+        said(record.error),
+        said(record.error_details),
+        said(record.last_assistant_message),
+        said(record.message)
+    ]
         .filter((part) => part !== "" && part !== error)
         .join(" ")
         .slice(0, 4_096);
@@ -288,9 +323,10 @@ const LEVELS_MOST = 1024;
 export function coolingUntil(accountId: string, resetAt: number | null, now = Date.now()): number {
     const previous = levels.get(accountId);
     const level = previous && previous.until > now - LIMIT_MOST_MS ? previous.level + 1 : 0;
-    const until = resetAt && resetAt > now
-        ? resetAt
-        : now + Math.min(LIMIT_MOST_MS, LIMIT_BASE_MS * 2 ** level);
+    const until =
+        resetAt && resetAt > now
+            ? resetAt
+            : now + Math.min(LIMIT_MOST_MS, LIMIT_BASE_MS * 2 ** level);
     levels.delete(accountId);
     levels.set(accountId, { level, until });
     if (levels.size > LEVELS_MOST) levels.delete(levels.keys().next().value!);
@@ -331,7 +367,8 @@ export function firstFree(
     let found: { account: RotationAccount; at: number } | null = null;
     for (const account of accounts) {
         if (!isOut(account, now) || STAYS_OUT.has(account.coolingReason ?? "")) continue;
-        if (!found || account.coolingUntil! < found.at) found = { account, at: account.coolingUntil! };
+        if (!found || account.coolingUntil! < found.at)
+            found = { account, at: account.coolingUntil! };
     }
     return found;
 }
@@ -350,7 +387,10 @@ export function switchedNotice(to: string, from: string, at: number, reported: b
 }
 
 /** Every account at its limit: which, and when the first frees up. Pure. */
-export function allCoolingNotice(names: readonly string[], first: { name: string; at: number } | null): string {
+export function allCoolingNotice(
+    names: readonly string[],
+    first: { name: string; at: number } | null
+): string {
     const list = names.join(", ");
     return first
         ? `Every account for this agent is at its limit (${list}). The session waits and carries on at ${new Date(first.at).toISOString()} on ${first.name}.`
@@ -525,7 +565,8 @@ const PORTS: RotationPorts = {
 
 /** The failed turn again, once, or a line asking the person for it. */
 async function sendAgain(ports: RotationPorts, sessionId: string): Promise<void> {
-    if (!(await ports.resend(sessionId))) await ports.notice(sessionId, RESEND_YOURSELF).catch(() => undefined);
+    if (!(await ports.resend(sessionId)))
+        await ports.notice(sessionId, RESEND_YOURSELF).catch(() => undefined);
 }
 
 export type RotationOutcome = "rotated" | "waiting" | "retried" | "ignored";
@@ -563,7 +604,8 @@ export async function handleTurnFailure(
         if (seq !== null && row.limitSeq !== null && seq <= row.limitSeq) return "ignored";
         // A hook too old to send a sequence cannot be told from a copy of the
         // failure that started the wait, so it does not restart one.
-        if (seq === null && row.limitWaitUntil && row.limitWaitUntil.getTime() > now) return "ignored";
+        if (seq === null && row.limitWaitUntil && row.limitWaitUntil.getTime() > now)
+            return "ignored";
         const unchanged = {
             id: sessionId,
             accountId: row.accountId,
@@ -576,7 +618,10 @@ export async function handleTurnFailure(
             if (row.limitRetries >= OVERLOAD_RETRIES) return "ignored";
             const claimed = await prisma.agentSession.updateMany({
                 where: unchanged,
-                data: { limitRetries: row.limitRetries + 1, ...(seq !== null ? { limitSeq: seq } : {}) }
+                data: {
+                    limitRetries: row.limitRetries + 1,
+                    ...(seq !== null ? { limitSeq: seq } : {})
+                }
             });
             if (claimed.count === 0) return "ignored";
             const wait = OVERLOAD_WAIT_MS * 2 ** row.limitRetries;
@@ -595,7 +640,14 @@ export async function handleTurnFailure(
         const until = coolingUntil(currentId, reading.resetAt, now);
         const after = accounts.map((account) =>
             account.id === currentId && (account.coolingUntil ?? 0) < until
-                ? { ...account, coolingUntil: until, coolingReason: account.coolingReason && STAYS_OUT.has(account.coolingReason) ? account.coolingReason : "rate" }
+                ? {
+                      ...account,
+                      coolingUntil: until,
+                      coolingReason:
+                          account.coolingReason && STAYS_OUT.has(account.coolingReason)
+                              ? account.coolingReason
+                              : "rate"
+                  }
                 : account
         );
         const next = nextAccount(after, currentId, now);
@@ -631,7 +683,10 @@ export async function handleTurnFailure(
             });
         const from = current?.name ?? (await refusedAccountName(currentId)) ?? "an account";
         if (next) {
-            await ports.notice(sessionId, switchedNotice(next.name, from, until, reading.resetAt !== null));
+            await ports.notice(
+                sessionId,
+                switchedNotice(next.name, from, until, reading.resetAt !== null)
+            );
             await sendAgain(ports, sessionId);
             return "rotated";
         }
@@ -656,7 +711,10 @@ export async function handleTurnFailure(
 export async function noteTurnFinished(sessionId: string): Promise<void> {
     await prisma.agentSession
         .updateMany({
-            where: { id: sessionId, OR: [{ limitRetries: { gt: 0 } }, { limitWaitUntil: { not: null } }] },
+            where: {
+                id: sessionId,
+                OR: [{ limitRetries: { gt: 0 } }, { limitWaitUntil: { not: null } }]
+            },
             data: { limitRetries: 0, limitWaitUntil: null }
         })
         .catch(() => undefined);
@@ -677,7 +735,14 @@ export async function resumeLimitedSessions(
 ): Promise<number> {
     const due = await prisma.agentSession.findMany({
         where: { limitWaitUntil: { lte: new Date(now) } },
-        select: { id: true, startedById: true, cli: true, accountId: true, state: true, limitWaitUntil: true },
+        select: {
+            id: true,
+            startedById: true,
+            cli: true,
+            accountId: true,
+            state: true,
+            limitWaitUntil: true
+        },
         orderBy: { limitWaitUntil: "asc" },
         take: SWEEP_BATCH
     });
@@ -688,7 +753,9 @@ export async function resumeLimitedSessions(
             await prisma.agentSession.updateMany({ where: claim, data: { limitWaitUntil: null } });
             continue;
         }
-        const accounts = await rotationAccounts(row.startedById, row.cli, row.accountId).catch(() => []);
+        const accounts = await rotationAccounts(row.startedById, row.cli, row.accountId).catch(
+            () => []
+        );
         const next = nextAccount(accounts, null, now);
         if (!next) {
             const free = firstFree(accounts, now);
@@ -747,7 +814,14 @@ export async function switchSessionAccount(
 ): Promise<SwitchOutcome> {
     const row = await prisma.agentSession.findUnique({
         where: { id: sessionId },
-        select: { startedById: true, cli: true, accountId: true, useMachineLogin: true, state: true, limitWaitUntil: true }
+        select: {
+            startedById: true,
+            cli: true,
+            accountId: true,
+            useMachineLogin: true,
+            state: true,
+            limitWaitUntil: true
+        }
     });
     if (!row || core.isSessionOver(row.state as core.AgentSessionState)) return "over";
     if (row.useMachineLogin) return "machine";
@@ -761,7 +835,8 @@ export async function switchSessionAccount(
     });
     if (claimed.count === 0) return "raced";
     const from = row.accountId
-        ? (accounts.find((account) => account.id === row.accountId)?.name ?? (await refusedAccountName(row.accountId)))
+        ? (accounts.find((account) => account.id === row.accountId)?.name ??
+          (await refusedAccountName(row.accountId)))
         : null;
     await ports.notice(sessionId, movedNotice(target.name, from)).catch(() => undefined);
     const moved = await ports.restart(sessionId);
@@ -776,9 +851,16 @@ export async function sessionAccountChoices(
 ): Promise<{ current: string | null; accounts: RotationAccount[] } | null> {
     const row = await prisma.agentSession.findUnique({
         where: { id: sessionId },
-        select: { startedById: true, cli: true, accountId: true, useMachineLogin: true, state: true }
+        select: {
+            startedById: true,
+            cli: true,
+            accountId: true,
+            useMachineLogin: true,
+            state: true
+        }
     });
-    if (!row || row.useMachineLogin || core.isSessionOver(row.state as core.AgentSessionState)) return null;
+    if (!row || row.useMachineLogin || core.isSessionOver(row.state as core.AgentSessionState))
+        return null;
     const accounts = await rotationAccounts(row.startedById, row.cli, row.accountId);
     return { current: row.accountId, accounts };
 }

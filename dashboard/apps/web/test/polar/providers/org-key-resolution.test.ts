@@ -25,7 +25,13 @@ const state = vi.hoisted(() => ({
     groups: new Map<string, string[]>(),
     roles: new Map<string, string[]>(),
     teams: new Map<string, string[]>(),
-    members: [] as Array<{ userId: string; orgId: string; role: string; restricted: boolean; suspendedAt: Date | null }>,
+    members: [] as Array<{
+        userId: string;
+        orgId: string;
+        role: string;
+        restricted: boolean;
+        suspendedAt: Date | null;
+    }>,
     owners: new Map<string, string>()
 }));
 
@@ -102,14 +108,20 @@ vi.mock("@polaris/db", () => ({
         },
         organization: {
             findMany: vi.fn(async ({ where }: { where: { ownerId: string } }) =>
-                [...state.owners].filter(([, owner]) => owner === where.ownerId).map(([id]) => ({ id }))
+                [...state.owners]
+                    .filter(([, owner]) => owner === where.ownerId)
+                    .map(([id]) => ({ id }))
             )
         }
     }
 }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "test" }) }));
 vi.mock("@polaris/storage", () => ({
-    encryptSecret: (value: string) => ({ ciphertext: Buffer.from(value), nonce: Buffer.from("n"), keyId: "k" }),
+    encryptSecret: (value: string) => ({
+        ciphertext: Buffer.from(value),
+        nonce: Buffer.from("n"),
+        keyId: "k"
+    }),
     decryptSecret: (blob: { ciphertext: Buffer }) => `secret-of-${blob.ciphertext.toString()}`,
     CredentialDecryptError: class extends Error {},
     secretFingerprint: (value: string) => `fp-${value}`
@@ -129,7 +141,11 @@ const GROUP = "0190a000-0000-7000-8000-0000000000f1";
 const TEAM_A = "0190a000-0000-7000-8000-0000000000e1";
 
 let order = 0;
-function key(id: string, owner: { userId?: string; orgId?: string }, extra: Partial<Row> = {}): Row {
+function key(
+    id: string,
+    owner: { userId?: string; orgId?: string },
+    extra: Partial<Row> = {}
+): Row {
     return {
         id,
         userId: owner.userId ?? null,
@@ -168,11 +184,9 @@ beforeEach(() => {
 
 describe("key source order", () => {
     it("is the person's own, then the organization's, then the deployment's", async () => {
-        expect(ids(await keys.chatCredentialsFor("u1", "groq", null, Infinity, { orgId: ORG_A }))).toEqual([
-            "own",
-            "org-a",
-            "instance"
-        ]);
+        expect(
+            ids(await keys.chatCredentialsFor("u1", "groq", null, Infinity, { orgId: ORG_A }))
+        ).toEqual(["own", "org-a", "instance"]);
     });
 
     it("leaves the organization out when the call acts for none", async () => {
@@ -188,12 +202,17 @@ describe("key source order", () => {
     });
 
     it("keeps the organization's keys for a person not allowed the deployment's", async () => {
-        expect(ids(await keys.chatCredentialsFor("u2", "groq", null, Infinity, { orgId: ORG_A, instance: false }))).toEqual([
-            "org-a"
-        ]);
-        expect(ids(await keys.chatCredentialsFor("u2", "groq", "instance", Infinity, { orgId: ORG_A }))).toEqual([
-            "instance"
-        ]);
+        expect(
+            ids(
+                await keys.chatCredentialsFor("u2", "groq", null, Infinity, {
+                    orgId: ORG_A,
+                    instance: false
+                })
+            )
+        ).toEqual(["org-a"]);
+        expect(
+            ids(await keys.chatCredentialsFor("u2", "groq", "instance", Infinity, { orgId: ORG_A }))
+        ).toEqual(["instance"]);
     });
 
     it("says where each provider comes from, the organization's counting as not the deployment's", async () => {
@@ -210,13 +229,21 @@ describe("isolation between organizations", () => {
         const found = await keys.chatCredentialsFor("u1", "groq", null, Infinity, { orgId: ORG_B });
         expect(ids(found)).not.toContain("org-a");
         expect(ids(found)).toContain("org-b");
-        expect(ids(await keys.chatCredentialsFor("u1", "groq", null, Infinity, { orgId: ORG_A }))).not.toContain("org-b");
+        expect(
+            ids(await keys.chatCredentialsFor("u1", "groq", null, Infinity, { orgId: ORG_A }))
+        ).not.toContain("org-b");
     });
 
     it("lists each owner's own rows only", async () => {
-        expect((await keys.listModelKeys(keys.INSTANCE)).map((row) => row.id)).toEqual(["instance"]);
-        expect((await keys.listModelKeys(keys.orgKeyOwner(ORG_A))).map((row) => row.id)).toEqual(["org-a"]);
-        expect((await keys.listModelKeys(keys.orgKeyOwner(ORG_B))).map((row) => row.id)).toEqual(["org-b"]);
+        expect((await keys.listModelKeys(keys.INSTANCE)).map((row) => row.id)).toEqual([
+            "instance"
+        ]);
+        expect((await keys.listModelKeys(keys.orgKeyOwner(ORG_A))).map((row) => row.id)).toEqual([
+            "org-a"
+        ]);
+        expect((await keys.listModelKeys(keys.orgKeyOwner(ORG_B))).map((row) => row.id)).toEqual([
+            "org-b"
+        ]);
         expect((await keys.listModelKeys("u1")).map((row) => row.id)).toEqual(["own"]);
     });
 
@@ -235,24 +262,48 @@ describe("available to", () => {
         expect(ids(await keys.chatCredentialsFor("u2", "groq"))).toEqual([]);
         expect((await keys.keySourcesFor("u2")).has("groq")).toBe(false);
         expect((await keys.keySourcesFor("u1")).get("groq")).toBe("instance");
-        expect(Object.values((await keys.runSecretsFor("u2")) ?? {})).not.toContain("secret-of-instance");
+        expect(Object.values((await keys.runSecretsFor("u2")) ?? {})).not.toContain(
+            "secret-of-instance"
+        );
     });
 
     it("lets a restricted organization key reach only its listed teams, and always its owner", async () => {
-        state.rows = [key("org-a", { orgId: ORG_A }, { audience: JSON.stringify({ teams: [TEAM_A] }) })];
+        state.rows = [
+            key("org-a", { orgId: ORG_A }, { audience: JSON.stringify({ teams: [TEAM_A] }) })
+        ];
         state.teams.set("u1", [TEAM_A]);
-        state.members.push({ userId: "owner-a", orgId: ORG_A, role: "admin", restricted: false, suspendedAt: null });
-        expect(ids(await keys.chatCredentialsFor("u1", "groq", null, Infinity, { orgId: ORG_A }))).toEqual(["org-a"]);
-        expect(ids(await keys.chatCredentialsFor("u2", "groq", null, Infinity, { orgId: ORG_A }))).toEqual([]);
-        expect(ids(await keys.chatCredentialsFor("owner-a", "groq", null, Infinity, { orgId: ORG_A }))).toEqual(["org-a"]);
+        state.members.push({
+            userId: "owner-a",
+            orgId: ORG_A,
+            role: "admin",
+            restricted: false,
+            suspendedAt: null
+        });
+        expect(
+            ids(await keys.chatCredentialsFor("u1", "groq", null, Infinity, { orgId: ORG_A }))
+        ).toEqual(["org-a"]);
+        expect(
+            ids(await keys.chatCredentialsFor("u2", "groq", null, Infinity, { orgId: ORG_A }))
+        ).toEqual([]);
+        expect(
+            ids(await keys.chatCredentialsFor("owner-a", "groq", null, Infinity, { orgId: ORG_A }))
+        ).toEqual(["org-a"]);
     });
 
     it("keeps a restricted or suspended member out of an organization key open to everyone", async () => {
         state.rows = [key("org-a", { orgId: ORG_A })];
-        state.members = [{ userId: "u2", orgId: ORG_A, role: "guest", restricted: true, suspendedAt: null }];
-        expect(ids(await keys.chatCredentialsFor("u2", "groq", null, Infinity, { orgId: ORG_A }))).toEqual([]);
-        state.rows = [key("org-a", { orgId: ORG_A }, { audience: JSON.stringify({ orgRoles: ["guest"] }) })];
-        expect(ids(await keys.chatCredentialsFor("u2", "groq", null, Infinity, { orgId: ORG_A }))).toEqual(["org-a"]);
+        state.members = [
+            { userId: "u2", orgId: ORG_A, role: "guest", restricted: true, suspendedAt: null }
+        ];
+        expect(
+            ids(await keys.chatCredentialsFor("u2", "groq", null, Infinity, { orgId: ORG_A }))
+        ).toEqual([]);
+        state.rows = [
+            key("org-a", { orgId: ORG_A }, { audience: JSON.stringify({ orgRoles: ["guest"] }) })
+        ];
+        expect(
+            ids(await keys.chatCredentialsFor("u2", "groq", null, Infinity, { orgId: ORG_A }))
+        ).toEqual(["org-a"]);
     });
 
     it("admits nobody when a stored audience no longer reads", async () => {

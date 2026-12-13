@@ -156,7 +156,11 @@ export function polarGrantsOf(statements: readonly PolicyStatement[]): PolarGran
         const decision = evaluateStatements(statements, action, "*");
         return decision === "allow" ? evaluateStatements(naming, action, "*") : decision;
     };
-    return { use: decide("polar.use"), spend: decide("polar.spend"), servers: decide("polar.servers") };
+    return {
+        use: decide("polar.use"),
+        spend: decide("polar.spend"),
+        servers: decide("polar.servers")
+    };
 }
 
 export interface PolarAccess {
@@ -191,7 +195,8 @@ export function decidePolarAccess(policy: PolarPolicy, facts: AccessFacts): Pola
         servers: use && (facts.isAdmin || facts.grants?.servers === "allow"),
         web: use && policy.web,
         connectors:
-            use && (connectors.who === "everyone" || (connectors.who === "admins" && facts.isAdmin)),
+            use &&
+            (connectors.who === "everyone" || (connectors.who === "admins" && facts.isAdmin)),
         zenStandInEveryone: use && policy.freeModels && policy.zenStandInEveryone
     };
 }
@@ -310,7 +315,10 @@ export async function polarCaller(): Promise<SessionUser | NextResponse> {
 export async function polarKeyOrg(userId: string, access?: PolarAccess): Promise<string | null> {
     if (access && access.actingOrg !== undefined) return access.actingOrg;
     return actingOrgId(userId).catch((error: unknown) => {
-        console.error("polar: could not read the acting organization", error instanceof Error ? error.message : error);
+        console.error(
+            "polar: could not read the acting organization",
+            error instanceof Error ? error.message : error
+        );
         return null;
     });
 }
@@ -322,7 +330,10 @@ export async function polarKeySources(
     userId: string,
     access?: PolarAccess
 ): Promise<Map<string, KeySource>> {
-    const [orgId, granted] = await Promise.all([polarKeyOrg(userId, access), access ?? polarAccessFor(userId)]);
+    const [orgId, granted] = await Promise.all([
+        polarKeyOrg(userId, access),
+        access ?? polarAccessFor(userId)
+    ]);
     const sources = await keySourcesFor(userId, orgId);
     if (granted.spend) return sources;
     return new Map([...sources].filter(([, source]) => source !== "instance"));
@@ -370,7 +381,13 @@ export async function polarCredentialFor(
     const credential = await chatCredentialFor(userId, provider, payer, options);
     if (!credential || !isSubscriptionToken(credential)) return credential;
     // The first is a subscription token: the next that is a key, if any.
-    const all = await chatCredentialsFor(userId, provider, payer, Number.POSITIVE_INFINITY, options);
+    const all = await chatCredentialsFor(
+        userId,
+        provider,
+        payer,
+        Number.POSITIVE_INFINITY,
+        options
+    );
     return all.find((entry) => !isSubscriptionToken(entry)) ?? null;
 }
 
@@ -387,6 +404,12 @@ export async function polarCredentialsFor(
     const spend = granted.spend;
     if (!spend && payer === "instance") return [];
     const options = { orgId: await polarKeyOrg(userId, granted), instance: spend };
-    const all = await chatCredentialsFor(userId, provider, payer, Number.POSITIVE_INFINITY, options);
+    const all = await chatCredentialsFor(
+        userId,
+        provider,
+        payer,
+        Number.POSITIVE_INFINITY,
+        options
+    );
     return all.filter((entry) => !isSubscriptionToken(entry));
 }

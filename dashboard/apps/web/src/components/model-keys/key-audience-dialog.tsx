@@ -71,7 +71,9 @@ export function KeyAudienceDialog({
         <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
             <DialogContent className="max-h-[85vh] max-w-md overflow-y-auto overscroll-contain">
                 <DialogHeader>
-                    <DialogTitle>{t("modelKeys.audience.title", { name: keyRow.name })}</DialogTitle>
+                    <DialogTitle>
+                        {t("modelKeys.audience.title", { name: keyRow.name })}
+                    </DialogTitle>
                     <DialogDescription>{t("modelKeys.audience.hint")}</DialogDescription>
                 </DialogHeader>
                 <form
@@ -121,7 +123,9 @@ export function KeyAudienceDialog({
                           ))
                         : null}
                     {empty ? (
-                        <p className="text-xs text-muted-foreground">{t("modelKeys.audience.pickOne")}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {t("modelKeys.audience.pickOne")}
+                        </p>
                     ) : null}
                     {error ? (
                         <p className="text-sm text-danger" role="alert">
@@ -132,7 +136,11 @@ export function KeyAudienceDialog({
                         <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
                             {tcommon("actions.cancel")}
                         </Button>
-                        <Button type="submit" disabled={busy || empty || unchanged} aria-disabled={busy || empty || unchanged}>
+                        <Button
+                            type="submit"
+                            disabled={busy || empty || unchanged}
+                            aria-disabled={busy || empty || unchanged}
+                        >
                             {t("modelKeys.save")}
                         </Button>
                     </div>

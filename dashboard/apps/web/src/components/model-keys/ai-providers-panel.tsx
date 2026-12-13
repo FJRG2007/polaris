@@ -45,8 +45,17 @@ import { orgKeyOwner, ownerTag } from "@/lib/agents/key-owner";
 import type { KeyAudience } from "@/lib/agents/key-audience";
 import { ProvidersTable } from "@/components/polar/providers-table";
 import type { LoadPage } from "@/components/paged-list/use-paged-list";
-import { audienceKindsFor, audienceLabels, type AudiencePage } from "@/lib/agents/key-audience-read";
-import { DEFAULT_PROVIDERS_QUERY, providersPage, type ProviderTableRow, type ProvidersQuery } from "@/lib/polar/providers-table";
+import {
+    audienceKindsFor,
+    audienceLabels,
+    type AudiencePage
+} from "@/lib/agents/key-audience-read";
+import {
+    DEFAULT_PROVIDERS_QUERY,
+    providersPage,
+    type ProviderTableRow,
+    type ProvidersQuery
+} from "@/lib/polar/providers-table";
 
 type ViewProps = ComponentProps<typeof ModelKeysView>;
 
@@ -127,11 +136,16 @@ export async function AiProvidersPanel({
         actions.tools ? keyStrategies(keyOwner).catch(() => new Map<string, KeyStrategy>()) : null,
         table && !narrow
             ? providersPage(keyOwner, DEFAULT_PROVIDERS_QUERY, null).catch((error: unknown) => {
-                  console.error("polar providers: first page unreadable", error instanceof Error ? error.message : error);
+                  console.error(
+                      "polar providers: first page unreadable",
+                      error instanceof Error ? error.message : error
+                  );
                   return { items: [], next: null };
               })
             : null,
-        kinds.length > 0 && audienceSearch ? audienceLabels(keyOwner, mergedAudience(keys)).catch(() => ({})) : null
+        kinds.length > 0 && audienceSearch
+            ? audienceLabels(keyOwner, mergedAudience(keys)).catch(() => ({}))
+            : null
     ]);
     // An agent's account or machine login spends nothing the router counts, but
     // the rotation cools it down on a limit or a refusal: only that is said on
@@ -156,14 +170,24 @@ export async function AiProvidersPanel({
         <Messages namespaces={["account", "badges", "validation"]}>
             <ConnectionHub>
                 <div className="flex flex-col gap-4">
-                    {deploymentOrAccount && actions.logins ? <ProviderLogins actions={actions.logins} /> : null}
-                    {deploymentOrAccount && actions.clouds ? <CloudAccounts actions={actions.clouds} /> : null}
+                    {deploymentOrAccount && actions.logins ? (
+                        <ProviderLogins actions={actions.logins} />
+                    ) : null}
+                    {deploymentOrAccount && actions.clouds ? (
+                        <CloudAccounts actions={actions.clouds} />
+                    ) : null}
                     {canAddProviders ? <CustomProviderConnect listed={listed} /> : null}
-                    {table && firstPage ? <ProvidersTable
+                    {table && firstPage ? (
+                        <ProvidersTable
                             first={firstPage}
                             load={table}
-                            test={org ? { payer: "own", orgId: org.orgId } : { payer: account ? "own" : "instance" }}
-                        /> : null}
+                            test={
+                                org
+                                    ? { payer: "own", orgId: org.orgId }
+                                    : { payer: account ? "own" : "instance" }
+                            }
+                        />
+                    ) : null}
                     <ModelKeysView
                         providers={[
                             ...providerRowsFor(keys.map((key) => key.provider)),
@@ -193,7 +217,12 @@ export async function AiProvidersPanel({
                         deployment={fallback?.deployment}
                         audience={
                             audienceSearch && labels
-                                ? { kinds, owner: ownerTag(keyOwner), search: audienceSearch, labels }
+                                ? {
+                                      kinds,
+                                      owner: ownerTag(keyOwner),
+                                      search: audienceSearch,
+                                      labels
+                                  }
                                 : undefined
                         }
                     />
@@ -257,11 +286,13 @@ async function accountFallback(userId: string, shared: boolean) {
     ]);
     // Only what this person may actually spend: a deployment key restricted to
     // groups they are not in is not theirs to fall back to (`key-audience.ts`).
-    const rows = held.filter((slug) => sources.has(slug)).map((slug) => ({
-        slug,
-        name: modelProviderName(slug),
-        yours: sources.get(slug) === "own"
-    }));
+    const rows = held
+        .filter((slug) => sources.has(slug))
+        .map((slug) => ({
+            slug,
+            name: modelProviderName(slug),
+            yours: sources.get(slug) === "own"
+        }));
     const coveredByDeployment = [...sources.values()].some((source) => source === "instance");
     return {
         covered: (shared && coveredByDeployment) || fromPlatform.size > 0,
