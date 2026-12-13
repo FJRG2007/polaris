@@ -179,6 +179,9 @@ export type ActiveSecurityProfile =
           parts?: readonly ActiveSecurityProfile[];
       };
 
+/** A preset in force: what the instance holds, since only an account can hold Custom. */
+export type PresetSecurityProfile = Extract<ActiveSecurityProfile, { level: SecurityProfileLevel }>;
+
 /** The rules a profile in force sets: the preset's, or the account's own. */
 export function securityProfileRules(profile: ActiveSecurityProfile): SecurityProfileRules {
     return profile.rules ?? SECURITY_PROFILE_RULES[profile.level];
@@ -312,7 +315,7 @@ export function rememberedDeviceMs(
 /** Parse a stored value total: anything unreadable is no profile. */
 export function parseStoredSecurityProfile(
     value: string | null | undefined
-): ActiveSecurityProfile | null {
+): PresetSecurityProfile | null {
     if (!value) return null;
     try {
         const parsed = storedSecurityProfileSchema.safeParse(JSON.parse(value));

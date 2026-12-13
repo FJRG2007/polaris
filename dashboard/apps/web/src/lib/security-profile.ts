@@ -18,11 +18,12 @@ import {
     SECURITY_PROFILE_SETTING_KEY,
     strictestSecurityProfile,
     type ActiveSecurityProfile,
+    type PresetSecurityProfile,
     type SecurityProfileLevel
 } from "@polaris/core";
 
 /** The instance's profile, or none. Memoized per request. */
-export const getInstanceSecurityProfile = cache(async (): Promise<ActiveSecurityProfile | null> =>
+export const getInstanceSecurityProfile = cache(async (): Promise<PresetSecurityProfile | null> =>
     parseStoredSecurityProfile(await getSetting(SECURITY_PROFILE_SETTING_KEY))
 );
 
