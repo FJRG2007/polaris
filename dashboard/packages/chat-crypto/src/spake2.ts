@@ -21,13 +21,18 @@ const ORDER = Point.Fn.ORDER;
 
 function fromHex(hex: string): Uint8Array {
     const out = new Uint8Array(hex.length / 2);
-    for (let index = 0; index < out.length; index++) out[index] = parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+    for (let index = 0; index < out.length; index++)
+        out[index] = parseInt(hex.slice(index * 2, index * 2 + 2), 16);
     return out;
 }
 
 /** The fixed points M and N, the same ones the desktop's exchange uses. */
-const M = Point.fromBytes(fromHex("5ada7e4bf6ddd9adb6626d32131c6b5c51a1e347a3478f53cfcf441b88eed12e"));
-const N = Point.fromBytes(fromHex("10e3df0ae37d8e7a99b5fe74b44672103dbddcbd06af680d71329a11693bc778"));
+const M = Point.fromBytes(
+    fromHex("5ada7e4bf6ddd9adb6626d32131c6b5c51a1e347a3478f53cfcf441b88eed12e")
+);
+const N = Point.fromBytes(
+    fromHex("10e3df0ae37d8e7a99b5fe74b44672103dbddcbd06af680d71329a11693bc778")
+);
 
 export type Spake2Role = "alice" | "bob";
 
@@ -40,7 +45,8 @@ export class Spake2Error extends Error {
 
 function littleEndian(bytes: Uint8Array): bigint {
     let value = 0n;
-    for (let index = bytes.length - 1; index >= 0; index -= 1) value = (value << 8n) | BigInt(bytes[index] ?? 0);
+    for (let index = bytes.length - 1; index >= 0; index -= 1)
+        value = (value << 8n) | BigInt(bytes[index] ?? 0);
     return value;
 }
 
@@ -51,7 +57,10 @@ function timesMultipleOfEight(point: Point, scalar: bigint): Point {
 }
 
 /** SHA-512 of the password and the password scalar, moved to a multiple of eight by adding multiples of the order. */
-export function passwordScalar(password: Uint8Array): { readonly hash: Uint8Array; readonly scalar: bigint; } {
+export function passwordScalar(password: Uint8Array): {
+    readonly hash: Uint8Array;
+    readonly scalar: bigint;
+} {
     const hash = sha512(password);
     let scalar = littleEndian(hash) % ORDER;
     if (scalar & 1n) scalar += ORDER;
@@ -78,7 +87,7 @@ export class Spake2 {
     /** Our 32-byte message for the peer. */
     readonly message: Uint8Array;
     private readonly secret: bigint;
-    private readonly password: { readonly hash: Uint8Array; readonly scalar: bigint; };
+    private readonly password: { readonly hash: Uint8Array; readonly scalar: bigint };
     private done = false;
 
     constructor(
@@ -101,7 +110,8 @@ export class Spake2 {
     /** The 64-byte shared key from the peer's message. Both sides get the same one only with the same password. */
     finish(theirMessage: Uint8Array): Uint8Array {
         if (this.done) throw new Spake2Error("This SPAKE2 exchange is already finished.");
-        if (theirMessage.length !== 32) throw new Spake2Error("The SPAKE2 message is not 32 bytes.");
+        if (theirMessage.length !== 32)
+            throw new Spake2Error("The SPAKE2 message is not 32 bytes.");
         let theirs: Point;
         try {
             theirs = Point.fromBytes(theirMessage, true);
@@ -109,11 +119,16 @@ export class Spake2 {
             throw new Spake2Error("The SPAKE2 message is not a point on the curve.");
         }
         this.done = true;
-        const unmasked = theirs.subtract(timesMultipleOfEight(this.role === "alice" ? N : M, this.password.scalar));
+        const unmasked = theirs.subtract(
+            timesMultipleOfEight(this.role === "alice" ? N : M, this.password.scalar)
+        );
         const shared = timesMultipleOfEight(unmasked, this.secret).toBytes();
-        const [first, second] = this.role === "alice" ? [this.myName, this.theirName] : [this.theirName, this.myName];
+        const [first, second] =
+            this.role === "alice" ? [this.myName, this.theirName] : [this.theirName, this.myName];
         const [firstMessage, secondMessage] =
             this.role === "alice" ? [this.message, theirMessage] : [theirMessage, this.message];
-        return sha512(lengthPrefixed([first, second, firstMessage, secondMessage, shared, this.password.hash]));
+        return sha512(
+            lengthPrefixed([first, second, firstMessage, secondMessage, shared, this.password.hash])
+        );
     }
 }

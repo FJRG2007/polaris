@@ -13,7 +13,13 @@
 import { describe, expect, it, vi } from "vitest";
 import * as protocol from "@polaris/core/support-protocol";
 import * as crypto from "@polaris/chat-crypto/support-session";
-import { CHANNELS, END_REASONS, SUPPORT_CLOSE, SUPPORT_LIMITS, createSupportRelay } from "../../support-relay.mjs";
+import {
+    CHANNELS,
+    END_REASONS,
+    SUPPORT_CLOSE,
+    SUPPORT_LIMITS,
+    createSupportRelay
+} from "../../support-relay.mjs";
 
 const SESSION = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const HELPER = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50";
@@ -94,7 +100,9 @@ describe("support relay admission", () => {
     it("refuses an unknown role or no ticket without asking the web app", async () => {
         const { relay, app } = setup();
         expect((await dial(relay, "spy")).socket.closed?.code).toBe(SUPPORT_CLOSE.unauthorized);
-        expect((await dial(relay, "host", "")).socket.closed?.code).toBe(SUPPORT_CLOSE.unauthorized);
+        expect((await dial(relay, "host", "")).socket.closed?.code).toBe(
+            SUPPORT_CLOSE.unauthorized
+        );
         expect(app).not.toHaveBeenCalled();
     });
 
@@ -107,9 +115,20 @@ describe("support relay admission", () => {
         const { host, viewer, calls } = await paired(setup(), false);
         expect(host.socket.text[0]).toEqual({ type: "ready", session: SESSION, role: "host" });
         expect(viewer.socket.text[0]).toEqual({ type: "ready", session: SESSION, role: "viewer" });
-        expect(host.socket.text[1]).toMatchObject({ type: "peer", state: "joined", name: "Helper" });
-        expect(viewer.socket.text[1]).toMatchObject({ type: "peer", state: "joined", name: "Front desk", os: "windows" });
-        expect(calls.filter((call) => call.op === "paired")).toEqual([{ op: "paired", sessionId: SESSION, hostName: "Front desk" }]);
+        expect(host.socket.text[1]).toMatchObject({
+            type: "peer",
+            state: "joined",
+            name: "Helper"
+        });
+        expect(viewer.socket.text[1]).toMatchObject({
+            type: "peer",
+            state: "joined",
+            name: "Front desk",
+            os: "windows"
+        });
+        expect(calls.filter((call) => call.op === "paired")).toEqual([
+            { op: "paired", sessionId: SESSION, hostName: "Front desk" }
+        ]);
     });
 
     it("ends the session on a hello of another version or anything before hello", async () => {
@@ -132,7 +151,11 @@ describe("support relay consent", () => {
         expect(viewer.socket.binary).toHaveLength(0);
         host.say({ type: "consent", decision: "allow", mode: "control" });
         await flush();
-        expect(viewer.socket.text.at(-1)).toEqual({ type: "consent", decision: "allow", mode: "control" });
+        expect(viewer.socket.text.at(-1)).toEqual({
+            type: "consent",
+            decision: "allow",
+            mode: "control"
+        });
         host.handlers.message(frame(CHANNELS.video), true);
         expect(viewer.socket.binary).toHaveLength(1);
     });
@@ -146,10 +169,16 @@ describe("support relay consent", () => {
         const second = await paired(setup(), false);
         second.host.say({ type: "consent", decision: "deny", mode: "view" });
         await flush();
-        expect(second.viewer.socket.text).toContainEqual({ type: "consent", decision: "deny", mode: "view" });
+        expect(second.viewer.socket.text).toContainEqual({
+            type: "consent",
+            decision: "deny",
+            mode: "view"
+        });
         expect(second.viewer.socket.closed?.code).toBe(SUPPORT_CLOSE.ended);
         expect(second.host.socket.closed?.code).toBe(SUPPORT_CLOSE.ended);
-        expect(second.calls.find((call) => call.op === "ended")).toMatchObject({ reason: "denied" });
+        expect(second.calls.find((call) => call.op === "ended")).toMatchObject({
+            reason: "denied"
+        });
         expect(host.socket.closed).not.toBeNull();
         expect(calls.find((call) => call.op === "ended")).toMatchObject({ reason: "protocol" });
     });
@@ -201,7 +230,10 @@ describe("support relay limits", () => {
 
     it("drops video over the byte budget but ends the session when input floods", async () => {
         const { host, viewer } = await paired();
-        const big = frame(CHANNELS.video, SUPPORT_LIMITS.frameBytes - protocol.SUPPORT_HEADER_BYTES);
+        const big = frame(
+            CHANNELS.video,
+            SUPPORT_LIMITS.frameBytes - protocol.SUPPORT_HEADER_BYTES
+        );
         let sent = 0;
         while (sent < SUPPORT_LIMITS.burstBytes + big.length) {
             host.handlers.message(big, true);
@@ -209,8 +241,12 @@ describe("support relay limits", () => {
         }
         expect(viewer.socket.binary.length).toBeLessThan(Math.ceil(sent / big.length));
         expect(viewer.socket.closed).toBeNull();
-        const input = frame(CHANNELS.input, SUPPORT_LIMITS.frameBytes - protocol.SUPPORT_HEADER_BYTES);
-        for (let index = 0; index < 64 && !viewer.socket.closed; index++) viewer.handlers.message(input, true);
+        const input = frame(
+            CHANNELS.input,
+            SUPPORT_LIMITS.frameBytes - protocol.SUPPORT_HEADER_BYTES
+        );
+        for (let index = 0; index < 64 && !viewer.socket.closed; index++)
+            viewer.handlers.message(input, true);
         expect(host.socket.closed?.code).toBe(SUPPORT_CLOSE.flood);
     });
 
@@ -227,20 +263,31 @@ describe("support relay limits", () => {
 
     it("ends a socket sending frames faster than its rate", async () => {
         const { host } = await paired();
-        for (let index = 0; index <= SUPPORT_LIMITS.burst && !host.socket.closed; index++) host.say({ type: "ping" });
+        for (let index = 0; index <= SUPPORT_LIMITS.burst && !host.socket.closed; index++)
+            host.say({ type: "ping" });
         expect(host.socket.closed?.code).toBe(SUPPORT_CLOSE.flood);
     });
 
     it("caps sessions per node and per account", async () => {
         const { relay } = setup((token, role) => {
             const [, sessionId] = token.split(":");
-            return { sessionId: sessionId!, role, userId: token.includes("same") ? HELPER : sessionId! };
+            return {
+                sessionId: sessionId!,
+                role,
+                userId: token.includes("same") ? HELPER : sessionId!
+            };
         });
         const id = (n: number) => `0190a1b2-c3d4-7e5f-8a9b-${String(n).padStart(12, "0")}`;
-        for (let n = 0; n < SUPPORT_LIMITS.sessionsPerAccount; n++) expect((await dial(relay, "viewer", `same:${id(n)}`)).socket.closed).toBeNull();
-        expect((await dial(relay, "viewer", `same:${id(99)}`)).socket.closed?.code).toBe(SUPPORT_CLOSE.busy);
-        for (let n = 100; relay.size < SUPPORT_LIMITS.sessions; n++) await dial(relay, "viewer", `other:${id(n)}`);
-        expect((await dial(relay, "viewer", `other:${id(999)}`)).socket.closed?.code).toBe(SUPPORT_CLOSE.busy);
+        for (let n = 0; n < SUPPORT_LIMITS.sessionsPerAccount; n++)
+            expect((await dial(relay, "viewer", `same:${id(n)}`)).socket.closed).toBeNull();
+        expect((await dial(relay, "viewer", `same:${id(99)}`)).socket.closed?.code).toBe(
+            SUPPORT_CLOSE.busy
+        );
+        for (let n = 100; relay.size < SUPPORT_LIMITS.sessions; n++)
+            await dial(relay, "viewer", `other:${id(n)}`);
+        expect((await dial(relay, "viewer", `other:${id(999)}`)).socket.closed?.code).toBe(
+            SUPPORT_CLOSE.busy
+        );
     });
 
     it("closes on the hello, pairing and idle deadlines", async () => {
@@ -287,7 +334,11 @@ describe("support relay limits", () => {
         host.handlers.message(frame(CHANNELS.video), true);
         const back = await dial(relay, "viewer");
         back.say({ type: "hello", v: 1, name: "Helper" });
-        expect(host.socket.text.filter((message) => message.type === "peer" && message.state === "joined")).toHaveLength(2);
+        expect(
+            host.socket.text.filter(
+                (message) => message.type === "peer" && message.state === "joined"
+            )
+        ).toHaveLength(2);
         host.handlers.message(frame(CHANNELS.video), true);
         expect(back.socket.binary).toHaveLength(0);
         host.say({ type: "consent", decision: "allow", mode: "view" });
@@ -342,13 +393,20 @@ describe("support relay and the wire format", () => {
         const hello = crypto.readSupportHandshakeFrame(host.socket.binary[0]!);
         const helped = await crypto.answerViewerHandshake("56789", binding, hello);
         host.handlers.message(Buffer.from(crypto.supportHandshakeFrame(helped.reply, 0)), true);
-        const { confirm, cipher: viewerCipher } = await helper.finish(crypto.readSupportHandshakeFrame(viewer.socket.binary[0]!));
+        const { confirm, cipher: viewerCipher } = await helper.finish(
+            crypto.readSupportHandshakeFrame(viewer.socket.binary[0]!)
+        );
         viewer.handlers.message(Buffer.from(crypto.supportHandshakeFrame(confirm, 1)), true);
-        const hostCipher = await helped.finish(crypto.readSupportHandshakeFrame(host.socket.binary[1]!));
+        const hostCipher = await helped.finish(
+            crypto.readSupportHandshakeFrame(host.socket.binary[1]!)
+        );
 
         host.say({ type: "consent", decision: "allow", mode: "view" });
         const secret = new TextEncoder().encode("the screen");
-        host.handlers.message(Buffer.from(await hostCipher.seal(protocol.SUPPORT_CHANNELS.video, secret)), true);
+        host.handlers.message(
+            Buffer.from(await hostCipher.seal(protocol.SUPPORT_CHANNELS.video, secret)),
+            true
+        );
         const relayed = viewer.socket.binary[1]!;
         expect(Buffer.from(relayed).includes(Buffer.from(secret))).toBe(false);
         const opened = await viewerCipher.open(relayed);

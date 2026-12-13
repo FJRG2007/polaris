@@ -50,14 +50,23 @@ export function signSupportTicket(
     secret: string,
     now = Date.now()
 ): string {
-    const full: SupportTicketClaims = { v: 1, ...claims, jti: randomUUID(), exp: now + SUPPORT_TICKET_MS };
+    const full: SupportTicketClaims = {
+        v: 1,
+        ...claims,
+        jti: randomUUID(),
+        exp: now + SUPPORT_TICKET_MS
+    };
     const body = Buffer.from(JSON.stringify(full), "utf8").toString("base64url");
     const mac = createHmac("sha256", ticketKey(secret)).update(body).digest("base64url");
     return `${body}.${mac}`;
 }
 
 /** The claims of a ticket whose signature holds and that has not expired; null otherwise. Does not spend it. */
-export function readSupportTicket(token: string, secret: string, now = Date.now()): SupportTicketClaims | null {
+export function readSupportTicket(
+    token: string,
+    secret: string,
+    now = Date.now()
+): SupportTicketClaims | null {
     if (token.length > 1024) return null;
     const [body, mac, extra] = token.split(".");
     if (!body || !mac || extra !== undefined) return null;
@@ -102,9 +111,11 @@ export async function spendSupportTicket(claims: SupportTicketClaims): Promise<b
 }
 
 /** A ticket for one end of a session the caller has already been allowed into. */
-export function mintSupportTicket(
-    claims: Pick<SupportTicketClaims, "sid" | "uid" | "role">
-): { token: string; path: string; expiresAt: number } {
+export function mintSupportTicket(claims: Pick<SupportTicketClaims, "sid" | "uid" | "role">): {
+    token: string;
+    path: string;
+    expiresAt: number;
+} {
     const now = Date.now();
     return {
         token: signSupportTicket(claims, authSecret(), now),
@@ -119,6 +130,8 @@ export function mintSupportTicket(
  * anybody holding a backup of it.
  */
 export function hashSupportRendezvous(rendezvous: string): string {
-    const key = createHmac("sha256", authSecret()).update("polaris remote-support rendezvous v1").digest();
+    const key = createHmac("sha256", authSecret())
+        .update("polaris remote-support rendezvous v1")
+        .digest();
     return createHmac("sha256", key).update(rendezvous).digest("base64url");
 }

@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
 function matches(row: Row, where: Row): boolean {
     for (const [key, value] of Object.entries(where)) {
         if (value && typeof value === "object" && "in" in (value as Row)) {
-            if (!((value as { in: unknown[] }).in.includes(row[key]))) return false;
+            if (!(value as { in: unknown[] }).in.includes(row[key])) return false;
         } else if ((row[key] ?? null) !== value) return false;
     }
     return true;
@@ -33,7 +33,8 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         rateLimitCounter: {
             create: vi.fn(async ({ data }: { data: { key: string } }) => {
-                if (state.spent.has(data.key)) throw Object.assign(new Error("unique"), { code: "P2002" });
+                if (state.spent.has(data.key))
+                    throw Object.assign(new Error("unique"), { code: "P2002" });
                 state.spent.add(data.key);
                 return data;
             })
@@ -42,10 +43,13 @@ vi.mock("@polaris/db", () => ({
             findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
                 const row = state.sessions.get(where.id);
                 if (!row) return null;
-                const code = [...state.codes.values()].find((one) => one.sessionId === where.id) ?? null;
+                const code =
+                    [...state.codes.values()].find((one) => one.sessionId === where.id) ?? null;
                 return { ...row, code };
             }),
-            findMany: vi.fn(async ({ where }: { where: Row }) => [...state.sessions.values()].filter((row) => matches(row, where))),
+            findMany: vi.fn(async ({ where }: { where: Row }) =>
+                [...state.sessions.values()].filter((row) => matches(row, where))
+            ),
             updateMany: vi.fn(async ({ where, data }: { where: Row; data: Row }) => {
                 let count = 0;
                 for (const row of state.sessions.values()) {
@@ -72,7 +76,9 @@ vi.mock("@polaris/db", () => ({
 vi.mock("@/lib/terminal-sessions", () => ({
     endedTerminalAccounts: vi.fn(async (ids: string[]) => ids.filter((id) => state.banned.has(id)))
 }));
-vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn(async (event: Row) => void state.audits.push(event)) }));
+vi.mock("@/lib/audit-service", () => ({
+    recordAudit: vi.fn(async (event: Row) => void state.audits.push(event))
+}));
 
 import * as ticket from "@/lib/remote-support/ticket";
 import * as service from "@/lib/remote-support/relay-service";
@@ -111,13 +117,28 @@ beforeEach(() => {
 
 describe("support ticket", () => {
     it("round-trips its claims and refuses a forged, foreign or expired one", () => {
-        const token = ticket.signSupportTicket({ sid: SESSION, uid: HELPER, role: "viewer" }, SECRET, 1_000);
+        const token = ticket.signSupportTicket(
+            { sid: SESSION, uid: HELPER, role: "viewer" },
+            SECRET,
+            1_000
+        );
         expect(token).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
-        expect(ticket.readSupportTicket(token, SECRET, 2_000)).toMatchObject({ sid: SESSION, uid: HELPER, role: "viewer" });
+        expect(ticket.readSupportTicket(token, SECRET, 2_000)).toMatchObject({
+            sid: SESSION,
+            uid: HELPER,
+            role: "viewer"
+        });
         expect(ticket.readSupportTicket(token, "another-secret", 2_000)).toBeNull();
-        expect(ticket.readSupportTicket(token, SECRET, 1_000 + ticket.SUPPORT_TICKET_MS)).toBeNull();
+        expect(
+            ticket.readSupportTicket(token, SECRET, 1_000 + ticket.SUPPORT_TICKET_MS)
+        ).toBeNull();
         const [body, mac] = token.split(".");
-        const tampered = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body!, "base64url").toString()), role: "host" })).toString("base64url");
+        const tampered = Buffer.from(
+            JSON.stringify({
+                ...JSON.parse(Buffer.from(body!, "base64url").toString()),
+                role: "host"
+            })
+        ).toString("base64url");
         expect(ticket.readSupportTicket(`${tampered}.${mac}`, SECRET, 2_000)).toBeNull();
         expect(ticket.readSupportTicket(`${token}.x`, SECRET, 2_000)).toBeNull();
         expect(ticket.readSupportTicket("x".repeat(2_000), SECRET, 2_000)).toBeNull();
@@ -134,11 +155,21 @@ describe("support ticket", () => {
 
 describe("support admission", () => {
     const admit = (uid: string, role: "host" | "viewer", tokenRole = role) =>
-        service.admitSupportSocket({ token: ticket.signSupportTicket({ sid: SESSION, uid, role: tokenRole }, SECRET), role });
+        service.admitSupportSocket({
+            token: ticket.signSupportTicket({ sid: SESSION, uid, role: tokenRole }, SECRET),
+            role
+        });
 
     it("lets each end in once, on its own role", async () => {
-        const token = ticket.signSupportTicket({ sid: SESSION, uid: HELPER, role: "viewer" }, SECRET);
-        expect(await service.admitSupportSocket({ token, role: "viewer" })).toEqual({ sessionId: SESSION, role: "viewer", userId: HELPER });
+        const token = ticket.signSupportTicket(
+            { sid: SESSION, uid: HELPER, role: "viewer" },
+            SECRET
+        );
+        expect(await service.admitSupportSocket({ token, role: "viewer" })).toEqual({
+            sessionId: SESSION,
+            role: "viewer",
+            userId: HELPER
+        });
         expect(state.sessions.get(SESSION)!.viewerJoinedAt).toBeInstanceOf(Date);
         // Spent: the same ticket a second time, on any node, is refused.
         expect(await service.admitSupportSocket({ token, role: "viewer" })).toBeNull();
@@ -161,14 +192,19 @@ describe("support admission", () => {
     });
 
     it("expires a session the relay never reported the end of", async () => {
-        state.sessions.get(SESSION)!.createdAt = new Date(Date.now() - service.SUPPORT_SESSION_MAX_MS - 1);
+        state.sessions.get(SESSION)!.createdAt = new Date(
+            Date.now() - service.SUPPORT_SESSION_MAX_MS - 1
+        );
         state.codes.get("code")!.consumedAt = new Date();
         expect(await admit(HELPER, "viewer")).toBeNull();
         expect(state.sessions.get(SESSION)).toMatchObject({ outcome: "expired" });
     });
 
     it("refuses everything when the auth secret is missing", async () => {
-        const token = ticket.signSupportTicket({ sid: SESSION, uid: HELPER, role: "viewer" }, SECRET);
+        const token = ticket.signSupportTicket(
+            { sid: SESSION, uid: HELPER, role: "viewer" },
+            SECRET
+        );
         process.env.POLARIS_AUTH_SECRET = "";
         expect(await service.admitSupportSocket({ token, role: "viewer" })).toBeNull();
     });
@@ -176,21 +212,57 @@ describe("support admission", () => {
 
 describe("support events", () => {
     it("spends the code on pairing, connects on Allow and ends with bytes, audited", async () => {
-        await service.recordSupportEvent({ event: "paired", sessionId: SESSION, hostName: "Front desk" });
+        await service.recordSupportEvent({
+            event: "paired",
+            sessionId: SESSION,
+            hostName: "Front desk"
+        });
         expect(state.codes.get("code")!.consumedAt).toBeInstanceOf(Date);
-        expect(state.sessions.get(SESSION)).toMatchObject({ outcome: "joined", hostName: "Front desk" });
-        await service.recordSupportEvent({ event: "consent", sessionId: SESSION, decision: "allow", mode: "view" });
+        expect(state.sessions.get(SESSION)).toMatchObject({
+            outcome: "joined",
+            hostName: "Front desk"
+        });
+        await service.recordSupportEvent({
+            event: "consent",
+            sessionId: SESSION,
+            decision: "allow",
+            mode: "view"
+        });
         expect(state.sessions.get(SESSION)).toMatchObject({ outcome: "connected", mode: "view" });
-        await service.recordSupportEvent({ event: "ended", sessionId: SESSION, reason: "stopped", bytesIn: 10, bytesOut: 2 });
-        expect(state.sessions.get(SESSION)).toMatchObject({ outcome: "ended", reason: "stopped", bytesIn: 10n, bytesOut: 2n });
-        expect(state.audits.map((audit) => audit.action)).toEqual(["remote-desktops.support.allowed", "remote-desktops.support.ended"]);
+        await service.recordSupportEvent({
+            event: "ended",
+            sessionId: SESSION,
+            reason: "stopped",
+            bytesIn: 10,
+            bytesOut: 2
+        });
+        expect(state.sessions.get(SESSION)).toMatchObject({
+            outcome: "ended",
+            reason: "stopped",
+            bytesIn: 10n,
+            bytesOut: 2n
+        });
+        expect(state.audits.map((audit) => audit.action)).toEqual([
+            "remote-desktops.support.allowed",
+            "remote-desktops.support.ended"
+        ]);
         // A late event never reopens it.
-        await service.recordSupportEvent({ event: "consent", sessionId: SESSION, decision: "allow", mode: "control" });
+        await service.recordSupportEvent({
+            event: "consent",
+            sessionId: SESSION,
+            decision: "allow",
+            mode: "control"
+        });
         expect(state.sessions.get(SESSION)).toMatchObject({ outcome: "ended", mode: "view" });
     });
 
     it("records a denial as the end of the session", async () => {
-        await service.recordSupportEvent({ event: "consent", sessionId: SESSION, decision: "deny", mode: "view" });
+        await service.recordSupportEvent({
+            event: "consent",
+            sessionId: SESSION,
+            decision: "deny",
+            mode: "view"
+        });
         expect(state.sessions.get(SESSION)).toMatchObject({ outcome: "denied", reason: "denied" });
         expect(state.sessions.get(SESSION)!.endedAt).toBeInstanceOf(Date);
     });

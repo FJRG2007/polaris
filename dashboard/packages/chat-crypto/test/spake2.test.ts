@@ -63,7 +63,9 @@ describe("SPAKE2 port", () => {
         const once = alice();
         once.finish(Buffer.from(VECTORS.bob, "hex"));
         expect(() => once.finish(Buffer.from(VECTORS.bob, "hex"))).toThrow(/already finished/);
-        expect(() => new Spake2("alice", CLIENT_NAME, SERVER_NAME, PASSWORD, new Uint8Array(63))).toThrow(/64 random/);
+        expect(
+            () => new Spake2("alice", CLIENT_NAME, SERVER_NAME, PASSWORD, new Uint8Array(63))
+        ).toThrow(/64 random/);
     });
 
     it("draws fresh randomness when none is given", () => {

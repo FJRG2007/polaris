@@ -50,7 +50,12 @@ import {
 } from "./terminal-sessions.mjs";
 import { followConsole } from "./console-follow.mjs";
 import { RUNNER_LIMITS, RUNNER_SOCKET_PATH, createRunnerSidecar } from "./runner-sidecar.mjs";
-import { TERMINAL_CLOSE, TERMINAL_LIMITS, TERMINAL_SOCKET_PATH, createTerminalRelay } from "./terminal-relay.mjs";
+import {
+    TERMINAL_CLOSE,
+    TERMINAL_LIMITS,
+    TERMINAL_SOCKET_PATH,
+    createTerminalRelay
+} from "./terminal-relay.mjs";
 import { SUPPORT_LIMITS, SUPPORT_SOCKET_PATH, createSupportRelay } from "./support-relay.mjs";
 import {
     DESKTOP_RDP_PATH,
@@ -126,7 +131,11 @@ setInterval(() => void checkStanding(), 60_000).unref();
 async function checkStanding() {
     const userIds = [...new Set([...sessions.userIds(), ...liveTerminals.values()])];
     // The web app restarting or busy answers none: asked again in a minute.
-    const ended = await endedAccounts({ base: `http://127.0.0.1:${appPort}`, internalKey, userIds });
+    const ended = await endedAccounts({
+        base: `http://127.0.0.1:${appPort}`,
+        internalKey,
+        userIds
+    });
     for (const userId of ended) endUser(userId);
 }
 
@@ -144,7 +153,10 @@ const wss = new WebSocketServer({
     // Accept and echo the offered subprotocol (the ticket token).
     handleProtocols: (protocols) => [...protocols][0] ?? false
 });
-const runnerWss = new WebSocketServer({ noServer: true, maxPayload: RUNNER_LIMITS.frameBytes + 1024 });
+const runnerWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: RUNNER_LIMITS.frameBytes + 1024
+});
 
 /** Polaris Terminal's remote-control relay (terminal-relay.mjs). */
 const terminals = createTerminalRelay({
@@ -260,13 +272,17 @@ server.on("upgrade", (req, socket, head) => {
 });
 runnerWss.on("connection", (ws, req) => runners.acceptRunner(ws, req));
 desktopWss.on("connection", (ws, req) => {
-    ws.on("error", (err) => console.error(`polaris ws: remote desktop socket error - ${err?.message ?? err}`));
+    ws.on("error", (err) =>
+        console.error(`polaris ws: remote desktop socket error - ${err?.message ?? err}`)
+    );
     const path = new URL(req.url ?? "/", "http://sidecar").pathname;
     if (path === DESKTOP_VNC_PATH) void desktops.acceptVnc(ws, req);
     else desktops.acceptRdp(ws);
 });
 terminalWss.on("connection", (ws, req) => {
-    ws.on("error", (err) => console.error(`polaris ws: terminal relay socket error - ${err?.message ?? err}`));
+    ws.on("error", (err) =>
+        console.error(`polaris ws: terminal relay socket error - ${err?.message ?? err}`)
+    );
     const header = String(req.headers.authorization ?? "");
     const role = new URL(req.url ?? "/", "http://sidecar").searchParams.get("role") ?? "";
     const headers = {};
@@ -278,7 +294,9 @@ terminalWss.on("connection", (ws, req) => {
     // one-shot ticket arrives as the subprotocol instead.
     const token =
         role === "viewer"
-            ? String(req.headers["sec-websocket-protocol"] ?? "").split(",")[0].trim()
+            ? String(req.headers["sec-websocket-protocol"] ?? "")
+                  .split(",")[0]
+                  .trim()
             : header.startsWith("Bearer ")
               ? header.slice(7).trim()
               : "";
@@ -292,9 +310,13 @@ terminalWss.on("connection", (ws, req) => {
 });
 
 supportWss.on("connection", (ws, req) => {
-    ws.on("error", (err) => console.error(`polaris ws: remote support socket error - ${err?.message ?? err}`));
+    ws.on("error", (err) =>
+        console.error(`polaris ws: remote support socket error - ${err?.message ?? err}`)
+    );
     const role = new URL(req.url ?? "/", "http://sidecar").searchParams.get("role") ?? "";
-    const token = String(req.headers["sec-websocket-protocol"] ?? "").split(",")[0].trim();
+    const token = String(req.headers["sec-websocket-protocol"] ?? "")
+        .split(",")[0]
+        .trim();
     const handlers = support.accept(ws, { role, token });
     ws.on("message", (data, isBinary) => handlers.message(data, isBinary));
     ws.on("close", () => handlers.close());
@@ -400,7 +422,10 @@ async function handleInternal(req, res) {
             } catch {
                 body = null;
             }
-            answer = terminals.internal(url.pathname, body) ?? { status: 404, body: { error: "not found" } };
+            answer = terminals.internal(url.pathname, body) ?? {
+                status: 404,
+                body: { error: "not found" }
+            };
         }
         res.writeHead(answer.status, { "content-type": "application/json" });
         res.end(JSON.stringify(answer.body));
@@ -427,12 +452,17 @@ async function handleInternal(req, res) {
         res.end(JSON.stringify(body));
         return;
     }
-    const { status, body } = await sessionsRequest(sessions, internalKey, {
-        method: req.method,
-        url: new URL(req.url ?? "/", "http://sidecar"),
-        key: String(req.headers["x-internal-key"] ?? ""),
-        readBody: () => readBody(req)
-    }, { endUser });
+    const { status, body } = await sessionsRequest(
+        sessions,
+        internalKey,
+        {
+            method: req.method,
+            url: new URL(req.url ?? "/", "http://sidecar"),
+            key: String(req.headers["x-internal-key"] ?? ""),
+            readBody: () => readBody(req)
+        },
+        { endUser }
+    );
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
 }

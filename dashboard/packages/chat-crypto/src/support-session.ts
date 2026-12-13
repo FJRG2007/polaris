@@ -55,7 +55,11 @@ const encoder = new TextEncoder();
 const VIEWER_NAME = encoder.encode("polaris remote-support viewer");
 const HOST_NAME = encoder.encode("polaris remote-support host");
 
-export const SUPPORT_HANDSHAKE_TAGS = Object.freeze({ viewerHello: 1, hostReply: 2, viewerConfirm: 3 });
+export const SUPPORT_HANDSHAKE_TAGS = Object.freeze({
+    viewerHello: 1,
+    hostReply: 2,
+    viewerConfirm: 3
+});
 
 const XWING_PUBLIC_BYTES = 1216;
 const XWING_ENC_BYTES = 1120;
@@ -82,7 +86,11 @@ export type SupportHandshakeFailure = "malformed" | "confirm_failed" | "refused"
 
 export class SupportHandshakeError extends Error {
     constructor(readonly reason: SupportHandshakeFailure) {
-        super(reason === "confirm_failed" ? "The code did not match" : "The handshake could not be completed");
+        super(
+            reason === "confirm_failed"
+                ? "The code did not match"
+                : "The handshake could not be completed"
+        );
         this.name = "SupportHandshakeError";
     }
 }
@@ -116,8 +124,10 @@ export interface SupportTestRandom {
 function checkBinding(secret: string, binding: SupportBinding): void {
     supportSecretSchema.parse(secret);
     supportRendezvousSchema.parse(binding.rendezvous);
-    if (!binding.session || binding.session.length > 64) throw new RangeError("A support session names its id");
-    if (!/^https?:\/\/[^\s/]+$/.test(binding.origin)) throw new RangeError("A support session names the instance's origin");
+    if (!binding.session || binding.session.length > 64)
+        throw new RangeError("A support session names its id");
+    if (!/^https?:\/\/[^\s/]+$/.test(binding.origin))
+        throw new RangeError("A support session names the instance's origin");
 }
 
 function password(secret: string, binding: SupportBinding): Uint8Array {
@@ -128,7 +138,12 @@ async function sha256(data: Uint8Array): Promise<Uint8Array> {
     return new Uint8Array(await crypto.subtle.digest("SHA-256", owned(data)));
 }
 
-async function hkdf(ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, bytes: number): Promise<Uint8Array> {
+async function hkdf(
+    ikm: Uint8Array,
+    salt: Uint8Array,
+    info: Uint8Array,
+    bytes: number
+): Promise<Uint8Array> {
     const key = await crypto.subtle.importKey("raw", owned(ikm), "HKDF", false, ["deriveBits"]);
     const bits = await crypto.subtle.deriveBits(
         { name: "HKDF", hash: "SHA-256", salt: owned(salt), info: owned(info) },
@@ -176,18 +191,39 @@ async function transcriptHash(
     hostSpake: Uint8Array
 ): Promise<Uint8Array> {
     return sha256(
-        canonical(`${LABEL}/transcript`, binding.session, binding.rendezvous, binding.origin, kemPublic, viewerSpake, enc, hostSpake)
+        canonical(
+            `${LABEL}/transcript`,
+            binding.session,
+            binding.rendezvous,
+            binding.origin,
+            kemPublic,
+            viewerSpake,
+            enc,
+            hostSpake
+        )
     );
 }
 
 async function mac(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
-    const hmacKey = await crypto.subtle.importKey("raw", owned(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const hmacKey = await crypto.subtle.importKey(
+        "raw",
+        owned(key),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+    );
     return new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, owned(data)));
 }
 
 /** Constant-time through WebCrypto's own verify. */
 async function macMatches(key: Uint8Array, data: Uint8Array, tag: Uint8Array): Promise<boolean> {
-    const hmacKey = await crypto.subtle.importKey("raw", owned(key), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const hmacKey = await crypto.subtle.importKey(
+        "raw",
+        owned(key),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["verify"]
+    );
     return crypto.subtle.verify("HMAC", hmacKey, owned(tag), owned(data));
 }
 
@@ -249,12 +285,15 @@ export class SupportCipher {
             this.sendBytes >= SUPPORT_REKEY.bytes ||
             this.now() - this.sendSince >= SUPPORT_REKEY.ms;
         if (!due) return;
-        if (this.sendEpoch >= 0xffffffff) throw new RangeError("This session has used every key it can");
+        if (this.sendEpoch >= 0xffffffff)
+            throw new RangeError("This session has used every key it can");
         this.sendEpoch += 1;
         this.sendCounter = 0;
         this.sendBytes = 0;
         this.sendSince = this.now();
-        this.sendKey = epochKeyBytes(this.sendBase, this.sendEpoch).then((raw) => aesKey(raw, "encrypt"));
+        this.sendKey = epochKeyBytes(this.sendBase, this.sendEpoch).then((raw) =>
+            aesKey(raw, "encrypt")
+        );
     }
 
     /** One encrypted frame on `channel`. `flags` mark fragments; a whole message is FIRST | LAST. */
@@ -263,7 +302,8 @@ export class SupportCipher {
         plaintext: Uint8Array,
         flags: number = SUPPORT_FLAGS.first | SUPPORT_FLAGS.last
     ): Promise<Uint8Array> {
-        if (channel === SUPPORT_CHANNELS.handshake) throw new RangeError("Handshake frames are not encrypted");
+        if (channel === SUPPORT_CHANNELS.handshake)
+            throw new RangeError("Handshake frames are not encrypted");
         this.rotateIfDue();
         const epoch = this.sendEpoch;
         const counter = this.sendCounter;
@@ -274,7 +314,12 @@ export class SupportCipher {
         // Reserve the header with an empty payload, then fill the ciphertext in.
         const header = encodeSupportFrame({ channel, flags, epoch, counter }, new Uint8Array(0));
         const sealed = await crypto.subtle.encrypt(
-            { name: "AES-GCM", iv: nonceOf(epoch, counter), additionalData: owned(header), tagLength: TAG_BYTES * 8 },
+            {
+                name: "AES-GCM",
+                iv: nonceOf(epoch, counter),
+                additionalData: owned(header),
+                tagLength: TAG_BYTES * 8
+            },
             await key,
             owned(plaintext)
         );
@@ -301,18 +346,26 @@ export class SupportCipher {
             throw new SupportFrameRejected();
         }
         const { channel, flags, epoch, counter, header, payload } = decoded;
-        if (channel === SUPPORT_CHANNELS.handshake || payload.length < TAG_BYTES) throw new SupportFrameRejected();
+        if (channel === SUPPORT_CHANNELS.handshake || payload.length < TAG_BYTES)
+            throw new SupportFrameRejected();
         // The previous epoch stays readable for frames still in flight; nothing older, nothing further ahead than the next.
-        if (epoch < this.receiveEpoch - 1 || epoch > this.receiveEpoch + 1) throw new SupportFrameRejected();
+        if (epoch < this.receiveEpoch - 1 || epoch > this.receiveEpoch + 1)
+            throw new SupportFrameRejected();
         const state = await this.epochState(epoch);
         if (state.highest >= 0 && counter <= state.highest) {
             const back = BigInt(state.highest - counter);
-            if (back >= REPLAY_WINDOW || ((state.seen >> back) & 1n) === 1n) throw new SupportFrameRejected();
+            if (back >= REPLAY_WINDOW || ((state.seen >> back) & 1n) === 1n)
+                throw new SupportFrameRejected();
         }
         let opened: ArrayBuffer;
         try {
             opened = await crypto.subtle.decrypt(
-                { name: "AES-GCM", iv: nonceOf(epoch, counter), additionalData: owned(header), tagLength: TAG_BYTES * 8 },
+                {
+                    name: "AES-GCM",
+                    iv: nonceOf(epoch, counter),
+                    additionalData: owned(header),
+                    tagLength: TAG_BYTES * 8
+                },
                 state.key,
                 owned(payload)
             );
@@ -323,30 +376,38 @@ export class SupportCipher {
         // frame with the same counter may have been opened while this one was decrypting.
         if (counter > state.highest) {
             const shift = state.highest < 0 ? REPLAY_WINDOW : BigInt(counter - state.highest);
-            state.seen = shift >= REPLAY_WINDOW ? 1n : ((state.seen << shift) | 1n) & ((1n << REPLAY_WINDOW) - 1n);
+            state.seen =
+                shift >= REPLAY_WINDOW
+                    ? 1n
+                    : ((state.seen << shift) | 1n) & ((1n << REPLAY_WINDOW) - 1n);
             state.highest = counter;
         } else {
             const back = BigInt(state.highest - counter);
-            if (back >= REPLAY_WINDOW || ((state.seen >> back) & 1n) === 1n) throw new SupportFrameRejected();
+            if (back >= REPLAY_WINDOW || ((state.seen >> back) & 1n) === 1n)
+                throw new SupportFrameRejected();
             state.seen |= 1n << back;
         }
         if (epoch > this.receiveEpoch) {
             this.receiveEpoch = epoch;
-            for (const old of [...this.receive.keys()]) if (old < epoch - 1) this.receive.delete(old);
+            for (const old of [...this.receive.keys()])
+                if (old < epoch - 1) this.receive.delete(old);
         }
         return { channel, flags, payload: new Uint8Array(opened) };
     }
 }
 
 function expectTag(message: Uint8Array, tag: number, length: number): void {
-    if (message.length !== length || message[0] !== tag) throw new SupportHandshakeError("malformed");
+    if (message.length !== length || message[0] !== tag)
+        throw new SupportHandshakeError("malformed");
 }
 
 export interface ViewerHandshake {
     /** The first handshake message, for the host. */
     readonly hello: Uint8Array;
     /** Check the host's reply; on success the confirmation to send back and the session's cipher. */
-    finish(reply: Uint8Array): Promise<{ readonly confirm: Uint8Array; readonly cipher: SupportCipher; }>;
+    finish(
+        reply: Uint8Array
+    ): Promise<{ readonly confirm: Uint8Array; readonly cipher: SupportCipher }>;
 }
 
 /** The helping side starts: it typed the code, so it knows the secret digits too. */
@@ -357,10 +418,22 @@ export async function beginViewerHandshake(
 ): Promise<ViewerHandshake> {
     checkBinding(secret, binding);
     const kem = new XWing();
-    const pair = random.kemSeed ? await kem.deriveKeyPair(owned(random.kemSeed)) : await kem.generateKeyPair();
+    const pair = random.kemSeed
+        ? await kem.deriveKeyPair(owned(random.kemSeed))
+        : await kem.generateKeyPair();
     const kemPublic = new Uint8Array(await kem.serializePublicKey(pair.publicKey));
-    const spake = new Spake2("alice", VIEWER_NAME, HOST_NAME, password(secret, binding), random.spake);
-    const hello = concat(Uint8Array.of(SUPPORT_HANDSHAKE_TAGS.viewerHello), kemPublic, spake.message);
+    const spake = new Spake2(
+        "alice",
+        VIEWER_NAME,
+        HOST_NAME,
+        password(secret, binding),
+        random.spake
+    );
+    const hello = concat(
+        Uint8Array.of(SUPPORT_HANDSHAKE_TAGS.viewerHello),
+        kemPublic,
+        spake.message
+    );
     let used = false;
     return {
         hello,
@@ -369,17 +442,28 @@ export async function beginViewerHandshake(
             used = true;
             expectTag(reply, SUPPORT_HANDSHAKE_TAGS.hostReply, SUPPORT_REPLY_BYTES);
             const enc = reply.subarray(1, 1 + XWING_ENC_BYTES);
-            const hostSpake = reply.subarray(1 + XWING_ENC_BYTES, 1 + XWING_ENC_BYTES + SPAKE_BYTES);
+            const hostSpake = reply.subarray(
+                1 + XWING_ENC_BYTES,
+                1 + XWING_ENC_BYTES + SPAKE_BYTES
+            );
             const hostConfirm = reply.subarray(1 + XWING_ENC_BYTES + SPAKE_BYTES);
             let kemSecret: Uint8Array;
             let pakeKey: Uint8Array;
             try {
-                kemSecret = new Uint8Array(await kem.decap({ enc: owned(enc), recipientKey: pair.privateKey }));
+                kemSecret = new Uint8Array(
+                    await kem.decap({ enc: owned(enc), recipientKey: pair.privateKey })
+                );
                 pakeKey = spake.finish(hostSpake);
             } catch {
                 throw new SupportHandshakeError("malformed");
             }
-            const transcript = await transcriptHash(binding, kemPublic, spake.message, enc, hostSpake);
+            const transcript = await transcriptHash(
+                binding,
+                kemPublic,
+                spake.message,
+                enc,
+                hostSpake
+            );
             const keys = await deriveSupportKeys(kemSecret, pakeKey, transcript);
             if (!(await macMatches(keys.hostConfirm, transcript, hostConfirm)))
                 throw new SupportHandshakeError("confirm_failed");
@@ -411,13 +495,21 @@ export async function answerViewerHandshake(
     const kemPublic = hello.subarray(1, 1 + XWING_PUBLIC_BYTES);
     const viewerSpake = hello.subarray(1 + XWING_PUBLIC_BYTES);
     const kem = new XWing();
-    const spake = new Spake2("bob", HOST_NAME, VIEWER_NAME, password(secret, binding), random.spake);
+    const spake = new Spake2(
+        "bob",
+        HOST_NAME,
+        VIEWER_NAME,
+        password(secret, binding),
+        random.spake
+    );
     let kemSecret: Uint8Array;
     let enc: Uint8Array;
     let pakeKey: Uint8Array;
     try {
         const recipientPublicKey = await kem.deserializePublicKey(owned(kemPublic));
-        const encapsulated = await kem.encap(random.ekm ? { recipientPublicKey, ekm: owned(random.ekm) } : { recipientPublicKey });
+        const encapsulated = await kem.encap(
+            random.ekm ? { recipientPublicKey, ekm: owned(random.ekm) } : { recipientPublicKey }
+        );
         kemSecret = new Uint8Array(encapsulated.sharedSecret);
         enc = new Uint8Array(encapsulated.enc);
         pakeKey = spake.finish(viewerSpake);
@@ -490,7 +582,12 @@ export class SupportCodeGuard {
 /** Bytes of a handshake message carried as one frame on the `handshake` channel. */
 export function supportHandshakeFrame(message: Uint8Array, counter: number): Uint8Array {
     return encodeSupportFrame(
-        { channel: SUPPORT_CHANNELS.handshake, flags: SUPPORT_FLAGS.first | SUPPORT_FLAGS.last, epoch: 0, counter },
+        {
+            channel: SUPPORT_CHANNELS.handshake,
+            flags: SUPPORT_FLAGS.first | SUPPORT_FLAGS.last,
+            epoch: 0,
+            counter
+        },
         message
     );
 }
@@ -500,7 +597,8 @@ export function readSupportHandshakeFrame(frame: Uint8Array): Uint8Array {
     if (frame.length <= SUPPORT_HEADER_BYTES) throw new SupportHandshakeError("malformed");
     try {
         const decoded = decodeSupportFrame(frame);
-        if (decoded.channel !== SUPPORT_CHANNELS.handshake) throw new SupportHandshakeError("malformed");
+        if (decoded.channel !== SUPPORT_CHANNELS.handshake)
+            throw new SupportHandshakeError("malformed");
         return decoded.payload;
     } catch {
         throw new SupportHandshakeError("malformed");

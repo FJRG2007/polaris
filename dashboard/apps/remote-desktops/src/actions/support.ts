@@ -26,20 +26,28 @@ function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
     return parsed.data;
 }
 
-export async function createSupportCodeAction(raw: unknown): Promise<Outcome<{ code: IssuedSupportCode }>> {
+export async function createSupportCodeAction(
+    raw: unknown
+): Promise<Outcome<{ code: IssuedSupportCode }>> {
     return outcome("remote-desktops.use", async (user) => ({
         code: await support.createSupportCode(user, parse(createSupportCodeSchema, raw))
     }));
 }
 
-export async function redeemSupportCodeAction(raw: unknown): Promise<Outcome<{ session: RedeemedSupportCode }>> {
+export async function redeemSupportCodeAction(
+    raw: unknown
+): Promise<Outcome<{ session: RedeemedSupportCode }>> {
     return outcome("remote-desktops.use", async (user) => ({
         session: await support.redeemSupportCode(user, parse(redeemSupportCodeSchema, raw))
     }));
 }
 
-export async function rejoinSupportSessionAction(raw: unknown): Promise<Outcome<{ ticket: SupportTicket }>> {
-    return outcome("remote-desktops.use", (user) => support.rejoinSupportSession(user, parse(supportSessionIdSchema, raw).id));
+export async function rejoinSupportSessionAction(
+    raw: unknown
+): Promise<Outcome<{ ticket: SupportTicket }>> {
+    return outcome("remote-desktops.use", (user) =>
+        support.rejoinSupportSession(user, parse(supportSessionIdSchema, raw).id)
+    );
 }
 
 export async function endSupportSessionAction(raw: unknown): Promise<Outcome<{ ended: true }>> {
@@ -54,5 +62,7 @@ export async function supportSwitchAction(): Promise<Outcome<{ on: boolean }>> {
 }
 
 export async function setSupportSwitchAction(raw: unknown): Promise<Outcome<{ on: boolean }>> {
-    return outcome("remote-desktops.manage", (user) => support.setSupportEnabled(user, parse(supportSwitchSchema, raw).on));
+    return outcome("remote-desktops.manage", (user) =>
+        support.setSupportEnabled(user, parse(supportSwitchSchema, raw).on)
+    );
 }

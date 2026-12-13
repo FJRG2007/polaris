@@ -23,7 +23,11 @@ import { own } from "./own-permission";
 import { currentShelf } from "./access";
 import { host } from "@polaris/app-host";
 import { RemoteRefusal } from "./outcome";
-import { randomDigits, SUPPORT_CODE_LIMITS, type SupportRole } from "@polaris/core/support-protocol";
+import {
+    randomDigits,
+    SUPPORT_CODE_LIMITS,
+    type SupportRole
+} from "@polaris/core/support-protocol";
 import {
     SUPPORT_LIMITS,
     SUPPORT_SWITCH_KEY,
@@ -42,7 +46,8 @@ export async function supportEnabled(): Promise<boolean> {
 }
 
 function asThemselves(user: SessionUser): void {
-    if ((user as { viewingAs?: unknown }).viewingAs) throw new RemoteRefusal("support.errors.viewingAs");
+    if ((user as { viewingAs?: unknown }).viewingAs)
+        throw new RemoteRefusal("support.errors.viewingAs");
 }
 
 async function requireEnabled(): Promise<void> {
@@ -50,7 +55,8 @@ async function requireEnabled(): Promise<void> {
 }
 
 async function requireHelper(user: SessionUser): Promise<void> {
-    if (!(await host.session.sessionCan(user, own("remote-desktops.help")))) throw new RemoteRefusal("support.errors.notHelper");
+    if (!(await host.session.sessionCan(user, own("remote-desktops.help"))))
+        throw new RemoteRefusal("support.errors.notHelper");
 }
 
 async function throttle(key: string, limit: number, windowMs: number): Promise<void> {
@@ -58,7 +64,11 @@ async function throttle(key: string, limit: number, windowMs: number): Promise<v
     if (!result.ok) throw new RemoteRefusal("support.errors.slowDown");
 }
 
-function ticketFor(sessionId: string, user: SessionUser, role: SupportRole): Promise<SupportTicket> {
+function ticketFor(
+    sessionId: string,
+    user: SessionUser,
+    role: SupportRole
+): Promise<SupportTicket> {
     return host.remoteDesktopsHost.mintSupportTicket({ sid: sessionId, uid: user.id, role });
 }
 
@@ -86,7 +96,11 @@ function openSessions(userId: string, now: Date): Promise<number> {
 }
 
 function isUniqueViolation(caught: unknown): boolean {
-    return typeof caught === "object" && caught !== null && (caught as { code?: unknown }).code === "P2002";
+    return (
+        typeof caught === "object" &&
+        caught !== null &&
+        (caught as { code?: unknown }).code === "P2002"
+    );
 }
 
 /**
@@ -115,7 +129,11 @@ export async function createSupportCode(
         await prisma.supportCode.deleteMany({
             where: {
                 rendezvousHash,
-                OR: [{ expiresAt: { lte: now } }, { consumedAt: { not: null } }, { revokedAt: { not: null } }]
+                OR: [
+                    { expiresAt: { lte: now } },
+                    { consumedAt: { not: null } },
+                    { revokedAt: { not: null } }
+                ]
             }
         });
         try {
@@ -126,7 +144,12 @@ export async function createSupportCode(
                     orgId: shelf.orgId,
                     mode: input.mode,
                     code: {
-                        create: { rendezvousHash, issuerRole: input.role, issuerId: user.id, expiresAt }
+                        create: {
+                            rendezvousHash,
+                            issuerRole: input.role,
+                            issuerId: user.id,
+                            expiresAt
+                        }
                     }
                 },
                 select: { id: true }
@@ -166,9 +189,18 @@ export async function redeemSupportCode(
     asThemselves(user);
     await requireEnabled();
     const window = SUPPORT_LIMITS.redeemWindowMs;
-    await throttle(`remote-support.redeem:user:${user.id}`, SUPPORT_LIMITS.redeemsPerAccount, window);
+    await throttle(
+        `remote-support.redeem:user:${user.id}`,
+        SUPPORT_LIMITS.redeemsPerAccount,
+        window
+    );
     const address = await host.requestContext.clientIp().catch(() => undefined);
-    if (address) await throttle(`remote-support.redeem:ip:${address}`, SUPPORT_LIMITS.redeemsPerAddress, window);
+    if (address)
+        await throttle(
+            `remote-support.redeem:ip:${address}`,
+            SUPPORT_LIMITS.redeemsPerAddress,
+            window
+        );
 
     const invalid = () => new RemoteRefusal("support.errors.codeInvalid");
     const rendezvousHash = await host.remoteDesktopsHost.hashSupportRendezvous(input.rendezvous);
@@ -201,7 +233,10 @@ export async function redeemSupportCode(
     });
     if (taken.count === 0) throw invalid();
 
-    const issuer = await prisma.user.findUnique({ where: { id: code.issuerId }, select: { name: true } });
+    const issuer = await prisma.user.findUnique({
+        where: { id: code.issuerId },
+        select: { name: true }
+    });
     await host.auditService.recordAudit({
         actorId: user.id,
         action: "remote-desktops.support.redeem",
@@ -229,7 +264,10 @@ async function participantRole(user: SessionUser, sessionId: string): Promise<Su
 }
 
 /** A fresh ticket for an end that lost its socket (a network change), while the session is live. */
-export async function rejoinSupportSession(user: SessionUser, sessionId: string): Promise<{ ticket: SupportTicket }> {
+export async function rejoinSupportSession(
+    user: SessionUser,
+    sessionId: string
+): Promise<{ ticket: SupportTicket }> {
     asThemselves(user);
     await requireEnabled();
     const role = await participantRole(user, sessionId);
@@ -238,13 +276,20 @@ export async function rejoinSupportSession(user: SessionUser, sessionId: string)
 }
 
 /** End a session from either end. The relay closes both sockets at its next standing check. */
-export async function endSupportSession(user: SessionUser, sessionId: string, now = new Date()): Promise<void> {
+export async function endSupportSession(
+    user: SessionUser,
+    sessionId: string,
+    now = new Date()
+): Promise<void> {
     await participantRole(user, sessionId);
     const ended = await prisma.supportSession.updateMany({
         where: { id: sessionId, endedAt: null },
         data: { outcome: "ended", reason: "stopped", endedAt: now }
     });
-    await prisma.supportCode.updateMany({ where: { sessionId, consumedAt: null, revokedAt: null }, data: { revokedAt: now } });
+    await prisma.supportCode.updateMany({
+        where: { sessionId, consumedAt: null, revokedAt: null },
+        data: { revokedAt: now }
+    });
     if (ended.count > 0)
         await host.auditService.recordAudit({
             actorId: user.id,
@@ -256,7 +301,11 @@ export async function endSupportSession(user: SessionUser, sessionId: string, no
 }
 
 /** Turn remote support on or off for this Polaris. Off ends every live session and code. */
-export async function setSupportEnabled(user: SessionUser, on: boolean, now = new Date()): Promise<{ on: boolean }> {
+export async function setSupportEnabled(
+    user: SessionUser,
+    on: boolean,
+    now = new Date()
+): Promise<{ on: boolean }> {
     asThemselves(user);
     if (!user.isAdmin) throw new RemoteRefusal("support.errors.adminOnly");
     if ((await supportEnabled()) === on) return { on };
@@ -266,7 +315,10 @@ export async function setSupportEnabled(user: SessionUser, on: boolean, now = ne
             where: { endedAt: null },
             data: { outcome: "ended", reason: "disabled", endedAt: now }
         });
-        await prisma.supportCode.updateMany({ where: { consumedAt: null, revokedAt: null }, data: { revokedAt: now } });
+        await prisma.supportCode.updateMany({
+            where: { consumedAt: null, revokedAt: null },
+            data: { revokedAt: now }
+        });
     }
     await host.auditService.recordAudit({
         actorId: user.id,

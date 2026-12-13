@@ -56,7 +56,12 @@ export async function admitSupportSocket(
             code: { select: { expiresAt: true, consumedAt: true, revokedAt: true } }
         }
     });
-    if (!session || session.endedAt || !(SUPPORT_LIVE_OUTCOMES as readonly string[]).includes(session.outcome)) return null;
+    if (
+        !session ||
+        session.endedAt ||
+        !(SUPPORT_LIVE_OUTCOMES as readonly string[]).includes(session.outcome)
+    )
+        return null;
     const participant = input.role === "viewer" ? session.helperId : session.hostUserId;
     if (participant !== claims.uid) return null;
     const code = session.code;
@@ -71,15 +76,28 @@ export async function admitSupportSocket(
     if ((await endedTerminalAccounts([claims.uid])).length > 0) return null;
     await prisma.supportSession.updateMany({
         where: { id: claims.sid, endedAt: null },
-        data: input.role === "host" ? { hostJoinedAt: now, lastSeenAt: now } : { viewerJoinedAt: now, lastSeenAt: now }
+        data:
+            input.role === "host"
+                ? { hostJoinedAt: now, lastSeenAt: now }
+                : { viewerJoinedAt: now, lastSeenAt: now }
     });
     return { sessionId: claims.sid, role: input.role, userId: claims.uid };
 }
 
 export type SupportEvent =
     | { readonly event: "paired"; readonly sessionId: string; readonly hostName?: string | null }
-    | { readonly event: "consent"; readonly sessionId: string; readonly decision: "allow" | "deny"; readonly mode: SupportMode }
-    | { readonly event: "alive"; readonly sessionId: string; readonly bytesIn: number; readonly bytesOut: number }
+    | {
+          readonly event: "consent";
+          readonly sessionId: string;
+          readonly decision: "allow" | "deny";
+          readonly mode: SupportMode;
+      }
+    | {
+          readonly event: "alive";
+          readonly sessionId: string;
+          readonly bytesIn: number;
+          readonly bytesOut: number;
+      }
     | {
           readonly event: "ended";
           readonly sessionId: string;
@@ -88,7 +106,11 @@ export type SupportEvent =
           readonly bytesOut: number;
       };
 
-async function audit(sessionId: string, action: string, metadata: Record<string, unknown>): Promise<void> {
+async function audit(
+    sessionId: string,
+    action: string,
+    metadata: Record<string, unknown>
+): Promise<void> {
     const row = await prisma.supportSession.findUnique({
         where: { id: sessionId },
         select: { helperId: true, hostUserId: true, orgId: true }
@@ -117,7 +139,11 @@ export async function recordSupportEvent(input: SupportEvent, now = new Date()):
         });
         await prisma.supportSession.updateMany({
             where: { ...live, outcome: "waiting" },
-            data: { outcome: "joined", lastSeenAt: now, ...(input.hostName ? { hostName: input.hostName } : {}) }
+            data: {
+                outcome: "joined",
+                lastSeenAt: now,
+                ...(input.hostName ? { hostName: input.hostName } : {})
+            }
         });
         return;
     }
@@ -127,19 +153,26 @@ export async function recordSupportEvent(input: SupportEvent, now = new Date()):
                 where: { ...live, outcome: { in: ["waiting", "joined"] } },
                 data: { outcome: "connected", connectedAt: now, lastSeenAt: now, mode: input.mode }
             });
-            if (changed.count > 0) await audit(input.sessionId, "remote-desktops.support.allowed", { mode: input.mode });
+            if (changed.count > 0)
+                await audit(input.sessionId, "remote-desktops.support.allowed", {
+                    mode: input.mode
+                });
         } else {
             const changed = await prisma.supportSession.updateMany({
                 where: live,
                 data: { outcome: "denied", reason: "denied", endedAt: now, lastSeenAt: now }
             });
-            if (changed.count > 0) await audit(input.sessionId, "remote-desktops.support.denied", {});
+            if (changed.count > 0)
+                await audit(input.sessionId, "remote-desktops.support.denied", {});
         }
         return;
     }
     const bytes = { bytesIn: BigInt(input.bytesIn), bytesOut: BigInt(input.bytesOut) };
     if (input.event === "alive") {
-        await prisma.supportSession.updateMany({ where: live, data: { lastSeenAt: now, ...bytes } });
+        await prisma.supportSession.updateMany({
+            where: live,
+            data: { lastSeenAt: now, ...bytes }
+        });
         return;
     }
     const changed = await prisma.supportSession.updateMany({
@@ -169,8 +202,13 @@ export async function endedSupportSessions(
         select: { id: true }
     });
     const live = new Set(rows.map((row) => row.id));
-    const banned = new Set(await endedTerminalAccounts([...new Set(held.flatMap((entry) => entry.userIds))]));
+    const banned = new Set(
+        await endedTerminalAccounts([...new Set(held.flatMap((entry) => entry.userIds))])
+    );
     return held
-        .filter((entry) => !live.has(entry.sessionId) || entry.userIds.some((userId) => banned.has(userId)))
+        .filter(
+            (entry) =>
+                !live.has(entry.sessionId) || entry.userIds.some((userId) => banned.has(userId))
+        )
         .map((entry) => entry.sessionId);
 }

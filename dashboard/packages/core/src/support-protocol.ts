@@ -105,10 +105,15 @@ export interface SupportFrame extends SupportFrameHeader {
 /** The 16 header bytes of a frame. Throws on a value the format cannot carry. */
 export function encodeSupportHeader(header: SupportFrameHeader): Uint8Array {
     if (!CHANNEL_IDS.has(header.channel)) throw new SupportFrameError("Unknown channel");
-    if (!Number.isInteger(header.flags) || (header.flags & ~KNOWN_FLAGS) !== 0) throw new SupportFrameError("Unknown flags");
+    if (!Number.isInteger(header.flags) || (header.flags & ~KNOWN_FLAGS) !== 0)
+        throw new SupportFrameError("Unknown flags");
     if (!Number.isInteger(header.epoch) || header.epoch < 0 || header.epoch > 0xffffffff)
         throw new SupportFrameError("The epoch is an unsigned 32-bit integer");
-    if (!Number.isInteger(header.counter) || header.counter < 0 || header.counter > SUPPORT_MAX_COUNTER)
+    if (
+        !Number.isInteger(header.counter) ||
+        header.counter < 0 ||
+        header.counter > SUPPORT_MAX_COUNTER
+    )
         throw new SupportFrameError("The counter is out of range");
     const out = new Uint8Array(SUPPORT_HEADER_BYTES);
     const view = new DataView(out.buffer);
@@ -123,7 +128,8 @@ export function encodeSupportHeader(header: SupportFrameHeader): Uint8Array {
 
 /** A whole frame: header then payload. */
 export function encodeSupportFrame(header: SupportFrameHeader, payload: Uint8Array): Uint8Array {
-    if (SUPPORT_HEADER_BYTES + payload.length > SUPPORT_FRAME_BYTES) throw new SupportFrameError("The frame is too large");
+    if (SUPPORT_HEADER_BYTES + payload.length > SUPPORT_FRAME_BYTES)
+        throw new SupportFrameError("The frame is too large");
     const out = new Uint8Array(SUPPORT_HEADER_BYTES + payload.length);
     out.set(encodeSupportHeader(header), 0);
     out.set(payload, SUPPORT_HEADER_BYTES);
@@ -132,9 +138,11 @@ export function encodeSupportFrame(header: SupportFrameHeader, payload: Uint8Arr
 
 /** Read a frame, refusing anything this version did not write. */
 export function decodeSupportFrame(bytes: Uint8Array): SupportFrame {
-    if (bytes.length < SUPPORT_HEADER_BYTES) throw new SupportFrameError("The frame is shorter than its header");
+    if (bytes.length < SUPPORT_HEADER_BYTES)
+        throw new SupportFrameError("The frame is shorter than its header");
     if (bytes.length > SUPPORT_FRAME_BYTES) throw new SupportFrameError("The frame is too large");
-    if (bytes[0] !== SUPPORT_PROTOCOL_VERSION) throw new SupportFrameError("Unknown protocol version");
+    if (bytes[0] !== SUPPORT_PROTOCOL_VERSION)
+        throw new SupportFrameError("Unknown protocol version");
     const channel = bytes[1]!;
     if (!CHANNEL_IDS.has(channel)) throw new SupportFrameError("Unknown channel");
     const flags = bytes[2]!;
@@ -143,7 +151,8 @@ export function decodeSupportFrame(bytes: Uint8Array): SupportFrame {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const epoch = view.getUint32(4);
     const counter = view.getBigUint64(8);
-    if (counter > BigInt(SUPPORT_MAX_COUNTER)) throw new SupportFrameError("The counter is out of range");
+    if (counter > BigInt(SUPPORT_MAX_COUNTER))
+        throw new SupportFrameError("The counter is out of range");
     return {
         channel: channel as SupportChannelId,
         flags,
@@ -191,7 +200,8 @@ export interface SupportCode {
 /** `123 456 789`: three groups of three, the way it is read aloud. */
 export function formatSupportCode(code: SupportCode): string {
     const digits = `${code.rendezvous}${code.secret}`;
-    if (digits.length !== CODE_DIGITS || !/^\d+$/.test(digits)) throw new RangeError("Not a support code");
+    if (digits.length !== CODE_DIGITS || !/^\d+$/.test(digits))
+        throw new RangeError("Not a support code");
     return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
 }
 
@@ -264,8 +274,19 @@ export const supportClientMessageSchema = z.discriminatedUnion("type", [
         os: reported,
         version: reported
     }),
-    z.object({ type: z.literal("consent"), decision: z.enum(["allow", "deny"]), mode: z.enum(SUPPORT_MODES) }),
-    z.object({ type: z.literal("signal"), data: z.string().min(1).max(SIGNAL_CHARS).regex(/^[A-Za-z0-9+/=_-]+$/) }),
+    z.object({
+        type: z.literal("consent"),
+        decision: z.enum(["allow", "deny"]),
+        mode: z.enum(SUPPORT_MODES)
+    }),
+    z.object({
+        type: z.literal("signal"),
+        data: z
+            .string()
+            .min(1)
+            .max(SIGNAL_CHARS)
+            .regex(/^[A-Za-z0-9+/=_-]+$/)
+    }),
     z.object({ type: z.literal("bye"), reason: z.enum(SUPPORT_END_REASONS) }),
     z.object({ type: z.literal("ping") })
 ]);
@@ -273,8 +294,17 @@ export type SupportClientMessage = z.infer<typeof supportClientMessageSchema>;
 
 export const supportRelayMessageSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("ready"), session: z.string().uuid(), role: z.enum(SUPPORT_ROLES) }),
-    z.object({ type: z.literal("peer"), state: z.enum(["joined", "left"]), name: reported, os: reported }),
-    z.object({ type: z.literal("consent"), decision: z.enum(["allow", "deny"]), mode: z.enum(SUPPORT_MODES) }),
+    z.object({
+        type: z.literal("peer"),
+        state: z.enum(["joined", "left"]),
+        name: reported,
+        os: reported
+    }),
+    z.object({
+        type: z.literal("consent"),
+        decision: z.enum(["allow", "deny"]),
+        mode: z.enum(SUPPORT_MODES)
+    }),
     z.object({ type: z.literal("signal"), data: z.string().min(1).max(SIGNAL_CHARS) }),
     z.object({ type: z.literal("bye"), reason: z.enum(SUPPORT_END_REASONS) }),
     z.object({ type: z.literal("pong") })

@@ -188,7 +188,13 @@ export function createSupportRelay(deps) {
             }
             closeSocket(conn, code, reason);
         }
-        report({ op: "ended", sessionId: session.id, reason, bytesIn: session.bytes.host, bytesOut: session.bytes.viewer });
+        report({
+            op: "ended",
+            sessionId: session.id,
+            reason,
+            bytesIn: session.bytes.host,
+            bytesOut: session.bytes.viewer
+        });
     }
 
     function peerOf(conn) {
@@ -199,7 +205,10 @@ export function createSupportRelay(deps) {
 
     function allowFrame(conn) {
         const at = now();
-        conn.tokens = Math.min(SUPPORT_LIMITS.burst, conn.tokens + ((at - conn.refilledAt) / 1000) * SUPPORT_LIMITS.ratePerSecond);
+        conn.tokens = Math.min(
+            SUPPORT_LIMITS.burst,
+            conn.tokens + ((at - conn.refilledAt) / 1000) * SUPPORT_LIMITS.ratePerSecond
+        );
         conn.refilledAt = at;
         if (conn.tokens < 1) return false;
         conn.tokens -= 1;
@@ -209,7 +218,10 @@ export function createSupportRelay(deps) {
     function spendBytes(session, role, length) {
         const budget = session.budget[role];
         const at = now();
-        budget.tokens = Math.min(SUPPORT_LIMITS.burstBytes, budget.tokens + ((at - budget.at) / 1000) * SUPPORT_LIMITS.bytesPerSecond);
+        budget.tokens = Math.min(
+            SUPPORT_LIMITS.burstBytes,
+            budget.tokens + ((at - budget.at) / 1000) * SUPPORT_LIMITS.bytesPerSecond
+        );
         budget.at = at;
         if (budget.tokens < length) return false;
         budget.tokens -= length;
@@ -221,8 +233,18 @@ export function createSupportRelay(deps) {
         if (session.paired || !session.host?.greeted || !session.viewer?.greeted) return;
         session.paired = true;
         session.pairedOnce = true;
-        sendText(session.host, { type: "peer", state: "joined", name: session.viewer.name, os: session.viewer.os });
-        sendText(session.viewer, { type: "peer", state: "joined", name: session.host.name, os: session.host.os });
+        sendText(session.host, {
+            type: "peer",
+            state: "joined",
+            name: session.viewer.name,
+            os: session.viewer.os
+        });
+        sendText(session.viewer, {
+            type: "peer",
+            state: "joined",
+            name: session.host.name,
+            os: session.host.os
+        });
         report({ op: "paired", sessionId: session.id, hostName: session.host.name ?? null });
     }
 
@@ -271,12 +293,22 @@ export function createSupportRelay(deps) {
             if (frame.decision === "allow") {
                 session.allowed = true;
                 sendText(session.viewer, { type: "consent", decision: "allow", mode: frame.mode });
-                report({ op: "consent", sessionId: session.id, decision: "allow", mode: frame.mode });
+                report({
+                    op: "consent",
+                    sessionId: session.id,
+                    decision: "allow",
+                    mode: frame.mode
+                });
                 return;
             }
             if (frame.decision === "deny") {
                 sendText(session.viewer, { type: "consent", decision: "deny", mode: frame.mode });
-                report({ op: "consent", sessionId: session.id, decision: "deny", mode: frame.mode });
+                report({
+                    op: "consent",
+                    sessionId: session.id,
+                    decision: "deny",
+                    mode: frame.mode
+                });
                 endSession(session, "denied");
                 return;
             }
@@ -296,7 +328,12 @@ export function createSupportRelay(deps) {
 
     function onBinary(conn, data) {
         const session = conn.session;
-        if (!conn.greeted || data.length < HEADER_BYTES || data[0] !== PROTOCOL_VERSION || !KNOWN_CHANNELS.has(data[1])) {
+        if (
+            !conn.greeted ||
+            data.length < HEADER_BYTES ||
+            data[0] !== PROTOCOL_VERSION ||
+            !KNOWN_CHANNELS.has(data[1])
+        ) {
             endSession(session, "protocol", SUPPORT_CLOSE.protocol);
             return;
         }
@@ -387,7 +424,8 @@ export function createSupportRelay(deps) {
             }
             conn.session.lastAt = now();
             if (isBinary) {
-                if (data.length > SUPPORT_LIMITS.frameBytes) endSession(conn.session, "protocol", 1009);
+                if (data.length > SUPPORT_LIMITS.frameBytes)
+                    endSession(conn.session, "protocol", 1009);
                 else onBinary(conn, data);
                 return;
             }
@@ -427,14 +465,17 @@ export function createSupportRelay(deps) {
                 ready = true;
                 sendText(conn, { type: "ready", session: admission.sessionId, role });
                 for (const [data, isBinary] of pending.splice(0)) handle(data, isBinary);
-            })().catch((caught) => log(`polaris ws: support admission failed - ${caught?.message ?? caught}`));
+            })().catch((caught) =>
+                log(`polaris ws: support admission failed - ${caught?.message ?? caught}`)
+            );
         }
 
         return {
             message: (data, isBinary) => {
                 if (conn.closed) return;
                 if (ready) handle(data, isBinary);
-                else if (pending.length < 4 && data.length <= SUPPORT_LIMITS.textBytes) pending.push([data, isBinary]);
+                else if (pending.length < 4 && data.length <= SUPPORT_LIMITS.textBytes)
+                    pending.push([data, isBinary]);
                 else closeSocket(conn, SUPPORT_CLOSE.flood, "too many frames");
             },
             close: () => {
@@ -463,9 +504,12 @@ export function createSupportRelay(deps) {
                 endSession(conn.session, "protocol", SUPPORT_CLOSE.protocol);
         }
         for (const session of [...sessions.values()]) {
-            const gone = [session.leftAt.host, session.leftAt.viewer].some((left) => left !== null && at - left > SUPPORT_LIMITS.rejoinMs);
+            const gone = [session.leftAt.host, session.leftAt.viewer].some(
+                (left) => left !== null && at - left > SUPPORT_LIMITS.rejoinMs
+            );
             if (gone) endSession(session, "peer_left");
-            else if (!session.pairedOnce && at - session.openedAt > SUPPORT_LIMITS.pairMs) endSession(session, "expired");
+            else if (!session.pairedOnce && at - session.openedAt > SUPPORT_LIMITS.pairMs)
+                endSession(session, "expired");
             else if (at - session.lastAt > SUPPORT_LIMITS.idleMs) endSession(session, "expired");
         }
     }
@@ -480,13 +524,24 @@ export function createSupportRelay(deps) {
         if (held.length === 0) return;
         for (const session of held)
             if (session.paired)
-                report({ op: "alive", sessionId: session.id, bytesIn: session.bytes.host, bytesOut: session.bytes.viewer });
+                report({
+                    op: "alive",
+                    sessionId: session.id,
+                    bytesIn: session.bytes.host,
+                    bytesOut: session.bytes.viewer
+                });
         const answer = await deps
             .app({
                 op: "standing",
                 sessions: held.map((session) => ({
                     sessionId: session.id,
-                    userIds: [...new Set([session.users.host, session.users.viewer].filter((id) => typeof id === "string"))]
+                    userIds: [
+                        ...new Set(
+                            [session.users.host, session.users.viewer].filter(
+                                (id) => typeof id === "string"
+                            )
+                        )
+                    ]
                 }))
             })
             .catch(() => null);

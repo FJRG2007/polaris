@@ -10,7 +10,11 @@
 import { z } from "zod";
 import { timingSafeEqual } from "node:crypto";
 import { SUPPORT_END_REASONS, SUPPORT_MODES, SUPPORT_ROLES } from "@polaris/core/support-protocol";
-import { admitSupportSocket, endedSupportSessions, recordSupportEvent } from "@/lib/remote-support/relay-service";
+import {
+    admitSupportSocket,
+    endedSupportSessions,
+    recordSupportEvent
+} from "@/lib/remote-support/relay-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +31,11 @@ const bodySchema = z.discriminatedUnion("op", [
         token: z.string().min(1).max(1024),
         role: z.enum(SUPPORT_ROLES)
     }),
-    z.object({ op: z.literal("paired"), sessionId, hostName: z.string().trim().max(120).nullish() }),
+    z.object({
+        op: z.literal("paired"),
+        sessionId,
+        hostName: z.string().trim().max(120).nullish()
+    }),
     z.object({
         op: z.literal("consent"),
         sessionId,
@@ -78,13 +86,27 @@ export async function POST(request: Request): Promise<Response> {
         case "admit":
             return Response.json(await admitSupportSocket({ token: body.token, role: body.role }));
         case "paired":
-            await recordSupportEvent({ event: "paired", sessionId: body.sessionId, hostName: body.hostName ?? null });
+            await recordSupportEvent({
+                event: "paired",
+                sessionId: body.sessionId,
+                hostName: body.hostName ?? null
+            });
             return Response.json({ ok: true });
         case "consent":
-            await recordSupportEvent({ event: "consent", sessionId: body.sessionId, decision: body.decision, mode: body.mode });
+            await recordSupportEvent({
+                event: "consent",
+                sessionId: body.sessionId,
+                decision: body.decision,
+                mode: body.mode
+            });
             return Response.json({ ok: true });
         case "alive":
-            await recordSupportEvent({ event: "alive", sessionId: body.sessionId, bytesIn: body.bytesIn, bytesOut: body.bytesOut });
+            await recordSupportEvent({
+                event: "alive",
+                sessionId: body.sessionId,
+                bytesIn: body.bytesIn,
+                bytesOut: body.bytesOut
+            });
             return Response.json({ ok: true });
         case "ended":
             await recordSupportEvent({
