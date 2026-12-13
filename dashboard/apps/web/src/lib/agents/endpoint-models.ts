@@ -5,7 +5,7 @@
  * The index carries no models for a provider reached by its endpoint (Coarena,
  * an operator's own), so without this a picker offers only the one model its
  * row names. Each such endpoint is asked `GET {baseUrl}/models` - the
- * OpenAI-compatible list, `{ data: [{ id }] }` - and what it answers is stored
+ * OpenAI-compatible list, `{ data: [{ id }] }` (or `{ models }`) - and what it answers is stored
  * in the model catalog under the provider's slug, refreshed with the rest of
  * it once a day.
  *
@@ -49,7 +49,12 @@ const modelId = z
 /** Only what is read: the id of each entry, its name, and the kind the
  *  provider states. Entries that are not usable, or not chat models
  *  (`listedAsChat`), are skipped rather than failing the whole list. */
-const modelListSchema = z.object({ data: z.array(z.unknown()).max(10_000) });
+const entries = z.array(z.unknown()).max(10_000);
+/** The OpenAI-compatible `{ data }`, or `{ models }` as some endpoints (Free.ai) answer. */
+const modelListSchema = z.union([
+    z.object({ data: entries }).transform((list) => list.data),
+    z.object({ models: entries }).transform((list) => list.models)
+]);
 const entrySchema = z.object({
     id: modelId,
     name: z.string().trim().min(1).max(200).optional(),
@@ -66,7 +71,7 @@ export function parseEndpointModels(
     if (!parsed.success) return [];
     const seen = new Set<string>();
     const rows: Array<{ slug: string; provider: string; modelId: string; name: string }> = [];
-    for (const raw of parsed.data.data) {
+    for (const raw of parsed.data) {
         const entry = entrySchema.safeParse(raw);
         if (!entry.success || seen.has(entry.data.id) || !listedAsChat(entry.data)) continue;
         seen.add(entry.data.id);
@@ -82,7 +87,9 @@ export function parseEndpointModels(
 }
 
 /** The providers reached by an endpoint of their own, at most `MAX_PROVIDERS`. */
-export function endpointProviders(only?: readonly string[]): Array<{ slug: string; baseUrl: string }> {
+export function endpointProviders(
+    only?: readonly string[]
+): Array<{ slug: string; baseUrl: string }> {
     const wanted = only ? new Set(only) : null;
     const found: Array<{ slug: string; baseUrl: string }> = [];
     for (const row of catalogProviders()) {
@@ -96,7 +103,12 @@ export function endpointProviders(only?: readonly string[]): Array<{ slug: strin
 }
 
 /** One endpoint's model list, or null when it could not be read. */
-async function readEndpoint(provider: { slug: string; baseUrl: string }, apiKey?: string, most = MAX_MODELS, byteCap = MAX_BYTES) {
+async function readEndpoint(
+    provider: { slug: string; baseUrl: string },
+    apiKey?: string,
+    most = MAX_MODELS,
+    byteCap = MAX_BYTES
+) {
     try {
         const headers: Record<string, string> = { accept: "application/json" };
         if (apiKey) headers.authorization = `Bearer ${apiKey}`;
@@ -114,7 +126,11 @@ async function readEndpoint(provider: { slug: string; baseUrl: string }, apiKey?
             byteCap
         );
         if (!bytes) return null;
-        return parseEndpointModels(provider.slug, JSON.parse(new TextDecoder().decode(bytes)), most);
+        return parseEndpointModels(
+            provider.slug,
+            JSON.parse(new TextDecoder().decode(bytes)),
+            most
+        );
     } catch {
         return null;
     }
@@ -166,7 +182,12 @@ export function readModelsWithKey(
     baseUrl: string,
     apiKey: string
 ): Promise<ReturnType<typeof parseEndpointModels> | null> {
-    return readEndpoint({ slug, baseUrl: baseUrl.replace(/\/+$/, "") }, apiKey, KEY_LIST_MOST, KEY_LIST_BYTES);
+    return readEndpoint(
+        { slug, baseUrl: baseUrl.replace(/\/+$/, "") },
+        apiKey,
+        KEY_LIST_MOST,
+        KEY_LIST_BYTES
+    );
 }
 
 /** Replace what is stored for one provider, unless its read gave nothing. */
