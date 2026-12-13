@@ -56,9 +56,12 @@ function newCode(): string {
  * account is known by, and confirming a second address is a thing the owner does
  * from their own settings once they are in.
  */
-export async function sendEnrollmentCode(userId: string): Promise<{ error?: string; sentTo?: string }> {
+export async function sendEnrollmentCode(
+    userId: string
+): Promise<{ error?: string; sentTo?: string }> {
     const throttle = await rateLimit(`2fa-enroll-send:${userId}`, SEND_LIMIT, SEND_WINDOW_MS);
-    if (!throttle.ok) return { error: (await readerWords("api"))("refusals.enrollment.tooManyCodes") };
+    if (!throttle.ok)
+        return { error: (await readerWords("api"))("refusals.enrollment.tooManyCodes") };
 
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
     if (!user?.email) return { error: (await readerWords("api"))("refusals.enrollment.noAddress") };
@@ -73,7 +76,10 @@ export async function sendEnrollmentCode(userId: string): Promise<{ error?: stri
     });
 
     const { subject, text, html } = await codeMessageFor(userId, "enableTwoFactor", code);
-    const result = await sendAuthEmail({ to: user.email, subject, text, html });
+    const result = await sendAuthEmail(
+        { to: user.email, subject, text, html },
+        { accountId: userId, kind: "two-factor" }
+    );
     if (result.error) return { error: result.error };
     return { sentTo: user.email };
 }
@@ -84,8 +90,13 @@ export async function sendEnrollmentCode(userId: string): Promise<{ error?: stri
  * is deleted so a replay finds nothing.
  */
 async function spendEnrollmentCode(userId: string, code: string): Promise<{ error?: string }> {
-    const tries = await rateLimit(`2fa-enroll-try:${userId}`, TWO_FACTOR_CODE_ATTEMPTS, TWO_FACTOR_CODE_TTL_MINUTES * 60_000);
-    if (!tries.ok) return { error: (await readerWords("accountSecurity"))("known.tooManyWrongTries") };
+    const tries = await rateLimit(
+        `2fa-enroll-try:${userId}`,
+        TWO_FACTOR_CODE_ATTEMPTS,
+        TWO_FACTOR_CODE_TTL_MINUTES * 60_000
+    );
+    if (!tries.ok)
+        return { error: (await readerWords("accountSecurity"))("known.tooManyWrongTries") };
 
     const row = await prisma.verification.findFirst({
         where: { identifier: codeKey(userId) },
@@ -96,7 +107,8 @@ async function spendEnrollmentCode(userId: string, code: string): Promise<{ erro
         await prisma.verification.deleteMany({ where: { identifier: codeKey(userId) } });
         return { error: (await readerWords("accountSecurity"))("known.codeExpired") };
     }
-    if (!(await verifySecret(auth, row.value, code.trim()))) return { error: (await readerWords("accountSecurity"))("known.wrongCode") };
+    if (!(await verifySecret(auth, row.value, code.trim())))
+        return { error: (await readerWords("accountSecurity"))("known.wrongCode") };
 
     await prisma.verification.deleteMany({ where: { identifier: codeKey(userId) } });
     return {};
@@ -165,11 +177,18 @@ export async function armFactorByEmail(
     }
 
     await prisma.$transaction([
-        prisma.user.update({ where: { id: userId }, data: { twoFactorEnabled: true, emailVerified: true } }),
+        prisma.user.update({
+            where: { id: userId },
+            data: { twoFactorEnabled: true, emailVerified: true }
+        }),
         prisma.twoFactor.updateMany({ where: { userId }, data: { verified: true } }),
         prisma.userSecurity.upsert({
             where: { userId },
-            create: { userId, twoFactorMethods: JSON.stringify(["email"]), twoFactorPreferred: "email" },
+            create: {
+                userId,
+                twoFactorMethods: JSON.stringify(["email"]),
+                twoFactorPreferred: "email"
+            },
             update: { twoFactorMethods: JSON.stringify(["email"]), twoFactorPreferred: "email" }
         })
     ]);
@@ -178,6 +197,10 @@ export async function armFactorByEmail(
     // both enrollment paths share.
     await setTotpUnclaimed(userId, true);
 
-    await recordAudit({ actorId: userId, action: "account.2fa.armed", metadata: { factor: "email" } });
+    await recordAudit({
+        actorId: userId,
+        action: "account.2fa.armed",
+        metadata: { factor: "email" }
+    });
     return { backupCodes: backupCodes ?? [] };
 }

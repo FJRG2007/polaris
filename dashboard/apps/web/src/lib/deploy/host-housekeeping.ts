@@ -243,7 +243,8 @@ async function warn(fullness: number, freed: number): Promise<void> {
                     body: freed > 0 ? t("disk.freedBody") : t("disk.nothingFreedBody"),
                     audience: "admins",
                     actionRequired: true,
-                    href: `/apps/servers/${LOCAL_MACHINE}`
+                    href: `/apps/servers/${LOCAL_MACHINE}`,
+                    vouch: true
                 });
             })
         );

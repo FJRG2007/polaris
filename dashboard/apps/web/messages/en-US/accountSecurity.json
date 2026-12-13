@@ -902,5 +902,50 @@
         "saved": "Saved. It applies from your next sign-in.",
         "alwaysAskHint": "No device is remembered: you get the second step every time you sign in. Devices already remembered ask again next time. You stay signed in here.",
         "alwaysAskByInstance": "This instance asks for the second step at every sign-in, so it stays on."
+    },
+    "receipts": {
+        "title": "Verify a message",
+        "description": "Check that an email or text really came from Polaris.",
+        "info": "Messages Polaris sends to your account end with a receipt. Paste it here to confirm Polaris sent it to you. Nothing is saved.",
+        "open": "Verify",
+        "dialogIntro": "Paste the receipt from the end of the message.",
+        "field": "Receipt",
+        "check": "Check it",
+        "checking": "Checking...",
+        "close": "Close",
+        "valid": "Sent by Polaris to you.",
+        "invalid": "This receipt can't be confirmed.",
+        "invalidHint": "Don't trust the message, its links or any code in it.",
+        "kind": "Type",
+        "channel": "Channel",
+        "sent": "Sent",
+        "to": "To",
+        "ref": "Reference",
+        "noLongerYours": "Not an address saved on your account",
+        "kinds": {
+            "notification": "Notification",
+            "verification": "Address confirmation",
+            "sign-in": "Link to sign in",
+            "two-factor": "Security code",
+            "password": "Password reset",
+            "security": "Security notice",
+            "invitation": "Invitation",
+            "alarm": "Alarm",
+            "test": "Test message"
+        },
+        "channels": {
+            "email": "Email",
+            "sms": "Text message",
+            "whatsapp": "WhatsApp",
+            "telegram": "Telegram",
+            "discord": "Discord",
+            "slack": "Slack",
+            "teams": "Microsoft Teams",
+            "webhook": "Webhook"
+        },
+        "errors": {
+            "empty": "Paste a receipt.",
+            "failed": "Couldn't check it. Try again."
+        }
     }
 }

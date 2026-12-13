@@ -65,10 +65,14 @@ describe("sending a task through a messaging app", () => {
                 })
             })
         );
-        expect(sendThroughChannel).toHaveBeenCalledWith(CHANNEL, {
-            peerId: "12345",
-            text: `FYI\n\nAdd backup codes\nhttps://polaris.example/tasks/t/${TASK}`
-        });
+        expect(sendThroughChannel).toHaveBeenCalledWith(
+            CHANNEL,
+            {
+                peerId: "12345",
+                text: `FYI\n\nAdd backup codes\nhttps://polaris.example/tasks/t/${TASK}`
+            },
+            null
+        );
     });
 
     it("sends nothing through a channel that is not the sender's", async () => {

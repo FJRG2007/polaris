@@ -902,5 +902,50 @@
         "saved": "Guardado. Se aplica desde tu próximo inicio de sesión.",
         "alwaysAskHint": "Ningún dispositivo se recuerda: se te pide el segundo paso cada vez que entras. Los dispositivos ya recordados lo piden la próxima vez. Sigues con la sesión abierta aquí.",
         "alwaysAskByInstance": "Esta instancia pide el segundo paso en cada inicio de sesión, así que sigue activado."
+    },
+    "receipts": {
+        "title": "Verificar un mensaje",
+        "description": "Comprueba que un correo o un SMS lo envió Polaris de verdad.",
+        "info": "Los mensajes que Polaris envía a tu cuenta terminan con un recibo. Pégalo aquí para confirmar que te lo envió Polaris. No se guarda nada.",
+        "open": "Verificar",
+        "dialogIntro": "Pega el recibo del final del mensaje.",
+        "field": "Recibo",
+        "check": "Comprobar",
+        "checking": "Comprobando...",
+        "close": "Cerrar",
+        "valid": "Enviado por Polaris a ti.",
+        "invalid": "No se puede confirmar este recibo.",
+        "invalidHint": "No te fíes del mensaje, de sus enlaces ni de ningún código que contenga.",
+        "kind": "Tipo",
+        "channel": "Canal",
+        "sent": "Enviado",
+        "to": "Para",
+        "ref": "Referencia",
+        "noLongerYours": "No es una dirección guardada en tu cuenta",
+        "kinds": {
+            "notification": "Notificación",
+            "verification": "Confirmación de dirección",
+            "sign-in": "Enlace de acceso",
+            "two-factor": "Código de acceso",
+            "password": "Cambio de clave",
+            "security": "Aviso de seguridad",
+            "invitation": "Invitación",
+            "alarm": "Alarma",
+            "test": "Prueba"
+        },
+        "channels": {
+            "email": "Correo",
+            "sms": "SMS",
+            "whatsapp": "WhatsApp",
+            "telegram": "Telegram",
+            "discord": "Discord",
+            "slack": "Slack",
+            "teams": "Microsoft Teams",
+            "webhook": "Webhook"
+        },
+        "errors": {
+            "empty": "Pega un recibo.",
+            "failed": "No se pudo comprobar. Inténtalo de nuevo."
+        }
     }
 }

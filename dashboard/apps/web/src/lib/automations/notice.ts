@@ -211,7 +211,11 @@ async function sendToMessaging(
         core.AUTOMATION_LIMITS.textLength
     );
     try {
-        await sendThroughChannel(messaging.channelId, { peerId: messaging.peerId, text });
+        await sendThroughChannel(
+            messaging.channelId,
+            { peerId: messaging.peerId, text },
+            { accountId: notice.userId, kind: "notification", ref: notice.event }
+        );
         return null;
     } catch (caught) {
         console.error("polaris: an automation notice could not use a messaging channel:", caught);

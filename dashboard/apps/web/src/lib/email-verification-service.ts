@@ -61,11 +61,18 @@ export async function requestEmailVerification(
 ): Promise<{ error?: string }> {
     const address = email.trim().toLowerCase();
     const [user, alternate] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } }),
-        prisma.userEmail.findFirst({ where: { userId, email: address }, select: { verifiedAt: true } })
+        prisma.user.findUnique({
+            where: { id: userId },
+            select: { email: true, emailVerified: true }
+        }),
+        prisma.userEmail.findFirst({
+            where: { userId, email: address },
+            select: { verifiedAt: true }
+        })
     ]);
     const isPrimary = user?.email.toLowerCase() === address;
-    if (!isPrimary && !alternate) return { error: (await readerWords("api"))("refusals.email.notYours") };
+    if (!isPrimary && !alternate)
+        return { error: (await readerWords("api"))("refusals.email.notYours") };
     if (isPrimary ? user?.emailVerified : alternate?.verifiedAt !== null) {
         return { error: (await readerWords("api"))("refusals.email.alreadyVerified") };
     }
@@ -86,7 +93,10 @@ export async function requestEmailVerification(
     ]);
 
     const { text, html } = messageBody(await verificationUrl(token));
-    const result = await sendAuthEmail({ to: address, subject: "Confirm your address", text, html });
+    const result = await sendAuthEmail(
+        { to: address, subject: "Confirm your address", text, html },
+        { accountId: userId, kind: "verification" }
+    );
     if (result.error) {
         // Nothing was delivered, so leave no live token behind.
         await prisma.emailVerification.deleteMany({ where: { userId, email: address } });
@@ -100,13 +110,18 @@ export async function requestEmailVerification(
  * token is unknown, expired, or names an address that has since left the account.
  */
 export async function consumeEmailVerification(token: string): Promise<VerifiedAddress | null> {
-    const row = await prisma.emailVerification.findUnique({ where: { tokenHash: hashToken(token) } });
+    const row = await prisma.emailVerification.findUnique({
+        where: { tokenHash: hashToken(token) }
+    });
     if (!row) return null;
     // Spent either way: an expired link is not worth keeping around.
     await prisma.emailVerification.deleteMany({ where: { id: row.id } });
     if (row.expiresAt.getTime() < Date.now()) return null;
 
-    const user = await prisma.user.findUnique({ where: { id: row.userId }, select: { email: true } });
+    const user = await prisma.user.findUnique({
+        where: { id: row.userId },
+        select: { email: true }
+    });
     if (!user) return null;
 
     if (user.email.toLowerCase() === row.email) {

@@ -204,7 +204,8 @@ export async function notifySecurityChange(userId: string | null, action: string
         event: "account.security",
         title: t(change.key),
         body: t("security.advice"),
-        href: change.href
+        href: change.href,
+        vouch: true
     });
 }
 
@@ -231,7 +232,8 @@ export async function notifyPhoneClaimed(
             outcome === "taken"
                 ? t("security.account_phone_taken_body")
                 : t("security.account_phone_contested_body"),
-        href: "/account/details"
+        href: "/account/details",
+        vouch: true
     });
 }
 
