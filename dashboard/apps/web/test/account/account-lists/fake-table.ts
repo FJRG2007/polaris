@@ -1,9 +1,9 @@
 /**
  * A table held in memory that answers the parts of a Prisma `findMany` the
- * account lists use - `where` (AND, OR, NOT, equality, null, contains with or
- * without case, not, in, gt/gte/lt/lte), `orderBy` on one or more columns and
- * `take` - so a test reads what a query really returns rather than what it
- * was spelled as.
+ * account lists use - `where` (AND, OR, NOT, equality, null, equals and
+ * contains with or without case, not, in, gt/gte/lt/lte), `orderBy` on one or
+ * more columns and `take` - so a test reads what a query really returns
+ * rather than what it was spelled as.
  */
 
 type Row = Record<string, unknown>;
@@ -35,6 +35,14 @@ function fieldMatches(value: unknown, condition: unknown): boolean {
                 const haystack = insensitive ? value.toLowerCase() : value;
                 const needle = insensitive ? String(operand).toLowerCase() : String(operand);
                 if (!haystack.includes(needle)) return false;
+                break;
+            }
+            case "equals": {
+                if (typeof value !== "string") return same(value, operand);
+                const insensitive = spec.mode === "insensitive";
+                const left = insensitive ? value.toLowerCase() : value;
+                const right = insensitive ? String(operand).toLowerCase() : String(operand);
+                if (left !== right) return false;
                 break;
             }
             case "startsWith":

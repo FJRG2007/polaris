@@ -16,6 +16,7 @@ const actions = vi.hoisted(() => ({
     confirmPasswordForPasskeyAction: vi.fn(),
     notePasskeyAddedAction: vi.fn(),
     removePasskeyAction: vi.fn(),
+    passkeyNameTakenAction: vi.fn(async () => null),
     passkeyToggleChallengeAction: vi.fn(),
     setPasskeyEnabledAction: vi.fn()
 }));
@@ -64,6 +65,7 @@ const LAPTOP = passkey("0190a000-0000-7000-8000-000000000001", "Laptop");
 const KEY = passkey("0190a000-0000-7000-8000-000000000002", "USB key", {
     disabledAt: "2026-11-02T00:00:00.000Z"
 });
+const SUMMARY = { total: 2, enabled: 1, hosts: ["localhost"] };
 const assertion = { id: "cred", rawId: "cred", type: "public-key", response: {} };
 
 afterEach(() => {
@@ -78,7 +80,7 @@ function row(name: string): HTMLElement {
 
 describe("a disabled passkey in the table", () => {
     it("is drawn muted, with its status and when it was disabled", () => {
-        render(<PasskeysCard passkeys={[LAPTOP, KEY]} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
+        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
         const disabled = row("USB key");
         expect(disabled.className).toContain("text-muted-foreground");
         expect(within(disabled).getAllByText("Disabled").length).toBeGreaterThan(0);
@@ -92,7 +94,7 @@ describe("a disabled passkey in the table", () => {
         actions.passkeyToggleChallengeAction.mockResolvedValue({ options: { challenge: "c" } });
         ceremony.assertWithPasskey.mockResolvedValue(assertion);
         actions.setPasskeyEnabledAction.mockResolvedValue({});
-        render(<PasskeysCard passkeys={[LAPTOP, KEY]} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
+        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Enable USB key" }));
         fireEvent.click(await screen.findByRole("button", { name: "Confirm with USB key" }));
@@ -112,7 +114,7 @@ describe("a disabled passkey in the table", () => {
             choices: [{ proof: "totp", label: "Authenticator code", target: null, sends: false }]
         });
         actions.setPasskeyEnabledAction.mockResolvedValue({});
-        render(<PasskeysCard passkeys={[LAPTOP, KEY]} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
+        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Enable USB key" }));
         fireEvent.click(await screen.findByRole("button", { name: "Use another way" }));
@@ -135,7 +137,7 @@ describe("a disabled passkey in the table", () => {
         actions.setPasskeyEnabledAction.mockResolvedValue({
             error: "That passkey could not be verified. Try again."
         });
-        render(<PasskeysCard passkeys={[LAPTOP, KEY]} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
+        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Disable Laptop" }));
         fireEvent.click(await screen.findByRole("button", { name: "Confirm with Laptop" }));
@@ -145,7 +147,7 @@ describe("a disabled passkey in the table", () => {
 
 describe("the floor of passkeys that stay on", () => {
     it("offers turning off the last required passkey disabled, with the reason", () => {
-        render(<PasskeysCard passkeys={[LAPTOP, KEY]} floor={1} />, { wrapper: MessagesWrapper });
+        render(<PasskeysCard summary={SUMMARY} floor={1} />, { wrapper: MessagesWrapper });
         const off = within(row("Laptop")).getByRole("button", {
             name: "Disable Laptop"
         }) as HTMLButtonElement;

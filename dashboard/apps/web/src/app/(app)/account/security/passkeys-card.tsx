@@ -30,7 +30,8 @@ import { authClient } from "@/lib/auth-client";
 import { rememberLocalPasskey } from "@/lib/local-passkeys";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useStepUpGate } from "@/components/use-step-up-gate";
-import type { PasskeyView } from "@/lib/passkey-directory";
+import type { PasskeySummary, PasskeyView } from "@/lib/passkey-directory";
+import { useServerListed } from "@/components/already-listed";
 import { Feedback, type SettingLock } from "./setting-card";
 import { Plus } from "lucide-react";
 import type { Page } from "@/lib/pagination/cursor";
@@ -41,6 +42,7 @@ import { PASSKEY_NAME_MAX, passkeyNameKey, passkeyRelyingPartyId } from "@polari
 import {
     confirmPasswordForPasskeyAction,
     notePasskeyAddedAction,
+    passkeyNameTakenAction,
     removePasskeyAction
 } from "./passkey-actions";
 import { passwordToSend } from "@/lib/password-proof-client";
@@ -68,33 +70,26 @@ interface Here {
     secure: boolean;
 }
 
-/** Why this name cannot be used, or null when it can. Runs on every keystroke
- *  against the passkeys already on screen, so the problem is named before the
- *  device raises a prompt that would only fail. */
-function nameProblem(
-    t: NamespaceTranslator<"accountSecurity">,
-    name: string,
-    passkeys: PasskeyView[]
-): string | null {
+/** Why this name cannot be used locally, or null when it can. Runs on every
+ *  keystroke, so the problem is named before the device raises a prompt that
+ *  would only fail; a repeat is asked of the server (`passkeyNameTakenAction`). */
+function nameProblem(t: NamespaceTranslator<"accountSecurity">, name: string): string | null {
     const trimmed = name.trim();
     if (!trimmed) return null;
     if (trimmed.length > PASSKEY_NAME_MAX)
         return t("passkeys.nameTooLong", { max: PASSKEY_NAME_MAX });
-    const key = passkeyNameKey(trimmed);
-    return passkeys.some((passkey) => passkeyNameKey(passkey.name) === key)
-        ? t("passkeys.nameTaken")
-        : null;
+    return null;
 }
 
 export function PasskeysCard({
-    passkeys,
+    summary,
     first,
     lock,
     floor = 0
 }: {
-    /** Every passkey on the account: what a new name is checked against and
-     *  what the floor counts. The table reads its own pages. */
-    passkeys: PasskeyView[];
+    /** How many passkeys the account has, how many are on and where they
+     *  work: what the floor counts. The table reads its own pages. */
+    summary: PasskeySummary;
     /** The table's first page, rendered with the screen. */
     first: Page<PasskeyView>;
     lock?: SettingLock;
@@ -119,7 +114,7 @@ export function PasskeysCard({
     const [error, setError] = useState<string | null>(null);
     const [removing, startRemove] = useTransition();
     const [toggling, setToggling] = useState<PasskeyView | null>(null);
-    const enabledCount = passkeys.filter((key) => !key.disabledAt).length;
+    const enabledCount = summary.enabled;
     const keepReason =
         floor > 0 && enabledCount <= floor ? t("passkeys.toggle.keepOn", { count: floor }) : null;
 
@@ -130,11 +125,17 @@ export function PasskeysCard({
         });
     }, []);
 
-    const problem = useMemo(() => nameProblem(t, name, passkeys), [t, name, passkeys]);
+    const localProblem = useMemo(() => nameProblem(t, name), [t, name]);
+    const nameKey = asking && name.trim() && !localProblem ? passkeyNameKey(name) : null;
+    const taken = useServerListed(nameKey, () => passkeyNameTakenAction(name));
+    const problem = localProblem ?? (taken ? t("passkeys.nameTaken") : null);
     const supported = Boolean(here?.host && here.secure);
     const canAdd = supported && !lock && name.trim().length > 0 && !problem;
     const noneHere =
-        supported && passkeys.length > 0 && !passkeys.some((key) => key.host === here?.host);
+        supported &&
+        summary.total > 0 &&
+        summary.hosts !== null &&
+        !summary.hosts.includes(here?.host ?? "");
 
     /** Register the credential, once the password has been proved. The prompt is
      *  raised by the device; a canceled one is a choice, not a failure. */
@@ -256,7 +257,7 @@ export function PasskeysCard({
                 )}
 
                 <Feedback error={lock?.reason ?? (asking ? null : error)} />
-                {keepReason && passkeys.length > 0 ? (
+                {keepReason && summary.total > 0 ? (
                     <p className={settingType.hint}>{keepReason}</p>
                 ) : null}
                 {confirmElement}
@@ -286,7 +287,7 @@ export function PasskeysCard({
                         <DialogDescription>{t("passkeys.confirmDescription")}</DialogDescription>
                     </DialogHeader>
                     <form onSubmit={confirmPassword} className="flex flex-col gap-3">
-                        {/* The name is checked as it is typed against the passkeys on screen, so the
+                        {/* The name is checked as it is typed against the account's passkeys, so the
                             problem is named before the device raises a prompt that would only fail. */}
                         <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("passkeys.nameLabel")} *

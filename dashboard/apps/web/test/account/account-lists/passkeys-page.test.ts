@@ -71,7 +71,7 @@ vi.mock("@polaris/db", () => ({
 
 const { passkeysPage } = await import("@/lib/account-lists/passkeys");
 const { passkeyListSchema, PASSKEY_FILTER_ALL } = await import("@/lib/account-lists/filters");
-const { passkeyKind } = await import("@/lib/passkey-directory");
+const { passkeyKind, findPasskeyNamed } = await import("@/lib/passkey-directory");
 
 type Filter = typeof PASSKEY_FILTER_ALL;
 
@@ -87,6 +87,24 @@ async function names(filter: Partial<Filter> = {}, query = "", user = ME): Promi
 beforeEach(() => {
     sequence = 0;
     rows = [];
+});
+
+describe("a repeated name", () => {
+    it("is found however it was capitalized or spaced, on the reader's own keys only", async () => {
+        rows = [
+            key({ name: "Work  Laptop" }),
+            key({ name: "Laptop" }),
+            key({ name: "Phone", userId: THEM })
+        ];
+        expect(await findPasskeyNamed(ME, "  work laptop ")).toEqual({
+            id: rows[0]!.id,
+            name: "Work  Laptop"
+        });
+        expect(await findPasskeyNamed(ME, "LAPTOP")).toEqual({ id: rows[1]!.id, name: "Laptop" });
+        expect(await findPasskeyNamed(ME, "Lap")).toBeNull();
+        expect(await findPasskeyNamed(ME, "phone")).toBeNull();
+        expect(await findPasskeyNamed(ME, "   ")).toBeNull();
+    });
 });
 
 describe("passkey kinds", () => {
@@ -151,6 +169,20 @@ describe("the other cuts", () => {
         expect(await names({ platform: "android" })).toEqual(["Phone"]);
         // Android says Linux too, and is not a Linux machine here.
         expect(await names({ platform: "linux" })).toEqual([]);
+    });
+
+    it("cuts by system only where the row shows one, and only by a hint it names exactly", async () => {
+        rows = [
+            // No user-agent reads as "Unknown OS", whatever the hint says.
+            key({ name: "Blank", userAgent: null, userAgentPlatform: "Windows" }),
+            key({ name: "Empty", userAgent: "", userAgentPlatform: "Windows" }),
+            // A hint that only contains a system's name names none, so the
+            // user-agent decides.
+            key({ name: "Server", userAgent: MAC_UA, userAgentPlatform: "Windows Server" }),
+            key({ name: "Shouting", userAgent: MAC_UA, userAgentPlatform: "WINDOWS" })
+        ];
+        expect(await names({ platform: "windows" })).toEqual(["Shouting"]);
+        expect(await names({ platform: "macos" })).toEqual(["Server"]);
     });
 });
 

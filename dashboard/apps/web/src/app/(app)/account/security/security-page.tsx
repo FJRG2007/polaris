@@ -15,6 +15,7 @@
  */
 
 import { passkeysPage } from "@/lib/account-lists/passkeys";
+import { passkeySummaryOf } from "@/lib/passkey-directory";
 import { PASSKEY_FILTER_ALL, passkeyListSchema } from "@/lib/account-lists/filters";
 import { cn, settingType } from "@polaris/ui";
 import { loadTwoFactorPolicy } from "@/lib/two-factor-policy-store";
@@ -22,7 +23,6 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@polaris/db";
 import { requireUser } from "@/lib/session";
 import { SecurityView, type SecurityPart } from "./security-view";
-import { listPasskeys } from "./passkey-actions";
 import { getAuthMailStatus } from "@/lib/auth-mail";
 import { getVault } from "@/lib/vault/account";
 import { getSuccessor } from "@/lib/successor-service";
@@ -158,7 +158,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
         twoFactorEnabled(user.id),
-        listPasskeys(),
+        passkeySummaryOf(user.id),
         describeTwoFactorMethods(user.id),
         // Approving a sign-in is done from another open session, so the card says
         // how many there are rather than offering a gate with nothing behind it.
@@ -215,7 +215,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
             : Promise.resolve(undefined)
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
-    const activeKeys = passkeys.filter((key) => !key.disabledAt).length;
+    const activeKeys = passkeys.enabled;
     // Advanced protection is part of the profile. An account that enrolled before
     // it was reads as Custom: the rules it was held to, with advanced protection on.
     const enrolled = Boolean(optIn?.advancedProtectionAt);
@@ -309,7 +309,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                         polarLockdown: optIn?.polarLockdown === true,
                         recommendations: securityRecommendations({
                             sessions,
-                            passkeys: passkeys.filter((key) => !key.disabledAt).length,
+                            passkeys: passkeys.enabled,
                             twoFactorEnabled: hasTwoFactor,
                             backupCodesRemaining: backupCodes ?? 0,
                             hasSuccessor: successor !== null,

@@ -182,7 +182,6 @@ export {
     currentTrustedDevice,
     listTrustedDevices,
     trustedDevicesPage,
-    TRUSTED_DESCRIBED_MAX,
     revokeTrustedDevice,
     revokeTrustedDevices,
     revokeEveryTrustedDevice,

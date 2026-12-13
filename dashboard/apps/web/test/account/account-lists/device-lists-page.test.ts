@@ -169,6 +169,40 @@ describe("remembered devices", () => {
         expect(decodePassCursor("garbage")).toBeNull();
     });
 
+    it("is not crowded out by descriptions whose passes have run out", async () => {
+        const live = pass({ userAgent: IPHONE_UA, lastSeenAt: new Date(NOW - 50 * DAY) });
+        for (let index = 0; index < 1100; index += 1)
+            tables.trustedDevice.push({
+                identifier: `trust-device-stale-${index}`,
+                userId: ME,
+                userAgent: IPHONE_UA,
+                userAgentBrands: null,
+                userAgentPlatform: null,
+                ip: null,
+                host: null,
+                createdAt: new Date(NOW - 60 * DAY),
+                lastSeenAt: new Date(NOW - DAY)
+            });
+        expect(await trustedIds({ platform: "ios" })).toEqual([live]);
+        expect(await trustedIds({}, "iphone")).toEqual([live]);
+    });
+
+    it("pages a narrowed list across many passes it has to skip", async () => {
+        const phones: string[] = [];
+        for (let index = 0; index < 650; index += 1) {
+            const made = pass({ userAgent: index % 130 === 0 ? IPHONE_UA : WINDOWS_UA });
+            if (index % 130 === 0) phones.push(made);
+        }
+        const seen: string[] = [];
+        let cursor: string | null = null;
+        do {
+            const page = await trustedDevicesPage(ME, trustedParams({ platform: "ios" }), cursor, 2);
+            seen.push(...page.items.map((item) => item.id));
+            cursor = page.next;
+        } while (cursor);
+        expect(seen).toEqual([...phones].reverse());
+    });
+
     it("never lists another account's passes", async () => {
         const mine = pass();
         const theirs = pass({ userId: THEM, userAgent: IPHONE_UA });

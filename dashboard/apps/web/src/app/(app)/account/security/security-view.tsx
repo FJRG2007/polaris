@@ -26,7 +26,7 @@ import { EmailLinkCard } from "./email-link-card";
 import { UsernameSignInCard } from "./username-sign-in-card";
 import { ShieldAlert, Trash2 } from "lucide-react";
 import { BackupCodesCard } from "./backup-codes-card";
-import type { PasskeyView } from "@/lib/passkey-directory";
+import type { PasskeySummary, PasskeyView } from "@/lib/passkey-directory";
 import { Button, Card, CardBody, cn, Select, settingType } from "@polaris/ui";
 import { RemovePinDialog, SetPinDialog } from "./pin-dialogs";
 import { TwoFactorMethodsCard } from "./two-factor-methods-card";
@@ -159,7 +159,8 @@ export function SecurityView({
     /** Backup codes still unspent, or null when there is no readable set. */
     backupCodesRemaining: number | null;
     questions: string[];
-    passkeys: PasskeyView[];
+    /** The account's passkeys counted, never listed: the table pages its own. */
+    passkeys: PasskeySummary;
     /** How many passkeys must stay able to sign in (`lib/passkey-floor`). */
     passkeyFloor?: number;
     /** The passkeys table's first page, read only for the passkeys page. */
@@ -549,7 +550,7 @@ export function SecurityView({
             {part === "passkeys" ? (
                 <>
                     <PasskeysCard
-                        passkeys={passkeys}
+                        summary={passkeys}
                         first={passkeysFirst ?? EMPTY_PAGE}
                         lock={lock}
                         floor={passkeyFloor}

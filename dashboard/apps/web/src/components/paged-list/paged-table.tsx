@@ -117,7 +117,7 @@ export function usePagedTable<T, F>({
     };
 }
 
-/** One cut above a table: a labelled choice among fixed values. */
+/** One cut above a table: a labeled choice among fixed values. */
 export function PagedTableFilter<V extends string>({
     label,
     value,
