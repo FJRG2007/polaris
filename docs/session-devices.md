@@ -86,6 +86,15 @@ nonce/assertion verifier; doing it with a bare id the extension copies would
 let any local process claim the device, which is weaker than not grouping. Left
 for its own round.
 
+A narrower form of vouching shipped already, for a different purpose: the
+session risk engine's extension signal. The extension asks the server itself
+(not the desktop) for a short-lived statement over its own connection
+(`/api/extension/session/attest`, `lib/session-risk/extension.ts`) and hands it
+to the page as a positive risk signal - never a requirement, and never a probe
+for any other extension. It proves the extension is live for this account; it
+does not identify a device or place a session under one, so it answers none of
+this page's "Vouching" gap. See docs/compliance.md "Stolen-session detection".
+
 ## Block a site/domain (not shipped)
 
 Sessions are host-only cookies on this deployment's own names; blocking one of
