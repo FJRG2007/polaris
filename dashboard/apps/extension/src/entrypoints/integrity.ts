@@ -18,7 +18,12 @@
  * fetches and hashes instead.
  */
 
-import { INTEGRITY_CHECK, SESSION_ATTEST, type IntegrityReply, type SessionAttestReply } from "@/lib/integrity-messages";
+import {
+    INTEGRITY_CHECK,
+    SESSION_ATTEST,
+    type IntegrityReply,
+    type SessionAttestReply
+} from "@/lib/integrity-messages";
 import { watchPageCode } from "@polaris/core/integrity-guard";
 
 export default defineUnlistedScript({
@@ -28,16 +33,28 @@ export default defineUnlistedScript({
         // browser; the worker fetches a statement the server signed.
         window.addEventListener("message", (event) => {
             if (event.source !== window || event.origin !== window.location.origin) return;
-            if ((event.data as { type?: unknown } | null)?.type !== "polaris:attest-request") return;
-            void (browser.runtime.sendMessage({ kind: SESSION_ATTEST }) as Promise<SessionAttestReply | undefined>)
+            if ((event.data as { type?: unknown } | null)?.type !== "polaris:attest-request")
+                return;
+            void (
+                browser.runtime.sendMessage({ kind: SESSION_ATTEST }) as Promise<
+                    SessionAttestReply | undefined
+                >
+            )
                 .then((reply) => {
                     if (reply?.attestation)
-                        window.postMessage({ type: "polaris:attest", attestation: reply.attestation }, window.location.origin);
+                        window.postMessage(
+                            { type: "polaris:attest", attestation: reply.attestation },
+                            window.location.origin
+                        );
                 })
                 .catch(() => undefined);
         });
         watchPageCode(async (files, build) => {
-            const reply = (await browser.runtime.sendMessage({ kind: INTEGRITY_CHECK, files, build })) as IntegrityReply | undefined;
+            const reply = (await browser.runtime.sendMessage({
+                kind: INTEGRITY_CHECK,
+                files,
+                build
+            })) as IntegrityReply | undefined;
             return reply?.ok ? reply : null;
         });
     }
