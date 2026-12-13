@@ -280,12 +280,15 @@ or `*.ts.net` that times out), `noAnswer`, `refused`, `unresolved`,
 `networkOff`.
 The computer card exposes `reach` and `reachCheckedAt` for a list or a table.
 
-Later phases (not built):
+Later phases:
 
-1. **Agent per PC**: a small Polaris agent on each computer dials out to
-   Polaris, so no inbound route or VPN is needed (the NetBird / RustDesk model).
+1. **Agent per PC** (the NetBird / RustDesk model: Polaris desktop dials out,
+   so no inbound route or VPN is needed) is underway as remote support,
+   `docs/remote-support-plan.md`: wire format, end-to-end encryption, the
+   relay and the DB/permissions groundwork are built (P0-P1); the UI
+   (code entry, consent, capture, control) is not, so nothing is visible yet.
 2. **Other mesh connectors**: plain WireGuard, NetBird or ZeroTier, the same
-   way the tailnet connector works.
+   way the tailnet connector works. Not built.
 
 ## Parity list (Apache Guacamole as the reference)
 

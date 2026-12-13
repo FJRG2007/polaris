@@ -23232,6 +23232,100 @@ model RemoteDesktopSession {
     @@index([orgId, requestedAt])
 }
 
+// Remote support (docs/remote-support-plan.md): one row per attempt to help a
+// computer that runs Polaris desktop, from the code being issued to the end.
+// The stream itself is end-to-end encrypted; the instance keeps who, when, how
+// it was carried and how much, never what was on the screen.
+model SupportSession {
+    id             String         @id @default(uuid(7)) @db.Uuid
+    // The person giving help (the viewer).
+    helperId       String?        @db.Uuid
+    // The account signed in on the helped computer, when there is one.
+    hostUserId     String?        @db.Uuid
+    // The enrolled computer, for an unattended session.
+    deviceId       String?        @db.Uuid
+    device         SupportDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+    // The helper's open organization when it began, so the log of one shelf
+    // stays its own; null is personal.
+    orgId          String?        @db.Uuid
+    // attended | unattended
+    kind           String         @default("attended")
+    // What the helper asked for: view | control.
+    mode           String         @default("view")
+    // What the helped person allowed, as the session's control channel says it.
+    permissions    Json           @default("{}")
+    // relay | direct
+    carrier        String         @default("relay")
+    // What the helped computer calls itself, as its hello reported it.
+    hostName       String         @default("")
+    // waiting | joined | connected | ended | denied | expired | failed
+    outcome        String         @default("waiting")
+    // Why it ended, from SUPPORT_END_REASONS.
+    reason         String?
+    bytesIn        BigInt         @default(0)
+    bytesOut       BigInt         @default(0)
+    createdAt      DateTime       @default(now())
+    hostJoinedAt   DateTime?
+    viewerJoinedAt DateTime?
+    connectedAt    DateTime?
+    lastSeenAt     DateTime?
+    endedAt        DateTime?
+    code           SupportCode?
+
+    @@index([helperId, createdAt])
+    @@index([helperId, endedAt])
+    @@index([hostUserId, createdAt])
+    @@index([orgId, createdAt])
+    @@index([createdAt])
+}
+
+// The one-time code of an attended session. Only the rendezvous digits are
+// known here, and only as a keyed hash; the secret digits never leave the two
+// computers. A dead row is removed the next time its rendezvous is handed out.
+model SupportCode {
+    id             String         @id @default(uuid(7)) @db.Uuid
+    sessionId      String         @unique @db.Uuid
+    session        SupportSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+    rendezvousHash String         @unique
+    // host | viewer: who showed the code; the other side types it.
+    issuerRole     String
+    issuerId       String         @db.Uuid
+    attempts       Int            @default(0)
+    expiresAt      DateTime
+    consumedAt     DateTime?
+    revokedAt      DateTime?
+    createdAt      DateTime       @default(now())
+
+    @@index([expiresAt])
+}
+
+// A computer its signed-in owner enrolled for unattended help. The public keys
+// authenticate the computer to a viewer end to end; the instance only lists
+// them. Turned off from the computer itself or here.
+model SupportDevice {
+    id          String           @id @default(uuid(7)) @db.Uuid
+    userId      String           @db.Uuid
+    orgId       String?          @db.Uuid
+    name        String
+    platform    String           @default("")
+    // The device's hybrid signing key and X-Wing key, serialized.
+    signingKey  Bytes
+    kemKey      Bytes
+    // SHA-256 of both keys, base64url: how a viewer pins the computer.
+    fingerprint String           @unique
+    // ask | owner | granted: who may connect without somebody at the computer.
+    policy      String           @default("ask")
+    enabled     Boolean          @default(true)
+    lastSeenAt  DateTime?
+    revokedAt   DateTime?
+    createdAt   DateTime         @default(now())
+    updatedAt   DateTime         @updatedAt
+    sessions    SupportSession[]
+
+    @@index([userId])
+    @@index([orgId])
+}
+
 // A marketplace model somebody added for themselves, an organization or the whole
 // deployment, so Polar's model picker lists it for the people that scope covers.
 // The provider, model id and name are copied from the catalog row: the catalog
