@@ -487,7 +487,7 @@ export async function SettingsSectionPage({
             const computers = await sessionCan(user, "agents.manage");
             if (!access.servers && !computers) redirect(settingsSection(FIRST_SETTINGS_SECTION));
             return (
-                <div className="flex flex-col gap-8" data-wide="">
+                <div className="flex flex-col gap-8">
                     <FindModelsCard
                         runsOn={[
                             ...(computers ? ["computer" as const] : []),
@@ -516,7 +516,7 @@ export async function SettingsSectionPage({
 async function ProvidersSection({ user }: { user: SessionUser }) {
     const t = await getTranslations("account");
     return (
-        <section className="flex flex-col gap-2" data-wide="">
+        <section className="flex flex-col gap-2">
             <div className="min-w-0">
                 <h2 className="text-sm font-medium text-foreground">{t("aiKeys.page.title")}</h2>
                 <p className={settingType.hint}>{t("aiKeys.page.intro")}</p>
