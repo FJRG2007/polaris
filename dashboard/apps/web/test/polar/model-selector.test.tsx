@@ -8,6 +8,7 @@
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { distinctNames } from "@/lib/agents/model-names";
 import {
     firstModels,
     ModelSelector,
@@ -135,5 +136,22 @@ describe("a long catalog", () => {
         ]);
         expect(more).toBe(true);
         expect(firstModels(PROVIDERS, 3).more).toBe(false);
+    });
+});
+
+describe("model names in one provider", () => {
+    it("tells apart models a provider lists under one name, and leaves the rest alone", () => {
+        const rows = distinctNames([
+            { model: "qwen7b", name: "Qwen4 35B" },
+            { model: "qwen-coder", name: "qwen4 35b" },
+            { model: "deepseek-r1", name: "Qwen4 35B Thinking" },
+            { model: "solo", name: "solo" }
+        ]);
+        expect(rows.map((row) => row.name)).toEqual([
+            "Qwen4 35B - qwen7b",
+            "qwen4 35b - qwen-coder",
+            "Qwen4 35B Thinking",
+            "solo"
+        ]);
     });
 });

@@ -134,6 +134,53 @@ describe("an endpoint's model list", () => {
         ]);
     });
 
+    it("hides aliases of listed models and tells models of one name apart by id", () => {
+        // The shape a gateway answered with: 14 ids, nearly all under one name,
+        // five of them aliases of others on the same list.
+        const name = "Qwen4 35B";
+        const thinking = "Qwen4 35B Thinking";
+        const rows = models.parseEndpointModels("example-gateway", {
+            models: [
+                { id: "auto", name, type: "chat", alias_of: "qwen7b" },
+                { id: "auto-fast", name, type: "chat", alias_of: "qwen7b" },
+                { id: "auto-chat", name, type: "chat", alias_of: "qwen7b" },
+                { id: "auto-coding", name, type: "chat", alias_of: "qwen-coder" },
+                { id: "auto-reasoning", name: thinking, type: "chat", alias_of: "deepseek-r1" },
+                { id: "qwen7b", name, type: "chat" },
+                { id: "qwen-coder", name, type: "chat" },
+                { id: "deepseek-r1", name: thinking, type: "chat" },
+                { id: "qwen-math", name, type: "chat" },
+                { id: "qwen-long", name, type: "chat" },
+                { id: "qwen-think", name: thinking, type: "chat" },
+                { id: "qwen-fast", name, type: "chat" },
+                // An alias of something this list does not carry is the only way to it.
+                { id: "auto-legacy", name: "Legacy", type: "chat", alias_of: "retired-model" },
+                // An alias of itself is no alias.
+                { id: "solo", name: "Solo", type: "chat", alias_of: "solo" }
+            ],
+            total: 14
+        });
+        expect(rows.map((row) => [row.modelId, row.name])).toEqual([
+            ["qwen7b", "Qwen4 35B - qwen7b"],
+            ["qwen-coder", "Qwen4 35B - qwen-coder"],
+            ["deepseek-r1", "Qwen4 35B Thinking - deepseek-r1"],
+            ["qwen-math", "Qwen4 35B - qwen-math"],
+            ["qwen-long", "Qwen4 35B - qwen-long"],
+            ["qwen-think", "Qwen4 35B Thinking - qwen-think"],
+            ["qwen-fast", "Qwen4 35B - qwen-fast"],
+            ["auto-legacy", "Legacy"],
+            ["solo", "Solo"]
+        ]);
+        expect(new Set(rows.map((row) => row.name)).size).toBe(rows.length);
+        // A name nobody else uses is left as the endpoint wrote it.
+        expect(
+            models.parseEndpointModels("mine", { data: [{ id: "a", name: "Alpha" }, { id: "b" }] })
+        ).toEqual([
+            { slug: "mine/a", provider: "mine", modelId: "a", name: "Alpha" },
+            { slug: "mine/b", provider: "mine", modelId: "b", name: "b" }
+        ]);
+    });
+
     it("refuses an answer that is not the list shape", () => {
         expect(models.parseEndpointModels("mine", { items: [{ id: "a" }] })).toEqual([]);
         expect(models.parseEndpointModels("mine", { models: "a" })).toEqual([]);

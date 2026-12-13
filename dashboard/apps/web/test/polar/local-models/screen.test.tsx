@@ -2,8 +2,9 @@
 /**
  * The Local models screen: a person who may use the servers' models sees
  * them with what is loaded, its memory and speed, and picks a preset, with no
- * administrator's tabs; an administrator gets Discover, Downloads and Server,
- * and is offered to turn on a model server where there is none. Every word
+ * administrator's tabs; an administrator gets Downloads and Server, the
+ * hand-picked models installed there (finding new ones is the marketplace's,
+ * so there is no Discover tab), and is offered to turn on a model server where there is none. Every word
  * comes from the catalogs, in both languages.
  */
 
@@ -14,9 +15,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 
-vi.mock("@/app/(app)/apps/servers/server-models", () => ({ ServerModels: () => <div>staff picks list</div> }));
+vi.mock("@/app/(app)/apps/servers/server-models", () => ({
+    ServerModels: () => <div>staff picks list</div>
+}));
 
-import { PolarLocalModels, readSchemaText } from "@/app/(app)/polar/settings/local-models/polar-local-models";
+import {
+    PolarLocalModels,
+    readSchemaText
+} from "@/app/(app)/polar/settings/local-models/polar-local-models";
 
 const ENGINE = "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e5f";
 
@@ -30,7 +36,12 @@ const MODEL = {
     capabilities: ["completion", "tools"],
     trainedContext: 40960,
     setting: null,
-    loaded: { sizeBytes: 6e9, vramBytes: 6e9, expiresAt: Date.now() + 10 * 60_000, contextLength: 16384 },
+    loaded: {
+        sizeBytes: 6e9,
+        vramBytes: 6e9,
+        expiresAt: Date.now() + 10 * 60_000,
+        contextLength: 16384
+    },
     loading: false,
     stats: { ttftMs: 220, tokensPerSecond: 48.5, answers: 4, lastAt: Date.now() },
     estimate: null,
@@ -44,10 +55,31 @@ function screenOf(admin: boolean, engine: "running" | "none" = "running"): Local
         serverId: "local",
         view:
             engine === "running"
-                ? { engineId: ENGINE, running: true, hardware: null, models: [MODEL as never], modelsBytes: 5e9, engine: { flashAttention: "auto", kvCacheType: "f16", maxLoaded: 0, keepAliveMinutes: 5, parallel: 1 } }
+                ? {
+                      engineId: ENGINE,
+                      running: true,
+                      hardware: null,
+                      models: [MODEL as never],
+                      modelsBytes: 5e9,
+                      engine: {
+                          flashAttention: "auto",
+                          kvCacheType: "f16",
+                          maxLoaded: 0,
+                          keepAliveMinutes: 5,
+                          parallel: 1
+                      }
+                  }
                 : null,
         downloads: [],
-        presets: [{ id: "p1", name: "Precise", inference: { temperature: 0.1 }, systemPrompt: "", models: [] }]
+        presets: [
+            {
+                id: "p1",
+                name: "Precise",
+                inference: { temperature: 0.1 },
+                systemPrompt: "",
+                models: []
+            }
+        ]
     };
 }
 
@@ -73,7 +105,8 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-const wrap = (node: ReactNode, locale: "en-US" | "es-ES" = "en-US") => withMessages(<ToastProvider>{node}</ToastProvider>, locale);
+const wrap = (node: ReactNode, locale: "en-US" | "es-ES" = "en-US") =>
+    withMessages(<ToastProvider>{node}</ToastProvider>, locale);
 
 describe("the Local models screen", () => {
     it("shows a person the loaded model, its memory and speed, and no administrator's tabs", async () => {
@@ -88,20 +121,28 @@ describe("the Local models screen", () => {
         expect(screen.getByText("Presets")).toBeTruthy();
     });
 
-    it("gives an administrator Discover, Downloads and Server, and Unload on a loaded model", async () => {
+    it("gives an administrator Downloads, Server and the installed picks, and Unload on a loaded model", async () => {
         answer = screenOf(true);
         render(wrap(<PolarLocalModels />));
         await screen.findByText(MODEL.tag);
-        for (const tab of ["Discover", "Downloads", "Server"]) expect(screen.getByText(tab)).toBeTruthy();
+        for (const tab of ["Downloads", "Server"]) expect(screen.getByText(tab)).toBeTruthy();
+        expect(screen.queryByText("Discover")).toBeNull();
+        expect(screen.getByText("staff picks list")).toBeTruthy();
         fireEvent.click(screen.getByText("Unload"));
-        await waitFor(() => expect(posted).toEqual([{ server: "local", action: { kind: "unload", tag: MODEL.tag } }]));
+        await waitFor(() =>
+            expect(posted).toEqual([
+                { server: "local", action: { kind: "unload", tag: MODEL.tag } }
+            ])
+        );
     });
 
     it("offers an administrator to turn on a model server where there is none", async () => {
         answer = screenOf(true, "none");
         render(wrap(<PolarLocalModels />));
         fireEvent.click(await screen.findByText("Turn on"));
-        await waitFor(() => expect(posted).toEqual([{ server: "local", action: { kind: "turn-on" } }]));
+        await waitFor(() =>
+            expect(posted).toEqual([{ server: "local", action: { kind: "turn-on" } }])
+        );
     });
 
     it("offers an administrator to restart a model server that stopped answering, and a person only the reason", async () => {
@@ -112,7 +153,9 @@ describe("the Local models screen", () => {
         answer = silent(true);
         render(wrap(<PolarLocalModels />));
         fireEvent.click(await screen.findByText("Restart model server"));
-        await waitFor(() => expect(posted).toEqual([{ server: "local", action: { kind: "restart" } }]));
+        await waitFor(() =>
+            expect(posted).toEqual([{ server: "local", action: { kind: "restart" } }])
+        );
         cleanup();
         answer = silent(false);
         render(wrap(<PolarLocalModels />));
@@ -124,7 +167,7 @@ describe("the Local models screen", () => {
         answer = screenOf(true);
         render(wrap(<PolarLocalModels />, "es-ES"));
         await screen.findByText(MODEL.tag);
-        expect(screen.getByText("Descubrir")).toBeTruthy();
+        expect(screen.getByText("Descargas")).toBeTruthy();
         expect(screen.getByText("Cargado")).toBeTruthy();
     });
 });
@@ -132,7 +175,10 @@ describe("the Local models screen", () => {
 describe("readSchemaText", () => {
     it("reads empty as none, a schema as itself, and anything else as invalid", () => {
         expect(readSchemaText("  ")).toEqual({ ok: true, value: undefined });
-        expect(readSchemaText('{"type":"object"}')).toEqual({ ok: true, value: { type: "object" } });
+        expect(readSchemaText('{"type":"object"}')).toEqual({
+            ok: true,
+            value: { type: "object" }
+        });
         expect(readSchemaText("{nope")).toEqual({ ok: false });
         expect(readSchemaText('{"name":"x"}')).toEqual({ ok: false });
     });

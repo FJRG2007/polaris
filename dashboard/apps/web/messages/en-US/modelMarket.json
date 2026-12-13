@@ -180,7 +180,7 @@
         "noFiles": "This repository has no GGUF files to download.",
         "findBuilds": "Find downloadable builds",
         "nowhere": "There is nowhere to download it to yet. Connect Polaris Desktop on your computer, or turn on a model server.",
-        "setUp": "Open Local models",
+        "setUp": "Open Installed models",
         "target": "Download to",
         "context": "Context",
         "contextOption": "{tokens} tokens",
@@ -194,7 +194,7 @@
             "update-desktop": "needs an update"
         },
         "reasonHint": {
-            "engine-off": "Its model server is off. Turn it on in Local models.",
+            "engine-off": "Its model server is off. Turn it on in Installed models.",
             "offline": "This computer is offline. Open Polaris Desktop on it.",
             "update-desktop": "Update Polaris Desktop on this computer to download models from here."
         },
@@ -268,11 +268,6 @@
             "unavailable": "Hugging Face could not be reached. Try again."
         }
     },
-    "view": {
-        "label": "Layout",
-        "cards": "Cards",
-        "table": "Table"
-    },
     "table": {
         "caption": "Models",
         "unknown": "Not published",
@@ -297,7 +292,9 @@
             "added": "Added",
             "actions": "Actions"
         },
-        "tokensPerSec": "{count}/s"
+        "tokensPerSec": "{count}/s",
+        "download": "Download {name}",
+        "downloaded": "{name} is downloaded. Download another build"
     },
     "drawer": {
         "providers": "Providers",
@@ -312,5 +309,11 @@
         "priceIn": "Input",
         "priceCachedIn": "Cached",
         "priceOut": "Output"
+    },
+    "picks": {
+        "title": "Picked for {place}",
+        "hint": "Hand-picked models in the size that suits this machine. Install one to run it there; Installed models keeps what it has.",
+        "empty": "Every hand-picked model is already installed here.",
+        "unread": "Could not read {place}. It may be offline."
     }
 }

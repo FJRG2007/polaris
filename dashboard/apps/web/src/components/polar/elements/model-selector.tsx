@@ -23,6 +23,7 @@ import Link from "next/link";
 import { ArrowDownUp, Check, History, Shuffle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntegrationLogo } from "@/components/logos";
+import { distinctNames } from "@/lib/agents/model-names";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -440,7 +441,10 @@ export function ModelSelector({
     const [ordering, setOrdering] = useState(false);
     // The person's own order, in the list and in the search results alike.
     const providers = useMemo(
-        () => applyOrder(given, (entry) => polarSourceKey(entry.provider), prefs.order),
+        () =>
+            applyOrder(given, (entry) => polarSourceKey(entry.provider), prefs.order).map(
+                (entry) => ({ ...entry, models: distinctNames(entry.models) })
+            ),
         [given, prefs.order]
     );
     const recent = useMemo(
@@ -528,7 +532,8 @@ export function ModelSelector({
                                 name: entry.name,
                                 icon: (
                                     <IntegrationLogo
-                                        slug={entry.provider}
+                                        slug={logoSlug(entry.provider)}
+                                        name={entry.name}
                                         className="size-3.5 shrink-0"
                                     />
                                 )
@@ -574,7 +579,7 @@ export function ModelSelector({
                                 }
                             >
                                 <IntegrationLogo
-                                    slug={owner.provider}
+                                    slug={logoSlug(owner.provider)}
                                     name={owner.name}
                                     className="size-3.5 shrink-0"
                                 />

@@ -39,7 +39,7 @@ afterEach(() => cleanup());
 describe("the LAN addresses field", () => {
     it("says an address is already listed instead of disabling Add silently", async () => {
         render(<ComputerModels />, { wrapper: MessagesWrapper });
-        fireEvent.click(await screen.findByRole("button", { name: "Local models" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Installed models" }));
         const dialog = within(screen.getByRole("dialog"));
         const field = dialog.getByPlaceholderText("192.168.1.20");
         fireEvent.change(field, { target: { value: " 192.168.1.20 " } });

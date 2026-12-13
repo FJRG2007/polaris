@@ -30,13 +30,31 @@ export function price(value: number | null, unknown: string): string {
     return value === 0 ? "$0" : `$${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`;
 }
 
-/** The maker's own mark when the registry has one, its monogram when not. */
-function MakerLogo({ model }: { model: MarketItem }) {
-    const candidates = marketLogoCandidates(model);
-    const slug =
-        candidates.find((candidate) => hasIntegrationLogo(candidate)) ?? candidates[0] ?? "model";
+/** The first of a catalog entry's logo candidates the registry has a mark for, else the best guess. */
+export function marketLogoSlug(
+    entry: { id: string; source: string; maker: string },
+    fallback: string
+): string {
+    const candidates = marketLogoCandidates(entry);
     return (
-        <IntegrationLogo slug={slug} name={model.maker || model.name} className="size-8 shrink-0" />
+        candidates.find((candidate) => hasIntegrationLogo(candidate)) ?? candidates[0] ?? fallback
+    );
+}
+
+/** The maker's own mark when the registry has one, its monogram when not. */
+export function MakerLogo({
+    model,
+    className = "size-8"
+}: {
+    model: Pick<MarketItem, "id" | "source" | "maker" | "name">;
+    className?: string;
+}) {
+    return (
+        <IntegrationLogo
+            slug={marketLogoSlug(model, "model")}
+            name={model.maker || model.name}
+            className={cn(className, "shrink-0")}
+        />
     );
 }
 
@@ -114,7 +132,7 @@ export function paramsLabel(paramsB: number): string {
 }
 
 /** The speed badge of a model that runs locally: an estimate on the picked place, or why there is none. */
-function LocalSpeed({ model, local }: { model: MarketItem; local: CardFacts | undefined }) {
+export function LocalSpeed({ model, local }: { model: MarketItem; local: CardFacts | undefined }) {
     const t = useTranslations("modelMarket");
     if (model.kind !== "text") return null;
     if (!local || (!local.facts && !local.refusal)) return <Skeleton className="h-5 w-20" />;

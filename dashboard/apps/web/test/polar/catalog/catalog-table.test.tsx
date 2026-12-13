@@ -21,13 +21,22 @@ vi.mock("@/app/(app)/polar/settings/marketplace/actions", () => ({
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/lib/marketplace/picks", () => ({ targetOf: () => null }));
 
-const { ModelTable, compactTokens, DASH } = await import("@/components/polar/model-market-table");
+const {
+    ModelTable,
+    compactTokens,
+    DASH,
+    visibleColumns,
+    marketColumns,
+    ADDED_COLUMN,
+    ACTIONS_COLUMN
+} = await import("@/components/polar/model-market-table");
 const { ProviderRows, percent } = await import("@/components/polar/model-market-drawer");
 const { measuredOf } = await import("@/lib/marketplace/providers");
 
 afterEach(() => {
     cleanup();
     providers.mockReset();
+    vi.unstubAllGlobals();
 });
 
 const MODEL = {
@@ -86,8 +95,10 @@ describe("catalog table", () => {
         const cells = within(row)
             .getAllByRole("cell")
             .map((cell) => cell.textContent);
-        expect(cells).toEqual([
-            "Example Large",
+        // The model cell starts with the maker's mark (a monogram here, whose
+        // letters are part of the text but hidden from assistive technology).
+        expect(cells[0]).toMatch(/Example Large$/);
+        expect(cells.slice(1)).toEqual([
             "Example Labs",
             "3",
             "400K",
@@ -151,6 +162,138 @@ describe("catalog table", () => {
         expect(compactTokens(131_072, "en-US")).toBe("131.1K");
         expect(compactTokens(131_072, "es-ES")).toBe("131,1\u00a0mil");
         expect(compactTokens(null, "en-US")).toBe(DASH);
+    });
+});
+
+const WORDS = { locale: "en-US", unknown: "?", tokensPerSec: String, perSecond: String };
+const ALL = [...marketColumns(WORDS), ADDED_COLUMN, ACTIONS_COLUMN];
+const REM = (ids: readonly string[]) =>
+    ALL.filter((column) => ids.includes(column.id)).reduce((sum, column) => sum + column.rem, 0);
+
+/** Lay the table out at `width` pixels: jsdom has no layout, so the frame's width is given. */
+function atWidth(width: number) {
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            disconnect() {}
+        }
+    );
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+        configurable: true,
+        get() {
+            return (this as HTMLElement).hasAttribute("data-market-table") ? width : 0;
+        }
+    });
+    return () => {
+        if (original) Object.defineProperty(HTMLElement.prototype, "clientWidth", original);
+    };
+}
+
+describe("catalog table width", () => {
+    it("keeps every column while they fit, and drops the least telling first", () => {
+        expect(visibleColumns(ALL, null).length).toBe(ALL.length);
+        expect(visibleColumns(ALL, 4000).length).toBe(ALL.length);
+        const narrow = visibleColumns(ALL, 960).map((column) => column.id);
+        expect(narrow).toEqual([
+            "model",
+            "maker",
+            "context",
+            "priceIn",
+            "priceOut",
+            "speed",
+            "score",
+            "actions"
+        ]);
+        // A phone keeps the name, the input price while it fits, and the actions.
+        expect(visibleColumns(ALL, 390).map((column) => column.id)).toEqual(["model", "actions"]);
+        expect(visibleColumns(ALL, 480).map((column) => column.id)).toEqual([
+            "model",
+            "priceIn",
+            "actions"
+        ]);
+        // Never dropped, however narrow: the name and the row's actions.
+        expect(visibleColumns(ALL, 100).map((column) => column.id)).toEqual(["model", "actions"]);
+    });
+
+    it.each([
+        // The settings pages at 1280 and 1920: the sidebar and the page's padding take ~20rem.
+        [1280, 1280 - 320],
+        [1920, 1920 - 320],
+        // The deployment's marketplace has no settings sidebar.
+        [1280, 1280],
+        [1920, 1920]
+    ])("fits a %ipx window (%ipx of table) without a sideways scroll", (_window, width) => {
+        const restore = atWidth(width);
+        try {
+            table();
+            const headers = screen.getAllByRole("columnheader");
+            const ids = ALL.map((column) => column.id).filter((id) =>
+                headers.some((header) =>
+                    header.textContent?.startsWith(
+                        {
+                            model: "Model",
+                            maker: "Maker",
+                            providers: "Providers",
+                            context: "Context",
+                            maxOutput: "Max output",
+                            maxInput: "Max input",
+                            priceIn: "Input $/M",
+                            priceCachedIn: "Cached $/M",
+                            priceOut: "Output $/M",
+                            speed: "Speed",
+                            modalities: "Inputs -> outputs",
+                            license: "License",
+                            score: "Score",
+                            added: "Added",
+                            actions: "Actions"
+                        }[id] ?? "-"
+                    )
+                )
+            );
+            expect(REM([...ids, "actions"]) * 16).toBeLessThanOrEqual(width);
+            expect(headers.length).toBeGreaterThanOrEqual(6);
+            // The table never asks for more than its frame: no fixed minimum width.
+            expect(screen.getByRole("table").className).not.toMatch(/min-w-/);
+            const row = screen.getByRole("row", { name: "Open Example Large" });
+            expect(row.querySelector("[data-monogram], img, svg")).not.toBeNull();
+        } finally {
+            restore();
+        }
+    });
+
+    it("shows every column when the window is wide enough for all of them", () => {
+        const restore = atWidth(REM(ALL.map((column) => column.id)) * 16);
+        try {
+            table();
+            expect(screen.getAllByRole("columnheader")).toHaveLength(ALL.length);
+        } finally {
+            restore();
+        }
+    });
+});
+
+describe("catalog table marks", () => {
+    it("draws the maker's mark beside the name, and the providers' marks beside their count", () => {
+        table({
+            items: [
+                {
+                    ...MODEL,
+                    id: "models.dev:openai/gpt-x",
+                    maker: "OpenAI",
+                    providerNames: ["OpenRouter", "Amazon Bedrock", "Example Cloud", "Fourth"]
+                } as MarketItem
+            ]
+        });
+        const row = screen.getByRole("row", { name: "Open Example Large" });
+        const [modelCell, , providersCell] = within(row).getAllByRole("cell");
+        // OpenAI has a mark of its own: drawn, not a monogram.
+        expect(modelCell!.querySelector("svg, img")).not.toBeNull();
+        expect(modelCell!.querySelector("[data-monogram]")).toBeNull();
+        const marks = providersCell!.querySelector("[data-provider-marks]")!;
+        expect(marks.children).toHaveLength(3);
+        expect(providersCell!.textContent).toMatch(/3$/);
     });
 });
 

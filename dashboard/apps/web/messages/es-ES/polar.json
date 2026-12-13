@@ -3038,10 +3038,10 @@
                     "ports": "Este servidor no tiene más puertos para otro modelo de llama.cpp."
                 }
             },
-            "nav": "Modelos locales",
-            "title": "Modelos locales",
-            "intro": "Los modelos abiertos de los servidores de esta instalación. Mira qué está cargado y lo rápido que responde, y elige un ajuste tuyo para cada modelo.",
-            "introAdmin": "Ejecuta modelos abiertos en tus propios servidores, como LM Studio en un equipo: búscalos en Hugging Face, mira si cabe cada tamaño, descárgalos, cárgalos y ajústalos. Todo se queda en tus servidores.",
+            "nav": "Modelos instalados",
+            "title": "Modelos instalados",
+            "intro": "Los modelos abiertos instalados en los servidores de esta instalación. Mira qué está cargado y lo rápido que responde, y elige un ajuste tuyo para cada modelo.",
+            "introAdmin": "Los modelos abiertos instalados en tus propios servidores: cárgalos, descárgalos de memoria y ajústalos, sigue sus descargas y configura el servidor de modelos. Busca nuevos en el Mercado de modelos.",
             "unread": "No se han podido leer los modelos locales. Inténtalo de nuevo en un momento.",
             "noServers": "Aún no hay modelos en tus servidores",
             "noServersHint": "Tus administradores deciden qué servidores ejecutan modelos. Cuando uno lo haga, sus modelos aparecerán aquí.",
@@ -3051,7 +3051,6 @@
             "notAnswering": "El servidor de modelos de este servidor no responde. Puede estar reiniciándose; esta página lo vuelve a intentar sola.",
             "tabs": {
                 "models": "Modelos",
-                "discover": "Descubrir",
                 "downloads": "Descargas",
                 "server": "Servidor",
                 "presets": "Ajustes"
@@ -3072,7 +3071,7 @@
             "memory": "{count, plural, =0 {Nada cargado} one {# cargado, {size} en memoria, {gpu} en la GPU} other {# cargados, {size} en memoria, {gpu} en la GPU}}",
             "empty": "Sin modelos descargados",
             "emptyHint": "Tus administradores aún no ofrecen ningún modelo en este servidor.",
-            "emptyAdmin": "Busca uno en Descubrir y descárgalo.",
+            "emptyAdmin": "Busca uno en el Mercado de modelos y descárgalo.",
             "capability": {
                 "vision": "Visión",
                 "tools": "Herramientas",
@@ -3175,10 +3174,9 @@
             "sorts": {
                 "likes": "Más gustados"
             },
-            "staffPicks": "Selección",
             "find": {
                 "title": "Buscar modelos",
-                "hint": "Busca cualquier modelo, también los sin censura y de pesos abiertos, en el Mercado de modelos y descárgalo en un servidor o en tu ordenador.",
+                "hint": "Busca cualquier modelo, también los de pesos abiertos y sin censura, mira si cabe y lo rápido que va, y descárgalo en un servidor o en tu ordenador.",
                 "open": "Buscar modelos"
             },
             "uses": {
@@ -3187,7 +3185,7 @@
             "params": "{count} mil millones de parámetros",
             "checked": "Verificado",
             "noDownloads": "Sin descargas",
-            "noDownloadsHint": "Los modelos que descargues desde Descubrir aparecen aquí mientras llegan.",
+            "noDownloadsHint": "Los modelos que descargues desde el Mercado de modelos aparecen aquí mientras llegan.",
             "phase": {
                 "queued": "En espera",
                 "downloading": "Descargando",
@@ -3276,7 +3274,7 @@
             "unreachable": "{server} no responde en tu equipo. Inícialo y vuelve a probar.",
             "model-missing": "{server} no tiene este modelo cargado. Cárgalo allí y vuelve a probar.",
             "rate-limited": "{server} está ocupado ahora. Vuelve a probar en un momento.",
-            "not-allowed": "Tu equipo ya no permite esta dirección. Añádela otra vez en Modelos locales.",
+            "not-allowed": "Tu equipo ya no permite esta dirección. Añádela otra vez en Modelos instalados.",
             "failed": "{server} se detuvo antes de responder. Vuelve a probar."
         }
     },
@@ -4503,7 +4501,7 @@
             }
         },
         "local": {
-            "button": "Modelos locales",
+            "button": "Modelos instalados",
             "title": "Modelos locales en {name}",
             "intro": "Los modelos que sirven Ollama, LM Studio, vLLM o llama.cpp en este equipo aparecen en Polar mientras está en línea.",
             "none": "Aún no hay servidor de modelos en este equipo.",
@@ -4630,7 +4628,8 @@
                     "disk": "No hay espacio libre suficiente en este servidor.",
                     "unreachable": "El servidor de modelos no responde. Vuelve a intentarlo en un momento."
                 }
-            }
+            },
+            "findEmpty": "Aún no hay nada instalado aquí. Busca un modelo en el Mercado de modelos e instálalo."
         }
     }
 }

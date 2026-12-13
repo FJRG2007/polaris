@@ -1,14 +1,17 @@
 "use client";
 
 /**
- * Polar settings > Local models > Your computers: the models on each of the
- * person's own computers, installed and served there by its desktop app, and
+ * Polar settings > Installed models > Your computers: the models on each of the
+ * person's own computers, installed and served there by its desktop app (new
+ * ones are found and installed in the Model marketplace), and
  * the private addresses on its network it may look at for more. Reached from
  * Your computers in Polar Code's place picker too (`#computer-<id>` opens
  * that computer's dialog).
  */
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { marketplaceHref } from "@/lib/marketplace/address";
 import { AlreadyListed, LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
 import { Cpu, Laptop, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -225,6 +228,18 @@ function LocalModelsDialog({
                             onAction={(action) => localInstallAction(computer.id, action)}
                             loadCatalogue={modelCatalogueAction}
                             onChanged={onChanged}
+                            show="installed"
+                            empty={
+                                <p className={settingType.hint}>
+                                    {t("computers.install.findEmpty")}{" "}
+                                    <Link
+                                        href={marketplaceHref({ runsOn: ["computer"] })}
+                                        className="text-foreground underline underline-offset-2"
+                                    >
+                                        {t("localModels.studio.find.open")}
+                                    </Link>
+                                </p>
+                            }
                         />
                     ) : (
                         <p className={settingType.hint}>{t("computers.install.update")}</p>

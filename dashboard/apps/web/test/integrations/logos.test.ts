@@ -24,6 +24,9 @@ import { DEVICE_CONNECTIONS } from "@polaris-app/places/src/lib/device-connectio
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import { INDEX_MONOGRAMS, PROVIDER_LOGO_FILES } from "@/components/provider-logo-files";
 import { vendorKey } from "@/components/model-keys/connection-hub";
+import { KEYLESS_PROVIDERS } from "@/lib/polar/keyless";
+import { marketLogoCandidates } from "@/lib/marketplace/logo";
+import { marketLogoSlug } from "@/components/polar/model-market-card";
 
 describe("integration logos", () => {
     it("resolves the model makers a picker draws beside a model", () => {
@@ -278,4 +281,37 @@ describe("logo files", () => {
             }
         }
     );
+});
+
+describe("provider marks where the picker draws them", () => {
+    /** The generic block is lucide's Blocks icon: what a slug with no mark of its own draws. */
+    const generic = (markup: string) => markup.includes("lucide-blocks") || isMonogram(markup);
+
+    it("draws every provider the model picker can list from its slug alone", () => {
+        // A model's row in the picker passes only the provider's slug, no name
+        // to make a monogram from: a slug without a mark is the generic block.
+        const slugs = [
+            ...new Set([
+                ...MODEL_PROVIDER_SEEDS.map((seed) => seed.slug),
+                ...KEYLESS_PROVIDERS.map((provider) => provider.slug)
+            ])
+        ];
+        const missing = slugs.filter((slug) =>
+            generic(renderToStaticMarkup(createElement(IntegrationLogo, { slug })))
+        );
+        expect(missing).toEqual([]);
+        for (const slug of ["free-ai", "experiential"])
+            expect(renderToStaticMarkup(createElement(IntegrationLogo, { slug }))).toContain(
+                `/logos/providers/${slug}.`
+            );
+    });
+
+    it("draws the marketplace's provider names with their own marks", () => {
+        for (const name of ["OpenRouter", "Amazon Bedrock"]) {
+            const slug = marketLogoSlug({ id: "", source: "", maker: name }, name);
+            expect(hasIntegrationLogo(slug), name).toBe(true);
+            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name }));
+            expect(generic(markup), name).toBe(false);
+        }
+    });
 });

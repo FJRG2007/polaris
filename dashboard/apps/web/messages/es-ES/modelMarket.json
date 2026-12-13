@@ -180,7 +180,7 @@
         "noFiles": "Este repositorio no tiene archivos GGUF para descargar.",
         "findBuilds": "Buscar versiones descargables",
         "nowhere": "Aún no hay dónde descargarlo. Conecta Polaris Desktop en tu ordenador o enciende un servidor de modelos.",
-        "setUp": "Abrir Modelos locales",
+        "setUp": "Abrir Modelos instalados",
         "target": "Descargar en",
         "context": "Contexto",
         "contextOption": "{tokens} tokens",
@@ -194,7 +194,7 @@
             "update-desktop": "hay que actualizar"
         },
         "reasonHint": {
-            "engine-off": "Su servidor de modelos está apagado. Enciéndelo en Modelos locales.",
+            "engine-off": "Su servidor de modelos está apagado. Enciéndelo en Modelos instalados.",
             "offline": "Este ordenador no está conectado. Abre Polaris Desktop en él.",
             "update-desktop": "Actualiza Polaris Desktop en este ordenador para descargar modelos desde aquí."
         },
@@ -268,11 +268,6 @@
             "unavailable": "No se pudo contactar con Hugging Face. Inténtalo de nuevo."
         }
     },
-    "view": {
-        "label": "Vista",
-        "cards": "Tarjetas",
-        "table": "Tabla"
-    },
     "table": {
         "caption": "Modelos",
         "unknown": "No publicado",
@@ -297,7 +292,9 @@
             "added": "Añadido",
             "actions": "Acciones"
         },
-        "tokensPerSec": "{count}/s"
+        "tokensPerSec": "{count}/s",
+        "download": "Descargar {name}",
+        "downloaded": "{name} ya está descargado. Descargar otra versión"
     },
     "drawer": {
         "providers": "Proveedores",
@@ -312,5 +309,11 @@
         "priceIn": "Entrada",
         "priceCachedIn": "En caché",
         "priceOut": "Salida"
+    },
+    "picks": {
+        "title": "Seleccionados para {place}",
+        "hint": "Modelos escogidos a mano en el tamaño que le va a esta máquina. Instala uno para usarlo ahí; Modelos instalados guarda lo que tiene.",
+        "empty": "Todos los modelos seleccionados ya están instalados aquí.",
+        "unread": "No se pudo leer {place}. Puede que no esté en línea."
     }
 }

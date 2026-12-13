@@ -18,6 +18,8 @@
  * GET ?installed=1 - the repositories already downloaded somewhere this
  *   person may use, so the cards can say so, and whether they have anywhere
  *   to download to at all.
+ * GET ?targets=1 - only the places this person may download to, for the
+ *   hand-picked models of the picked one when no card asked for facts yet.
  * POST { target: { kind, id }, action: { kind: download | pause | resume | cancel, ... } }
  *   - one step, on a target from this person's own list.
  */
@@ -59,6 +61,8 @@ export async function GET(request: Request): Promise<Response> {
     const repoId = params.get("repo");
     if (params.has("facts"))
         return factsAnswer(user, factsIds(params.get("facts")), contextOf(params.get("context")));
+    if (params.get("targets") === "1")
+        return NextResponse.json({ targets: targetsAnswer(await listTargets(user, true)) });
     const reading =
         params.get("installed") === "1" || (params.get("progress") === "1" && hf.isRepoId(repoId));
     const targets = await listTargets(user, !reading);
@@ -142,17 +146,18 @@ async function factsAnswer(
         models[id] = { facts: value, refusal: null, fits };
     }
     await backfillCatalog(known).catch(() => undefined);
-    return NextResponse.json({
-        context,
-        targets: targets.map((target) => ({
-            kind: target.kind,
-            id: target.id,
-            name: target.name,
-            reason: target.reason,
-            measured: target.hardware !== null
-        })),
-        models
-    });
+    return NextResponse.json({ context, targets: targetsAnswer(targets), models });
+}
+
+/** The places as the screen names them: no hardware, only whether it was measured. */
+function targetsAnswer(targets: Awaited<ReturnType<typeof listTargets>>) {
+    return targets.map((target) => ({
+        kind: target.kind,
+        id: target.id,
+        name: target.name,
+        reason: target.reason,
+        measured: target.hardware !== null
+    }));
 }
 
 /** What this process already wrote per row, so a cached page does not write again. Bounded. */
