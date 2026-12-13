@@ -133,7 +133,12 @@ import {
     type LucideIcon
 } from "lucide-react";
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
-import { bundledNavEntries, bundledSections, bundledSubapps, placeNavEntries } from "@/lib/apps/bundled-apps";
+import {
+    bundledNavEntries,
+    bundledSections,
+    bundledSubapps,
+    placeNavEntries
+} from "@/lib/apps/bundled-apps";
 
 /**
  * What each app is for. The app menu draws one grid with no headings, so these
@@ -505,7 +510,10 @@ const CORE_APPS: AppEntry[] = [
  * manifest's `nav.after` puts it (`bundled-apps.ts`). Mutable: the published
  * catalog's apps join it at runtime (`runtime-apps.ts`).
  */
-export const POLARIS_APPS: AppEntry[] = placeNavEntries(CORE_APPS, bundledNavEntries(new Set(APP_CATEGORIES.map((category) => category.id))));
+export const POLARIS_APPS: AppEntry[] = placeNavEntries(
+    CORE_APPS,
+    bundledNavEntries(new Set(APP_CATEGORIES.map((category) => category.id)))
+);
 
 export interface AppSection {
     label: string;
@@ -1310,7 +1318,15 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/drive/quick-send",
             needs: "drive.write",
             icon: Send,
-            keywords: ["send", "transfer", "temporary", "expiring", "file.io", "wetransfer", "disposable"]
+            keywords: [
+                "send",
+                "transfer",
+                "temporary",
+                "expiring",
+                "file.io",
+                "wetransfer",
+                "disposable"
+            ]
         },
         {
             label: "Snippets", // i18n-ignore
@@ -1832,7 +1848,17 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Automations", // i18n-ignore
             href: "/automations",
             icon: Workflow,
-            keywords: ["workflows", "rules", "triggers", "webhooks", "schedules", "flows", "alerts", "ntfy", "gotify"]
+            keywords: [
+                "workflows",
+                "rules",
+                "triggers",
+                "webhooks",
+                "schedules",
+                "flows",
+                "alerts",
+                "ntfy",
+                "gotify"
+            ]
         },
         {
             label: "Runs", // i18n-ignore
@@ -2241,7 +2267,15 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Two-factor", // i18n-ignore
             href: "/account/security/two-factor",
             icon: Smartphone,
-            keywords: ["2fa", "two-factor", "authenticator", "totp", "codes", "telegram", "approval"],
+            keywords: [
+                "2fa",
+                "two-factor",
+                "authenticator",
+                "totp",
+                "codes",
+                "telegram",
+                "approval"
+            ],
             group: "Security"
         },
         {
@@ -2345,7 +2379,18 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "General", // i18n-ignore
             href: "/account/app/general",
             icon: Power,
-            keywords: ["desktop", "startup", "open at login", "start with the computer", "open with the computer", "start in the tray", "tray", "update automatically", "updates", "auto update"],
+            keywords: [
+                "desktop",
+                "startup",
+                "open at login",
+                "start with the computer",
+                "open with the computer",
+                "start in the tray",
+                "tray",
+                "update automatically",
+                "updates",
+                "auto update"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true,
             phoneApp: true
@@ -2362,7 +2407,17 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Search and shortcuts", // i18n-ignore
             href: "/account/app/search",
             icon: Search,
-            keywords: ["launcher", "spotlight", "alt space", "alt+space", "hotkey", "search shortcut", "game mode", "search engine", "web search"],
+            keywords: [
+                "launcher",
+                "spotlight",
+                "alt space",
+                "alt+space",
+                "hotkey",
+                "search shortcut",
+                "game mode",
+                "search engine",
+                "web search"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true
         },
@@ -2370,7 +2425,14 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Clipboard", // i18n-ignore
             href: "/account/app/clipboard",
             icon: ClipboardList,
-            keywords: ["clipboard history", "keep history for", "clear clipboard", "copied", "paste", "copy"],
+            keywords: [
+                "clipboard history",
+                "keep history for",
+                "clear clipboard",
+                "copied",
+                "paste",
+                "copy"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true
         },
@@ -2378,7 +2440,32 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Voice widget and games", // i18n-ignore
             href: "/account/app/voice",
             icon: AudioLines,
-            keywords: ["overlay", "voice widget", "call widget", "games", "in game", "show voice widget during calls", "only while a game is running", "avatar size", "show names", "show people", "opacity", "position", "quick actions", "clickable while locked", "clickable regions", "max users displayed", "reset default layout", "pin", "pin widget", "overlay lock key", "lock key", "overlay hotkey", "overlay in games", "per game overlay"],
+            keywords: [
+                "overlay",
+                "voice widget",
+                "call widget",
+                "games",
+                "in game",
+                "show voice widget during calls",
+                "only while a game is running",
+                "avatar size",
+                "show names",
+                "show people",
+                "opacity",
+                "position",
+                "quick actions",
+                "clickable while locked",
+                "clickable regions",
+                "max users displayed",
+                "reset default layout",
+                "pin",
+                "pin widget",
+                "overlay lock key",
+                "lock key",
+                "overlay hotkey",
+                "overlay in games",
+                "per game overlay"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true
         },
@@ -2404,7 +2491,16 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Device plugins", // i18n-ignore
             href: "/account/plugins",
             icon: Puzzle,
-            keywords: ["add-on", "addon", "plugin", "extension", "device", "usb", "controller", "mixer"],
+            keywords: [
+                "add-on",
+                "addon",
+                "plugin",
+                "extension",
+                "device",
+                "usb",
+                "controller",
+                "mixer"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true
         }
@@ -2746,16 +2842,19 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     // Every tool that is built, beside the front page that lists them all; one
     // that is still coming has no screen yet, so it stays on the front page only.
     tools: [
-        { label: "All tools", href: "/tools", icon: Wrench, keywords: ["convert", "resize", "optimize"] }, // i18n-ignore
-        ...TOOL_GROUPS.filter((group) => !group.soon).map(
-            (group): AppSection => ({
-                label: group.name,
-                href: group.href,
-                icon: group.icon,
-                keywords: [...group.does],
-                ...(group.permission === "tools.use" ? {} : { needs: group.permission })
-            })
-        )
+        {
+            label: "All tools", // i18n-ignore
+            href: "/tools",
+            icon: Wrench,
+            keywords: ["convert", "resize", "optimize"]
+        },
+        ...TOOL_GROUPS.filter((group) => !group.soon).map((group): AppSection => ({
+            label: group.name,
+            href: group.href,
+            icon: group.icon,
+            keywords: [...group.does],
+            ...(group.permission === "tools.use" ? {} : { needs: group.permission })
+        }))
     ],
     vpn: [
         {
@@ -3193,7 +3292,16 @@ const ADMIN_APP_SCREENS: Readonly<Record<string, readonly AppSection[]>> = {
             href: "",
             adminOnly: true,
             icon: Scale,
-            keywords: ["messages", "limits", "edit history", "delete", "attachments", "rate limit", "encryption", "end-to-end"]
+            keywords: [
+                "messages",
+                "limits",
+                "edit history",
+                "delete",
+                "attachments",
+                "rate limit",
+                "encryption",
+                "end-to-end"
+            ]
         },
         {
             label: "Files from Drive", // i18n-ignore
@@ -3258,7 +3366,10 @@ export function adminAppSubapp(id: string): AppSubapp {
                   }
               ]),
         ...(screens
-            ? screens.map((screen) => ({ ...screen, href: screen.href ? `${settings}/${screen.href}` : settings }))
+            ? screens.map((screen) => ({
+                  ...screen,
+                  href: screen.href ? `${settings}/${screen.href}` : settings
+              }))
             : [
                   {
                       label: "Settings", // i18n-ignore
@@ -3384,6 +3495,16 @@ export function orgSubapp(slug: string): AppSubapp {
                 keywords: ["quota", "quotas", "caps", "how many", "allowance", "usage"]
             },
             {
+                // The rules Polar holds the organization's people and keys to.
+                // Only for somebody who may change them: the screen has nothing
+                // to read for anybody else.
+                label: "Polar", // i18n-ignore
+                href: `${base}/polar`,
+                icon: BotMessageSquare,
+                permission: "polar.manage",
+                keywords: ["ai", "gateway", "models", "keys", "budget", "guardrails", "assistant"]
+            },
+            {
                 label: "Activity", // i18n-ignore
                 href: `${base}/activity`,
                 icon: History,
@@ -3419,7 +3540,11 @@ export const PLUGINS_BASE = "/account/plugins";
  *  words, already in the reader's language. */
 export interface PluginNav {
     readonly name: string;
-    readonly groups: readonly { readonly key: string; readonly label: string; readonly look: "rows" | "dials" | "buttons" }[];
+    readonly groups: readonly {
+        readonly key: string;
+        readonly label: string;
+        readonly look: "rows" | "dials" | "buttons";
+    }[];
     readonly profiles: boolean;
     readonly actions: boolean;
     readonly transfer: boolean;
@@ -3427,7 +3552,10 @@ export interface PluginNav {
 }
 
 /** One plugin's page, and each of its screens under it. */
-export function pluginHref(id: string, screen?: "profiles" | "actions" | "transfer" | "official" | "details"): string {
+export function pluginHref(
+    id: string,
+    screen?: "profiles" | "actions" | "transfer" | "official" | "details"
+): string {
     const base = `${PLUGINS_BASE}/${encodeURIComponent(id)}`;
     return screen ? `${base}/${screen}` : base;
 }
@@ -3461,15 +3589,67 @@ const PLUGIN_GROUP_ICONS: Record<PluginNav["groups"][number]["look"], LucideIcon
  * Desktop only, like the list it is opened from.
  */
 export function pluginSubapp(id: string, nav: PluginNav | null): AppSubapp {
-    const screen = (label: string, href: string, icon: LucideIcon, keywords: string[]): AppSection => ({ label, href, icon, keywords, desktopOnly: true });
+    const screen = (
+        label: string,
+        href: string,
+        icon: LucideIcon,
+        keywords: string[]
+    ): AppSection => ({ label, href, icon, keywords, desktopOnly: true });
     const sections: AppSection[] = [
-        screen("General", pluginHref(id), LayoutDashboard, ["overview", "status", "enable", "update"]),
-        ...(nav?.profiles ? [screen("Profiles", pluginHref(id, "profiles"), Layers, ["profile", "switch", "game", "meeting"])] : []),
-        ...(nav?.actions ? [screen("Custom actions", pluginHref(id, "actions"), Zap, ["hotkey", "website", "open", "multi action"])] : []),
-        ...(nav?.official ? [screen("Official software", pluginHref(id, "official"), AppWindow, ["vendor", "restore", "driver"])] : []),
+        screen("General", pluginHref(id), LayoutDashboard, [
+            "overview",
+            "status",
+            "enable",
+            "update"
+        ]),
+        ...(nav?.profiles
+            ? [
+                  screen("Profiles", pluginHref(id, "profiles"), Layers, [
+                      "profile",
+                      "switch",
+                      "game",
+                      "meeting"
+                  ])
+              ]
+            : []),
+        ...(nav?.actions
+            ? [
+                  screen("Custom actions", pluginHref(id, "actions"), Zap, [
+                      "hotkey",
+                      "website",
+                      "open",
+                      "multi action"
+                  ])
+              ]
+            : []),
+        ...(nav?.official
+            ? [
+                  screen("Official software", pluginHref(id, "official"), AppWindow, [
+                      "vendor",
+                      "restore",
+                      "driver"
+                  ])
+              ]
+            : []),
         // Import & export is done once in a while, so it is a button on Details, not a screen of the rail.
-        screen("Details", pluginHref(id, "details"), Store, ["version", "uninstall", "about", "changelog", "import", "export", "backup"]),
-        ...(nav?.groups ?? []).map((group) => ({ ...screen(group.label, pluginGroupHref(id, group.key), PLUGIN_GROUP_ICONS[group.look], []), group: "Settings" }))
+        screen("Details", pluginHref(id, "details"), Store, [
+            "version",
+            "uninstall",
+            "about",
+            "changelog",
+            "import",
+            "export",
+            "backup"
+        ]),
+        ...(nav?.groups ?? []).map((group) => ({
+            ...screen(
+                group.label,
+                pluginGroupHref(id, group.key),
+                PLUGIN_GROUP_ICONS[group.look],
+                []
+            ),
+            group: "Settings"
+        }))
     ];
     return {
         id: `plugin:${id}`,

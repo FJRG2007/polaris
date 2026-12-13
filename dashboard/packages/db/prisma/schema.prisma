@@ -7297,6 +7297,8 @@ model PublicIpChange {
 // ORGANIZATION_POLICY in @polaris/core).
 model Organization {
     modelMarketPicks  ModelMarketPick[]
+    polarGatewayProfiles PolarGatewayProfile[]
+    polarGatewayTokens   PolarGatewayToken[]
     cloudAccounts     CloudAccount[]
     remoteNetworkPaths RemoteNetworkPath[]
     automations       Automation[]
@@ -22839,13 +22841,18 @@ model PolarGatewayProfile {
     // Monthly ceilings; null is no ceiling.
     monthlyTokens   Int?
     monthlyRequests Int?
-    createdAt       DateTime @default(now())
-    updatedAt       DateTime @updatedAt
+    // The organization whose rules this is, set when somebody holding its
+    // `polar.manage` made it on its shelf; null is the person's own.
+    orgId           String?       @db.Uuid
+    org             Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+    createdAt       DateTime      @default(now())
+    updatedAt       DateTime      @updatedAt
 
     keys   PolarGatewayKey[]
     tokens PolarGatewayToken[]
 
     @@index([userId, createdAt])
+    @@index([orgId])
 }
 
 // A Polaris API key made from Polar's gateway screen, and the profile it is
@@ -22857,10 +22864,16 @@ model PolarGatewayKey {
     user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
     profileId String?              @db.Uuid
     profile   PolarGatewayProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+    // The organization the key was made for, from the shelf it was made on;
+    // null is the person's own. Deliberately not a relation: a key whose
+    // organization is gone keeps the id and is refused, rather than having it
+    // cleared and quietly becoming a personal key.
+    orgId     String?              @db.Uuid
     createdAt DateTime             @default(now())
 
     @@index([userId, createdAt])
     @@index([profileId])
+    @@index([orgId])
 }
 
 // A revocable URL token (/api/v1/t/<token>/...) for a client that cannot send
@@ -22877,10 +22890,14 @@ model PolarGatewayToken {
     profile    PolarGatewayProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
     revokedAt  DateTime?
     lastUsedAt DateTime?
+    // The organization the token was made for; null is the person's own.
+    orgId      String?              @db.Uuid
+    org        Organization?        @relation(fields: [orgId], references: [id], onDelete: Cascade)
     createdAt  DateTime             @default(now())
 
     @@index([userId, createdAt])
     @@index([profileId])
+    @@index([orgId])
 }
 
 // Gift cards and vouchers a venue issues (apps/hospitality model/gift-cards). A gift

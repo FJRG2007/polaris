@@ -7,7 +7,7 @@
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hashToken } from "@polaris/core/tokens";
 
@@ -27,8 +27,10 @@ vi.mock("@polaris/db", () => ({
         agentSession: {
             findUnique: async ({ where }: { where: { tokenHash?: string; id?: string } }) => {
                 for (const row of rows.values()) {
-                    if (where.tokenHash !== undefined && row.tokenHash === where.tokenHash) return { ...row, repoId: null };
-                    if (where.id !== undefined && row.id === where.id) return { ...row, repoId: null };
+                    if (where.tokenHash !== undefined && row.tokenHash === where.tokenHash)
+                        return { ...row, repoId: null };
+                    if (where.id !== undefined && row.id === where.id)
+                        return { ...row, repoId: null };
                 }
                 return null;
             },
@@ -47,7 +49,12 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@/lib/api-key-auth", () => ({ authenticateApiKey: async () => null }));
 vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: true }) }));
-vi.mock("@/lib/polar/gateway/profiles", () => ({ profileForKey: async () => null, verifyUrlToken: async () => null }));
+vi.mock("@/lib/polar/gateway/profiles", () => ({
+    profileForKey: async () => null,
+    bindingForKey: async () => ({ profile: null, orgId: null }),
+    stillOnRoster: async () => true,
+    verifyUrlToken: async () => null
+}));
 vi.mock("@/lib/polar/user-hooks/store", () => ({ hookSourcesFor: async () => [] }));
 
 const service = await import("@/lib/agents/session-service");
@@ -57,15 +64,27 @@ const hooksRoute = await import("@/app/api/agents/sessions/[id]/hooks/route");
 
 /** A session as `createSession` leaves it, with its one-time token. */
 function minted(id: string, cli: string, token: string, startedById: string | null = "u1"): string {
-    rows.set(id, { id, state: "working", cli, startedById, taskId: null, tokenHash: hashToken(token) });
+    rows.set(id, {
+        id,
+        state: "working",
+        cli,
+        startedById,
+        taskId: null,
+        tokenHash: hashToken(token)
+    });
     return token;
 }
 
-const bearer = (token: string) => new Request("https://polaris.example/api/v1/chat/completions", { headers: { authorization: `Bearer ${token}` } });
+const bearer = (token: string) =>
+    new Request("https://polaris.example/api/v1/chat/completions", {
+        headers: { authorization: `Bearer ${token}` }
+    });
 
 function hooksOf(sessionId: string, token: string) {
     return hooksRoute.GET(
-        new Request(`https://polaris.example/api/agents/sessions/${sessionId}/hooks`, { headers: { authorization: `Bearer ${token}` } }),
+        new Request(`https://polaris.example/api/agents/sessions/${sessionId}/hooks`, {
+            headers: { authorization: `Bearer ${token}` }
+        }),
         { params: Promise.resolve({ id: sessionId }) }
     );
 }
@@ -118,10 +137,17 @@ describe("a native session's token", () => {
             for (const name of readdirSync(dir)) {
                 const path = join(dir, name);
                 if (statSync(path).isDirectory()) walk(path);
-                else if (/\.tsx?$/.test(name) && readFileSync(path, "utf8").includes("nativeSessionForToken(")) readers.push(relative(src, path));
+                else if (
+                    /\.tsx?$/.test(name) &&
+                    readFileSync(path, "utf8").includes("nativeSessionForToken(")
+                )
+                    readers.push(relative(src, path).split(sep).join("/"));
             }
         };
         walk(src);
-        expect(readers.sort()).toEqual(["lib/agents/session-service.ts", "lib/polar/compat/auth.ts"]);
+        expect(readers.sort()).toEqual([
+            "lib/agents/session-service.ts",
+            "lib/polar/compat/auth.ts"
+        ]);
     });
 });

@@ -1102,7 +1102,8 @@
             "keyProfile": {
                 "title": "Perfil de cliente Polar",
                 "hint": "Las reglas a las que se somete esta clave cuando un programa llama a Polar con ella. Los perfiles se crean al final de la página de claves."
-            }
+            },
+            "madeFor": "Para {org}"
         }
     },
     "connections": {

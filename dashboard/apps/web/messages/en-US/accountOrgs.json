@@ -334,7 +334,8 @@
             "vault": "Vault",
             "mail": "Mail",
             "drive": "Drive",
-            "tasks": "Tasks"
+            "tasks": "Tasks",
+            "polar": "Polar"
         },
         "permissions": {
             "orgRead": "See the organization, its people and its teams",
@@ -349,7 +350,8 @@
             "vaultManage": "Run the shared vault's collections and members",
             "driveManage": "Add to and change the organization's files",
             "mailManage": "Hand out the organization's mailboxes and take them back",
-            "agentsManage": "Start agent sessions and run the organization's environments"
+            "agentsManage": "Start agent sessions and run the organization's environments",
+            "polarManage": "Set the rules Polar holds the organization's people and keys to"
         }
     },
     "settings": {
@@ -549,5 +551,15 @@
         "intro": "Accounts connected for this organization rather than for one person. Who can connect, use and remove them depends on each app.",
         "readOnly": "Accounts connected for this organization. Only people who manage the organization can connect or remove them.",
         "empty": "None of this Polaris's apps connect accounts for an organization yet."
+    },
+    "polar": {
+        "title": "Polar",
+        "intro": "Rules Polar holds {org}'s people and keys to. Each one can only be tighter than this Polaris allows.",
+        "madeFor": "Made for {org}",
+        "keys": "Gateway keys",
+        "tokens": "URL tokens",
+        "profiles": "Client profiles",
+        "madeForHint": "Made by members while working from {org} in the header. They stop working for anybody who leaves the organization.",
+        "failed": "These counts could not be read. Reload the page to try again."
     }
 }

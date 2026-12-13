@@ -35,6 +35,7 @@ describe("organization permission groups", () => {
                 "mail.manage",
                 "org.read",
                 "people.manage",
+                "polar.manage",
                 "roles.manage",
                 "settings.manage",
                 "spaces.manage",

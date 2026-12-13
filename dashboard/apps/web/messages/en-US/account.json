@@ -1102,7 +1102,8 @@
             "keyProfile": {
                 "title": "Polar client profile",
                 "hint": "The rules this key is held to when a program calls Polar with it. Profiles are made at the bottom of the keys page."
-            }
+            },
+            "madeFor": "For {org}"
         }
     },
     "connections": {

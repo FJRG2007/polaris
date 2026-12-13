@@ -28,16 +28,28 @@ const access = () => import("@/lib/polar/access");
 async function gatewayCaller(caller: McpCaller): Promise<CompatCaller> {
     const granted = await (await access()).polarAccessFor(caller.userId);
     if (!granted.use) throw new McpRefusal("This account is not allowed to use Polar.");
-    const { profileForKey } = await import("@/lib/polar/gateway/profiles");
-    const profile = caller.keyId ? await profileForKey(caller.keyId) : null;
+    const { bindingForKey } = await import("@/lib/polar/gateway/profiles");
+    const { orgStillHeld } = await import("@/lib/polar/compat/auth");
+    const { scopesFor } = await import("@/lib/polar/scope");
+    const binding = caller.keyId
+        ? await bindingForKey(caller.keyId)
+        : { profile: null, orgId: null };
+    // A key made for an organization acts for it only while its maker is on the roster.
+    if (!(await orgStillHeld(caller.userId, binding.orgId))) {
+        throw new McpRefusal(
+            "This key was made for an organization this account is no longer part of."
+        );
+    }
     return {
         userId: caller.userId,
         keyId: caller.keyId ?? null,
         sessionId: caller.sessionId ?? null,
         access: granted,
-        profile,
+        profile: binding.profile,
         urlTokenId: null,
-        cache: null
+        cache: null,
+        orgId: binding.orgId,
+        scope: scopesFor(caller.userId, binding.orgId)
     };
 }
 
@@ -52,8 +64,14 @@ const inferInput = z.object({
         .string()
         .max(300)
         .default("default")
-        .describe("A provider/model id, a Claude tier id (claude-sonnet-5-5...), or default for the person's routing."),
-    system: z.string().max(50_000).optional().describe("A system prompt, put after any the key's profile enforces."),
+        .describe(
+            "A provider/model id, a Claude tier id (claude-sonnet-5-5...), or default for the person's routing."
+        ),
+    system: z
+        .string()
+        .max(50_000)
+        .optional()
+        .describe("A system prompt, put after any the key's profile enforces."),
     maxTokens: z.number().int().min(1).max(64_000).optional(),
     temperature: z.number().min(0).max(2).optional()
 });
@@ -158,7 +176,10 @@ const modelsTool = defineMcpTool<z.infer<typeof modelsInput>>({
             .filter((entry) => !aliases.has(entry.id))
             .filter((entry) => !needle || entry.id.toLowerCase().includes(needle));
         const shown = models.slice(0, MODELS_MOST);
-        const embeddings = EMBEDDING_FAMILIES.map((family) => ({ id: family.id, dimensions: family.dimensions }));
+        const embeddings = EMBEDDING_FAMILIES.map((family) => ({
+            id: family.id,
+            dimensions: family.dimensions
+        }));
         return {
             text: [
                 `Aliases: ${[...aliases].join(", ")}`,
@@ -169,7 +190,11 @@ const modelsTool = defineMcpTool<z.infer<typeof modelsInput>>({
             structured: {
                 aliases: [...aliases],
                 pinned: compat.profile?.model ?? null,
-                models: shown.map((entry) => ({ id: entry.id, name: entry.display_name, provider: entry.owned_by })),
+                models: shown.map((entry) => ({
+                    id: entry.id,
+                    name: entry.display_name,
+                    provider: entry.owned_by
+                })),
                 more: models.length - shown.length,
                 embeddings
             }
@@ -196,15 +221,25 @@ export function providerHealth(keys: readonly ModelKeyView[], now = Date.now()):
     for (const key of keys) {
         const entry =
             by.get(key.provider) ??
-            ({ provider: key.provider, keys: 0, ready: 0, cooling: 0, off: 0, readyAt: null, reasons: [] } as ProviderHealth);
+            ({
+                provider: key.provider,
+                keys: 0,
+                ready: 0,
+                cooling: 0,
+                off: 0,
+                readyAt: null,
+                reasons: []
+            } as ProviderHealth);
         entry.keys += 1;
         const expired = key.expiresAt !== null && Date.parse(key.expiresAt) <= now;
         const cooling = key.coolingUntil !== null && Date.parse(key.coolingUntil) > now;
         if (!key.enabled || expired) entry.off += 1;
         else if (cooling) {
             entry.cooling += 1;
-            if (!entry.readyAt || Date.parse(key.coolingUntil!) < Date.parse(entry.readyAt)) entry.readyAt = key.coolingUntil;
-            if (key.coolingReason && !entry.reasons.includes(key.coolingReason)) entry.reasons.push(key.coolingReason);
+            if (!entry.readyAt || Date.parse(key.coolingUntil!) < Date.parse(entry.readyAt))
+                entry.readyAt = key.coolingUntil;
+            if (key.coolingReason && !entry.reasons.includes(key.coolingReason))
+                entry.reasons.push(key.coolingReason);
         } else entry.ready += 1;
         by.set(key.provider, entry);
     }
@@ -232,7 +267,10 @@ const healthTool = defineMcpTool<z.infer<typeof emptyInput>>({
             (await access()).polarKeySources(caller.userId, compat.access)
         ]);
         // The shared keys only for somebody allowed to spend them.
-        const shared = compat.access.spend && [...sources.values()].includes("instance") ? await listModelKeys(INSTANCE) : [];
+        const shared =
+            compat.access.spend && [...sources.values()].includes("instance")
+                ? await listModelKeys(INSTANCE)
+                : [];
         const sharedUsable = shared.filter((key) => sources.has(key.provider));
         const health = {
             own: providerHealth(own),
@@ -266,7 +304,10 @@ const usageTool = defineMcpTool<z.infer<typeof emptyInput>>({
     async run(_input, caller) {
         const compat = await gatewayCaller(caller);
         const { gatewayUsageReport } = await import("@/lib/polar/gateway/usage-report");
-        const report = await gatewayUsageReport(compat.userId, { apiKeyId: compat.keyId, urlTokenId: null });
+        const report = await gatewayUsageReport(compat.userId, {
+            apiKeyId: compat.keyId,
+            urlTokenId: null
+        });
         return {
             text: `${report.month}: ${report.requests} requests, ${report.tokens.total} tokens (${report.cachedRequests} from the cache). Resets ${report.resetsAt}.`,
             structured: report

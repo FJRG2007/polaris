@@ -13,6 +13,12 @@
  *   row, only the SHA-256 of the whole is stored, and the comparison is
  *   constant-time (`tokenMatchesHash`), as API keys are.
  *
+ * A key, token or profile made on an organization's shelf carries that
+ * organization (`orgId`); null is the person's own, which is everything made
+ * before organizations had a Polar scope. The organization is the scope the
+ * credential acts for (`lib/polar/scope.ts`), and a credential made for one is
+ * refused once its maker is no longer on the roster (`stillOnRoster`).
+ *
  * Every query names its owner, and every list is bounded. Deleting a profile
  * revokes the keys and tokens bound to it first: a client that was held to a
  * prompt must not quietly lose it.
@@ -76,13 +82,17 @@ export interface UrlTokenView {
     prefix: string;
     tail: string;
     profileId: string | null;
+    /** The organization it was made for; null for the person's own. */
+    orgId: string | null;
+    /** That organization's name, for the list; null for the person's own. */
+    orgName: string | null;
     createdAt: string;
     lastUsedAt: string | null;
     live: boolean;
 }
 
 export interface GatewayView {
-    profiles: (GatewayProfile & { createdAt: string })[];
+    profiles: (GatewayProfile & { createdAt: string; orgId: string | null })[];
     tokens: UrlTokenView[];
 }
 
@@ -93,7 +103,7 @@ export async function gatewayView(userId: string): Promise<GatewayView> {
             where: { userId },
             orderBy: { createdAt: "asc" },
             take: PROFILES_MOST,
-            select: { ...PROFILE_SELECT, createdAt: true }
+            select: { ...PROFILE_SELECT, createdAt: true, orgId: true }
         }),
         prisma.polarGatewayToken.findMany({
             where: { userId },
@@ -105,6 +115,8 @@ export async function gatewayView(userId: string): Promise<GatewayView> {
                 prefix: true,
                 tail: true,
                 profileId: true,
+                orgId: true,
+                org: { select: { name: true } },
                 createdAt: true,
                 lastUsedAt: true,
                 revokedAt: true
@@ -119,6 +131,8 @@ export async function gatewayView(userId: string): Promise<GatewayView> {
             prefix: row.prefix,
             tail: row.tail,
             profileId: row.profileId,
+            orgId: row.orgId,
+            orgName: row.org?.name ?? null,
             createdAt: row.createdAt.toISOString(),
             lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
             live: !row.revokedAt
@@ -129,17 +143,45 @@ export async function gatewayView(userId: string): Promise<GatewayView> {
 /** Why a change was refused, as a code the screen has words for. */
 export type GatewayRefusal = "not_found" | "too_many";
 
-/** Whether this person owns the profile; null always passes (no profile). */
-export async function ownsProfile(userId: string, profileId: string | null): Promise<boolean> {
+/** Whether this person owns the profile and it belongs to the same
+ *  organization as the credential it is for (`orgId`, null for the person's
+ *  own); null always passes (no profile). */
+export async function ownsProfile(
+    userId: string,
+    profileId: string | null,
+    orgId: string | null = null
+): Promise<boolean> {
     if (!profileId) return true;
-    const row = await prisma.polarGatewayProfile.findFirst({ where: { id: profileId, userId }, select: { id: true } });
+    const row = await prisma.polarGatewayProfile.findFirst({
+        where: { id: profileId, userId, orgId },
+        select: { id: true }
+    });
     return row !== null;
 }
 
-export async function createProfile(userId: string, input: ProfileInput): Promise<GatewayProfile | GatewayRefusal> {
+/** The organization one of this person's keys acts for: its binding's, or
+ *  null for a key with none. */
+export async function keyOrgId(userId: string, apiKeyId: string): Promise<string | null> {
+    const row = await prisma.polarGatewayKey.findFirst({
+        where: { apiKeyId, userId },
+        select: { orgId: true }
+    });
+    return row?.orgId ?? null;
+}
+
+/** Make a profile; `orgId` only for somebody the caller has checked holds
+ *  that organization's `polar.manage`. */
+export async function createProfile(
+    userId: string,
+    input: ProfileInput,
+    orgId: string | null = null
+): Promise<GatewayProfile | GatewayRefusal> {
     const count = await prisma.polarGatewayProfile.count({ where: { userId } });
     if (count >= PROFILES_MOST) return "too_many";
-    const row = await prisma.polarGatewayProfile.create({ data: { userId, ...input }, select: PROFILE_SELECT });
+    const row = await prisma.polarGatewayProfile.create({
+        data: { userId, orgId, ...input },
+        select: PROFILE_SELECT
+    });
     forgetBindings();
     return row;
 }
@@ -149,7 +191,10 @@ export async function updateProfile(
     id: string,
     input: ProfileInput
 ): Promise<GatewayProfile | GatewayRefusal> {
-    const result = await prisma.polarGatewayProfile.updateMany({ where: { id, userId }, data: input });
+    const result = await prisma.polarGatewayProfile.updateMany({
+        where: { id, userId },
+        data: input
+    });
     if (result.count === 0) return "not_found";
     forgetBindings();
     return { id, ...input };
@@ -159,7 +204,10 @@ export async function updateProfile(
 export async function deleteProfile(userId: string, id: string): Promise<boolean> {
     const now = new Date();
     const deleted = await prisma.$transaction(async (tx) => {
-        const owned = await tx.polarGatewayProfile.findFirst({ where: { id, userId }, select: { id: true } });
+        const owned = await tx.polarGatewayProfile.findFirst({
+            where: { id, userId },
+            select: { id: true }
+        });
         if (!owned) return false;
         const bound = await tx.polarGatewayKey.findMany({
             where: { userId, profileId: id },
@@ -184,14 +232,29 @@ export async function deleteProfile(userId: string, id: string): Promise<boolean
 
 /** Bind one of this person's API keys to a client profile, or to none. A key
  *  made under Account > API keys has no binding until it is given one, so this
- *  writes the row when there is none yet. */
-export async function setKeyProfile(userId: string, apiKeyId: string, profileId: string | null): Promise<boolean> {
-    if (!(await ownsProfile(userId, profileId))) return false;
-    const key = await prisma.apiKey.findFirst({ where: { id: apiKeyId, userId }, select: { id: true } });
+ *  writes the row when there is none yet. `orgId` is the organization a new
+ *  key is made for, written with the row and never changed after it: which
+ *  organization a key acts for is decided once, when it is made. */
+export async function setKeyProfile(
+    userId: string,
+    apiKeyId: string,
+    profileId: string | null,
+    orgId: string | null = null
+): Promise<boolean> {
+    const bound = await prisma.polarGatewayKey.findFirst({
+        where: { apiKeyId, userId },
+        select: { orgId: true }
+    });
+    if (!(await ownsProfile(userId, profileId, bound ? (bound.orgId ?? null) : orgId)))
+        return false;
+    const key = await prisma.apiKey.findFirst({
+        where: { id: apiKeyId, userId },
+        select: { id: true }
+    });
     if (!key) return false;
     await prisma.polarGatewayKey.upsert({
         where: { apiKeyId },
-        create: { apiKeyId, userId, profileId },
+        create: { apiKeyId, userId, profileId, orgId },
         update: { profileId }
     });
     forgetBindings();
@@ -204,11 +267,14 @@ export function newUrlToken(): { prefix: string; secret: string } {
     return { prefix, secret: `${prefix}.${generateToken()}` };
 }
 
+/** Make a URL token; `orgId` is the organization it is made for, already
+ *  checked against the maker's memberships. */
 export async function createUrlToken(
     userId: string,
-    input: { name: string; profileId: string | null }
+    input: { name: string; profileId: string | null },
+    orgId: string | null = null
 ): Promise<{ id: string; secret: string } | GatewayRefusal> {
-    if (!(await ownsProfile(userId, input.profileId))) return "not_found";
+    if (!(await ownsProfile(userId, input.profileId, orgId))) return "not_found";
     const count = await prisma.polarGatewayToken.count({ where: { userId, revokedAt: null } });
     if (count >= TOKENS_MOST) return "too_many";
     const { prefix, secret } = newUrlToken();
@@ -219,7 +285,8 @@ export async function createUrlToken(
             prefix,
             tokenHash: hashToken(secret),
             tail: secret.slice(-TAIL_LENGTH),
-            profileId: input.profileId
+            profileId: input.profileId,
+            orgId
         },
         select: { id: true }
     });
@@ -236,7 +303,9 @@ export async function revokeUrlToken(userId: string, id: string): Promise<boolea
 
 /** Delete a revoked token from the list; a live one must be revoked first. */
 export async function deleteUrlToken(userId: string, id: string): Promise<boolean> {
-    const result = await prisma.polarGatewayToken.deleteMany({ where: { id, userId, revokedAt: { not: null } } });
+    const result = await prisma.polarGatewayToken.deleteMany({
+        where: { id, userId, revokedAt: { not: null } }
+    });
     return result.count > 0;
 }
 
@@ -262,11 +331,16 @@ function touchToken(id: string, now: number): void {
         .catch(() => {});
 }
 
-/** A live URL token's owner and profile, or null for anything else. */
+/** A live URL token's owner, profile and organization, or null for anything else. */
 export async function verifyUrlToken(
     presented: string,
     now = Date.now()
-): Promise<{ id: string; userId: string; profile: GatewayProfile | null } | null> {
+): Promise<{
+    id: string;
+    userId: string;
+    profile: GatewayProfile | null;
+    orgId: string | null;
+} | null> {
     if (!looksLikeUrlToken(presented)) return null;
     const prefix = presented.slice(0, presented.indexOf("."));
     const row = await prisma.polarGatewayToken.findUnique({
@@ -276,6 +350,7 @@ export async function verifyUrlToken(
             userId: true,
             tokenHash: true,
             revokedAt: true,
+            orgId: true,
             profile: { select: PROFILE_SELECT },
             user: { select: { bannedAt: true } }
         }
@@ -283,33 +358,74 @@ export async function verifyUrlToken(
     if (!row || !tokenMatchesHash(presented, row.tokenHash)) return null;
     if (row.revokedAt || row.user.bannedAt) return null;
     touchToken(row.id, now);
-    return { id: row.id, userId: row.userId, profile: row.profile };
+    return { id: row.id, userId: row.userId, profile: row.profile, orgId: row.orgId };
 }
 
 /** How long a key's binding is trusted before it is read again. A change made
  *  in this process is seen at once; another process sees it within this. */
 const BINDING_MS = 5_000;
 const BINDINGS_MOST = 10_000;
-const bindings = new Map<string, { at: number; profile: GatewayProfile | null }>();
+/** What a key is held to: its profile, and the organization it was made for. */
+export interface KeyBinding {
+    profile: GatewayProfile | null;
+    orgId: string | null;
+}
+
+const bindings = new Map<string, { at: number; binding: KeyBinding }>();
 
 function forgetBindings(): void {
     bindings.clear();
     capReads.clear();
+    rosters.clear();
+}
+
+/** A key's profile and organization; both null for a key with no binding (any
+ *  key made outside Polar's screen, on the person's own shelf). */
+export async function bindingForKey(apiKeyId: string, now = Date.now()): Promise<KeyBinding> {
+    const held = bindings.get(apiKeyId);
+    if (held && now - held.at < BINDING_MS) return held.binding;
+    const row = await prisma.polarGatewayKey.findUnique({
+        where: { apiKeyId },
+        select: { orgId: true, profile: { select: PROFILE_SELECT } }
+    });
+    const binding = { profile: row?.profile ?? null, orgId: row?.orgId ?? null };
+    if (bindings.size >= BINDINGS_MOST) bindings.clear();
+    bindings.set(apiKeyId, { at: now, binding });
+    return binding;
 }
 
 /** The profile a key is bound to, or null for a key with none (any key made
  *  outside Polar's screen). */
-export async function profileForKey(apiKeyId: string, now = Date.now()): Promise<GatewayProfile | null> {
-    const held = bindings.get(apiKeyId);
-    if (held && now - held.at < BINDING_MS) return held.profile;
-    const row = await prisma.polarGatewayKey.findUnique({
-        where: { apiKeyId },
-        select: { profile: { select: PROFILE_SELECT } }
+export async function profileForKey(
+    apiKeyId: string,
+    now = Date.now()
+): Promise<GatewayProfile | null> {
+    return (await bindingForKey(apiKeyId, now)).profile;
+}
+
+const rosters = new Map<string, { at: number; on: boolean }>();
+
+/**
+ * Whether this person is still the owner or a member of the organization a
+ * credential was made for. Read at most every few seconds per pair, like a
+ * key's binding; a deleted organization is no longer anybody's.
+ */
+export async function stillOnRoster(
+    userId: string,
+    orgId: string,
+    now = Date.now()
+): Promise<boolean> {
+    const key = `${userId}:${orgId}`;
+    const held = rosters.get(key);
+    if (held && now - held.at < BINDING_MS) return held.on;
+    const row = await prisma.organization.findFirst({
+        where: { id: orgId, OR: [{ ownerId: userId }, { members: { some: { userId } } }] },
+        select: { id: true }
     });
-    const profile = row?.profile ?? null;
-    if (bindings.size >= BINDINGS_MOST) bindings.clear();
-    bindings.set(apiKeyId, { at: now, profile });
-    return profile;
+    const on = row !== null;
+    if (rosters.size >= BINDINGS_MOST) rosters.clear();
+    rosters.set(key, { at: now, on });
+    return on;
 }
 
 /** What a profile has spent this month. */
@@ -344,13 +460,34 @@ export function capReached(
     profile: Pick<GatewayProfile, "monthlyTokens" | "monthlyRequests">,
     spend: ProfileSpend
 ): "tokens" | "requests" | null {
-    if (profile.monthlyRequests !== null && spend.requests >= profile.monthlyRequests) return "requests";
+    if (profile.monthlyRequests !== null && spend.requests >= profile.monthlyRequests)
+        return "requests";
     if (profile.monthlyTokens !== null && spend.tokens >= profile.monthlyTokens) return "tokens";
     return null;
 }
 
 /** The profile one of this person's keys is bound to, or null for a key with none. */
 export async function profileIdOfKey(userId: string, apiKeyId: string): Promise<string | null> {
-    const row = await prisma.polarGatewayKey.findFirst({ where: { apiKeyId, userId }, select: { profileId: true } });
+    const row = await prisma.polarGatewayKey.findFirst({
+        where: { apiKeyId, userId },
+        select: { profileId: true }
+    });
     return row?.profileId ?? null;
+}
+
+/** What has been made for one organization: live keys and URL tokens, and its profiles. */
+export interface OrgGatewayCounts {
+    keys: number;
+    tokens: number;
+    profiles: number;
+}
+
+/** Counted in the database on the organization index, never listed. */
+export async function orgGatewayCounts(orgId: string): Promise<OrgGatewayCounts> {
+    const [keys, tokens, profiles] = await Promise.all([
+        prisma.polarGatewayKey.count({ where: { orgId, apiKey: { revokedAt: null } } }),
+        prisma.polarGatewayToken.count({ where: { orgId, revokedAt: null } }),
+        prisma.polarGatewayProfile.count({ where: { orgId } })
+    ]);
+    return { keys, tokens, profiles };
 }

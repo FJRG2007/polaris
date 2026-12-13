@@ -34,18 +34,23 @@ vi.mock("@/lib/agents/session-service", () => ({
 vi.mock("@/lib/polar/access", () => ({
     polarAccessFor: async () => ({ use: state.use, spend: true, web: false, connectors: false })
 }));
-vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true, retryAfterMs: 0 }) }));
+vi.mock("@/lib/rate-limit-service", () => ({
+    rateLimit: async () => ({ ok: true, retryAfterMs: 0 })
+}));
 // Keys made outside Polar's gateway screen carry no client profile, and the
 // gateway's options are their defaults (no cache).
 vi.mock("@/lib/polar/gateway/profiles", () => ({
     profileForKey: async () => null,
+    bindingForKey: async () => ({ profile: null, orgId: null }),
+    stillOnRoster: async () => true,
     verifyUrlToken: async () => null,
     capReached: () => null,
     profileSpend: async () => ({ requests: 0, tokens: 0 })
 }));
 vi.mock("@/lib/polar/gateway/settings", async (actual) => ({
     ...(await actual<typeof import("@/lib/polar/gateway/settings")>()),
-    gatewaySettings: async () => (await actual<typeof import("@/lib/polar/gateway/settings")>()).DEFAULT_GATEWAY_SETTINGS
+    gatewaySettings: async () =>
+        (await actual<typeof import("@/lib/polar/gateway/settings")>()).DEFAULT_GATEWAY_SETTINGS
 }));
 vi.mock("@/lib/polar/router/store", async () => {
     const { POLAR_ROUTING_DEFAULTS } = await import("@/lib/polar/routing");
@@ -72,7 +77,11 @@ function fakeModel() {
     return new MockLanguageModelV4({
         doStream: async (options: Record<string, unknown>) => {
             state.calls.push(options);
-            if (state.failWith) throw Object.assign(new Error("Too Many Requests for account acme"), state.failWith);
+            if (state.failWith)
+                throw Object.assign(
+                    new Error("Too Many Requests for account acme"),
+                    state.failWith
+                );
             return {
                 stream: new ReadableStream({
                     start(controller) {
@@ -129,7 +138,11 @@ function says(text: string): LanguageModelV4StreamPart[] {
     ];
 }
 
-function post(path: string, body: unknown, headers: Record<string, string> = { "x-api-key": "plk_good" }) {
+function post(
+    path: string,
+    body: unknown,
+    headers: Record<string, string> = { "x-api-key": "plk_good" }
+) {
     return new Request(`http://polaris.test/api/v1/${path}`, {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
@@ -151,7 +164,10 @@ async function events(response: Response) {
         .split("\n\n")
         .map((frame) => {
             const [event, data] = frame.split("\n");
-            return { event: event!.slice("event: ".length), data: JSON.parse(data!.slice("data: ".length)) };
+            return {
+                event: event!.slice("event: ".length),
+                data: JSON.parse(data!.slice("data: ".length))
+            };
         });
 }
 
@@ -182,7 +198,10 @@ describe("who may call", () => {
 
     it("takes the key from x-api-key or from Bearer", async () => {
         expect((await createMessage(post("messages", ASK))).status).toBe(200);
-        expect((await createMessage(post("messages", ASK, { authorization: "Bearer plk_good" }))).status).toBe(200);
+        expect(
+            (await createMessage(post("messages", ASK, { authorization: "Bearer plk_good" })))
+                .status
+        ).toBe(200);
         expect(state.presented).toEqual(["Bearer plk_good", "Bearer plk_good"]);
     });
 
@@ -194,10 +213,17 @@ describe("who may call", () => {
 
         state.principal = { keyId: "k1", userId: "u1", scopes: ["polar.use"] };
         state.use = false;
-        const closed = await createChatCompletion(post("chat/completions", { model: "x", messages: [{ role: "user", content: "hi" }] }));
+        const closed = await createChatCompletion(
+            post("chat/completions", { model: "x", messages: [{ role: "user", content: "hi" }] })
+        );
         expect(closed.status).toBe(403);
         expect(await closed.json()).toEqual({
-            error: { message: expect.any(String), type: "permission_error", param: null, code: null }
+            error: {
+                message: expect.any(String),
+                type: "permission_error",
+                param: null,
+                code: null
+            }
         });
     });
 });
@@ -207,17 +233,23 @@ describe("a native session's token", () => {
 
     it("calls models as the person who started the session", async () => {
         state.native = { id: "s1", userId: "u9" };
-        const response = await createChatCompletion(post("chat/completions", chat, { authorization: "Bearer pst_native" }));
+        const response = await createChatCompletion(
+            post("chat/completions", chat, { authorization: "Bearer pst_native" })
+        );
         expect(response.status).toBe(200);
         expect(state.recorded.at(-1)).toMatchObject({ userId: "u9" });
     });
 
     it("is refused when the token is no native session's, or its starter lost Polar", async () => {
-        const unknown = await createChatCompletion(post("chat/completions", chat, { authorization: "Bearer pst_native" }));
+        const unknown = await createChatCompletion(
+            post("chat/completions", chat, { authorization: "Bearer pst_native" })
+        );
         expect(unknown.status).toBe(401);
         state.native = { id: "s1", userId: "u9" };
         state.use = false;
-        const closed = await createChatCompletion(post("chat/completions", chat, { authorization: "Bearer pst_native" }));
+        const closed = await createChatCompletion(
+            post("chat/completions", chat, { authorization: "Bearer pst_native" })
+        );
         expect(closed.status).toBe(403);
     });
 });
@@ -264,13 +296,30 @@ describe("POST /v1/messages", () => {
     it("answers a non-streamed request with the message, and no tool loop runs", async () => {
         state.parts = [
             { type: "stream-start", warnings: [] },
-            { type: "tool-call", toolCallId: "toolu_1", toolName: "Bash", input: '{"command":"ls"}' },
-            { type: "finish", usage: USAGE, finishReason: { unified: "tool-calls", raw: "tool_use" } }
+            {
+                type: "tool-call",
+                toolCallId: "toolu_1",
+                toolName: "Bash",
+                input: '{"command":"ls"}'
+            },
+            {
+                type: "finish",
+                usage: USAGE,
+                finishReason: { unified: "tool-calls", raw: "tool_use" }
+            }
         ];
         const response = await createMessage(
             post("messages", {
                 ...ASK,
-                tools: [{ name: "Bash", input_schema: { type: "object", properties: { command: { type: "string" } } } }]
+                tools: [
+                    {
+                        name: "Bash",
+                        input_schema: {
+                            type: "object",
+                            properties: { command: { type: "string" } }
+                        }
+                    }
+                ]
             })
         );
         expect(response.status).toBe(200);
@@ -313,10 +362,18 @@ describe("POST /v1/messages", () => {
 
     it("routes a tier id with no override to Automatic at the client's effort", async () => {
         await createMessage(post("messages", { ...ASK, output_config: { effort: "high" } }));
-        expect(state.resolvedWith[0]).toMatchObject({ provider: "auto", model: "auto", intelligence: "deep" });
+        expect(state.resolvedWith[0]).toMatchObject({
+            provider: "auto",
+            model: "auto",
+            intelligence: "deep"
+        });
         expect(state.calls[0]!.reasoning).toBe("high");
         // The router applies the route's preference to the first step.
-        expect(state.resolveOptions[0]).toMatchObject({ keyId: null, reasoning: "client", fallBack: true });
+        expect(state.resolveOptions[0]).toMatchObject({
+            keyId: null,
+            reasoning: "client",
+            fallBack: true
+        });
         // And what the call needs and which conversation it continues (`profile-route.ts`).
         expect(state.resolveOptions[0]).toMatchObject({
             ask: { surface: "api", taskType: "auto", needs: { tools: false, vision: false } }
@@ -326,10 +383,17 @@ describe("POST /v1/messages", () => {
     it("answers HEAD and OPTIONS probes behind the key check", async () => {
         const { compatProbe } = await import("@/lib/polar/compat/auth");
         const probe = compatProbe("POST, HEAD, OPTIONS", "anthropic");
-        const ok = await probe(new Request("http://polaris.test/api/v1/messages", { method: "OPTIONS", headers: { "x-api-key": "plk_good" } }));
+        const ok = await probe(
+            new Request("http://polaris.test/api/v1/messages", {
+                method: "OPTIONS",
+                headers: { "x-api-key": "plk_good" }
+            })
+        );
         expect(ok.status).toBe(204);
         expect(ok.headers.get("allow")).toBe("POST, HEAD, OPTIONS");
-        const denied = await probe(new Request("http://polaris.test/api/v1/messages", { method: "HEAD" }));
+        const denied = await probe(
+            new Request("http://polaris.test/api/v1/messages", { method: "HEAD" })
+        );
         expect(denied.status).toBe(401);
     });
 
@@ -340,10 +404,17 @@ describe("POST /v1/messages", () => {
         state.parts = [
             { type: "stream-start", warnings: [] },
             { type: "tool-call", toolCallId: "toolu_9", toolName: alias, input: "{}" },
-            { type: "finish", usage: USAGE, finishReason: { unified: "tool-calls", raw: "tool_use" } }
+            {
+                type: "finish",
+                usage: USAGE,
+                finishReason: { unified: "tool-calls", raw: "tool_use" }
+            }
         ];
         const response = await createMessage(
-            post("messages", { ...ASK, tools: [{ name: odd, input_schema: { type: "object", properties: {} } }] })
+            post("messages", {
+                ...ASK,
+                tools: [{ name: odd, input_schema: { type: "object", properties: {} } }]
+            })
         );
         const sent = state.calls[0]!.tools as { name: string }[];
         expect(sent.map((entry) => entry.name)).toEqual([alias]);
@@ -369,27 +440,43 @@ describe("the other endpoints", () => {
         const lines = (await response.text()).trim().split("\n\n");
         expect(lines.at(-1)).toBe("data: [DONE]");
         const usage = JSON.parse(lines.at(-2)!.slice("data: ".length));
-        expect(usage).toMatchObject({ choices: [], usage: { prompt_tokens: 12, completion_tokens: 5, total_tokens: 17 } });
+        expect(usage).toMatchObject({
+            choices: [],
+            usage: { prompt_tokens: 12, completion_tokens: 5, total_tokens: 17 }
+        });
         const first = JSON.parse(lines[0]!.slice("data: ".length));
-        expect(first).toMatchObject({ object: "chat.completion.chunk", model: "openrouter/qwen/qwen3-coder" });
-        expect(state.resolvedWith[0]).toMatchObject({ provider: "openrouter", model: "qwen/qwen3-coder" });
+        expect(first).toMatchObject({
+            object: "chat.completion.chunk",
+            model: "openrouter/qwen/qwen3-coder"
+        });
+        expect(state.resolvedWith[0]).toMatchObject({
+            provider: "openrouter",
+            model: "qwen/qwen3-coder"
+        });
     });
 
     it("answers a plain chat completion", async () => {
         const response = await createChatCompletion(
-            post("chat/completions", { model: "gpt-5", messages: [{ role: "user", content: "hi" }] })
+            post("chat/completions", {
+                model: "gpt-5",
+                messages: [{ role: "user", content: "hi" }]
+            })
         );
         expect(await response.json()).toMatchObject({
             object: "chat.completion",
             model: "gpt-5",
-            choices: [{ message: { role: "assistant", content: "Hi there" }, finish_reason: "stop" }],
+            choices: [
+                { message: { role: "assistant", content: "Hi there" }, finish_reason: "stop" }
+            ],
             usage: { prompt_tokens: 12, completion_tokens: 5 }
         });
     });
 
     it("answers the Responses API streamed and not, and refuses previous_response_id", async () => {
         const ask = { model: "gpt-5-codex", input: "hi", store: false };
-        const streamed = await createResponse(post("responses", { ...ask, stream: true }, { authorization: "Bearer plk_good" }));
+        const streamed = await createResponse(
+            post("responses", { ...ask, stream: true }, { authorization: "Bearer plk_good" })
+        );
         const names = (await streamed.text())
             .trim()
             .split("\n\n")
@@ -398,7 +485,9 @@ describe("the other endpoints", () => {
         expect(names.at(-1)).toBe("response.completed");
         expect(names).toContain("response.output_text.delta");
 
-        const plain = await createResponse(post("responses", ask, { authorization: "Bearer plk_good" }));
+        const plain = await createResponse(
+            post("responses", ask, { authorization: "Bearer plk_good" })
+        );
         expect(await plain.json()).toMatchObject({
             object: "response",
             status: "completed",
@@ -408,7 +497,11 @@ describe("the other endpoints", () => {
         });
 
         const chained = await createResponse(
-            post("responses", { ...ask, previous_response_id: "resp_x" }, { authorization: "Bearer plk_good" })
+            post(
+                "responses",
+                { ...ask, previous_response_id: "resp_x" },
+                { authorization: "Bearer plk_good" }
+            )
         );
         expect(chained.status).toBe(400);
         expect((await chained.json()).error.type).toBe("invalid_request_error");
@@ -416,7 +509,9 @@ describe("the other endpoints", () => {
 
     it("lists the routing aliases, the tier ids and every provider/model", async () => {
         const response = await listModels(
-            new Request("http://polaris.test/api/v1/models", { headers: { authorization: "Bearer plk_good" } })
+            new Request("http://polaris.test/api/v1/models", {
+                headers: { authorization: "Bearer plk_good" }
+            })
         );
         const list = await response.json();
         expect(list.data.map((model: { id: string }) => model.id)).toEqual([
@@ -434,7 +529,11 @@ describe("the other endpoints", () => {
             "claude-3-freecc-no-thinking/openrouter/qwen/qwen3-coder",
             "openrouter/qwen/qwen3-coder"
         ]);
-        expect(list.data[12]).toMatchObject({ object: "model", type: "model", owned_by: "openrouter" });
+        expect(list.data[12]).toMatchObject({
+            object: "model",
+            type: "model",
+            owned_by: "openrouter"
+        });
         expect(list).toMatchObject({ object: "list", has_more: false, first_id: "auto" });
     });
 });
