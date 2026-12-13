@@ -16,3 +16,10 @@ redrawn one:
 
 A brand with no sourced mark falls back to a neutral lucide icon, never a
 look-alike.
+
+An installed app (Cloud servers, Translate, ...) that draws one of the
+`@polaris/ui` mark modules needs the dashboard to hand it over: add the module
+to `MODULES` in both `apps/web/src/components/app-bundles/runtime.ts` (browser)
+and `apps/web/src/lib/app-bundles/shared-server.ts` (server), or the app's
+screen throws "The dashboard does not provide ... to apps". A mark module used
+only inside the dashboard itself needs neither.
