@@ -26,7 +26,7 @@ import { countryName } from "@/components/map/country-name";
 import type { DesktopVpnStatus } from "@/lib/desktop-bridge";
 import { onPhoneVpnChange, phoneVpn } from "@/lib/mobile-bridge";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { WorldMap, type MapPlace } from "@/components/map/world-map";
+import { WorldMap, type MapFocus, type MapPlace } from "@/components/map/world-map";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 
 const GIB = 1024 ** 3;
@@ -56,7 +56,7 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
     );
     const [picked, setPicked] = useState<string | null>(null);
     /** The last place chosen from the panel, for the map to bring into view. */
-    const [focused, setFocused] = useState<string | null>(null);
+    const [focused, setFocused] = useState<MapFocus | null>(null);
     const [query, setQuery] = useState("");
     const [tunnel, setTunnel] = useState<DesktopVpnStatus | null>(null);
     const [pending, startTransition] = useTransition();
@@ -118,6 +118,11 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
         null;
     const chosen = nodes.find(({ id }) => id === selected) ?? null;
     const chosenProfile = profiles.find(({ id }) => id === selected) ?? null;
+
+    function choose(id: string): void {
+        setPicked(id);
+        setFocused({ id, at: Date.now() });
+    }
 
     function tunnelError(code: string): string {
         return t(`connect.tunnel.${TUNNEL_CODES.has(code) ? (code as TunnelCode) : "failed"}`);
@@ -281,10 +286,7 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
                                         active={active}
                                         where={where}
                                         unreachable={unreachable}
-                                        onSelect={(id) => {
-                                            setPicked(id);
-                                            setFocused(id);
-                                        }}
+                                        onSelect={choose}
                                     />
                                 )}
                             </>
@@ -304,10 +306,7 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
                                         .filter(Boolean)
                                         .join(", ")
                                 }
-                                onSelect={(id) => {
-                                    setPicked(id);
-                                    setFocused(id);
-                                }}
+                                onSelect={choose}
                                 onChanged={read.reload}
                                 onError={setError}
                             />
@@ -451,6 +450,14 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
                                 })}
                             </ul>
                         )}
+                        {data?.moreDevices ? (
+                            <Link
+                                href="/vpn/devices"
+                                className="w-fit text-sm text-primary hover:underline"
+                            >
+                                {t("connect.allDevices")}
+                            </Link>
+                        ) : null}
                     </section>
                 </div>
             </aside>
@@ -489,6 +496,11 @@ function LocationList({
         overscan: 6,
         getItemKey: (index) => nodes[index]!.id
     });
+
+    useEffect(() => {
+        const index = nodes.findIndex(({ id }) => id === selected);
+        if (index >= 0) virtualizer.scrollToIndex(index, { align: "auto" });
+    }, [selected]);
 
     return (
         <div

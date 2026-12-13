@@ -165,14 +165,17 @@ export function VpnAdminSettings() {
                 <VpnTable
                     state={nodeTable}
                     columns={[
-                        { label: t("table.nodes.columns.server"), className: "min-w-48" },
+                        {
+                            label: t("table.nodes.columns.server"),
+                            className: "min-w-36 sm:min-w-48"
+                        },
                         { label: t("table.nodes.columns.exit"), className: "hidden sm:table-cell" },
                         {
                             label: t("table.nodes.columns.devices"),
                             className: "hidden md:table-cell"
                         },
                         { label: t("table.nodes.columns.place") },
-                        { label: t("table.nodes.columns.status"), className: "min-w-64" },
+                        { label: t("table.nodes.columns.status"), className: "sm:min-w-64" },
                         { label: t("table.actions"), className: "sr-only" }
                     ]}
                     estimate={NODE_ROW_ESTIMATE}

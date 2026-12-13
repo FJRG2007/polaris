@@ -66,6 +66,12 @@ export interface MapPlace {
     readonly longitude?: number | null;
 }
 
+/** A place chosen outside the map, and when, so a repeat still counts. */
+export interface MapFocus {
+    readonly id: string;
+    readonly at: number;
+}
+
 /** A spot of land somebody pressed. */
 export interface MapPick {
     readonly country: string;
@@ -96,8 +102,12 @@ export interface WorldMapProps {
      * page around it to scroll.
      */
     readonly fill?: boolean;
-    /** A place to bring into view when it is chosen from outside the map (a list). */
-    readonly focus?: string | null;
+    /**
+     * A place to bring into view when it is chosen from outside the map (a list).
+     * `at` tells one choice from the next, so choosing the same place again moves
+     * the map back to it.
+     */
+    readonly focus?: MapFocus | null;
 }
 
 /** Sizes in CSS pixels, turned into the outlines' units as the map is drawn. */
@@ -222,7 +232,7 @@ function DrawnMap({
     // edge or hidden in a group; one already in sight stays where it is.
     useEffect(() => {
         if (!focus) return;
-        const spot = placed.find((place) => place.item.id === focus);
+        const spot = placed.find((place) => place.item.id === focus.id);
         if (!spot) return;
         setView((current) => {
             const at = geo.onScreen(current, spot);

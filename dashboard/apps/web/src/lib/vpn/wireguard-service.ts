@@ -749,8 +749,8 @@ export async function nodesFor(user: { id: string; isAdmin: boolean }) {
         }));
 }
 
-export async function devicesOf(userId: string) {
-    return peersWhere({ userId });
+export async function devicesOf(userId: string, take = 1000) {
+    return peersWhere({ userId }, take);
 }
 
 /**
@@ -817,11 +817,11 @@ function peerView({ received, sent, createdAt: _createdAt, ...peer }: PeerRow): 
     return { ...peer, received: received.toString(), sent: sent.toString() };
 }
 
-async function peersWhere(where: { userId?: string }) {
+async function peersWhere(where: { userId?: string }, take: number) {
     const peers = await prisma.vpnPeer.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        take: 1000,
+        take,
         select: {
             id: true,
             name: true,

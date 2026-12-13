@@ -41,9 +41,14 @@ function spotted<T extends Parameters<typeof places.spotOf>[0]>(place: T): Spott
     return { ...place, latitude: spot?.latitude ?? null, longitude: spot?.longitude ?? null };
 }
 
+/** The newest devices shown beside the map; the rest are on the devices page. */
+const PANEL_DEVICES = 5;
+
 export interface ConnectAnswer {
     readonly nodes: Spotted<Awaited<ReturnType<typeof service.nodesFor>>[number]>[];
     readonly devices: Awaited<ReturnType<typeof service.devicesOf>>;
+    /** Whether the reader has more devices than `devices` holds. */
+    readonly moreDevices: boolean;
     readonly profiles: Spotted<Awaited<ReturnType<typeof profilesOf>>[number]>[];
     readonly standing: wg.AccessStanding | "none";
     readonly deviceLimit: number;
@@ -56,13 +61,14 @@ export async function connectAction(): Promise<Result<ConnectAnswer>> {
     try {
         const [nodes, devices, profiles, access] = await Promise.all([
             service.nodesFor(user),
-            service.devicesOf(user.id),
+            service.devicesOf(user.id, PANEL_DEVICES + 1),
             profilesOf(user.id),
             service.accessOf(user)
         ]);
         return {
             nodes: nodes.map(spotted),
-            devices,
+            devices: devices.slice(0, PANEL_DEVICES),
+            moreDevices: devices.length > PANEL_DEVICES,
             profiles: profiles.map(spotted),
             standing: access ? wg.accessStanding(access, new Date()) : "none",
             deviceLimit: access?.deviceLimit ?? 0,

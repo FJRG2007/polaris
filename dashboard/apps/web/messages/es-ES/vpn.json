@@ -259,6 +259,7 @@
         "linesBody": "Conecta cada línea al router y deja que elija él. En OpenWrt, usa el paquete mwan3. Polaris sigue llegando a la red."
     },
     "connect": {
+        "allDevices": "Todos tus equipos",
         "devices": "Tus equipos",
         "empty": "Aún no hay dispositivos. Cada uno aparece aquí al conectarse por primera vez.",
         "noNodes": "Aún no tienes servidores disponibles.",
