@@ -97,6 +97,8 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     // (https://docs.experientiallabs.ai/docs/quickstart).
     "free-ai": { api: "openai", baseUrl: "https://api.free.ai/v1" },
     experiential: { api: "openai", baseUrl: "https://api.experientiallabs.ai/v1" },
+    // https://cantrustai.xyz/llms.txt (read 2026-12-14).
+    cantrustai: { api: "openai", baseUrl: "https://api.cantrustai.xyz/v1" },
     // The account is filled in from the key (`endpointForKey`); the template
     // is kept here so the table names every provider Polar can call.
     "cloudflare-workers-ai": {

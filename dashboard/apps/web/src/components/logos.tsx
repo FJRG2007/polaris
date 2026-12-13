@@ -355,6 +355,8 @@ const PROVIDER_FILES: Record<string, { src: string; ink: "mask" | "image" | "chi
     "free-ai": { src: "/logos/providers/free-ai.webp", ink: "image" },
     // platform.experientiallabs.ai/icon.svg, its own favicon.
     experiential: { src: "/logos/providers/experiential.svg", ink: "image" },
+    // cantrustai.xyz/apple-touch-icon.png.
+    cantrustai: { src: "/logos/providers/cantrustai.webp", ink: "image" },
     // routeway.ai/favicon.ico (its 400 px frame).
     routeway: { src: "/logos/providers/routeway.webp", ink: "image" },
     // api.navy's favicon. The site answers automated requests 403, so it was
