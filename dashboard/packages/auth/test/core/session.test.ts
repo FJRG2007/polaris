@@ -6,7 +6,14 @@
 import { describe, expect, it } from "vitest";
 import { fakeSessionStore } from "../helpers/session-store.js";
 import { serializeSignedCookie } from "../../src/core/cookies.js";
-import { readSession, renewalDue, sessionEnded } from "../../src/core/session.js";
+import { AuthError } from "../../src/core/errors.js";
+import {
+    readSession,
+    readSessionOrFail,
+    renewalDue,
+    SessionStoreFailure,
+    sessionEnded
+} from "../../src/core/session.js";
 
 const SECRET = "fixture-secret-not-a-real-instance-secret-0001";
 const POLICY = { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 };
@@ -78,9 +85,56 @@ describe("readSession", () => {
             ...store,
             find: async () => Promise.reject(new Error("database unavailable"))
         };
-        await expect(
-            readSession({ cookieHeader: COOKIE, secret: SECRET, policy: POLICY, store: failing })
-        ).rejects.toThrow("database unavailable");
+        const failure = await readSession({
+            cookieHeader: `${COOKIE}; polaris.session_data=x`,
+            secret: SECRET,
+            policy: POLICY,
+            store: failing
+        }).catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(SessionStoreFailure);
+        expect(((failure as SessionStoreFailure).cause as Error).message).toBe(
+            "database unavailable"
+        );
+        // Only the leftover cleanup was queued; the session cookie is untouched.
+        expect((failure as SessionStoreFailure).setCookies).toEqual([
+            "polaris.session_data=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
+        ]);
+    });
+
+    it("answers a store failure 500 and a renewal race 401, both FAILED_TO_GET_SESSION", async () => {
+        const { store } = fakeSessionStore();
+        const failing = { ...store, find: async () => Promise.reject(new Error("down")) };
+        const failed = await readSessionOrFail({
+            cookieHeader: COOKIE,
+            secret: SECRET,
+            policy: POLICY,
+            store: failing
+        }).catch((error: unknown) => error);
+        expect(failed).toBeInstanceOf(AuthError);
+        expect((failed as AuthError).statusCode).toBe(500);
+        expect((failed as AuthError).body).toEqual({
+            message: "Failed to get session",
+            code: "FAILED_TO_GET_SESSION"
+        });
+        expect(JSON.stringify((failed as AuthError).body)).not.toContain("down");
+        expect((failed as AuthError).headers.getSetCookie()).toEqual([]);
+
+        const due = new Date(NOW.valueOf() + POLICY.expiresIn * 1000 - POLICY.updateAge * 1000);
+        const { store: racing } = fakeSessionStore([
+            { token: TOKEN, expiresAt: due, updatedAt: NOW, userId: "user-1" }
+        ]);
+        const lost = await readSessionOrFail({
+            cookieHeader: COOKIE,
+            secret: SECRET,
+            policy: POLICY,
+            store: { ...racing, renew: async () => null },
+            now: () => NOW
+        }).catch((error: unknown) => error);
+        expect((lost as AuthError).statusCode).toBe(401);
+        expect((lost as AuthError).body?.code).toBe("FAILED_TO_GET_SESSION");
+        expect(
+            (lost as AuthError).headers.getSetCookie().map((line) => line.split("=")[0])
+        ).toEqual(["polaris.session_token", "polaris.session_data", "polaris.dont_remember"]);
     });
 
     it("never asks the store about a cookie whose tag does not verify", async () => {
