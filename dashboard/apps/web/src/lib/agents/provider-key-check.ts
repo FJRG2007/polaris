@@ -161,6 +161,16 @@ function probeFor(provider: string): Probe | undefined {
     if (written) return written;
     const row = catalogProvider(provider);
     if (!row?.probe) return undefined;
+    // An endpoint on the Anthropic wire is asked the way that API is.
+    if (row.wire === "anthropic")
+        return {
+            endpoint: row.probe,
+            method: "GET",
+            header: "x-api-key",
+            prefix: null,
+            extraHeaders: { "anthropic-version": "2023-06-01" },
+            guarded: row.source !== "seed"
+        };
     return {
         endpoint: row.probe,
         method: "GET",

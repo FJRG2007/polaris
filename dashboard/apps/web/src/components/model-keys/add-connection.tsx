@@ -18,6 +18,7 @@
  */
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { IntegrationLogo } from "@/components/logos";
 import type { ProviderReader } from "./provider-select";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -75,6 +76,7 @@ const CATEGORIES: readonly ConnectionCategory[] = [
 ];
 const CATEGORY_OF: Record<ConnectionMethod, ConnectionCategory> = {
     key: "providers",
+    custom: "providers",
     login: "subscriptions",
     account: "subscriptions",
     cloud: "clouds",
@@ -164,11 +166,90 @@ export function groupConnections(
             group.logo = only.logo ?? only.slug;
         }
     }
-    for (const group of groups.values())
+    const merged = mergeFamilies([...groups.values()]);
+    for (const group of merged)
         group.ways.sort(
             (a, b) => METHOD_ORDER.indexOf(a.option.method) - METHOD_ORDER.indexOf(b.option.method)
         );
-    return [...groups.values()];
+    return merged;
+}
+
+/** A plan or edition word a product name ends with: "Coding Plan", "Token
+ *  Plan", "For Coding", "Code", "Go", "Zen". */
+const PLAN_SUFFIX = /\s+(?:(?:coding|token|step|code)\s+plan|for\s+coding|coding|code|go|zen|pro)$/i;
+
+/**
+ * The product family a provider, plan or agent name belongs to, written as
+ * the family is: the name without its region in brackets and without trailing
+ * plan words. "MiniMax Token Plan (minimax.cn)" is "MiniMax", "OpenCode Go" is
+ * "OpenCode", "Kimi For Coding (kimi.ai)" is "Kimi". Pure.
+ */
+export function familyName(name: string): string {
+    let base = name.replace(/\s*\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+    for (;;) {
+        const next = base.replace(PLAN_SUFFIX, "").trim();
+        if (next === base || !next) break;
+        base = next;
+    }
+    return base || name.trim();
+}
+
+/** The keys a name joins a family by: its family, and the name itself folded,
+ *  so "Command Code" meets "CommandCode". Pure. */
+function familyKeys(name: string): string[] {
+    return [
+        ...new Set(
+            [vendorKey(familyName(name).replace(/\s+AI$/i, "")), vendorKey(name)].filter(Boolean)
+        )
+    ];
+}
+
+/**
+ * One entry per product family: a maker's plans, editions and regions listed
+ * as separate providers ("OpenCode Zen" and "OpenCode Go", "MiniMax" and its
+ * Token Plan, a Coding Plan beside its maker's key) become one entry whose
+ * ways in are each of them. Only how they are listed: every way keeps its own
+ * slug, so what a key is stored under and how a run is routed do not change.
+ * A family of one is left exactly as it was. Pure.
+ */
+export function mergeFamilies(groups: readonly ConnectionGroup[]): ConnectionGroup[] {
+    const parent = groups.map((_, index) => index);
+    const root = (index: number): number =>
+        parent[index] === index ? index : (parent[index] = root(parent[index]!));
+    const owner = new Map<string, number>();
+    groups.forEach((group, index) => {
+        for (const key of familyKeys(group.name)) {
+            const seen = owner.get(key);
+            if (seen === undefined) owner.set(key, index);
+            else parent[root(index)] = root(seen);
+        }
+    });
+    const families = new Map<number, ConnectionGroup[]>();
+    groups.forEach((group, index) => {
+        const members = families.get(root(index)) ?? [];
+        members.push(group);
+        families.set(root(index), members);
+    });
+    return [...families.values()].map((members) => {
+        if (members.length === 1) return members[0]!;
+        // Named and drawn as the plain product where one is listed ("OpenCode",
+        // "MiniMax (minimax.io)"), else as the family of the first.
+        const plain =
+            members.find((one) => familyName(one.name) === one.name.trim()) ??
+            members.find((one) => !PLAN_SUFFIX.test(one.name.replace(/\s*\([^)]*\)/g, "").trim())) ??
+            members[0]!;
+        const ways: Way[] = [];
+        for (const way of members.flatMap((one) => one.ways))
+            if (
+                !ways.some(
+                    (one) =>
+                        one.option.method === way.option.method &&
+                        one.option.slug === way.option.slug
+                )
+            )
+                ways.push(way);
+        return { key: members[0]!.key, name: familyName(plain.name), logo: plain.logo, ways };
+    });
 }
 
 /**
@@ -205,6 +286,13 @@ export function matchesConnection(option: ConnectionOption, query: string): bool
         const bare = typed.replace(/[^\p{L}\p{N}]/gu, "");
         return haystack.includes(typed) || (bare.length > 0 && compact.includes(bare));
     });
+}
+
+/** Whether a search reads as an address rather than a name: it has a scheme,
+ *  a dot inside a word, or a slash. Pure. */
+export function looksLikeAddress(query: string): boolean {
+    const typed = query.trim();
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) || /^[^\s/]+\.[a-z]{2,}(?:[:/]|$)/i.test(typed);
 }
 
 /** Whether a group has a way of the category picked. Pure. */
@@ -402,12 +490,45 @@ export function AddConnectionDialog({
     );
     const byKey = useMemo(() => new Map(groups.map((group) => [group.key, group])), [groups]);
 
+    // A provider nobody listed, added by its address: offered to whoever may
+    // add providers (the flow is only registered for them). First, where it
+    // is found without scrolling a paged catalog; after the matches when a
+    // name is being searched for.
+    const custom = (options ?? []).find((option) => option.method === "custom");
+    const offerCustom =
+        Boolean(custom) && wantsProviders && providerFree === "all" && (providerKind === "all" || providerKind === "custom");
+    const address = looksLikeAddress(typed);
+    const listed = useMemo<CatalogEntry[]>(() => {
+        if (!offerCustom) return entries;
+        const entry: CatalogEntry = {
+            key: CUSTOM_KEY,
+            logo: (
+                <span className="flex size-6 shrink-0 items-center justify-center rounded border border-dashed">
+                    <Plus className="size-4" aria-hidden="true" />
+                </span>
+            ),
+            title: t("modelKeys.connect.custom.title"),
+            lines: [
+                address
+                    ? t("modelKeys.connect.custom.typed", { address: typed.trim() })
+                    : t("modelKeys.connect.custom.hint")
+            ],
+            tags: [t("modelKeys.connect.short.custom")]
+        };
+        return address || !typed.trim() ? [entry, ...entries] : [...entries, entry];
+    }, [offerCustom, entries, address, typed, t]);
+
     function start(picked: Way) {
         onClose();
         hub?.open(picked.option.method, picked.option.slug, picked.row);
     }
 
     function pick(key: string) {
+        if (key === CUSTOM_KEY) {
+            onClose();
+            hub?.open("custom", address ? typed.trim() : undefined);
+            return;
+        }
         const group = byKey.get(key);
         if (!group) return;
         // Even a maker with one way in gets the picked step, as Places draws it:
@@ -512,9 +633,9 @@ export function AddConnectionDialog({
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
                             onKeyDown={(event) => {
-                                if (event.key !== "Enter" || !entries[0]) return;
+                                if (event.key !== "Enter" || !listed[0]) return;
                                 event.preventDefault();
-                                pick(entries[0].key);
+                                pick(listed[0].key);
                             }}
                             placeholder={t("modelKeys.connect.search")}
                             aria-label={t("modelKeys.connect.search")}
@@ -563,7 +684,7 @@ export function AddConnectionDialog({
                         <CatalogList
                             label={t("modelKeys.connect.title")}
                             className="flex-1"
-                            entries={entries}
+                            entries={listed}
                             onPick={pick}
                             empty={
                                 waiting
@@ -608,6 +729,9 @@ export function AddConnectionDialog({
         </Dialog>
     );
 }
+
+/** The catalog key of the Custom entry: no group's key starts this way. */
+const CUSTOM_KEY = "method:custom";
 
 function isKeyOnly(group: ConnectionGroup): boolean {
     return group.ways.every((one) => one.option.method === "key");

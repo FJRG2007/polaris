@@ -25,6 +25,8 @@ import { connectOptions } from "@/lib/agents/connect-options";
 import { CloudAccounts, type CloudAccountActions } from "./cloud-accounts";
 import { ensureProviderCatalog } from "@/lib/integrations/provider-catalog";
 import { ProviderLogins, type ProviderLoginActions } from "./provider-logins";
+import { CustomProviderConnect } from "./custom-provider-connect";
+import { requireUser } from "@/lib/session";
 import { GatewayKeyTools, type GatewayKeyToolActions, type StrategyRow } from "./gateway-key-tools";
 import { keyStrategies } from "@/lib/agents/key-strategy";
 import { DEFAULT_KEY_STRATEGY, type KeyStrategy } from "@/lib/polar/router/distribution";
@@ -84,7 +86,16 @@ export async function AiProvidersPanel({
     // An agent signed in on the machine is a row like any account; an account
     // from before those rows has its connected agents written as rows first.
     if (account) await syncMachineLogins(account.userId);
-    const [rows, shared] = await Promise.all([listModelKeys(keyOwner), instanceKeysAreShared(), ensureProviderCatalog()]);
+    const [rows, shared, viewer] = await Promise.all([
+        listModelKeys(keyOwner),
+        instanceKeysAreShared(),
+        requireUser(),
+        ensureProviderCatalog()
+    ]);
+    // Adding a provider is the deployment's to do: the same check its action
+    // makes (`requireAdmin`), so the Custom choice is only offered to whoever
+    // the server would let save it.
+    const canAddProviders = viewer.isAdmin;
     const keys = rows.filter((row) => !isSigninRow(row.provider));
     const [spent, fallback, strategies] = await Promise.all([
         keyStatuses(keys),
@@ -115,6 +126,7 @@ export async function AiProvidersPanel({
                 <div className="flex flex-col gap-4">
                     <ProviderLogins actions={actions.logins} />
                     <CloudAccounts actions={actions.clouds} />
+                    {canAddProviders ? <CustomProviderConnect /> : null}
                     <ModelKeysView
                         providers={[
                             ...providerRowsFor(keys.map((key) => key.provider)),

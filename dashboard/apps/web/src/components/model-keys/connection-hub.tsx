@@ -15,8 +15,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 /** What a connection is made with, which is which existing dialog opens: a
  *  provider key, a subscription sign-in, a cloud account, a credential an agent
- *  signs in with, or an agent's own login kept on the machine. */
-export type ConnectionMethod = "key" | "login" | "cloud" | "account" | "home";
+ *  signs in with, an agent's own login kept on the machine, or a provider
+ *  Polaris does not know yet, added by its address. */
+export type ConnectionMethod = "key" | "login" | "cloud" | "account" | "home" | "custom";
 
 /** One thing that can be connected, one way. */
 export interface ConnectionOption {

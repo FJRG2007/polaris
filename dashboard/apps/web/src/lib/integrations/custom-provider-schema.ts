@@ -27,11 +27,58 @@ export function isPublicHttpsHost(url: string): boolean {
     return !/(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(host);
 }
 
+/** The paths a pasted endpoint often ends in that are a call, not the base
+ *  every call is made under: `/v1/chat/completions` is pasted for `/v1`. */
+const CALL_SUFFIXES = [
+    "/chat/completions",
+    "/completions",
+    "/responses",
+    "/messages",
+    "/embeddings",
+    "/models",
+    "/api/tags",
+    "/api/chat",
+    "/api/generate"
+];
+
+/**
+ * An endpoint as typed, as the one form it is stored in: trimmed, `https://`
+ * when no scheme was typed, no query, fragment or trailing slash, the host
+ * lowercased, and a call path (`/chat/completions`, `/models`) cut back to the
+ * base it is made under. Anything that does not read as an address comes back
+ * trimmed, for the schema to refuse. Shared by the form and the server. Pure.
+ */
+export function normalizeProviderUrl(raw: string): string {
+    const typed = raw.trim();
+    if (!typed) return "";
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
+    let url: URL;
+    try {
+        url = new URL(withScheme);
+    } catch {
+        return typed;
+    }
+    let path = url.pathname.replace(/\/+$/, "");
+    for (let cut = true; cut; ) {
+        cut = false;
+        for (const suffix of CALL_SUFFIXES)
+            if (path.toLowerCase().endsWith(suffix)) {
+                path = path.slice(0, -suffix.length).replace(/\/+$/, "");
+                cut = true;
+            }
+    }
+    const auth = url.username || url.password ? `${url.username}:${url.password}@` : "";
+    return `${url.protocol}//${auth}${url.host.toLowerCase()}${path}`;
+}
+
 const publicUrl = z
     .string()
-    .trim()
     .max(500)
+    .transform(normalizeProviderUrl)
     .refine(isPublicHttpsHost, { message: "publicHttps" });
+
+/** A slug typed by hand: lowercase words joined by dashes. */
+export const CUSTOM_SLUG = /^[a-z0-9][a-z0-9-]{1,47}$/;
 
 /** An optional link: empty is "none", anything else must be a public https one. */
 const optionalPublicUrl = z
@@ -45,6 +92,15 @@ const optionalPublicUrl = z
 /** What the Add provider form sends. */
 export const customProviderSchema = z.object({
     name: z.string().trim().min(2, { message: "name" }).max(60, { message: "name" }),
+    /** Empty is the name's own slug. */
+    slug: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .max(48, { message: "slug" })
+        .refine((value) => value === "" || CUSTOM_SLUG.test(value), { message: "slug" })
+        .transform((value) => (value === "" ? undefined : value))
+        .optional(),
     baseUrl: publicUrl,
     wire: z.enum(["openai", "anthropic"]),
     envVar: z
@@ -70,6 +126,15 @@ export type CustomProviderInput = z.input<typeof customProviderSchema>;
 /** Why a custom provider was not stored. */
 export type CustomProviderRefusal = "taken" | "envTaken" | "invalid";
 
+/** What Find it sends: the address typed and, optionally, a key to look with.
+ *  The key is only sent to that address for the look and never stored. */
+export const providerDiscoverySchema = z.object({
+    baseUrl: publicUrl,
+    key: z.string().trim().max(4096).optional()
+});
+
+export type ProviderDiscoveryInput = z.input<typeof providerDiscoverySchema>;
+
 /** A display name as a slug: lowercase words joined by dashes. */
 export function slugifyProviderName(name: string): string {
     return name
@@ -78,4 +143,90 @@ export function slugifyProviderName(name: string): string {
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "")
         .slice(0, 48);
+}
+
+/** The Add provider form, every field as typed. */
+export type CustomProviderForm = { [K in keyof Required<CustomProviderInput>]: string };
+
+/** A provider's name read off its host: "api.acme.ai" is "Acme". Pure. */
+export function nameFromHost(url: string): string {
+    let host: string;
+    try {
+        host = new URL(url).hostname;
+    } catch {
+        return "";
+    }
+    const labels = host.split(".").filter((label) => !/^(api|www|gateway|llm|inference|router)$/i.test(label));
+    const word = labels.length >= 2 ? labels[labels.length - 2]! : (labels[0] ?? "");
+    return word ? word.charAt(0).toUpperCase() + word.slice(1) : "";
+}
+
+/** The variable a provider's key is read from, from its name. Pure. */
+export function envVarFor(name: string): string {
+    const stem = slugifyProviderName(name).toUpperCase().replace(/-/g, "_");
+    return stem && /^[A-Z]/.test(stem) ? `${stem}_API_KEY` : "";
+}
+
+/**
+ * The form filled in from what a look found. Fields somebody already typed
+ * (a name, a variable, docs) are kept; what the look is authoritative about -
+ * the address, the wire, the key check, the first model - is taken from it.
+ * Pure.
+ */
+export function prefillFromDiscovery(
+    found: {
+        state: string;
+        baseUrl?: string;
+        wire?: "openai" | "anthropic";
+        modelsUrl?: string | null;
+        models?: readonly string[];
+    },
+    typedUrl: string,
+    current: CustomProviderForm
+): CustomProviderForm {
+    const name = current.name.trim() || nameFromHost(typedUrl);
+    const base = {
+        ...current,
+        name,
+        envVar: current.envVar.trim() || envVarFor(name)
+    };
+    if (found.state !== "found")
+        return { ...base, baseUrl: current.baseUrl.trim() || typedUrl };
+    return {
+        ...base,
+        baseUrl: found.baseUrl ?? typedUrl,
+        wire: found.wire ?? current.wire,
+        probe: found.modelsUrl ?? current.probe,
+        defaultModel: current.defaultModel.trim() || (found.models?.[0] ?? "")
+    };
+}
+
+/** An empty Add provider form. */
+export const EMPTY_PROVIDER_FORM: CustomProviderForm = {
+    name: "",
+    slug: "",
+    baseUrl: "",
+    wire: "openai",
+    envVar: "",
+    defaultModel: "",
+    probe: "",
+    docsUrl: ""
+};
+
+/** The refusals the form words by name; anything else is "invalid". */
+export type ProviderFormError = "taken" | "invalid" | "name" | "slug" | "publicHttps" | "envVar" | "envVarReserved" | "model";
+
+const FORM_CODES = new Set(["name", "slug", "publicHttps", "envVar", "envVarReserved", "model"]);
+
+/** Each field's refusal, as the code the form words it by. Pure. */
+export function providerFormErrors(form: CustomProviderForm): Partial<Record<keyof CustomProviderForm, ProviderFormError>> {
+    const parsed = customProviderSchema.safeParse(form);
+    if (parsed.success) return {};
+    const errors: Partial<Record<keyof CustomProviderForm, ProviderFormError>> = {};
+    for (const issue of parsed.error.issues) {
+        const field = issue.path[0] as keyof CustomProviderForm | undefined;
+        if (!field || errors[field]) continue;
+        errors[field] = FORM_CODES.has(issue.message) ? (issue.message as ProviderFormError) : "invalid";
+    }
+    return errors;
 }

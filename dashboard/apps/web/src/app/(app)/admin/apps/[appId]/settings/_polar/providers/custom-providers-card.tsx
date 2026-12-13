@@ -19,75 +19,24 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { CustomProviderView } from "@/lib/integrations/provider-catalog";
 import {
-    customProviderSchema,
+    EMPTY_PROVIDER_FORM,
+    normalizeProviderUrl,
     slugifyProviderName,
-    type CustomProviderInput
+    type CustomProviderForm
 } from "@/lib/integrations/custom-provider-schema";
+import { CustomProviderDialog } from "@/components/model-keys/custom-provider-dialog";
 import {
     Button,
     Card,
     CardBody,
     cn,
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-    Input,
-    Select,
     settingType
 } from "@polaris/ui";
 import { addCustomProviderAction, removeCustomProviderAction } from "./actions";
 
-type Form = { [K in keyof Required<CustomProviderInput>]: string };
-type Field = keyof Form;
+type Form = CustomProviderForm;
 
-type ErrorCode =
-    | "taken"
-    | "envTaken"
-    | "invalid"
-    | "name"
-    | "publicHttps"
-    | "envVar"
-    | "envVarReserved"
-    | "model"
-    | "failed";
-
-const EMPTY: Form = {
-    name: "",
-    baseUrl: "",
-    wire: "openai",
-    envVar: "",
-    defaultModel: "",
-    probe: "",
-    docsUrl: ""
-};
-
-const ALL_TOUCHED: Record<Field, boolean> = {
-    name: true,
-    baseUrl: true,
-    wire: true,
-    envVar: true,
-    defaultModel: true,
-    probe: true,
-    docsUrl: true
-};
-
-/** The schema's message codes that have words of their own. */
-const CODES = new Set(["name", "publicHttps", "envVar", "envVarReserved", "model"]);
-
-/** Each field's refusal, as the code the dialog words it by. Pure. */
-export function formErrors(form: Form): Partial<Record<Field, string>> {
-    const parsed = customProviderSchema.safeParse(form);
-    if (parsed.success) return {};
-    const errors: Partial<Record<Field, string>> = {};
-    for (const issue of parsed.error.issues) {
-        const field = issue.path[0] as Field | undefined;
-        if (!field || errors[field]) continue;
-        errors[field] = CODES.has(issue.message) ? issue.message : "invalid";
-    }
-    return errors;
-}
+type ErrorCode = "taken" | "envTaken" | "invalid" | "failed";
 
 export function CustomProvidersCard({ initial }: { initial: CustomProviderView[] }) {
     const t = useTranslations("polar");
@@ -99,18 +48,18 @@ export function CustomProvidersCard({ initial }: { initial: CustomProviderView[]
         setRows(initial);
     }
     const [open, setOpen] = useState(false);
-    const [form, setForm] = useState<Form>(EMPTY);
+    const [form, setForm] = useState<Form>(EMPTY_PROVIDER_FORM);
     const [refusal, setRefusal] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     const words = (code: string) => t(`admin.providers.custom.errors.${code as ErrorCode}`);
 
     const add = (values: Form) => {
-        const slug = slugifyProviderName(values.name);
+        const slug = values.slug.trim().toLowerCase() || slugifyProviderName(values.name);
         const optimistic: CustomProviderView = {
             slug,
             name: values.name.trim(),
-            baseUrl: values.baseUrl.trim(),
+            baseUrl: normalizeProviderUrl(values.baseUrl),
             wire: values.wire === "anthropic" ? "anthropic" : "openai",
             envVar: values.envVar.trim().toUpperCase(),
             defaultModel: values.defaultModel.trim(),
@@ -125,7 +74,7 @@ export function CustomProvidersCard({ initial }: { initial: CustomProviderView[]
             const result = await runAction(() => addCustomProviderAction(values), setError);
             if (result?.ok) {
                 setRows((now) => now.map((row) => (row.slug === slug ? result.provider : row)));
-                setForm(EMPTY);
+                setForm(EMPTY_PROVIDER_FORM);
                 return;
             }
             // Put it back, and the form with it, saying why.
@@ -229,10 +178,11 @@ export function CustomProvidersCard({ initial }: { initial: CustomProviderView[]
                 {error ? <p className={settingType.error}>{error}</p> : null}
             </CardBody>
             {open ? (
-                <AddProviderDialog
+                <CustomProviderDialog
                     form={form}
                     onChange={setForm}
                     refusal={refusal}
+                    startOnForm={refusal !== null}
                     taken={new Set(rows.map((row) => row.slug))}
                     onClose={() => setOpen(false)}
                     onSave={add}
@@ -240,123 +190,5 @@ export function CustomProvidersCard({ initial }: { initial: CustomProviderView[]
             ) : null}
             {confirmElement}
         </Card>
-    );
-}
-
-function AddProviderDialog({
-    form,
-    onChange,
-    refusal,
-    taken,
-    onClose,
-    onSave
-}: {
-    form: Form;
-    onChange: (form: Form) => void;
-    refusal: string | null;
-    taken: ReadonlySet<string>;
-    onClose: () => void;
-    onSave: (form: Form) => void;
-}) {
-    const t = useTranslations("polar");
-    const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
-    const errors = formErrors(form);
-    if (!errors.name && taken.has(slugifyProviderName(form.name))) errors.name = "taken";
-    const ready = Object.keys(errors).length === 0;
-    const set = (name: Field) => (value: string) => {
-        onChange({ ...form, [name]: value });
-        setTouched((now) => ({ ...now, [name]: true }));
-    };
-    // An empty field is unfinished, not wrong: it is marked required and the
-    // button waits, but no refusal is drawn under it.
-    const shown = (name: Field): string | null => {
-        const code = errors[name];
-        return touched[name] && form[name].trim() !== "" && code
-            ? t(`admin.providers.custom.errors.${code as ErrorCode}`)
-            : null;
-    };
-
-    const field = (name: Field, required: boolean, placeholder: string) => {
-        const message = shown(name);
-        return (
-            <label className={cn(settingType.body, "flex min-w-0 flex-col gap-1")}>
-                <span>
-                    {t(`admin.providers.custom.dialog.${name}`)}
-                    {required ? (
-                        <span aria-hidden="true"> *</span>
-                    ) : (
-                        <span className="text-muted-foreground">
-                            {" "}
-                            {t("admin.providers.custom.dialog.optional")}
-                        </span>
-                    )}
-                </span>
-                <Input
-                    value={form[name]}
-                    placeholder={placeholder}
-                    autoComplete="off"
-                    spellCheck={false}
-                    required={required}
-                    aria-invalid={message !== null}
-                    onChange={(event) => set(name)(event.target.value)}
-                />
-                {message ? <span className={settingType.error}>{message}</span> : null}
-            </label>
-        );
-    };
-
-    return (
-        <Dialog open onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto overscroll-contain">
-                <DialogHeader>
-                    <DialogTitle>{t("admin.providers.custom.dialog.title")}</DialogTitle>
-                    <DialogDescription>
-                        {t("admin.providers.custom.dialog.intro")}
-                    </DialogDescription>
-                </DialogHeader>
-                <form
-                    className="flex flex-col gap-3"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        setTouched(ALL_TOUCHED);
-                        if (ready) onSave(form);
-                    }}
-                >
-                    {field("name", true, "Acme AI")}
-                    {field("baseUrl", true, "https://api.example.com/v1")}
-                    <label className={cn(settingType.body, "flex min-w-0 flex-col gap-1")}>
-                        <span>{t("admin.providers.custom.dialog.wire")}</span>
-                        <Select
-                            value={form.wire}
-                            onValueChange={set("wire")}
-                            options={[
-                                {
-                                    value: "openai",
-                                    label: t("admin.providers.custom.dialog.wireOpenai")
-                                },
-                                {
-                                    value: "anthropic",
-                                    label: t("admin.providers.custom.dialog.wireAnthropic")
-                                }
-                            ]}
-                            aria-label={t("admin.providers.custom.dialog.wire")}
-                        />
-                    </label>
-                    {field("envVar", true, "ACME_API_KEY")}
-                    {field("defaultModel", true, "acme-large")}
-                    {field("probe", false, "https://api.example.com/v1/models")}
-                    {field("docsUrl", false, "https://docs.example.com")}
-                    {refusal ? <p className={settingType.error}>{refusal}</p> : null}
-                    <div className="flex flex-wrap justify-end gap-2">
-                        <Button type="button" variant="ghost" onClick={onClose}>
-                            {t("admin.providers.custom.dialog.cancel")}
-                        </Button>
-                        <Button type="submit" aria-disabled={!ready}>
-                            {t("admin.providers.custom.dialog.save")}
-                        </Button>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
     );
 }

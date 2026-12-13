@@ -922,7 +922,7 @@ export function customProviderSeed(
     input: z.output<typeof customProviderSchema>,
     existing: readonly { slug: string; envVar: string }[]
 ): ModelProviderSeed | CustomProviderRefusal {
-    const slug = slugifyProviderName(input.name);
+    const slug = input.slug ?? slugifyProviderName(input.name);
     if (slug.length < 2) return "invalid";
     const reserved = new Set([
         ...existing.map((row) => row.slug),
