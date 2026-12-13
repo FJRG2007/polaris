@@ -1032,6 +1032,10 @@ export interface OrgMemberHistoryRow {
     readonly actorName: string;
     readonly action: string;
     readonly metadata: string;
+    readonly summary: string;
+    readonly count: number;
+    readonly firstAt: string;
+    readonly occurrences: readonly { id: string; at: string }[];
 }
 
 /** The newest entries of the organization's history that name this member: role
@@ -1061,7 +1065,11 @@ export async function orgMemberHistoryAction(
                 at: entry.at,
                 actorName: entry.actorName,
                 action: entry.action,
-                metadata: entry.metadata
+                metadata: entry.metadata,
+                summary: entry.summary,
+                count: entry.count,
+                firstAt: entry.firstAt,
+                occurrences: entry.occurrences
             }))
         };
     } catch (caught) {

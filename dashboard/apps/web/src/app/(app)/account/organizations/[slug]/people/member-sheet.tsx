@@ -805,7 +805,7 @@ function MemberHistory({ orgId, orgSlug, userId }: { orgId: string; orgSlug: str
                 </Link>
             </div>
             <ActivityTable
-                rows={rows?.map((row) => ({ id: row.id, at: row.at, context: row.actorName, action: row.action, metadata: row.metadata })) ?? null}
+                rows={rows?.map((row) => ({ ...row, context: row.actorName })) ?? null}
                 loading={rows === null && error === null}
                 error={error}
                 contextLabel={t("activity.who")}

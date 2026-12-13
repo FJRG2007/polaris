@@ -86,6 +86,7 @@ import domainSecurity from "./domainSecurity.json";
 import accountSecurity from "./accountSecurity.json";
 import accountNotifications from "./accountNotifications.json";
 import badges from "./badges.json";
+import auditActions from "./auditActions.json";
 
 export default {
     account,
@@ -167,5 +168,6 @@ export default {
     vault,
     automations,
     watch,
-    badges
+    badges,
+    auditActions
 };
