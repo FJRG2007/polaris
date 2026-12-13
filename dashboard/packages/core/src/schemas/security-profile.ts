@@ -388,8 +388,9 @@ export function securityProfileForSession(
     const binds = (part: ActiveSecurityProfile) => createdAt.getTime() >= part.since.getTime();
     if (!profile.parts) return binds(profile) ? profile : null;
     const bound = profile.parts.filter(binds);
-    if (bound.length === 0) return null;
-    if (bound.length === 1) return bound[0];
+    const [only, ...rest] = bound;
+    if (!only) return null;
+    if (rest.length === 0) return only;
     return {
         level: CUSTOM_SECURITY_PROFILE,
         since: new Date(Math.max(...bound.map((part) => part.since.getTime()))),
