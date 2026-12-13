@@ -1535,14 +1535,16 @@
                 "login": "Usa un plan que ya pagas",
                 "cloud": "Usa modelos con tu cuenta de nube",
                 "account": "Una cuenta con la que entra un agente",
-                "home": "Inicia sesión del agente en la máquina de tus sesiones"
+                "home": "Inicia sesión del agente en la máquina de tus sesiones",
+                "custom": "Cualquier API, por su dirección"
             },
             "short": {
                 "key": "Clave",
                 "login": "Plan",
                 "cloud": "Nube",
                 "account": "Cuenta",
-                "home": "Sesión"
+                "home": "Sesión",
+                "custom": "Propio"
             },
             "ways": {
                 "key": "Clave de API de {name}",
@@ -1560,6 +1562,11 @@
                 "subscriptions": "Suscripciones",
                 "clouds": "Nubes",
                 "agents": "Agentes"
+            },
+            "custom": {
+                "title": "Proveedor propio",
+                "hint": "Cualquier API de IA que Polaris no lista, añadida por su dirección.",
+                "typed": "Añadir {address}"
             }
         },
         "provider": "Proveedor",
@@ -2852,5 +2859,84 @@
         "never": "Nunca",
         "alwaysAsk": "Pedir siempre el segundo paso",
         "infoLabel": "Qué significa \"{row}\""
+    },
+    "customProvider": {
+        "title": "Añadir proveedor",
+        "intro": "Sus claves se añaden como las demás, y las ejecuciones y Polar lo llaman aquí.",
+        "optional": "(opcional)",
+        "save": "Añadir",
+        "cancel": "Cancelar",
+        "back": "Atrás",
+        "wireHint": "Las ejecuciones envían la clave como espera este formato.",
+        "fields": {
+            "name": "Nombre",
+            "slug": "Slug",
+            "baseUrl": "URL base",
+            "wire": "Formato API",
+            "envVar": "Variable",
+            "defaultModel": "Modelo base",
+            "probe": "URL de prueba",
+            "docsUrl": "URL de docs"
+        },
+        "wire": {
+            "openai": "Compatible OpenAI (Authorization: Bearer)",
+            "anthropic": "Compatible Anthropic (x-api-key)"
+        },
+        "find": {
+            "intro": "Escribe dónde está su API. Polaris averigua qué habla y rellena el resto.",
+            "address": "Dirección",
+            "key": "Clave",
+            "keyHint": "Solo para mirar, por si su lista pide clave. La guardas en el siguiente paso.",
+            "keyHintOnly": "Solo para mirar, por si su lista pide clave. No se guarda.",
+            "look": "Buscar",
+            "looking": "Buscando...",
+            "byHand": "Rellenar a mano",
+            "errors": {
+                "invalid": "Usa una dirección https:// pública.",
+                "limited": "Demasiadas búsquedas en un minuto. Espera un momento.",
+                "failed": "No se pudo mirar. Reinténtalo o rellénalo a mano."
+            }
+        },
+        "found": {
+            "title": "Encontrado",
+            "manualTitle": "Rellénalo a mano",
+            "unknown": "Respondió, pero en un formato que Polaris no reconoce.",
+            "unreachable": "Nada respondió en esta dirección.",
+            "refused": "Esta dirección está en una red privada y Polaris no puede llegar.",
+            "models": "{count, plural, =0 {Sin modelos listados} one {# modelo listado} other {# modelos listados}}",
+            "keyAccepted": "Tu clave fue aceptada.",
+            "keyRefused": "Tu clave fue rechazada. Revísala antes de guardarla.",
+            "oauth": "Inicia sesión con OAuth en {issuer}. Las ejecuciones envían una clave: añade como clave un token que acepte.",
+            "format": {
+                "openai": "API compatible con OpenAI",
+                "anthropic": "API de Anthropic",
+                "gemini": "API de Gemini, usada por su endpoint compatible con OpenAI",
+                "ollama": "API de Ollama, usada por su endpoint compatible con OpenAI"
+            },
+            "auth": {
+                "none": "No necesita clave",
+                "bearer": "Clave como token Bearer",
+                "x-api-key": "Clave en x-api-key",
+                "query-key": "Clave de Google (x-goog-api-key)",
+                "oauth": "Inicia sesión con OAuth",
+                "unknown": "No indica cómo quiere la clave"
+            }
+        },
+        "errors": {
+            "taken": "Ya existe un proveedor con este slug.",
+            "invalid": "Revisa este valor.",
+            "name": "Usa de 2 a 60 caracteres.",
+            "slug": "Minúsculas, dígitos y -, de 2 a 48 caracteres.",
+            "publicHttps": "Usa una dirección https:// pública.",
+            "envVar": "Mayúsculas, dígitos y _, empezando por letra.",
+            "envVarReserved": "Polaris reserva esta variable.",
+            "model": "Usa el id del modelo, sin espacios."
+        },
+        "refused": {
+            "taken": "Ya existe un proveedor con este slug.",
+            "envTaken": "Otro proveedor ya lee esta variable.",
+            "invalid": "Revisa los valores y reinténtalo.",
+            "failed": "No se pudo guardar. Inténtalo otra vez."
+        }
     }
 }

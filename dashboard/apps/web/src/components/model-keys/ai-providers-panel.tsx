@@ -23,8 +23,10 @@ import { ModelKeysView, type AssistedSignin } from "./model-keys-view";
 import { ConnectionHub } from "./connection-hub";
 import { connectOptions } from "@/lib/agents/connect-options";
 import { CloudAccounts, type CloudAccountActions } from "./cloud-accounts";
-import { ensureProviderCatalog } from "@/lib/integrations/provider-catalog";
+import { ensureProviderCatalog, listCustomProviders } from "@/lib/integrations/provider-catalog";
 import { ProviderLogins, type ProviderLoginActions } from "./provider-logins";
+import { CustomProviderConnect } from "./custom-provider-connect";
+import { requireUser } from "@/lib/session";
 import { GatewayKeyTools, type GatewayKeyToolActions, type StrategyRow } from "./gateway-key-tools";
 import { keyStrategies } from "@/lib/agents/key-strategy";
 import { DEFAULT_KEY_STRATEGY, type KeyStrategy } from "@/lib/polar/router/distribution";
@@ -84,7 +86,18 @@ export async function AiProvidersPanel({
     // An agent signed in on the machine is a row like any account; an account
     // from before those rows has its connected agents written as rows first.
     if (account) await syncMachineLogins(account.userId);
-    const [rows, shared] = await Promise.all([listModelKeys(keyOwner), instanceKeysAreShared(), ensureProviderCatalog()]);
+    const [rows, shared, viewer] = await Promise.all([
+        listModelKeys(keyOwner),
+        instanceKeysAreShared(),
+        requireUser(),
+        ensureProviderCatalog()
+    ]);
+    // Adding a provider is the deployment's to do: offered on its own panel
+    // only, behind the same check its action makes (`requireAdmin`).
+    const canAddProviders = !account && viewer.isAdmin;
+    const listed = canAddProviders
+        ? (await listCustomProviders()).map((provider) => provider.slug)
+        : [];
     const keys = rows.filter((row) => !isSigninRow(row.provider));
     const [spent, fallback, strategies] = await Promise.all([
         keyStatuses(keys),
@@ -115,6 +128,7 @@ export async function AiProvidersPanel({
                 <div className="flex flex-col gap-4">
                     <ProviderLogins actions={actions.logins} />
                     <CloudAccounts actions={actions.clouds} />
+                    {canAddProviders ? <CustomProviderConnect listed={listed} /> : null}
                     <ModelKeysView
                         providers={[
                             ...providerRowsFor(keys.map((key) => key.provider)),
@@ -127,17 +141,27 @@ export async function AiProvidersPanel({
                         narrow={narrow}
                         connectOptions={connectOptions(assisted)}
                         actions={actions.keys}
-                        copy={{ ...words, empty: fallback?.covered && emptyShared ? emptyShared : words.empty }}
+                        copy={{
+                            ...words,
+                            empty: fallback?.covered && emptyShared ? emptyShared : words.empty
+                        }}
                         footer={owner.kind === "deployment" ? owner.footer(shared) : undefined}
                         assist={
                             account && fallback
-                                ? { signins: assisted, connected: fallback.connected, actions: account.signin }
+                                ? {
+                                      signins: assisted,
+                                      connected: fallback.connected,
+                                      actions: account.signin
+                                  }
                                 : undefined
                         }
                         deployment={fallback?.deployment}
                     />
                     {actions.tools && strategies ? (
-                        <GatewayKeyTools actions={actions.tools} providers={strategyRows(keys, strategies)} />
+                        <GatewayKeyTools
+                            actions={actions.tools}
+                            providers={strategyRows(keys, strategies)}
+                        />
                     ) : null}
                     {after}
                 </div>
@@ -148,7 +172,10 @@ export async function AiProvidersPanel({
 
 /** Each provider these keys belong to, with how many and how calls spread
  *  over them; most keys first. */
-function strategyRows(keys: readonly { provider: string }[], strategies: ReadonlyMap<string, KeyStrategy>): StrategyRow[] {
+function strategyRows(
+    keys: readonly { provider: string }[],
+    strategies: ReadonlyMap<string, KeyStrategy>
+): StrategyRow[] {
     const counts = new Map<string, number>();
     for (const key of keys) counts.set(key.provider, (counts.get(key.provider) ?? 0) + 1);
     return [...counts]
@@ -174,7 +201,11 @@ async function accountFallback(userId: string, shared: boolean) {
         // The agents this person connected on their sessions' machine.
         homeSigninsOf(userId).catch(() => null)
     ]);
-    const rows = held.map((slug) => ({ slug, name: modelProviderName(slug), yours: sources.get(slug) === "own" }));
+    const rows = held.map((slug) => ({
+        slug,
+        name: modelProviderName(slug),
+        yours: sources.get(slug) === "own"
+    }));
     const coveredByDeployment = [...sources.values()].some((source) => source === "instance");
     return {
         covered: (shared && coveredByDeployment) || fromPlatform.size > 0,
@@ -207,4 +238,3 @@ function machineProviderRows(assisted: readonly AgentSignin[]): ViewProps["provi
             ...(signin.serves[0] ? { logo: signin.serves[0].id } : {})
         }));
 }
-

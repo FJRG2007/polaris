@@ -26,7 +26,11 @@ import { forgetEndpointModels, refreshEndpointModels } from "@/lib/agents/endpoi
 import { MODEL_INTEGRATIONS } from "@/lib/integrations/registry";
 import { PROVIDER_ALIASES } from "@/lib/integrations/provider-aliases";
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
-import { refreshProviderFeed, restoreProviderFeed, type FeedRefresh } from "@/lib/integrations/provider-feed";
+import {
+    refreshProviderFeed,
+    restoreProviderFeed,
+    type FeedRefresh
+} from "@/lib/integrations/provider-feed";
 import type { ModelProviderSeed, ProviderKind } from "@/lib/integrations/model-providers";
 import {
     LIFECYCLE_REASONS,
@@ -164,7 +168,9 @@ export function rowToProvider(row: Row): CatalogProvider | null {
     if (row.source === "builtin") return null;
     const source: CatalogSource =
         row.source === "index" || row.source === "custom" ? row.source : "seed";
-    const kind = (KINDS as readonly string[]).includes(row.kind) ? (row.kind as ProviderKind) : "listed";
+    const kind = (KINDS as readonly string[]).includes(row.kind)
+        ? (row.kind as ProviderKind)
+        : "listed";
     return {
         slug: row.slug,
         name: row.name,
@@ -228,7 +234,11 @@ function siteOf(url: string | null | undefined): string | null {
 
 /** A typed search word cleaned of the address around it ("https://www.venice.ai/" -> "venice.ai"). Pure. */
 export function searchWord(word: string): string {
-    return word.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+    return word
+        .toLowerCase()
+        .replace(/^https?:\/\//, "")
+        .replace(/^www\./, "")
+        .replace(/\/+$/, "");
 }
 
 /** The forms a typed word matches by: as typed, and without its punctuation. Pure. */
@@ -243,9 +253,15 @@ export function searchForms(word: string): string[] {
  * provider's site, each also without its punctuation, so "venice.ai",
  * "veniceai" and "open-router" find Venice AI and OpenRouter.
  */
-export function searchTextOf(slug: string, name: string, urls: Array<string | null | undefined> = []): string {
+export function searchTextOf(
+    slug: string,
+    name: string,
+    urls: Array<string | null | undefined> = []
+): string {
     const sites = [...new Set(urls.map(siteOf).filter((site): site is string => Boolean(site)))];
-    const parts = [name, slug, ...(PROVIDER_ALIASES[slug] ?? []), ...sites].map((part) => part.toLowerCase());
+    const parts = [name, slug, ...(PROVIDER_ALIASES[slug] ?? []), ...sites].map((part) =>
+        part.toLowerCase()
+    );
     const compact = parts.map(compactWord).filter((part, index) => part && part !== parts[index]);
     return [...parts, ...compact].join(" ");
 }
@@ -568,7 +584,10 @@ export async function storeProviderIndex(
         take: INDEX_MAX_PROVIDERS + 2000
     });
     const taken = {
-        slugs: new Set([...others.map((row) => row.slug), ...SPEECH_PROVIDER_SEEDS.map((s) => s.slug)]),
+        slugs: new Set([
+            ...others.map((row) => row.slug),
+            ...SPEECH_PROVIDER_SEEDS.map((s) => s.slug)
+        ]),
         // Index rows are rewritten from this download, so only the variables of
         // everything else are off limits; the download is deduplicated in parse.
         envVars: new Set(
@@ -668,7 +687,7 @@ export interface ProviderHit {
     name: string;
     kind: string;
     source: string;
-    freeTier: { kind: "free" | "trial"; note: string; } | null;
+    freeTier: { kind: "free" | "trial"; note: string } | null;
     logo: string | null;
     status: ProviderLifecycle | null;
     /** The reader holds a key for it. */
@@ -683,25 +702,35 @@ export interface ProviderHit {
  */
 const cursorSchema = z.tuple([z.number().int(), z.string().max(200), z.string().max(80)]);
 
-export function encodeProviderCursor(row: { rank: number; name: string; slug: string; }): string {
+export function encodeProviderCursor(row: { rank: number; name: string; slug: string }): string {
     return Buffer.from(JSON.stringify([row.rank, row.name, row.slug])).toString("base64url");
 }
 
-export function decodeProviderCursor(cursor: string): { rank: number; name: string; slug: string; } | null {
+export function decodeProviderCursor(
+    cursor: string
+): { rank: number; name: string; slug: string } | null {
     try {
-        const parsed = cursorSchema.safeParse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
-        return parsed.success ? { rank: parsed.data[0], name: parsed.data[1], slug: parsed.data[2] } : null;
+        const parsed = cursorSchema.safeParse(
+            JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"))
+        );
+        return parsed.success
+            ? { rank: parsed.data[0], name: parsed.data[1], slug: parsed.data[2] }
+            : null;
     } catch {
         return null;
     }
 }
 
 /** The filters a search asks for, as a `where`. Pure. */
-export function providerSearchWhere(search: z.output<typeof providerSearchSchema>): { AND: Prisma.ModelProviderEntryWhereInput[] } {
+export function providerSearchWhere(search: z.output<typeof providerSearchSchema>): {
+    AND: Prisma.ModelProviderEntryWhereInput[];
+} {
     const words = search.query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
     return {
         AND: [
-            ...words.map((word) => ({ OR: searchForms(word).map((form) => ({ searchText: { contains: form } })) })),
+            ...words.map((word) => ({
+                OR: searchForms(word).map((form) => ({ searchText: { contains: form } }))
+            })),
             ...(search.kind === "custom"
                 ? [{ source: "custom" }]
                 : search.kind
@@ -729,7 +758,7 @@ export function providerSearchWhere(search: z.output<typeof providerSearchSchema
  */
 export async function searchProviderCatalog(
     input: ProviderSearch
-): Promise<{ hits: ProviderHit[]; next: string | null; }> {
+): Promise<{ hits: ProviderHit[]; next: string | null }> {
     const search = providerSearchSchema.parse(input);
     const filters = providerSearchWhere(search);
     const connected = [...new Set(search.connected)];
@@ -852,7 +881,14 @@ export interface CustomProviderView {
 export async function listCustomProviders(): Promise<CustomProviderView[]> {
     const rows = await prisma.modelProviderEntry.findMany({
         where: { source: "custom" },
-        select: { slug: true, name: true, baseUrl: true, wire: true, envVar: true, defaultModelSlug: true },
+        select: {
+            slug: true,
+            name: true,
+            baseUrl: true,
+            wire: true,
+            envVar: true,
+            defaultModelSlug: true
+        },
         orderBy: { createdAt: "asc" },
         take: CUSTOM_PROVIDERS_LISTED
     });
@@ -922,7 +958,7 @@ export function customProviderSeed(
     input: z.output<typeof customProviderSchema>,
     existing: readonly { slug: string; envVar: string }[]
 ): ModelProviderSeed | CustomProviderRefusal {
-    const slug = slugifyProviderName(input.name);
+    const slug = input.slug ?? slugifyProviderName(input.name);
     if (slug.length < 2) return "invalid";
     const reserved = new Set([
         ...existing.map((row) => row.slug),
