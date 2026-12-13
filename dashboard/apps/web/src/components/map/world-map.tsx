@@ -174,7 +174,7 @@ function DrawnMap({
     const [hover, setHover] = useState<Hover | null>(null);
     /** The outlines' units in one CSS pixel, so markers keep their size on a phone. */
     const [unit, setUnit] = useState(1);
-    /** In `fill`, the drawn map's width: as wide as the box allows at its height. */
+    /** In `fill`, the drawn map's width: the box's own width, so it shows no side bands. */
     const [fitWidth, setFitWidth] = useState<number | null>(null);
     const pointers = useRef(new Map<number, geo.Point>());
     const gesture = useRef<{ start: geo.Point | null; dragged: boolean }>({
@@ -221,12 +221,14 @@ function DrawnMap({
         const element = box.current;
         if (!fill || !element || typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(() => {
-            const { width, height } = element.getBoundingClientRect();
-            setFitWidth(Math.max(0, Math.min(width, (height * shape.w) / shape.h)));
+            const { width } = element.getBoundingClientRect();
+            // As wide as the box: a wide screen shows no bands beside the map, and a
+            // narrow one still shows the whole world instead of cutting its sides off.
+            setFitWidth(Math.max(0, width));
         });
         observer.observe(element);
         return () => observer.disconnect();
-    }, [fill, shape]);
+    }, [fill]);
 
     // A place picked from a list is brought into view when it is off the map's
     // edge or hidden in a group; one already in sight stays where it is.
