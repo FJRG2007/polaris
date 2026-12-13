@@ -113,6 +113,12 @@ export const ORG_PERMISSIONS = [
     // Starting the organization's agent sessions and scheduled tasks, and
     // running its shared environments. Seeing them is being on the roster.
     "agents.manage",
+    // Setting the rules Polar holds the organization's people and keys to:
+    // the gateway keys and client profiles made for it, and every control a
+    // later Polar screen adds at organization scope. Using Polar is not this:
+    // that is the instance permission `polar.use`, which no organization role
+    // can widen.
+    "polar.manage",
     "activity.read",
     "settings.manage"
 ] as const;
@@ -217,6 +223,11 @@ export const ORG_PERMISSION_META: Readonly<
         area: "Tasks",
         label: "Create and run the organization's spaces",
         appIcon: "tasks"
+    },
+    "polar.manage": {
+        area: "Polar",
+        label: "Set the rules Polar holds the organization's people and keys to",
+        appIcon: "polar"
     }
 };
 
@@ -233,7 +244,8 @@ export const ORG_PERMISSION_AREAS = [
     "Vault",
     "Mail",
     "Drive",
-    "Tasks"
+    "Tasks",
+    "Polar"
 ] as const;
 
 export type OrgPermissionArea = (typeof ORG_PERMISSION_AREAS)[number];

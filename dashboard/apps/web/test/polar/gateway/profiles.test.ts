@@ -149,7 +149,7 @@ describe("URL tokens", () => {
 describe("gateway keys", () => {
     it("get a binding row the first time they are given a profile", async () => {
         expect(await store.setKeyProfile("u1", "k1", "p1")).toBe(true);
-        expect(db.created.at(-1)).toEqual({ where: { apiKeyId: "k1" }, create: { apiKeyId: "k1", userId: "u1", profileId: "p1" }, update: { profileId: "p1" } });
+        expect(db.created.at(-1)).toEqual({ where: { apiKeyId: "k1" }, create: { apiKeyId: "k1", userId: "u1", profileId: "p1", orgId: null }, update: { profileId: "p1" } });
     });
 
     it("cannot be bound to somebody else's profile or key", async () => {

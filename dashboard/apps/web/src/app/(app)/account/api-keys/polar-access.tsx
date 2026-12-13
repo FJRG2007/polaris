@@ -247,6 +247,7 @@ function TokenRow({
                     <code className="font-mono">{`${item.prefix}…${item.tail}`}</code>
                     {" · "}
                     {profile ?? t("apiKeys.polar.profiles.none")}
+                    {item.orgName ? ` · ${t("apiKeys.polar.madeFor", { org: item.orgName })}` : null}
                     {" · "}
                     {!item.live ? (
                         t("apiKeys.polar.notLive")

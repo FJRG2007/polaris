@@ -47,7 +47,7 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@/lib/api-key-auth", () => ({ authenticateApiKey: async () => null }));
 vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: true }) }));
-vi.mock("@/lib/polar/gateway/profiles", () => ({ profileForKey: async () => null, verifyUrlToken: async () => null }));
+vi.mock("@/lib/polar/gateway/profiles", () => ({ profileForKey: async () => null, bindingForKey: async () => ({ profile: null, orgId: null }), stillOnRoster: async () => true, verifyUrlToken: async () => null }));
 vi.mock("@/lib/polar/user-hooks/store", () => ({ hookSourcesFor: async () => [] }));
 
 const service = await import("@/lib/agents/session-service");

@@ -28,16 +28,23 @@ const access = () => import("@/lib/polar/access");
 async function gatewayCaller(caller: McpCaller): Promise<CompatCaller> {
     const granted = await (await access()).polarAccessFor(caller.userId);
     if (!granted.use) throw new McpRefusal("This account is not allowed to use Polar.");
-    const { profileForKey } = await import("@/lib/polar/gateway/profiles");
-    const profile = caller.keyId ? await profileForKey(caller.keyId) : null;
+    const { bindingForKey, stillOnRoster } = await import("@/lib/polar/gateway/profiles");
+    const { scopesFor } = await import("@/lib/polar/scope");
+    const binding = caller.keyId ? await bindingForKey(caller.keyId) : { profile: null, orgId: null };
+    // A key made for an organization acts for it only while its maker is on the roster.
+    if (binding.orgId && !(await stillOnRoster(caller.userId, binding.orgId))) {
+        throw new McpRefusal("This key was made for an organization this account is no longer part of.");
+    }
     return {
         userId: caller.userId,
         keyId: caller.keyId ?? null,
         sessionId: caller.sessionId ?? null,
         access: granted,
-        profile,
+        profile: binding.profile,
         urlTokenId: null,
-        cache: null
+        cache: null,
+        orgId: binding.orgId,
+        scope: scopesFor(caller.userId, binding.orgId)
     };
 }
 

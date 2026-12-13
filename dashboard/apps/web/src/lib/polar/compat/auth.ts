@@ -14,6 +14,11 @@
  * that can only be given an address, and the Gemini wire's `x-goog-api-key`
  * header or `?key=`, read only on the routes that speak it. A key or token
  * bound to a client profile carries the profile, which every call is held to.
+ *
+ * A key or token made on an organization's shelf acts for that organization
+ * (`orgId`, and the scope chain in `scope`), and is refused once the person
+ * who made it is no longer on its roster. Everything else acts for the person
+ * alone, which is every credential made before organizations had a Polar scope.
  */
 
 import { authenticateApiKey } from "@/lib/api-key-auth";
@@ -21,7 +26,8 @@ import { nativeSessionForToken } from "@/lib/agents/session-service";
 import { polarAccessFor, type PolarAccess } from "@/lib/polar/access";
 import { compatError, errorResponse, isCompatError, type CompatError } from "@/lib/polar/compat/errors";
 import { cacheHintOf, type CacheHint } from "@/lib/polar/gateway/cache";
-import { profileForKey, verifyUrlToken, type GatewayProfile } from "@/lib/polar/gateway/profiles";
+import { scopesFor, type PolarScope } from "@/lib/polar/scope";
+import { bindingForKey, stillOnRoster, verifyUrlToken, type GatewayProfile } from "@/lib/polar/gateway/profiles";
 
 export interface CompatCaller {
     userId: string;
@@ -37,6 +43,23 @@ export interface CompatCaller {
     urlTokenId?: string | null;
     /** What the request said about the response cache (`X-Polar-Cache`). */
     cache?: CacheHint;
+    /** The organization the credential acts for, confirmed on its roster;
+     *  null or absent for the person's own. */
+    orgId?: string | null;
+    /** The scopes this call is under, widest first (`scopesFor`). */
+    scope?: PolarScope[];
+}
+
+const LEFT_ORG = "This credential was made for an organization this account is no longer part of.";
+
+/** Whether a credential made for an organization may still act for it: its
+ *  maker must be on the roster. A roster that cannot be read refuses. */
+async function orgStillHeld(userId: string, orgId: string | null): Promise<boolean> {
+    if (!orgId) return true;
+    return stillOnRoster(userId, orgId).catch((error: unknown) => {
+        console.error("polar gateway: roster lookup failed", error instanceof Error ? error.message : error);
+        return false;
+    });
 }
 
 /** Where a credential may also be presented, beside the headers every route reads. */
@@ -109,8 +132,12 @@ export async function compatCaller(
             return null;
         });
         if (!verified) return compatError("authentication_error", "Invalid or revoked Polar URL token.");
-        const access = await polarAccessFor(verified.userId);
+        const [access, held] = await Promise.all([
+            polarAccessFor(verified.userId),
+            orgStillHeld(verified.userId, verified.orgId)
+        ]);
         if (!access.use) return compatError("permission_error", "This account is not allowed to use Polar.");
+        if (!held) return compatError("permission_error", LEFT_ORG);
         return {
             userId: verified.userId,
             keyId: null,
@@ -118,7 +145,9 @@ export async function compatCaller(
             access,
             profile: verified.profile,
             urlTokenId: verified.id,
-            cache
+            cache,
+            orgId: verified.orgId,
+            scope: scopesFor(verified.userId, verified.orgId)
         };
     }
     const authorized = withBearer(options.gemini ? withGeminiKey(request) : request);
@@ -133,16 +162,26 @@ export async function compatCaller(
         if (!access.use) {
             return compatError("permission_error", "This account is not allowed to use Polar.");
         }
-        return { userId: session.userId, keyId: null, sessionId: session.id, access, profile: null, urlTokenId: null, cache };
+        return {
+            userId: session.userId,
+            keyId: null,
+            sessionId: session.id,
+            access,
+            profile: null,
+            urlTokenId: null,
+            cache,
+            orgId: null,
+            scope: scopesFor(session.userId, null)
+        };
     }
     if (!principal.scopes.includes("polar.use")) {
         return compatError("permission_error", "This API key does not have the polar.use permission.");
     }
-    const [access, profile] = await Promise.all([
+    const [access, binding] = await Promise.all([
         polarAccessFor(principal.userId),
         // A binding that cannot be read must not let the key through without
         // its profile's rules: the call fails instead.
-        profileForKey(principal.keyId).catch((error: unknown) => {
+        bindingForKey(principal.keyId).catch((error: unknown) => {
             console.error("polar gateway: key binding lookup failed", error instanceof Error ? error.message : error);
             return undefined;
         })
@@ -150,8 +189,19 @@ export async function compatCaller(
     if (!access.use) {
         return compatError("permission_error", "This account is not allowed to use Polar.");
     }
-    if (profile === undefined) return compatError("api_error", "Polar could not read this key's settings. Try again.");
-    return { userId: principal.userId, keyId: principal.keyId, sessionId: null, access, profile, urlTokenId: null, cache };
+    if (binding === undefined) return compatError("api_error", "Polar could not read this key's settings. Try again.");
+    if (!(await orgStillHeld(principal.userId, binding.orgId))) return compatError("permission_error", LEFT_ORG);
+    return {
+        userId: principal.userId,
+        keyId: principal.keyId,
+        sessionId: null,
+        access,
+        profile: binding.profile,
+        urlTokenId: null,
+        cache,
+        orgId: binding.orgId,
+        scope: scopesFor(principal.userId, binding.orgId)
+    };
 }
 
 /**

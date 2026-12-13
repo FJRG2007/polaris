@@ -39,6 +39,8 @@ vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true,
 // gateway's options are their defaults (no cache).
 vi.mock("@/lib/polar/gateway/profiles", () => ({
     profileForKey: async () => null,
+    bindingForKey: async () => ({ profile: null, orgId: null }),
+    stillOnRoster: async () => true,
     verifyUrlToken: async () => null,
     capReached: () => null,
     profileSpend: async () => ({ requests: 0, tokens: 0 })

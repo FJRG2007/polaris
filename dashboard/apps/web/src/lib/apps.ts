@@ -3384,6 +3384,16 @@ export function orgSubapp(slug: string): AppSubapp {
                 keywords: ["quota", "quotas", "caps", "how many", "allowance", "usage"]
             },
             {
+                // The rules Polar holds the organization's people and keys to.
+                // Only for somebody who may change them: the screen has nothing
+                // to read for anybody else.
+                label: "Polar", // i18n-ignore
+                href: `${base}/polar`,
+                icon: BotMessageSquare,
+                permission: "polar.manage",
+                keywords: ["ai", "gateway", "models", "keys", "budget", "guardrails", "assistant"]
+            },
+            {
                 label: "Activity", // i18n-ignore
                 href: `${base}/activity`,
                 icon: History,

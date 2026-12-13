@@ -28,6 +28,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { firstIssue, localized } from "../security/action-messages";
 import { newDeviceRefusal } from "@/lib/device-grace";
 import { polarAccessFor } from "@/lib/polar/access";
+import { actingOrgId } from "@/lib/polar/acting-org";
 import { ownsProfile, setKeyProfile } from "@/lib/polar/gateway/profiles";
 
 /**
@@ -69,14 +70,19 @@ export async function createApiKeyAction(
 
     const polar = await polarProfileOf(user.id, scopes, input);
     if ("error" in polar) return { error: polar.error };
+    // A Polar key made on an organization's shelf acts for that organization,
+    // decided once, here: its rules apply to the key from its first call.
+    const orgId = polar.profileId !== undefined || (scopes.includes("polar.use") && (await polarAccessFor(user.id)).use)
+        ? await actingOrgId(user.id)
+        : null;
     const created = await createApiKey(user.id, { ...parsed.data, scopes });
-    if (polar.profileId) await setKeyProfile(user.id, created.id, polar.profileId);
+    if (polar.profileId || orgId) await setKeyProfile(user.id, created.id, polar.profileId ?? null, orgId);
     await recordAudit({
         actorId: user.id,
         action: "account.api-key.created",
         targetType: "apiKey",
         targetId: created.id,
-        metadata: { scopes }
+        metadata: orgId ? { scopes, orgId } : { scopes }
     });
     revalidatePath("/account/api-keys");
     return { secret: created.secret, prefix: created.prefix };

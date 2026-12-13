@@ -45,6 +45,7 @@ vi.mock("@/lib/polar/router/store", async () => {
 vi.mock("@/lib/polar/gateway/profiles", async (actual) => ({
     ...(await actual<typeof import("@/lib/polar/gateway/profiles")>()),
     profileForKey: async () => state.profile,
+    bindingForKey: async () => ({ profile: state.profile, orgId: null }),
     verifyUrlToken: async (token: string) => {
         state.tokensSeen.push(token);
         return token === "plt_abcdefgh.goodsecretgoodsecretgood" ? state.token : null;

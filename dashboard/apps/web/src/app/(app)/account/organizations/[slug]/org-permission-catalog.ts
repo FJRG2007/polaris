@@ -47,7 +47,8 @@ export const PERMISSION_LABELS: Readonly<
     "vault.manage": "roles.permissions.vaultManage",
     "drive.manage": "roles.permissions.driveManage",
     "mail.manage": "roles.permissions.mailManage",
-    "agents.manage": "roles.permissions.agentsManage"
+    "agents.manage": "roles.permissions.agentsManage",
+    "polar.manage": "roles.permissions.polarManage"
 };
 
 /** Each of core's groups by the name the reader sees. Closed over the areas core
@@ -58,7 +59,8 @@ export const AREA_LABELS: Readonly<Record<core.OrgPermissionArea, NamespaceKey<"
     Vault: "roles.areas.vault",
     Mail: "roles.areas.mail",
     Drive: "roles.areas.drive",
-    Tasks: "roles.areas.tasks"
+    Tasks: "roles.areas.tasks",
+    Polar: "roles.areas.polar"
 };
 
 /** One entry of the catalog. */
