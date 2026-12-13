@@ -2,9 +2,9 @@
  * The providers Polar can call with no key at all, and which of them the
  * administrator switched on.
  *
- * Each one documents anonymous access:
- * LLM7's basic models, AI Horde's documented anonymous key, Kilo's free
- * routes and OVHcloud's anonymous AI Endpoints. Anonymous means shared - a
+ * Each one documents anonymous access: LLM7's basic models, AI Horde's
+ * documented anonymous key, Kilo's free routes, OVHcloud's anonymous AI
+ * Endpoints and Free.ai's anonymous free pool. Anonymous means shared - a
  * per-address allowance every account of this Polaris draws from, and prompts
  * some of them log - so none is on until an administrator turns it on in
  * Polar's AI providers screen. The list is written here, so a deployment that
