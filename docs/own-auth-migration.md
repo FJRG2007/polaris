@@ -326,5 +326,11 @@ scheme, so every write is byte-identical to what instances hold today.
   resolves it once per request. Same answer, one fewer lookup.
 - An environment variable the library reads for extra trusted origins is never
   set by Polaris (like the versioned-secret list above); not reproduced.
+- One deliberate difference, only past 100,000 live limiter buckets: the
+  library then drops the oldest-created buckets first, which lets a flood of
+  new addresses push a sign-in bucket out and reset its count. The runtime drops
+  the least recently used default-rule buckets first and keeps the stricter
+  ones, and sweeps expired buckets once a minute instead of on every request.
+  Below the cap every answer is the same (expired buckets are never read).
 - A trailing `:param` never matches an empty segment (only an optional
   `:param?` would, and no route uses one), so `GET /reset-password` stays 404.
