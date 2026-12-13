@@ -7,7 +7,11 @@
 
 import type { Permission } from "@polaris/core";
 
-export type RemoteDesktopsPermission = "remote-desktops.use" | "remote-desktops.manage";
+export type RemoteDesktopsPermission =
+    | "remote-desktops.use"
+    | "remote-desktops.manage"
+    | "remote-desktops.help"
+    | "remote-desktops.devices";
 
 export function own(permission: RemoteDesktopsPermission): Permission {
     return permission as string as Permission;

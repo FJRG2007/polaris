@@ -461,7 +461,11 @@ export const serverHost = {
         startTailnetPath: later(load.remoteDesktopsHost, "startTailnetPath"),
         tailnetPathStatus: later(load.remoteDesktopsHost, "tailnetPathStatus"),
         removeTailnetPath: later(load.remoteDesktopsHost, "removeTailnetPath"),
-        sealTailnetKey: later(load.remoteDesktopsHost, "sealTailnetKey")
+        sealTailnetKey: later(load.remoteDesktopsHost, "sealTailnetKey"),
+        // Host API 1.21: remote support - the ticket that admits one end of a
+        // session to the relay, and the stored form of a code's rendezvous.
+        mintSupportTicket: later(load.remoteDesktopsHost, "mintSupportTicket"),
+        hashSupportRendezvous: later(load.remoteDesktopsHost, "hashSupportRendezvous")
     },
     cloudServersHost: {
         cloudConnectionOrgs: later(load.cloudServersHost, "cloudConnectionOrgs"),

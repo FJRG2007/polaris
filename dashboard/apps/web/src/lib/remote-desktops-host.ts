@@ -17,6 +17,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { createHmac } from "node:crypto";
 import { loadEnv } from "@polaris/config";
+import * as supportTicket from "@/lib/remote-support/ticket";
 import { ensureDesktopGatewayKey } from "@/lib/remote-desktops-gateway-key";
 import { managedConnectionOrgs, orgActorFor } from "@/lib/connections/org-scope";
 import type { SealedSecret } from "@/lib/calendar-host";
@@ -84,6 +85,19 @@ export async function mintDesktopTicket(
         path: DESKTOP_GATEWAY_PATHS[claims.proto],
         expiresAt: now + DESKTOP_TICKET_MS
     };
+}
+
+// Remote support (host API 1.21): the one-shot ticket each end of a session
+// is admitted to the relay with, and the keyed hash its code's rendezvous
+// digits are stored under.
+export async function mintSupportTicket(
+    claims: Parameters<typeof supportTicket.mintSupportTicket>[0]
+): Promise<ReturnType<typeof supportTicket.mintSupportTicket>> {
+    return supportTicket.mintSupportTicket(claims);
+}
+
+export async function hashSupportRendezvous(rendezvous: string): Promise<string> {
+    return supportTicket.hashSupportRendezvous(rendezvous);
 }
 
 /** Seal a computer's password for storing. */

@@ -51,6 +51,7 @@ import {
 import { followConsole } from "./console-follow.mjs";
 import { RUNNER_LIMITS, RUNNER_SOCKET_PATH, createRunnerSidecar } from "./runner-sidecar.mjs";
 import { TERMINAL_CLOSE, TERMINAL_LIMITS, TERMINAL_SOCKET_PATH, createTerminalRelay } from "./terminal-relay.mjs";
+import { SUPPORT_LIMITS, SUPPORT_SOCKET_PATH, createSupportRelay } from "./support-relay.mjs";
 import {
     DESKTOP_RDP_PATH,
     DESKTOP_VNC_PATH,
@@ -91,6 +92,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
     process.once(signal, () => {
         sessions.endAll(1001, "session ended");
         terminals.endAll(1001, "going away");
+        support.endAll();
         for (const ws of liveTerminals.keys()) ws.close(1001, "session ended");
         setTimeout(() => process.exit(0), 500).unref();
     });
@@ -109,7 +111,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
 const liveTerminals = new Map();
 
 function endUser(userId) {
-    let ended = sessions.endUser(userId);
+    let ended = sessions.endUser(userId) + support.endUser(userId);
     for (const [ws, owner] of liveTerminals) {
         if (owner !== userId) continue;
         liveTerminals.delete(ws);
@@ -168,6 +170,31 @@ const terminalWss = new WebSocketServer({
 });
 
 /**
+ * Remote support (support-relay.mjs): a helped computer and the person helping
+ * it, joined by session, every frame end-to-end encrypted.
+ */
+const support = createSupportRelay({
+    app: async (body) => {
+        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/remote-support`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-key": internalKey },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(10_000)
+        });
+        if (!res.ok) throw new Error(`remote support answered ${res.status}`);
+        return res.json();
+    }
+});
+setInterval(() => support.sweep(), 5_000).unref();
+setInterval(() => void support.checkStanding(), 60_000).unref();
+const supportWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: SUPPORT_LIMITS.frameBytes + 1024,
+    // Both ends offer their ticket as the subprotocol; echo it back.
+    handleProtocols: (protocols) => [...protocols][0] ?? false
+});
+
+/**
  * Remote desktops (desktop-gateway.mjs): RDP and VNC sessions to the computers
  * the dashboard signed a ticket for. Their sockets count as live terminals, so
  * an ended account's sessions are closed with the rest.
@@ -209,7 +236,7 @@ const desktopWss = new WebSocketServer({
 });
 
 // Several kinds of socket share the port, told apart by path: terminals, the
-// runners on people's own computers and remote desktops (under the same edge
+// runners on people's own computers, remote support and remote desktops (under the same edge
 // prefix, so the existing router reaches them).
 server.on("upgrade", (req, socket, head) => {
     const path = new URL(req.url ?? "/", "http://sidecar").pathname;
@@ -218,11 +245,13 @@ server.on("upgrade", (req, socket, head) => {
             ? runnerWss
             : path === TERMINAL_SOCKET_PATH
               ? terminalWss
-              : path === DESKTOP_RDP_PATH || path === DESKTOP_VNC_PATH
-                ? desktopWss
-                : path === "/api/deploy/ws"
-                  ? wss
-                  : null;
+              : path === SUPPORT_SOCKET_PATH
+                ? supportWss
+                : path === DESKTOP_RDP_PATH || path === DESKTOP_VNC_PATH
+                  ? desktopWss
+                  : path === "/api/deploy/ws"
+                    ? wss
+                    : null;
     if (!target) {
         socket.destroy();
         return;
@@ -259,6 +288,15 @@ terminalWss.on("connection", (ws, req) => {
         if (isBinary) ws.close(TERMINAL_CLOSE.protocol, "text frames only");
         else handlers.message(data.toString("utf8"));
     });
+    ws.on("close", () => handlers.close());
+});
+
+supportWss.on("connection", (ws, req) => {
+    ws.on("error", (err) => console.error(`polaris ws: remote support socket error - ${err?.message ?? err}`));
+    const role = new URL(req.url ?? "/", "http://sidecar").searchParams.get("role") ?? "";
+    const token = String(req.headers["sec-websocket-protocol"] ?? "").split(",")[0].trim();
+    const handlers = support.accept(ws, { role, token });
+    ws.on("message", (data, isBinary) => handlers.message(data, isBinary));
     ws.on("close", () => handlers.close());
 });
 

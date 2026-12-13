@@ -81,19 +81,30 @@
             "types": "./dist/drive-keys.d.ts",
             "import": "./dist/drive-keys.js"
         },
+        "./spake2": {
+            "types": "./dist/spake2.d.ts",
+            "import": "./dist/spake2.js"
+        },
+        "./support-session": {
+            "types": "./dist/support-session.d.ts",
+            "import": "./dist/support-session.js"
+        },
         "./recovery": {
             "types": "./dist/recovery.d.ts",
             "import": "./dist/recovery.js"
         }
     },
     "scripts": {
-        "build": "tsup src/account-key.ts src/locks.ts src/device-lock.ts src/password-lock.ts src/passkey-lock.ts src/hybrid-envelope.ts src/message-content.ts src/file-content.ts src/opaque-server.ts src/qr-approval.ts src/device-handover.ts src/platform-store.ts src/safety-number.ts src/key-log.ts src/shamir.ts src/recovery.ts src/recovery-code.ts src/drive-content.ts src/drive-keys.ts src/generations.ts --format esm --dts --clean",
+        "build": "tsup src/account-key.ts src/locks.ts src/device-lock.ts src/password-lock.ts src/passkey-lock.ts src/hybrid-envelope.ts src/message-content.ts src/file-content.ts src/opaque-server.ts src/qr-approval.ts src/device-handover.ts src/platform-store.ts src/safety-number.ts src/key-log.ts src/shamir.ts src/recovery.ts src/recovery-code.ts src/drive-content.ts src/drive-keys.ts src/generations.ts src/spake2.ts src/support-session.ts --format esm --dts --clean",
         "typecheck": "tsc --noEmit",
         "test": "vitest run --passWithNoTests"
     },
     "dependencies": {
         "@hpke/core": "1.10.1",
         "@hpke/hybridkem-x-wing": "0.7.1",
+        "@noble/curves": "2.2.0",
+        "@noble/hashes": "2.2.0",
+        "@polaris/core": "0.1.0",
         "@serenity-kit/opaque": "1.1.0"
     },
     "devDependencies": {

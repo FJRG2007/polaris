@@ -1,0 +1,335 @@
+/**
+ * The remote-support wire format (docs/remote-support-plan.md, section 6):
+ * what a helped computer (the host) and the person helping (the viewer) say to
+ * each other through the instance's relay, and what the relay itself may read.
+ *
+ * Two kinds of WebSocket frame travel on `SUPPORT_SOCKET_PATH`:
+ *
+ * - **Text frames** are the relay's own control messages (hello, consent, bye,
+ *   signal, ping), JSON validated on arrival by the schemas below.
+ * - **Binary frames** are session frames: a fixed 16-byte header the relay may
+ *   read, then a payload it never can. The header is the AEAD's additional data
+ *   (support-session in `@polaris/chat-crypto`), so a relay that changes a byte
+ *   of it breaks the frame instead of steering it.
+ *
+ *     header = version(1) || channel(1) || flags(1) || reserved(1)=0 || epoch(4) || counter(8)
+ *
+ * The channel is visible on purpose: it is what lets the relay drop video
+ * before input when a link is slow, without reading either.
+ *
+ * Pure and client-safe: the desktop host, the browser viewer, the relay's tests
+ * and the server all read this one definition.
+ */
+
+import { z } from "zod";
+
+export const SUPPORT_PROTOCOL_VERSION = 1;
+
+/** Where both ends dial, under the edge prefix the sidecar already serves. */
+export const SUPPORT_SOCKET_PATH = "/api/deploy/ws/support";
+
+/** The session channels, by id. `handshake` is the only one sent before keys exist. */
+export const SUPPORT_CHANNELS = Object.freeze({
+    handshake: 0,
+    video: 1,
+    cursor: 2,
+    input: 3,
+    control: 4,
+    clipboard: 5,
+    file: 6,
+    audio: 7,
+    chat: 8
+});
+
+export type SupportChannel = keyof typeof SUPPORT_CHANNELS;
+export type SupportChannelId = (typeof SUPPORT_CHANNELS)[SupportChannel];
+
+const CHANNEL_IDS = new Set<number>(Object.values(SUPPORT_CHANNELS));
+
+/**
+ * The order a slow link keeps them in, first kept first: a late keystroke is a
+ * wrong one, a late video frame is only an old picture.
+ */
+export const SUPPORT_CHANNEL_PRIORITY: readonly SupportChannel[] = Object.freeze([
+    "handshake",
+    "input",
+    "control",
+    "chat",
+    "clipboard",
+    "file",
+    "cursor",
+    "audio",
+    "video"
+]);
+
+/** Channels whose frames may be dropped under backpressure: the next one replaces them. */
+export const SUPPORT_DROPPABLE_CHANNELS: ReadonlySet<number> = new Set([
+    SUPPORT_CHANNELS.video,
+    SUPPORT_CHANNELS.cursor,
+    SUPPORT_CHANNELS.audio
+]);
+
+/** Header flags. A message larger than one frame is sent as fragments, FIRST to LAST. */
+export const SUPPORT_FLAGS = Object.freeze({
+    first: 0x01,
+    last: 0x02
+});
+
+const KNOWN_FLAGS = SUPPORT_FLAGS.first | SUPPORT_FLAGS.last;
+
+export const SUPPORT_HEADER_BYTES = 16;
+/** The largest binary frame either side may send; the relay closes a socket that sends more. */
+export const SUPPORT_FRAME_BYTES = 256 * 1024;
+/** The largest counter: 2^53 - 1 keeps it exact as a JS number and is never reached in practice. */
+export const SUPPORT_MAX_COUNTER = Number.MAX_SAFE_INTEGER;
+
+export class SupportFrameError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "SupportFrameError";
+    }
+}
+
+export interface SupportFrameHeader {
+    readonly channel: SupportChannelId;
+    readonly flags: number;
+    readonly epoch: number;
+    readonly counter: number;
+}
+
+export interface SupportFrame extends SupportFrameHeader {
+    readonly header: Uint8Array;
+    readonly payload: Uint8Array;
+}
+
+/** The 16 header bytes of a frame. Throws on a value the format cannot carry. */
+export function encodeSupportHeader(header: SupportFrameHeader): Uint8Array {
+    if (!CHANNEL_IDS.has(header.channel)) throw new SupportFrameError("Unknown channel");
+    if (!Number.isInteger(header.flags) || (header.flags & ~KNOWN_FLAGS) !== 0) throw new SupportFrameError("Unknown flags");
+    if (!Number.isInteger(header.epoch) || header.epoch < 0 || header.epoch > 0xffffffff)
+        throw new SupportFrameError("The epoch is an unsigned 32-bit integer");
+    if (!Number.isInteger(header.counter) || header.counter < 0 || header.counter > SUPPORT_MAX_COUNTER)
+        throw new SupportFrameError("The counter is out of range");
+    const out = new Uint8Array(SUPPORT_HEADER_BYTES);
+    const view = new DataView(out.buffer);
+    out[0] = SUPPORT_PROTOCOL_VERSION;
+    out[1] = header.channel;
+    out[2] = header.flags;
+    out[3] = 0;
+    view.setUint32(4, header.epoch);
+    view.setBigUint64(8, BigInt(header.counter));
+    return out;
+}
+
+/** A whole frame: header then payload. */
+export function encodeSupportFrame(header: SupportFrameHeader, payload: Uint8Array): Uint8Array {
+    if (SUPPORT_HEADER_BYTES + payload.length > SUPPORT_FRAME_BYTES) throw new SupportFrameError("The frame is too large");
+    const out = new Uint8Array(SUPPORT_HEADER_BYTES + payload.length);
+    out.set(encodeSupportHeader(header), 0);
+    out.set(payload, SUPPORT_HEADER_BYTES);
+    return out;
+}
+
+/** Read a frame, refusing anything this version did not write. */
+export function decodeSupportFrame(bytes: Uint8Array): SupportFrame {
+    if (bytes.length < SUPPORT_HEADER_BYTES) throw new SupportFrameError("The frame is shorter than its header");
+    if (bytes.length > SUPPORT_FRAME_BYTES) throw new SupportFrameError("The frame is too large");
+    if (bytes[0] !== SUPPORT_PROTOCOL_VERSION) throw new SupportFrameError("Unknown protocol version");
+    const channel = bytes[1]!;
+    if (!CHANNEL_IDS.has(channel)) throw new SupportFrameError("Unknown channel");
+    const flags = bytes[2]!;
+    if ((flags & ~KNOWN_FLAGS) !== 0) throw new SupportFrameError("Unknown flags");
+    if (bytes[3] !== 0) throw new SupportFrameError("The reserved byte is not zero");
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const epoch = view.getUint32(4);
+    const counter = view.getBigUint64(8);
+    if (counter > BigInt(SUPPORT_MAX_COUNTER)) throw new SupportFrameError("The counter is out of range");
+    return {
+        channel: channel as SupportChannelId,
+        flags,
+        epoch,
+        counter: Number(counter),
+        header: bytes.subarray(0, SUPPORT_HEADER_BYTES),
+        payload: bytes.subarray(SUPPORT_HEADER_BYTES)
+    };
+}
+
+// --- The one-time code ------------------------------------------------------
+
+/**
+ * A support code is nine digits, read aloud as `123 456 789`. The first four
+ * are the rendezvous: the instance hands them out (unique among live codes) and
+ * finds the session by them. The last five are the secret: drawn on the device
+ * that shows the code, typed on the other one, and never sent to the instance.
+ * They are the SPAKE2 password, so an instance in the middle gets one online
+ * guess per handshake, and the host gives up on a code after
+ * `SUPPORT_CODE_LIMITS.confirmFailures` failed ones.
+ */
+export const SUPPORT_CODE_LIMITS = Object.freeze({
+    rendezvousDigits: 4,
+    secretDigits: 5,
+    /** How long a code can be redeemed for. */
+    ttlMs: 10 * 60_000,
+    /** Redemptions of one code, right or wrong, before it is dead. */
+    attempts: 5,
+    /** Failed key confirmations the host accepts on one code before refusing it. */
+    confirmFailures: 3
+});
+
+const RENDEZVOUS = new RegExp(`^\\d{${SUPPORT_CODE_LIMITS.rendezvousDigits}}$`);
+const SECRET = new RegExp(`^\\d{${SUPPORT_CODE_LIMITS.secretDigits}}$`);
+const CODE_DIGITS = SUPPORT_CODE_LIMITS.rendezvousDigits + SUPPORT_CODE_LIMITS.secretDigits;
+
+export const supportRendezvousSchema = z.string().regex(RENDEZVOUS);
+export const supportSecretSchema = z.string().regex(SECRET);
+
+export interface SupportCode {
+    readonly rendezvous: string;
+    readonly secret: string;
+}
+
+/** `123 456 789`: three groups of three, the way it is read aloud. */
+export function formatSupportCode(code: SupportCode): string {
+    const digits = `${code.rendezvous}${code.secret}`;
+    if (digits.length !== CODE_DIGITS || !/^\d+$/.test(digits)) throw new RangeError("Not a support code");
+    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+}
+
+/** What somebody typed, with spaces and dashes forgiven; null when it is not nine digits. */
+export function parseSupportCode(typed: string): SupportCode | null {
+    const digits = typed.replace(/[\s-]/g, "");
+    if (digits.length !== CODE_DIGITS || !/^\d+$/.test(digits)) return null;
+    return {
+        rendezvous: digits.slice(0, SUPPORT_CODE_LIMITS.rendezvousDigits),
+        secret: digits.slice(SUPPORT_CODE_LIMITS.rendezvousDigits)
+    };
+}
+
+/** `count` uniformly random decimal digits from the platform CSPRNG (rejection sampling, no modulo bias). */
+export function randomDigits(count: number): string {
+    let out = "";
+    while (out.length < count) {
+        const bytes = crypto.getRandomValues(new Uint8Array(count * 2));
+        for (const byte of bytes) {
+            if (byte >= 250) continue;
+            out += String(byte % 10);
+            if (out.length === count) break;
+        }
+    }
+    return out;
+}
+
+/** The secret half of a new code, drawn on the device that will show it. */
+export function newSupportSecret(): string {
+    return randomDigits(SUPPORT_CODE_LIMITS.secretDigits);
+}
+
+// --- The relay's control messages (text frames) -------------------------------
+
+export const SUPPORT_ROLES = ["host", "viewer"] as const;
+export type SupportRole = (typeof SUPPORT_ROLES)[number];
+
+export const SUPPORT_MODES = ["view", "control"] as const;
+export type SupportMode = (typeof SUPPORT_MODES)[number];
+
+/** Why a session ended, as either end or the relay says it. */
+export const SUPPORT_END_REASONS = [
+    "stopped",
+    "denied",
+    "confirm_failed",
+    "peer_left",
+    "expired",
+    "revoked",
+    "flood",
+    "slow",
+    "busy",
+    "protocol",
+    "unauthorized",
+    "disabled",
+    "elsewhere",
+    "shutdown"
+] as const;
+export type SupportEndReason = (typeof SUPPORT_END_REASONS)[number];
+
+const reported = z.string().trim().min(1).max(120).optional();
+
+/** Opaque ICE/SDP for the direct path, base64; the relay only carries it. */
+const SIGNAL_CHARS = 64 * 1024;
+
+export const supportClientMessageSchema = z.discriminatedUnion("type", [
+    z.object({
+        type: z.literal("hello"),
+        v: z.literal(SUPPORT_PROTOCOL_VERSION),
+        name: reported,
+        os: reported,
+        version: reported
+    }),
+    z.object({ type: z.literal("consent"), decision: z.enum(["allow", "deny"]), mode: z.enum(SUPPORT_MODES) }),
+    z.object({ type: z.literal("signal"), data: z.string().min(1).max(SIGNAL_CHARS).regex(/^[A-Za-z0-9+/=_-]+$/) }),
+    z.object({ type: z.literal("bye"), reason: z.enum(SUPPORT_END_REASONS) }),
+    z.object({ type: z.literal("ping") })
+]);
+export type SupportClientMessage = z.infer<typeof supportClientMessageSchema>;
+
+export const supportRelayMessageSchema = z.discriminatedUnion("type", [
+    z.object({ type: z.literal("ready"), session: z.string().uuid(), role: z.enum(SUPPORT_ROLES) }),
+    z.object({ type: z.literal("peer"), state: z.enum(["joined", "left"]), name: reported, os: reported }),
+    z.object({ type: z.literal("consent"), decision: z.enum(["allow", "deny"]), mode: z.enum(SUPPORT_MODES) }),
+    z.object({ type: z.literal("signal"), data: z.string().min(1).max(SIGNAL_CHARS) }),
+    z.object({ type: z.literal("bye"), reason: z.enum(SUPPORT_END_REASONS) }),
+    z.object({ type: z.literal("pong") })
+]);
+export type SupportRelayMessage = z.infer<typeof supportRelayMessageSchema>;
+
+// --- In-session control messages (channel `control`, encrypted) ----------------
+
+const displayId = z.string().min(1).max(64);
+
+export const supportPermissionsSchema = z.object({
+    view: z.boolean(),
+    control: z.boolean(),
+    clipboard: z.boolean(),
+    files: z.boolean(),
+    audio: z.boolean()
+});
+export type SupportPermissions = z.infer<typeof supportPermissionsSchema>;
+
+/** Nothing but the picture: what a session starts with until the host grants more. */
+export const SUPPORT_VIEW_ONLY: SupportPermissions = Object.freeze({
+    view: true,
+    control: false,
+    clipboard: false,
+    files: false,
+    audio: false
+});
+
+export const supportControlMessageSchema = z.discriminatedUnion("type", [
+    z.object({ type: z.literal("permissions"), permissions: supportPermissionsSchema }),
+    z.object({ type: z.literal("keyframe"), display: displayId }),
+    z.object({
+        type: z.literal("qos"),
+        rttMs: z.number().int().min(0).max(60_000),
+        lossPercent: z.number().min(0).max(100),
+        decodeMs: z.number().min(0).max(10_000),
+        queued: z.number().int().min(0).max(10_000)
+    }),
+    z.object({ type: z.literal("ping"), t: z.number().int().min(0) }),
+    z.object({ type: z.literal("pong"), t: z.number().int().min(0) }),
+    z.object({
+        type: z.literal("displays"),
+        displays: z
+            .array(
+                z.object({
+                    id: displayId,
+                    name: z.string().max(120),
+                    width: z.number().int().min(1).max(16_384),
+                    height: z.number().int().min(1).max(16_384),
+                    primary: z.boolean()
+                })
+            )
+            .max(16)
+    }),
+    z.object({ type: z.literal("display"), id: displayId }),
+    z.object({ type: z.literal("end"), reason: z.enum(SUPPORT_END_REASONS) })
+]);
+export type SupportControlMessage = z.infer<typeof supportControlMessageSchema>;
