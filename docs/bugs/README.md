@@ -371,3 +371,4 @@ row by hand when its status changes.
 | BUG-0380 | A computer that belongs to an organization was invisible to its members | Organizations, Remote desktops | Fixed | dashboard/apps/remote-desktops/src/lib/access.ts, dashboard/apps/remote-desktops/src/lib/computers.ts | 2026-12-11 |
 | BUG-0382 | Polaris desktop showed the white "Not responding" frame during updates and at other times | Desktop | Fixed, watching (no deterministic repro) | clients/desktop/src/main/shortcut-icon.ts | 2026-12-12 |
 | BUG-0383 | A Polaris server update showed "This screen stopped working" until reloaded by hand | Dashboard | Fixed, watching (not reproduced) | dashboard/apps/web/src/lib/server-restart.ts | 2026-12-12 |
+| BUG-0384 | The standalone apps' checks ran for every dashboard change | - | - | - | - |
