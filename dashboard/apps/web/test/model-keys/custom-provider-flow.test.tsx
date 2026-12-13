@@ -34,7 +34,17 @@ const LOGINS = {
 } as never;
 
 function row(slug: string, name: string): ProviderRow {
-    return { slug, name, aliases: [], apiKeyLabel: null, apiKeyHelp: null, createUrl: null, isGateway: false, checkable: false, freeTier: null };
+    return {
+        slug,
+        name,
+        aliases: [],
+        apiKeyLabel: null,
+        apiKeyHelp: null,
+        createUrl: null,
+        isGateway: false,
+        checkable: false,
+        freeTier: null
+    };
 }
 
 const actions = {
@@ -98,29 +108,53 @@ describe("Custom provider in Add connection", () => {
         });
         add.mockResolvedValue({
             ok: true,
-            provider: { slug: "acme", name: "Acme", baseUrl: "https://api.acme.example/v1", wire: "openai", envVar: "ACME_API_KEY", defaultModel: "acme-large", keys: 0 },
+            provider: {
+                slug: "acme",
+                name: "Acme",
+                baseUrl: "https://api.acme.example/v1",
+                wire: "openai",
+                envVar: "ACME_API_KEY",
+                defaultModel: "acme-large",
+                keys: 0
+            },
             row: row("acme", "Acme")
         });
         open(true);
-        const search = screen.getByRole("searchbox", { name: "Search providers, clouds and agents" });
+        const search = screen.getByRole("searchbox", {
+            name: "Search providers, clouds and agents"
+        });
         fireEvent.change(search, { target: { value: "api.acme.example/v1" } });
         fireEvent.click(await screen.findByRole("button", { name: /Custom provider/ }));
 
         expect(await screen.findByText("Add a provider")).toBeTruthy();
-        expect((screen.getByRole("textbox", { name: /Address/ }) as HTMLInputElement).value).toBe("https://api.acme.example/v1");
+        expect((screen.getByRole("textbox", { name: /Address/ }) as HTMLInputElement).value).toBe(
+            "https://api.acme.example/v1"
+        );
         fireEvent.click(screen.getByRole("button", { name: /Find it/ }));
 
         expect(await screen.findByText("Found it")).toBeTruthy();
         expect(screen.getByText("OpenAI-compatible API")).toBeTruthy();
         expect(screen.getByText("Key sent as a Bearer token")).toBeTruthy();
         expect(screen.getByText("2 models listed")).toBeTruthy();
-        expect(discover).toHaveBeenCalledWith({ baseUrl: "https://api.acme.example/v1", key: undefined });
-        expect((screen.getByRole("textbox", { name: /^Name/ }) as HTMLInputElement).value).toBe("Acme");
-        expect((screen.getByRole("combobox", { name: /Default model/ }) as HTMLInputElement).value).toBe("acme-large");
+        expect(discover).toHaveBeenCalledWith({
+            baseUrl: "https://api.acme.example/v1",
+            key: undefined
+        });
+        expect((screen.getByRole("textbox", { name: /^Name/ }) as HTMLInputElement).value).toBe(
+            "Acme"
+        );
+        expect(
+            (screen.getByRole("combobox", { name: /Default model/ }) as HTMLInputElement).value
+        ).toBe("acme-large");
 
         fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
         await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
-        expect(add.mock.calls[0]![0]).toMatchObject({ name: "Acme", envVar: "ACME_API_KEY", wire: "openai", probe: "https://api.acme.example/v1/models" });
+        expect(add.mock.calls[0]![0]).toMatchObject({
+            name: "Acme",
+            envVar: "ACME_API_KEY",
+            wire: "openai",
+            probe: "https://api.acme.example/v1/models"
+        });
         await waitFor(() => expect(screen.queryByText("Add a provider")).toBeNull());
         // The key dialog, on the provider just added.
         expect(await screen.findByRole("dialog")).toBeTruthy();
@@ -139,8 +173,12 @@ describe("Custom provider in Add connection", () => {
         type(/Key variable/, "ACME_API_KEY");
         type(/Default model/, "acme-large");
         fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
-        expect(await screen.findByText("Another provider already reads this variable.")).toBeTruthy();
-        expect((screen.getByRole("textbox", { name: /^Name/ }) as HTMLInputElement).value).toBe("Acme");
+        expect(
+            await screen.findByText("Another provider already reads this variable.")
+        ).toBeTruthy();
+        expect((screen.getByRole("textbox", { name: /^Name/ }) as HTMLInputElement).value).toBe(
+            "Acme"
+        );
     });
 });
 
@@ -155,7 +193,9 @@ describe("Custom provider repeats", () => {
         type(/Base URL/, "api.acme.example/v1");
         type(/Key variable/, "ACME_API_KEY");
         type(/Default model/, "acme-large");
-        expect(screen.getByRole("button", { name: "Add provider" }).getAttribute("aria-disabled")).toBe("true");
+        expect(
+            screen.getByRole("button", { name: "Add provider" }).getAttribute("aria-disabled")
+        ).toBe("true");
         fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
         expect(add).not.toHaveBeenCalled();
     });

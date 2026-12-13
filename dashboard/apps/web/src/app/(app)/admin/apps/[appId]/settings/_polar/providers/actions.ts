@@ -104,7 +104,11 @@ export async function addCustomProviderAction(input: unknown): Promise<CustomPro
         });
         revalidatePath("/admin/apps/polar/settings/providers");
         // The row a key dialog opens on, read after the catalog took it in.
-        return { ok: true, provider, row: providerRow(provider.slug, { name: provider.name, freeTier: null }) };
+        return {
+            ok: true,
+            provider,
+            row: providerRow(provider.slug, { name: provider.name, freeTier: null })
+        };
     } catch (error) {
         console.error("polaris: custom provider not stored", error);
         return { ok: false, reason: "failed" };
@@ -134,7 +138,10 @@ export async function discoverCustomProviderAction(input: unknown): Promise<Disc
         const discovery = await discoverProvider(parsed.data.baseUrl, parsed.data.key);
         return { ok: true, discovery, baseUrl: parsed.data.baseUrl };
     } catch (error) {
-        console.error("polaris: provider discovery failed", error instanceof Error ? error.name : "error");
+        console.error(
+            "polaris: provider discovery failed",
+            error instanceof Error ? error.name : "error"
+        );
         return { ok: false, reason: "failed" };
     }
 }
@@ -149,7 +156,8 @@ export async function removeCustomProviderAction(
     const parsed = removeSchema.safeParse(input);
     if (!parsed.success) return { ok: false, reason: "invalid" };
     try {
-        if (!(await removeCustomProvider(parsed.data.slug))) return { ok: false, reason: "invalid" };
+        if (!(await removeCustomProvider(parsed.data.slug)))
+            return { ok: false, reason: "invalid" };
         await recordAudit({
             actorId: admin.id,
             action: "integrations.provider.remove",

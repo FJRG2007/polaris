@@ -115,7 +115,8 @@ export function CustomProviderDialog({
 
     const errors = formErrors(form);
     const slug = form.slug.trim() || slugifyProviderName(form.name);
-    if (!errors.name && !errors.slug && taken.has(slug)) errors[form.slug.trim() ? "slug" : "name"] = "taken";
+    if (!errors.name && !errors.slug && taken.has(slug))
+        errors[form.slug.trim() ? "slug" : "name"] = "taken";
     const ready = Object.keys(errors).length === 0;
     const set = (name: Field) => (value: string) => {
         onChange({ ...form, [name]: value });
@@ -125,10 +126,17 @@ export function CustomProviderDialog({
     // button waits, but no refusal is drawn under it.
     const shown = (name: Field): string | null => {
         const code = errors[name];
-        return touched[name] && form[name].trim() !== "" && code ? t(`customProvider.errors.${code}`) : null;
+        return touched[name] && form[name].trim() !== "" && code
+            ? t(`customProvider.errors.${code}`)
+            : null;
     };
 
-    const field = (name: Field, required: boolean, placeholder: string, extra?: { list?: string }) => {
+    const field = (
+        name: Field,
+        required: boolean,
+        placeholder: string,
+        extra?: { list?: string }
+    ) => {
         const message = shown(name);
         return (
             <label className={cn(settingType.body, "flex min-w-0 flex-col gap-1")}>
@@ -137,7 +145,10 @@ export function CustomProviderDialog({
                     {required ? (
                         <span aria-hidden="true"> *</span>
                     ) : (
-                        <span className="text-muted-foreground"> {t("customProvider.optional")}</span>
+                        <span className="text-muted-foreground">
+                            {" "}
+                            {t("customProvider.optional")}
+                        </span>
                     )}
                 </span>
                 <Input
@@ -163,7 +174,9 @@ export function CustomProviderDialog({
                 <DialogHeader>
                     <DialogTitle>{t("customProvider.title")}</DialogTitle>
                     <DialogDescription>
-                        {step === "find" ? t("customProvider.find.intro") : t("customProvider.intro")}
+                        {step === "find"
+                            ? t("customProvider.find.intro")
+                            : t("customProvider.intro")}
                     </DialogDescription>
                 </DialogHeader>
                 {step === "find" ? (
@@ -195,13 +208,18 @@ export function CustomProviderDialog({
                                 }}
                             />
                             {addressTouched && address.trim() !== "" && !addressOk ? (
-                                <span className={settingType.error}>{t("customProvider.errors.publicHttps")}</span>
+                                <span className={settingType.error}>
+                                    {t("customProvider.errors.publicHttps")}
+                                </span>
                             ) : null}
                         </label>
                         <label className={cn(settingType.body, "flex min-w-0 flex-col gap-1")}>
                             <span>
                                 {t("customProvider.find.key")}
-                                <span className="text-muted-foreground"> {t("customProvider.optional")}</span>
+                                <span className="text-muted-foreground">
+                                    {" "}
+                                    {t("customProvider.optional")}
+                                </span>
                             </span>
                             <Input
                                 type="password"
@@ -211,7 +229,11 @@ export function CustomProviderDialog({
                                 maxLength={4096}
                                 onChange={(event) => setKey(event.target.value)}
                             />
-                            <span className={settingType.hint}>{keyNext ? t("customProvider.find.keyHint") : t("customProvider.find.keyHintOnly")}</span>
+                            <span className={settingType.hint}>
+                                {keyNext
+                                    ? t("customProvider.find.keyHint")
+                                    : t("customProvider.find.keyHintOnly")}
+                            </span>
                         </label>
                         {lookError ? <p className={settingType.error}>{lookError}</p> : null}
                         <div className="flex flex-wrap justify-end gap-2">
@@ -219,15 +241,22 @@ export function CustomProviderDialog({
                                 type="button"
                                 variant="ghost"
                                 onClick={() => {
-                                    if (addressOk && !form.baseUrl) onChange({ ...form, baseUrl: address });
+                                    if (addressOk && !form.baseUrl)
+                                        onChange({ ...form, baseUrl: address });
                                     setStep("form");
                                 }}
                             >
                                 {t("customProvider.find.byHand")}
                             </Button>
-                            <Button type="submit" aria-disabled={!addressOk || looking} aria-busy={looking}>
+                            <Button
+                                type="submit"
+                                aria-disabled={!addressOk || looking}
+                                aria-busy={looking}
+                            >
                                 <Search className="size-4 shrink-0" />
-                                {looking ? t("customProvider.find.looking") : t("customProvider.find.look")}
+                                {looking
+                                    ? t("customProvider.find.looking")
+                                    : t("customProvider.find.look")}
                             </Button>
                         </div>
                     </form>
@@ -251,14 +280,22 @@ export function CustomProviderDialog({
                                 onValueChange={set("wire")}
                                 options={[
                                     { value: "openai", label: t("customProvider.wire.openai") },
-                                    { value: "anthropic", label: t("customProvider.wire.anthropic") }
+                                    {
+                                        value: "anthropic",
+                                        label: t("customProvider.wire.anthropic")
+                                    }
                                 ]}
                                 aria-label={t("customProvider.fields.wire")}
                             />
                             <span className={settingType.hint}>{t("customProvider.wireHint")}</span>
                         </label>
                         {field("envVar", true, "ACME_API_KEY")}
-                        {field("defaultModel", true, "acme-large", models.length ? { list: "custom-provider-models" } : undefined)}
+                        {field(
+                            "defaultModel",
+                            true,
+                            "acme-large",
+                            models.length ? { list: "custom-provider-models" } : undefined
+                        )}
                         {models.length ? (
                             <datalist id="custom-provider-models">
                                 {models.map((model) => (
@@ -271,7 +308,11 @@ export function CustomProviderDialog({
                         {refusal ? <p className={settingType.error}>{refusal}</p> : null}
                         <div className="flex flex-wrap justify-end gap-2">
                             {startOnForm ? null : (
-                                <Button type="button" variant="ghost" onClick={() => setStep("find")}>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={() => setStep("find")}
+                                >
                                     {t("customProvider.back")}
                                 </Button>
                             )}
@@ -311,7 +352,9 @@ function Findings({ found }: { found: Discovery }) {
     return (
         <div className="bg-muted/40 flex min-w-0 flex-col gap-1 rounded-md border px-3 py-2">
             <p className={cn(settingType.body, "font-medium")}>
-                {found.state === "found" ? t("customProvider.found.title") : t("customProvider.found.manualTitle")}
+                {found.state === "found"
+                    ? t("customProvider.found.title")
+                    : t("customProvider.found.manualTitle")}
             </p>
             {lines.map((line) => (
                 <p key={line} className={cn(settingType.hint, "break-words")}>
@@ -319,7 +362,10 @@ function Findings({ found }: { found: Discovery }) {
                 </p>
             ))}
             {oauth ? (
-                <p className={cn(settingType.hint, "break-all")} title={oauth.authorizationEndpoint}>
+                <p
+                    className={cn(settingType.hint, "break-all")}
+                    title={oauth.authorizationEndpoint}
+                >
                     {t("customProvider.found.oauth", { issuer: oauth.issuer })}
                 </p>
             ) : null}

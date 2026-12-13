@@ -39,7 +39,12 @@ export function CustomProviderConnect({ listed }: { listed: readonly string[] })
     const [added, setAdded] = useState<readonly string[]>([]);
     const taken = new Set([...listed, ...added]);
     const options: readonly ConnectionOption[] = [
-        { method: "custom", slug: CUSTOM_SLUG, name: t("modelKeys.connect.custom.title"), vendor: "" }
+        {
+            method: "custom",
+            slug: CUSTOM_SLUG,
+            name: t("modelKeys.connect.custom.title"),
+            vendor: ""
+        }
     ];
     useHubFlow(
         "custom",

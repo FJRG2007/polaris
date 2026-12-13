@@ -98,10 +98,17 @@ export type Discovery =
     | { state: "unreachable"; probes: number };
 
 /** One request as the look makes it: the guarded fetch, or a test's fake. */
-export type ProbeRequest = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>;
+export type ProbeRequest = (
+    url: string,
+    init: { headers: Record<string, string>; signal: AbortSignal }
+) => Promise<Response>;
 
 const guardedRequest: ProbeRequest = (url, init) =>
-    configuredRequest(url, { method: "GET", headers: init.headers, signal: init.signal, timeoutMs: PROBE_TIMEOUT_MS }, { allowPrivate: false });
+    configuredRequest(
+        url,
+        { method: "GET", headers: init.headers, signal: init.signal, timeoutMs: PROBE_TIMEOUT_MS },
+        { allowPrivate: false }
+    );
 
 interface Answer {
     status: number;
@@ -110,10 +117,19 @@ interface Answer {
 }
 
 const openaiList = z.object({ data: z.array(z.unknown()).max(20_000) });
-const ollamaList = z.object({ models: z.array(z.object({ name: z.string().max(300) }).passthrough()).max(20_000) });
-const geminiList = z.object({ models: z.array(z.object({ name: z.string().max(300) }).passthrough()).max(20_000) });
-const anthropicError = z.object({ type: z.literal("error"), error: z.object({ type: z.string() }) });
-const googleError = z.object({ error: z.object({ status: z.string().min(1), code: z.number().optional() }) });
+const ollamaList = z.object({
+    models: z.array(z.object({ name: z.string().max(300) }).passthrough()).max(20_000)
+});
+const geminiList = z.object({
+    models: z.array(z.object({ name: z.string().max(300) }).passthrough()).max(20_000)
+});
+const anthropicError = z.object({
+    type: z.literal("error"),
+    error: z.object({ type: z.string() })
+});
+const googleError = z.object({
+    error: z.object({ status: z.string().min(1), code: z.number().optional() })
+});
 const resourceMetadata = z.object({
     resource: z.string().url().optional(),
     authorization_servers: z.array(z.string().url()).min(1),
@@ -131,7 +147,9 @@ export function listedIds(payload: unknown): string[] {
     const parsed = openaiList.safeParse(payload);
     if (!parsed.success) return [];
     const ids = parsed.data.data
-        .map((entry) => (entry && typeof entry === "object" ? (entry as { id?: unknown }).id : null))
+        .map((entry) =>
+            entry && typeof entry === "object" ? (entry as { id?: unknown }).id : null
+        )
         .filter((id): id is string => typeof id === "string" && /^[^\s/][^\s]{0,199}$/.test(id));
     return [...new Set(ids)];
 }
@@ -141,7 +159,9 @@ export function isAnthropicList(payload: unknown): boolean {
     if (!payload || typeof payload !== "object") return false;
     const list = payload as { has_more?: unknown; data?: unknown };
     if (typeof list.has_more !== "boolean" || !Array.isArray(list.data)) return false;
-    return list.data.every((entry) => entry && typeof entry === "object" && "display_name" in entry);
+    return list.data.every(
+        (entry) => entry && typeof entry === "object" && "display_name" in entry
+    );
 }
 
 /** The bases a typed address may mean: itself when it already names a version
@@ -176,7 +196,11 @@ export async function discoverProvider(
     let challengeMetadata: string | null = null;
     let challenged = false;
 
-    const ask = async (url: string, headers: Record<string, string>, maxBytes = SMALL_MAX_BYTES): Promise<Answer | null> => {
+    const ask = async (
+        url: string,
+        headers: Record<string, string>,
+        maxBytes = SMALL_MAX_BYTES
+    ): Promise<Answer | null> => {
         if (probes >= PROBE_BUDGET || signal.aborted || !isPublicHttpsHost(url)) return null;
         probes += 1;
         try {
@@ -192,7 +216,10 @@ export async function discoverProvider(
             }
             let body: unknown = null;
             const bytes = response.body
-                ? await readCapped(response as unknown as Parameters<typeof readCapped>[0], maxBytes).catch(() => null)
+                ? await readCapped(
+                      response as unknown as Parameters<typeof readCapped>[0],
+                      maxBytes
+                  ).catch(() => null)
                 : null;
             if (bytes) {
                 try {
@@ -251,7 +278,15 @@ export async function discoverProvider(
         const list = tags && tags.status === 200 ? ollamaList.safeParse(tags.body) : null;
         if (tags && list?.success) {
             const ids = [...new Set(list.data.models.map((model) => model.name))];
-            result = found("ollama", "openai", `${root}/v1`, tags, ids, "bearer", `${root}/v1/models`);
+            result = found(
+                "ollama",
+                "openai",
+                `${root}/v1`,
+                tags,
+                ids,
+                "bearer",
+                `${root}/v1/models`
+            );
         }
     }
 
@@ -262,18 +297,42 @@ export async function discoverProvider(
             const answer = await ask(models, bearer, LIST_MAX_BYTES);
             if (!answer) continue;
             if (answer.status === 200 && isAnthropicList(answer.body)) {
-                result = found("anthropic", "anthropic", base, answer, listedIds(answer.body), "x-api-key", models);
+                result = found(
+                    "anthropic",
+                    "anthropic",
+                    base,
+                    answer,
+                    listedIds(answer.body),
+                    "x-api-key",
+                    models
+                );
                 break;
             }
             if (answer.status === 200 && openaiList.safeParse(answer.body).success) {
-                result = found("openai", "openai", base, answer, listedIds(answer.body), "bearer", models);
+                result = found(
+                    "openai",
+                    "openai",
+                    base,
+                    answer,
+                    listedIds(answer.body),
+                    "bearer",
+                    models
+                );
                 break;
             }
             if (refused(answer) && anthropicError.safeParse(answer.body).success) {
                 // Asked again the way the Anthropic API is asked, to list its models.
                 const again = await ask(models, anthropicHeaders, LIST_MAX_BYTES);
                 const answered = again && (again.status === 200 || refused(again)) ? again : answer;
-                result = found("anthropic", "anthropic", base, answered, listedIds(answered.body), "x-api-key", models);
+                result = found(
+                    "anthropic",
+                    "anthropic",
+                    base,
+                    answered,
+                    listedIds(answered.body),
+                    "x-api-key",
+                    models
+                );
                 break;
             }
             if (refused(answer) && !googleError.safeParse(answer.body).success) {
@@ -292,22 +351,39 @@ export async function discoverProvider(
             LIST_MAX_BYTES
         );
         const list = answer && answer.status === 200 ? geminiList.safeParse(answer.body) : null;
-        if (answer && (list?.success || (answer.status >= 400 && googleError.safeParse(answer.body).success))) {
+        if (
+            answer &&
+            (list?.success || (answer.status >= 400 && googleError.safeParse(answer.body).success))
+        ) {
             const ids = list?.success
                 ? [...new Set(list.data.models.map((model) => model.name.replace(/^models\//, "")))]
                 : [];
-            result = found("gemini", "openai", `${origin}/v1beta/openai`, answer, ids, "query-key", `${origin}/v1beta/openai/models`);
+            result = found(
+                "gemini",
+                "openai",
+                `${origin}/v1beta/openai`,
+                answer,
+                ids,
+                "query-key",
+                `${origin}/v1beta/openai/models`
+            );
         }
     }
 
     // 4. OAuth, when a refusal named its metadata or nothing else answered.
-    const oauth = result && !challengeMetadata ? null : await discoverOAuth(baseUrl, challengeMetadata, ask);
+    const oauth =
+        result && !challengeMetadata ? null : await discoverOAuth(baseUrl, challengeMetadata, ask);
     if (result?.state === "found") {
         return { ...result, auth: oauth ? "oauth" : result.auth, oauth, probes };
     }
     if (refusedAddress && !reached) return { state: "refused" };
     if (!reached) return { state: "unreachable", probes };
-    return { state: "unknown", auth: oauth ? "oauth" : challenged ? "bearer" : "unknown", oauth, probes };
+    return {
+        state: "unknown",
+        auth: oauth ? "oauth" : challenged ? "bearer" : "unknown",
+        oauth,
+        probes
+    };
 }
 
 /** Where an endpoint says to sign in: RFC 9728 metadata, then RFC 8414. */
@@ -331,7 +407,11 @@ async function discoverOAuth(
         const answer = await ask(candidate, {});
         const parsed = answer?.status === 200 ? serverMetadata.safeParse(answer.body) : null;
         if (!parsed?.success) continue;
-        if (!isPublicHttpsHost(parsed.data.authorization_endpoint) || !isPublicHttpsHost(parsed.data.token_endpoint)) return null;
+        if (
+            !isPublicHttpsHost(parsed.data.authorization_endpoint) ||
+            !isPublicHttpsHost(parsed.data.token_endpoint)
+        )
+            return null;
         return {
             issuer: parsed.data.issuer ?? issuer,
             authorizationEndpoint: parsed.data.authorization_endpoint,

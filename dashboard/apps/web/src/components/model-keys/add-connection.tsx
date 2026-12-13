@@ -176,7 +176,8 @@ export function groupConnections(
 
 /** A plan or edition word a product name ends with: "Coding Plan", "Token
  *  Plan", "For Coding", "Code", "Go", "Zen". */
-const PLAN_SUFFIX = /\s+(?:(?:coding|token|step|code)\s+plan|for\s+coding|coding|code|go|zen|pro)$/i;
+const PLAN_SUFFIX =
+    /\s+(?:(?:coding|token|step|code)\s+plan|for\s+coding|coding|code|go|zen|pro)$/i;
 
 /**
  * The product family a provider, plan or agent name belongs to, written as
@@ -185,7 +186,10 @@ const PLAN_SUFFIX = /\s+(?:(?:coding|token|step|code)\s+plan|for\s+coding|coding
  * "OpenCode", "Kimi For Coding (kimi.ai)" is "Kimi". Pure.
  */
 export function familyName(name: string): string {
-    let base = name.replace(/\s*\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+    let base = name
+        .replace(/\s*\([^)]*\)/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
     for (;;) {
         const next = base.replace(PLAN_SUFFIX, "").trim();
         if (next === base || !next) break;
@@ -236,7 +240,9 @@ export function mergeFamilies(groups: readonly ConnectionGroup[]): ConnectionGro
         // "MiniMax (minimax.io)"), else as the family of the first.
         const plain =
             members.find((one) => familyName(one.name) === one.name.trim()) ??
-            members.find((one) => !PLAN_SUFFIX.test(one.name.replace(/\s*\([^)]*\)/g, "").trim())) ??
+            members.find(
+                (one) => !PLAN_SUFFIX.test(one.name.replace(/\s*\([^)]*\)/g, "").trim())
+            ) ??
             members[0]!;
         const ways: Way[] = [];
         for (const way of members.flatMap((one) => one.ways))
@@ -496,7 +502,10 @@ export function AddConnectionDialog({
     // name is being searched for.
     const custom = (options ?? []).find((option) => option.method === "custom");
     const offerCustom =
-        Boolean(custom) && wantsProviders && providerFree === "all" && (providerKind === "all" || providerKind === "custom");
+        Boolean(custom) &&
+        wantsProviders &&
+        providerFree === "all" &&
+        (providerKind === "all" || providerKind === "custom");
     const address = looksLikeAddress(typed);
     const listed = useMemo<CatalogEntry[]>(() => {
         if (!offerCustom) return entries;

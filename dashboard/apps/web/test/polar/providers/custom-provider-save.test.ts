@@ -27,7 +27,10 @@ vi.mock("@polaris/db", () => ({
             deleteMany: async () => ({ count: 0 })
         },
         modelProviderIndexState: { upsert: async () => undefined, findUnique: async () => null },
-        agentModel: { deleteMany: async () => ({ count: 0 }), createMany: async () => ({ count: 0 }) },
+        agentModel: {
+            deleteMany: async () => ({ count: 0 }),
+            createMany: async () => ({ count: 0 })
+        },
         $transaction: async (ops: unknown[]) => Promise.all(ops)
     }
 }));
@@ -60,11 +63,16 @@ describe("normalizeProviderUrl", () => {
     });
 
     it("still refuses what is not a public https address once normalized", () => {
-        for (const baseUrl of ["http://api.acme.example", "localhost:11434", "https://10.1.2.3/v1", "https://router.lan"])
+        for (const baseUrl of [
+            "http://api.acme.example",
+            "localhost:11434",
+            "https://10.1.2.3/v1",
+            "https://router.lan"
+        ])
             expect(schema.providerDiscoverySchema.safeParse({ baseUrl }).success).toBe(false);
-        expect(schema.providerDiscoverySchema.parse({ baseUrl: "api.acme.example/v1/models" }).baseUrl).toBe(
-            "https://api.acme.example/v1"
-        );
+        expect(
+            schema.providerDiscoverySchema.parse({ baseUrl: "api.acme.example/v1/models" }).baseUrl
+        ).toBe("https://api.acme.example/v1");
     });
 });
 
@@ -95,13 +103,27 @@ describe("prefillFromDiscovery", () => {
     });
 
     it("leaves the rest to be typed when nothing was found", () => {
-        const form = schema.prefillFromDiscovery({ state: "unknown" }, "https://llm.acme.example", EMPTY_PROVIDER_FORM);
-        expect(form).toMatchObject({ name: "Acme", baseUrl: "https://llm.acme.example", defaultModel: "" });
+        const form = schema.prefillFromDiscovery(
+            { state: "unknown" },
+            "https://llm.acme.example",
+            EMPTY_PROVIDER_FORM
+        );
+        expect(form).toMatchObject({
+            name: "Acme",
+            baseUrl: "https://llm.acme.example",
+            defaultModel: ""
+        });
         expect(formErrors(form)).toEqual({ defaultModel: "model" });
     });
 
     it("marks a slug typed by hand that the server would refuse", () => {
-        const form = { ...EMPTY_PROVIDER_FORM, name: "Acme", baseUrl: "https://a.acme.example", envVar: "ACME_KEY", defaultModel: "m" };
+        const form = {
+            ...EMPTY_PROVIDER_FORM,
+            name: "Acme",
+            baseUrl: "https://a.acme.example",
+            envVar: "ACME_KEY",
+            defaultModel: "m"
+        };
         expect(formErrors({ ...form, slug: "Bad Slug!" })).toEqual({ slug: "slug" });
         expect(formErrors({ ...form, slug: "acme-two" })).toEqual({});
     });
@@ -120,7 +142,10 @@ describe("saving a found provider", () => {
     };
 
     it("stores it under the slug typed, at the normalized address, on the wire found", async () => {
-        const result = await catalog.addCustomProvider(found, "00000000-0000-7000-8000-000000000000");
+        const result = await catalog.addCustomProvider(
+            found,
+            "00000000-0000-7000-8000-000000000000"
+        );
         expect(result).toEqual({ ok: true, slug: "acme-claude" });
         expect(table.get("acme-claude")).toMatchObject({
             source: "custom",
@@ -136,8 +161,12 @@ describe("saving a found provider", () => {
     });
 
     it("still takes the name's slug when none is typed, and refuses one already claimed", async () => {
-        expect(await catalog.addCustomProvider({ ...found, slug: "", envVar: "ACME_PLAIN_KEY" }, "x")).toEqual({ ok: true, slug: "acme" });
-        expect(await catalog.addCustomProvider({ ...found, slug: "openai", envVar: "OTHER_KEY" }, "x")).toEqual({
+        expect(
+            await catalog.addCustomProvider({ ...found, slug: "", envVar: "ACME_PLAIN_KEY" }, "x")
+        ).toEqual({ ok: true, slug: "acme" });
+        expect(
+            await catalog.addCustomProvider({ ...found, slug: "openai", envVar: "OTHER_KEY" }, "x")
+        ).toEqual({
             ok: false,
             reason: "taken"
         });

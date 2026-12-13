@@ -59,7 +59,7 @@ export function normalizeProviderUrl(raw: string): string {
         return typed;
     }
     let path = url.pathname.replace(/\/+$/, "");
-    for (let cut = true; cut; ) {
+    for (let cut = true; cut;) {
         cut = false;
         for (const suffix of CALL_SUFFIXES)
             if (path.toLowerCase().endsWith(suffix)) {
@@ -156,7 +156,9 @@ export function nameFromHost(url: string): string {
     } catch {
         return "";
     }
-    const labels = host.split(".").filter((label) => !/^(api|www|gateway|llm|inference|router)$/i.test(label));
+    const labels = host
+        .split(".")
+        .filter((label) => !/^(api|www|gateway|llm|inference|router)$/i.test(label));
     const word = labels.length >= 2 ? labels[labels.length - 2]! : (labels[0] ?? "");
     return word ? word.charAt(0).toUpperCase() + word.slice(1) : "";
 }
@@ -190,8 +192,7 @@ export function prefillFromDiscovery(
         name,
         envVar: current.envVar.trim() || envVarFor(name)
     };
-    if (found.state !== "found")
-        return { ...base, baseUrl: current.baseUrl.trim() || typedUrl };
+    if (found.state !== "found") return { ...base, baseUrl: current.baseUrl.trim() || typedUrl };
     return {
         ...base,
         baseUrl: found.baseUrl ?? typedUrl,
@@ -214,19 +215,24 @@ export const EMPTY_PROVIDER_FORM: CustomProviderForm = {
 };
 
 /** The refusals the form words by name; anything else is "invalid". */
-export type ProviderFormError = "taken" | "invalid" | "name" | "slug" | "publicHttps" | "envVar" | "envVarReserved" | "model";
+export type ProviderFormError =
+    "taken" | "invalid" | "name" | "slug" | "publicHttps" | "envVar" | "envVarReserved" | "model";
 
 const FORM_CODES = new Set(["name", "slug", "publicHttps", "envVar", "envVarReserved", "model"]);
 
 /** Each field's refusal, as the code the form words it by. Pure. */
-export function providerFormErrors(form: CustomProviderForm): Partial<Record<keyof CustomProviderForm, ProviderFormError>> {
+export function providerFormErrors(
+    form: CustomProviderForm
+): Partial<Record<keyof CustomProviderForm, ProviderFormError>> {
     const parsed = customProviderSchema.safeParse(form);
     if (parsed.success) return {};
     const errors: Partial<Record<keyof CustomProviderForm, ProviderFormError>> = {};
     for (const issue of parsed.error.issues) {
         const field = issue.path[0] as keyof CustomProviderForm | undefined;
         if (!field || errors[field]) continue;
-        errors[field] = FORM_CODES.has(issue.message) ? (issue.message as ProviderFormError) : "invalid";
+        errors[field] = FORM_CODES.has(issue.message)
+            ? (issue.message as ProviderFormError)
+            : "invalid";
     }
     return errors;
 }

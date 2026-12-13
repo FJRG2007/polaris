@@ -25,13 +25,7 @@ import {
     type CustomProviderForm
 } from "@/lib/integrations/custom-provider-schema";
 import { CustomProviderDialog } from "@/components/model-keys/custom-provider-dialog";
-import {
-    Button,
-    Card,
-    CardBody,
-    cn,
-    settingType
-} from "@polaris/ui";
+import { Button, Card, CardBody, cn, settingType } from "@polaris/ui";
 import { addCustomProviderAction, removeCustomProviderAction } from "./actions";
 
 type Form = CustomProviderForm;

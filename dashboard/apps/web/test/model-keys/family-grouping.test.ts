@@ -78,7 +78,9 @@ describe("familyName", () => {
 
 describe("Add connection families over the whole list", () => {
     it("lists every slug exactly once", () => {
-        const ways = groups.flatMap((group) => group.ways.map((way) => `${way.option.method}:${way.option.slug}`));
+        const ways = groups.flatMap((group) =>
+            group.ways.map((way) => `${way.option.method}:${way.option.slug}`)
+        );
         expect(new Set(ways).size).toBe(ways.length);
         for (const one of indexProviders) expect(ways).toContain(`key:${one.slug}`);
     });
@@ -89,8 +91,21 @@ describe("Add connection families over the whole list", () => {
         ["Kimi", ["kimi-code-plan-cn", "kimi-code-plan-global"]],
         ["Z.AI", ["zai", "zai-coding-plan"]],
         ["Zhipu AI", ["zhipuai", "zhipuai-coding-plan"]],
-        ["Alibaba", ["alibaba", "alibaba-cn", "alibaba-coding-plan", "alibaba-coding-plan-cn", "alibaba-token-plan", "alibaba-token-plan-cn"]],
-        ["Xiaomi", ["xiaomi", "xiaomi-token-plan-cn", "xiaomi-token-plan-sgp", "xiaomi-token-plan-ams"]],
+        [
+            "Alibaba",
+            [
+                "alibaba",
+                "alibaba-cn",
+                "alibaba-coding-plan",
+                "alibaba-coding-plan-cn",
+                "alibaba-token-plan",
+                "alibaba-token-plan-cn"
+            ]
+        ],
+        [
+            "Xiaomi",
+            ["xiaomi", "xiaomi-token-plan-cn", "xiaomi-token-plan-sgp", "xiaomi-token-plan-ams"]
+        ],
         ["StepFun", ["stepfun", "stepfun-ai", "stepfun-step-plan", "stepfun-ai-step-plan"]],
         ["Volcengine Ark", ["volcengine", "volcengine-coding-plan"]],
         ["Umans AI", ["umans-ai", "umans-ai-coding-plan"]],
@@ -104,7 +119,9 @@ describe("Add connection families over the whole list", () => {
     it("keeps OpenCode's two plans as two ways into one OpenCode entry, drawn with its logo", () => {
         const group = groupOf("opencode-go");
         expect(group.logo).toBe("opencode");
-        const logins = group.ways.filter((way) => way.option.method === "login").map((way) => way.option.slug);
+        const logins = group.ways
+            .filter((way) => way.option.method === "login")
+            .map((way) => way.option.slug);
         expect(logins).toEqual(["opencode", "opencode-go"]);
         // Plans come before keys.
         expect(group.ways[0]!.option.method).toBe("login");
@@ -125,11 +142,18 @@ describe("Add connection families over the whole list", () => {
             const families = new Set(
                 group.ways
                     .filter((way) => way.option.method === "key")
-                    .map((way) => familyName(way.option.name).replace(/\s+AI$/i, "").toLowerCase().replace(/[^a-z0-9]/g, ""))
+                    .map((way) =>
+                        familyName(way.option.name)
+                            .replace(/\s+AI$/i, "")
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]/g, "")
+                    )
             );
             // Key rows in one entry share one family, or joined through an
             // agent or vendor account the family names.
-            expect(families.size, `${group.name}: ${[...families].join(", ")}`).toBeLessThanOrEqual(2);
+            expect(families.size, `${group.name}: ${[...families].join(", ")}`).toBeLessThanOrEqual(
+                2
+            );
         }
     });
 
