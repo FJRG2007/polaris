@@ -40,7 +40,9 @@ const PAGE = 200;
 
 /** The version of the games list a merge ran for. */
 export function mergeFingerprint(): string {
-    const list = createHash("sha256").update(JSON.stringify([core.KNOWN_GAMES, core.GAME_ALIASES])).digest("hex");
+    const list = createHash("sha256")
+        .update(JSON.stringify([core.KNOWN_GAMES, core.GAME_ALIASES]))
+        .digest("hex");
     return `${MERGE_VERSION}:${list.slice(0, 16)}`;
 }
 
@@ -84,13 +86,17 @@ export function planAccountMerge(input: {
     const { seen, moved } = core.mergeSeenGames(input.seen, input.custom);
 
     // Newest first, so a game named two ways is named the newer way.
-    const rows = [...input.playtime].sort((a, b) => b.lastReportAt.getTime() - a.lastReportAt.getTime());
+    const rows = [...input.playtime].sort(
+        (a, b) => b.lastReportAt.getTime() - a.lastReportAt.getTime()
+    );
     const groups = new Map<string, { name: string; rows: PlaytimeRow[] }>();
     const known: core.GameIdentity[] = [...seen];
     for (const row of rows) {
         // A row under a folder's name ("bin") is not merged by that name - two
         // games may both have been called it - only by a listed program.
-        const listed = core.isGenericGameName(row.name) ? core.knownGameOf({ key: row.key }) : undefined;
+        const listed = core.isGenericGameName(row.name)
+            ? core.knownGameOf({ key: row.key })
+            : undefined;
         const identity = core.isGenericGameName(row.name)
             ? listed
                 ? { key: listed.programs[0] ?? row.key, name: listed.name }
@@ -113,7 +119,9 @@ export function planAccountMerge(input: {
             key,
             name: group.name,
             addSeconds: replaced.reduce((sum, row) => sum + Math.max(0, row.seconds), 0),
-            lastReportAt: new Date(Math.max(...group.rows.map((row) => row.lastReportAt.getTime()))),
+            lastReportAt: new Date(
+                Math.max(...group.rows.map((row) => row.lastReportAt.getTime()))
+            ),
             remove: replaced.map((row) => row.key)
         });
     }
@@ -192,7 +200,9 @@ export async function mergeDuplicateGames(): Promise<{ accounts: number }> {
                 seen: core.readStoredList(row.seenGames, core.seenGameSchema),
                 hidden: core.readStoredList(row.hiddenGames, core.gameKeySchema),
                 custom: new Set(
-                    core.readStoredList(row.customGames, core.customGameSchema).map((game) => game.executable)
+                    core
+                        .readStoredList(row.customGames, core.customGameSchema)
+                        .map((game) => game.executable)
                 ),
                 playtime: byUser.get(row.userId) ?? []
             });

@@ -115,7 +115,11 @@ export function ActivitySharingCard({
     const customKeys = new Set(draft.customGames.map((game) => game.executable));
     const added = new Map<string, string[]>();
     for (const game of draft.customGames) {
-        const key = core.identifyGame({ key: game.executable, name: game.name }, seenGames, customKeys).key;
+        const key = core.identifyGame(
+            { key: game.executable, name: game.name },
+            seenGames,
+            customKeys
+        ).key;
         games.set(key, game.name);
         added.set(key, [...(added.get(key) ?? []), game.executable]);
     }
@@ -354,7 +358,8 @@ export function ActivitySharingCard({
                                                         commit((state) => ({
                                                             ...state,
                                                             customGames: state.customGames.filter(
-                                                                (entry) => !own.includes(entry.executable)
+                                                                (entry) =>
+                                                                    !own.includes(entry.executable)
                                                             )
                                                         }))
                                                     }

@@ -311,7 +311,8 @@ export async function registerNode(): Promise<void> {
     const { mergeDuplicateGames } = await import("./lib/presence-activity/game-merge");
     void mergeDuplicateGames()
         .then(({ accounts }) => {
-            if (accounts > 0) console.log(`polaris: merged duplicate games for ${accounts} account(s)`);
+            if (accounts > 0)
+                console.log(`polaris: merged duplicate games for ${accounts} account(s)`);
         })
         .catch((error) => console.error("polaris: could not merge duplicate games:", error));
 

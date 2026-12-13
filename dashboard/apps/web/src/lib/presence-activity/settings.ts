@@ -55,7 +55,10 @@ export function customKeysOf(settings: core.ActivitySettings): Set<string> {
 }
 
 export async function activitySettingsOf(userId: string): Promise<ActivitySettingsView> {
-    const row = await prisma.userActivitySettings.findUnique({ where: { userId }, select: COLUMNS });
+    const row = await prisma.userActivitySettings.findUnique({
+        where: { userId },
+        select: COLUMNS
+    });
     const settings = settingsFromRow(row);
     // One entry per game even for a list an older build stored with one per
     // program ("Fortnite", "FortniteGame"); the start-up merge rewrites it.
@@ -123,7 +126,9 @@ export async function rememberSeenGame(
     // Already at the top: kept as it is, its time included.
     const atTop = top !== undefined && top.key === game.key && top.name === game.name;
     const custom = new Set(
-        core.readStoredList(row?.customGames, core.customGameSchema).map((entry) => entry.executable)
+        core
+            .readStoredList(row?.customGames, core.customGameSchema)
+            .map((entry) => entry.executable)
     );
     const { seen: merged, moved } = core.mergeSeenGames(
         atTop ? seen : [{ key: game.key, name: game.name, seenAt: now.toISOString() }, ...seen],

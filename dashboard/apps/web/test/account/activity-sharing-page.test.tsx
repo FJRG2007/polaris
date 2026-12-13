@@ -37,7 +37,11 @@ vi.mock("@/app/(app)/account/privacy/actions", () => ({
         return {};
     }
 }));
-vi.mock("@/components/desktop-app", () => ({ useDesktopBridge: () => null, useDesktopAppSettings: () => false, usePhoneAppSettings: () => false }));
+vi.mock("@/components/desktop-app", () => ({
+    useDesktopBridge: () => null,
+    useDesktopAppSettings: () => false,
+    usePhoneAppSettings: () => false
+}));
 vi.mock("@/components/presence-store", () => ({
     usePresenceRefresh: () => () => undefined,
     usePresence: () => ({ activity: playing })
@@ -162,7 +166,11 @@ describe("Registered games", () => {
     it("lists a game somebody added under another program of a listed game once, and takes it off again", async () => {
         const user = userEvent.setup();
         draw({ customGames: [{ executable: "fortnitelauncher.exe", name: "Mine" }] }, [
-            { key: "fortniteclient-win64-shipping.exe", name: "Mine", seenAt: "2026-10-17T20:00:00.000Z" }
+            {
+                key: "fortniteclient-win64-shipping.exe",
+                name: "Mine",
+                seenAt: "2026-10-17T20:00:00.000Z"
+            }
         ]);
         expect(screen.getAllByText("Mine", { selector: "li span" })).toHaveLength(1);
         await user.click(screen.getByRole("button", { name: "Remove Mine" }));

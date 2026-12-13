@@ -140,16 +140,18 @@ function visitEntries(
             .sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
         if (own) servers.push({ name: "", endedAt: own.endedAt });
         servers.sort((a, b) => b.endedAt.localeCompare(a.endedAt));
-        return [{
-            source: "minecraft" as const,
-            key: `server:${newest.installedAppId}`,
-            name: newest.game,
-            details: newest.server,
-            imageUrl: newest.imageUrl ?? null,
-            gameId: newest.gameId ?? null,
-            endedAt: servers[0]?.endedAt ?? newest.endedAt.toISOString(),
-            servers
-        }];
+        return [
+            {
+                source: "minecraft" as const,
+                key: `server:${newest.installedAppId}`,
+                name: newest.game,
+                details: newest.server,
+                imageUrl: newest.imageUrl ?? null,
+                gameId: newest.gameId ?? null,
+                endedAt: servers[0]?.endedAt ?? newest.endedAt.toISOString(),
+                servers
+            }
+        ];
     });
 }
 

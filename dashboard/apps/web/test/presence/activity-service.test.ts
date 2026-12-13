@@ -47,7 +47,12 @@ const fake = vi.hoisted(() => ({
 }));
 
 vi.mock("@polaris/db", () => ({
-    Prisma: { sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings: [...strings], values }) },
+    Prisma: {
+        sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({
+            strings: [...strings],
+            values
+        })
+    },
     prisma: {
         $executeRaw: async (sql: TemplateStringsArray, ...values: unknown[]) => {
             fake.statements.push([...sql]);
@@ -172,9 +177,8 @@ function defaults(): Record<string, unknown> {
     };
 }
 
-const { activitiesFor, reportGame, reportLocalMusic, purgeGenericGames } = await import(
-    "@/lib/presence-activity/service"
-);
+const { activitiesFor, reportGame, reportLocalMusic, purgeGenericGames } =
+    await import("@/lib/presence-activity/service");
 
 const VIEWER = { id: "viewer", isAdmin: false };
 const NOW = new Date("2026-09-28T12:00:00.000Z");
@@ -273,7 +277,10 @@ describe("a game named after a folder or a runtime", () => {
     it("is nothing running: no card, no playtime, not remembered", async () => {
         await reportGame("ada", game("celeste.exe", "Celeste"), NOW);
         fake.playtime = [];
-        expect(await reportGame("ada", game("fixture.exe", "bin"), NOW)).toEqual({ shown: false, reason: "none" });
+        expect(await reportGame("ada", game("fixture.exe", "bin"), NOW)).toEqual({
+            shown: false,
+            reason: "none"
+        });
         expect(fake.rows).toHaveLength(0);
         expect(fake.playtime).toHaveLength(0);
         const seen = JSON.parse(String(fake.settings.get("ada")?.seenGames)) as { name: string }[];
@@ -305,7 +312,19 @@ describe("a game named after a folder or a runtime", () => {
         expect(sql).toContain('DELETE FROM "UserActivity"');
         expect(sql).not.toContain("UserGameTime");
         const condition = fake.playtime[0]![0] as { values: unknown[] };
-        expect(condition.values[0]).toEqual(expect.arrayContaining(["bin", "x64", "java", "javaw", "node", "python", "electron", "unity", "ue4"]));
+        expect(condition.values[0]).toEqual(
+            expect.arrayContaining([
+                "bin",
+                "x64",
+                "java",
+                "javaw",
+                "node",
+                "python",
+                "electron",
+                "unity",
+                "ue4"
+            ])
+        );
         expect(new RegExp(String(condition.values[1])).test("jdk-21")).toBe(true);
     });
 });
@@ -420,7 +439,9 @@ describe("a song from the Spotify app on the computer", () => {
         await reportLocalMusic("ada", { track: SONG }, NOW);
         expect(fake.rows[0]?.imageUrl).toBe("https://i.scdn.co/image/abc");
         const shown = await activitiesFor(VIEWER, ["ada"], NOW);
-        expect(shown.get("ada")?.map((card) => card.imageUrl)).toContain("https://i.scdn.co/image/abc");
+        expect(shown.get("ada")?.map((card) => card.imageUrl)).toContain(
+            "https://i.scdn.co/image/abc"
+        );
         await reportLocalMusic("ada", { track: SONG }, new Date(NOW.getTime() + 5_000));
         expect(fake.coverAsked).toHaveLength(1);
         expect(fake.rows[0]?.imageUrl).toBe("https://i.scdn.co/image/abc");
@@ -489,8 +510,12 @@ describe("a song from the Spotify app on the computer", () => {
             track: { title: " Song ", artist: "Artist", album: "", positionMs: -1, app: "spotify" }
         });
         expect(parsed).toEqual({ track: { title: "Song", artist: "Artist", app: "spotify" } });
-        expect(core.musicReportSchema.safeParse({ track: { ...SONG, app: "itunes" } }).success).toBe(false);
-        expect(core.musicReportSchema.safeParse({ track: { ...SONG, title: "a\u0007b" } }).success).toBe(false);
+        expect(
+            core.musicReportSchema.safeParse({ track: { ...SONG, app: "itunes" } }).success
+        ).toBe(false);
+        expect(
+            core.musicReportSchema.safeParse({ track: { ...SONG, title: "a\u0007b" } }).success
+        ).toBe(false);
     });
 });
 
@@ -503,9 +528,19 @@ describe("one game whatever program or name a desktop app sends (BUG-0386)", () 
         // New app: the client, by the list. Old apps: the anti-cheat build or
         // the launcher named after Epic's folder.
         await reportGame("ada", game(FORTNITE, "Fortnite"), NOW);
-        await reportGame("ada", game("fortniteclient-win64-shipping_eac_eos.exe", "FortniteGame"), new Date(NOW.getTime() + 60_000));
-        await reportGame("ada", game("fortnitelauncher.exe", "FortniteGame"), new Date(NOW.getTime() + 120_000));
-        expect(seenOf("ada")).toEqual([expect.objectContaining({ key: FORTNITE, name: "Fortnite" })]);
+        await reportGame(
+            "ada",
+            game("fortniteclient-win64-shipping_eac_eos.exe", "FortniteGame"),
+            new Date(NOW.getTime() + 60_000)
+        );
+        await reportGame(
+            "ada",
+            game("fortnitelauncher.exe", "FortniteGame"),
+            new Date(NOW.getTime() + 120_000)
+        );
+        expect(seenOf("ada")).toEqual([
+            expect.objectContaining({ key: FORTNITE, name: "Fortnite" })
+        ]);
         expect(fake.rows).toEqual([expect.objectContaining({ key: FORTNITE, name: "Fortnite" })]);
         // Every playtime write lands on the one row.
         expect(fake.playtime.map((values) => [values[1], values[2]])).toEqual([
@@ -517,17 +552,30 @@ describe("one game whatever program or name a desktop app sends (BUG-0386)", () 
 
     it("folds an unlisted game's second program into the one already remembered by name", async () => {
         await reportGame("ada", game("hades2.exe", "Hades II"), NOW);
-        await reportGame("ada", game("hades2_launcher.exe", "Hades II"), new Date(NOW.getTime() + 60_000));
-        expect(seenOf("ada")).toEqual([expect.objectContaining({ key: "hades2.exe", name: "Hades II" })]);
+        await reportGame(
+            "ada",
+            game("hades2_launcher.exe", "Hades II"),
+            new Date(NOW.getTime() + 60_000)
+        );
+        expect(seenOf("ada")).toEqual([
+            expect.objectContaining({ key: "hades2.exe", name: "Hades II" })
+        ]);
         expect(fake.rows[0]).toMatchObject({ key: "hades2.exe" });
     });
 
     it("keeps a game hidden under any of its programs hidden, from an old app's report too", async () => {
         fake.settings.set("ada", { ...defaults(), hiddenGames: '["fortnitelauncher.exe"]' });
-        expect(await reportGame("ada", game(FORTNITE, "Fortnite"), NOW)).toEqual({ shown: false, reason: "hidden" });
+        expect(await reportGame("ada", game(FORTNITE, "Fortnite"), NOW)).toEqual({
+            shown: false,
+            reason: "hidden"
+        });
         fake.settings.set("ada", { ...defaults(), hiddenGames: `["${FORTNITE}"]` });
         expect(
-            await reportGame("ada", game("fortniteclient-win64-shipping_be.exe", "FortniteGame"), NOW)
+            await reportGame(
+                "ada",
+                game("fortniteclient-win64-shipping_be.exe", "FortniteGame"),
+                NOW
+            )
         ).toEqual({ shown: false, reason: "hidden" });
         expect(fake.rows).toHaveLength(0);
     });
@@ -537,13 +585,22 @@ describe("one game whatever program or name a desktop app sends (BUG-0386)", () 
             ...defaults(),
             hiddenGames: '["hades2_launcher.exe"]',
             seenGames: JSON.stringify([
-                { key: "hades2_launcher.exe", name: "Hades II", seenAt: "2026-09-20T00:00:00.000Z" },
+                {
+                    key: "hades2_launcher.exe",
+                    name: "Hades II",
+                    seenAt: "2026-09-20T00:00:00.000Z"
+                },
                 { key: "hades2.exe", name: "Hades II", seenAt: "2026-09-10T00:00:00.000Z" }
             ])
         });
-        expect(await reportGame("ada", game("hades2.exe", "Hades II"), NOW)).toEqual({ shown: false, reason: "hidden" });
+        expect(await reportGame("ada", game("hades2.exe", "Hades II"), NOW)).toEqual({
+            shown: false,
+            reason: "hidden"
+        });
         expect(seenOf("ada")).toHaveLength(1);
-        expect(JSON.parse(String(fake.settings.get("ada")?.hiddenGames))).toEqual([seenOf("ada")[0]?.key]);
+        expect(JSON.parse(String(fake.settings.get("ada")?.hiddenGames))).toEqual([
+            seenOf("ada")[0]?.key
+        ]);
     });
 
     it("keeps the name somebody gave a listed program themselves", async () => {

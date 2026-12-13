@@ -15,8 +15,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const FORTNITE = "fortniteclient-win64-shipping.exe";
 
 const fake = vi.hoisted(() => ({
-    settings: [] as { userId: string; seenGames: string; hiddenGames: string; customGames: string }[],
-    times: [] as { userId: string; key: string; name: string; seconds: number; lastReportAt: Date }[],
+    settings: [] as {
+        userId: string;
+        seenGames: string;
+        hiddenGames: string;
+        customGames: string;
+    }[],
+    times: [] as {
+        userId: string;
+        key: string;
+        name: string;
+        seconds: number;
+        lastReportAt: Date;
+    }[],
     updates: [] as { userId: string; data: Record<string, string> }[],
     folds: [] as { values: unknown[]; removed: string[] }[],
     mark: null as string | null,
@@ -30,14 +41,22 @@ vi.mock("@polaris/db", () => ({
                 fake.reads += 1;
                 return cursor ? [] : fake.settings;
             },
-            update: async ({ where, data }: { where: { userId: string }; data: Record<string, string> }) => {
+            update: async ({
+                where,
+                data
+            }: {
+                where: { userId: string };
+                data: Record<string, string>;
+            }) => {
                 fake.updates.push({ userId: where.userId, data });
             }
         },
         userGameTime: {
             findMany: async ({ where }: { where: { userId: { in: string[] } } }) =>
                 fake.times.filter((row) => where.userId.in.includes(row.userId)),
-            deleteMany: ({ where }: { where: { key: { in: string[] } } }) => ({ removed: where.key.in })
+            deleteMany: ({ where }: { where: { key: { in: string[] } } }) => ({
+                removed: where.key.in
+            })
         },
         $executeRaw: (_sql: TemplateStringsArray, ...values: unknown[]) => ({ values }),
         $transaction: async (steps: [{ values: unknown[] }, { removed: string[] }]) => {
@@ -52,7 +71,8 @@ vi.mock("@/lib/setting-store", () => ({
     }
 }));
 
-const { mergeDuplicateGames, planAccountMerge } = await import("@/lib/presence-activity/game-merge");
+const { mergeDuplicateGames, planAccountMerge } =
+    await import("@/lib/presence-activity/game-merge");
 
 const at = (iso: string) => new Date(iso);
 
@@ -70,14 +90,32 @@ describe("planning one account's merge", () => {
         const plan = planAccountMerge({
             seen: [
                 { key: FORTNITE, name: "Fortnite", seenAt: "2026-12-07T10:00:00.000Z" },
-                { key: "fortnitelauncher.exe", name: "FortniteGame", seenAt: "2026-12-06T10:00:00.000Z" },
-                { key: "fortniteclient-win64-shipping_eac_eos.exe", name: "FortniteGame", seenAt: "2026-11-29T10:00:00.000Z" }
+                {
+                    key: "fortnitelauncher.exe",
+                    name: "FortniteGame",
+                    seenAt: "2026-12-06T10:00:00.000Z"
+                },
+                {
+                    key: "fortniteclient-win64-shipping_eac_eos.exe",
+                    name: "FortniteGame",
+                    seenAt: "2026-11-29T10:00:00.000Z"
+                }
             ],
             hidden: ["fortniteclient-win64-shipping_eac_eos.exe"],
             custom: new Set(),
             playtime: [
-                { key: FORTNITE, name: "Fortnite", seconds: 600, lastReportAt: at("2026-12-07T10:00:00.000Z") },
-                { key: "fortnitelauncher.exe", name: "FortniteGame", seconds: 30, lastReportAt: at("2026-12-06T10:00:00.000Z") },
+                {
+                    key: FORTNITE,
+                    name: "Fortnite",
+                    seconds: 600,
+                    lastReportAt: at("2026-12-07T10:00:00.000Z")
+                },
+                {
+                    key: "fortnitelauncher.exe",
+                    name: "FortniteGame",
+                    seconds: 30,
+                    lastReportAt: at("2026-12-06T10:00:00.000Z")
+                },
                 {
                     key: "fortniteclient-win64-shipping_eac_eos.exe",
                     name: "FortniteGame",
@@ -86,7 +124,9 @@ describe("planning one account's merge", () => {
                 }
             ]
         });
-        expect(plan.seenGames).toEqual([{ key: FORTNITE, name: "Fortnite", seenAt: "2026-12-07T10:00:00.000Z" }]);
+        expect(plan.seenGames).toEqual([
+            { key: FORTNITE, name: "Fortnite", seenAt: "2026-12-07T10:00:00.000Z" }
+        ]);
         expect(plan.hiddenGames).toEqual([FORTNITE]);
         expect(plan.playtime).toEqual([
             {
@@ -104,10 +144,23 @@ describe("planning one account's merge", () => {
             seen: [],
             hidden: [],
             custom: new Set(),
-            playtime: [{ key: "fortnitelauncher.exe", name: "FortniteGame", seconds: 90, lastReportAt: at("2026-12-01T00:00:00.000Z") }]
+            playtime: [
+                {
+                    key: "fortnitelauncher.exe",
+                    name: "FortniteGame",
+                    seconds: 90,
+                    lastReportAt: at("2026-12-01T00:00:00.000Z")
+                }
+            ]
         });
         expect(plan.playtime).toEqual([
-            { key: FORTNITE, name: "Fortnite", addSeconds: 90, lastReportAt: at("2026-12-01T00:00:00.000Z"), remove: ["fortnitelauncher.exe"] }
+            {
+                key: FORTNITE,
+                name: "Fortnite",
+                addSeconds: 90,
+                lastReportAt: at("2026-12-01T00:00:00.000Z"),
+                remove: ["fortnitelauncher.exe"]
+            }
         ]);
     });
 
@@ -117,8 +170,18 @@ describe("planning one account's merge", () => {
             hidden: [],
             custom: new Set(),
             playtime: [
-                { key: "one.exe", name: "bin", seconds: 10, lastReportAt: at("2026-12-01T00:00:00.000Z") },
-                { key: "two.exe", name: "bin", seconds: 20, lastReportAt: at("2026-12-02T00:00:00.000Z") }
+                {
+                    key: "one.exe",
+                    name: "bin",
+                    seconds: 10,
+                    lastReportAt: at("2026-12-01T00:00:00.000Z")
+                },
+                {
+                    key: "two.exe",
+                    name: "bin",
+                    seconds: 20,
+                    lastReportAt: at("2026-12-02T00:00:00.000Z")
+                }
             ]
         });
         expect(plan.playtime).toEqual([]);
@@ -129,7 +192,14 @@ describe("planning one account's merge", () => {
             seen: [{ key: FORTNITE, name: "Fortnite", seenAt: "2026-12-07T10:00:00.000Z" }],
             hidden: [FORTNITE],
             custom: new Set(),
-            playtime: [{ key: FORTNITE, name: "Fortnite", seconds: 600, lastReportAt: at("2026-12-07T10:00:00.000Z") }]
+            playtime: [
+                {
+                    key: FORTNITE,
+                    name: "Fortnite",
+                    seconds: 600,
+                    lastReportAt: at("2026-12-07T10:00:00.000Z")
+                }
+            ]
         });
         expect(plan).toEqual({ playtime: [] });
     });
@@ -142,35 +212,64 @@ describe("the merge at start", () => {
                 userId: "ada",
                 seenGames: JSON.stringify([
                     { key: FORTNITE, name: "Fortnite", seenAt: "2026-12-07T10:00:00.000Z" },
-                    { key: "fortnitelauncher.exe", name: "FortniteGame", seenAt: "2026-12-06T10:00:00.000Z" }
+                    {
+                        key: "fortnitelauncher.exe",
+                        name: "FortniteGame",
+                        seenAt: "2026-12-06T10:00:00.000Z"
+                    }
                 ]),
                 hiddenGames: '["fortnitelauncher.exe"]',
                 customGames: "[]"
             },
             {
                 userId: "bob",
-                seenGames: JSON.stringify([{ key: "celeste.exe", name: "Celeste", seenAt: "2026-12-07T10:00:00.000Z" }]),
+                seenGames: JSON.stringify([
+                    { key: "celeste.exe", name: "Celeste", seenAt: "2026-12-07T10:00:00.000Z" }
+                ]),
                 hiddenGames: "[]",
                 customGames: "[]"
             }
         ];
         fake.times = [
-            { userId: "ada", key: FORTNITE, name: "Fortnite", seconds: 600, lastReportAt: at("2026-12-07T10:00:00.000Z") },
-            { userId: "ada", key: "fortnitelauncher.exe", name: "FortniteGame", seconds: 30, lastReportAt: at("2026-12-06T10:00:00.000Z") },
-            { userId: "bob", key: "celeste.exe", name: "Celeste", seconds: 60, lastReportAt: at("2026-12-07T10:00:00.000Z") }
+            {
+                userId: "ada",
+                key: FORTNITE,
+                name: "Fortnite",
+                seconds: 600,
+                lastReportAt: at("2026-12-07T10:00:00.000Z")
+            },
+            {
+                userId: "ada",
+                key: "fortnitelauncher.exe",
+                name: "FortniteGame",
+                seconds: 30,
+                lastReportAt: at("2026-12-06T10:00:00.000Z")
+            },
+            {
+                userId: "bob",
+                key: "celeste.exe",
+                name: "Celeste",
+                seconds: 60,
+                lastReportAt: at("2026-12-07T10:00:00.000Z")
+            }
         ];
         expect(await mergeDuplicateGames()).toEqual({ accounts: 1 });
         expect(fake.updates).toEqual([
             {
                 userId: "ada",
                 data: {
-                    seenGames: JSON.stringify([{ key: FORTNITE, name: "Fortnite", seenAt: "2026-12-07T10:00:00.000Z" }]),
+                    seenGames: JSON.stringify([
+                        { key: FORTNITE, name: "Fortnite", seenAt: "2026-12-07T10:00:00.000Z" }
+                    ]),
                     hiddenGames: JSON.stringify([FORTNITE])
                 }
             }
         ]);
         expect(fake.folds).toEqual([
-            { values: ["ada", FORTNITE, "Fortnite", 30, at("2026-12-07T10:00:00.000Z")], removed: ["fortnitelauncher.exe"] }
+            {
+                values: ["ada", FORTNITE, "Fortnite", 30, at("2026-12-07T10:00:00.000Z")],
+                removed: ["fortnitelauncher.exe"]
+            }
         ]);
         expect(fake.mark).toMatch(/^1:[0-9a-f]{16}$/);
 

@@ -96,12 +96,16 @@ export function gameNameKey(name: string): string {
     return canonicalGameName(name).trim().toLowerCase();
 }
 
-const BY_PROGRAM = new Map(KNOWN_GAMES.flatMap((game) => game.programs.map((program) => [program, game] as const)));
+const BY_PROGRAM = new Map(
+    KNOWN_GAMES.flatMap((game) => game.programs.map((program) => [program, game] as const))
+);
 const BY_NAME = new Map(KNOWN_GAMES.map((game) => [gameNameKey(game.name), game] as const));
 
 /** The listed game a program or a name is, by the program first. */
 export function knownGameOf(game: { key: string; name?: string }): KnownGame | undefined {
-    return BY_PROGRAM.get(game.key) ?? (game.name ? BY_NAME.get(gameNameKey(game.name)) : undefined);
+    return (
+        BY_PROGRAM.get(game.key) ?? (game.name ? BY_NAME.get(gameNameKey(game.name)) : undefined)
+    );
 }
 
 /** Every program a key stands for: all of a listed game's, or the key alone. */
@@ -132,7 +136,10 @@ export function identifyGame(
     }
     const name = own ? game.name : canonicalGameName(game.name);
     const wanted = isGenericGameName(game.name) ? undefined : gameNameKey(game.name);
-    const same = known.find((entry) => entry.key === game.key || (wanted !== undefined && gameNameKey(entry.name) === wanted));
+    const same = known.find(
+        (entry) =>
+            entry.key === game.key || (wanted !== undefined && gameNameKey(entry.name) === wanted)
+    );
     return { key: same?.key ?? game.key, name };
 }
 
@@ -167,7 +174,10 @@ export function mergeSeenGames<T extends SeenEntry>(
  * game is now kept under, once each. A game is hidden when any program or name
  * it was ever hidden under was, so merging never shows one somebody turned off.
  */
-export function mergeHiddenGames(hidden: readonly string[], moved: ReadonlyMap<string, string>): string[] {
+export function mergeHiddenGames(
+    hidden: readonly string[],
+    moved: ReadonlyMap<string, string>
+): string[] {
     const next = hidden.map((key) => moved.get(key) ?? identifyGame({ key, name: "" }).key);
     return [...new Set(next)];
 }
@@ -177,7 +187,11 @@ export function mergeHiddenGames(hidden: readonly string[], moved: ReadonlyMap<s
  * the list, or a program of the same listed game is (a hide saved before games
  * were merged).
  */
-export function isGameHidden(hidden: readonly string[], game: GameIdentity, identity: GameIdentity = game): boolean {
+export function isGameHidden(
+    hidden: readonly string[],
+    game: GameIdentity,
+    identity: GameIdentity = game
+): boolean {
     if (hidden.length === 0) return false;
     const keys = new Set([game.key, ...gameProgramsOf(identity.key)]);
     return hidden.some((key) => keys.has(key));

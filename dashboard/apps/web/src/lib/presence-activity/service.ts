@@ -31,7 +31,12 @@ import { isAppInstalled } from "@/lib/apps/install-presence";
 import { sessionHref } from "@/lib/chat/activity-card";
 import { MAX_PLAYERS, PASS_TTL_MS } from "@/lib/chat/call-activity";
 import { isGameAway } from "@/lib/chat/game-away";
-import { activitySettingsFor, activitySettingsOf, customKeysOf, rememberSeenGame } from "./settings";
+import {
+    activitySettingsFor,
+    activitySettingsOf,
+    customKeysOf,
+    rememberSeenGame
+} from "./settings";
 import { artRefOfReport, warmPicture } from "./game-art";
 import { activityKindOf, artRoute, refOfArtRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
@@ -343,7 +348,11 @@ export async function reportLocalMusic(
               ? track.positionMs
               : Math.min(track.positionMs, duration);
     const startedAt = new Date(now.getTime() - position);
-    const key = `${LOCAL_KEY_PREFIX}${track.artist.toLowerCase()}|${track.title.toLowerCase()}`.slice(0, 500);
+    const key =
+        `${LOCAL_KEY_PREFIX}${track.artist.toLowerCase()}|${track.title.toLowerCase()}`.slice(
+            0,
+            500
+        );
     // The report carries no cover: keep the one stored for this same song, else
     // look it up by title and artist.
     const imageUrl =
@@ -510,7 +519,9 @@ export async function activitiesFor(
             linkUrl: row.linkUrl,
             startedAt: row.startedAt.toISOString(),
             endsAt: row.endsAt?.toISOString() ?? null,
-            ...(source === "game" && kindOf(kinds, row.imageUrl) === "app" ? { kind: "app" as const } : {})
+            ...(source === "game" && kindOf(kinds, row.imageUrl) === "app"
+                ? { kind: "app" as const }
+                : {})
         });
     }
     for (const [userId, visit] of playing) {
