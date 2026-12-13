@@ -76,25 +76,32 @@ async function hubRows(): Promise<MarketRow[]> {
     for (const pipeline of HUB_PIPELINES) {
         const base = `https://huggingface.co/api/models?pipeline_tag=${encodeURIComponent(pipeline)}&sort=downloads&direction=-1&limit=${HUB_PAGE_SIZE}`; // enigma:allow-private-value - public API host
         // A failed served list only loses the "served" mark; the model list itself still loads.
-        rows.push(...await hubPages(`${base}&inference_provider=all`, true).catch(() => []));
-        rows.push(...await hubPages(base, false));
+        rows.push(...(await hubPages(`${base}&inference_provider=all`, true).catch(() => [])));
+        rows.push(...(await hubPages(base, false)));
     }
     return rows;
 }
 
 const SOURCES: ReadonlyArray<{ id: string; load: () => Promise<MarketRow[]> }> = [
-    { id: "models.dev", load: async () => normalizeModelsDev((await download("https://models.dev/api.json")).json) },
-    { id: "openrouter", load: async () => normalizeOpenRouter((await download("https://openrouter.ai/api/v1/models")).json) },
+    {
+        id: "models.dev",
+        load: async () => normalizeModelsDev((await download("https://models.dev/api.json")).json)
+    },
+    {
+        id: "openrouter",
+        load: async () =>
+            normalizeOpenRouter((await download("https://openrouter.ai/api/v1/models")).json)
+    },
     { id: "huggingface", load: hubRows }
 ];
 
 /** Write rows in batches; a row already stored is updated in place. */
 export async function storeRows(rows: MarketRow[]): Promise<void> {
     const seen = new Set<string>();
-    const unique = rows.filter(row => (seen.has(row.id) ? false : (seen.add(row.id), true)));
+    const unique = rows.filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)));
     for (let i = 0; i < unique.length; i += 200) {
         await prisma.$transaction(
-            unique.slice(i, i + 200).map(row => {
+            unique.slice(i, i + 200).map((row) => {
                 // A merged source keeps the hosts another source already stamped. A
                 // size or context the source does not say keeps what was read off
                 // the model's own files (the marketplace's facts) instead of erasing it.
@@ -123,11 +130,18 @@ export async function refreshMarketplace(): Promise<{ stored: number; failed: st
             if (rows.length === 0) throw new Error("no models in the answer");
             await storeRows(rows);
             // Rows the source no longer lists are dropped, so a retired model leaves the page.
-            await prisma.modelMarketEntry.deleteMany({ where: { source: source.id, seenAt: { lt: new Date(Date.now() - 3_600_000) } } });
+            await prisma.modelMarketEntry.deleteMany({
+                where: { source: source.id, seenAt: { lt: new Date(Date.now() - 3_600_000) } }
+            });
             stored += rows.length;
             await prisma.marketIndexState.upsert({
                 where: { id: source.id },
-                create: { id: source.id, refreshedAt: new Date(), models: rows.length, lastError: null },
+                create: {
+                    id: source.id,
+                    refreshedAt: new Date(),
+                    models: rows.length,
+                    lastError: null
+                },
                 update: { refreshedAt: new Date(), models: rows.length, lastError: null }
             });
         } catch (error) {
@@ -155,7 +169,7 @@ export async function searchMarket(search: z.output<typeof marketSearchSchema>) 
     });
     const more = rows.length > search.take;
     const items = more ? rows.slice(0, search.take) : rows;
-    return { items, nextCursor: more ? items[items.length - 1]?.id ?? null : null };
+    return { items, nextCursor: more ? (items[items.length - 1]?.id ?? null) : null };
 }
 
 /**
@@ -181,7 +195,8 @@ async function searchSorted(search: z.output<typeof marketSearchSchema>, sort: M
             const value = sortValueOf(last[field]);
             return {
                 items: page,
-                nextCursor: value === null ? null : encodeSortCursor({ k: 1, v: value, id: last.id })
+                nextCursor:
+                    value === null ? null : encodeSortCursor({ k: 1, v: value, id: last.id })
             };
         }
         items.push(...known);

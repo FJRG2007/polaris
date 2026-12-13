@@ -6,7 +6,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { modelKeyOf, normalizeHub, normalizeModelsDev, normalizeOpenRouter } from "@/lib/marketplace/normalize";
+import {
+    modelKeyOf,
+    normalizeHub,
+    normalizeModelsDev,
+    normalizeOpenRouter
+} from "@/lib/marketplace/normalize";
 
 describe("models.dev", () => {
     it("reads max output, max input and the cache-read price as published", () => {
@@ -37,7 +42,11 @@ describe("models.dev", () => {
         const [row] = normalizeModelsDev({
             example: { models: { small: { limit: { context: 8_000 }, cost: { input: 0.1 } } } }
         });
-        expect(row).toMatchObject({ maxOutputTokens: null, maxInputTokens: null, priceCachedIn: null });
+        expect(row).toMatchObject({
+            maxOutputTokens: null,
+            maxInputTokens: null,
+            priceCachedIn: null
+        });
     });
 
     it("refuses a token count that is not a positive number", () => {
@@ -56,7 +65,11 @@ describe("OpenRouter", () => {
                     id: "example/large",
                     name: "Example: Large",
                     context_length: 1_050_000,
-                    pricing: { prompt: "0.000008", completion: "0.00004", input_cache_read: "0.0000004" },
+                    pricing: {
+                        prompt: "0.000008",
+                        completion: "0.00004",
+                        input_cache_read: "0.0000004"
+                    },
                     top_provider: { context_length: 1_050_000, max_completion_tokens: 128_000 }
                 }
             ]
@@ -72,7 +85,13 @@ describe("OpenRouter", () => {
 
     it("keeps a missing cache price and max completion null", () => {
         const [row] = normalizeOpenRouter({
-            data: [{ id: "example/plain", pricing: { prompt: "0", completion: "0" }, top_provider: { max_completion_tokens: null } }]
+            data: [
+                {
+                    id: "example/plain",
+                    pricing: { prompt: "0", completion: "0" },
+                    top_provider: { max_completion_tokens: null }
+                }
+            ]
         });
         expect(row).toMatchObject({ maxOutputTokens: null, priceCachedIn: null, priceIn: 0 });
     });
@@ -81,7 +100,11 @@ describe("OpenRouter", () => {
 describe("Hugging Face", () => {
     it("publishes none of them", () => {
         const [row] = normalizeHub([{ id: "owner/Model-8B", pipeline_tag: "text-generation" }]);
-        expect(row).toMatchObject({ maxOutputTokens: null, maxInputTokens: null, priceCachedIn: null });
+        expect(row).toMatchObject({
+            maxOutputTokens: null,
+            maxInputTokens: null,
+            priceCachedIn: null
+        });
     });
 });
 

@@ -11,7 +11,8 @@ import type { MarketItem } from "@/lib/marketplace/picks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const searchMarketAction = vi.fn<(input: unknown) => Promise<{ items: MarketItem[]; nextCursor: string | null }>>();
+const searchMarketAction =
+    vi.fn<(input: unknown) => Promise<{ items: MarketItem[]; nextCursor: string | null }>>();
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: vi.fn() }),
@@ -90,10 +91,7 @@ function lastSort() {
 describe("sort is scoped to the table", () => {
     it("only sends a sort while the table is on screen", async () => {
         searchMarketAction.mockResolvedValue({ items: ITEMS, nextCursor: null });
-        vi.stubGlobal(
-            "fetch",
-            vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) })
-        );
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }));
 
         render(<MarketSection scopes="instance" />, { wrapper: MessagesWrapper });
 

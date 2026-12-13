@@ -83,7 +83,9 @@ describe("catalog table", () => {
     it("shows limits and prices, and a dash for what no source published", () => {
         table();
         const row = screen.getByRole("row", { name: "Open Example Large" });
-        const cells = within(row).getAllByRole("cell").map((cell) => cell.textContent);
+        const cells = within(row)
+            .getAllByRole("cell")
+            .map((cell) => cell.textContent);
         expect(cells).toEqual([
             "Example Large",
             "Example Labs",
@@ -107,13 +109,17 @@ describe("catalog table", () => {
 
     it("sorts by a header and marks the sorted column", () => {
         const props = table({ sort: { by: "priceIn", dir: "asc" } });
-        expect(screen.getByRole("columnheader", { name: /Input \$\/M/ }).getAttribute("aria-sort")).toBe("ascending");
+        expect(
+            screen.getByRole("columnheader", { name: /Input \$\/M/ }).getAttribute("aria-sort")
+        ).toBe("ascending");
         fireEvent.click(screen.getByRole("button", { name: /^Context/ }));
         expect(props.onSort).toHaveBeenCalledWith({ by: "context", dir: "desc" });
         fireEvent.click(screen.getByRole("button", { name: /^Input \$\/M/ }));
         expect(props.onSort).toHaveBeenLastCalledWith({ by: "priceIn", dir: "desc" });
         // Providers and modalities are not stored columns, so they do not sort.
-        expect(within(screen.getByRole("columnheader", { name: "Providers" })).queryByRole("button")).toBeNull();
+        expect(
+            within(screen.getByRole("columnheader", { name: "Providers" })).queryByRole("button")
+        ).toBeNull();
     });
 
     it("opens the drawer from the row, but not from its action", () => {
@@ -122,7 +128,9 @@ describe("catalog table", () => {
         expect(props.onOpen).not.toHaveBeenCalled();
         fireEvent.click(screen.getByText("Example Labs"));
         expect(props.onOpen).toHaveBeenCalledWith(MODEL);
-        fireEvent.keyDown(screen.getByRole("row", { name: "Open Example Large" }), { key: "Enter" });
+        fireEvent.keyDown(screen.getByRole("row", { name: "Open Example Large" }), {
+            key: "Enter"
+        });
         expect(props.onOpen).toHaveBeenCalledTimes(2);
     });
 
@@ -190,12 +198,18 @@ describe("model drawer providers", () => {
         cleanup();
         providers.mockRejectedValueOnce(new Error("down"));
         render(<ProviderRows entryId="models.dev:other/other" />, { wrapper: MessagesWrapper });
-        await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not load the providers."));
+        await waitFor(() =>
+            expect(screen.getByRole("alert").textContent).toContain("Could not load the providers.")
+        );
     });
 
     it("measures success and latency from hourly sums, and nothing from none", () => {
-        expect(measuredOf({ successes: 0, failures: 0, latencyMsSum: 0, latencyCount: 0 })).toBeNull();
-        expect(measuredOf({ successes: 3, failures: 1, latencyMsSum: 900, latencyCount: 3 })).toEqual({
+        expect(
+            measuredOf({ successes: 0, failures: 0, latencyMsSum: 0, latencyCount: 0 })
+        ).toBeNull();
+        expect(
+            measuredOf({ successes: 3, failures: 1, latencyMsSum: 900, latencyCount: 3 })
+        ).toEqual({
             calls: 4,
             successRate: 0.75,
             latencyMs: 300

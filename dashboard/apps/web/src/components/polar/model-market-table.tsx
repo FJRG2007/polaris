@@ -107,9 +107,24 @@ export function marketColumns(words: ColumnWords): Column[] {
             numeric: true,
             cell: (model) => or(model.providers ? String(model.providers) : null)
         },
-        { id: "context", sort: "context", numeric: true, cell: (model) => tokens(model.contextTokens) },
-        { id: "maxOutput", sort: "maxOutput", numeric: true, cell: (model) => tokens(model.maxOutputTokens) },
-        { id: "maxInput", sort: "maxInput", numeric: true, cell: (model) => tokens(model.maxInputTokens) },
+        {
+            id: "context",
+            sort: "context",
+            numeric: true,
+            cell: (model) => tokens(model.contextTokens)
+        },
+        {
+            id: "maxOutput",
+            sort: "maxOutput",
+            numeric: true,
+            cell: (model) => tokens(model.maxOutputTokens)
+        },
+        {
+            id: "maxInput",
+            sort: "maxInput",
+            numeric: true,
+            cell: (model) => tokens(model.maxInputTokens)
+        },
         { id: "priceIn", sort: "priceIn", numeric: true, cell: (model) => cost(model.priceIn) },
         {
             id: "priceCachedIn",
@@ -158,7 +173,9 @@ export function marketColumns(words: ColumnWords): Column[] {
                     ? or(null)
                     : known(
                           String(Math.round(model.score)),
-                          model.scoreSource ? `${model.score} - ${model.scoreSource}` : String(model.score)
+                          model.scoreSource
+                              ? `${model.score} - ${model.scoreSource}`
+                              : String(model.score)
                       )
         }
     ];
@@ -264,7 +281,10 @@ export function ModelTable({
                                 onSort={onSort}
                             />
                         ))}
-                        <th scope="col" className="whitespace-nowrap px-3 py-2 text-start font-medium">
+                        <th
+                            scope="col"
+                            className="whitespace-nowrap px-3 py-2 text-start font-medium"
+                        >
                             {label("added")}
                         </th>
                         <th scope="col" className="px-3 py-2">
@@ -278,7 +298,9 @@ export function ModelTable({
                             <tr key={row} className="border-t border-border">
                                 {Array.from({ length: span }, (_, cell) => (
                                     <td key={cell} className="px-3 py-2.5">
-                                        <Skeleton className={cn("h-4", cell === 0 ? "w-40" : "w-12")} />
+                                        <Skeleton
+                                            className={cn("h-4", cell === 0 ? "w-40" : "w-12")}
+                                        />
                                     </td>
                                 ))}
                             </tr>
@@ -331,7 +353,10 @@ export function ModelTable({
                                             )}
                                         >
                                             <span
-                                                className={cn("block min-w-0", column.width && "truncate")}
+                                                className={cn(
+                                                    "block min-w-0",
+                                                    column.width && "truncate"
+                                                )}
                                                 title={value.title}
                                             >
                                                 {value.text}

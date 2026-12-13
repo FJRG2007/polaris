@@ -41,7 +41,10 @@ export const MARKET_SORTS = {
     license: { field: "license", text: true },
     score: { field: "score", text: false },
     released: { field: "releasedAt", text: false }
-} as const satisfies Record<string, { field: keyof Prisma.ModelMarketEntryWhereInput; text: boolean }>;
+} as const satisfies Record<
+    string,
+    { field: keyof Prisma.ModelMarketEntryWhereInput; text: boolean }
+>;
 export type MarketSortBy = keyof typeof MARKET_SORTS;
 const SORT_NAMES = Object.keys(MARKET_SORTS) as [MarketSortBy, ...MarketSortBy[]];
 
@@ -191,7 +194,11 @@ export type MarketCard = Prisma.ModelMarketEntryGetPayload<{ select: typeof MARK
 
 /** Where a sorted page ended: among the known rows (with the last value) or the unknown ones. */
 const sortCursorSchema = z.union([
-    z.object({ k: z.literal(1), v: z.union([z.string().max(400), z.number()]), id: z.string().min(1).max(300) }),
+    z.object({
+        k: z.literal(1),
+        v: z.union([z.string().max(400), z.number()]),
+        id: z.string().min(1).max(300)
+    }),
     z.object({ k: z.literal(0), id: z.string().min(1).max(300).optional() })
 ]);
 export type SortCursor = z.infer<typeof sortCursorSchema>;
@@ -223,7 +230,10 @@ function asStored(by: MarketSortBy, value: string | number): string | number | D
 }
 
 /** The rows a sort column knows, or does not. Pure. */
-export function sortKnownWhere(by: MarketSortBy, known: boolean): Prisma.ModelMarketEntryWhereInput {
+export function sortKnownWhere(
+    by: MarketSortBy,
+    known: boolean
+): Prisma.ModelMarketEntryWhereInput {
     const { field, text } = MARKET_SORTS[by];
     const unknown = text ? "" : null;
     return known ? { NOT: { [field]: unknown } } : { [field]: unknown };

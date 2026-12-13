@@ -54,7 +54,9 @@ export async function providerCounts(
         _count: { _all: true }
     });
     const byKey = new Map(groups.map((group) => [group.modelKey, group._count._all]));
-    return Object.fromEntries(cards.map((card) => [card.id, byKey.get(modelKeyOf(card.modelId)) ?? 0]));
+    return Object.fromEntries(
+        cards.map((card) => [card.id, byKey.get(modelKeyOf(card.modelId)) ?? 0])
+    );
 }
 
 /** Measured success and latency from per-hour sums. Pure. */
@@ -74,8 +76,14 @@ export function measuredOf(sum: {
 }
 
 /** The providers of the model an entry is, cheapest first, with what the router measured. */
-export async function modelProvidersOf(entryId: string, now = Date.now()): Promise<ModelProviderRow[]> {
-    const entry = await prisma.modelMarketEntry.findUnique({ where: { id: entryId }, select: { modelId: true } });
+export async function modelProvidersOf(
+    entryId: string,
+    now = Date.now()
+): Promise<ModelProviderRow[]> {
+    const entry = await prisma.modelMarketEntry.findUnique({
+        where: { id: entryId },
+        select: { modelId: true }
+    });
     if (!entry) return [];
     const rows = await prisma.modelMarketEntry.findMany({
         where: { modelKey: modelKeyOf(entry.modelId), source: { in: [...PROVIDER_SOURCES] } },
@@ -102,7 +110,10 @@ export async function modelProvidersOf(entryId: string, now = Date.now()): Promi
                   by: ["provider", "model"],
                   where: {
                       hour: { gte: new Date(now - WINDOW_MS) },
-                      OR: pairs.map((target) => ({ provider: target.provider, model: target.model }))
+                      OR: pairs.map((target) => ({
+                          provider: target.provider,
+                          model: target.model
+                      }))
                   },
                   _sum: { successes: true, failures: true, latencyMsSum: true, latencyCount: true }
               });
@@ -121,7 +132,10 @@ export async function modelProvidersOf(entryId: string, now = Date.now()): Promi
         const target = targets[at];
         return {
             id: row.id,
-            name: row.source === "models.dev" ? row.maker || row.source : (SOURCE_NAMES[row.source] ?? row.source),
+            name:
+                row.source === "models.dev"
+                    ? row.maker || row.source
+                    : (SOURCE_NAMES[row.source] ?? row.source),
             source: row.source,
             modelId: row.modelId,
             contextTokens: row.contextTokens,

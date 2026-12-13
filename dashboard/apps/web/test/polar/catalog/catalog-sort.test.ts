@@ -25,8 +25,10 @@ let table: Row[] = [];
 /** A small stand-in for the queries `searchSorted` makes: equality, gt/lt, NOT, AND/OR. */
 function matches(row: Record<string, unknown>, where: Record<string, unknown>): boolean {
     return Object.entries(where).every(([key, value]) => {
-        if (key === "AND") return (value as Record<string, unknown>[]).every((part) => matches(row, part));
-        if (key === "OR") return (value as Record<string, unknown>[]).some((part) => matches(row, part));
+        if (key === "AND")
+            return (value as Record<string, unknown>[]).every((part) => matches(row, part));
+        if (key === "OR")
+            return (value as Record<string, unknown>[]).some((part) => matches(row, part));
         if (key === "NOT") return !matches(row, value as Record<string, unknown>);
         const cell = row[key];
         if (value !== null && typeof value === "object") {
@@ -56,15 +58,31 @@ function order(rows: Row[], orderBy: unknown): Row[] {
 vi.mock("@polaris/db", () => ({
     prisma: {
         modelMarketEntry: {
-            findMany: async ({ where, orderBy, take }: { where: Record<string, unknown>; orderBy: unknown; take: number }) =>
-                order(table.filter((row) => matches(row as unknown as Record<string, unknown>, where)), orderBy).slice(0, take)
+            findMany: async ({
+                where,
+                orderBy,
+                take
+            }: {
+                where: Record<string, unknown>;
+                orderBy: unknown;
+                take: number;
+            }) =>
+                order(
+                    table.filter((row) =>
+                        matches(row as unknown as Record<string, unknown>, where)
+                    ),
+                    orderBy
+                ).slice(0, take)
         }
     }
 }));
 
 const { searchMarket } = await import("@/lib/marketplace/refresh");
 
-async function all(sort: { by: "priceIn" | "license"; dir: "asc" | "desc" }, take: number): Promise<string[]> {
+async function all(
+    sort: { by: "priceIn" | "license"; dir: "asc" | "desc" },
+    take: number
+): Promise<string[]> {
     const seen: string[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < 20; page++) {
@@ -90,7 +108,14 @@ beforeEach(() => {
 describe("sorted pages", () => {
     it("walks every row once, known values in order and unknown ones last", async () => {
         expect(await all({ by: "priceIn", dir: "asc" }, 2)).toEqual(["c", "f", "a", "d", "b", "e"]);
-        expect(await all({ by: "priceIn", dir: "desc" }, 2)).toEqual(["a", "d", "f", "c", "b", "e"]);
+        expect(await all({ by: "priceIn", dir: "desc" }, 2)).toEqual([
+            "a",
+            "d",
+            "f",
+            "c",
+            "b",
+            "e"
+        ]);
     });
 
     it("pages that end on the last known row still return every unknown one", async () => {
@@ -105,7 +130,10 @@ describe("sorted pages", () => {
 
 describe("the sort's pieces", () => {
     it("accepts a known column and refuses any other", () => {
-        expect(marketSearchSchema.parse({ sort: { by: "context", dir: "desc" } }).sort).toEqual({ by: "context", dir: "desc" });
+        expect(marketSearchSchema.parse({ sort: { by: "context", dir: "desc" } }).sort).toEqual({
+            by: "context",
+            dir: "desc"
+        });
         expect(() => marketSearchSchema.parse({ sort: { by: "password", dir: "asc" } })).toThrow();
     });
 
@@ -119,8 +147,18 @@ describe("the sort's pieces", () => {
     it("splits known from unknown by null for numbers and empty for words", () => {
         expect(sortKnownWhere("priceIn", false)).toEqual({ priceIn: null });
         expect(sortKnownWhere("license", false)).toEqual({ license: "" });
-        expect(sortAfterWhere({ by: "released", dir: "desc" }, { k: 1, v: 0, id: "x" })).toMatchObject({
-            AND: [{ NOT: { releasedAt: null } }, { OR: [{ releasedAt: { lt: new Date(0) } }, { releasedAt: new Date(0), id: { gt: "x" } }] }]
+        expect(
+            sortAfterWhere({ by: "released", dir: "desc" }, { k: 1, v: 0, id: "x" })
+        ).toMatchObject({
+            AND: [
+                { NOT: { releasedAt: null } },
+                {
+                    OR: [
+                        { releasedAt: { lt: new Date(0) } },
+                        { releasedAt: new Date(0), id: { gt: "x" } }
+                    ]
+                }
+            ]
         });
     });
 

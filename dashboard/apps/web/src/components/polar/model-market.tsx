@@ -85,7 +85,10 @@ function readPage(key: string): KeptPage | null {
 function keepPage(page: KeptPage): void {
     try {
         const others = readPages().filter((entry) => entry?.key !== page.key);
-        window.sessionStorage.setItem(PAGE_KEY, JSON.stringify([page, ...others].slice(0, PAGES_KEPT)));
+        window.sessionStorage.setItem(
+            PAGE_KEY,
+            JSON.stringify([page, ...others].slice(0, PAGES_KEPT))
+        );
     } catch {
         // Storage full or blocked: the next visit asks again.
     }
@@ -566,7 +569,11 @@ export function MarketSection({
                 </div>
             ) : null}
 
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("view.label")}>
+            <div
+                className="flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label={t("view.label")}
+            >
                 <Button
                     size="sm"
                     variant={view === "cards" ? "secondary" : "ghost"}

@@ -15,7 +15,15 @@ import { pickScopeSchema } from "@/lib/marketplace/pick-scope";
 import { polarChatHref } from "@/lib/polar/chat-link";
 import { marketFacets } from "@/lib/marketplace/facets";
 import { modelProvidersOf, providerCounts } from "@/lib/marketplace/providers";
-import { addPick, authorizeScope, cardsFor, ensureUsable, listPicks, removePick, searchOfferedOrgs } from "@/lib/marketplace/picks";
+import {
+    addPick,
+    authorizeScope,
+    cardsFor,
+    ensureUsable,
+    listPicks,
+    removePick,
+    searchOfferedOrgs
+} from "@/lib/marketplace/picks";
 
 const scoped = z.object({ scope: pickScopeSchema.default({ kind: "account" }) });
 const entrySchema = scoped.extend({ entryId: z.string().min(1).max(300) });
@@ -25,7 +33,10 @@ export async function searchMarketAction(input: unknown) {
     const { scope, ...search } = marketSearchSchema.extend(scoped.shape).parse(input);
     await authorizeScope(user, scope);
     const page = await searchMarket(search);
-    const [items, providers] = await Promise.all([cardsFor(user, scope, page.items), providerCounts(page.items)]);
+    const [items, providers] = await Promise.all([
+        cardsFor(user, scope, page.items),
+        providerCounts(page.items)
+    ]);
     return {
         items: items.map((item) => ({ ...item, providers: providers[item.id] ?? 0 })),
         nextCursor: page.nextCursor

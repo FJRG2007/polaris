@@ -79,8 +79,7 @@ export function ProviderRows({ entryId }: { entryId: string }) {
     }, [entryId, read]);
 
     const unknown = t("table.unknown");
-    const tokens = (value: number | null) =>
-        value === null ? DASH : compactTokens(value, locale);
+    const tokens = (value: number | null) => (value === null ? DASH : compactTokens(value, locale));
     const cost = (value: number | null) => (value === null ? DASH : price(value, DASH));
 
     return (
@@ -119,23 +118,44 @@ export function ProviderRows({ entryId }: { entryId: string }) {
                             >
                                 {row.name}
                             </p>
-                            <dl className={cn(settingType.hint, "grid grid-cols-3 gap-2 sm:grid-cols-5")}>
-                                <Fact label={t("drawer.priceIn")} value={cost(row.priceIn)} title={row.priceIn === null ? unknown : undefined} />
+                            <dl
+                                className={cn(
+                                    settingType.hint,
+                                    "grid grid-cols-3 gap-2 sm:grid-cols-5"
+                                )}
+                            >
+                                <Fact
+                                    label={t("drawer.priceIn")}
+                                    value={cost(row.priceIn)}
+                                    title={row.priceIn === null ? unknown : undefined}
+                                />
                                 <Fact
                                     label={t("drawer.priceCachedIn")}
                                     value={cost(row.priceCachedIn)}
                                     title={row.priceCachedIn === null ? unknown : undefined}
                                 />
-                                <Fact label={t("drawer.priceOut")} value={cost(row.priceOut)} title={row.priceOut === null ? unknown : undefined} />
+                                <Fact
+                                    label={t("drawer.priceOut")}
+                                    value={cost(row.priceOut)}
+                                    title={row.priceOut === null ? unknown : undefined}
+                                />
                                 <Fact
                                     label={t("drawer.context")}
                                     value={tokens(row.contextTokens)}
-                                    title={row.contextTokens === null ? unknown : row.contextTokens.toLocaleString(locale)}
+                                    title={
+                                        row.contextTokens === null
+                                            ? unknown
+                                            : row.contextTokens.toLocaleString(locale)
+                                    }
                                 />
                                 <Fact
                                     label={t("drawer.maxOutput")}
                                     value={tokens(row.maxOutputTokens)}
-                                    title={row.maxOutputTokens === null ? unknown : row.maxOutputTokens.toLocaleString(locale)}
+                                    title={
+                                        row.maxOutputTokens === null
+                                            ? unknown
+                                            : row.maxOutputTokens.toLocaleString(locale)
+                                    }
                                 />
                             </dl>
                             <p className={settingType.hint}>
@@ -148,7 +168,9 @@ export function ProviderRows({ entryId }: { entryId: string }) {
                                           row.measured.latencyMs === null
                                               ? null
                                               : t("drawer.latency", {
-                                                    seconds: (row.measured.latencyMs / 1000).toFixed(1)
+                                                    seconds: (
+                                                        row.measured.latencyMs / 1000
+                                                    ).toFixed(1)
                                                 })
                                       ]
                                           .filter(Boolean)
