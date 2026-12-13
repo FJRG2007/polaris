@@ -53,7 +53,6 @@ import { keyedHash } from "./keys";
 import { recordAudit } from "@/lib/audit-service";
 import { securityProfileOf } from "@/lib/security-profile";
 import { requestFromTrustedDevice } from "@/lib/device-trust";
-import { askSessionAgain } from "@/lib/two-factor-policy-service";
 import { requestDeviceMarks } from "@/lib/device-sessions/device-key";
 import { readDbscValue, requestDbscCookie, requestRotor } from "./cookies";
 
@@ -319,27 +318,28 @@ export interface RiskVerdict {
     readonly detail: Record<string, string | number | null>;
 }
 
-/** What the guard does with a session the engine judged: end it, ask it again, or serve it. */
-export type RiskJudgment = RiskVerdict | "ask-again" | null;
+/** What the guard does with a session the engine judged: end it, or serve it. */
+export type RiskJudgment = RiskVerdict | null;
 
 /**
- * A bound session whose browser no longer has its key: the key was wiped (a
- * browser that clears storage it has not seen used for a week, site data
- * cleared, a private window closed), or a copy of the cookie is being used
- * where the key never was. Nothing tells the two apart, so this never ends the
- * session. It raises the score, unbinds the session so the browser can enroll a
- * new key, and asks for the second step again first, so a copied cookie gets no
- * further than that step. Says whether a step is now owed ("asked"), or the
- * session was only unbound because no step can be asked ("unbound": the browser
- * enrolls again), or nothing changed because another call got there first or
- * the write failed. Never throws.
+ * A bound session whose browser no longer has its key, rotating cookie or
+ * DBSC cookie: the key was wiped (a browser that clears storage it has not seen
+ * used for a week, site data cleared, a private window closed), the client did
+ * not keep the cookie across a navigation, or a copy of the cookie is being
+ * used where the key never was. Nothing tells these apart, so this never ends
+ * the session and never asks for the second step again (BUG-0387): it raises
+ * the score and unbinds the session so the client enrolls again. A copied
+ * cookie that presents no rotor or key is therefore served until a wrong key
+ * or a reused rotor gives it away. Says whether the session was unbound
+ * ("unbound"), or nothing changed because another call got there first or the
+ * write failed ("unchanged"). Never throws.
  */
 export async function deviceKeyLost(
     risk: SessionRiskRow,
     via: "device-key" | "dbsc" | "rotor",
     detail: Record<string, string | null>,
     sessionCreatedAt: Date
-): Promise<"asked" | "unbound" | "unchanged"> {
+): Promise<"unbound" | "unchanged"> {
     try {
         // The rotor forgets what it saw, never what it issued: a generation is
         // only ever handed out once, so a value from before the loss can never
@@ -374,15 +374,14 @@ export async function deviceKeyLost(
             data: { ...unbind, ...(columns as Prisma.SessionRiskUpdateManyMutationInput) }
         });
         if (count === 0) return "unchanged";
-        const asked = await askSessionAgain(risk.userId, risk.sessionId, "device-key-lost");
         await recordAudit({
             actorId: risk.userId,
             action: "account.session.reconfirm",
             targetType: "session",
             targetId: risk.sessionId,
-            metadata: { reasons: ["device-key-lost"], via, asked, ...detail }
+            metadata: { reasons: ["device-key-lost"], via, asked: false, ...detail }
         });
-        return asked ? "asked" : "unbound";
+        return "unbound";
     } catch (error) {
         console.error("polaris: lost device key not handled:", error);
         return "unchanged";
@@ -428,13 +427,8 @@ export async function judgeSessionRisk(input: {
             };
         }
         if (!rotorSent && risk.rotorSeen > 0) {
-            const lost = await deviceKeyLost(
-                risk,
-                "rotor",
-                { presented: "no-rotor" },
-                input.sessionCreatedAt
-            );
-            return lost === "asked" ? "ask-again" : null;
+            await deviceKeyLost(risk, "rotor", { presented: "no-rotor" }, input.sessionCreatedAt);
+            return null;
         }
         const data: Prisma.SessionRiskUpdateInput = {};
         if (rotor === "advance" && presented !== null) {
@@ -449,13 +443,13 @@ export async function judgeSessionRisk(input: {
             now
         });
         if (proof === "lapsed") {
-            const lost = await deviceKeyLost(
+            await deviceKeyLost(
                 risk,
                 "device-key",
                 { provenAt: risk.provenAt?.toISOString() ?? null },
                 input.sessionCreatedAt
             );
-            return lost === "asked" ? "ask-again" : null;
+            return null;
         }
         if (proof === "start-overdue") data.proofOverdueSince = now;
         if (risk.dbscId) {
@@ -474,15 +468,15 @@ export async function judgeSessionRisk(input: {
                     overdueSince: risk.dbscOverdueSince,
                     now
                 });
-                if (dbsc === "lapsed")
-                    return (await deviceKeyLost(
+                if (dbsc === "lapsed") {
+                    await deviceKeyLost(
                         risk,
                         "dbsc",
                         { presented: "no-cookie" },
                         input.sessionCreatedAt
-                    )) === "asked"
-                        ? "ask-again"
-                        : null;
+                    );
+                    return null;
+                }
                 if (dbsc === "start-overdue") data.dbscOverdueSince = now;
             }
         }
