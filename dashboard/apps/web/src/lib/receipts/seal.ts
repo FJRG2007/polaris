@@ -136,11 +136,14 @@ function keyedTag(key: Buffer, label: string, value: string, length: number): Bu
 /**
  * One form per address, so the tag made at send time matches the one worked
  * out from the account at check time: trimmed and lowercased, and a phone
- * number down to its digits and leading plus.
+ * number - written out, or as the WhatsApp id a chat knows it by - down to its
+ * digits.
  */
 export function normalizeRecipient(value: string): string {
     const trimmed = value.trim().toLowerCase();
-    if (/^\+?[\d\s().-]{5,}$/.test(trimmed)) return trimmed.replace(/(?!^\+)[^\d]/g, "");
+    const jid = /^(\d{5,})@(?:c\.us|s\.whatsapp\.net)$/.exec(trimmed);
+    if (jid?.[1]) return jid[1];
+    if (/^\+?[\d\s().-]{5,}$/.test(trimmed)) return trimmed.replace(/\D/g, "");
     return trimmed;
 }
 

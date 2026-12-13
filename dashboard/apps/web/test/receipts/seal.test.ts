@@ -126,7 +126,14 @@ describe("a pasted receipt", () => {
 describe("recipient addresses", () => {
     it("match however the address was written", () => {
         expect(seal.normalizeRecipient(" Someone@Example.TEST ")).toBe("someone@example.test");
-        expect(seal.normalizeRecipient("+34 600 11-22-33")).toBe("+34600112233");
+        expect(seal.normalizeRecipient("+34 600 11-22-33")).toBe("34600112233");
+        expect(seal.normalizeRecipient("34600112233@c.us")).toBe("34600112233");
+        expect(seal.normalizeRecipient("34600112233@s.whatsapp.net")).toBe("34600112233");
+        expect(
+            seal
+                .recipientTagFor(key, "34600112233@c.us")
+                .equals(seal.recipientTagFor(key, "+34600112233"))
+        ).toBe(true);
         expect(
             seal
                 .recipientTagFor(key, "+34 600 112 233")

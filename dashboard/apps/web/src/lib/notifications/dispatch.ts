@@ -76,13 +76,13 @@ async function webhookReceipt(
 }
 
 /**
- * Whether Polaris can vouch for an alert's words with a receipt. Not for one
- * that carries what a person wrote - a mention, a comment, a reminder's
- * excerpt, marked by a `null` dedupKey - because a receipt on it would say
- * "sent by Polaris" about somebody else's link or request.
+ * Whether Polaris can vouch for an alert's words with a receipt: only when the
+ * caller said so with `vouch`, and never for one marked as carrying what a
+ * person wrote (a `null` dedupKey), because a receipt on it would say "sent by
+ * Polaris" about somebody else's link or request.
  */
 function vouches(input: NotifyInput): boolean {
-    return input.dedupKey !== null;
+    return input.vouch === true && input.dedupKey !== null;
 }
 
 /** One thing worth telling somebody about. */
@@ -138,6 +138,14 @@ export interface NotifyInput {
      * ceiling.
      */
     dedupKey?: string | null;
+    /**
+     * Seal a receipt onto the mail, text and webhook copies, so the reader can
+     * check it under Account > Security. Only for an alert whose every word is
+     * Polaris's own: catalog text and values Polaris worked out, never a name,
+     * a message, a user agent or anything else somebody else typed. Left out,
+     * no receipt.
+     */
+    vouch?: boolean;
     /**
      * Also send it to the account's subscribed devices (Web Push), drawn with
      * these extras. Only while the bell rule is on and nothing holds it back -
@@ -384,7 +392,12 @@ async function deliverDestination(
                       url: await absoluteHref(input.href),
                       at: new Date().toISOString(),
                       receipt: vouches(input)
-                          ? await webhookReceipt(input.userId, "notification", destination, input.event)
+                          ? await webhookReceipt(
+                                input.userId,
+                                "notification",
+                                destination,
+                                input.event
+                            )
                           : undefined
                   }
               );

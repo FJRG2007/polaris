@@ -150,7 +150,8 @@ export async function signOutOtherAccounts(
                     event: "account.session.sharedDevice",
                     title: t("sharedDeviceLost.title"),
                     body: t("sharedDeviceLost.body", { count: ended.count }),
-                    href: "/account/sessions"
+                    href: "/account/sessions",
+                    vouch: true
                 })
             )
             .catch((caught: unknown) =>

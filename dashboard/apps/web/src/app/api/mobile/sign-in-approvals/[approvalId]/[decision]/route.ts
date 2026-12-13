@@ -63,7 +63,8 @@ async function tellAccount(userId: string, mismatch: boolean): Promise<void> {
         title: t("account.signInRefusedTitle"),
         body: t(mismatch ? "account.signInMismatchBody" : "account.signInRefusedBody"),
         href: "/account/security",
-        actionRequired: true
+        actionRequired: true,
+        vouch: true
     }).catch(() => undefined);
 }
 

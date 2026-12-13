@@ -689,4 +689,7 @@ Telemetry (what breaks):
   message) answers every token that is not this account's own - forged,
   tampered, somebody else's, under a key long gone - the same way, and is rate
   limited per account, since the check is the one way anybody could probe a
-  token.
+  token. An alert only carries one when its caller passes `vouch`
+  (`lib/notifications/dispatch.ts`): opt-in, because most alerts quote a name,
+  a message or a user agent somebody else chose, and a receipt on those would
+  call their words Polaris's.
