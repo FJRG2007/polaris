@@ -625,6 +625,13 @@ jobs:
       - run: node apps/web/scripts/copy-core-rs-assets.mjs
         env:
           POLARIS_CORE_RS_REQUIRED: "1"
+      # The runner image ships an apt source for packages.microsoft.com that has
+      # answered 403 ("no longer signed"), and one dead source makes the
+      # `apt-get update` behind --with-deps exit 100. Nothing here installs from it.
+      - name: Drop the runner's unreachable Microsoft apt source
+        run: |
+          dead=$(sudo grep -rlE 'packages\.microsoft\.com' /etc/apt/sources.list.d/ || true)
+          if [ -n "$dead" ]; then echo "$dead" | xargs sudo rm -f; fi
       - run: npx playwright install --with-deps chromium
       - name: MLS device tests against the route
         env:

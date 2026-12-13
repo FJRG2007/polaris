@@ -64,7 +64,7 @@ export function SessionLimitView({ cap, sessions }: { cap: number; sessions: Sea
                                     className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3"
                                 >
                                     <MonitorSmartphone className="size-5 shrink-0 text-muted-foreground" />
-                                    <div className="min-w-0 flex-1">
+                                    <div className="min-w-0 flex-1 basis-48">
                                         <p className="truncate text-sm" title={seatLabel(session)}>
                                             {seatLabel(session)}
                                         </p>
