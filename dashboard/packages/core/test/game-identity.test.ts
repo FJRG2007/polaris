@@ -56,6 +56,18 @@ describe("which game a report is", () => {
         expect(identifyGame({ key: "tetris.exe", name: "Tetris" }, known)).toEqual({ key: "tetris.exe", name: "Tetris" });
     });
 
+    it("never folds two programs into one by a folder's or a runtime's name", () => {
+        const known = [{ key: "one.exe", name: "bin" }];
+        expect(identifyGame({ key: "two.exe", name: "bin" }, known)).toEqual({ key: "two.exe", name: "bin" });
+        expect(identifyGame({ key: "two.exe", name: "" }, [{ key: "one.exe", name: "" }]).key).toBe("two.exe");
+        const { seen, moved } = mergeSeenGames([
+            { key: "one.exe", name: "bin", seenAt: "2026-12-08T10:00:00.000Z" },
+            { key: "two.exe", name: "bin", seenAt: "2026-12-07T10:00:00.000Z" }
+        ]);
+        expect(seen.map((entry) => entry.key)).toEqual(["one.exe", "two.exe"]);
+        expect(mergeHiddenGames(["two.exe"], moved)).toEqual(["two.exe"]);
+    });
+
     it("keeps the name somebody gave a program of their own, and the game's key", () => {
         expect(identifyGame({ key: "fortnitelauncher.exe", name: "Mine" }, [], new Set(["fortnitelauncher.exe"]))).toEqual({
             key: FORTNITE,

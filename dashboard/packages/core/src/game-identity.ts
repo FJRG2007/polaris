@@ -27,7 +27,7 @@
  * names it sits beside.
  */
 
-import { canonicalGameName } from "./generic-game-names.js";
+import { canonicalGameName, isGenericGameName } from "./generic-game-names.js";
 
 export interface KnownGame {
     /** What the card says: "Playing <name>". */
@@ -114,8 +114,9 @@ export function gameProgramsOf(key: string): readonly string[] {
  *
  * A listed game is its first program and its listed name. Otherwise a game
  * already remembered under the same name (`known`, newest first) is that game,
- * so two programs of one store game are one entry; and failing both it is the
- * program it arrived as, named without its alias. `custom` are the programs the
+ * so two programs of one store game are one entry, unless that name is a
+ * folder's or a runtime's; and failing both it is the program it arrived as,
+ * named without its alias. `custom` are the programs the
  * account named itself: the name they gave is kept, the key is still the game's.
  */
 export function identifyGame(
@@ -130,8 +131,8 @@ export function identifyGame(
         return { key, name: own ? game.name : listed.name };
     }
     const name = own ? game.name : canonicalGameName(game.name);
-    const wanted = gameNameKey(game.name);
-    const same = known.find((entry) => entry.key === game.key || gameNameKey(entry.name) === wanted);
+    const wanted = isGenericGameName(game.name) ? undefined : gameNameKey(game.name);
+    const same = known.find((entry) => entry.key === game.key || (wanted !== undefined && gameNameKey(entry.name) === wanted));
     return { key: same?.key ?? game.key, name };
 }
 

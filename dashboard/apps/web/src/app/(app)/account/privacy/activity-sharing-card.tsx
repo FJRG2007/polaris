@@ -112,15 +112,19 @@ export function ActivitySharingCard({
     // already hidden even if they have since dropped off the seen list.
     const games = new Map<string, string>();
     for (const game of seenGames) games.set(game.key, game.name);
-    for (const game of draft.customGames)
-        if (!games.has(game.executable)) games.set(game.executable, game.name);
+    const customKeys = new Set(draft.customGames.map((game) => game.executable));
+    const added = new Map<string, string[]>();
+    for (const game of draft.customGames) {
+        const key = core.identifyGame({ key: game.executable, name: game.name }, seenGames, customKeys).key;
+        games.set(key, game.name);
+        added.set(key, [...(added.get(key) ?? []), game.executable]);
+    }
     // A hidden game no longer on the seen list is named by the games list when
     // it is one of its games, never by its bare program.
     for (const key of draft.hiddenGames)
         if (!games.has(key)) games.set(key, core.knownGameOf({ key })?.name ?? key);
 
     const off = !draft.share;
-    const added = new Set(draft.customGames.map((game) => game.executable));
     const seenAt = new Map(seenGames.map((game) => [game.key, game.seenAt]));
     // Discord's panel above the list: the game being played right now, from the
     // same presence everybody else sees, or that there is none.
@@ -283,7 +287,7 @@ export function ActivitySharingCard({
                                 {[...games].map(([key, name]) => {
                                     const hidden = draft.hiddenGames.includes(key);
                                     const seen = seenAt.get(key);
-                                    const own = added.has(key);
+                                    const own = added.get(key);
                                     return (
                                         <li key={key} className="flex items-center gap-3 px-3 py-2">
                                             <GameMark name={name} gameId={null} />
@@ -350,7 +354,7 @@ export function ActivitySharingCard({
                                                         commit((state) => ({
                                                             ...state,
                                                             customGames: state.customGames.filter(
-                                                                (entry) => entry.executable !== key
+                                                                (entry) => !own.includes(entry.executable)
                                                             )
                                                         }))
                                                     }

@@ -60,11 +60,11 @@ const SEEN: core.SeenGame[] = [
     { key: "hollow_knight.exe", name: "Hollow Knight", seenAt: "2026-10-10T20:00:00.000Z" }
 ];
 
-function draw(settings: Partial<core.ActivitySettings> = {}) {
+function draw(settings: Partial<core.ActivitySettings> = {}, seen: core.SeenGame[] = SEEN) {
     return render(
         <ActivitySharingCard
             settings={{ ...core.DEFAULT_ACTIVITY_SETTINGS, ...settings }}
-            seenGames={SEEN}
+            seenGames={seen}
             spotify="linked"
             userId="ada"
         />,
@@ -155,6 +155,17 @@ describe("Registered games", () => {
         expect(within(rowOf("My Game")).getByText("Added by you")).toBeDefined();
         await user.click(screen.getByRole("button", { name: "Remove My Game" }));
         expect(screen.queryByText("My Game", { selector: "li span" })).toBeNull();
+        await vi.waitFor(() => expect(saved).toHaveBeenCalled());
+        expect(saved.mock.calls[0]?.[0].customGames).toEqual([]);
+    });
+
+    it("lists a game somebody added under another program of a listed game once, and takes it off again", async () => {
+        const user = userEvent.setup();
+        draw({ customGames: [{ executable: "fortnitelauncher.exe", name: "Mine" }] }, [
+            { key: "fortniteclient-win64-shipping.exe", name: "Mine", seenAt: "2026-10-17T20:00:00.000Z" }
+        ]);
+        expect(screen.getAllByText("Mine", { selector: "li span" })).toHaveLength(1);
+        await user.click(screen.getByRole("button", { name: "Remove Mine" }));
         await vi.waitFor(() => expect(saved).toHaveBeenCalled());
         expect(saved.mock.calls[0]?.[0].customGames).toEqual([]);
     });
