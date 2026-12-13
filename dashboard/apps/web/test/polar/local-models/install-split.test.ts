@@ -28,6 +28,14 @@ describe("splitting the install list", () => {
         }
     });
 
+    it("narrows the machine's list to what is still under way for a screen that lists the installed ones itself", () => {
+        expect(KINDS.filter((state) => inShow({ state } as never, "pending")).map((state) => state.kind)).toEqual([
+            "pulling",
+            "paused",
+            "failed"
+        ]);
+    });
+
     it("leaves only what is not on the machine to the marketplace", () => {
         expect(KINDS.filter((state) => inShow({ state } as never, "available"))).toEqual([
             { kind: "available" }

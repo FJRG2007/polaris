@@ -23,6 +23,7 @@ import Link from "next/link";
 import { ArrowDownUp, Check, History, Shuffle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntegrationLogo } from "@/components/logos";
+import { distinctNames } from "@/lib/agents/model-names";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -67,26 +68,6 @@ export interface ModelSelectorProvider {
         reasoning: boolean;
         attachment?: boolean;
     }>;
-}
-
-/**
- * One provider's models with every name told apart: two models one list names
- * the same ("Qwen4 35B" for several ids) are shown with their id after the
- * name, so a picker never offers the same line twice. Pure.
- */
-export function distinctNames<M extends { model: string; name: string }>(
-    models: readonly M[]
-): M[] {
-    const counts = new Map<string, number>();
-    for (const entry of models) {
-        const key = entry.name.toLowerCase();
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return models.map((entry) =>
-        (counts.get(entry.name.toLowerCase()) ?? 0) > 1 && entry.name !== entry.model
-            ? { ...entry, name: `${entry.name} - ${entry.model}` }
-            : entry
-    );
 }
 
 /** The mark a provider draws: the free tier is OpenCode Zen's. */

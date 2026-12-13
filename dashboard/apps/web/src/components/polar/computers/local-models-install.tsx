@@ -55,13 +55,16 @@ function placeWords(t: Say, place: InstallPlace): Say {
     }) as unknown as Say;
 }
 
-/** Which rows a screen lists: all of them, what the machine has or is getting, or what it could get. */
-export type InstallShow = "all" | "installed" | "available";
+/** Which rows a screen lists: all of them, what the machine has or is getting, only what is
+ *  getting (pulling, paused or failed), or what it could get. */
+export type InstallShow = "all" | "installed" | "pending" | "available";
 
 /** Whether a row belongs to `show`. Pure. */
 export function inShow(row: Pick<InstallRow, "state">, show: InstallShow): boolean {
     if (show === "all") return true;
-    return show === "available" ? row.state.kind === "available" : row.state.kind !== "available";
+    if (show === "available") return row.state.kind === "available";
+    if (show === "pending") return row.state.kind !== "available" && row.state.kind !== "installed";
+    return row.state.kind !== "available";
 }
 
 /** A press the runner has not answered yet, by tag (`runtime` for the runtime). */

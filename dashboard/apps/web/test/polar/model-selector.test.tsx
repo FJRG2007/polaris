@@ -8,8 +8,8 @@
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { distinctNames } from "@/lib/agents/model-names";
 import {
-    distinctNames,
     firstModels,
     ModelSelector,
     MODELS_PAGE,

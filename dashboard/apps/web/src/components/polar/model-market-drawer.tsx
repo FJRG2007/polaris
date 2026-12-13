@@ -12,9 +12,8 @@ import type { ReactNode } from "react";
 import { runAction } from "@/lib/run-action";
 import { useCallback, useEffect, useState } from "react";
 import type { MarketItem } from "@/lib/marketplace/picks";
-import { price } from "@/components/polar/model-market-card";
+import { marketLogoSlug, price } from "@/components/polar/model-market-card";
 import { IntegrationLogo } from "@/components/logos";
-import { marketLogoCandidates } from "@/lib/marketplace/logo";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { ModelProviderRow } from "@/lib/marketplace/providers";
 import { compactTokens, DASH } from "@/components/polar/model-market-table";
@@ -123,13 +122,10 @@ export function ProviderRows({ entryId }: { entryId: string }) {
                                 title={`${row.name} - ${row.modelId}`}
                             >
                                 <IntegrationLogo
-                                    slug={
-                                        marketLogoCandidates({
-                                            id: row.id,
-                                            source: row.source,
-                                            maker: row.name
-                                        })[0] ?? row.name
-                                    }
+                                    slug={marketLogoSlug(
+                                        { id: row.id, source: row.source, maker: row.name },
+                                        row.name
+                                    )}
                                     name={row.name}
                                     className="size-4 shrink-0"
                                 />

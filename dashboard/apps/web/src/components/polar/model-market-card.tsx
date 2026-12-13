@@ -30,6 +30,12 @@ export function price(value: number | null, unknown: string): string {
     return value === 0 ? "$0" : `$${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`;
 }
 
+/** The first of a catalog entry's logo candidates the registry has a mark for, else the best guess. */
+export function marketLogoSlug(entry: { id: string; source: string; maker: string }, fallback: string): string {
+    const candidates = marketLogoCandidates(entry);
+    return candidates.find((candidate) => hasIntegrationLogo(candidate)) ?? candidates[0] ?? fallback;
+}
+
 /** The maker's own mark when the registry has one, its monogram when not. */
 export function MakerLogo({
     model,
@@ -38,12 +44,9 @@ export function MakerLogo({
     model: Pick<MarketItem, "id" | "source" | "maker" | "name">;
     className?: string;
 }) {
-    const candidates = marketLogoCandidates(model);
-    const slug =
-        candidates.find((candidate) => hasIntegrationLogo(candidate)) ?? candidates[0] ?? "model";
     return (
         <IntegrationLogo
-            slug={slug}
+            slug={marketLogoSlug(model, "model")}
             name={model.maker || model.name}
             className={cn(className, "shrink-0")}
         />

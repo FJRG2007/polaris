@@ -14,6 +14,7 @@
  * otherwise, only while the tab is on screen.
  */
 
+import Link from "next/link";
 import * as core from "@polaris/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -48,6 +49,7 @@ import {
     Pause,
     Play,
     RotateCw,
+    Search,
     Settings2,
     Square,
     Trash2,
@@ -59,6 +61,7 @@ import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 import type { ModelRow, RunnerView } from "@/lib/polar/local-models/runtime";
 import type { DownloadView } from "@/lib/polar/local-models/downloads";
 import type { PresetView } from "@/lib/polar/local-models/presets";
+import { marketplaceHref } from "@/lib/marketplace/address";
 import {
     ENGINES,
     FLASH_ATTENTION,
@@ -278,15 +281,7 @@ export function PolarLocalModels() {
                                 <ModelsTab t={t} screen={screen} act={act} onChanged={read} />
                             ) : null}
                             {shownTab === "models" && screen.admin && screen.serverId ? (
-                                <ServerModels
-                                    serverId={screen.serverId}
-                                    show="installed"
-                                    empty={
-                                        <p className={settingType.hint}>
-                                            {t("computers.install.findEmpty")}
-                                        </p>
-                                    }
-                                />
+                                <ServerModels serverId={screen.serverId} show="pending" />
                             ) : null}
                             {shownTab === "downloads" ? (
                                 <DownloadsTab t={t} downloads={screen.downloads} act={act} />
@@ -459,6 +454,16 @@ function ModelsTab({
                         screen.admin
                             ? t("localModels.studio.emptyAdmin")
                             : t("localModels.studio.emptyHint")
+                    }
+                    action={
+                        screen.admin ? (
+                            <Button asChild size="sm">
+                                <Link href={marketplaceHref({ runsOn: ["server"] })}>
+                                    <Search className="size-4" aria-hidden />
+                                    {t("localModels.studio.find.open")}
+                                </Link>
+                            </Button>
+                        ) : undefined
                     }
                 />
             ) : (

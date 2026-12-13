@@ -20,9 +20,8 @@ import { cn, settingType, Skeleton } from "@polaris/ui";
 import type { MarketItem } from "@/lib/marketplace/picks";
 import { IntegrationLogo } from "@/components/logos";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { marketLogoCandidates } from "@/lib/marketplace/logo";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { list, MakerLogo, price } from "@/components/polar/model-market-card";
+import { list, MakerLogo, marketLogoSlug, price } from "@/components/polar/model-market-card";
 import type { MarketSort, MarketSortBy } from "@/lib/marketplace/search";
 import { VirtualTableBody } from "@/components/paged-list/virtual-table-body";
 
@@ -85,8 +84,8 @@ interface Column extends ColumnRoom {
 
 /** The added mark: the first to give way, since the row's button says it too. */
 export const ADDED_COLUMN: ColumnRoom = { id: "added", rem: 5.5, priority: 0 };
-/** The row's actions, always drawn. */
-export const ACTIONS_COLUMN: ColumnRoom = { id: "actions", rem: 7.5 };
+/** The row's actions (download and add or remove), always drawn. */
+export const ACTIONS_COLUMN: ColumnRoom = { id: "actions", rem: 8.5 };
 
 /**
  * The columns that fit `width` pixels: every one while they all fit, else the
@@ -189,6 +188,7 @@ export function marketColumns(words: ColumnWords): Column[] {
             sort: "context",
             numeric: true,
             rem: 5.5,
+            priority: 11,
             cell: (model) => tokens(model.contextTokens)
         },
         {
@@ -212,6 +212,7 @@ export function marketColumns(words: ColumnWords): Column[] {
             sort: "priceIn",
             numeric: true,
             rem: 6,
+            priority: 12,
             cell: (model) => cost(model.priceIn)
         },
         {
@@ -227,6 +228,7 @@ export function marketColumns(words: ColumnWords): Column[] {
             sort: "priceOut",
             numeric: true,
             rem: 6.5,
+            priority: 10,
             cell: (model) => cost(model.priceOut)
         },
         {
@@ -299,9 +301,7 @@ function ProviderStack({ names, children }: { names: readonly string[]; children
                     {shown.map((name) => (
                         <IntegrationLogo
                             key={name}
-                            slug={
-                                marketLogoCandidates({ id: "", source: "", maker: name })[0] ?? name
-                            }
+                            slug={marketLogoSlug({ id: "", source: "", maker: name }, name)}
                             name={name}
                             className="size-4"
                         />

@@ -26,6 +26,7 @@ import { INDEX_MONOGRAMS, PROVIDER_LOGO_FILES } from "@/components/provider-logo
 import { vendorKey } from "@/components/model-keys/connection-hub";
 import { KEYLESS_PROVIDERS } from "@/lib/polar/keyless";
 import { marketLogoCandidates } from "@/lib/marketplace/logo";
+import { marketLogoSlug } from "@/components/polar/model-market-card";
 
 describe("integration logos", () => {
     it("resolves the model makers a picker draws beside a model", () => {
@@ -307,7 +308,8 @@ describe("provider marks where the picker draws them", () => {
 
     it("draws the marketplace's provider names with their own marks", () => {
         for (const name of ["OpenRouter", "Amazon Bedrock"]) {
-            const slug = marketLogoCandidates({ id: "", source: "", maker: name })[0]!;
+            const slug = marketLogoSlug({ id: "", source: "", maker: name }, name);
+            expect(hasIntegrationLogo(slug), name).toBe(true);
             const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name }));
             expect(generic(markup), name).toBe(false);
         }

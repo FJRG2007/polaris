@@ -43,6 +43,7 @@ export const MAKER_LOGO: Readonly<Record<string, string>> = {
     "aionlabs": "aion",
     "huggingfacetb": "huggingface",
     "nvidia": "nvidia",
+    "amazon-bedrock": "aws",
     "ai2": "allenai"
 };
 

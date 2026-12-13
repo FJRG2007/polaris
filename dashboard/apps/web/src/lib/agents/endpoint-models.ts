@@ -23,6 +23,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { listedAsChat } from "@/lib/agents/model-kind";
+import { distinctNames } from "@/lib/agents/model-names";
 import { configuredRequest, readCapped } from "@/lib/safe-fetch";
 import { catalogProviders } from "@/lib/integrations/provider-catalog-snapshot";
 import { isRunnable } from "@/lib/integrations/provider-record";
@@ -97,21 +98,9 @@ export function parseEndpointModels(
             (entry) => !entry.alias_of || entry.alias_of === entry.id || !seen.has(entry.alias_of)
         )
         .slice(0, most);
-    const named = new Map<string, number>();
-    for (const entry of kept) {
-        const name = (entry.name ?? entry.id).toLowerCase();
-        named.set(name, (named.get(name) ?? 0) + 1);
-    }
-    return kept.map((entry) => {
-        const name = entry.name ?? entry.id;
-        const shared = (named.get(name.toLowerCase()) ?? 0) > 1 && name !== entry.id;
-        return {
-            slug: `${provider}/${entry.id}`,
-            provider,
-            modelId: entry.id,
-            name: shared ? `${name} - ${entry.id}`.slice(0, 200) : name
-        };
-    });
+    return distinctNames(
+        kept.map((entry) => ({ model: entry.id, name: entry.name ?? entry.id }))
+    ).map(({ model, name }) => ({ slug: `${provider}/${model}`, provider, modelId: model, name }));
 }
 
 /** The providers reached by an endpoint of their own, at most `MAX_PROVIDERS`. */
