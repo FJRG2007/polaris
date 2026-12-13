@@ -197,7 +197,7 @@ export function DeviceSessionRows({
                             </>
                         )}
                         <td className="px-3 py-2">
-                            <div className="flex flex-wrap justify-end gap-1">
+                            <div className="flex flex-nowrap justify-end gap-1">
                                 {activityHref ? (
                                     <ActivityLink href={activityHref(session)} device={named} />
                                 ) : null}

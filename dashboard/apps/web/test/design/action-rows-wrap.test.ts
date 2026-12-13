@@ -14,6 +14,11 @@
  * switch, must carry `flex-wrap`. A tile's strip that opens with a truncating
  * name (`min-w-0`) is left to truncate. `DialogFooter`
  * itself wraps (`packages/ui/src/components/dialog.tsx`).
+ *
+ * The exception is a table row's own actions (a switch, edit, a menu) in a
+ * cell: the column is as wide as they are, so wrapping stacks them one on top
+ * of the other and makes every row three times taller (BUG-0385). Those rows
+ * say `flex-nowrap`, and a wrapping one inside a `<td>` is refused.
  */
 
 import { describe, expect, it } from "vitest";
@@ -48,6 +53,34 @@ function rowBody(lines: readonly string[], index: number): string[] {
     return lines.slice(index + 1, end === -1 ? index + 1 : end);
 }
 
+/** Whether the line at `index` sits inside a table cell opened just above it. */
+function insideCell(lines: readonly string[], index: number): boolean {
+    for (let at = index - 1; at >= Math.max(0, index - 15); at--) {
+        if (lines[at]!.includes("</td>")) return false;
+        if (/<td\b/.test(lines[at]!)) return true;
+    }
+    return false;
+}
+
+/** Every end-aligned row inside a table cell that wraps, as `file:line`. */
+function stackedCellRows(): string[] {
+    const found: string[] = [];
+    for (const file of ROOTS.flatMap(files)) {
+        const lines = readFileSync(file, "utf8").split("\n");
+        lines.forEach((line, index) => {
+            const classes = ROW.exec(line)?.[1]?.split(/\s+/);
+            if (
+                !classes?.includes("flex") ||
+                !classes.includes("justify-end") ||
+                !classes.includes("flex-wrap")
+            )
+                return;
+            if (insideCell(lines, index)) found.push(`${relative(DASHBOARD, file)}:${index + 1}`);
+        });
+    }
+    return found;
+}
+
 /** Every row of buttons that does not wrap, as `file:line`. */
 function squeezedRows(): string[] {
     const found: string[] = [];
@@ -62,6 +95,7 @@ function squeezedRows(): string[] {
             )
                 return;
             const endRow =
+                !insideCell(lines, index) &&
                 classes.includes("justify-end") &&
                 classes.some((name) => name.startsWith("gap-")) &&
                 BUTTON_FIRST.test(lines[index + 1] ?? "");
@@ -81,6 +115,11 @@ describe("Rows of buttons", () => {
     // Reads every component in the dashboard: give a busy machine time to.
     it("wrap when the dialog is too narrow for them", { timeout: 60_000 }, () => {
         expect(squeezedRows()).toEqual([]);
+    });
+
+    // A table row's actions stay on one line: the cell is as wide as they are.
+    it("keep a table row's own actions on one line", { timeout: 60_000 }, () => {
+        expect(stackedCellRows()).toEqual([]);
     });
 
     it("keep the share dialog's footer groups wrapping and unsqueezed", () => {
