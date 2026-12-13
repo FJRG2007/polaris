@@ -22,12 +22,12 @@ Android app renders (a webview of the same page) - it is not the Android app.
 | Area | Covered by | Last result | Status |
 | --- | --- | --- | --- |
 | Read and write, one-to-one | `e2e/chat-e2ee/sealed-chat.e2e.ts` 1, 4, 7a | main run 49030812654: pass | Verified |
-| Server keeps ciphertext only | `e2e/chat-e2ee/lifecycle.e2e.ts` a-d (row has ciphertext, empty body); `chat/e2ee/sealed-only.test.ts` (plain write refused) | branch run 49048460022: pass | Verified |
+| Server keeps ciphertext only | `e2e/chat-e2ee/lifecycle.e2e.ts` a-d (row has ciphertext, empty body); `chat/e2ee/sealed-only.test.ts` (plain write refused) | branch runs 49048460022 and 49053144962: pass | Verified |
 | Same account on 2+ devices | `e2e/chat-e2ee/device-trust.e2e.ts` (computer, laptop, phone), `late-device.e2e.ts` c (two devices at once) | main run 49030812654: pass | Verified |
-| Second device opening while a send is still stored | `e2e/chat-e2ee/device-trust.e2e.ts` convenient (wait that hid it removed), `lifecycle.e2e.ts` e (stream held back on purpose) | branch run 49048460022: pass | Verified (fixed here) |
-| Several accounts | `e2e/chat-e2ee/sealed-chat.e2e.ts` (two accounts); `lifecycle.e2e.ts` d (three accounts, each one's message opens for the other two, and after a reload) | branch run 49048460022: pass | Verified |
+| Second device opening while a send is still stored | `e2e/chat-e2ee/device-trust.e2e.ts` convenient (wait that hid it removed), `lifecycle.e2e.ts` e (stream held back on purpose) | branch runs 49048460022 and 49053144962: pass | Verified (fixed here) |
+| Several accounts | `e2e/chat-e2ee/sealed-chat.e2e.ts` (two accounts); `lifecycle.e2e.ts` d (three accounts, each one's message opens for the other two, and after a reload) | branch runs 49048460022 and 49053144962: pass | Verified |
 | Groups | `e2e/chat-e2ee/sealed-chat.e2e.ts` 7b (every case of 7a in a group), `lifecycle.e2e.ts` d | main run 49030812654: pass | Verified |
-| Sealed delivery speed against plain | `e2e/chat-e2ee/sealed-chat.e2e.ts` 1 (median sealed within 500 ms or half of plain) | main runs: pass with 243-447 ms of the ~520 ms budget used; branch run 49048460022: fail, sealed 1595 ms against plain 1041 ms, 33 ms over | Flaky: the margin is thin on main too |
+| Sealed delivery speed against plain | `e2e/chat-e2ee/sealed-chat.e2e.ts` 1 (median sealed within 500 ms or half of plain) | main runs: pass with 243-447 ms of the ~520 ms budget used; branch run 49048460022: fail, sealed 1595 ms against plain 1041 ms, 33 ms over; branch run 49053144962: pass, 663 ms of 692 | Flaky: the margin is thin on main too |
 | Web (desktop browser) | every e2e scenario | main run 49030812654: pass | Verified |
 | Phone-sized web / Android webview profile | `e2e/chat-e2ee/sealed-chat.e2e.ts` 1b, `device-trust.e2e.ts`, `late-device.e2e.ts`, `receipts.e2e.ts` | main run 49030812654: pass | Verified (Chromium profile, not the app) |
 | Desktop app | `clients/desktop/test/main/key-wrap.test.ts` (the device lock under the OS store) | Desktop workflow on main: pass | Unit only; the app with a sealed chat never ran in CI |
@@ -41,10 +41,10 @@ Android app renders (a webview of the same page) - it is not the Android app.
 | Voice notes | 7a/7b "voice note" (recorded from Chromium's fake microphone, muted) | pass | Verified |
 | WebRTC calls | `chat/call-e2ee.test.ts`, `chat/call-e2ee-session.test.ts` (key exchange, leader, rotation on join and leave, replay refused) | Dashboard CI on main: pass | Unit only; no call between two devices runs in CI (needs the media server); `docs/chat-e2ee-mls.md` says the same |
 | View once | 7a/7b "view once with an image", "with a text"; `sealed-chat.e2e.ts` 6 | pass | Verified |
-| Disappearing messages | `e2e/chat-e2ee/lifecycle.e2e.ts` a (timer set from the conversation's privacy, mark on both sides, expiry stored on the sealed row, still opens after a reload) | branch run 49048460022: pass | Verified. Expiry itself (24 h minimum) is the plain path: `chat/vanish/vanish-readers.test.ts` |
+| Disappearing messages | `e2e/chat-e2ee/lifecycle.e2e.ts` a (timer set from the conversation's privacy, mark on both sides, expiry stored on the sealed row, still opens after a reload) | branch runs 49048460022 and 49053144962: pass | Verified. Expiry itself (24 h minimum) is the plain path: `chat/vanish/vanish-readers.test.ts` |
 | Throwaway chats | no such feature in the codebase | - | Not applicable; say what it should be before it can be tested |
-| Clear chat (delete for me) | `e2e/chat-e2ee/lifecycle.e2e.ts` b | branch run 49048460022: pass | Verified |
-| Delete chat for everyone | `e2e/chat-e2ee/lifecycle.e2e.ts` c (gone on both, conversation carries on sealed) | branch run 49048460022: pass | Verified |
+| Clear chat (delete for me) | `e2e/chat-e2ee/lifecycle.e2e.ts` b | branch runs 49048460022 and 49053144962: pass | Verified |
+| Delete chat for everyone | `e2e/chat-e2ee/lifecycle.e2e.ts` c (gone on both, conversation carries on sealed) | branch runs 49048460022 and 49053144962: pass | Verified |
 | New device joining later | `e2e/chat-e2ee/late-device.e2e.ts` a-c, 7a/7b "late device" cases, `device-trust.e2e.ts` | pass | Verified |
 | Device removal | `e2e/chat-e2ee/device-trust.e2e.ts` convenient ("signing it out there cuts it off"); `chat/e2ee/retire-browser-device.test.ts` | pass | Verified |
 | Key recovery | `e2e/chat-e2ee/late-device.e2e.ts` a (a phone opens history once its recovery code brought the key); `chat/e2ee/recovery-kit-client.test.ts`, `dashboard/packages/chat-crypto/test/recovery*.test.ts` | pass | Verified |
