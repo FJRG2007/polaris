@@ -219,13 +219,13 @@
                 "search": "Buscar por equipo, dirección o dominio",
                 "which": "Equipo",
                 "whichOptions": {
-                    "all": "Todos los equipos",
+                    "all": "Todos",
                     "current": "Este equipo",
                     "other": "Otros equipos"
                 },
                 "expiry": "Caduca",
                 "expiryOptions": {
-                    "all": "Cualquier momento",
+                    "all": "Cualquiera",
                     "soon": "En 7 días"
                 }
             }
@@ -493,15 +493,15 @@
             "emptyBody": "Aquí aparecen las llaves de acceso y de seguridad que añadas.",
             "kind": "Tipo",
             "kinds": {
-                "all": "Cualquier tipo",
-                "passkey": "Llave de acceso",
-                "securityKey": "Llave de seguridad"
+                "all": "Todos",
+                "passkey": "Passkey",
+                "securityKey": "Llave física"
             },
             "state": "Estado",
             "states": {
-                "all": "Cualquier estado",
-                "on": "Activadas",
-                "off": "Desactivadas"
+                "all": "Todos",
+                "on": "Activas",
+                "off": "Inactivas"
             }
         }
     },

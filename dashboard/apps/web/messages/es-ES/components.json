@@ -3032,17 +3032,17 @@
         "noMatch": "Nada coincide con esta búsqueda o filtro.",
         "used": {
             "label": "Último uso",
-            "any": "Cualquier momento",
-            "week": "Última semana",
+            "any": "Cualquiera",
+            "week": "7 días",
             "month": "Último mes",
             "quarter": "Últimos 3 meses",
             "never": "Nunca usado",
             "stale": "Sin uso en 3+ meses"
         },
         "seen": {
-            "label": "Visto por última vez",
-            "any": "Cualquier momento",
-            "week": "Última semana",
+            "label": "Visto",
+            "any": "Cualquiera",
+            "week": "7 días",
             "month": "Último mes",
             "quarter": "Últimos 3 meses",
             "never": "Nunca visto",
@@ -3050,7 +3050,7 @@
         },
         "platform": {
             "label": "Sistema",
-            "all": "Cualquier sistema",
+            "all": "Todos",
             "windows": "Windows",
             "macos": "macOS",
             "ios": "iOS",
