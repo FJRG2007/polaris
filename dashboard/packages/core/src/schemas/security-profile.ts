@@ -165,10 +165,19 @@ export const NO_PROFILE_RULES: SecurityProfileRules = {
     advancedProtection: false
 };
 
-/** A profile in force, and the moment it was chosen. Custom carries its rules. */
+/**
+ * A profile in force, and the moment it was chosen. Custom carries its rules.
+ * A merge of the instance's and the account's keeps both sides in `parts`, each
+ * with its own `since`, so a session is held only to the sides that bind it.
+ */
 export type ActiveSecurityProfile =
-    | { level: SecurityProfileLevel; since: Date; rules?: undefined }
-    | { level: typeof CUSTOM_SECURITY_PROFILE; since: Date; rules: SecurityProfileRules };
+    | { level: SecurityProfileLevel; since: Date; rules?: undefined; parts?: undefined }
+    | {
+          level: typeof CUSTOM_SECURITY_PROFILE;
+          since: Date;
+          rules: SecurityProfileRules;
+          parts?: readonly ActiveSecurityProfile[];
+      };
 
 /** The rules a profile in force sets: the preset's, or the account's own. */
 export function securityProfileRules(profile: ActiveSecurityProfile): SecurityProfileRules {
@@ -353,10 +362,12 @@ export function strictestSecurityProfile(
     if (!instance) return account;
     if (!account) return instance;
     if (account.level === CUSTOM_SECURITY_PROFILE || instance.level === CUSTOM_SECURITY_PROFILE) {
+        const parts = [...(instance.parts ?? [instance]), ...(account.parts ?? [account])];
         return {
             level: CUSTOM_SECURITY_PROFILE,
-            since: account.since,
-            rules: strictestRules(securityProfileRules(account), securityProfileRules(instance))
+            since: instance.since <= account.since ? instance.since : account.since,
+            rules: strictestRules(securityProfileRules(account), securityProfileRules(instance)),
+            parts
         };
     }
     const difference = securityProfileRank(instance.level) - securityProfileRank(account.level);
@@ -364,12 +375,34 @@ export function strictestSecurityProfile(
     return instance.since <= account.since ? instance : account;
 }
 
+/**
+ * What a session opened at `createdAt` is held to: the profile if it was in force
+ * by then, and for a merge only the sides that were, each from its own `since`.
+ * Null when nothing binds it.
+ */
+export function securityProfileForSession(
+    profile: ActiveSecurityProfile | null,
+    createdAt: Date
+): ActiveSecurityProfile | null {
+    if (!profile) return null;
+    const binds = (part: ActiveSecurityProfile) => createdAt.getTime() >= part.since.getTime();
+    if (!profile.parts) return binds(profile) ? profile : null;
+    const bound = profile.parts.filter(binds);
+    if (bound.length === 0) return null;
+    if (bound.length === 1) return bound[0];
+    return {
+        level: CUSTOM_SECURITY_PROFILE,
+        since: new Date(Math.max(...bound.map((part) => part.since.getTime()))),
+        rules: bound.map(securityProfileRules).reduce(strictestRules)
+    };
+}
+
 /** Whether a session opened at `createdAt` is held to the profile: opened once it was in force. */
 export function securityProfileBindsSession(
     profile: ActiveSecurityProfile | null,
     createdAt: Date
 ): profile is ActiveSecurityProfile {
-    return profile !== null && createdAt.getTime() >= profile.since.getTime();
+    return securityProfileForSession(profile, createdAt) !== null;
 }
 
 /**
@@ -382,8 +415,9 @@ export function sessionCeilingMinutes(
     createdAt: Date
 ): number {
     const own = accountMaxMinutes > 0 ? accountMaxMinutes : 0;
-    if (!securityProfileBindsSession(profile, createdAt)) return own;
-    const limit = securityProfileRules(profile).sessionMaxMinutes;
+    const bound = securityProfileForSession(profile, createdAt);
+    if (!bound) return own;
+    const limit = securityProfileRules(bound).sessionMaxMinutes;
     if (limit === 0) return own;
     return own === 0 ? limit : Math.min(own, limit);
 }

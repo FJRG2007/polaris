@@ -18,7 +18,7 @@ import { securityProfileFor } from "./security-profile.js";
 import {
     parseStringList,
     profileWindowMs,
-    securityProfileBindsSession,
+    securityProfileForSession,
     securityProfileRules,
     stringifyList,
     TWO_FACTOR_DELIVERY_METHODS,
@@ -382,7 +382,9 @@ export async function securityProfileOwesKey(
         where: { id: sessionId },
         select: { createdAt: true }
     });
-    if (!session || !securityProfileBindsSession(profile, session.createdAt)) return false;
+    if (!session) return false;
+    const bound = securityProfileForSession(profile, session.createdAt);
+    if (!bound || !securityProfileRules(bound).phishingResistant) return false;
     return !(await sessionOpenedWithPasskey(sessionId));
 }
 

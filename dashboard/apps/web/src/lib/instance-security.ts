@@ -39,7 +39,8 @@ import {
     INSTANCE_SECURITY_SETTING_KEY,
     instanceSecuritySchema,
     phishingResistantApplies,
-    securityProfileBindsSession,
+    securityProfileForSession,
+    securityProfileRules,
     type InstanceSecurityPolicy,
     type SecondFactorEnrollment
 } from "@polaris/core";
@@ -117,10 +118,12 @@ export async function owesSecondFactor(
     sessionCreatedAt?: Date
 ): Promise<boolean> {
     const policy = await getInstanceSecurity();
+    const bound =
+        sessionCreatedAt === undefined
+            ? null
+            : securityProfileForSession(await securityProfileOf(userId), sessionCreatedAt);
     const required =
-        policy.requireSecondFactor ||
-        (sessionCreatedAt !== undefined &&
-            securityProfileBindsSession(await securityProfileOf(userId), sessionCreatedAt));
+        policy.requireSecondFactor || (bound !== null && securityProfileRules(bound).secondFactor);
     if (!required) return false;
     return !(await twoFactorEnabled(userId));
 }

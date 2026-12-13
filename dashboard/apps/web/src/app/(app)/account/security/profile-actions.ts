@@ -84,8 +84,22 @@ export async function setOwnSecurityProfileAction(
         : (parsed.data.alwaysAsk ?? ownAlwaysAsk);
     const alwaysAskChanged = nextAlwaysAsk !== ownAlwaysAsk;
 
+    const enrolled = Boolean(optIn?.advancedProtectionAt);
+    const current = rulesOf(effective);
+    const legacyView =
+        enrolled && !current.advancedProtection
+            ? { ...current, phishingResistant: true, advancedProtection: true }
+            : null;
+    const keepsLegacy =
+        choice === "custom" &&
+        legacyView !== null &&
+        looserRuleKeys(custom!, legacyView).length === 0 &&
+        looserRuleKeys(legacyView, custom!).length === 0;
+
     let stored: ActiveSecurityProfile | null;
-    if (choice === "custom") {
+    if (keepsLegacy) {
+        stored = own;
+    } else if (choice === "custom") {
         // Custom never goes under the instance: no rule looser than its profile's.
         if (looserRuleKeys(custom!, await accountSecurityFloor(user.isAdmin)).length > 0) {
             return { error: t("profile.customBelowInstance") };
@@ -112,13 +126,11 @@ export async function setOwnSecurityProfileAction(
 
     // Advanced protection before and after: the account's own enrollment, or the
     // profile it is held to. Only the account's own choice writes the enrollment.
-    const enrolled = Boolean(optIn?.advancedProtectionAt);
-    const current = rulesOf(effective);
-    const nextHeld = stored ?? instance;
-    const next = rulesOf(nextHeld);
+    const next = keepsLegacy ? current : rulesOf(stored ?? instance);
     const advancedBefore = enrolled || current.advancedProtection;
-    const advancedAfter = next.advancedProtection;
-    const ownAdvanced = stored !== null && securityProfileRules(stored).advancedProtection;
+    const advancedAfter = keepsLegacy || next.advancedProtection;
+    const ownAdvanced =
+        keepsLegacy || (stored !== null && securityProfileRules(stored).advancedProtection);
     const enrollmentChanged = ownAdvanced !== enrolled;
     if (!profileChanged && !alwaysAskChanged && !enrollmentChanged)
         return { ok: t("profile.saved") };

@@ -71,10 +71,7 @@ export function CustomRulesEditor({ control }: { control: CustomRulesControl }) 
     }
 
     return (
-        <section
-            aria-labelledby={`${id}-title`}
-            className="flex flex-col gap-3 rounded-lg border border-border p-3"
-        >
+        <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
             <div className="min-w-0">
                 <h3 id={`${id}-title`} className="text-sm font-medium">
                     {t("securityProfile.custom.title")}

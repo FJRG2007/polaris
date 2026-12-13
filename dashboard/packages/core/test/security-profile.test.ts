@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import * as profiles from "../src/schemas/security-profile.js";
 
 const since = new Date("2026-12-01T12:00:00.000Z");
+const HOUR = 60 * 60 * 1000;
 const profile = (
     level: profiles.ActiveSecurityProfile["level"],
     at = since
@@ -224,6 +225,45 @@ describe("which sessions a profile binds", () => {
             profiles.securityProfileBindsSession(profile("maximum"), new Date(since.getTime() - 1))
         ).toBe(false);
         expect(profiles.securityProfileBindsSession(null, new Date())).toBe(false);
+    });
+
+    it("holds a session to each side of a Custom merge from that side's own moment", () => {
+        const march = new Date(since.getTime() + 90 * 24 * HOUR);
+        const custom = {
+            level: "custom" as const,
+            since: march,
+            rules: { ...profiles.SECURITY_PROFILE_RULES.basic, sessionMaxMinutes: 60 }
+        };
+        const merged = profiles.strictestSecurityProfile(profile("maximum"), custom);
+        const february = new Date(since.getTime() + 60 * 24 * HOUR);
+        const april = new Date(march.getTime() + 30 * 24 * HOUR);
+        const before = new Date(since.getTime() - 1);
+
+        expect(profiles.securityProfileBindsSession(merged, february)).toBe(true);
+        expect(profiles.securityProfileForSession(merged, february)?.level).toBe("maximum");
+        expect(profiles.sessionCeilingMinutes(0, merged, february)).toBe(12 * 60);
+        expect(profiles.sessionCeilingMinutes(0, merged, april)).toBe(60);
+        expect(
+            profiles.securityProfileRules(profiles.securityProfileForSession(merged, april)!)
+                .phishingResistant
+        ).toBe(true);
+        expect(profiles.securityProfileBindsSession(merged, before)).toBe(false);
+    });
+
+    it("never reaches back with an instance profile chosen after the account's Custom", () => {
+        const custom = {
+            level: "custom" as const,
+            since,
+            rules: { ...profiles.SECURITY_PROFILE_RULES.basic }
+        };
+        const later = new Date(since.getTime() + 24 * HOUR);
+        const merged = profiles.strictestSecurityProfile(profile("lockdown", later), custom);
+        const between = new Date(since.getTime() + HOUR);
+        const bound = profiles.securityProfileForSession(merged, between)!;
+
+        expect(profiles.securityProfileRules(bound).phishingResistant).toBe(false);
+        expect(profiles.sessionCeilingMinutes(0, merged, between)).toBe(0);
+        expect(profiles.sessionCeilingMinutes(0, merged, later)).toBe(4 * 60);
     });
 });
 

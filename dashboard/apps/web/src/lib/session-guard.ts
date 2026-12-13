@@ -46,7 +46,7 @@ import {
     bindingBreach,
     describeClient,
     isHandheld,
-    securityProfileBindsSession,
+    securityProfileForSession,
     securityProfileRules,
     sessionCeilingMinutes,
     shorterCeiling,
@@ -307,10 +307,8 @@ function profileOwesSecondFactor(
     profile: ActiveSecurityProfile | null,
     sessionCreatedAt: Date
 ): boolean {
-    return (
-        securityProfileBindsSession(profile, sessionCreatedAt) &&
-        securityProfileRules(profile).secondFactor
-    );
+    const bound = securityProfileForSession(profile, sessionCreatedAt);
+    return bound !== null && securityProfileRules(bound).secondFactor;
 }
 
 async function secondFactorVerdict(
