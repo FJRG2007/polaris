@@ -28,7 +28,11 @@ vi.mock("@polaris/ui", async (original) => ({
         options: { value: string; label: string }[];
         "aria-label"?: string;
     }) => (
-        <select aria-label={label} value={value} onChange={(event) => onValueChange(event.target.value)}>
+        <select
+            aria-label={label}
+            value={value}
+            onChange={(event) => onValueChange(event.target.value)}
+        >
             {options.map((option) => (
                 <option key={option.value} value={option.value}>
                     {option.label}

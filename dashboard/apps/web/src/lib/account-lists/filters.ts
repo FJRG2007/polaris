@@ -33,7 +33,15 @@ export const searchSchema = z
 export const USED_WITHIN = ["any", "week", "month", "quarter", "never", "stale"] as const;
 export type UsedWithin = (typeof USED_WITHIN)[number];
 
-export const PLATFORMS = ["all", "windows", "macos", "ios", "android", "chromeos", "linux"] as const;
+export const PLATFORMS = [
+    "all",
+    "windows",
+    "macos",
+    "ios",
+    "android",
+    "chromeos",
+    "linux"
+] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export const PASSKEY_KINDS = ["all", "passkey", "securityKey"] as const;
@@ -58,7 +66,6 @@ export const PASSKEY_FILTER_ALL: PasskeyFilter = {
     used: "any",
     platform: "all"
 };
-
 
 /** How each system is spelled where a row stores the name itself (`describeDevice`). */
 export const PLATFORM_OS_NAME: Record<Exclude<Platform, "all">, string> = {

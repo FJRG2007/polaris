@@ -52,8 +52,7 @@ export default async function SessionsPage() {
         blockedDevices,
         sealedDevices,
         trustedTotal
-    ] =
-        await Promise.all([
+    ] = await Promise.all([
         listUserSessions(user.id, user.sessionId),
         // The remembered devices' first page, once this browser's own pass has
         // been offered the description its request carries.
@@ -109,7 +108,9 @@ export default async function SessionsPage() {
 
     // What "Lost or compromised device" can name: every device group but the one
     // in hand, then every other browser session no group holds.
-    const groups = groupByDevice(deviceMembers({ sessions, deviceSessions: terminals, extensions }));
+    const groups = groupByDevice(
+        deviceMembers({ sessions, deviceSessions: terminals, extensions })
+    );
     const grouped = new Set(groups.flatMap((group) => group.memberIds));
     const candidates: CompromiseCandidate[] = [
         ...groups
@@ -122,11 +123,16 @@ export default async function SessionsPage() {
                 lastSeenAt: group.lastSeenAt
             })),
         ...sessions
-            .filter((session) => !session.current && session.approval !== "pending" && !grouped.has(session.id))
+            .filter(
+                (session) =>
+                    !session.current && session.approval !== "pending" && !grouped.has(session.id)
+            )
             .map((session) => ({
                 id: `session:${session.id}`,
                 target: { sessionId: session.id },
-                label: [session.browser, session.os].filter(Boolean).join(" - ") || t("sessions.compromised.unnamed"),
+                label:
+                    [session.browser, session.os].filter(Boolean).join(" - ") ||
+                    t("sessions.compromised.unnamed"),
                 os: null,
                 lastSeenAt: session.lastSeenAt
             }))
@@ -144,7 +150,9 @@ export default async function SessionsPage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("sessions.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("sessions.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("sessions.page.intro")}
+                </p>
             </div>
             {/* First, because it answers the question somebody with two accounts
                 comes here with: which of them is this browser signed in to. */}

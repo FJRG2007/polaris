@@ -10,7 +10,11 @@
 
 import { z } from "zod";
 import { trustedDevicesPage as readPasses } from "@polaris/auth";
-import { heldTrustedDevice, trustedDeviceRows, type TrustedDeviceRow } from "@/lib/session-directory";
+import {
+    heldTrustedDevice,
+    trustedDeviceRows,
+    type TrustedDeviceRow
+} from "@/lib/session-directory";
 import { pageSize, type Page } from "@/lib/pagination/cursor";
 import { ACCOUNT_PAGE, like, usedWithinWhere } from "./list-query";
 import { platformWhere } from "./platform-where";

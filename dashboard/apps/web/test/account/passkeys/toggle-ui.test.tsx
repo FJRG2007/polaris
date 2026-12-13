@@ -80,7 +80,9 @@ function row(name: string): HTMLElement {
 
 describe("a disabled passkey in the table", () => {
     it("is drawn muted, with its status and when it was disabled", () => {
-        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
+        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, {
+            wrapper: MessagesWrapper
+        });
         const disabled = row("USB key");
         expect(disabled.className).toContain("text-muted-foreground");
         expect(within(disabled).getAllByText("Disabled").length).toBeGreaterThan(0);
@@ -94,7 +96,9 @@ describe("a disabled passkey in the table", () => {
         actions.passkeyToggleChallengeAction.mockResolvedValue({ options: { challenge: "c" } });
         ceremony.assertWithPasskey.mockResolvedValue(assertion);
         actions.setPasskeyEnabledAction.mockResolvedValue({});
-        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
+        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, {
+            wrapper: MessagesWrapper
+        });
 
         fireEvent.click(screen.getByRole("button", { name: "Enable USB key" }));
         fireEvent.click(await screen.findByRole("button", { name: "Confirm with USB key" }));
@@ -114,7 +118,9 @@ describe("a disabled passkey in the table", () => {
             choices: [{ proof: "totp", label: "Authenticator code", target: null, sends: false }]
         });
         actions.setPasskeyEnabledAction.mockResolvedValue({});
-        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
+        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, {
+            wrapper: MessagesWrapper
+        });
 
         fireEvent.click(screen.getByRole("button", { name: "Enable USB key" }));
         fireEvent.click(await screen.findByRole("button", { name: "Use another way" }));
@@ -137,7 +143,9 @@ describe("a disabled passkey in the table", () => {
         actions.setPasskeyEnabledAction.mockResolvedValue({
             error: "That passkey could not be verified. Try again."
         });
-        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, { wrapper: MessagesWrapper });
+        render(<PasskeysCard summary={SUMMARY} first={{ items: [LAPTOP, KEY], next: null }} />, {
+            wrapper: MessagesWrapper
+        });
 
         fireEvent.click(screen.getByRole("button", { name: "Disable Laptop" }));
         fireEvent.click(await screen.findByRole("button", { name: "Confirm with Laptop" }));

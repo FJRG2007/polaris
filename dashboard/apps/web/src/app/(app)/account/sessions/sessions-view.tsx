@@ -437,7 +437,9 @@ export function SessionsView({
                 </CardBody>
             </Card>
 
-            {trusted.items.length > 0 ? <TrustedDevicesCard first={trusted} total={trustedTotal} /> : null}
+            {trusted.items.length > 0 ? (
+                <TrustedDevicesCard first={trusted} total={trustedTotal} />
+            ) : null}
 
             {blockedDevices.items.length > 0 ? <BlockedDevicesCard first={blockedDevices} /> : null}
 

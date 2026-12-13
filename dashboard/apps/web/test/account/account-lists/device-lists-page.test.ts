@@ -31,7 +31,9 @@ vi.mock("@polaris/config", () => ({
 }));
 vi.mock("@polaris/db", () => ({
     prisma: {
-        verification: { findMany: async (args: FindManyArgs) => findMany(tables.verification, args) },
+        verification: {
+            findMany: async (args: FindManyArgs) => findMany(tables.verification, args)
+        },
         trustedDevice: {
             findMany: async (args: FindManyArgs) => findMany(tables.trustedDevice, args)
         },
@@ -43,13 +45,13 @@ vi.mock("@polaris/db", () => ({
 vi.mock("@polaris/auth", async () => await import("../../../../../packages/auth/src/two-factor"));
 vi.mock("@/lib/session-directory", () => ({
     heldTrustedDevice: async () => current,
-    trustedDeviceRows: async (views: { id: string; current: boolean; userAgent: string | null }[]) =>
-        views.map((view) => ({ id: view.id, current: view.current, device: view.userAgent }))
+    trustedDeviceRows: async (
+        views: { id: string; current: boolean; userAgent: string | null }[]
+    ) => views.map((view) => ({ id: view.id, current: view.current, device: view.userAgent }))
 }));
 
-const { trustedDevicesPage, decodePassCursor, encodePassCursor } = await import(
-    "@/lib/account-lists/trusted-devices"
-);
+const { trustedDevicesPage, decodePassCursor, encodePassCursor } =
+    await import("@/lib/account-lists/trusted-devices");
 const { blockedDevicesPage } = await import("@/lib/account-lists/blocked-devices");
 const filters = await import("@/lib/account-lists/filters");
 
@@ -196,7 +198,12 @@ describe("remembered devices", () => {
         const seen: string[] = [];
         let cursor: string | null = null;
         do {
-            const page = await trustedDevicesPage(ME, trustedParams({ platform: "ios" }), cursor, 2);
+            const page = await trustedDevicesPage(
+                ME,
+                trustedParams({ platform: "ios" }),
+                cursor,
+                2
+            );
             seen.push(...page.items.map((item) => item.id));
             cursor = page.next;
         } while (cursor);
@@ -229,7 +236,11 @@ describe("blocked devices", () => {
         return filters.blockedDeviceListSchema.parse({ query, filter: { platform } });
     }
 
-    async function labels(platform: (typeof filters.PLATFORMS)[number] = "all", query = "", user = ME) {
+    async function labels(
+        platform: (typeof filters.PLATFORMS)[number] = "all",
+        query = "",
+        user = ME
+    ) {
         const page = await blockedDevicesPage(user, blockedParams(platform, query), null, 200);
         return page.items.map((item) => item.label);
     }

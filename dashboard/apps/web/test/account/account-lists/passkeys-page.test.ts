@@ -194,7 +194,10 @@ describe("the search", () => {
     });
 
     it("finds a key by its address or where it was added from", async () => {
-        rows = [key({ name: "A", ip: "203.0.113.9" }), key({ name: "B", rpId: "home.example.test" })];
+        rows = [
+            key({ name: "A", ip: "203.0.113.9" }),
+            key({ name: "B", rpId: "home.example.test" })
+        ];
         expect(await names({}, "203.0.113")).toEqual(["A"]);
         expect(await names({}, "home.example")).toEqual(["B"]);
     });

@@ -74,11 +74,15 @@ describe("the account list endpoints", () => {
                 query: "x".repeat(500),
                 filter: filters.PASSKEY_FILTER_ALL
             }),
+            actions.listPasskeysPageAction("c".repeat(1000), {
+                query: "",
+                filter: filters.PASSKEY_FILTER_ALL
+            }),
             actions.listPasskeysPageAction(
-                "c".repeat(1000),
-                { query: "", filter: filters.PASSKEY_FILTER_ALL }
+                null,
+                { query: "", filter: filters.PASSKEY_FILTER_ALL },
+                0
             ),
-            actions.listPasskeysPageAction(null, { query: "", filter: filters.PASSKEY_FILTER_ALL }, 0),
             actions.listPasskeysPageAction(
                 null,
                 { query: "", filter: filters.PASSKEY_FILTER_ALL },

@@ -97,7 +97,10 @@ interface PasskeyRow {
 }
 
 /** One row as every list describes it. `hostOf` from `passkeyHostReader`. */
-export function passkeyViewOf(row: PasskeyRow, hostOf: (rpId: string | null) => string): PasskeyView {
+export function passkeyViewOf(
+    row: PasskeyRow,
+    hostOf: (rpId: string | null) => string
+): PasskeyView {
     const client = describeClient(row.userAgent, row.userAgentBrands, row.userAgentPlatform);
     return {
         id: row.id,
@@ -187,7 +190,9 @@ export async function findPasskeyNamed(
 ): Promise<{ id: string; name: string } | null> {
     const key = passkeyNameKey(name);
     if (!key) return null;
-    const word = key.split(" ").reduce((longest, part) => (part.length > longest.length ? part : longest));
+    const word = key
+        .split(" ")
+        .reduce((longest, part) => (part.length > longest.length ? part : longest));
     const rows = await prisma.passkey.findMany({
         where: { userId, name: like(word) },
         orderBy: { createdAt: "desc" },

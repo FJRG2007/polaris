@@ -39,8 +39,7 @@ export async function readListPage<T, P>(
     const params = schema.safeParse(input.params);
     const cursor = cursorSchema.safeParse(input.cursor);
     const limit = limitSchema.safeParse(input.limit);
-    if (!params.success || !cursor.success || !limit.success)
-        return { error: "failed" };
+    if (!params.success || !cursor.success || !limit.success) return { error: "failed" };
     try {
         return await read(params.data, cursor.data, limit.data);
     } catch (error) {

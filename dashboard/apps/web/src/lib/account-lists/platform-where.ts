@@ -63,8 +63,14 @@ export function platformWhere(
                     {
                         AND: [
                             hintNamesNone,
-                            { OR: entry.agent.map((token) => ({ [agentField]: { contains: token } })) },
-                            ...earlier.map((token) => ({ NOT: { [agentField]: { contains: token } } }))
+                            {
+                                OR: entry.agent.map((token) => ({
+                                    [agentField]: { contains: token }
+                                }))
+                            },
+                            ...earlier.map((token) => ({
+                                NOT: { [agentField]: { contains: token } }
+                            }))
                         ]
                     }
                 ]
