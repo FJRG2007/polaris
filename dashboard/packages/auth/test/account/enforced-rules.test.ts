@@ -86,21 +86,36 @@ const prisma = {
                 (group) => ({ id: group.id })
             )
     },
-    // The writers batch their delete and insert; running them in order is what
-    // the real transaction guarantees.
-    $transaction: async (operations: { where?: Record<string, unknown>; data?: Binding[]; __delete?: boolean; __create?: boolean }[]) => {
-        for (const operation of operations) {
-            if (operation.__delete && operation.where) {
-                bindings = bindings.filter((binding) => !matches(binding, operation.where as Record<string, unknown>));
+    // The writers batch their delete and insert, or run them on a transaction
+    // client; running them in order is what the real transaction guarantees.
+    $transaction: async (work: Operation[] | ((tx: unknown) => Promise<unknown>)) => {
+        if (Array.isArray(work)) return apply(work);
+        const tx = {
+            ...prisma,
+            userAccessGroup: {
+                ...prisma.userAccessGroup,
+                deleteMany: async (args: { where: Record<string, unknown> }) => apply([prisma.userAccessGroup.deleteMany(args)]),
+                createMany: async (args: { data: Binding[] }) => apply([prisma.userAccessGroup.createMany(args)])
             }
-            if (operation.__create && operation.data) {
-                for (const row of operation.data) {
-                    bindings.push({ userId: row.userId, groupId: row.groupId, enforced: row.enforced ?? false });
-                }
+        };
+        return work(tx);
+    }
+};
+
+type Operation = { where?: Record<string, unknown>; data?: Binding[]; __delete?: boolean; __create?: boolean };
+
+function apply(operations: Operation[]): void {
+    for (const operation of operations) {
+        if (operation.__delete && operation.where) {
+            bindings = bindings.filter((binding) => !matches(binding, operation.where as Record<string, unknown>));
+        }
+        if (operation.__create && operation.data) {
+            for (const row of operation.data) {
+                bindings.push({ userId: row.userId, groupId: row.groupId, enforced: row.enforced ?? false });
             }
         }
     }
-};
+}
 
 vi.mock("@polaris/db", () => ({ prisma }));
 

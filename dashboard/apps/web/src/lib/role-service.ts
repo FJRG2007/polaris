@@ -43,7 +43,7 @@ export interface RoleView {
 }
 
 /** Parse a stored grant list, tolerating a row written by an older version. */
-function readGrants(raw: string): { wildcard: boolean; permissions: Permission[] } {
+export function roleGrants(raw: string): { wildcard: boolean; permissions: Permission[] } {
     let parsed: unknown;
     try {
         parsed = JSON.parse(raw);
@@ -69,7 +69,7 @@ export async function listRoles(): Promise<RoleView[]> {
         id: row.id,
         name: row.name,
         isSystem: row.isSystem || SYSTEM_ROLES.includes(row.name),
-        ...readGrants(row.permissions),
+        ...roleGrants(row.permissions),
         memberCount: row._count.users
     }));
 }
@@ -86,7 +86,7 @@ export async function listRoleOptions(): Promise<RoleOption[]> {
     await seedDefaultRoles();
     const rows = await prisma.role.findMany({ orderBy: { name: "asc" }, select: { name: true, permissions: true } });
     return rows.map((row) => {
-        const { wildcard, permissions } = readGrants(row.permissions);
+        const { wildcard, permissions } = roleGrants(row.permissions);
         return { name: row.name, grants: wildcard ? knownPermissions().length : permissions.length };
     });
 }

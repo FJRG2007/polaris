@@ -277,5 +277,6 @@ export * from "./placeholders.js";
 export * from "./schemas/overview.js";
 export * from "./schemas/organizations.js";
 export * from "./schemas/sharing.js";
+export * from "./schemas/invite-preset.js";
 export * from "./overview-pack.js";
 export * from "./port-share.js";

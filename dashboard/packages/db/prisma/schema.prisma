@@ -1514,6 +1514,10 @@ model Invite {
     // joins nothing, which is the honest outcome.
     orgId             String? @db.Uuid
     orgRole           String?
+    // What the invite sets up on arrival, as a stringified InvitePreset: the
+    // prefilled profile and which fields are locked, permissions on top of the
+    // role, and per-resource grants. Null sets up nothing beyond the role.
+    preset            String?
 
     invitedBy User @relation("InviteInviter", fields: [invitedById], references: [id], onDelete: Cascade)
 
@@ -7667,6 +7671,9 @@ model OrganizationInvitation {
     // a year later when the roster means something else entirely.
     expiresAt   DateTime
     createdAt   DateTime @default(now())
+    // What accepting sets up beyond the role, as a stringified InvitePreset
+    // (organization permissions and per-resource grants). Null sets up nothing.
+    preset      String?
 
     org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
     user      User         @relation("OrganizationInvitee", fields: [userId], references: [id], onDelete: Cascade)

@@ -3860,7 +3860,9 @@
             "expiresEmailed": "Expires {expires} - emailed {sent}",
             "revokeLabel": "Revoke the invite for {email}",
             "revoke": "Revoke",
-            "noMail": "No email channel is nominated, so Polaris cannot send invites itself."
+            "noMail": "No email channel is nominated, so Polaris cannot send invites itself.",
+            "edit": "Edit",
+            "editLabel": "Edit the invite for {email}"
         },
         "ban": {
             "lengths": {
@@ -4208,6 +4210,23 @@
             "sendError": "The invite was created, but Polaris could not email it: {error}",
             "shownOnce": "This is shown once. Polaris keeps only a hash of it, so it cannot be looked up again.",
             "done": "Done"
+        },
+        "editTitle": "Change this invite",
+        "editDescription": "Change the role and what the account starts with. The link stays the same.",
+        "save": "Save changes",
+        "saving": "Saving...",
+        "preset": {
+            "title": "Profile and access",
+            "summaryHint": "Prefill their profile, adjust capabilities, or share things with them on arrival.",
+            "profileTitle": "Profile",
+            "profileHint": "Prefilled on the sign-up form. Lock a field to keep them from changing it.",
+            "emailOpen": "Let them use another address",
+            "emailOpenHint": "Off keeps the address this invite was sent to.",
+            "capabilitiesTitle": "Capabilities",
+            "capabilitiesHint": "On top of the role, applied when they join.",
+            "grantsHint": "Shared with them the moment the account exists.",
+            "thingsFailed": "Could not search right now. Try again.",
+            "saveFailed": "Could not save the invite. Try again."
         }
     },
     "settings": {

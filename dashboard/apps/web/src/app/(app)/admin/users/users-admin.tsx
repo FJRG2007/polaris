@@ -22,6 +22,7 @@
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { InviteDialog } from "./invite-dialog";
+import { PresetSummary } from "@/components/invite-preset";
 import { SuspendDialog } from "./suspend-dialog";
 import type { RoleOption } from "@/lib/role-service";
 import { RecoveryRequests } from "./recovery-requests";
@@ -54,6 +55,7 @@ import {
     Mail,
     MailCheck,
     MapPin,
+    Pencil,
     PhoneCall,
     Search,
     Shield,
@@ -141,6 +143,7 @@ export function UsersAdmin({
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState<DirectoryFilter>("all");
     const [inviting, setInviting] = useState(false);
+    const [editingInvite, setEditingInvite] = useState<InviteListItem | null>(null);
     const [confirm, confirmElement] = useConfirm();
     /** Who is being shut out. Held here rather than in the row's own menu: the
      *  menu is unmounted the moment an item is chosen, and a dialog opened by
@@ -309,6 +312,7 @@ export function UsersAdmin({
                                                     {t("users.invites.limited")}
                                                 </Badge>
                                             ) : null}
+                                            <PresetSummary preset={invite.preset} />
                                         </p>
                                         <p className={settingType.hint}>
                                             {invite.sentAt
@@ -321,6 +325,16 @@ export function UsersAdmin({
                                                   })}
                                         </p>
                                     </div>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                    <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label={t("users.invites.editLabel", { email: invite.email })}
+                                        title={t("users.invites.edit")}
+                                        onClick={() => setEditingInvite(invite)}
+                                    >
+                                        <Pencil className="size-4" />
+                                    </Button>
                                     <Button
                                         size="icon"
                                         variant="ghost"
@@ -336,6 +350,7 @@ export function UsersAdmin({
                                     >
                                         <Trash2 className="size-4" />
                                     </Button>
+                                    </div>
                                 </div>
                             ))
                         )}
@@ -680,6 +695,16 @@ export function UsersAdmin({
                     roles={roles}
                     canSendMail={canSendMail}
                     onOpenChange={(next) => setInviting(next)}
+                />
+            ) : null}
+            {editingInvite ? (
+                <InviteDialog
+                    key={editingInvite.id}
+                    groups={groups}
+                    roles={roles}
+                    canSendMail={canSendMail}
+                    editing={editingInvite}
+                    onOpenChange={(next) => (next ? undefined : setEditingInvite(null))}
                 />
             ) : null}
         </div>

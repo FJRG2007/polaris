@@ -36,7 +36,7 @@ export default async function OrganizationPeoplePage({
     const canManage = hasOrgPermission(access.permissions, "people.manage");
     const [members, invitations, emailed, roles, policy, settings, outside, catalog] = await Promise.all([
         listOrgMembers(org.id, viewer),
-        listOrgInvitations(org.id, viewer),
+        listOrgInvitations(org.id, viewer, { canManage }),
         listOrgEmailInvites(org.id, { canManage }),
         listOrgRoles(org.id),
         organizationPolicy(),
@@ -57,7 +57,8 @@ export default async function OrganizationPeoplePage({
             roles={roles.map((role) => ({
                 slug: role.slug,
                 name: role.name,
-                description: role.description
+                description: role.description,
+                permissions: role.permissions
             }))}
             defaultInviteRole={settings?.defaultInviteRole ?? "member"}
             currentUserId={user.id}

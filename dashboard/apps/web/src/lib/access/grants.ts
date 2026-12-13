@@ -859,19 +859,22 @@ export async function writeGrants(
     subjectId: string,
     inputs: readonly core.AccessGrantInput[],
     grantedById: string,
-    orgIds: readonly string[]
+    orgIds: readonly string[],
+    // A transaction to write inside, for a caller whose other writes must land
+    // with these or not at all (an invitation being accepted).
+    db: Pick<Prisma.TransactionClient, "accessGrant"> = prisma
 ): Promise<number> {
     const data = [];
     for (const input of inputs) {
         data.push(await grantData(subject, subjectId, input, grantedById, orgIds));
     }
     if (data.length === 0) return 0;
-    const held = await prisma.accessGrant.count({ where: { subjectType: subject, subjectId } });
+    const held = await db.accessGrant.count({ where: { subjectType: subject, subjectId } });
     if (held + data.length > core.MAX_GRANTS_PER_SUBJECT) {
         throw new GrantError("This already has as many shares as it can hold");
     }
     const orgId = await owningOrg(subject, subjectId);
-    const written = await prisma.accessGrant.createMany({ data: data.map((row) => ({ ...row, orgId })) });
+    const written = await db.accessGrant.createMany({ data: data.map((row) => ({ ...row, orgId })) });
     return written.count;
 }
 

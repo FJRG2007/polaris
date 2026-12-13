@@ -17,7 +17,7 @@ import { passwordIsBreached } from "@/lib/pwned-passwords";
 import { claimInvite, resolveInvite } from "@/lib/invite-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { validationMessage } from "@/components/i18n/validation-message";
-import { claimInviteSchema, inviteCodeField, INVITE_REFUSALS } from "@polaris/core";
+import { claimInviteSchema, inviteCodeField, INVITE_REFUSALS, type InviteProfilePreset } from "@polaris/core";
 
 /**
  * Check an invitation code before asking its holder for anything else. Answers
@@ -27,7 +27,10 @@ import { claimInviteSchema, inviteCodeField, INVITE_REFUSALS } from "@polaris/co
 export async function lookupInviteCodeAction(
     input: unknown,
     proof?: unknown
-): Promise<{ invite?: { email: string; needsPassword: boolean }; error?: string }> {
+): Promise<{
+    invite?: { email: string; needsPassword: boolean; orgName: string | null; profile: InviteProfilePreset };
+    error?: string;
+}> {
     const t = await getTranslations("auth");
     const tv = await getTranslations("validation");
     const refused = await captchaRefusal(proof);
@@ -46,7 +49,14 @@ export async function lookupInviteCodeAction(
         if ((refusal ?? "unavailable") === "unavailable") await noteActionFailure();
         return { error: validationMessage(tv, INVITE_REFUSALS[refusal ?? "unavailable"]) };
     }
-    return { invite: { email: invite.email, needsPassword: invite.needsPassword } };
+    return {
+        invite: {
+            email: invite.email,
+            needsPassword: invite.needsPassword,
+            orgName: invite.orgName,
+            profile: invite.profile
+        }
+    };
 }
 
 export async function acceptInviteAction(
@@ -65,7 +75,7 @@ export async function acceptInviteAction(
                 issue === undefined ? t("invite.errors.invalidInput") : validationMessage(tv, issue)
         };
     }
-    const { token, code, oneTimePassword, name, username, password } = parsed.data;
+    const { token, code, oneTimePassword, name, username, email, password } = parsed.data;
     if (!token && !code) return { error: t("invite.errors.missingToken") };
     // Checked here as well as in the browser, because the browser is not the
     // enforcement point. Unknown answers pass: an outage at somebody else's API
@@ -79,6 +89,7 @@ export async function acceptInviteAction(
         oneTimePassword: oneTimePassword || undefined,
         name,
         username,
+        email: email || undefined,
         password,
         ip
     });

@@ -54,6 +54,7 @@ export default async function AcceptInvitePage({
             email={invite.email}
             needsPassword={invite.needsPassword}
             orgName={invite.orgName}
+            profile={invite.profile}
         />
     );
 }

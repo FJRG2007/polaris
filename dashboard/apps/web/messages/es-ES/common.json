@@ -345,5 +345,34 @@
     "alreadyListed": {
         "named": "Ya está en tu lista como {name}.",
         "show": "Mostrarlo"
+    },
+    "invitePreset": {
+        "lock": "Bloquear {field} para que no pueda cambiarlo",
+        "unlock": "Permitir que cambie {field}",
+        "fields": {
+            "name": "Nombre",
+            "username": "Usuario",
+            "emailOpen": "Dirección editable"
+        },
+        "grantsTitle": "Compartido al llegar",
+        "grantsEmpty": "Nada todavía.",
+        "grantsFull": "Una invitación no puede compartir más.",
+        "unnamed": "Sin título",
+        "remove": "Quitar {what}",
+        "addThing": "Añadir",
+        "lockedField": "{field} bloqueado",
+        "permissions": "{count, plural, one {# cambio de permiso} other {# cambios de permisos}}",
+        "things": "{count, plural, one {# elemento compartido} other {# elementos compartidos}}",
+        "picker": {
+            "searchLabel": "Búscalo por nombre",
+            "searchPlaceholder": "Espacios, notas, conversaciones...",
+            "searchHint": "Escribe al menos dos letras.",
+            "noMatch": "Nada que puedas compartir coincide.",
+            "add": "Añadir",
+            "back": "Atrás",
+            "cancel": "Cancelar",
+            "failed": "No se pudo buscar ahora. Inténtalo de nuevo.",
+            "capabilityFor": "Qué puede hacer en {what}"
+        }
     }
 }

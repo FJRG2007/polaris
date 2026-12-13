@@ -82,8 +82,8 @@ vi.mock("@/lib/people-search", async () => ({
     findableBy: async (_viewer: string, ids: readonly string[]) => new Set(ids)
 }));
 
-vi.mock("@polaris/db", () => ({
-    prisma: {
+vi.mock("@polaris/db", () => {
+    const prisma: Record<string, unknown> = {
         user: {
             findFirst: async () => state.user,
             findUnique: async () => ({ name: "Ada", username: "ada" })
@@ -128,9 +128,12 @@ vi.mock("@polaris/db", () => ({
         },
         orgRole: { findUnique: async () => state.role },
         organizationQuota: { findUnique: async () => state.quota },
-        $transaction: async (operations: Promise<unknown>[]) => Promise.all(operations)
-    }
-}));
+        // Both forms: a list of writes, and a callback handed the client.
+        $transaction: async (work: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)) =>
+            Array.isArray(work) ? Promise.all(work) : work(prisma)
+    };
+    return { prisma };
+});
 
 vi.mock("@/lib/orgs/policy", () => ({ organizationPolicy: async () => state.policy }));
 vi.mock("@/lib/orgs/role-service", () => ({
@@ -155,9 +158,10 @@ vi.mock("@/lib/invite-service", () => ({
     }
 }));
 
-const { inviteToOrg, joinOrgFromInvite, respondToInvitation, revokeOrgInvitation } = await import(
+const { inviteToOrg, planOrgJoin, writeOrgMembership, respondToInvitation, revokeOrgInvitation } = await import(
     "@/lib/orgs/invitation-service"
 );
+const { NOTHING_PRESET } = await import("@/lib/invites/preset-service");
 const { OrgError } = await import("@/lib/orgs/errors");
 
 const hour = 60 * 60 * 1000;
@@ -260,7 +264,7 @@ describe("withdrawing one", () => {
 describe("answering one", () => {
     it("joins the roster and clears the invitation", async () => {
         await respondToInvitation("invitee", "inv-1", true);
-        expect(state.written).toEqual(["member", "invitation-gone"]);
+        expect(state.written).toEqual(["invitation-gone", "member"]);
     });
 
     it("clears it and joins nothing when it is turned down", async () => {
@@ -277,7 +281,7 @@ describe("answering one", () => {
         state.invitationCount = 0;
         await respondToInvitation("invitee", "inv-1", true);
         expect(state.countedExcluding).toBe("invitee");
-        expect(state.written).toEqual(["member", "invitation-gone"]);
+        expect(state.written).toEqual(["invitation-gone", "member"]);
     });
 
     it("is refused to anybody but the person asked", async () => {
@@ -407,27 +411,27 @@ describe("how many invitations one person may send", () => {
 describe("joining from an emailed invitation", () => {
     it("writes the membership under the offered role, marked restricted when the role is", async () => {
         state.restrictedRole = true;
-        const joined = await joinOrgFromInvite({
+        const plan = await planOrgJoin({
             inviteId: "instance-invite-1",
             orgId: "org-1",
             role: "restricted",
-            userId: "new-user",
             invitedById: "owner-1"
         });
-        expect(joined).toBe(true);
+        expect(plan).toMatchObject({ role: "restricted", restricted: true });
+        const { prisma } = await import("@polaris/db");
+        await writeOrgMembership(prisma as never, { ...plan!, userId: "new-user", preset: NOTHING_PRESET });
         expect(state.memberWrite).toEqual({ role: "restricted", restricted: true });
     });
 
     it("never throws, and leaves the roster alone, when the organization is full", async () => {
         state.memberCount = 3;
-        const joined = await joinOrgFromInvite({
+        const plan = await planOrgJoin({
             inviteId: "instance-invite-1",
             orgId: "org-1",
             role: "member",
-            userId: "new-user",
             invitedById: "owner-1"
         });
-        expect(joined).toBe(false);
+        expect(plan).toBeNull();
         expect(state.written).toEqual([]);
     });
 });

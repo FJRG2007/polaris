@@ -10,6 +10,7 @@ import { useState, type FormEvent } from "react";
 import { captchaProof } from "@/lib/captcha/client";
 import { formatInviteCode, INVITE_CODE_LENGTH, normalizeInviteCode } from "@polaris/core";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
+import type { InviteProfilePreset } from "@polaris/core";
 import { AcceptInviteForm } from "./accept-invite-form";
 import { lookupInviteCodeAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -17,7 +18,12 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 export function InviteCodeForm() {
     const t = useTranslations("auth");
     const [code, setCode] = useState("");
-    const [invite, setInvite] = useState<{ email: string; needsPassword: boolean } | null>(null);
+    const [invite, setInvite] = useState<{
+        email: string;
+        needsPassword: boolean;
+        orgName: string | null;
+        profile: InviteProfilePreset;
+    } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
 
@@ -42,6 +48,8 @@ export function InviteCodeForm() {
                 code={normalized}
                 email={invite.email}
                 needsPassword={invite.needsPassword}
+                orgName={invite.orgName}
+                profile={invite.profile}
             />
         );
     }

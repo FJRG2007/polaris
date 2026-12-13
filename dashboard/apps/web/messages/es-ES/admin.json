@@ -3860,7 +3860,9 @@
             "expiresEmailed": "Caduca el {expires} - enviada el {sent}",
             "revokeLabel": "Revocar la invitación de {email}",
             "revoke": "Revocar",
-            "noMail": "No hay ningún canal de correo designado, así que Polaris no puede enviar invitaciones por sí mismo."
+            "noMail": "No hay ningún canal de correo designado, así que Polaris no puede enviar invitaciones por sí mismo.",
+            "edit": "Editar",
+            "editLabel": "Editar la invitación de {email}"
         },
         "ban": {
             "lengths": {
@@ -4208,6 +4210,23 @@
             "sendError": "La invitación se ha creado, pero Polaris no ha podido enviarla por correo: {error}",
             "shownOnce": "Solo se muestra una vez. Polaris guarda únicamente un hash, así que no se puede volver a consultar.",
             "done": "Hecho"
+        },
+        "editTitle": "Cambiar invitación",
+        "editDescription": "Cambia el rol y con qué empieza la cuenta. El enlace sigue siendo el mismo.",
+        "save": "Guardar cambios",
+        "saving": "Guardando...",
+        "preset": {
+            "title": "Perfil y acceso",
+            "summaryHint": "Rellena su perfil, ajusta capacidades o comparte cosas con esa persona al llegar.",
+            "profileTitle": "Perfil",
+            "profileHint": "Aparece ya rellenado al registrarse. Bloquea un campo para que no lo cambie.",
+            "emailOpen": "Permitir otra dirección",
+            "emailOpenHint": "Desactivado mantiene la dirección a la que se envió la invitación.",
+            "capabilitiesTitle": "Capacidades",
+            "capabilitiesHint": "Además del rol, se aplican al unirse.",
+            "grantsHint": "Se comparte en cuanto existe la cuenta.",
+            "thingsFailed": "No se pudo buscar ahora. Inténtalo de nuevo.",
+            "saveFailed": "No se pudo guardar la invitación. Inténtalo de nuevo."
         }
     },
     "settings": {

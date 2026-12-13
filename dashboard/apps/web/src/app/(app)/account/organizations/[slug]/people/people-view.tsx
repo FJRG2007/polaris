@@ -21,7 +21,9 @@ import type { OrgMemberView } from "@/lib/orgs/org-service";
 import { useDisplayFormat } from "@/components/display-format";
 import { PersonName, PersonRow, PlainNames } from "@/components/person-name";
 import type { OrgEmailInviteView, OrgInvitationView } from "@/lib/orgs/invitation-service";
-import { Copy, Mail, MailQuestion, RotateCw, Search, SlidersHorizontal, UserPlus, Users, X } from "lucide-react";
+import { ChevronDown, Copy, Mail, MailQuestion, Pencil, RotateCw, Search, SlidersHorizontal, UserPlus, Users, X } from "lucide-react";
+import { EMPTY_PRESET_DRAFT, PresetSummary, type PresetDraft } from "@/components/invite-preset";
+import { EditOrgInviteDialog, OrgInvitePresetEditor, orgPresetOf, type EditableOrgInvite } from "./org-invite-preset";
 import {
     Badge,
     Button,
@@ -61,6 +63,8 @@ export interface RoleOption {
     readonly slug: string;
     readonly name: string;
     readonly description: string;
+    /** What it carries, so an invitation can say what its overrides change. */
+    readonly permissions?: readonly string[];
 }
 
 /** Past this many people a roster is something you search rather than read, so
@@ -116,6 +120,7 @@ export function PeopleView({
     // The member whose page is open, by id so a refreshed roster keeps it current.
     const [openId, setOpenId] = useState<string | null>(null);
     const opened = openId ? (members.find((member) => member.userId === openId) ?? null) : null;
+    const [editingInvite, setEditingInvite] = useState<EditableOrgInvite | null>(null);
 
     // Invitations count against the cap: they are people who have been promised
     // a place, and the moment to say the room is full is before asking.
@@ -454,15 +459,31 @@ export function PeopleView({
                                         {t("people.until", { date: format.date(invite.expiresAt) })}
                                     </span>
                                     <Badge variant="neutral">{invite.roleName}</Badge>
+                                    <PresetSummary preset={invite.preset} />
                                     {canManage && (
                                         <>
                                             <button
                                                 type="button"
-                                                title={t("people.sendAgain")}
-                                                aria-label={t("people.sendAgainLabel", {
-                                                    email: invite.email
-                                                })}
+                                                title={t("people.invite.preset.edit")}
+                                                aria-label={t("people.invite.preset.editLabel", { name: invite.email })}
                                                 className="ms-auto text-muted-foreground hover:bg-card-hover hover:text-foreground rounded p-1 transition-colors"
+                                                onClick={() =>
+                                                    setEditingInvite({
+                                                        kind: "email",
+                                                        id: invite.id,
+                                                        label: invite.email,
+                                                        role: invite.role,
+                                                        preset: invite.preset
+                                                    })
+                                                }
+                                            >
+                                                <Pencil className="size-4 shrink-0" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                title={t("people.sendAgain")}
+                                                aria-label={t("people.sendAgainLabel", { email: invite.email })}
+                                                className="text-muted-foreground hover:bg-card-hover hover:text-foreground rounded p-1 transition-colors"
                                                 onClick={async () => {
                                                     setError("");
                                                     const result = await resendOrgEmailInviteAction(
@@ -565,14 +586,32 @@ export function PeopleView({
                                         })}
                                     </span>
                                     <Badge variant="neutral">{invitation.roleName}</Badge>
+                                    <PresetSummary preset={invitation.preset} />
+                                    {canManage && (
+                                        <button
+                                            type="button"
+                                            title={t("people.invite.preset.edit")}
+                                            aria-label={t("people.invite.preset.editLabel", { name: invitation.name })}
+                                            className="ms-auto text-muted-foreground hover:bg-card-hover hover:text-foreground rounded p-1 transition-colors"
+                                            onClick={() =>
+                                                setEditingInvite({
+                                                    kind: "account",
+                                                    id: invitation.id,
+                                                    label: invitation.name,
+                                                    role: invitation.role,
+                                                    preset: invitation.preset
+                                                })
+                                            }
+                                        >
+                                            <Pencil className="size-4 shrink-0" />
+                                        </button>
+                                    )}
                                     {canManage && (
                                         <button
                                             type="button"
                                             title={t("people.withdraw")}
-                                            aria-label={t("people.withdrawLabel", {
-                                                name: invitation.name
-                                            })}
-                                            className="ms-auto text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
+                                            aria-label={t("people.withdrawLabel", { name: invitation.name })}
+                                            className="text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
                                             onClick={async () => {
                                                 const ok = await confirm({
                                                     title: t("people.withdrawTitle", {
@@ -610,8 +649,21 @@ export function PeopleView({
                         lastLink={lastLink}
                         onLink={setLastLink}
                         onRun={run}
+                        listed={listed}
+                        appPermissions={appPermissions}
                     />
                 )}
+                {editingInvite ? (
+                    <EditOrgInviteDialog
+                        key={`${editingInvite.kind}:${editingInvite.id}`}
+                        orgId={orgId}
+                        invite={editingInvite}
+                        roles={roles}
+                        listed={listed}
+                        appPermissions={appPermissions}
+                        onClose={() => setEditingInvite(null)}
+                    />
+                ) : null}
                 {canManage && <OutsideCollaborators people={outside} />}
                 <MemberSheet
                     orgId={orgId}
@@ -641,7 +693,9 @@ function InvitePerson({
     memberLimit,
     lastLink,
     onLink,
-    onRun
+    onRun,
+    listed,
+    appPermissions
 }: {
     orgId: string;
     orgSlug: string;
@@ -655,11 +709,15 @@ function InvitePerson({
     lastLink: string | null;
     onLink: (link: string | null) => void;
     onRun: (work: () => Promise<{ error?: string } | null>) => Promise<boolean>;
+    listed: readonly string[];
+    appPermissions: readonly AppOrgPermissionView[];
 }) {
     const t = useTranslations("accountOrgs");
     const router = useRouter();
     const toast = useToast();
     const [inviting, setInviting] = useState(false);
+    const [presetOpen, setPresetOpen] = useState(false);
+    const [draft, setDraft] = useState<PresetDraft>(EMPTY_PRESET_DRAFT);
     const [identifier, setIdentifier] = useState("");
     // The organization's own default, when it still has that role; the seeded
     // member otherwise, which every organization has.
@@ -670,6 +728,8 @@ function InvitePerson({
     useResetOnOpen(inviting, () => {
         setIdentifier("");
         setRole(initial);
+        setDraft(EMPTY_PRESET_DRAFT);
+        setPresetOpen(false);
     });
     const [savingDefault, setSavingDefault] = useState(false);
 
@@ -748,7 +808,7 @@ function InvitePerson({
                 </label>
             </CardBody>
             <Dialog open={inviting} onOpenChange={setInviting}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto overscroll-contain">
                     <DialogHeader>
                         <DialogTitle>{t("people.invite.title")}</DialogTitle>
                         <DialogDescription>{t("people.invite.dialogHint")}</DialogDescription>
@@ -763,7 +823,7 @@ function InvitePerson({
                             let emailed: { emailed?: boolean; url?: string; sendError?: string } =
                                 {};
                             const done = await onRun(async () => {
-                                const result = await inviteOrgMemberAction(orgId, typed, role);
+                                const result = await inviteOrgMemberAction(orgId, typed, role, orgPresetOf(draft));
                                 emailed = result;
                                 return result;
                             });
@@ -818,12 +878,32 @@ function InvitePerson({
                                 ? t("people.invite.newPeople")
                                 : t("people.invite.existingOnly")}
                         </p>
-                        <div className="flex flex-wrap justify-end gap-2">
-                            <Button
+                        <div className="flex flex-col gap-3 border-t border-border pt-3">
+                            <button
                                 type="button"
-                                variant="ghost"
-                                onClick={() => setInviting(false)}
+                                onClick={() => setPresetOpen((open) => !open)}
+                                aria-expanded={presetOpen}
+                                className={cn(settingType.body, "flex items-center gap-1 text-start text-muted-foreground hover:text-foreground")}
                             >
+                                <ChevronDown className={cn("size-4 transition-transform", presetOpen && "rotate-180")} />
+                                {t("people.invite.preset.title")}
+                            </button>
+                            {presetOpen ? (
+                                <OrgInvitePresetEditor
+                                    orgId={orgId}
+                                    role={role}
+                                    roles={roles}
+                                    listed={listed}
+                                    appPermissions={appPermissions}
+                                    value={draft}
+                                    onChange={setDraft}
+                                />
+                            ) : (
+                                <p className={settingType.hint}>{t("people.invite.preset.summaryHint")}</p>
+                            )}
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-2">
+                            <Button type="button" variant="ghost" onClick={() => setInviting(false)}>
                                 {t("people.invite.cancel")}
                             </Button>
                             <Button type="submit" aria-disabled={!identifier.trim() || full}>

@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { isReservedUsername, RESERVED_USERNAME_MESSAGE } from "./usernames.js";
 import { normalizePersonName } from "../names.js";
+import { normalizeContactEmail } from "../identity-address.js";
 import { nameRefusal } from "../text-safety.js";
 import { pendingGrantSchema } from "./sharing.js";
 import { accessRulesSchema } from "./account-security.js";
@@ -230,7 +231,15 @@ export const claimInviteSchema = acceptInviteSchema
     .extend({
         token: z.string().trim().default(""),
         code: z.string().trim().default(""),
-        oneTimePassword: z.string().trim().default("")
+        oneTimePassword: z.string().trim().default(""),
+        // Empty keeps the address the invite was sent to. Another one is only
+        // taken when whoever sent the invite left the address open to change.
+        email: z
+            .string()
+            .max(254)
+            .transform(normalizeContactEmail)
+            .refine((value) => value === "" || z.string().email().safeParse(value).success, "Enter a valid email")
+            .default("")
     })
     // The invite decides the address, so the identity to compare against here is
     // the name and username the person is choosing right now.
