@@ -956,7 +956,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         outsideIndex: true,
         baseUrl: "https://api.cantrustai.xyz/v1",
         wire: "openai",
-        defaultModel: { label: "Claude Sonnet 5.5 (CanTrustAI)", slug: "cantrustai/anthropic/claude-sonnet-5.5" } // i18n-ignore
+        defaultModel: {
+            label: "Claude Sonnet 5.5 (CanTrustAI)",
+            slug: "cantrustai/anthropic/claude-sonnet-5.5"
+        } // i18n-ignore
     },
     // -----------------------------------------------------------------------
     // Free-tier providers the public index does not carry. Each endpoint is
