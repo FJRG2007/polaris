@@ -41,8 +41,11 @@ budgets) stack: every applicable rule must pass, the tightest refuses first.
 - Acting organization: the shelf cookie (`apps/web/src/app/(app)/scope-actions.ts`).
 - Instance permissions `polar.use`, `polar.spend`, `polar.servers`
   (`packages/core/src/permissions.ts`), decided in `apps/web/src/lib/polar/access.ts`.
-- Org permissions list `ORG_PERMISSIONS` (`packages/core/src/schemas/organizations.ts`)
-  has no Polar entry yet.
+- Org permission `polar.manage` (`ORG_PERMISSIONS` in
+  `packages/core/src/schemas/organizations.ts`) sets the organization's Polar
+  rules; it never widens `polar.use`. `PolarScope`, `scopesFor`, `narrow` and
+  `stack` live in `apps/web/src/lib/polar/scope.ts`; the acting organization and
+  the `polar.manage` check are `apps/web/src/lib/polar/acting-org.ts`.
 - Instance `Group` / `Role`, org `Team` / `OrgRole` already exist and are reused
   as "groups" instead of inventing a parallel identity tree.
 
@@ -73,7 +76,7 @@ Status: have / partial / missing / out of scope. Paths are under
 
 | Id | Feature | Status | Polar today | Gap |
 |---|---|---|---|---|
-| C1 | Gateway keys: prefix, hash, expiry, revoke, last used | have | `ApiKey` + `PolarGatewayKey`, URL tokens `PolarGatewayToken` (`lib/polar/gateway/profiles.ts`) | Org-owned keys (`orgId`) |
+| C1 | Gateway keys: prefix, hash, expiry, revoke, last used | have | `ApiKey` + `PolarGatewayKey`, URL tokens `PolarGatewayToken` (`lib/polar/gateway/profiles.ts`), each with a nullable `orgId` for the organization a key or token was made for (phase 0.3) | - |
 | C2 | Rotate with overlap window | missing | - | Rotate action keeping profile, limits, rules; old key expires after N hours |
 | C3 | IP / country / user-agent rules | have | `ApiKey.allowedCidrs`, `allowedCountries`, `allowedUserAgents` | Surface them on the Polar keys screen |
 | C4 | Per-key rate limits (RPM, TPM, concurrency) | have | `lib/polar/gateway/call.ts`, provider-key limits `lib/agents/key-limits.ts`, `router/limits.ts` | USD caps per key (see D) |
@@ -217,8 +220,8 @@ additive migration under `packages/db/prisma/migrations/<timestamp>_<name>/`.
 | PR | Scope | Files | Data model | Tests | Scopes |
 |---|---|---|---|---|---|
 | 0.1 | `PolarScope` type (`instance` / `org:<id>` / `account:<id>`), reuse `ownerKeyOf`; `scopesFor(user, actingOrgId)`; `narrow()` and `stack()` resolvers | `lib/polar/scope.ts` (new), reuse `lib/marketplace/pick-scope.ts` | none | pure resolver tests | all |
-| 0.2 | Org permission `polar.manage` and its meta; org settings tab "Polar" shell | `packages/core/src/schemas/organizations.ts`, `app/(app)/account/organizations/[slug]/settings/` | none (permissions are strings; `admin` role holds `*`) | permission meta test | org |
-| 0.3 | Org-owned gateway keys and profiles: key minted on the org shelf carries the org | `lib/polar/gateway/profiles.ts`, `compat/auth.ts` | `PolarGatewayKey.orgId`, `PolarGatewayProfile.orgId`, `PolarGatewayToken.orgId` nullable + index | auth resolves acting org | org, account |
+| 0.2 | Org permission `polar.manage` and its meta; acting-organization and `polar.manage` helpers; org nav entry and "Polar" page showing what has been made for the organization | `packages/core/src/schemas/organizations.ts`, `lib/polar/acting-org.ts` (new), `app/(app)/account/organizations/[slug]/polar/page.tsx` (new), `app/(app)/account/organizations/[slug]/org-permission-catalog.ts`, `lib/apps.ts` | none (permissions are strings; `admin` role holds `*`) | permission meta test | org |
+| 0.3 | Org-owned gateway keys, profiles and URL tokens: a key, token or profile minted on the org shelf carries the org, and compat/MCP auth refuses one whose maker left the org | `lib/polar/gateway/profiles.ts`, `compat/auth.ts`, `mcp/tools/gateway.ts`, `account/api-keys/actions.ts`, `account/api-keys/polar-actions.ts` | `PolarGatewayKey.orgId`, `PolarGatewayProfile.orgId`, `PolarGatewayToken.orgId` nullable + index | auth resolves acting org, refuses a credential off the roster | org, account |
 
 ### Phase 1 - Catalog table (owner priority, independent)
 
