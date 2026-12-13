@@ -28,12 +28,133 @@ describe("the profiles", () => {
         }
     });
 
-    it("ask for a passkey only at Maximum", () => {
+    it("ask for a passkey from Maximum up", () => {
         expect(
             profiles.SECURITY_PROFILES.filter(
                 (level) => profiles.SECURITY_PROFILE_RULES[level].phishingResistant
             )
-        ).toEqual(["maximum"]);
+        ).toEqual(["maximum", "hardened", "lockdown"]);
+    });
+
+    it("keep every stored key where it was, adding levels only above Maximum", () => {
+        expect(profiles.SECURITY_PROFILES.slice(0, 3)).toEqual(["basic", "reinforced", "maximum"]);
+        expect(profiles.securityProfileRank("lockdown")).toBeGreaterThan(
+            profiles.securityProfileRank("hardened")
+        );
+        expect(profiles.securityProfileRank("hardened")).toBeGreaterThan(
+            profiles.securityProfileRank("maximum")
+        );
+    });
+
+    it("remember no device at the top, and turn advanced protection on there only", () => {
+        expect(profiles.SECURITY_PROFILE_RULES.lockdown.trustedDeviceMs).toBe(0);
+        expect(
+            profiles.SECURITY_PROFILES.filter(
+                (level) => profiles.SECURITY_PROFILE_RULES[level].advancedProtection
+            )
+        ).toEqual(["lockdown"]);
+        expect(profiles.rememberedDeviceMs(profile("lockdown"), false)).toBe(0);
+    });
+
+    it("ask for a second factor at every preset", () => {
+        for (const level of profiles.SECURITY_PROFILES) {
+            expect(profiles.SECURITY_PROFILE_RULES[level].secondFactor).toBe(true);
+        }
+    });
+});
+
+describe("Custom", () => {
+    const custom = (rules: Partial<profiles.SecurityProfileRules> = {}) => ({
+        ...profiles.SECURITY_PROFILE_RULES.maximum,
+        ...rules
+    });
+    const parse = (value: unknown) => profiles.customSecurityRulesSchema.safeParse(value).success;
+
+    it("accepts every preset's own values, so it can start from any of them", () => {
+        for (const level of profiles.SECURITY_PROFILES) {
+            expect(parse(profiles.SECURITY_PROFILE_RULES[level])).toBe(true);
+        }
+        expect(parse(profiles.NO_PROFILE_RULES)).toBe(true);
+    });
+
+    it("refuses a window it does not offer, a missing rule and an unknown one", () => {
+        expect(parse(custom({ trustedDeviceMs: 5 }))).toBe(false);
+        expect(parse(custom({ trustedDeviceMs: -1 }))).toBe(false);
+        expect(parse(custom({ sessionMaxMinutes: 10 * 365 * 24 * 60 }))).toBe(false);
+        expect(parse(custom({ stepUpGrantMs: 10 * 60 * 1000 }))).toBe(false);
+        expect(parse(custom({ reauthMs: 1.5 }))).toBe(false);
+        const { reauthMs: _dropped, ...missing } = custom();
+        expect(parse(missing)).toBe(false);
+        expect(parse({ ...custom(), extra: true })).toBe(false);
+    });
+
+    it("needs the passkey requirement for advanced protection", () => {
+        expect(parse(custom({ advancedProtection: true, phishingResistant: false }))).toBe(false);
+        expect(parse(custom({ advancedProtection: true, phishingResistant: true }))).toBe(true);
+    });
+
+    it("is sent with its rules, and only Custom is", () => {
+        const choice = (value: unknown) =>
+            profiles.accountSecurityProfileChoiceSchema.safeParse(value).success;
+        expect(choice({ level: "custom", rules: custom() })).toBe(true);
+        expect(choice({ level: "custom" })).toBe(false);
+        expect(choice({ level: "basic", rules: custom() })).toBe(false);
+        expect(choice({ level: "lockdown" })).toBe(true);
+        // The instance's screen never takes Custom.
+        expect(profiles.securityProfileChoiceSchema.safeParse({ level: "custom" }).success).toBe(
+            false
+        );
+    });
+
+    it("reads back from the account's columns, and unreadable rules read as none", () => {
+        expect(profiles.accountSecurityProfile("custom", since, custom())).toEqual({
+            level: "custom",
+            since,
+            rules: custom()
+        });
+        expect(profiles.accountSecurityProfile("custom", since, { nope: 1 })).toBeNull();
+        expect(profiles.accountSecurityProfile("custom", since, null)).toBeNull();
+    });
+
+    it("is held rule by rule to the instance's profile", () => {
+        const loose = custom({
+            trustedDeviceMs: 30 * 24 * 60 * 60 * 1000,
+            sessionMaxMinutes: 0,
+            phishingResistant: false,
+            stepUpGrantMs: 30_000
+        });
+        const held = profiles.strictestSecurityProfile(profile("reinforced"), {
+            level: "custom",
+            since,
+            rules: loose
+        });
+        expect(held?.level).toBe("custom");
+        expect(profiles.securityProfileRules(held!)).toEqual({
+            ...loose,
+            trustedDeviceMs: profiles.SECURITY_PROFILE_RULES.reinforced.trustedDeviceMs,
+            sessionMaxMinutes: profiles.SECURITY_PROFILE_RULES.reinforced.sessionMaxMinutes
+        });
+    });
+
+    it("names exactly the rules looser than a floor", () => {
+        const floor = profiles.securityProfileFloor(profile("maximum"), { alwaysAsk: true });
+        expect(floor.trustedDeviceMs).toBe(0);
+        expect(
+            profiles.looserRuleKeys(
+                custom({ trustedDeviceMs: 3_600_000, sessionMaxMinutes: 0 }),
+                floor
+            )
+        ).toEqual(["trustedDeviceMs", "sessionMaxMinutes"]);
+        expect(profiles.looserRuleKeys(custom({ trustedDeviceMs: 0 }), floor)).toEqual([]);
+        expect(
+            profiles.securityProfileFloor(null, { secondFactor: true, phishingResistant: true })
+        ).toEqual({ ...profiles.NO_PROFILE_RULES, secondFactor: true, phishingResistant: true });
+    });
+
+    it("never remembers a device when its window is 0", () => {
+        const never = { level: "custom" as const, since, rules: custom({ trustedDeviceMs: 0 }) };
+        expect(profiles.rememberedDeviceMs(never, false)).toBe(0);
+        expect(profiles.trustedPassOutlived(never, new Date(), Date.now())).toBe(true);
     });
 });
 
@@ -138,6 +259,13 @@ describe("a remembered browser", () => {
             false
         );
         expect(profiles.trustedPassOutlived(profile("reinforced"), answered(8 * 24), now)).toBe(
+            true
+        );
+    });
+
+    it("outlives Lockdown at once, even a pass minted a moment ago", () => {
+        expect(profiles.trustedPassOutlived(profile("lockdown"), new Date(now), now)).toBe(true);
+        expect(profiles.trustedPassOutlived(profile("lockdown"), new Date(now - 1), now)).toBe(
             true
         );
     });

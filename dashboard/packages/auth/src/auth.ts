@@ -489,7 +489,7 @@ function describeTrustedDevices(plugin: BetterAuthPlugin): BetterAuthPlugin {
  * sent anyway - the screen hides the box, a hand-made request need not - is
  * turned off before better-auth reads it.
  */
-function boundTrustedDevices(plugin: BetterAuthPlugin): BetterAuthPlugin {
+export function boundTrustedDevices(plugin: BetterAuthPlugin): BetterAuthPlugin {
     return {
         ...plugin,
         hooks: {

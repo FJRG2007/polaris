@@ -1694,11 +1694,15 @@ model UserSecurity {
     // passkeys cannot be removed, so the account always keeps a spare.
     advancedProtectionAt DateTime?
     // The security profile the owner holds their own account to ("basic",
-    // "reinforced", "maximum"), stricter than the instance's when both are set.
+    // "reinforced", "maximum", "hardened", "lockdown" or "custom"), stricter
+    // than the instance's when both are set.
     // Null is none. `securityProfileAt` is when it was chosen: sessions opened
     // before it keep the rules they were opened under.
     securityProfile   String?
     securityProfileAt DateTime?
+    // The rules the owner set one by one when `securityProfile` is "custom":
+    // every window and requirement, never looser than the instance's profile.
+    securityProfileRules Json?
     // The owner asks for the second step on every sign-in of their own: no
     // remembered device skips it. Adds to the instance's switch, never lifts it.
     alwaysAskSecondStep Boolean @default(false)

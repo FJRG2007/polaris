@@ -19,7 +19,7 @@ import {
     parseStringList,
     profileWindowMs,
     securityProfileBindsSession,
-    SECURITY_PROFILE_RULES,
+    securityProfileRules,
     stringifyList,
     TWO_FACTOR_DELIVERY_METHODS,
     TWO_FACTOR_METHODS,
@@ -322,16 +322,20 @@ export async function emailLinkSignInAllowed(email: string): Promise<boolean> {
 }
 
 /**
- * Whether the account enrolled itself in advanced protection: every session
- * opened with a passkey or a security key, and no way in that a phished
- * password, mailbox or connected account could stand in for.
+ * Whether advanced protection holds this account: every session opened with a
+ * passkey or a security key, and no way in that a phished password, mailbox or
+ * connected account could stand in for. The account enrolled itself (Lockdown, or
+ * Custom with it ticked, and accounts that enrolled before it was part of the
+ * profile), or the profile it is held to - the instance's Lockdown - turns it on.
  */
 export async function advancedProtectionEnrolled(userId: string): Promise<boolean> {
     const row = await prisma.userSecurity.findUnique({
         where: { userId },
         select: { advancedProtectionAt: true }
     });
-    return Boolean(row?.advancedProtectionAt);
+    if (row?.advancedProtectionAt) return true;
+    const profile = await securityProfileFor(userId);
+    return profile !== null && securityProfileRules(profile).advancedProtection;
 }
 
 /**
@@ -373,7 +377,7 @@ export async function securityProfileOwesKey(
     known?: ActiveSecurityProfile | null
 ): Promise<boolean> {
     const profile = known === undefined ? await securityProfileFor(userId) : known;
-    if (!profile || !SECURITY_PROFILE_RULES[profile.level].phishingResistant) return false;
+    if (!profile || !securityProfileRules(profile).phishingResistant) return false;
     const session = await prisma.session.findUnique({
         where: { id: sessionId },
         select: { createdAt: true }
@@ -385,7 +389,7 @@ export async function securityProfileOwesKey(
 /** Whether the profile this account is held to asks it for passkey sign-ins at all. */
 export async function securityProfileRequiresKey(userId: string): Promise<boolean> {
     const profile = await securityProfileFor(userId);
-    return profile !== null && SECURITY_PROFILE_RULES[profile.level].phishingResistant;
+    return profile !== null && securityProfileRules(profile).phishingResistant;
 }
 
 /** Whether this session's sign-in was recorded as a passkey or a security key. */

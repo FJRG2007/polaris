@@ -64,6 +64,7 @@
     "web/accountOrgs:teams.new (es-ES)",
     "web/accountPrivacy:blocked.unblock (es-ES)",
     "web/accountSecurity:backupCodes.title (es-ES)",
+    "web/accountSecurity:recoveryKit.title (es-ES)",
     "web/admin:chat.calls.title (es-ES)",
     "web/admin:domainsPorts.call.title (es-ES)",
     "web/admin:policies.create.title (es-ES)",

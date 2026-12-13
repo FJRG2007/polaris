@@ -3883,7 +3883,7 @@
         },
         "recovery": {
             "title": "Sin acceso",
-            "hint": "Al aprobar, podrán elegir una contraseña nueva y se cerrarán todas las sesiones abiertas en la cuenta. Sus chats cifrados solo se abren con su kit de recuperación o un dispositivo que aún los tenga. Asegúrate de saber quién lo pide.",
+            "hint": "Al aprobar, podrán elegir una contraseña nueva y se cerrarán todas las sesiones abiertas en la cuenta. Sus chats y archivos de Drive cifrados solo se abren con su kit de recuperación o un dispositivo que aún los tenga. Asegúrate de saber quién lo pide.",
             "verified": "respondió a sus preguntas",
             "unverified": "nada verificado",
             "asked": "Pedido el {asked} - caduca el {expires}",

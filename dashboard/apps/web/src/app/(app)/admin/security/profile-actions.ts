@@ -20,7 +20,11 @@ import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { stepUpRefusal } from "@/lib/step-up-gate";
 import { getTranslations } from "@/lib/i18n/request";
-import { securityProfileChoiceSchema, securityProfileRank } from "@polaris/core";
+import {
+    SECURITY_PROFILE_RULES,
+    securityProfileChoiceSchema,
+    securityProfileRank
+} from "@polaris/core";
 import {
     getInstanceAlwaysAsk,
     getInstanceSecurityProfile,
@@ -57,10 +61,10 @@ export async function saveSecurityProfileAction(
         if (unproved) return unproved;
     }
 
-    // Maximum asks every new sign-in for a key, the administrator's included. One
-    // who holds none could not finish their own next sign-in, and holding one
-    // proves keys work at this address.
-    if (profileChanged && choice === "maximum") {
+    // From Maximum up every new sign-in asks for a key, the administrator's
+    // included. One who holds none could not finish their own next sign-in, and
+    // holding one proves keys work at this address.
+    if (profileChanged && choice !== "off" && SECURITY_PROFILE_RULES[choice].phishingResistant) {
         const own = await prisma.passkey.count({ where: { userId: admin.id, disabledAt: null } });
         if (own === 0) return { error: t("security.profile.needOwnKey") };
     }

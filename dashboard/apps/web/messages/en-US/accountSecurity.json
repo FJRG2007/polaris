@@ -738,10 +738,10 @@
         "failed": "Could not start linking. Try again."
     },
     "recoveryKit": {
-        "title": "Chat recovery kit",
-        "saved": "Saved. With your recovery code you can open your encrypted chats on a new device, even if you lose every one you have.",
-        "missing": "Not saved yet. If you lose every signed-in device, this code is the only way back into your encrypted chats. Nobody else, not even an administrator, can recover them.",
-        "restoreHint": "This device does not have your chat key. Enter your recovery code to open your encrypted chats here.",
+        "title": "Recovery kit",
+        "saved": "Saved. With your recovery code you can open your encrypted chats and encrypted Drive files on a new device, even if you lose every one you have.",
+        "missing": "Not saved yet. If you lose every signed-in device, this code is the only way back into your encrypted chats and encrypted Drive files. Nobody else, not even an administrator, can recover them.",
+        "restoreHint": "This device does not have your account key. Enter your recovery code to open your encrypted chats and Drive files here.",
         "statusSaved": "Saved",
         "create": "Create a recovery kit",
         "regenerate": "Create a new one",
@@ -758,20 +758,20 @@
         "print": "Print",
         "done": "I saved it",
         "createFailed": "The kit could not be created on this device. Try again.",
-        "restoreTitle": "Open your chats with your recovery code",
+        "restoreTitle": "Open your encrypted chats and files with your recovery code",
         "restoreBody": "Type or paste the 32-character code from your recovery kit.",
         "codeLabel": "Recovery code",
         "restoreConfirm": "Restore",
         "restoring": "Checking the code...",
-        "restored": "Your encrypted chats are open on this device.",
+        "restored": "Your encrypted chats and Drive files are open on this device.",
         "invalid": "That is not a full recovery code. It has 32 letters and digits.",
         "wrong": "That code does not match. Check it against your kit and try again.",
-        "noKit": "No recovery kit was saved for this account. Sign in on a device that still has your chats and create one there.",
+        "noKit": "No recovery kit was saved for this account. Sign in on a device that still opens your encrypted chats or files and create one there.",
         "restoreFailed": "The code could not be checked right now. Try again.",
         "kitHeading": "Your Polaris recovery kit",
         "kitAccount": "Account: {account}",
         "kitCreated": "Created: {date}",
-        "kitInstructions": "Keep this page somewhere safe. On a new device, sign in, open Account > Security and enter this code to get your encrypted chats back. Anyone with this code and your sign-in can read them.",
+        "kitInstructions": "Keep this page somewhere safe. On a new device, sign in, open Account > Security and enter this code to get your encrypted chats and encrypted Drive files back. Anyone with this code and your sign-in can read them.",
         "qrLabel": "Recovery code as a QR code"
     },
     "keyRotation": {
@@ -823,28 +823,6 @@
         "waitingStrict": "Approve this device on one where your chats open. Check it shows this code:",
         "denied": "Another of your devices refused this one. Unlock it another way.",
         "noOtherDevice": "None of your other devices is signed in. Unlock it another way."
-    },
-    "advanced": {
-        "title": "Advanced protection",
-        "enrolledTitle": "Advanced protection is on",
-        "description": "For accounts that are worth targeting. Only a passkey or a security key opens a new sign-in.",
-        "enroll": "Turn on",
-        "leave": "Turn off",
-        "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out.",
-        "addPasskey": "Add a passkey",
-        "leaveNeedsPasskey": "To turn this off, sign in again with a passkey or a security key.",
-        "effects": {
-            "passkey": "New sign-ins need a passkey or a security key. A password, an emailed link or a connected account is not enough.",
-            "links": "No sign-in links are emailed to you.",
-            "spare": "You always keep at least {count} passkeys.",
-            "open": "Devices already signed in stay signed in."
-        },
-        "confirm": {
-            "enrollTitle": "Turn on advanced protection?",
-            "enrollDescription": "From your next sign-in, only a passkey or a security key gets in. You stay signed in where you are now.",
-            "leaveTitle": "Turn off advanced protection?",
-            "leaveDescription": "A password and your second step will open new sign-ins again."
-        }
     },
     "polarLockdown": {
         "title": "Lockdown mode for Polar",
@@ -901,7 +879,13 @@
         "belowInstance": "This instance requires a stricter profile.",
         "saved": "Saved. It applies from your next sign-in.",
         "alwaysAskHint": "No device is remembered: you get the second step every time you sign in. Devices already remembered ask again next time. You stay signed in here.",
-        "alwaysAskByInstance": "This instance asks for the second step at every sign-in, so it stays on."
+        "alwaysAskByInstance": "This instance asks for the second step at every sign-in, so it stays on.",
+        "description": "How often you are asked to prove it is you, and what may open a new sign-in.",
+        "policyFloor": "This instance's security policy requires it.",
+        "customBelowInstance": "Some rules are looser than this instance allows.",
+        "leaveAdvancedNeedsPasskey": "To turn off advanced protection, sign in again with a passkey or a security key.",
+        "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out.",
+        "advancedOn": "Advanced protection is on: only a passkey or a security key opens a new sign-in, no sign-in links are emailed, and you keep at least {count} passkeys."
     },
     "sessionRisk": {
         "open": "Session security",

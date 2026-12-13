@@ -6,18 +6,23 @@
  * in the app read the same answer.
  */
 
-import { prisma } from "@polaris/db";
+import { Prisma, prisma } from "@polaris/db";
 import { revokeTrustedDevices } from "./two-factor.js";
 import {
     accountSecurityProfile,
     ALWAYS_ASK_SECOND_STEP_SETTING_KEY,
     parseAlwaysAskSecondStep,
     parseStoredSecurityProfile,
+    looserRuleKeys,
+    NO_PROFILE_RULES,
+    rememberedDeviceMs,
     SECURITY_PROFILE_SETTING_KEY,
+    securityProfileRules,
     strictestSecurityProfile,
     trustedPassOutlived,
     type ActiveSecurityProfile,
-    type SecurityProfileLevel
+    type SecurityProfileLevel,
+    type SecurityProfileRules
 } from "@polaris/core";
 
 /** The instance's profile, or none. An unreadable row reads as none. */
@@ -35,9 +40,13 @@ export async function readAccountSecurityProfile(
 ): Promise<ActiveSecurityProfile | null> {
     const row = await prisma.userSecurity.findUnique({
         where: { userId },
-        select: { securityProfile: true, securityProfileAt: true }
+        select: { securityProfile: true, securityProfileAt: true, securityProfileRules: true }
     });
-    return accountSecurityProfile(row?.securityProfile, row?.securityProfileAt);
+    return accountSecurityProfile(
+        row?.securityProfile,
+        row?.securityProfileAt,
+        row?.securityProfileRules
+    );
 }
 
 /** The profile this account is held to: the stricter of the instance's and its own. */
@@ -94,22 +103,49 @@ export async function setAccountAlwaysAsk(userId: string, on: boolean): Promise<
 }
 
 /**
- * Set or clear the account's own profile. Choosing the level it already holds
- * keeps its `since`, so pressing save twice does not move the moment sessions
- * are measured from.
+ * Set or clear the account's own profile: a preset, Custom with its rules, or
+ * none. Choosing what it already holds keeps its `since`, so pressing save twice
+ * does not move the moment sessions are measured from.
+ *
+ * A profile that remembers no device ends the passes the account already holds,
+ * as turning "always ask" on does, so none is left listed as remembered.
  */
 export async function setAccountSecurityProfile(
     userId: string,
-    level: SecurityProfileLevel | null
+    level: SecurityProfileLevel | null,
+    rules?: SecurityProfileRules
 ): Promise<void> {
     const current = await readAccountSecurityProfile(userId);
-    if ((current?.level ?? null) === level) return;
-    const data = { securityProfile: level, securityProfileAt: level ? new Date() : null };
+    const since = new Date();
+    const next: ActiveSecurityProfile | null = level
+        ? { level, since }
+        : rules
+          ? { level: "custom", since, rules }
+          : null;
+    const unchanged =
+        (current?.level ?? null) === (next?.level ?? null) &&
+        looserRuleKeys(securityProfileRulesOrNone(current), securityProfileRulesOrNone(next))
+            .length === 0 &&
+        looserRuleKeys(securityProfileRulesOrNone(next), securityProfileRulesOrNone(current))
+            .length === 0;
+    if (unchanged) return;
+    const data = {
+        securityProfile: next?.level ?? null,
+        securityProfileAt: next ? since : null,
+        securityProfileRules: next?.rules ? { ...next.rules } : Prisma.DbNull
+    };
     await prisma.userSecurity.upsert({
         where: { userId },
         create: { userId, ...data },
         update: data
     });
+    if (next && securityProfileRules(next).trustedDeviceMs === 0)
+        await revokeTrustedDevices(userId);
+}
+
+/** The rules a profile sets, or none's. */
+function securityProfileRulesOrNone(profile: ActiveSecurityProfile | null): SecurityProfileRules {
+    return profile ? securityProfileRules(profile) : NO_PROFILE_RULES;
 }
 
 /** Where better-auth's remembered-browser passes are stored. */
@@ -161,8 +197,8 @@ export async function spendOutlivedTrustedPass(identifier: string): Promise<bool
 
 /**
  * Whether the account waiting on this two-factor challenge may not be remembered:
- * it always asks for the second step, so a "remember this device" ticked on the
- * challenge must not mint a pass. `challenge` is the identifier better-auth's
+ * it always asks for the second step, or is held to a profile that remembers no
+ * device, so a "remember this device" ticked on the challenge must not mint a pass. `challenge` is the identifier better-auth's
  * challenge cookie holds; its verification row names the account.
  *
  * Errs toward refusing: a pass not minted costs one more code at the next sign-in,
@@ -175,7 +211,11 @@ export async function refusesRememberedDevice(challenge: string): Promise<boolea
             select: { value: true }
         });
         if (!row) return false;
-        return await alwaysAskSecondStepFor(row.value);
+        const [profile, alwaysAsk] = await Promise.all([
+            securityProfileFor(row.value),
+            alwaysAskSecondStepFor(row.value)
+        ]);
+        return rememberedDeviceMs(profile, alwaysAsk) === 0;
     } catch (error) {
         console.error("remembered device not checked against always-ask:", error);
         return true;
