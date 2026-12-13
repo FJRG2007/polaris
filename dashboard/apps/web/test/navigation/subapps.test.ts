@@ -156,7 +156,15 @@ describe("one organization's own rail", () => {
         // Billing is `settings.manage`: what the organization spends is the
         // business of whoever runs it, not of everybody on the roster. Polar is
         // `polar.manage`: the rules it holds the organization to.
-        expect(gated).toEqual(["Roles", "Mailboxes", "Domains", "Billing", "Polar", "Activity", "Settings"]);
+        expect(gated).toEqual([
+            "Roles",
+            "Mailboxes",
+            "Domains",
+            "Billing",
+            "Polar",
+            "Activity",
+            "Settings"
+        ]);
     });
 });
 

@@ -46,7 +46,8 @@ async function polarProfileOf(
 ): Promise<{ profileId: string | null | undefined; orgId: string | null } | { error: string }> {
     const raw = (input as { polarProfileId?: unknown } | null)?.polarProfileId;
     const parsed = z.string().uuid().nullable().optional().safeParse(raw);
-    if (!parsed.success) return { error: (await getTranslations("account"))("errors.checkProfile") };
+    if (!parsed.success)
+        return { error: (await getTranslations("account"))("errors.checkProfile") };
     const use = scopes.includes("polar.use") && (await polarAccessFor(userId)).use;
     if (!use) return { profileId: undefined, orgId: null };
     const orgId = await orgOf();
@@ -77,7 +78,8 @@ export async function createApiKeyAction(
     if ("error" in polar) return { error: polar.error };
     const orgId = polar.orgId;
     const created = await createApiKey(user.id, { ...parsed.data, scopes });
-    if (polar.profileId || orgId) await setKeyProfile(user.id, created.id, polar.profileId ?? null, orgId);
+    if (polar.profileId || orgId)
+        await setKeyProfile(user.id, created.id, polar.profileId ?? null, orgId);
     await recordAudit({
         actorId: user.id,
         action: "account.api-key.created",
@@ -108,10 +110,13 @@ export async function updateApiKeyAction(input: unknown): Promise<{ error?: stri
     if (scopes.length === 0)
         return { error: (await getTranslations("account"))("apiKeys.form.noneHeld") };
 
-    const polar = await polarProfileOf(user.id, scopes, input, () => keyOrgId(user.id, parsed.data.id));
+    const polar = await polarProfileOf(user.id, scopes, input, () =>
+        keyOrgId(user.id, parsed.data.id)
+    );
     if ("error" in polar) return { error: polar.error };
     await updateApiKey(user.id, { ...parsed.data, scopes });
-    if (polar.profileId !== undefined) await setKeyProfile(user.id, parsed.data.id, polar.profileId);
+    if (polar.profileId !== undefined)
+        await setKeyProfile(user.id, parsed.data.id, polar.profileId);
     await recordAudit({
         actorId: user.id,
         action: "account.api-key.updated",
@@ -160,12 +165,15 @@ const deleteApiKeysSchema = z.object({ ids: z.array(z.string().uuid()).min(1).ma
  * the signed-in person first, so a key that is not theirs is skipped rather than
  * touched, and the result names only the keys that went.
  */
-export async function deleteApiKeysAction(input: unknown): Promise<{ done: string[]; error?: string }> {
+export async function deleteApiKeysAction(
+    input: unknown
+): Promise<{ done: string[]; error?: string }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ done: [] as string[], error: blocked });
     const parsed = deleteApiKeysSchema.safeParse(input);
-    if (!parsed.success) return { done: [], error: (await getTranslations("account"))("apiKeys.list.bulkGone") };
+    if (!parsed.success)
+        return { done: [], error: (await getTranslations("account"))("apiKeys.list.bulkGone") };
     const owned = await prisma.apiKey.findMany({
         where: { id: { in: [...new Set(parsed.data.ids)] }, userId: user.id },
         select: { id: true }
@@ -173,7 +181,12 @@ export async function deleteApiKeysAction(input: unknown): Promise<{ done: strin
     const done: string[] = [];
     for (const { id } of owned) {
         await deleteApiKey(user.id, id);
-        await recordAudit({ actorId: user.id, action: "account.api-key.deleted", targetType: "apiKey", targetId: id });
+        await recordAudit({
+            actorId: user.id,
+            action: "account.api-key.deleted",
+            targetType: "apiKey",
+            targetId: id
+        });
         done.push(id);
     }
     revalidatePath("/account/api-keys");

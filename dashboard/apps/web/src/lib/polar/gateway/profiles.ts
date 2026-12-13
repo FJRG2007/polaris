@@ -146,16 +146,26 @@ export type GatewayRefusal = "not_found" | "too_many";
 /** Whether this person owns the profile and it belongs to the same
  *  organization as the credential it is for (`orgId`, null for the person's
  *  own); null always passes (no profile). */
-export async function ownsProfile(userId: string, profileId: string | null, orgId: string | null = null): Promise<boolean> {
+export async function ownsProfile(
+    userId: string,
+    profileId: string | null,
+    orgId: string | null = null
+): Promise<boolean> {
     if (!profileId) return true;
-    const row = await prisma.polarGatewayProfile.findFirst({ where: { id: profileId, userId, orgId }, select: { id: true } });
+    const row = await prisma.polarGatewayProfile.findFirst({
+        where: { id: profileId, userId, orgId },
+        select: { id: true }
+    });
     return row !== null;
 }
 
 /** The organization one of this person's keys acts for: its binding's, or
  *  null for a key with none. */
 export async function keyOrgId(userId: string, apiKeyId: string): Promise<string | null> {
-    const row = await prisma.polarGatewayKey.findFirst({ where: { apiKeyId, userId }, select: { orgId: true } });
+    const row = await prisma.polarGatewayKey.findFirst({
+        where: { apiKeyId, userId },
+        select: { orgId: true }
+    });
     return row?.orgId ?? null;
 }
 
@@ -168,7 +178,10 @@ export async function createProfile(
 ): Promise<GatewayProfile | GatewayRefusal> {
     const count = await prisma.polarGatewayProfile.count({ where: { userId } });
     if (count >= PROFILES_MOST) return "too_many";
-    const row = await prisma.polarGatewayProfile.create({ data: { userId, orgId, ...input }, select: PROFILE_SELECT });
+    const row = await prisma.polarGatewayProfile.create({
+        data: { userId, orgId, ...input },
+        select: PROFILE_SELECT
+    });
     forgetBindings();
     return row;
 }
@@ -178,7 +191,10 @@ export async function updateProfile(
     id: string,
     input: ProfileInput
 ): Promise<GatewayProfile | GatewayRefusal> {
-    const result = await prisma.polarGatewayProfile.updateMany({ where: { id, userId }, data: input });
+    const result = await prisma.polarGatewayProfile.updateMany({
+        where: { id, userId },
+        data: input
+    });
     if (result.count === 0) return "not_found";
     forgetBindings();
     return { id, ...input };
@@ -188,7 +204,10 @@ export async function updateProfile(
 export async function deleteProfile(userId: string, id: string): Promise<boolean> {
     const now = new Date();
     const deleted = await prisma.$transaction(async (tx) => {
-        const owned = await tx.polarGatewayProfile.findFirst({ where: { id, userId }, select: { id: true } });
+        const owned = await tx.polarGatewayProfile.findFirst({
+            where: { id, userId },
+            select: { id: true }
+        });
         if (!owned) return false;
         const bound = await tx.polarGatewayKey.findMany({
             where: { userId, profileId: id },
@@ -222,9 +241,16 @@ export async function setKeyProfile(
     profileId: string | null,
     orgId: string | null = null
 ): Promise<boolean> {
-    const bound = await prisma.polarGatewayKey.findFirst({ where: { apiKeyId, userId }, select: { orgId: true } });
-    if (!(await ownsProfile(userId, profileId, bound ? (bound.orgId ?? null) : orgId))) return false;
-    const key = await prisma.apiKey.findFirst({ where: { id: apiKeyId, userId }, select: { id: true } });
+    const bound = await prisma.polarGatewayKey.findFirst({
+        where: { apiKeyId, userId },
+        select: { orgId: true }
+    });
+    if (!(await ownsProfile(userId, profileId, bound ? (bound.orgId ?? null) : orgId)))
+        return false;
+    const key = await prisma.apiKey.findFirst({
+        where: { id: apiKeyId, userId },
+        select: { id: true }
+    });
     if (!key) return false;
     await prisma.polarGatewayKey.upsert({
         where: { apiKeyId },
@@ -277,7 +303,9 @@ export async function revokeUrlToken(userId: string, id: string): Promise<boolea
 
 /** Delete a revoked token from the list; a live one must be revoked first. */
 export async function deleteUrlToken(userId: string, id: string): Promise<boolean> {
-    const result = await prisma.polarGatewayToken.deleteMany({ where: { id, userId, revokedAt: { not: null } } });
+    const result = await prisma.polarGatewayToken.deleteMany({
+        where: { id, userId, revokedAt: { not: null } }
+    });
     return result.count > 0;
 }
 
@@ -307,7 +335,12 @@ function touchToken(id: string, now: number): void {
 export async function verifyUrlToken(
     presented: string,
     now = Date.now()
-): Promise<{ id: string; userId: string; profile: GatewayProfile | null; orgId: string | null } | null> {
+): Promise<{
+    id: string;
+    userId: string;
+    profile: GatewayProfile | null;
+    orgId: string | null;
+} | null> {
     if (!looksLikeUrlToken(presented)) return null;
     const prefix = presented.slice(0, presented.indexOf("."));
     const row = await prisma.polarGatewayToken.findUnique({
@@ -363,7 +396,10 @@ export async function bindingForKey(apiKeyId: string, now = Date.now()): Promise
 
 /** The profile a key is bound to, or null for a key with none (any key made
  *  outside Polar's screen). */
-export async function profileForKey(apiKeyId: string, now = Date.now()): Promise<GatewayProfile | null> {
+export async function profileForKey(
+    apiKeyId: string,
+    now = Date.now()
+): Promise<GatewayProfile | null> {
     return (await bindingForKey(apiKeyId, now)).profile;
 }
 
@@ -374,7 +410,11 @@ const rosters = new Map<string, { at: number; on: boolean }>();
  * credential was made for. Read at most every few seconds per pair, like a
  * key's binding; a deleted organization is no longer anybody's.
  */
-export async function stillOnRoster(userId: string, orgId: string, now = Date.now()): Promise<boolean> {
+export async function stillOnRoster(
+    userId: string,
+    orgId: string,
+    now = Date.now()
+): Promise<boolean> {
     const key = `${userId}:${orgId}`;
     const held = rosters.get(key);
     if (held && now - held.at < BINDING_MS) return held.on;
@@ -420,14 +460,18 @@ export function capReached(
     profile: Pick<GatewayProfile, "monthlyTokens" | "monthlyRequests">,
     spend: ProfileSpend
 ): "tokens" | "requests" | null {
-    if (profile.monthlyRequests !== null && spend.requests >= profile.monthlyRequests) return "requests";
+    if (profile.monthlyRequests !== null && spend.requests >= profile.monthlyRequests)
+        return "requests";
     if (profile.monthlyTokens !== null && spend.tokens >= profile.monthlyTokens) return "tokens";
     return null;
 }
 
 /** The profile one of this person's keys is bound to, or null for a key with none. */
 export async function profileIdOfKey(userId: string, apiKeyId: string): Promise<string | null> {
-    const row = await prisma.polarGatewayKey.findFirst({ where: { apiKeyId, userId }, select: { profileId: true } });
+    const row = await prisma.polarGatewayKey.findFirst({
+        where: { apiKeyId, userId },
+        select: { profileId: true }
+    });
     return row?.profileId ?? null;
 }
 

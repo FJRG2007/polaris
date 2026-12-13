@@ -44,8 +44,14 @@ vi.mock("@/lib/polar/gateway/profiles", () => ({
 const { compatCaller } = await import("@/lib/polar/compat/auth");
 const { isCompatError } = await import("@/lib/polar/compat/errors");
 
-const withKey = () => new Request("https://polaris.test/api/v1/chat/completions", { headers: { authorization: "Bearer plr_good" } });
-const withToken = () => new Request("https://polaris.test/api/v1/t/plt_abcdefgh.goodsecretgoodsecretgood/chat/completions");
+const withKey = () =>
+    new Request("https://polaris.test/api/v1/chat/completions", {
+        headers: { authorization: "Bearer plr_good" }
+    });
+const withToken = () =>
+    new Request(
+        "https://polaris.test/api/v1/t/plt_abcdefgh.goodsecretgoodsecretgood/chat/completions"
+    );
 
 beforeEach(() => {
     state.keyOrg = null;

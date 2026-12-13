@@ -29,9 +29,7 @@ export type PolarScope = "instance" | `org:${string}` | `account:${string}`;
 
 /** A scope taken apart. */
 export type PolarScopeParts =
-    | { kind: "instance" }
-    | { kind: "org"; orgId: string }
-    | { kind: "account"; userId: string };
+    { kind: "instance" } | { kind: "org"; orgId: string } | { kind: "account"; userId: string };
 
 const uuid = z.string().uuid();
 
@@ -58,7 +56,8 @@ export const polarScopeSchema = z
 /** The stored key of a scope given as parts. */
 export function polarScopeOf(parts: PolarScopeParts): PolarScope {
     if (parts.kind === "instance") return ownerKeyOf({ kind: "instance" }, "") as PolarScope;
-    if (parts.kind === "org") return ownerKeyOf({ kind: "org", orgId: parts.orgId }, "") as PolarScope;
+    if (parts.kind === "org")
+        return ownerKeyOf({ kind: "org", orgId: parts.orgId }, "") as PolarScope;
     return ownerKeyOf({ kind: "account" }, parts.userId) as PolarScope;
 }
 
@@ -120,7 +119,10 @@ export interface Stacked<T> {
  * in the order given, so the instance's rules are checked before anything an
  * organization or a person added.
  */
-export function stack<T>(chain: readonly PolarScope[], rules: ScopedValues<readonly T[]>): Stacked<T>[] {
+export function stack<T>(
+    chain: readonly PolarScope[],
+    rules: ScopedValues<readonly T[]>
+): Stacked<T>[] {
     const out: Stacked<T>[] = [];
     for (const scope of chain) {
         for (const rule of rules[scope] ?? []) out.push({ scope, rule });

@@ -30,12 +30,16 @@ export async function refreshGateway(): Promise<Result<store.GatewayView>> {
     return { ok: true, value: await store.gatewayView(who.user.id) };
 }
 
-export async function saveProfile(id: unknown, input: unknown): Promise<Result<store.GatewayProfile>> {
+export async function saveProfile(
+    id: unknown,
+    input: unknown
+): Promise<Result<store.GatewayProfile>> {
     const who = await gatewayCaller(true);
     if ("error" in who) return { ok: false, error: who.error };
     const parsed = store.profileInputSchema.safeParse(input);
     const target = id === null ? { success: true as const, data: null } : idSchema.safeParse(id);
-    if (!parsed.success || !target.success) return { ok: false, error: who.t("gatewayApi.errors.invalid") };
+    if (!parsed.success || !target.success)
+        return { ok: false, error: who.t("gatewayApi.errors.invalid") };
     const saved = target.data
         ? await store.updateProfile(who.user.id, target.data, parsed.data)
         : await store.createProfile(who.user.id, parsed.data, await profileOrg(who.user));
@@ -51,7 +55,12 @@ export async function deleteProfile(id: unknown): Promise<Result<null>> {
     if (!(await store.deleteProfile(who.user.id, target.data))) {
         return { ok: false, error: who.t("gatewayApi.errors.not_found") };
     }
-    await recordAudit({ actorId: who.user.id, action: "polar.gateway.profile.deleted", targetType: "polarGatewayProfile", targetId: target.data });
+    await recordAudit({
+        actorId: who.user.id,
+        action: "polar.gateway.profile.deleted",
+        targetType: "polarGatewayProfile",
+        targetId: target.data
+    });
     return { ok: true, value: null };
 }
 
@@ -64,25 +73,44 @@ async function profileOrg(user: { id: string; isAdmin: boolean }): Promise<strin
 }
 
 /** The gate every secret passes: a new device waits, and a burst is refused. */
-async function mayMakeSecret(user: Awaited<ReturnType<typeof requireUser>>, t: (key: "gatewayApi.errors.rateLimited") => string) {
+async function mayMakeSecret(
+    user: Awaited<ReturnType<typeof requireUser>>,
+    t: (key: "gatewayApi.errors.rateLimited") => string
+) {
     const blocked = await newDeviceRefusal(user);
     if (blocked) return blocked;
-    const limited = await rateLimit(`polar-gateway-secrets:${user.id}`, SECRETS_PER_HOUR, 3_600_000);
+    const limited = await rateLimit(
+        `polar-gateway-secrets:${user.id}`,
+        SECRETS_PER_HOUR,
+        3_600_000
+    );
     return limited.ok ? null : t("gatewayApi.errors.rateLimited");
 }
 
 const tokenSchema = z.object({ name: nameSchema, profileId: profileIdSchema });
 
-export async function createUrlToken(input: unknown): Promise<Result<{ id: string; secret: string }>> {
+export async function createUrlToken(
+    input: unknown
+): Promise<Result<{ id: string; secret: string }>> {
     const who = await gatewayCaller(true);
     if ("error" in who) return { ok: false, error: who.error };
     const parsed = tokenSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: who.t("gatewayApi.errors.invalid") };
     const refused = await mayMakeSecret(who.user, who.t);
     if (refused) return { ok: false, error: refused };
-    const created = await store.createUrlToken(who.user.id, parsed.data, await actingOrgId(who.user.id));
-    if (typeof created === "string") return { ok: false, error: who.t(`gatewayApi.errors.${created}`) };
-    await recordAudit({ actorId: who.user.id, action: "polar.gateway.token.created", targetType: "polarGatewayToken", targetId: created.id });
+    const created = await store.createUrlToken(
+        who.user.id,
+        parsed.data,
+        await actingOrgId(who.user.id)
+    );
+    if (typeof created === "string")
+        return { ok: false, error: who.t(`gatewayApi.errors.${created}`) };
+    await recordAudit({
+        actorId: who.user.id,
+        action: "polar.gateway.token.created",
+        targetType: "polarGatewayToken",
+        targetId: created.id
+    });
     return { ok: true, value: created };
 }
 
@@ -94,7 +122,12 @@ export async function revokeUrlToken(id: unknown): Promise<Result<null>> {
     if (!(await store.revokeUrlToken(who.user.id, target.data))) {
         return { ok: false, error: who.t("gatewayApi.errors.not_found") };
     }
-    await recordAudit({ actorId: who.user.id, action: "polar.gateway.token.revoked", targetType: "polarGatewayToken", targetId: target.data });
+    await recordAudit({
+        actorId: who.user.id,
+        action: "polar.gateway.token.revoked",
+        targetType: "polarGatewayToken",
+        targetId: target.data
+    });
     return { ok: true, value: null };
 }
 
@@ -108,4 +141,3 @@ export async function deleteUrlToken(id: unknown): Promise<Result<null>> {
     }
     return { ok: true, value: null };
 }
-

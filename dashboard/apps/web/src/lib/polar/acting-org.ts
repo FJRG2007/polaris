@@ -22,7 +22,10 @@ export async function actingOrgId(userId: string): Promise<string | null> {
 }
 
 /** Whether this person holds `polar.manage` in the organization. */
-export async function mayManageOrgPolar(actor: { id: string; isAdmin: boolean }, orgId: string): Promise<boolean> {
+export async function mayManageOrgPolar(
+    actor: { id: string; isAdmin: boolean },
+    orgId: string
+): Promise<boolean> {
     const access = await resolveOrgAccess({ id: actor.id, isAdmin: actor.isAdmin }, orgId);
     return access !== null && core.hasOrgPermission(access.permissions, "polar.manage");
 }

@@ -24,10 +24,20 @@
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { nativeSessionForToken } from "@/lib/agents/session-service";
 import { polarAccessFor, type PolarAccess } from "@/lib/polar/access";
-import { compatError, errorResponse, isCompatError, type CompatError } from "@/lib/polar/compat/errors";
+import {
+    compatError,
+    errorResponse,
+    isCompatError,
+    type CompatError
+} from "@/lib/polar/compat/errors";
 import { cacheHintOf, type CacheHint } from "@/lib/polar/gateway/cache";
 import { scopesFor, type PolarScope } from "@/lib/polar/scope";
-import { bindingForKey, stillOnRoster, verifyUrlToken, type GatewayProfile } from "@/lib/polar/gateway/profiles";
+import {
+    bindingForKey,
+    stillOnRoster,
+    verifyUrlToken,
+    type GatewayProfile
+} from "@/lib/polar/gateway/profiles";
 
 export interface CompatCaller {
     userId: string;
@@ -57,7 +67,10 @@ const LEFT_ORG = "This credential was made for an organization this account is n
 export async function orgStillHeld(userId: string, orgId: string | null): Promise<boolean> {
     if (!orgId) return true;
     return stillOnRoster(userId, orgId).catch((error: unknown) => {
-        console.error("polar gateway: roster lookup failed", error instanceof Error ? error.message : error);
+        console.error(
+            "polar gateway: roster lookup failed",
+            error instanceof Error ? error.message : error
+        );
         return false;
     });
 }
@@ -128,15 +141,20 @@ export async function compatCaller(
     const token = urlTokenOf(request.url);
     if (token !== null) {
         const verified = await verifyUrlToken(token).catch((error: unknown) => {
-            console.error("polar gateway: URL token lookup failed", error instanceof Error ? error.message : error);
+            console.error(
+                "polar gateway: URL token lookup failed",
+                error instanceof Error ? error.message : error
+            );
             return null;
         });
-        if (!verified) return compatError("authentication_error", "Invalid or revoked Polar URL token.");
+        if (!verified)
+            return compatError("authentication_error", "Invalid or revoked Polar URL token.");
         const [access, held] = await Promise.all([
             polarAccessFor(verified.userId),
             orgStillHeld(verified.userId, verified.orgId)
         ]);
-        if (!access.use) return compatError("permission_error", "This account is not allowed to use Polar.");
+        if (!access.use)
+            return compatError("permission_error", "This account is not allowed to use Polar.");
         if (!held) return compatError("permission_error", LEFT_ORG);
         return {
             userId: verified.userId,
@@ -153,11 +171,14 @@ export async function compatCaller(
     const authorized = withBearer(options.gemini ? withGeminiKey(request) : request);
     const principal = await authenticateApiKey(authorized);
     if (!principal) {
-        const session = await nativeSessionForToken(bearerOf(authorized)).catch((error: unknown) => {
-            console.error("[polar] native session token lookup failed", error);
-            return null;
-        });
-        if (!session) return compatError("authentication_error", "Invalid or missing Polaris API key.");
+        const session = await nativeSessionForToken(bearerOf(authorized)).catch(
+            (error: unknown) => {
+                console.error("[polar] native session token lookup failed", error);
+                return null;
+            }
+        );
+        if (!session)
+            return compatError("authentication_error", "Invalid or missing Polaris API key.");
         const access = await polarAccessFor(session.userId);
         if (!access.use) {
             return compatError("permission_error", "This account is not allowed to use Polar.");
@@ -175,22 +196,30 @@ export async function compatCaller(
         };
     }
     if (!principal.scopes.includes("polar.use")) {
-        return compatError("permission_error", "This API key does not have the polar.use permission.");
+        return compatError(
+            "permission_error",
+            "This API key does not have the polar.use permission."
+        );
     }
     const [access, binding] = await Promise.all([
         polarAccessFor(principal.userId),
         // A binding that cannot be read must not let the key through without
         // its profile's rules: the call fails instead.
         bindingForKey(principal.keyId).catch((error: unknown) => {
-            console.error("polar gateway: key binding lookup failed", error instanceof Error ? error.message : error);
+            console.error(
+                "polar gateway: key binding lookup failed",
+                error instanceof Error ? error.message : error
+            );
             return undefined;
         })
     ]);
     if (!access.use) {
         return compatError("permission_error", "This account is not allowed to use Polar.");
     }
-    if (binding === undefined) return compatError("api_error", "Polar could not read this key's settings. Try again.");
-    if (!(await orgStillHeld(principal.userId, binding.orgId))) return compatError("permission_error", LEFT_ORG);
+    if (binding === undefined)
+        return compatError("api_error", "Polar could not read this key's settings. Try again.");
+    if (!(await orgStillHeld(principal.userId, binding.orgId)))
+        return compatError("permission_error", LEFT_ORG);
     return {
         userId: principal.userId,
         keyId: principal.keyId,

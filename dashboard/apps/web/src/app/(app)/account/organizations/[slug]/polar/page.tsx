@@ -17,7 +17,11 @@ import { orgGatewayCounts } from "@/lib/polar/gateway/profiles";
 
 export const dynamic = "force-dynamic";
 
-export default async function OrganizationPolarPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function OrganizationPolarPage({
+    params
+}: {
+    params: Promise<{ slug: string }>;
+}) {
     const { slug } = await params;
     const { org } = await requireOrgPage(slug, "polar.manage");
     const t = await getTranslations("accountOrgs");
@@ -26,7 +30,9 @@ export default async function OrganizationPolarPage({ params }: { params: Promis
         <div className="flex flex-col gap-4">
             <div>
                 <h2 className="text-base font-semibold">{t("polar.title")}</h2>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("polar.intro", { org: org.name })}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("polar.intro", { org: org.name })}
+                </p>
             </div>
             <section className="flex flex-col gap-3 rounded-lg border border-border px-4 py-3">
                 <div className="min-w-0">
@@ -53,12 +59,15 @@ async function Counts({ orgId }: { orgId: string }) {
         console.error("polar org counts failed", error instanceof Error ? error.message : error);
         return null;
     });
-    if (!counts) return <p className={cn(settingType.body, "text-muted-foreground")}>{t("polar.failed")}</p>;
+    if (!counts)
+        return <p className={cn(settingType.body, "text-muted-foreground")}>{t("polar.failed")}</p>;
     return (
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {COUNT_KEYS.map((key) => (
                 <div key={key} className="flex min-w-0 flex-col">
-                    <dt className={cn(settingType.small, "truncate text-muted-foreground")}>{t(`polar.${key}`)}</dt>
+                    <dt className={cn(settingType.small, "truncate text-muted-foreground")}>
+                        {t(`polar.${key}`)}
+                    </dt>
                     <dd className="text-lg font-semibold tabular-nums">{counts[key]}</dd>
                 </div>
             ))}

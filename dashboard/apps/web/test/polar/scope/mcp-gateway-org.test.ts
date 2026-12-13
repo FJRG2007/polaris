@@ -22,7 +22,14 @@ const state = vi.hoisted(() => ({
 vi.mock("@/lib/agents/session-service", () => ({ nativeSessionForToken: async () => null }));
 vi.mock("@/lib/api-key-auth", () => ({ authenticateApiKey: async () => null }));
 vi.mock("@/lib/polar/access", () => ({
-    polarAccessFor: async () => ({ use: true, spend: false, servers: false, web: false, connectors: false, zenStandInEveryone: false }),
+    polarAccessFor: async () => ({
+        use: true,
+        spend: false,
+        servers: false,
+        web: false,
+        connectors: false,
+        zenStandInEveryone: false
+    }),
     polarKeySources: async () => new Map()
 }));
 vi.mock("@/lib/polar/gateway/profiles", () => ({
