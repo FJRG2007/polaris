@@ -88,6 +88,9 @@ function clauseMatches(person: Account, clause: Record<string, unknown>): boolea
             const id = rule as { in?: string[]; not?: string };
             if (id.in && !id.in.includes(person.id)) return false;
             if (id.not === person.id) return false;
+        } else if (field === "contactNamesReceived") {
+            // Nobody here has been given a nickname by the searcher.
+            return false;
         } else if (field === "bannedAt") {
             if (rule === null && person.bannedAt !== null) return false;
         } else if (field === "name" || field === "email" || field === "username") {

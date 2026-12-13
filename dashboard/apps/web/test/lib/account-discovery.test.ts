@@ -76,7 +76,7 @@ function matches(person: Account, where: Record<string, unknown>): boolean {
             if (!textMatches(person[field], rule as Text)) return false;
         } else if (field === "bannedAt" || field === "disabledAt") {
             if (rule === null && person[field] !== null) return false;
-        } else if (field === "emails") {
+        } else if (field === "emails" || field === "contactNamesReceived") {
             return false;
         } else if (field === "phones") {
             const wanted = (rule as { some: { phone: string; verifiedAt: { not: null } } }).some;
@@ -135,7 +135,9 @@ vi.mock("@polaris/db", () => ({
                     .sort((a, b) => a.name.localeCompare(b.name))
                     .slice(0, take)
         },
-        organizationMember: { findMany: async () => [] }
+        organizationMember: { findMany: async () => [] },
+        // Nobody here has been given a nickname by the searcher.
+        contactName: { findMany: async () => [] }
     }
 }));
 
@@ -305,7 +307,11 @@ describe("finding somebody by email or phone", () => {
     });
 
     it("leaves a username search alone whatever the email and phone settings say", async () => {
-        await setDiscoveryPolicy({ ...DEFAULT_DISCOVERY_POLICY, emailExact: true, phoneExact: true });
+        await setDiscoveryPolicy({
+            ...DEFAULT_DISCOVERY_POLICY,
+            emailExact: true,
+            phoneExact: true
+        });
         hiddenByContact = new Map([
             ["findByEmail", new Set(["stranger"])],
             ["findByPhone", new Set(["stranger"])]

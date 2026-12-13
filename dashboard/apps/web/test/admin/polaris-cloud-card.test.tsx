@@ -110,10 +110,17 @@ describe("Polaris Cloud card", () => {
 
     it("finishes by itself once the link is approved", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        serve(PENDING);
         const linked: CloudView = { ...UNLINKED, state: "linked", hostname: "myhome.onpolaris.app", linkedAt: new Date().toISOString(), plan: "free" };
+        // The status route answers what the server holds: pending until the check
+        // comes back approved, linked after - so the card's own background refresh
+        // cannot land late and put the waiting state back.
+        let current: CloudView = PENDING;
+        vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(current), { status: 200 })));
         pollCloudLinkAction.mockResolvedValueOnce({ view: null, error: null, poll: { state: "pending", intervalSeconds: 1 } });
-        pollCloudLinkAction.mockResolvedValueOnce({ view: linked, error: null, poll: { state: "linked" } });
+        pollCloudLinkAction.mockImplementationOnce(async () => {
+            current = linked;
+            return { view: linked, error: null, poll: { state: "linked" } };
+        });
         render(<CloudCard />);
         await screen.findByText("Waiting for your approval...");
         await vi.advanceTimersByTimeAsync(3_000);

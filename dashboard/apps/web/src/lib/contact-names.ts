@@ -12,6 +12,12 @@
  * moderation queue, an invitation, an address. A nickname is a note the namer
  * keeps, and putting it where somebody else reads it as identity is how a record
  * stops being one.
+ *
+ * A nickname is also searched - the friends list, the shared people search and
+ * mentions (`friend-search.ts`, `friends-service.ts`, `people-search.ts`,
+ * `rich-text/mention-service.ts`) all match it alongside the name. It only adds
+ * another way to spell somebody this account could already find; it never finds
+ * somebody who could not.
  */
 
 import { prisma } from "@polaris/db";

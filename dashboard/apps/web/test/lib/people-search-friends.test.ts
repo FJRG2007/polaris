@@ -36,6 +36,8 @@ const accounts: Account[] = [
 ];
 
 let friends = new Set<string>();
+/** What the viewer calls somebody (`contact-names.ts`), by account id. */
+let nicknames = new Map<string, string>();
 
 type Text = { contains: string } | string;
 
@@ -60,6 +62,11 @@ function clauseMatches(person: Account, clause: Record<string, unknown>): boolea
             if (id.not && id.not === person.id) return false;
         } else if (field === "name" || field === "username" || field === "email") {
             if (!textMatches(person[field], rule as Text)) return false;
+        } else if (field === "contactNamesReceived") {
+            const wanted = (rule as { some: { ownerId: string; nickname: Text } }).some;
+            const nickname = nicknames.get(person.id);
+            if (wanted.ownerId !== "viewer" || !nickname || !textMatches(nickname, wanted.nickname))
+                return false;
         } else if (field === "emails") {
             const wanted = (rule as { some: { email: string; verifiedAt: { not: null } } }).some;
             const proven = (person.emails ?? []).filter((row) => row.verifiedAt !== null);
@@ -108,6 +115,13 @@ describe("finding somebody who is not a friend", () => {
     beforeEach(() => {
         friends = new Set(["friend"]);
         storedPolicy = null;
+        nicknames = new Map();
+    });
+
+    it("finds somebody by part of the nickname the viewer gave them", async () => {
+        expect(await search("Grandpa")).toEqual([]);
+        nicknames = new Map([["stranger", "Grandpa Fixture"]]);
+        expect(await search("grandpa")).toEqual(["stranger"]);
     });
 
     it("lists nobody from a few letters", async () => {
