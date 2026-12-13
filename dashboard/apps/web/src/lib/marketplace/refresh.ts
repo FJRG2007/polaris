@@ -12,12 +12,27 @@ import type { z } from "zod";
 import { prisma } from "@polaris/db";
 import {
     HUB_PIPELINES,
+    modelKeyOf,
     normalizeHub,
     normalizeModelsDev,
     normalizeOpenRouter,
     type MarketRow
 } from "@/lib/marketplace/normalize";
-import { MARKET_ORDER, MARKET_SELECT, marketWhere, type marketSearchSchema } from "@/lib/marketplace/search";
+import {
+    decodeSortCursor,
+    encodeSortCursor,
+    MARKET_ORDER,
+    MARKET_SELECT,
+    MARKET_SORTS,
+    marketWhere,
+    sortAfterWhere,
+    sortKnownWhere,
+    sortOrder,
+    sortValueOf,
+    type MarketCard,
+    type MarketSort,
+    type marketSearchSchema
+} from "@/lib/marketplace/search";
 
 const MAX_BYTES = 40 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
@@ -61,25 +76,32 @@ async function hubRows(): Promise<MarketRow[]> {
     for (const pipeline of HUB_PIPELINES) {
         const base = `https://huggingface.co/api/models?pipeline_tag=${encodeURIComponent(pipeline)}&sort=downloads&direction=-1&limit=${HUB_PAGE_SIZE}`; // enigma:allow-private-value - public API host
         // A failed served list only loses the "served" mark; the model list itself still loads.
-        rows.push(...await hubPages(`${base}&inference_provider=all`, true).catch(() => []));
-        rows.push(...await hubPages(base, false));
+        rows.push(...(await hubPages(`${base}&inference_provider=all`, true).catch(() => [])));
+        rows.push(...(await hubPages(base, false)));
     }
     return rows;
 }
 
 const SOURCES: ReadonlyArray<{ id: string; load: () => Promise<MarketRow[]> }> = [
-    { id: "models.dev", load: async () => normalizeModelsDev((await download("https://models.dev/api.json")).json) },
-    { id: "openrouter", load: async () => normalizeOpenRouter((await download("https://openrouter.ai/api/v1/models")).json) },
+    {
+        id: "models.dev",
+        load: async () => normalizeModelsDev((await download("https://models.dev/api.json")).json)
+    },
+    {
+        id: "openrouter",
+        load: async () =>
+            normalizeOpenRouter((await download("https://openrouter.ai/api/v1/models")).json)
+    },
     { id: "huggingface", load: hubRows }
 ];
 
 /** Write rows in batches; a row already stored is updated in place. */
 export async function storeRows(rows: MarketRow[]): Promise<void> {
     const seen = new Set<string>();
-    const unique = rows.filter(row => (seen.has(row.id) ? false : (seen.add(row.id), true)));
+    const unique = rows.filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)));
     for (let i = 0; i < unique.length; i += 200) {
         await prisma.$transaction(
-            unique.slice(i, i + 200).map(row => {
+            unique.slice(i, i + 200).map((row) => {
                 // A merged source keeps the hosts another source already stamped. A
                 // size or context the source does not say keeps what was read off
                 // the model's own files (the marketplace's facts) instead of erasing it.
@@ -88,7 +110,12 @@ export async function storeRows(rows: MarketRow[]): Promise<void> {
                     ...(contextTokens !== null ? { contextTokens } : {}),
                     ...(paramsB !== null && paramsB !== undefined ? { paramsB } : {})
                 };
-                return prisma.modelMarketEntry.upsert({ where: { id }, create: row, update: { ...rest, ...known, seenAt: new Date() } });
+                const modelKey = modelKeyOf(row.modelId);
+                return prisma.modelMarketEntry.upsert({
+                    where: { id },
+                    create: { ...row, modelKey },
+                    update: { ...rest, ...known, modelKey, seenAt: new Date() }
+                });
             })
         );
     }
@@ -103,11 +130,18 @@ export async function refreshMarketplace(): Promise<{ stored: number; failed: st
             if (rows.length === 0) throw new Error("no models in the answer");
             await storeRows(rows);
             // Rows the source no longer lists are dropped, so a retired model leaves the page.
-            await prisma.modelMarketEntry.deleteMany({ where: { source: source.id, seenAt: { lt: new Date(Date.now() - 3_600_000) } } });
+            await prisma.modelMarketEntry.deleteMany({
+                where: { source: source.id, seenAt: { lt: new Date(Date.now() - 3_600_000) } }
+            });
             stored += rows.length;
             await prisma.marketIndexState.upsert({
                 where: { id: source.id },
-                create: { id: source.id, refreshedAt: new Date(), models: rows.length, lastError: null },
+                create: {
+                    id: source.id,
+                    refreshedAt: new Date(),
+                    models: rows.length,
+                    lastError: null
+                },
                 update: { refreshedAt: new Date(), models: rows.length, lastError: null }
             });
         } catch (error) {
@@ -125,6 +159,7 @@ export async function refreshMarketplace(): Promise<{ stored: number; failed: st
 
 /** One page of cards, filtered and sorted in the database. */
 export async function searchMarket(search: z.output<typeof marketSearchSchema>) {
+    if (search.sort) return searchSorted(search, search.sort);
     const rows = await prisma.modelMarketEntry.findMany({
         where: marketWhere(search),
         orderBy: MARKET_ORDER,
@@ -134,5 +169,58 @@ export async function searchMarket(search: z.output<typeof marketSearchSchema>) 
     });
     const more = rows.length > search.take;
     const items = more ? rows.slice(0, search.take) : rows;
-    return { items, nextCursor: more ? items[items.length - 1]?.id ?? null : null };
+    return { items, nextCursor: more ? (items[items.length - 1]?.id ?? null) : null };
+}
+
+/**
+ * A page of a list sorted by a column: the rows that know the column, in its
+ * order, then the rows that do not, by id. A page that crosses from one to the
+ * other is two bounded reads; every other page is one.
+ */
+async function searchSorted(search: z.output<typeof marketSearchSchema>, sort: MarketSort) {
+    const filters = marketWhere(search);
+    const cursor = decodeSortCursor(search.cursor);
+    const field = MARKET_SORTS[sort.by].field;
+    const items: MarketCard[] = [];
+    if (!cursor || cursor.k === 1) {
+        const known = await prisma.modelMarketEntry.findMany({
+            where: { AND: [filters, sortAfterWhere(sort, cursor)] },
+            orderBy: sortOrder(sort),
+            select: MARKET_SELECT,
+            take: search.take + 1
+        });
+        if (known.length > search.take) {
+            const page = known.slice(0, search.take);
+            const last = page[page.length - 1]!;
+            const value = sortValueOf(last[field]);
+            return {
+                items: page,
+                nextCursor:
+                    value === null ? null : encodeSortCursor({ k: 1, v: value, id: last.id })
+            };
+        }
+        items.push(...known);
+    }
+    const room = search.take - items.length;
+    const unknown = await prisma.modelMarketEntry.findMany({
+        where: {
+            AND: [
+                filters,
+                sortKnownWhere(sort.by, false),
+                ...(cursor?.k === 0 && cursor.id ? [{ id: { gt: cursor.id } }] : [])
+            ]
+        },
+        orderBy: { id: "asc" },
+        select: MARKET_SELECT,
+        take: room + 1
+    });
+    const more = unknown.length > room;
+    const drawn = unknown.slice(0, room);
+    items.push(...drawn);
+    // A page that ends on the last known row starts the unknown ones from the top.
+    const last = drawn[drawn.length - 1];
+    return {
+        items,
+        nextCursor: more ? encodeSortCursor(last ? { k: 0, id: last.id } : { k: 0 }) : null
+    };
 }

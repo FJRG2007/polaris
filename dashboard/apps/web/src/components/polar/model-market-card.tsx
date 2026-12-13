@@ -19,11 +19,13 @@ import { Badge, Button, Card, CardBody, cn, CopyButton, settingType, Skeleton } 
 
 type MarketKey = Parameters<ReturnType<typeof useTranslations<"modelMarket">>>[0];
 
-function list(wrapped: string): string[] {
+/** The items of a comma-wrapped list (",text,image,"). Pure. */
+export function list(wrapped: string): string[] {
     return wrapped.split(",").filter(Boolean);
 }
 
-function price(value: number | null, unknown: string): string {
+/** A price per million tokens as a card and the table show it. Pure. */
+export function price(value: number | null, unknown: string): string {
     if (value === null) return unknown;
     return value === 0 ? "$0" : `$${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`;
 }

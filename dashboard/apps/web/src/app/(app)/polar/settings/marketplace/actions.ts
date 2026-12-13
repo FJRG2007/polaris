@@ -14,7 +14,16 @@ import { searchMarket } from "@/lib/marketplace/refresh";
 import { pickScopeSchema } from "@/lib/marketplace/pick-scope";
 import { polarChatHref } from "@/lib/polar/chat-link";
 import { marketFacets } from "@/lib/marketplace/facets";
-import { addPick, authorizeScope, cardsFor, ensureUsable, listPicks, removePick, searchOfferedOrgs } from "@/lib/marketplace/picks";
+import { modelProvidersOf, providerCounts } from "@/lib/marketplace/providers";
+import {
+    addPick,
+    authorizeScope,
+    cardsFor,
+    ensureUsable,
+    listPicks,
+    removePick,
+    searchOfferedOrgs
+} from "@/lib/marketplace/picks";
 
 const scoped = z.object({ scope: pickScopeSchema.default({ kind: "account" }) });
 const entrySchema = scoped.extend({ entryId: z.string().min(1).max(300) });
@@ -24,7 +33,22 @@ export async function searchMarketAction(input: unknown) {
     const { scope, ...search } = marketSearchSchema.extend(scoped.shape).parse(input);
     await authorizeScope(user, scope);
     const page = await searchMarket(search);
-    return { items: await cardsFor(user, scope, page.items), nextCursor: page.nextCursor };
+    const [items, providers] = await Promise.all([
+        cardsFor(user, scope, page.items),
+        providerCounts(page.items)
+    ]);
+    return {
+        items: items.map((item) => ({ ...item, providers: providers[item.id] ?? 0 })),
+        nextCursor: page.nextCursor
+    };
+}
+
+/** The providers that offer a model, with what the router measured of each, for the model drawer. */
+export async function marketProvidersAction(input: unknown) {
+    const user = await requireUser();
+    await authorizeScope(user, { kind: "account" });
+    const { entryId } = z.object({ entryId: z.string().min(1).max(300) }).parse(input);
+    return modelProvidersOf(entryId);
 }
 
 const scopeSearchSchema = z.object({

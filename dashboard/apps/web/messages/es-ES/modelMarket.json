@@ -267,5 +267,50 @@
             "unreachable": "No se pudo contactar con ese servidor.",
             "unavailable": "No se pudo contactar con Hugging Face. Inténtalo de nuevo."
         }
+    },
+    "view": {
+        "label": "Vista",
+        "cards": "Tarjetas",
+        "table": "Tabla"
+    },
+    "table": {
+        "caption": "Modelos",
+        "unknown": "No publicado",
+        "sortBy": "Ordenar por {column}",
+        "open": "Abrir {name}",
+        "added": "Añadido",
+        "loadingMore": "Cargando más modelos",
+        "columns": {
+            "model": "Modelo",
+            "maker": "Creador",
+            "providers": "Proveedores",
+            "context": "Contexto",
+            "maxOutput": "Salida máx.",
+            "maxInput": "Entrada máx.",
+            "priceIn": "Entrada $/M",
+            "priceCachedIn": "En caché $/M",
+            "priceOut": "Salida $/M",
+            "speed": "Ritmo",
+            "modalities": "Entradas -> salidas",
+            "license": "Licencia",
+            "score": "Nota",
+            "added": "Añadido",
+            "actions": "Acciones"
+        },
+        "tokensPerSec": "{count}/s"
+    },
+    "drawer": {
+        "providers": "Proveedores",
+        "providersHint": "Precios y límites que publica cada proveedor. El éxito y la latencia son lo que Polar midió en los últimos 7 días.",
+        "providersEmpty": "Ningún proveedor ofrece este modelo.",
+        "providersFailed": "No se pudieron cargar los proveedores.",
+        "measured": "{rate} de éxito en {calls} llamadas",
+        "latency": "{seconds} s de media",
+        "unmeasured": "Sin llamadas aún",
+        "context": "Contexto",
+        "maxOutput": "Salida máx.",
+        "priceIn": "Entrada",
+        "priceCachedIn": "En caché",
+        "priceOut": "Salida"
     }
 }

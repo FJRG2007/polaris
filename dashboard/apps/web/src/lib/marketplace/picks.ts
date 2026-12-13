@@ -23,11 +23,16 @@ import type { SessionUser } from "@/lib/session";
 export const ORG_MODELS_PERMISSION = "settings.manage";
 
 const providers = {
-    slugForPrefix: (prefix: string) => modelProviders().find(entry => entry.modelPrefix === prefix)?.slug ?? null,
+    slugForPrefix: (prefix: string) =>
+        modelProviders().find((entry) => entry.modelPrefix === prefix)?.slug ?? null,
     takesTypedModels
 };
 
-export function targetOf(entry: { id: string; source: string; modelId: string }): PickTarget | null {
+export function targetOf(entry: {
+    id: string;
+    source: string;
+    modelId: string;
+}): PickTarget | null {
     return pickTarget(entry, providers);
 }
 
@@ -36,14 +41,20 @@ export async function authorizeScope(
     user: SessionUser,
     scope: PickScope
 ): Promise<{ ownerKey: string; userId: string | null; orgId: string | null }> {
-    if (!(await polarAccessFor(user.id)).use) throw new Error("Polar is not available to this account");
+    if (!(await polarAccessFor(user.id)).use)
+        throw new Error("Polar is not available to this account");
     const ownerKey = ownerKeyOf(scope, user.id);
     if (scope.kind === "instance") {
-        if (!user.isAdmin) throw new Error("Only an administrator can add models for the deployment");
+        if (!user.isAdmin)
+            throw new Error("Only an administrator can add models for the deployment");
         return { ownerKey, userId: null, orgId: null };
     }
     if (scope.kind === "org") {
-        await requireOrgPermission({ id: user.id, isAdmin: user.isAdmin }, scope.orgId, ORG_MODELS_PERMISSION);
+        await requireOrgPermission(
+            { id: user.id, isAdmin: user.isAdmin },
+            scope.orgId,
+            ORG_MODELS_PERMISSION
+        );
         return { ownerKey, userId: null, orgId: scope.orgId };
     }
     return { ownerKey, userId: user.id, orgId: null };
@@ -66,7 +77,10 @@ export async function searchOfferedOrgs(
     const ids = await orgIdsWhere({ id: user.id, isAdmin: false }, ORG_MODELS_PERMISSION);
     if (ids.length === 0) return { items: [], next: null };
     const rows = await prisma.organization.findMany({
-        where: { id: { in: ids }, ...(input.query ? { name: { contains: input.query, mode: "insensitive" } } : {}) },
+        where: {
+            id: { in: ids },
+            ...(input.query ? { name: { contains: input.query, mode: "insensitive" } } : {})
+        },
         orderBy: [{ name: "asc" }, { id: "asc" }],
         select: { id: true, name: true },
         take: SCOPE_PAGE + 1,
@@ -81,21 +95,30 @@ export interface MarketItem extends MarketCard {
     use: { provider: string; providerName: string; model: string; hasKey: boolean } | null;
     /** Whether it is on the list of the scope being viewed. */
     added: boolean;
+    /** How many providers offer this model (`lib/marketplace/providers.ts`); absent where not asked. */
+    providers?: number;
 }
 
 /** The cards with, for this viewer, whether chat reaches them, whether they
  *  hold a key for it, and whether the scope in view already lists them. */
-export async function cardsFor(user: SessionUser, scope: PickScope, cards: MarketCard[]): Promise<MarketItem[]> {
+export async function cardsFor(
+    user: SessionUser,
+    scope: PickScope,
+    cards: MarketCard[]
+): Promise<MarketItem[]> {
     if (cards.length === 0) return [];
     const [sources, picked] = await Promise.all([
         polarKeySources(user.id).catch(() => new Map<string, string>()),
         prisma.modelMarketPick.findMany({
-            where: { ownerKey: ownerKeyOf(scope, user.id), entryId: { in: cards.map(card => card.id) } },
+            where: {
+                ownerKey: ownerKeyOf(scope, user.id),
+                entryId: { in: cards.map((card) => card.id) }
+            },
             select: { entryId: true }
         })
     ]);
-    const added = new Set(picked.map(row => row.entryId));
-    return cards.map(card => {
+    const added = new Set(picked.map((row) => row.entryId));
+    return cards.map((card) => {
         const target = targetOf(card);
         return {
             ...card,
@@ -141,7 +164,11 @@ export async function addPick(
     return target;
 }
 
-export async function removePick(user: SessionUser, scope: PickScope, entryId: string): Promise<void> {
+export async function removePick(
+    user: SessionUser,
+    scope: PickScope,
+    entryId: string
+): Promise<void> {
     const owner = await authorizeScope(user, scope);
     await prisma.modelMarketPick.deleteMany({ where: { ownerKey: owner.ownerKey, entryId } });
 }
@@ -161,7 +188,7 @@ export async function listPicks(user: SessionUser, scope: PickScope): Promise<Pi
         select: { entryId: true, name: true, provider: true },
         take: 200
     });
-    return rows.map(row => ({ ...row, providerName: modelProviderName(row.provider) }));
+    return rows.map((row) => ({ ...row, providerName: modelProviderName(row.provider) }));
 }
 
 /** Makes sure chat lists this model for the person: adds it to their own
@@ -173,6 +200,8 @@ export async function ensureUsable(user: SessionUser, entryId: string): Promise<
     });
     const target = entry ? targetOf(entry) : null;
     if (!target) throw new Error("This model cannot be used in chat");
-    const covered = (await picksFor(user.id)).some(pick => pick.provider === target.provider && pick.model === target.model);
+    const covered = (await picksFor(user.id)).some(
+        (pick) => pick.provider === target.provider && pick.model === target.model
+    );
     return covered ? target : addPick(user, { kind: "account" }, entryId);
 }

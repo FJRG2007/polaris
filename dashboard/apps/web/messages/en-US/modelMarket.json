@@ -267,5 +267,50 @@
             "unreachable": "That server could not be reached.",
             "unavailable": "Hugging Face could not be reached. Try again."
         }
+    },
+    "view": {
+        "label": "Layout",
+        "cards": "Cards",
+        "table": "Table"
+    },
+    "table": {
+        "caption": "Models",
+        "unknown": "Not published",
+        "sortBy": "Sort by {column}",
+        "open": "Open {name}",
+        "added": "Added",
+        "loadingMore": "Loading more models",
+        "columns": {
+            "model": "Model",
+            "maker": "Maker",
+            "providers": "Providers",
+            "context": "Context",
+            "maxOutput": "Max output",
+            "maxInput": "Max input",
+            "priceIn": "Input $/M",
+            "priceCachedIn": "Cached $/M",
+            "priceOut": "Output $/M",
+            "speed": "Speed",
+            "modalities": "Inputs -> outputs",
+            "license": "License",
+            "score": "Score",
+            "added": "Added",
+            "actions": "Actions"
+        },
+        "tokensPerSec": "{count}/s"
+    },
+    "drawer": {
+        "providers": "Providers",
+        "providersHint": "Prices and limits each provider publishes. Success and latency are what Polar measured over the last 7 days.",
+        "providersEmpty": "No provider lists this model.",
+        "providersFailed": "Could not load the providers.",
+        "measured": "{rate} success over {calls} calls",
+        "latency": "{seconds} s average",
+        "unmeasured": "Not called from here yet",
+        "context": "Context",
+        "maxOutput": "Max output",
+        "priceIn": "Input",
+        "priceCachedIn": "Cached",
+        "priceOut": "Output"
     }
 }

@@ -9860,9 +9860,15 @@ model ModelMarketEntry {
     // text | voice | tts | stt | image | embedding | other
     kind         String    @default("text")
     contextTokens Int?
+    // The longest answer and the longest prompt one request may hold, only as
+    // the source published them; null when it does not say.
+    maxOutputTokens Int?
+    maxInputTokens  Int?
     // USD per million tokens.
     priceIn      Float?
     priceOut     Float?
+    // A prompt token read back from the provider's cache; null when unpublished.
+    priceCachedIn Float?
     // Output tokens per second as the source published it, with where from.
     tokensPerSec Float?
     speedSource  String    @default("")
@@ -9880,9 +9886,23 @@ model ModelMarketEntry {
     // Size in billions of parameters, read off the name; null when it names none.
     paramsB      Float?
     releasedAt   DateTime?
+    // The model id after its last "/", lower-cased: what the same model offered
+    // by several providers has in common (lib/marketplace/providers.ts).
+    modelKey     String    @default("")
     seenAt       DateTime  @default(now())
     updatedAt    DateTime  @updatedAt
 
+    @@index([modelKey])
+    @@index([name, id])
+    @@index([contextTokens, id])
+    @@index([maxOutputTokens, id])
+    @@index([maxInputTokens, id])
+    @@index([priceIn, id])
+    @@index([priceCachedIn, id])
+    @@index([priceOut, id])
+    @@index([tokensPerSec, id])
+    @@index([license, id])
+    @@index([score, id])
     @@index([kind, releasedAt(sort: Desc), id])
     @@index([paramsB])
     @@index([source, seenAt])
