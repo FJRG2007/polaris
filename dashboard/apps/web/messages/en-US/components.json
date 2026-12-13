@@ -1749,7 +1749,7 @@
             "columns": {
                 "provider": "Provider",
                 "keys": "Keys",
-                "enabled": "On",
+                "enabled": "Enabled",
                 "probe": "Health",
                 "cooling": "Cooling until",
                 "lastUsed": "Last used",

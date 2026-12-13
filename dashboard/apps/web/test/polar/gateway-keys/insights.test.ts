@@ -61,9 +61,9 @@ vi.mock("@polaris/db", () => ({
             findMany: async (args: Record<string, any>) => {
                 state.keyReads.push(args);
                 return [
-                    { id: "mine", name: "work", userId: "u1" },
-                    { id: "shared", name: "deploy-key", userId: null },
-                    { id: "theirs", name: "secret-name", userId: "u2" }
+                    { id: "mine", name: "work", userId: "u1", orgId: null },
+                    { id: "shared", name: "deploy-key", userId: null, orgId: null },
+                    { id: "theirs", name: "secret-name", userId: "u2", orgId: null }
                 ];
             }
         },

@@ -137,7 +137,7 @@ describe("the strategy store", () => {
         state.writes = [];
         await store.setKeyStrategy("u1", "groq", "round_robin");
         expect(state.writes.map((write) => write.op)).toEqual(["updateMany", "create"]);
-        expect(state.writes[1]!.args).toEqual({ data: { userId: "u1", provider: "groq", strategy: "round_robin" } });
+        expect(state.writes[1]!.args).toEqual({ data: { userId: "u1", orgId: null, provider: "groq", strategy: "round_robin" } });
     });
 
     it("survives two requests creating the same row at once", async () => {

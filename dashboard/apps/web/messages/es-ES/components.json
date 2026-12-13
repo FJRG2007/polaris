@@ -1730,11 +1730,11 @@
                 "groups": "Grupos",
                 "roles": "Roles",
                 "teams": "Equipos",
-                "orgRoles": "Roles de la organización"
+                "orgRoles": "Roles de miembro"
             },
-            "placeholder": "Elige los que quieras",
+            "placeholder": "Elige",
             "search": "Buscar",
-            "empty": "No hay coincidencias",
+            "empty": "Sin resultados",
             "pickOne": "Elige al menos un grupo, rol o equipo, o elige Todos.",
             "restricted": "Limitada",
             "restrictedHint": "Solo algunas personas pueden usar esta clave",
@@ -1745,7 +1745,7 @@
             "title": "Proveedores",
             "hint": "Una fila por proveedor. Abre una fila para editar su primera clave.",
             "search": "Buscar proveedores",
-            "sortBy": "Ordenar por",
+            "sortBy": "Ordenar",
             "columns": {
                 "provider": "Proveedor",
                 "keys": "Claves",
