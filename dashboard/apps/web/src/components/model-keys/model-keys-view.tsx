@@ -1586,7 +1586,7 @@ function KeyRow({
                 {row.lastUsedAt ? <RelativeTime iso={row.lastUsedAt} /> : t("modelKeys.never")}
             </td>
             <td className="px-3 py-2">
-                <div className="flex flex-wrap items-center justify-end gap-1">
+                <div className="flex flex-nowrap items-center justify-end gap-1">
                     {onToggle ? (
                         <span
                             className="me-1 inline-flex"

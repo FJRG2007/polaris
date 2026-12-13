@@ -379,7 +379,7 @@ export function PasskeysCard({
                                             )}
                                         </td>
                                         <td className="px-3 py-2">
-                                            <div className="flex flex-wrap justify-end gap-1">
+                                            <div className="flex flex-nowrap justify-end gap-1">
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
