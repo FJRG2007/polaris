@@ -21,34 +21,94 @@ const APPS = resolve(import.meta.dirname, "../../..");
  */
 const NOT_CODE: Record<string, { count: number; why: string }> = {
     "finance/src/screens/bank-apps-admin.tsx": { count: 1, why: "a bank provider's private key" },
-    "remote-desktops/src/screens/path-dialog.tsx": { count: 1, why: "an SSH jump host's private key" },
-    "game-servers/src/components/formatted-text-field.tsx": { count: 1, why: "paints its own Minecraft colour codes over the box" },
-    "game-servers/src/screens/installed/console-keep-dialog.tsx": { count: 1, why: "a game server console command, no grammar" },
-    "game-servers/src/screens/installed/game-console.tsx": { count: 1, why: "game server console commands, no grammar" },
-    "web/src/app/(app)/admin/integrations/integrations-view.tsx": { count: 2, why: "an API key and a GitHub App private key" },
-    "web/src/app/(app)/analytics/ignored-traffic.tsx": { count: 1, why: "a list of addresses and paths" },
-    "web/src/app/(app)/apps/databases/connection-dialog.tsx": { count: 1, why: "a certificate or key file" },
-    "web/src/app/(app)/apps/deploy/service-settings.tsx": { count: 3, why: "a certificate, its private key, and watch-path globs" },
-    "web/src/app/(app)/apps/deploy/edge-settings.tsx": { count: 1, why: "a Content-Security-Policy value, no grammar" },
-    "web/src/app/(app)/apps/servers/[serverId]/templates-dialog.tsx": { count: 1, why: "a list of package names" },
+    "remote-desktops/src/screens/path-dialog.tsx": {
+        count: 1,
+        why: "an SSH jump host's private key"
+    },
+    "game-servers/src/components/formatted-text-field.tsx": {
+        count: 1,
+        why: "paints its own Minecraft colour codes over the box"
+    },
+    "game-servers/src/screens/installed/console-keep-dialog.tsx": {
+        count: 1,
+        why: "a game server console command, no grammar"
+    },
+    "game-servers/src/screens/installed/game-console.tsx": {
+        count: 1,
+        why: "game server console commands, no grammar"
+    },
+    "web/src/app/(app)/admin/integrations/integrations-view.tsx": {
+        count: 2,
+        why: "an API key and a GitHub App private key"
+    },
+    "web/src/app/(app)/analytics/ignored-traffic.tsx": {
+        count: 1,
+        why: "a list of addresses and paths"
+    },
+    "web/src/app/(app)/apps/databases/connection-dialog.tsx": {
+        count: 1,
+        why: "a certificate or key file"
+    },
+    "web/src/app/(app)/apps/deploy/service-settings.tsx": {
+        count: 3,
+        why: "a certificate, its private key, and watch-path globs"
+    },
+    "web/src/app/(app)/apps/deploy/edge-settings.tsx": {
+        count: 1,
+        why: "a Content-Security-Policy value, no grammar"
+    },
+    "web/src/app/(app)/apps/servers/[serverId]/templates-dialog.tsx": {
+        count: 1,
+        why: "a list of package names"
+    },
     "web/src/app/(app)/apps/servers/server-ssh-keys.tsx": { count: 2, why: "SSH public keys" },
-    "web/src/app/(app)/automations/code-review/repo-dialog.tsx": { count: 1, why: "free-form notes for the agent" },
+    "web/src/app/(app)/automations/code-review/repo-dialog.tsx": {
+        count: 1,
+        why: "free-form notes for the agent"
+    },
     "web/src/app/(app)/drive/connection-dialog.tsx": { count: 1, why: "an SSH private key" },
-    "web/src/app/(app)/drive/viewer/markdown-view.tsx": { count: 1, why: "a whole Markdown document; Find selects matches in the native box" },
-    "web/src/app/(app)/drive/viewer/text-editor.tsx": { count: 1, why: "plain-text files; code files open in the code viewer" },
-    "web/src/app/(app)/network-filter/fields.tsx": { count: 1, why: "a list of domains and patterns" },
-    "web/src/components/copy-fallback.tsx": { count: 1, why: "any value a copy was refused for, often a secret" },
+    "web/src/app/(app)/drive/viewer/markdown-view.tsx": {
+        count: 1,
+        why: "a whole Markdown document; Find selects matches in the native box"
+    },
+    "web/src/app/(app)/drive/viewer/text-editor.tsx": {
+        count: 1,
+        why: "plain-text files; code files open in the code viewer"
+    },
+    "web/src/app/(app)/network-filter/fields.tsx": {
+        count: 1,
+        why: "a list of domains and patterns"
+    },
+    "web/src/components/copy-fallback.tsx": {
+        count: 1,
+        why: "any value a copy was refused for, often a secret"
+    },
     "web/src/app/(app)/vault/recovery-codes.tsx": { count: 1, why: "recovery codes" },
     "web/src/app/(app)/vault/item-dialog.tsx": { count: 2, why: "an SSH key pair" },
     "web/src/app/(app)/vault/sends/sends-view.tsx": { count: 1, why: "a secret text" },
-    "web/src/components/rules/condition-builder.tsx": { count: 1, why: "a rule expression, a syntax with no grammar to paint" },
-    "web/src/components/this-app/hosts-manager.tsx": { count: 1, why: "a pasted host transfer code, an opaque string" },
-    "web/src/app/(app)/account/security/receipt-card.tsx": { count: 1, why: "a pasted message receipt, an opaque token" },
-    "web/src/app/tr/[token]/submit-text-form.tsx": { count: 1, why: "a visitor's free text in no known language" }
+    "web/src/components/rules/condition-builder.tsx": {
+        count: 1,
+        why: "a rule expression, a syntax with no grammar to paint"
+    },
+    "web/src/components/this-app/hosts-manager.tsx": {
+        count: 1,
+        why: "a pasted host transfer code, an opaque string"
+    },
+    "web/src/app/(app)/account/security/receipt-card.tsx": {
+        count: 1,
+        why: "a pasted message receipt, an opaque token"
+    },
+    "web/src/app/tr/[token]/submit-text-form.tsx": {
+        count: 1,
+        why: "a visitor's free text in no known language"
+    }
 };
 
 /** The painted editors themselves. */
-const EDITORS = new Set(["web/src/components/json-view.tsx", "web/src/components/code-surface.tsx"]);
+const EDITORS = new Set([
+    "web/src/components/json-view.tsx",
+    "web/src/components/code-surface.tsx"
+]);
 
 function sources(dir: string): string[] {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -69,7 +129,7 @@ function openingTag(source: string, from: number): string {
             if (char === quote) quote = null;
         } else if (char === "{") depth += 1;
         else if (char === "}") depth -= 1;
-        else if (depth === 0 && (char === "\"" || char === "'")) quote = char;
+        else if (depth === 0 && (char === '"' || char === "'")) quote = char;
         else if (depth === 0 && char === ">") return source.slice(from, at + 1);
     }
     return source.slice(from);
@@ -104,8 +164,14 @@ for (const app of readdirSync(APPS, { withFileTypes: true })) {
 describe("code fields", () => {
     it("finds the textareas it scans", () => {
         expect(monoTextareas('<Textarea className="font-mono text-xs" value={a} />')).toBe(1);
-        expect(monoTextareas("<Textarea\n    value={x}\n    onChange={(e) => set(e.target.value)}\n    className=\"font-mono\"\n/>")).toBe(1);
-        expect(monoTextareas('<Textarea className="text-sm" />\n<div className="font-mono" />')).toBe(0);
+        expect(
+            monoTextareas(
+                '<Textarea\n    value={x}\n    onChange={(e) => set(e.target.value)}\n    className="font-mono"\n/>'
+            )
+        ).toBe(1);
+        expect(
+            monoTextareas('<Textarea className="text-sm" />\n<div className="font-mono" />')
+        ).toBe(0);
         expect(counts.size).toBeGreaterThan(0);
     });
 

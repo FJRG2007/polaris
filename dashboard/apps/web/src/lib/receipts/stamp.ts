@@ -58,10 +58,7 @@ export const RECEIPT_HEADER = "X-Polaris-Receipt";
  * whole and the message's own text is cut to make room, so the receipt is
  * never the part a provider truncates.
  */
-export const CHANNEL_TEXT_LIMITS: Record<
-    Exclude<ReceiptChannel, "email" | "webhook">,
-    number
-> = {
+export const CHANNEL_TEXT_LIMITS: Record<Exclude<ReceiptChannel, "email" | "webhook">, number> = {
     // The most a single send takes at the SMS provider, split into segments by it.
     sms: 1600,
     whatsapp: 4096,
