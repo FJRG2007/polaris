@@ -641,7 +641,9 @@ async function signOut(connection: string, sealed: string): Promise<void> {
 
 /** How the last call went, remembered rather than acted on. A refused credential
  *  stays stored so the screen can say so and offer the one button that fixes it,
- *  instead of a house quietly losing its doors to one bad answer. */
+ *  instead of a house quietly losing its doors to one bad answer. Never touches
+ *  a row already `replaced` - its devices moved on, so a sync against its old
+ *  credentials must not undo the retirement. */
 export async function markAccount(
     id: string,
     status: string,

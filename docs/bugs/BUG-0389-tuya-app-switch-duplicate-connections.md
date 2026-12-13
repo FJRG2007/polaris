@@ -3,8 +3,9 @@
 - Area: Places; Devices (Tuya)
 - Status: Fixed, watching
 - Reported: 2026-12-13 (owner)
-- Where: `dashboard/apps/places/src/lib/device-accounts.ts` (`connectAccount`, `settleTwins`),
-  `dashboard/apps/places/src/lib/device-handover.ts` (`retireEmptied`),
+- Where: `dashboard/apps/places/src/lib/device-accounts.ts` (`connectAccount`, `reconnectAccount`,
+  `settleTwins`), `dashboard/apps/places/src/lib/device-handover.ts` (`retireEmptied`),
+  `dashboard/apps/places/src/lib/refusal-text.ts`,
   `dashboard/apps/places/src/screens/devices/connect-dialog.tsx`,
   `dashboard/apps/places/src/screens/actions.ts` (`pollDevicePairingAction`, `finishDevicePairingAction`)
 
@@ -66,6 +67,22 @@ Tuya Smart app", and its button said "Remove Tuya".
   confirmed yet, so there is no separate "scanned" step to show.
 - Swept for the same problem: Philips cloud (emailed code) now uses the same
   identity key. No other Places connection signs in by QR or app pairing.
+- `markAccount` skips a `replaced` row: a background sync that fails against
+  the old credentials can no longer flip it back to `lapsed` or `refused` and
+  undo the retirement.
+- `repointMoves` is scoped to the install and keyed off the `moved:` prefix,
+  not a bare substring match, and pages through the event history (500 rows
+  at a time) instead of only the first 1000 - a twin folded on a large
+  account now gets every one of its move notes repointed, not just the first
+  page, and cannot repoint another install's note that happens to share an
+  id.
+- `reconnectAccount`'s "that sign-in is already connected" refusal is now
+  matched and translated by `placesRefusalText` (`refusals.signInTaken`),
+  like every other Places refusal.
+- A failed device read after a confirmed sign-in no longer surfaces as an
+  error in the dialog: the connection is made either way, so it closes out
+  and hands back whatever accounts it could read; the next background read
+  picks up devices a failed read missed.
 
 ## Verified
 
@@ -78,6 +95,10 @@ Tuya Smart app", and its button said "Remove Tuya".
   clashing device kept.
 - `apps/web/test/home/device-handover.test.ts`: a failing connection becomes
   replaced only once empty.
+- `apps/web/test/home/connection-attention.test.ts`: a replaced connection
+  stays replaced and silent against a later failure.
+- `apps/web/test/home/places-refusal-text.test.ts`: the "already connected"
+  refusal reads in Spanish with the other account's name kept.
 - Not exercised: a real QR scan against Tuya, or the migration on a running
   database.
 

@@ -164,7 +164,9 @@ function brandWords(brand: string, t: PlacesTranslator): string {
 }
 
 /** What comes back once something is connected: everything the screen behind this
- *  has to redraw, so it never has to go and ask again. */
+ *  has to redraw, so it never has to go and ask again. Either can be missing -
+ *  the sign-in went through but reading its devices failed - and the next
+ *  background read fills in what is missing. */
 export interface Connected {
     readonly devices?: DeviceView[];
     readonly accounts?: DeviceAccountView[];
