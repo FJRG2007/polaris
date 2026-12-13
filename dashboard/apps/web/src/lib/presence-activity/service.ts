@@ -31,7 +31,12 @@ import { isAppInstalled } from "@/lib/apps/install-presence";
 import { sessionHref } from "@/lib/chat/activity-card";
 import { MAX_PLAYERS, PASS_TTL_MS } from "@/lib/chat/call-activity";
 import { isGameAway } from "@/lib/chat/game-away";
-import { activitySettingsFor, activitySettingsOf, rememberSeenGame } from "./settings";
+import {
+    activitySettingsFor,
+    activitySettingsOf,
+    customKeysOf,
+    rememberSeenGame
+} from "./settings";
 import { artRefOfReport, warmPicture } from "./game-art";
 import { activityKindOf, artRoute, refOfArtRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
@@ -234,13 +239,17 @@ export async function reportGame(
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "none" };
     }
-    const { settings } = await activitySettingsOf(userId);
+    const { settings, seenGames } = await activitySettingsOf(userId);
     if (!core.activitySourceOn(settings, "game")) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "off" };
     }
-    await rememberSeenGame(userId, game, now);
-    if (settings.hiddenGames.includes(game.key)) {
+    // One game is one key and one name, whichever of its programs or names this
+    // desktop app sent - an older one sends whatever it saw - so it is listed,
+    // hidden and timed as one.
+    const identity = core.identifyGame(game, seenGames, customKeysOf(settings));
+    await rememberSeenGame(userId, identity, now);
+    if (core.isGameHidden(settings.hiddenGames, game, identity)) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "hidden" };
     }
@@ -251,17 +260,24 @@ export async function reportGame(
     // The picture is the store's, fetched by this server: the report names the
     // game's store id at most, never an image.
     // A game with no store id this server asks is looked up by its name.
-    const art = (await artRefOfReport(game.key, game.store).catch(() => null)) ?? nameRefOf(game.name);
+    const art =
+        (await artRefOfReport(identity.key, game.store).catch(() => null)) ??
+        nameRefOf(identity.name);
     if (art) warmPicture(art);
     await Promise.all([
         putActivity(
             userId,
             "game",
-            { key: game.key, name: game.name, startedAt, imageUrl: art ? artRoute(art) : null },
+            {
+                key: identity.key,
+                name: identity.name,
+                startedAt,
+                imageUrl: art ? artRoute(art) : null
+            },
             new Date(now.getTime() + GAME_REPORT_TTL_MS),
             now
         ),
-        addPlaytime(userId, game.key, game.name, now)
+        addPlaytime(userId, identity.key, identity.name, now)
     ]);
     return { shown: true };
 }
@@ -332,7 +348,11 @@ export async function reportLocalMusic(
               ? track.positionMs
               : Math.min(track.positionMs, duration);
     const startedAt = new Date(now.getTime() - position);
-    const key = `${LOCAL_KEY_PREFIX}${track.artist.toLowerCase()}|${track.title.toLowerCase()}`.slice(0, 500);
+    const key =
+        `${LOCAL_KEY_PREFIX}${track.artist.toLowerCase()}|${track.title.toLowerCase()}`.slice(
+            0,
+            500
+        );
     // The report carries no cover: keep the one stored for this same song, else
     // look it up by title and artist.
     const imageUrl =
@@ -486,7 +506,7 @@ export async function activitiesFor(
         if (source !== "spotify" && source !== "game") continue;
         const own = settings.get(row.userId) ?? core.DEFAULT_ACTIVITY_SETTINGS;
         if (!core.activitySourceOn(own, source)) continue;
-        if (source === "game" && own.hiddenGames.includes(row.key)) continue;
+        if (source === "game" && core.isGameHidden(own.hiddenGames, row)) continue;
         // Stored by an older desktop app before such names were refused.
         if (source === "game" && core.isGenericGameName(row.name)) continue;
         push(answer, row.userId, {
@@ -499,7 +519,9 @@ export async function activitiesFor(
             linkUrl: row.linkUrl,
             startedAt: row.startedAt.toISOString(),
             endsAt: row.endsAt?.toISOString() ?? null,
-            ...(source === "game" && kindOf(kinds, row.imageUrl) === "app" ? { kind: "app" as const } : {})
+            ...(source === "game" && kindOf(kinds, row.imageUrl) === "app"
+                ? { kind: "app" as const }
+                : {})
         });
     }
     for (const [userId, visit] of playing) {

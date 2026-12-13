@@ -305,6 +305,17 @@ export async function registerNode(): Promise<void> {
             console.error("polaris: could not remove the games named after a folder:", error)
         );
 
+    // A game stored once per program or name it arrived as ("Fortnite",
+    // "FortniteGame") is folded into one, hides and playtime included
+    // (`mergeDuplicateGames`). Once per version of the games list.
+    const { mergeDuplicateGames } = await import("./lib/presence-activity/game-merge");
+    void mergeDuplicateGames()
+        .then(({ accounts }) => {
+            if (accounts > 0)
+                console.log(`polaris: merged duplicate games for ${accounts} account(s)`);
+        })
+        .catch((error) => console.error("polaris: could not merge duplicate games:", error));
+
     // A password kept under any id but its account's is refused at sign-in with
     // the right password; whatever wrote it (an old install, a transfer from
     // one), it does not survive a start.

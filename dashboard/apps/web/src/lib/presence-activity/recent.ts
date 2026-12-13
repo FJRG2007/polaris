@@ -140,16 +140,18 @@ function visitEntries(
             .sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
         if (own) servers.push({ name: "", endedAt: own.endedAt });
         servers.sort((a, b) => b.endedAt.localeCompare(a.endedAt));
-        return [{
-            source: "minecraft" as const,
-            key: `server:${newest.installedAppId}`,
-            name: newest.game,
-            details: newest.server,
-            imageUrl: newest.imageUrl ?? null,
-            gameId: newest.gameId ?? null,
-            endedAt: servers[0]?.endedAt ?? newest.endedAt.toISOString(),
-            servers
-        }];
+        return [
+            {
+                source: "minecraft" as const,
+                key: `server:${newest.installedAppId}`,
+                name: newest.game,
+                details: newest.server,
+                imageUrl: newest.imageUrl ?? null,
+                gameId: newest.gameId ?? null,
+                endedAt: servers[0]?.endedAt ?? newest.endedAt.toISOString(),
+                servers
+            }
+        ];
     });
 }
 
@@ -216,7 +218,9 @@ async function playedOnComputerRecently(
         where: {
             userId: personId,
             lastReportAt: { gte: since },
-            ...(hidden.length > 0 ? { key: { notIn: [...hidden] } } : {})
+            // Every program of a hidden game, for a hide saved before its
+            // programs were folded into one key.
+            ...(hidden.length > 0 ? { key: { notIn: hidden.flatMap(core.gameProgramsOf) } } : {})
         },
         select: { key: true, name: true, lastReportAt: true },
         orderBy: { lastReportAt: "desc" },
@@ -227,13 +231,14 @@ async function playedOnComputerRecently(
     });
     // "bin", "java": a folder or runtime an older desktop app reported as a
     // game. The row is kept (it holds playtime) and left out here instead.
-    // "Fortnite" and "FortniteGame": rows that differ only by an alias are one
-    // game, the newest row (they arrive newest first) naming it. Read-time only;
-    // nothing stored is rewritten.
+    // "Fortnite" and "FortniteGame": rows of one game (`identifyGame`) are one
+    // entry, named by the game's listed name or the newest row (they arrive
+    // newest first). New reports are stored under one key and the start-up
+    // merge (`mergeDuplicateGames`) folds the old rows; this holds meanwhile.
     const seenGames = new Set<string>();
     const rows = stored
         .filter((row) => !core.isGenericGameName(row.name))
-        .map((row) => ({ ...row, name: core.canonicalGameName(row.name) }))
+        .map((row) => ({ ...row, name: core.identifyGame(row).name }))
         .filter((row) => {
             const game = row.name.trim().toLowerCase();
             if (seenGames.has(game)) return false;

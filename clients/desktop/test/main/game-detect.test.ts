@@ -81,6 +81,21 @@ describe("matching a game", () => {
         expect(found?.name).toBe("Fortnite");
     });
 
+    it("names every program Fortnite runs as by the game, never by the program", () => {
+        const programs = [
+            "FortniteClient-Win64-Shipping.exe",
+            "FortniteClient-Win64-Shipping_EAC_EOS.exe",
+            "FortniteClient-Win64-Shipping_EAC.exe",
+            "FortniteClient-Win64-Shipping_BE.exe",
+            "FortniteLauncher.exe"
+        ];
+        for (const program of programs) {
+            const path = `C:\\Program Files\\Epic Games\\Fortnite\\FortniteGame\\Binaries\\Win64\\${program}`;
+            const found = matchGame([{ name: program.toLowerCase(), path }]);
+            expect(found).toEqual({ key: program.toLowerCase(), name: "Fortnite" });
+        }
+    });
+
     it("knows a game by its program, whatever the case", () => {
         expect(matchGame(["explorer.exe", "EldenRing.exe"])).toEqual({ key: "eldenring.exe", name: "Elden Ring" });
         expect(matchGame(["explorer.exe", "code.exe"])).toBeNull();
