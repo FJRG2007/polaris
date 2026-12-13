@@ -341,11 +341,15 @@ export async function deviceKeyLost(
     sessionCreatedAt: Date
 ): Promise<"asked" | "unbound" | "unchanged"> {
     try {
+        // The rotor forgets what it saw, never what it issued: a generation is
+        // only ever handed out once, so a value from before the loss can never
+        // come round again as a valid one (the mac binds a generation to the
+        // session, not to an epoch).
         const unbind: Prisma.SessionRiskUpdateManyMutationInput =
             via === "dbsc"
                 ? { dbscId: null, dbscKey: Prisma.DbNull, dbscOverdueSince: null }
                 : via === "rotor"
-                  ? { rotorIssued: 0, rotorSeen: 0, rotorSeenAt: null }
+                  ? { rotorSeen: 0, rotorSeenAt: null }
                   : { keyId: null, pendingKeyId: null, provenAt: null, proofOverdueSince: null };
         const reasons = storedReasons(risk.reasons);
         const { rememberMs: _rememberMs, ...columns } = reasons.some(

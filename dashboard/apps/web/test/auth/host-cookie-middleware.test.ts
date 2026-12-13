@@ -8,6 +8,8 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { config, middleware } from "@/middleware";
+import { heldOwnCookie } from "@/lib/device-sessions/browser-mark";
+import { DBSC_COOKIE, ROTOR_COOKIE } from "@polaris/core/host-cookies";
 
 /** A mark the browser already holds, so these requests mint none. */
 const MARK = "m".repeat(43);
@@ -103,5 +105,71 @@ describe("the browser's mark", () => {
         expect(response.headers.get("x-middleware-request-cookie")).toBe(
             `__Host-polaris.browser_mark=${MARK}`
         );
+    });
+});
+
+/**
+ * The cookies the server believes only under their `__Host-` name (BUG-0388).
+ * Stemmed, the session rotor read as missing on every screen, and the session
+ * was asked for its second step again on every navigation.
+ */
+describe("cookies held as sent", () => {
+    const ROTOR = `3.${"r".repeat(43)}`;
+    const DBSC = `${"1".repeat(13)}.${"d".repeat(43)}`;
+    const secure = { https: true, secureFallback: false };
+
+    it("hands a screen the rotor and the DBSC cookie under their __Host- names", () => {
+        const forwarded = forwardedCookie(
+            `__Host-polaris.session_token=real; __Host-polaris.session_rotor=${ROTOR}; __Host-polaris.dbsc=${DBSC}; __Host-polaris.browser_mark=${MARK}`
+        );
+        expect(forwarded).toBe(
+            `polaris.session_token=real; __Host-polaris.session_rotor=${ROTOR}; __Host-polaris.dbsc=${DBSC}; __Host-polaris.browser_mark=${MARK}`
+        );
+        expect(heldOwnCookie(forwarded, ROTOR_COOKIE, secure, (value) => value)).toBe(ROTOR);
+        expect(heldOwnCookie(forwarded, DBSC_COOKIE, secure, (value) => value)).toBe(DBSC);
+    });
+
+    it("hands a server action the same, behind the proxy that reports HTTPS", () => {
+        const response = middleware(
+            new NextRequest("http://polaris.fixture.test/home", {
+                method: "POST",
+                headers: {
+                    cookie: `__Host-polaris.session_token=real; __Host-polaris.session_rotor=${ROTOR}; __Host-polaris.browser_mark=${MARK}`,
+                    "x-forwarded-proto": "https",
+                    "next-action": "0123456789abcdef"
+                }
+            })
+        );
+        const forwarded = response.headers.get("x-middleware-request-cookie");
+        expect(heldOwnCookie(forwarded, ROTOR_COOKIE, secure, (value) => value)).toBe(ROTOR);
+    });
+
+    it("never lets a planted rotor beside the real one stand in for it", () => {
+        const forwarded = forwardedCookie(
+            `polaris.session_rotor=planted; __Host-polaris.session_rotor=${ROTOR}; __Host-polaris.browser_mark=${MARK}`
+        );
+        expect(heldOwnCookie(forwarded, ROTOR_COOKIE, secure, (value) => value)).toBe(ROTOR);
+        const alone = forwardedCookie(
+            `polaris.session_rotor=planted; __Host-polaris.browser_mark=${MARK}`
+        );
+        expect(heldOwnCookie(alone, ROTOR_COOKIE, secure, (value) => value)).toBeNull();
+    });
+
+    it("leaves them under their plain names over plain HTTP", () => {
+        const forwarded = forwardedCookie(
+            `polaris.session_token=a; polaris.session_rotor=${ROTOR}; polaris.browser_mark=${MARK}`,
+            "http://polaris.fixture.test"
+        );
+        expect(forwarded).toBe(
+            `polaris.session_token=a; polaris.session_rotor=${ROTOR}; polaris.browser_mark=${MARK}`
+        );
+        expect(
+            heldOwnCookie(
+                forwarded,
+                ROTOR_COOKIE,
+                { https: false, secureFallback: false },
+                (v) => v
+            )
+        ).toBe(ROTOR);
     });
 });

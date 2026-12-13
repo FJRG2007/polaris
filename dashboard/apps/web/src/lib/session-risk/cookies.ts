@@ -20,14 +20,16 @@ import { loadEnv } from "@polaris/config";
 import { riskMac, sameText } from "./keys";
 import { heldOwnCookie } from "@/lib/device-sessions/browser-mark";
 import {
-    cookieTransport,
+    DBSC_COOKIE,
+    ROTOR_COOKIE,
     wireCookies,
-    type CookieTransport,
-    type WireCookie
+    cookieTransport,
+    type WireCookie,
+    type CookieTransport
 } from "@polaris/core/host-cookies";
 
-export const ROTOR_COOKIE = "polaris.session_rotor";
-export const DBSC_COOKIE = "polaris.dbsc";
+/** Stems from `HELD_AS_SENT`, which the middleware forwards with their prefix. */
+export { DBSC_COOKIE, ROTOR_COOKIE };
 
 /** As long as a session can last. */
 const ROTOR_MAX_AGE_S = 30 * 24 * 60 * 60;
