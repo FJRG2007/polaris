@@ -374,3 +374,4 @@ row by hand when its status changes.
 | BUG-0384 | The standalone apps' checks ran for every dashboard change | - | - | - | - |
 | BUG-0386 | Registered games listed Fortnite three times | Presence, Desktop | Fixed, watching | dashboard/packages/core/src/game-identity.ts, dashboard/apps/web/src/lib/presence-activity/game-merge.ts | 2026-12-13 |
 | BUG-0385 | A table row's actions stacked one on top of the other | UI (every list table with row actions) | Fixed | dashboard/apps/web/src/components/model-keys/model-keys-view.tsx, dashboard/apps/web/test/design/action-rows-wrap.test.ts | 2026-12-13 |
+| BUG-0388 | Session rotor and DBSC cookie read as missing on every screen | Auth; Session risk | Fixed, watching | dashboard/apps/web/src/middleware.ts | 2026-12-13 |
