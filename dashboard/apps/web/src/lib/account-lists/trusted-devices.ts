@@ -78,7 +78,7 @@ export async function trustedDevicesPage(
 ): Promise<Page<TrustedDeviceRow>> {
     const size = pageSize(limit, ACCOUNT_PAGE);
     const now = Date.now();
-    const rows = await readPasses(userId, {
+    const { rows, resume } = await readPasses(userId, {
         currentIdentifier: await heldTrustedDevice(userId),
         which: params.filter.which,
         described: trustedDescribedWhere(params, now),
@@ -91,6 +91,11 @@ export async function trustedDevicesPage(
     const last = shown[shown.length - 1];
     return {
         items: await trustedDeviceRows(shown.map((row) => row.view)),
-        next: rows.length > size && last ? encodePassCursor(last.at, last.key) : null
+        next:
+            rows.length > size && last
+                ? encodePassCursor(last.at, last.key)
+                : resume
+                  ? encodePassCursor(resume.at, resume.id)
+                  : null
     };
 }

@@ -98,7 +98,8 @@ export function usePagedTable<T, F>({
     }, [list.loading]);
 
     const narrowed = search !== "" || JSON.stringify(filter) !== JSON.stringify(initialFilter);
-    const settled = asked && !list.loading;
+    const resuming = list.items.length === 0 && list.hasMore && !list.error;
+    const settled = asked && !list.loading && !resuming;
 
     // Only the unnarrowed list is kept: it is what the next visit opens on.
     useEffect(() => {
@@ -113,7 +114,7 @@ export function usePagedTable<T, F>({
         filter,
         setFilter,
         narrowed,
-        settled: settled || first !== EMPTY
+        settled: settled || (first !== EMPTY && !resuming)
     };
 }
 

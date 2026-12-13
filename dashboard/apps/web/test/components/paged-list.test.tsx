@@ -82,6 +82,25 @@ describe("usePagedList", () => {
         expect(result.current.items).toEqual(["a", "b", "c", "d"]);
     });
 
+    it("keeps asking while a page comes back empty with more to read", async () => {
+        const load = vi.fn(async (cursor: string | null) =>
+            cursor === null
+                ? { items: [], next: "p2" }
+                : cursor === "p2"
+                  ? { items: [], next: "p3" }
+                  : { items: ["z"], next: null }
+        );
+        const first: ListPage<string> = { items: ["a"], next: null };
+        const { result, rerender } = renderHook(({ query }) =>
+            usePagedList<string, Params>({ first, params: { query }, initialParams: { query: "" }, load }), {
+            initialProps: { query: "" }
+        });
+        rerender({ query: "z" });
+        await waitFor(() => expect(result.current.items).toEqual(["z"]));
+        expect(load.mock.calls.map((call) => call[0])).toEqual([null, "p2", "p3"]);
+        expect(result.current.hasMore).toBe(false);
+    });
+
     it("says when a page could not be read, and keeps what it had", async () => {
         const first: ListPage<string> = { items: ["a"], next: "p2" };
         const { result } = renderHook(() =>

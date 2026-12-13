@@ -25,6 +25,7 @@ const tables: { verification: Row[]; trustedDevice: Row[]; blockedDevice: Row[] 
     blockedDevice: []
 };
 let current: string | null = null;
+let passReads = 0;
 
 vi.mock("@polaris/config", () => ({
     loadEnv: () => ({ POLARIS_DB_PROVIDER: "postgresql", POLARIS_AUTH_SECRET: "x".repeat(32) })
@@ -32,7 +33,10 @@ vi.mock("@polaris/config", () => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         verification: {
-            findMany: async (args: FindManyArgs) => findMany(tables.verification, args)
+            findMany: async (args: FindManyArgs) => {
+                passReads += 1;
+                return findMany(tables.verification, args);
+            }
         },
         trustedDevice: {
             findMany: async (args: FindManyArgs) => findMany(tables.trustedDevice, args)
@@ -118,6 +122,7 @@ beforeEach(() => {
     tables.blockedDevice = [];
     current = null;
     sequence = 0;
+    passReads = 0;
 });
 
 describe("remembered devices", () => {
@@ -208,6 +213,33 @@ describe("remembered devices", () => {
             cursor = page.next;
         } while (cursor);
         expect(seen).toEqual([...phones].reverse());
+    });
+
+    it("bounds the passes one request reads, and continues where it stopped", async () => {
+        const phone = pass({ userAgent: IPHONE_UA });
+        for (let index = 0; index < 4500; index += 1) pass();
+        const first = await trustedDevicesPage(ME, trustedParams({ platform: "ios" }), null, 50);
+        expect(passReads).toBeLessThanOrEqual(10);
+        expect(first.items).toEqual([]);
+        expect(first.next).not.toBeNull();
+        const seen: string[] = [];
+        let cursor: string | null = first.next;
+        let requests = 1;
+        while (cursor) {
+            passReads = 0;
+            const page = await trustedDevicesPage(
+                ME,
+                trustedParams({ platform: "ios" }),
+                cursor,
+                50
+            );
+            expect(passReads).toBeLessThanOrEqual(10);
+            seen.push(...page.items.map((item) => item.id));
+            cursor = page.next;
+            requests += 1;
+        }
+        expect(seen).toEqual([phone]);
+        expect(requests).toBe(3);
     });
 
     it("never lists another account's passes", async () => {
