@@ -26,6 +26,7 @@ import { zenCredential } from "@/lib/polar/zen-free";
 import { resolveGlobalStatements } from "@polaris/auth";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { ensurePolarAccessCarried } from "@/lib/polar/access-carry";
+import { actingOrgId } from "@/lib/polar/acting-org";
 import { ZEN_FREE_SLUG, isSubscriptionToken } from "@/lib/polar/shared";
 import { evaluateStatements, type AuthzDecision, type PolicyStatement } from "@polaris/core";
 import { CONNECTOR_AUDIENCES, DEFAULT_CONNECTOR_POLICY } from "@/lib/polar/connectors/shared";
@@ -170,6 +171,11 @@ export interface PolarAccess {
     /** Whether this account's plans end on the free stand-in even when it
      *  holds keys of its own. */
     zenStandInEveryone: boolean;
+    /** The organization a call acts for, when the caller already knows it: a
+     *  gateway key, URL token or profile made for one (null for a personal
+     *  one). Absent means the shelf the person is working from. Its provider
+     *  keys are tried after the person's own and before the deployment's. */
+    actingOrg?: string | null;
 }
 
 /** One account's answer to both questions. Pure. */
@@ -295,18 +301,31 @@ export async function polarCaller(): Promise<SessionUser | NextResponse> {
     return user;
 }
 
+/**
+ * The organization whose provider keys a Polar call may spend: the one its
+ * credential was made for when the caller said, otherwise the shelf the person
+ * is working from (confirmed on its roster). A read that fails is no
+ * organization - the person's own keys and the deployment's still answer.
+ */
+export async function polarKeyOrg(userId: string, access?: PolarAccess): Promise<string | null> {
+    if (access && access.actingOrg !== undefined) return access.actingOrg;
+    return actingOrgId(userId).catch((error: unknown) => {
+        console.error("polar: could not read the acting organization", error instanceof Error ? error.message : error);
+        return null;
+    });
+}
+
 /** The providers Polar may use for this person, with the deployment's keys left
- *  out unless the policy lets them spend those. */
+ *  out unless the policy lets them spend those. An organization's keys are its
+ *  own to hand out, so they do not need `polar.spend`. */
 export async function polarKeySources(
     userId: string,
     access?: PolarAccess
 ): Promise<Map<string, KeySource>> {
-    const [sources, granted] = await Promise.all([
-        keySourcesFor(userId),
-        access ?? polarAccessFor(userId)
-    ]);
+    const [orgId, granted] = await Promise.all([polarKeyOrg(userId, access), access ?? polarAccessFor(userId)]);
+    const sources = await keySourcesFor(userId, orgId);
     if (granted.spend) return sources;
-    return new Map([...sources].filter(([, source]) => source === "own"));
+    return new Map([...sources].filter(([, source]) => source !== "instance"));
 }
 
 /**
@@ -344,12 +363,14 @@ export async function polarCredentialFor(
     access?: PolarAccess
 ): Promise<ChatCredential | null> {
     if (provider === ZEN_FREE_SLUG) return (await zenCredentials(userId, payer, access))[0] ?? null;
-    const spend = (access ?? (await polarAccessFor(userId))).spend;
+    const granted = access ?? (await polarAccessFor(userId));
+    const spend = granted.spend;
     if (!spend && payer === "instance") return null;
-    const credential = await chatCredentialFor(userId, provider, spend ? payer : "own");
+    const options = { orgId: await polarKeyOrg(userId, granted), instance: spend };
+    const credential = await chatCredentialFor(userId, provider, payer, options);
     if (!credential || !isSubscriptionToken(credential)) return credential;
     // The first is a subscription token: the next that is a key, if any.
-    const all = await chatCredentialsFor(userId, provider, spend ? payer : "own");
+    const all = await chatCredentialsFor(userId, provider, payer, Number.POSITIVE_INFINITY, options);
     return all.find((entry) => !isSubscriptionToken(entry)) ?? null;
 }
 
@@ -362,8 +383,10 @@ export async function polarCredentialsFor(
     access?: PolarAccess
 ): Promise<ChatCredential[]> {
     if (provider === ZEN_FREE_SLUG) return zenCredentials(userId, payer, access);
-    const spend = (access ?? (await polarAccessFor(userId))).spend;
+    const granted = access ?? (await polarAccessFor(userId));
+    const spend = granted.spend;
     if (!spend && payer === "instance") return [];
-    const all = await chatCredentialsFor(userId, provider, spend ? payer : "own");
+    const options = { orgId: await polarKeyOrg(userId, granted), instance: spend };
+    const all = await chatCredentialsFor(userId, provider, payer, Number.POSITIVE_INFINITY, options);
     return all.filter((entry) => !isSubscriptionToken(entry));
 }

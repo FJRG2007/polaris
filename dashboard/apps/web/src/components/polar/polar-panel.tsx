@@ -269,6 +269,7 @@ import { useViewSubject } from "@/components/notifications/presence-reporter";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { PreviewPickContext } from "@/components/preview/use-preview-picker";
+import { tryChoice, tryProviderOf, withoutTry } from "@/lib/polar/try-provider";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
 import {
     PolarContext,
@@ -697,6 +698,13 @@ export function PolarChat({
     const [collapsed, setCollapsed] = useState(false);
     const [drawer, setDrawer] = useState(false);
     const [modelOpen, setModelOpen] = useState(false);
+    // A providers table's Test (`try-provider.ts`): the provider the address
+    // asked for, read once, and the provider the picker is narrowed to.
+    const [tryAsked] = useState(() =>
+        fullPage && typeof window !== "undefined" ? tryProviderOf(window.location.search) : null
+    );
+    const tryDone = useRef(false);
+    const [tryFocus, setTryFocus] = useState<string | null>(null);
     /** The microphone's needs, shared by Chat's composer and Code's. */
     const voiceKit = useMemo<PolarVoiceKit>(
         () => ({
@@ -1089,6 +1097,21 @@ export function PolarChat({
         const remembered = recallEffort(readEffortMemory(readStored(EFFORT_KEY)), next);
         setChoice(remembered ? { ...next, intelligence: remembered } : next);
     }, []);
+    // Test from a providers table: once the models are in, its first model is
+    // picked and the picker opens on that provider alone. The request leaves
+    // the address so a reload does not open the picker again.
+    useEffect(() => {
+        if (!providers || !tryAsked || tryDone.current) return;
+        tryDone.current = true;
+        const { pathname, search, hash } = window.location;
+        window.history.replaceState(window.history.state, "", withoutTry(pathname, search, hash));
+        const picked = tryChoice(providers, tryAsked, "balanced");
+        if (picked) {
+            pickModel(picked);
+            setTryFocus(tryAsked);
+        }
+        setModelOpen(true);
+    }, [providers, tryAsked, pickModel]);
     const pickEffort = useCallback(
         (level: Intelligence) => {
             if (!choice) return;
@@ -2715,7 +2738,12 @@ export function PolarChat({
                             choice={choice}
                             onChoice={pickModel}
                             open={modelOpen}
-                            onOpenChange={setModelOpen}
+                            onOpenChange={(open) => {
+                                setModelOpen(open);
+                                if (!open) setTryFocus(null);
+                            }}
+                            focus={tryFocus}
+                            onFocusClear={() => setTryFocus(null)}
                             effort={
                                 choice && effort.kind !== "none"
                                     ? {

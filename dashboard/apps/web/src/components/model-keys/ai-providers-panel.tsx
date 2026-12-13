@@ -41,6 +41,12 @@ import {
     signinEnvsFor,
     INSTANCE
 } from "@/lib/agents/model-keys";
+import { orgKeyOwner } from "@/lib/agents/key-owner";
+import type { KeyAudience } from "@/lib/agents/key-audience";
+import { ProvidersTable } from "@/components/polar/providers-table";
+import type { LoadPage } from "@/components/paged-list/use-paged-list";
+import { audienceKindsFor, audienceLabels, type AudiencePage } from "@/lib/agents/key-audience-read";
+import { DEFAULT_PROVIDERS_QUERY, providersPage, type ProviderTableRow, type ProvidersQuery } from "@/lib/polar/providers-table";
 
 type ViewProps = ComponentProps<typeof ModelKeysView>;
 
@@ -53,20 +59,28 @@ export type ProvidersOwner =
           signin: AssistedSignin["actions"];
       }
     /** `footer` is drawn under the table, told whether the keys are shared. */
-    | { kind: "deployment"; footer: (shared: boolean) => ReactNode };
+    | { kind: "deployment"; footer: (shared: boolean) => ReactNode }
+    /** An organization's own keys, managed by whoever holds its `polar.manage`.
+     *  Provider keys and gateways only: subscription sign-ins, cloud accounts
+     *  and agent accounts stay with a person or the deployment. */
+    | { kind: "org"; orgId: string };
 
 export async function AiProvidersPanel({
     owner,
     actions,
     copy,
     narrow = false,
-    after
+    after,
+    table,
+    audienceSearch
 }: {
     owner: ProvidersOwner;
     actions: {
         keys: ViewProps["actions"];
-        logins: ProviderLoginActions;
-        clouds: CloudAccountActions;
+        /** Subscription sign-ins and cloud accounts; an organization's panel
+         *  offers neither. */
+        logins?: ProviderLoginActions;
+        clouds?: CloudAccountActions;
         /** Import, export and how calls spread over a provider's keys. */
         tools?: GatewayKeyToolActions;
     };
@@ -77,9 +91,16 @@ export async function AiProvidersPanel({
     narrow?: boolean;
     /** Drawn under the table: the deployment's custom providers. */
     after?: ReactNode;
+    /** Reads a page of the providers table; with it, the table is drawn above
+     *  the keys. Left out where the panel sits in another page's column. */
+    table?: LoadPage<ProviderTableRow, ProvidersQuery>;
+    /** The "Available to" pickers' server search, for a deployment or
+     *  organization key. */
+    audienceSearch?: (input: unknown) => Promise<AudiencePage>;
 }) {
     const account = owner.kind === "account" ? owner : null;
-    const keyOwner = account ? account.userId : INSTANCE;
+    const org = owner.kind === "org" ? owner : null;
+    const keyOwner = account ? account.userId : org ? orgKeyOwner(org.orgId) : INSTANCE;
     // One read, split below: agent sign-ins live in the same table as provider
     // keys and would otherwise be drawn as a credential for a provider that
     // does not exist.
@@ -94,15 +115,23 @@ export async function AiProvidersPanel({
     ]);
     // Adding a provider is the deployment's to do: offered on its own panel
     // only, behind the same check its action makes (`requireAdmin`).
-    const canAddProviders = !account && viewer.isAdmin;
+    const canAddProviders = owner.kind === "deployment" && viewer.isAdmin;
     const listed = canAddProviders
         ? (await listCustomProviders()).map((provider) => provider.slug)
         : [];
     const keys = rows.filter((row) => !isSigninRow(row.provider));
-    const [spent, fallback, strategies] = await Promise.all([
+    const kinds = audienceKindsFor(keyOwner);
+    const [spent, fallback, strategies, firstPage, labels] = await Promise.all([
         keyStatuses(keys),
         account ? accountFallback(account.userId, shared) : null,
-        actions.tools ? keyStrategies(keyOwner).catch(() => new Map<string, KeyStrategy>()) : null
+        actions.tools ? keyStrategies(keyOwner).catch(() => new Map<string, KeyStrategy>()) : null,
+        table && !narrow
+            ? providersPage(keyOwner, DEFAULT_PROVIDERS_QUERY, null).catch((error: unknown) => {
+                  console.error("polar providers: first page unreadable", error instanceof Error ? error.message : error);
+                  return { items: [], next: null };
+              })
+            : null,
+        kinds.length > 0 && audienceSearch ? audienceLabels(keyOwner, mergedAudience(keys)).catch(() => ({})) : null
     ]);
     // An agent's account or machine login spends nothing the router counts, but
     // the rotation cools it down on a limit or a refusal: only that is said on
@@ -118,6 +147,7 @@ export async function AiProvidersPanel({
     // has no home, and an administrator would be signing a subscription that
     // is not theirs into a machine that is not theirs.
     const assisted = account ? assistedSignins() : [];
+    const deploymentOrAccount = !org;
     const { emptyShared, ...words } = copy;
 
     // The dialogs read the account's words wherever the panel is drawn: Polar's
@@ -126,9 +156,10 @@ export async function AiProvidersPanel({
         <Messages namespaces={["account", "badges", "validation"]}>
             <ConnectionHub>
                 <div className="flex flex-col gap-4">
-                    <ProviderLogins actions={actions.logins} />
-                    <CloudAccounts actions={actions.clouds} />
+                    {deploymentOrAccount && actions.logins ? <ProviderLogins actions={actions.logins} /> : null}
+                    {deploymentOrAccount && actions.clouds ? <CloudAccounts actions={actions.clouds} /> : null}
                     {canAddProviders ? <CustomProviderConnect listed={listed} /> : null}
+                    {table && firstPage ? <ProvidersTable first={firstPage} load={table} /> : null}
                     <ModelKeysView
                         providers={[
                             ...providerRowsFor(keys.map((key) => key.provider)),
@@ -139,7 +170,7 @@ export async function AiProvidersPanel({
                         keys={rows}
                         health={health}
                         narrow={narrow}
-                        connectOptions={connectOptions(assisted)}
+                        connectOptions={deploymentOrAccount ? connectOptions(assisted) : []}
                         actions={actions.keys}
                         copy={{
                             ...words,
@@ -156,6 +187,11 @@ export async function AiProvidersPanel({
                                 : undefined
                         }
                         deployment={fallback?.deployment}
+                        audience={
+                            audienceSearch && labels
+                                ? { kinds, search: audienceSearch, labels }
+                                : undefined
+                        }
                     />
                     {actions.tools && strategies ? (
                         <GatewayKeyTools
@@ -168,6 +204,20 @@ export async function AiProvidersPanel({
             </ConnectionHub>
         </Messages>
     );
+}
+
+/** Every id any of these keys' audiences names, in one audience, so their
+ *  names are read in one pass. Pure. */
+function mergedAudience(keys: readonly { audience?: KeyAudience | null }[]): KeyAudience {
+    const merged: KeyAudience = { groups: [], roles: [], teams: [], orgRoles: [] };
+    for (const key of keys) {
+        if (!key.audience) continue;
+        merged.groups.push(...key.audience.groups);
+        merged.roles.push(...key.audience.roles);
+        merged.teams.push(...key.audience.teams);
+        merged.orgRoles.push(...key.audience.orgRoles);
+    }
+    return merged;
 }
 
 /** Each provider these keys belong to, with how many and how calls spread
@@ -201,7 +251,9 @@ async function accountFallback(userId: string, shared: boolean) {
         // The agents this person connected on their sessions' machine.
         homeSigninsOf(userId).catch(() => null)
     ]);
-    const rows = held.map((slug) => ({
+    // Only what this person may actually spend: a deployment key restricted to
+    // groups they are not in is not theirs to fall back to (`key-audience.ts`).
+    const rows = held.filter((slug) => sources.has(slug)).map((slug) => ({
         slug,
         name: modelProviderName(slug),
         yours: sources.get(slug) === "own"

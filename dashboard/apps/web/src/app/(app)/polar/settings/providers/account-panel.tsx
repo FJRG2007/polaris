@@ -6,6 +6,7 @@
 import { getTranslations } from "@/lib/i18n/request";
 import { AiProvidersPanel } from "@/components/model-keys/ai-providers-panel";
 import { ACCOUNT_ACTIONS, SIGNIN_ACTIONS } from "./account-actions";
+import { providersPageAction } from "./actions";
 
 export async function AccountProvidersPanel({ userId, narrow = false }: { userId: string; narrow?: boolean }) {
     const t = await getTranslations("account");
@@ -14,6 +15,7 @@ export async function AccountProvidersPanel({ userId, narrow = false }: { userId
             narrow={narrow}
             owner={{ kind: "account", userId, signin: SIGNIN_ACTIONS }}
             actions={ACCOUNT_ACTIONS}
+            table={narrow ? undefined : providersPageAction}
             copy={{
                 title: t("aiKeys.connections.title"),
                 hint: t("aiKeys.connections.hint"),

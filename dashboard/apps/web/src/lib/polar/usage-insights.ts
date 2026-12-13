@@ -180,7 +180,7 @@ export async function usageInsights(who: string | null, range: PolarUsageRange, 
     const keyRows = keyIds.length
         ? await prisma.userModelKey.findMany({
               where: { id: { in: keyIds } },
-              select: { id: true, name: true, userId: true },
+              select: { id: true, name: true, userId: true, orgId: true },
               take: keyIds.length
           })
         : [];
@@ -192,7 +192,7 @@ export async function usageInsights(who: string | null, range: PolarUsageRange, 
             ? who
                 ? "own"
                 : "other"
-            : stored.userId === null
+            : stored.userId === null && stored.orgId === null
               ? "instance"
               : stored.userId === who
                 ? "own"

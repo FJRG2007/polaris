@@ -33,6 +33,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { moveAgentToAccount, promptMovedAgent, queueTurnAgain, type AgentMove } from "@/lib/agents/session-runtime";
 import { instanceKeysAreShared } from "@/lib/agents/model-keys";
+import { audienceReader } from "@/lib/agents/key-audience-read";
 import { refusedAccountName } from "@/lib/agents/signin-refusal";
 import { addSessionMessage } from "@/lib/agents/session-service";
 import { rotationSlugs } from "@/lib/agents/machine-logins";
@@ -403,7 +404,10 @@ export async function rotationAccounts(
     accountId: string | null
 ): Promise<RotationAccount[]> {
     const shared = await instanceKeysAreShared();
-    const owners = [...(ownerId ? [{ userId: ownerId }] : []), ...(shared ? [{ userId: null }] : [])];
+    const owners = [
+        ...(ownerId ? [{ userId: ownerId }] : []),
+        ...(shared ? [{ userId: null, orgId: null }] : [])
+    ];
     if (owners.length === 0) return [];
     // The tool's login on the machine is one more account of it
     // (`machine-logins.ts`), so a session moves between it and the stored ones.
@@ -430,7 +434,15 @@ export async function rotationAccounts(
             enabled: true,
             AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }]
         },
-        select: { id: true, userId: true, name: true, config: true, coolingUntil: true, coolingReason: true },
+        select: {
+            id: true,
+            userId: true,
+            name: true,
+            config: true,
+            coolingUntil: true,
+            coolingReason: true,
+            audience: true
+        },
         orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
         take: 50
     });
@@ -440,7 +452,11 @@ export async function rotationAccounts(
         (row) => row.userId !== null && (row.id === accountId || !machineLoginSignedOut(row.config))
     );
     // A machine login is only ever its owner's: the deployment has no home.
-    const instance = rows.filter((row) => row.userId === null && !isMachineLogin(row.config));
+    // The deployment's only where its audience admits the session's owner.
+    const instance = await audienceReader(ownerId)(
+        rows.filter((row) => row.userId === null && !isMachineLogin(row.config)),
+        null
+    );
     return [...own, ...instance].map((row) => ({
         id: row.id,
         name: accountLabel(row),

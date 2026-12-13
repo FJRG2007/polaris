@@ -371,7 +371,9 @@
         "moveDown": "Bajar {name}",
         "zenFree": "Gratis, sin cuenta (OpenCode Zen)",
         "zenFreeNote": "Estos modelos gratis pueden guardar tus mensajes para mejorar el modelo.",
-        "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles."
+        "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles.",
+        "onlyProvider": "Solo {name}",
+        "showAll": "Ver todos"
     },
     "intelligence": {
         "fast": "Rápido",

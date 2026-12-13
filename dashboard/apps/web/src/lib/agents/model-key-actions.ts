@@ -43,10 +43,14 @@ import {
     reorderModelKeys,
     setModelKeyEnabled,
     setModelKeyLimits,
+    setModelKeyAudience,
     clearModelKeyCooling,
     updateModelKey,
     type KeyOwner
 } from "@/lib/agents/model-keys";
+import { isOrgOwner } from "@/lib/agents/key-owner";
+import { isEveryone, keyAudienceSchema, storeAudience } from "@/lib/agents/key-audience";
+import { audienceRefusal, searchAudience, type AudiencePage } from "@/lib/agents/key-audience-read";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { keyLimitsSchema } from "@/lib/agents/key-limits";
 import { agentSignins } from "@/lib/agents/agent-signins";
@@ -88,8 +92,8 @@ export interface KeyScope {
     actorId: string;
     /** The screen to revalidate once the list has changed. */
     path: string;
-    /** What the audit trail calls these writes: `account` or `instance`. */
-    audit: "account" | "instance";
+    /** What the audit trail calls these writes: `account`, `org` or `instance`. */
+    audit: "account" | "org" | "instance";
     /** The signed-in session, for the acts that need a fresh proof from it
      *  (an export with the keys in it). Absent, those acts are refused. */
     sessionId?: string;
@@ -125,7 +129,9 @@ async function endpointRefusal(
     scope: KeyScope,
     config: { baseUrl?: string } | undefined
 ): Promise<string | null> {
-    if (scope.audit !== "account" || !config?.baseUrl) return null;
+    // Only the deployment's own keys, saved by an administrator, may point at
+    // the local network: an organization's admins are not the deployment's.
+    if (scope.audit === "instance" || !config?.baseUrl) return null;
     const url = safeUrl(config.baseUrl, Number.POSITIVE_INFINITY);
     if (url && (await reachable(url.hostname))) return null;
     return (await readerWords("api"))("refusals.aiKeys.privateEndpoint");
@@ -147,7 +153,7 @@ export async function addKey(scope: KeyScope, input: unknown): Promise<KeyAction
     // A login kept in an account folder is stored by its sign-in, as the id of
     // the folder it made in this person's home: nothing typed can be one.
     const folderLogin = agentSignins().find((signin) => signin.slug === parsed.data.provider && signin.folder);
-    if (folderLogin && (scope.owner === null || !isFolderId(parsed.data.secret)))
+    if (folderLogin && (typeof scope.owner !== "string" || !isFolderId(parsed.data.secret)))
         return { error: (await readerWords("api"))("refusals.aiKeys.signInHere") };
 
     if (await ownerHasModelKeyName(scope.owner, parsed.data.name)) return { error: NAME_TAKEN };
@@ -241,7 +247,7 @@ export async function editKey(scope: KeyScope, input: unknown): Promise<KeyActio
         return { error: NAME_TAKEN };
     // The machine's own login holds no key: only its name and end date change.
     const keyed = parsed.data.secret !== undefined || parsed.data.config !== undefined;
-    if (keyed && (await machineLoginOf(scope.owner, parsed.data.id)))
+    if (keyed && !isOrgOwner(scope.owner) && (await machineLoginOf(scope.owner, parsed.data.id)))
         return { error: (await readerWords("api"))("refusals.aiKeys.checkKey") };
 
     const refusedEndpoint = await endpointRefusal(scope, parsed.data.config);
@@ -417,13 +423,15 @@ export async function removeKeys(scope: KeyScope, input: unknown): Promise<BulkK
 async function removeOne(scope: KeyScope, id: string): Promise<boolean> {
     // A login kept in an account folder: read which folder before the row goes,
     // so its sign-out - clearing that folder - can follow.
-    const folder = scope.owner ? await accountFolderOf(scope.owner, id) : null;
-    const machine = await machineLoginOf(scope.owner, id);
+    // Only an account has folders and a machine of its own.
+    const account = typeof scope.owner === "string" ? scope.owner : null;
+    const folder = account ? await accountFolderOf(account, id) : null;
+    const machine = isOrgOwner(scope.owner) ? null : await machineLoginOf(scope.owner, id);
     if (!(await deleteModelKey(scope.owner, id))) return false;
-    if (folder && scope.owner) void clearAccountFolder(scope.owner, folder.env, folder.id);
+    if (folder && account) void clearAccountFolder(account, folder.env, folder.id);
     // Off the list too, or the next read would write the row straight back. The
     // login on the machine stays until it is signed out, which the screen offers.
-    if (machine && scope.owner) await markHomeSignin(scope.owner, machine, false).catch(() => undefined);
+    if (machine && account) await markHomeSignin(account, machine, false).catch(() => undefined);
     await recordAudit({
         actorId: scope.actorId,
         action: `${scope.audit}.ai-key.deleted`,
@@ -516,4 +524,41 @@ export async function reviveKey(scope: KeyScope, input: unknown): Promise<KeyAct
     }
     revalidatePath(scope.path);
     return {};
+}
+
+/** Who may spend one of a deployment's or organization's keys ("Available
+ *  to"). Every id is checked against the owner before anything is written, so
+ *  a list forged from another organization never lands on a key. */
+export async function setKeyAudience(scope: KeyScope, input: unknown): Promise<KeyActionResult> {
+    const t = await readerWords("api");
+    const parsed = z.object({ id: z.string().uuid(), audience: keyAudienceSchema }).safeParse(input);
+    if (!parsed.success) return { error: t("refusals.aiKeys.pickKey") };
+    if (await audienceRefusal(scope.owner, parsed.data.audience)) {
+        return { error: t("refusals.aiKeys.audienceUnknown") };
+    }
+    if (!(await setModelKeyAudience(scope.owner, parsed.data.id, storeAudience(parsed.data.audience)))) {
+        return { error: t("refusals.aiKeys.keyGone") };
+    }
+    await recordAudit({
+        actorId: scope.actorId,
+        action: `${scope.audit}.ai-key.audience`,
+        targetType: "modelKey",
+        targetId: parsed.data.id,
+        metadata: { everyone: isEveryone(parsed.data.audience) }
+    });
+    revalidatePath(scope.path);
+    return {};
+}
+
+const audienceSearchSchema = z.object({
+    kind: z.enum(["groups", "roles", "teams", "orgRoles"]),
+    query: z.string().trim().max(100).default(""),
+    cursor: z.string().trim().regex(/^\d{1,6}$/).nullable().default(null)
+});
+
+/** One page of the choices the "Available to" picker offers this owner. */
+export async function searchKeyAudience(scope: KeyScope, input: unknown): Promise<AudiencePage> {
+    const parsed = audienceSearchSchema.safeParse(input);
+    if (!parsed.success) return { items: [], next: null };
+    return searchAudience(scope.owner, parsed.data.kind, parsed.data.query, parsed.data.cursor);
 }

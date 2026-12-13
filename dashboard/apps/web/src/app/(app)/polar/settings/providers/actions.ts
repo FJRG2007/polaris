@@ -31,6 +31,8 @@ import {
 import { agentSigninAnswerSchema, agentSigninEnvSchema, agentSigninIdSchema } from "@polaris/core";
 import type { SigninStatus } from "@/lib/agents/signin-status";
 import { z } from "zod";
+import type { ListPage } from "@/components/paged-list/use-paged-list";
+import { answerProvidersPage, type ProviderTableRow } from "@/lib/polar/providers-table";
 import {
     addKey,
     editKey,
@@ -269,4 +271,13 @@ export async function captureAgentSigninAction(
     } catch {
         return { error: t("aiKeys.errors.notOpen") };
     }
+}
+
+/** One page of this person's providers table. */
+export async function providersPageAction(
+    cursor: unknown,
+    params: unknown,
+    limit?: unknown
+): Promise<ListPage<ProviderTableRow> | { error: string }> {
+    return answerProvidersPage((await scope()).owner, cursor, params, limit);
 }

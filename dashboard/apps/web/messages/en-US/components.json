@@ -1719,7 +1719,61 @@
             }
         },
         "editHintCloud": "Change how it connects, or leave a field blank to keep what is stored.",
-        "cloudRaw": "This key was saved without its method and region, so it cannot work yet. Pick its method and fill the fields below."
+        "cloudRaw": "This key was saved without its method and region, so it cannot work yet. Pick its method and fill the fields below.",
+        "audience": {
+            "action": "Available to",
+            "title": "Who can use {name}",
+            "hint": "Everyone who can reach this key, or only the people in the groups, roles or teams you pick.",
+            "everyone": "Everyone",
+            "only": "Only these",
+            "kinds": {
+                "groups": "Groups",
+                "roles": "Roles",
+                "teams": "Teams",
+                "orgRoles": "Organization roles"
+            },
+            "placeholder": "Pick any",
+            "search": "Search",
+            "empty": "Nothing matches",
+            "pickOne": "Pick at least one group, role or team, or choose Everyone.",
+            "restricted": "Limited",
+            "restrictedHint": "Only some people can use this key",
+            "unreadable": "The saved list could not be read, so nobody can use this key. Save a new one.",
+            "failed": "Could not save who can use this key. Try again."
+        },
+        "providersTable": {
+            "title": "Providers",
+            "hint": "One row per provider. Open a row to edit its first key.",
+            "search": "Search providers",
+            "sortBy": "Sort by",
+            "columns": {
+                "provider": "Provider",
+                "keys": "Keys",
+                "enabled": "On",
+                "probe": "Health",
+                "cooling": "Cooling until",
+                "lastUsed": "Last used",
+                "spend": "This month",
+                "strategy": "Spread",
+                "actions": "Actions"
+            },
+            "probe": {
+                "ready": "ready",
+                "refused": "refused",
+                "unknown": "not checked"
+            },
+            "never": "Never",
+            "empty": "No provider keys yet.",
+            "noMatch": "No provider matches that search.",
+            "failed": "Could not load the providers.",
+            "retry": "Try again",
+            "open": "Edit the keys of {name}",
+            "editNamed": "Edit {name}",
+            "addNamed": "Add a {name} key",
+            "test": "Test",
+            "testNamed": "Test {name} in Polar",
+            "testUnavailable": "Turn on a key that has not expired to test this provider."
+        }
     },
     "signinDialog": {
         "title": "Sign in to {tool}",

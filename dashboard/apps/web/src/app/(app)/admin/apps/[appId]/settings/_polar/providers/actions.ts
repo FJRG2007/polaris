@@ -11,6 +11,9 @@
  */
 
 import { z } from "zod";
+import type { ListPage } from "@/components/paged-list/use-paged-list";
+import { answerProvidersPage, type ProviderTableRow } from "@/lib/polar/providers-table";
+import type { AudiencePage } from "@/lib/agents/key-audience-read";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
@@ -36,6 +39,8 @@ import {
     reviveKey,
     toggleKey,
     toggleKeys,
+    setKeyAudience,
+    searchKeyAudience,
     type BulkKeyResult,
     type KeyActionResult
 } from "@/lib/agents/model-key-actions";
@@ -170,4 +175,23 @@ export async function removeCustomProviderAction(
         console.error("polaris: custom provider not removed", error);
         return { ok: false, reason: "failed" };
     }
+}
+
+/** One page of the deployment's providers table. */
+export async function instanceProvidersPageAction(
+    cursor: unknown,
+    params: unknown,
+    limit?: unknown
+): Promise<ListPage<ProviderTableRow> | { error: string }> {
+    return answerProvidersPage((await scope()).owner, cursor, params, limit);
+}
+
+/** Who may spend one of the deployment's keys. */
+export async function audienceInstanceModelKeyAction(input: unknown): Promise<KeyActionResult> {
+    return setKeyAudience(await scope(), input);
+}
+
+/** The groups, roles and teams the "Available to" picker offers. */
+export async function searchInstanceKeyAudienceAction(input: unknown): Promise<AudiencePage> {
+    return searchKeyAudience(await scope(), input);
 }

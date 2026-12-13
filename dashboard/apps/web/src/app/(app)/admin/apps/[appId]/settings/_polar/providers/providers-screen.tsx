@@ -18,6 +18,7 @@ import { cn, PageHeader, settingType } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 import { INSTANCE_ACTIONS } from "./instance-actions";
+import { instanceProvidersPageAction, searchInstanceKeyAudienceAction } from "./actions";
 import { appSettingsPath } from "@/lib/apps/app-settings";
 import { CatalogCard, KeySharingCard } from "../catalog-card";
 import { CustomProvidersCard } from "./custom-providers-card";
@@ -67,6 +68,8 @@ export async function PolarProvidersScreen() {
                             adding: t("admin.providers.keys.adding")
                         }}
                         after={<CustomProviders />}
+                        table={instanceProvidersPageAction}
+                        audienceSearch={searchInstanceKeyAudienceAction}
                     />
                 </Suspense>
                 <Suspense fallback={<CardSkeleton lines={3} />}>
