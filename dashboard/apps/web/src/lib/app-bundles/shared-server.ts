@@ -41,6 +41,7 @@ import { markRevalidated } from "./action-context";
 import * as hostdClient from "@polaris/hostd-client";
 import * as linkPassword from "@polaris/core/link-password";
 import * as receiptPrint from "@polaris/core/receipt-print";
+import * as supportProtocol from "@polaris/core/support-protocol";
 import * as documentReader from "@polaris/core/document-reader";
 import * as catalogSearch from "@polaris/core/catalog-search";
 import * as moneyInput from "@polaris/core/money-input";
@@ -83,6 +84,7 @@ const MODULES: Modules = {
     "@polaris/core/instance-fallback": instanceFallback,
     "@polaris/core/link-password": linkPassword,
     "@polaris/core/receipt-print": receiptPrint,
+    "@polaris/core/support-protocol": supportProtocol,
     "@polaris/db": db,
     "@polaris/deploy": deploy,
     "@polaris/hostd-client": hostdClient,

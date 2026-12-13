@@ -4,7 +4,8 @@
  * Keeps the session proven (lib/session-risk/client): on load, every few
  * minutes while the page is open, and when a hidden tab comes back. A session
  * the server ends during a proof goes to the sign-in page with the reason; one
- * whose key was gone reloads, and the guard sends it to the second step.
+ * whose key, rotor or DBSC cookie was gone is unbound and enrolls a new key
+ * within the same proof round, never a redirect or a reload (BUG-0387).
  * Renders nothing.
  */
 

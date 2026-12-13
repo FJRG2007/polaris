@@ -465,5 +465,17 @@
         "tooMany": "Hasta {max} a la vez.",
         "removeTitle": "{count, plural, one {¿Quitar # equipo?} other {¿Quitar # equipos?}}",
         "removeBody": "También se quita lo compartido. El registro de conexiones se mantiene."
+    },
+    "support": {
+        "errors": {
+            "off": "La asistencia remota está desactivada en este Polaris. Un administrador puede volver a activarla.",
+            "notHelper": "Tu cuenta no puede dar asistencia. Pide a un administrador el permiso Ayudar a otros en sus equipos.",
+            "slowDown": "Demasiados intentos. Espera unos minutos y vuelve a probar.",
+            "busy": "Ya tienes abiertas todas las sesiones de asistencia posibles. Cierra una y vuelve a probar.",
+            "codeInvalid": "Ese código no funciona. Revisa los nueve dígitos o pide uno nuevo.",
+            "ended": "Esta sesión de asistencia ha terminado.",
+            "viewingAs": "La asistencia remota no está disponible mientras ves Polaris como otra persona.",
+            "adminOnly": "Solo un administrador puede activar o desactivar la asistencia remota."
+        }
     }
 }

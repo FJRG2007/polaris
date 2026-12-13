@@ -261,24 +261,26 @@ describe("judgeSessionRisk", () => {
         expect(await judge(risk, "Windows", "10.0.0.1")).toBeNull();
     });
 
-    it("asks again, never ends, a session that stops sending the rotor its browser already showed", async () => {
+    it("only unbinds, never asks or ends, a session that stops sending the rotor its browser already showed", async () => {
         const risk = row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date() });
         rows.set("session-a", risk);
-        expect(await judge(risk)).toBe("ask-again");
+        expect(await judge(risk)).toBeNull();
         expect(revoked).toEqual([]);
-        expect(stepUp.asked).toEqual(["session-a"]);
+        expect(stepUp.asked).toEqual([]);
         expect(rows.get("session-a")?.rotorSeen).toBe(0);
         // Never issued again from the start: a value from before stays spent.
         expect(rows.get("session-a")?.rotorIssued).toBe(4);
     });
 
-    it("keeps asking a cookie copied without its rotor while the owner keeps proving", async () => {
+    it("unbinds a cookie used without its rotor while the owner keeps proving", async () => {
         const risk = row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date() });
         rows.set("session-a", risk);
         request.cookie = `polaris.session_rotor=${rotorValue("session-a", 4)}`;
         expect(await judge(risk)).toBeNull();
         request.cookie = "";
-        expect(await judge(rows.get("session-a") as Row)).toBe("ask-again");
+        expect(await judge(rows.get("session-a") as Row)).toBeNull();
+        expect(rows.get("session-a")?.rotorSeen).toBe(0);
+        expect(stepUp.asked).toEqual([]);
     });
 
     it("leaves a rotor newer than any issued (a restored database) a soft signal", async () => {
@@ -323,11 +325,11 @@ describe("judgeSessionRisk", () => {
             proofOverdueSince: new Date(Date.now() - 20 * 60_000)
         });
 
-    it("asks a bound session that keeps being used without its device key for the second step, never ends it", async () => {
+    it("unbinds a bound session used without its device key, never asks or ends it", async () => {
         const risk = lapsed();
         rows.set("session-a", risk);
-        expect(await judge(risk)).toBe("ask-again");
-        expect(stepUp.asked).toEqual(["session-a"]);
+        expect(await judge(risk)).toBeNull();
+        expect(stepUp.asked).toEqual([]);
         expect(rows.get("session-a")?.keyId).toBeNull();
         expect(JSON.stringify(rows.get("session-a")?.reasons)).toContain("device-key-lost");
     });
@@ -340,10 +342,11 @@ describe("judgeSessionRisk", () => {
         expect(rows.get("session-a")?.keyId).toBeNull();
     });
 
-    it("asks again, never ends, a DBSC session whose browser stopped refreshing its cookie", async () => {
+    it("only unbinds, never asks or ends, a DBSC session whose browser stopped refreshing its cookie", async () => {
         const risk = row({ dbscId: "d", dbscOverdueSince: new Date(Date.now() - 20 * 60_000) });
         rows.set("session-a", risk);
-        expect(await judge(risk)).toBe("ask-again");
+        expect(await judge(risk)).toBeNull();
+        expect(stepUp.asked).toEqual([]);
         expect(rows.get("session-a")?.dbscId).toBeNull();
     });
 });
@@ -470,7 +473,7 @@ describe("POST /api/session/risk", () => {
         }
     });
 
-    it("never ends a session whose key the browser wiped: asks the second step, then enrolls a new key", async () => {
+    it("never ends or asks a session whose key the browser wiped: it enrolls a new key", async () => {
         // Seven days unused: the browser cleared the script storage holding the
         // key, the HttpOnly session cookie survived.
         rows.set(
@@ -482,13 +485,12 @@ describe("POST /api/session/risk", () => {
         expect(response.status).toBe(200);
         const answer = (await response.json()) as { askAgain: boolean; enroll: unknown };
         expect(revoked).toEqual([]);
-        expect(answer.askAgain).toBe(true);
-        expect(answer.enroll).toBeNull();
-        expect(stepUp.asked).toEqual(["session-a"]);
+        expect(answer.askAgain).toBe(false);
+        expect(stepUp.asked).toEqual([]);
         expect(rows.get("session-a")?.keyId).toBeNull();
         expect(JSON.stringify(rows.get("session-a")?.reasons)).toContain("device-key-lost");
 
-        // The second step answered: the next proof enrolls and binds a new key.
+        // The next proof enrolls and binds a new key.
         const next = keys.issueChallenge("session-a", "proof");
         const offered = (await (await route.POST(proofRequest({ challenge: next }))).json()) as {
             enroll: { keyId: string; key: string };
