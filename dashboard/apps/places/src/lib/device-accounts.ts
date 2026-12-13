@@ -21,6 +21,7 @@ import { HomeError } from "./home-error";
 import { ATTENTION_STATUSES, tellConnectionFailed } from "./account-alerts";
 import * as registry from "./device-connections";
 import * as handover from "./device-handover";
+import { accountName } from "./account-names";
 import { withAddresses } from "./driver-addresses";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { NUKI_WEB, nukiWebDriver } from "./drivers/nuki-web";
@@ -242,6 +243,7 @@ export async function installsWithAccounts(): Promise<string[]> {
 
 export async function listAccounts(installedAppId: string): Promise<DeviceAccountView[]> {
     await adoptLegacyAccount(installedAppId);
+    await settleTwins(installedAppId);
     const rows = await prisma.placeDeviceAccount.findMany({
         where: { installedAppId },
         orderBy: [{ createdAt: "asc" }],
@@ -250,7 +252,7 @@ export async function listAccounts(installedAppId: string): Promise<DeviceAccoun
     const views = rows.map(toView);
     const moves = views.length > 1 ? await handover.recentHandovers(installedAppId) : [];
     if (moves.length === 0) return views;
-    const named = new Map(views.map((view) => [view.id, view.connectionLabel]));
+    const named = new Map(views.map((view) => [view.id, accountName(view, views)]));
     return views.map((view) => {
         const movedIn = moves.flatMap((move) => {
             const from = named.get(move.from);
@@ -380,17 +382,78 @@ export async function connectAccount(
         throw new HomeError("Polaris cannot connect that yet");
     }
     const paired = await speaking(() => driverFor(connection.id).verify(input.fields));
-    const row = await prisma.placeDeviceAccount.create({
-        data: {
-            installedAppId,
-            brand: connection.brand,
-            connection: connection.id,
-            label: input.label.trim() || connection.brand,
-            secret: sealCredentials(paired ?? input.fields),
-            status: "ok"
-        },
-        select: ACCOUNT_FIELDS
+    const fields = paired ?? input.fields;
+    const identityKey = identityOf(connection.id, fields);
+    if (identityKey) {
+        // The same account at the maker is the connection already here: a code
+        // scanned twice, or a poll asked again while the first answer was being
+        // written, gives it the new sign-in instead of adding a second.
+        await settleTwins(installedAppId, true);
+        const same = await joinSameAccount(installedAppId, connection.id, identityKey, fields);
+        if (same) return same;
+    }
+    try {
+        const row = await prisma.placeDeviceAccount.create({
+            data: {
+                installedAppId,
+                brand: connection.brand,
+                connection: connection.id,
+                label: input.label.trim() || connection.brand,
+                secret: sealCredentials(fields),
+                status: "ok",
+                identityKey
+            },
+            select: ACCOUNT_FIELDS
+        });
+        return toView(row);
+    } catch (caught) {
+        // Two answers for the same sign-in raced here: the other one is the row.
+        if (identityKey && isUniqueViolation(caught)) {
+            const same = await joinSameAccount(installedAppId, connection.id, identityKey, fields);
+            if (same) return same;
+        }
+        throw caught;
+    }
+}
+
+function isUniqueViolation(caught: unknown): boolean {
+    return (caught as { code?: string } | null)?.code === "P2002";
+}
+
+/**
+ * Put a fresh sign-in on the connection that already is this account at the
+ * maker, keeping its name, options and local link, and clearing any refusal it
+ * was showing - the sign-in that just worked is the answer to it. Null when
+ * there is no such connection.
+ */
+async function joinSameAccount(
+    installedAppId: string,
+    connection: string,
+    identityKey: string,
+    fields: Readonly<Record<string, string>>
+): Promise<DeviceAccountView | null> {
+    const existing = await prisma.placeDeviceAccount.findFirst({
+        where: { installedAppId, connection, identityKey },
+        select: { id: true, secret: true }
     });
+    if (!existing) return null;
+    const previous = readCredentials(existing.secret);
+    const row = await prisma.placeDeviceAccount.update({
+        where: { id: existing.id },
+        data: {
+            secret: sealCredentials({
+                ...localLinkOf(previous),
+                ...optionsOf(connection, previous),
+                ...fields
+            }),
+            status: "ok",
+            statusNote: null
+        },
+        select: { ...ACCOUNT_FIELDS, _count: { select: { devices: true } } }
+    });
+    if (previous && !(previous.terminalId && previous.terminalId === fields.terminalId)) {
+        await signOut(connection, existing.secret);
+    }
     return toView(row);
 }
 
@@ -419,9 +482,22 @@ export async function reconnectAccount(
     const connection = registry.deviceConnection(existing.connection);
     if (!connection) throw new HomeError("Polaris cannot connect that yet");
     const paired = await speaking(() => driverFor(connection.id).verify(input.fields));
+    const identityKey = identityOf(connection.id, paired ?? input.fields);
+    if (identityKey) {
+        const other = await prisma.placeDeviceAccount.findFirst({
+            where: { installedAppId, connection: connection.id, identityKey, id: { not: id } },
+            select: { label: true }
+        });
+        if (other) {
+            throw new HomeError(
+                `That sign-in is already connected here as ${other.label}. Remove one of the two first.`
+            );
+        }
+    }
     const row = await prisma.placeDeviceAccount.update({
         where: { id: existing.id },
         data: {
+            ...(identityKey ? { identityKey } : {}),
             label: input.label.trim() || existing.label,
             secret: sealCredentials({
                 ...localLinkOf(readCredentials(existing.secret)),
@@ -610,6 +686,198 @@ export async function markSynced(id: string): Promise<void> {
         where: { id },
         data: { status: "ok", statusNote: null, lastSyncedAt: new Date() }
     });
+}
+
+// ---------------------------------------------------------------------------
+// One account at the maker, one connection
+// ---------------------------------------------------------------------------
+
+/** Which account at the maker these fields sign in to, per the driver. */
+function identityOf(
+    connection: string,
+    fields: Readonly<Record<string, string>> | null
+): string | null {
+    const identity = fields ? DRIVERS[connection]?.identity?.(fields) : null;
+    return identity ? identity.slice(0, 300) : null;
+}
+
+/** The connections whose driver can say which account it signed in to. */
+const IDENTIFIED: readonly string[] = Object.entries(DRIVERS)
+    .filter(([, driver]) => driver.identity)
+    .map(([connection]) => connection);
+
+/** Per install: the pass in flight, and whether one finished in this process. */
+const twinPasses = new Map<string, Promise<void>>();
+const twinsSettled = new Set<string>();
+
+/**
+ * Fold connections that are the same account at the maker into one.
+ *
+ * Before `identityKey` existed every sign-in was a new row, so a QR code
+ * answered while the previous answer was still being written left two or three
+ * Smart Life connections for one app account, the devices passed from one to
+ * the next. Each such group becomes the one holding devices: the others'
+ * devices are moved onto it, ids kept, so names, rooms, automations and history
+ * stay with them, their move notes are re-pointed, and the emptied rows are
+ * removed. The freshest working sign-in among them is the one kept.
+ *
+ * Runs once per install per process from `listAccounts` - which the background
+ * reads call from boot - and again whenever an account is connected. Idempotent:
+ * a row is keyed once it is looked at, and keyed rows cannot repeat.
+ */
+export function settleTwins(installedAppId: string, again = false): Promise<void> {
+    if (IDENTIFIED.length === 0 || (!again && twinsSettled.has(installedAppId))) {
+        return Promise.resolve();
+    }
+    const running = twinPasses.get(installedAppId);
+    if (running) return running;
+    const pass = foldTwins(installedAppId)
+        .then(() => {
+            twinsSettled.add(installedAppId);
+        })
+        .catch((caught: unknown) => {
+            // Never in the way of the list it runs before: the next pass tries again.
+            console.error("places: duplicate connections could not be merged", caught);
+        })
+        .finally(() => twinPasses.delete(installedAppId));
+    twinPasses.set(installedAppId, pass);
+    return pass;
+}
+
+type TwinRow = {
+    id: string;
+    connection: string;
+    secret: string;
+    status: string;
+    identityKey: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+    _count: { devices: number };
+};
+
+async function foldTwins(installedAppId: string): Promise<void> {
+    const unkeyed = await prisma.placeDeviceAccount.count({
+        where: { installedAppId, connection: { in: [...IDENTIFIED] }, identityKey: null }
+    });
+    if (unkeyed === 0) return;
+    const rows: TwinRow[] = await prisma.placeDeviceAccount.findMany({
+        where: { installedAppId, connection: { in: [...IDENTIFIED] } },
+        orderBy: { createdAt: "asc" },
+        take: 200,
+        select: {
+            id: true,
+            connection: true,
+            secret: true,
+            status: true,
+            identityKey: true,
+            createdAt: true,
+            updatedAt: true,
+            _count: { select: { devices: { where: { goneAt: null } } } }
+        }
+    });
+    const groups = new Map<string, { identityKey: string; members: TwinRow[] }>();
+    for (const row of rows) {
+        const identityKey =
+            row.identityKey ?? identityOf(row.connection, readCredentials(row.secret));
+        if (!identityKey) continue;
+        const key = `${row.connection}\n${identityKey}`;
+        const group = groups.get(key) ?? { identityKey, members: [] };
+        group.members.push(row);
+        groups.set(key, group);
+    }
+    for (const { identityKey, members } of groups.values()) {
+        if (members.length === 1 && members[0]!.identityKey === identityKey) continue;
+        await foldGroup(members, identityKey);
+    }
+}
+
+/** The row a group of twins becomes: the one holding devices, then one that
+ *  works, then the newest. */
+export function keeperOf<T extends Pick<TwinRow, "status" | "createdAt" | "_count">>(
+    members: readonly T[]
+): T {
+    return [...members].sort(
+        (a, b) =>
+            b._count.devices - a._count.devices ||
+            Number(b.status === "ok") - Number(a.status === "ok") ||
+            b.createdAt.getTime() - a.createdAt.getTime()
+    )[0]!;
+}
+
+async function foldGroup(members: readonly TwinRow[], identityKey: string): Promise<void> {
+    const keeper = keeperOf(members);
+    for (const other of members) {
+        if (other.id === keeper.id) continue;
+        const devices = await prisma.placeDevice.findMany({
+            where: { accountId: other.id },
+            select: { id: true }
+        });
+        for (const device of devices) {
+            // Conditional on where it still is; the keeper already holding a row
+            // of the same id makes the unique key refuse it, and then this twin
+            // is kept with that device rather than anything being lost.
+            await prisma.placeDevice
+                .updateMany({
+                    where: { id: device.id, accountId: other.id },
+                    data: { accountId: keeper.id }
+                })
+                .catch(() => ({ count: 0 }));
+        }
+        await repointMoves(other.id, keeper.id);
+        const left = await prisma.placeDevice.count({ where: { accountId: other.id } });
+        if (left > 0) {
+            console.warn("places: a duplicate connection still holds devices and was kept");
+            continue;
+        }
+        await prisma.placeDeviceAccount.deleteMany({ where: { id: other.id } });
+    }
+    // The freshest working sign-in of the group: twins made from one answer
+    // share a refresh token, and whichever renewed last holds the live one.
+    const donor = members
+        .filter((member) => member.status === "ok")
+        .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
+    const fresh = donor && donor.id !== keeper.id ? readCredentials(donor.secret) : null;
+    const kept = readCredentials(keeper.secret);
+    await prisma.placeDeviceAccount
+        .updateMany({
+            where: { id: keeper.id },
+            data: {
+                identityKey,
+                ...(fresh
+                    ? {
+                          secret: sealCredentials({
+                              ...localLinkOf(kept),
+                              ...optionsOf(keeper.connection, kept),
+                              ...fresh
+                          }),
+                          status: "ok",
+                          statusNote: null
+                      }
+                    : {})
+            }
+        })
+        // Another process keyed the same account first: its pass wins, and the
+        // next pass here finds the rest.
+        .catch((caught: unknown) => {
+            if (!isUniqueViolation(caught)) throw caught;
+        });
+}
+
+/** Move notes that name a folded twin name the row it was folded into, so the
+ *  note above the list still says where the devices came from. */
+async function repointMoves(from: string, to: string): Promise<void> {
+    const entries = await prisma.placeDeviceEvent.findMany({
+        where: { action: handover.MOVED_ACTION, externalId: { contains: from } },
+        take: 1000,
+        select: { id: true, externalId: true }
+    });
+    for (const entry of entries) {
+        const next = entry.externalId?.split(from).join(to);
+        if (!next || next === entry.externalId) continue;
+        await prisma.placeDeviceEvent
+            .updateMany({ where: { id: entry.id }, data: { externalId: next } })
+            .catch(() => undefined);
+    }
 }
 
 // ---------------------------------------------------------------------------

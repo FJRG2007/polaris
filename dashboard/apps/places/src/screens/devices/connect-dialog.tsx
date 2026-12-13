@@ -106,6 +106,7 @@ interface FileStep {
 interface PollAnswer {
     readonly error?: string;
     readonly waiting?: boolean;
+    readonly confirmed?: boolean;
     readonly next?: FileStep;
     readonly unsupported?: string[];
     readonly foundIn?: PairingFoundIn;
@@ -369,6 +370,9 @@ export function ConnectDialog({
     /** The attempt being waited on, for a connection made by pairing. */
     const [pairing, setPairing] = useState<Pairing | null>(null);
     const [expired, setExpired] = useState(false);
+    /** Where a scanned code stands once the other side said yes: the sign-in
+     *  is stored and the devices are being read and taken over. */
+    const [confirming, setConfirming] = useState(false);
     /** The code typed for a pairing that is emailed one. */
     const [code, setCode] = useState("");
     /** The addresses a code was sent to while this dialog is open, so an
@@ -453,6 +457,7 @@ export function ConnectDialog({
         setQuery("");
         setPairing(null);
         setExpired(false);
+        setConfirming(false);
         setCode("");
         setTriedEmails([]);
         setFinished(null);
@@ -483,7 +488,8 @@ export function ConnectDialog({
                         label: now.label,
                         fields: now.fields,
                         state: pairing.state,
-                        accountId: now.reconnect?.id
+                        accountId: now.reconnect?.id,
+                        defer: true
                     }),
                 setError
             );
@@ -491,6 +497,35 @@ export function ConnectDialog({
             // A poll that did not get through is asked again on the next tick;
             // the code on the screen is still good.
             if (!result) return;
+            if (!result.error && result.confirmed) {
+                // Accepted and stored: no more asking, and no running out while
+                // the devices are read and moved over.
+                if (stopped) return;
+                stopped = true;
+                window.clearInterval(timer);
+                window.clearTimeout(lapse);
+                setConfirming(true);
+                const finished = await runAction(
+                    () => actions.finishDevicePairingAction(),
+                    setError
+                );
+                setConfirming(false);
+                setPairing(null);
+                setExpired(false);
+                if (!finished || finished.error) {
+                    // The connection is made; only reading its devices failed,
+                    // which the next background read does again.
+                    setError(finished?.error ?? "");
+                    return;
+                }
+                setFields({});
+                setLabel("");
+                latest.current.onConnected({
+                    devices: finished.devices ?? [],
+                    accounts: finished.accounts ?? []
+                });
+                return;
+            }
             if (!result.error && !result.waiting) {
                 stopped = true;
                 setPairing(null);
@@ -1235,7 +1270,15 @@ export function ConnectDialog({
                                                 {said.pairingPrompt}
                                             </p>
                                         )}
-                                        {expired ? (
+                                        {confirming ? (
+                                            <p
+                                                className="flex items-center gap-2 text-xs text-foreground-subtle"
+                                                aria-live="polite"
+                                            >
+                                                <Loader2 className="size-3.5 animate-spin" />
+                                                {t("connect.pair.confirming")}
+                                            </p>
+                                        ) : expired ? (
                                             <Button
                                                 size="sm"
                                                 variant="outline"

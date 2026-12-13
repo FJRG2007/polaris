@@ -2078,6 +2078,8 @@
         "statusOk": "Conectada",
         "statusUnauthorized": "Hay que reconectar",
         "statusLapsed": "Plan caducado",
+        "statusReplaced": "Sustituida",
+        "replacedBy": "Sus dispositivos pasaron a {to}. Quitarla no borra nada.",
         "statusUnreachable": "No responde",
         "noAccountMatch": "Ninguna cuenta coincide",
         "noAccountMatchBody": "Prueba otra búsqueda u otro filtro.",
@@ -2291,7 +2293,8 @@
         "pair": {
             "showCode": "Ver código",
             "start": "Empezar",
-            "waiting": "Esperando el escaneo",
+            "waiting": "Esperando el escaneo y la confirmación en la app",
+            "confirming": "Sesión iniciada. Pasando tus dispositivos...",
             "waitingPress": "Esperando el botón",
             "expired": "Este código ha caducado.",
             "newCode": "Otro código",

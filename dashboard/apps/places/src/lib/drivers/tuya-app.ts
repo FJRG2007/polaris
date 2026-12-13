@@ -94,6 +94,12 @@ export const tuyaAppDriver: DeviceDriver = {
         }
     },
 
+    /** The Tuya user the app signed in as: one app account, one connection. */
+    identity(credentials) {
+        const uid = credentials.uid?.trim();
+        return uid ? `uid:${uid}` : null;
+    },
+
     async renew(credentials) {
         const session = sessionOf(credentials);
         const keys = local.tuyaLocalRenewal(accountOf(credentials), credentials);

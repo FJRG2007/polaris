@@ -659,8 +659,14 @@ export function DevicesView({
             )}
 
             {accounts
-                // One left empty by a move says so above, with its own button.
-                .filter((account) => account.status !== "ok" && !account.movedOut)
+                // One left empty by a move says so above, with its own button,
+                // and one replaced by another connection is not failing.
+                .filter(
+                    (account) =>
+                        account.status !== "ok" &&
+                        account.status !== "replaced" &&
+                        !account.movedOut
+                )
                 .map((account) => {
                     // A plan that ran out at the maker: where the make has a way
                     // in that needs no such plan, switching to it is the button,

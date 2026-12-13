@@ -14404,7 +14404,8 @@ model PlaceDeviceAccount {
     /// marks as not secret are ever shown again.
     secret String
 
-    /// ok | unauthorized | unreachable - how the last call went. A refused
+    /// ok | unauthorized | lapsed | unreachable | replaced - how the last call
+    /// went; replaced is a failing one whose devices all moved to another. A refused
     /// credential is still stored: taking it away on one bad answer would
     /// silently disconnect a house over a network blip, and this way the screen
     /// can say so and offer the one button that fixes it.
@@ -14412,12 +14413,18 @@ model PlaceDeviceAccount {
     /// Their own words for why, where there were any worth showing.
     statusNote   String?
     lastSyncedAt DateTime?
+    /// Which account at the maker this signed in to (a Tuya uid, a Philips
+    /// user), where the driver can say: the same one connected again - a QR
+    /// scanned twice, a poll retried - is this row, never a second. Null where
+    /// the connection has no such account or it is not known yet.
+    identityKey  String?
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
     devices PlaceDevice[]
 
+    @@unique([installedAppId, connection, identityKey])
     @@index([installedAppId])
 }
 

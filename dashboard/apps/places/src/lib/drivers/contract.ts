@@ -255,6 +255,15 @@ export interface DeviceDriver {
      * lives here, inside the driver, so the form stays a list of fields.
      */
     verify(credentials: Credentials): Promise<Credentials | void>;
+    /**
+     * Which account at the maker these credentials sign in to - a Tuya uid, a
+     * Philips user id - for a connection made by signing in to one. The same
+     * account connected again (a QR code scanned twice, a poll retried while the
+     * first answer was still being written) is then the connection already here,
+     * given the new sign-in, rather than a second one listing the same devices.
+     * Null where the credentials do not say.
+     */
+    identity?(credentials: Credentials): string | null;
     list(credentials: Credentials): Promise<DeviceSnapshot[]>;
     history?(credentials: Credentials, limit: number): Promise<DeviceHistoryEntry[]>;
     /**

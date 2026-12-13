@@ -96,9 +96,16 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         placeDeviceAccount: {
             findFirst: async ({ where }: { where: Row }) =>
-                tables.accounts.find((row) => matches(row, where)) ?? null
+                tables.accounts.find((row) => matches(row, where)) ?? null,
+            updateMany: async ({ where, data }: { where: Row; data: Row }) => {
+                const rows = tables.accounts.filter((row) => matches(row, where));
+                for (const row of rows) Object.assign(row, data);
+                return { count: rows.length };
+            }
         },
         placeDevice: {
+            count: async ({ where }: { where: Row }) =>
+                tables.devices.filter((row) => matches(row, where)).length,
             findMany: async ({ where }: { where: Row }) =>
                 tables.devices.filter((row) => matches(row, where)).map(shaped),
             findFirst: async ({ where }: { where: Row }) => {
@@ -410,6 +417,28 @@ describe("a connection its maker refuses, with its devices still answering here"
             ["lamp", "app", "Hall", "room-1"],
             ["plug", "app", "Kettle", "room-2"]
         ]);
+        // Left with nothing, the lapsed project is replaced rather than failing:
+        // its refusal is cleared and the background reads stop asking it.
+        expect(tables.accounts.find((row) => row.id === "cloud")).toMatchObject({
+            status: "replaced",
+            statusNote: null
+        });
+        refusing = "lapsed";
+        await devices.syncDevices(MINE, { only: ["cloud"] });
+        expect(accountFailed).not.toHaveBeenCalled();
+        expect(tables.accounts.find((row) => row.id === "cloud")!.status).toBe("replaced");
+    });
+
+    it("stays failing while it still holds a device the app sign-in does not list", async () => {
+        account("cloud", "tuya-cloud", 1, MINE, "lapsed");
+        device("lamp", "cloud", "bf01");
+        device("plug", "cloud", "bf02");
+        account("app", "tuya-app", 2);
+
+        await sync("app", "bf01");
+
+        expect(rowsOf("bf02")[0]!.accountId).toBe("cloud");
+        expect(tables.accounts.find((row) => row.id === "cloud")!.status).toBe("lapsed");
     });
 });
 

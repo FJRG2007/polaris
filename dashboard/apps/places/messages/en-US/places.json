@@ -2078,6 +2078,8 @@
         "statusOk": "Connected",
         "statusUnauthorized": "Needs reconnecting",
         "statusLapsed": "Plan ran out",
+        "statusReplaced": "Replaced",
+        "replacedBy": "Its devices moved to {to}. Nothing is lost by removing it.",
         "statusUnreachable": "Not answering",
         "noAccountMatch": "No account matches",
         "noAccountMatchBody": "Try another search or filter.",
@@ -2291,7 +2293,8 @@
         "pair": {
             "showCode": "Show code",
             "start": "Start",
-            "waiting": "Waiting for the scan",
+            "waiting": "Waiting for the scan and the confirmation in the app",
+            "confirming": "Signed in. Moving your devices over...",
             "waitingPress": "Waiting for the button",
             "expired": "This code has expired.",
             "newCode": "New code",

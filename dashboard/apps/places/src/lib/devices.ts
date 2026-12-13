@@ -618,6 +618,9 @@ export async function syncDevices(
     for (const account of connected) {
         if (!accounts.isConnectable(account.connection)) continue;
         if (options.only && !options.only.includes(account.id)) continue;
+        // Replaced by another connection that holds its devices now: asking it
+        // again would only put back the refusal that was cleared.
+        if (account.status === handover.REPLACED) continue;
         read = true;
         try {
             devices += await syncAccount(installedAppId, account.id, options);

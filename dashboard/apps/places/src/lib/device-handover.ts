@@ -110,6 +110,7 @@ export async function claimTwins(
         ).map((device) => device.externalId)
     );
 
+    const gaveUp = new Set<string>();
     for (const device of held) {
         // Already a row of its own here (two connections made before this
         // existed): left as it is rather than merged.
@@ -128,6 +129,7 @@ export async function claimTwins(
             .catch(() => ({ count: 0 }));
         if (moved.count === 0) continue;
         own.add(device.externalId);
+        if (RETIRING.has(device.account.status)) gaveUp.add(device.accountId);
         await prisma.placeDeviceEvent.create({
             data: {
                 deviceId: device.id,
@@ -139,7 +141,33 @@ export async function claimTwins(
             }
         });
     }
+    await retireEmptied([...gaveUp]);
     return skip;
+}
+
+/** The status of a failing connection all of whose devices moved to another. */
+export const REPLACED = "replaced";
+/** The failures a connection does not recover from by itself - a plan that ran
+ *  out, a sign-in refused. One merely unreachable keeps its status, since it may
+ *  be the one its devices go back to when the other stops working. */
+const RETIRING: ReadonlySet<string> = new Set(["lapsed", "unauthorized"]);
+
+/**
+ * A failing connection left holding nothing - a Tuya cloud project whose plan
+ * ran out, once the Smart Life sign-in has taken every device - is replaced, not
+ * broken: its refusal is cleared, the background reads stop asking it, and the
+ * screen says what replaced it and offers to remove it. Conditional on it still
+ * failing and still empty, so a device that came back keeps it as it was.
+ */
+export async function retireEmptied(accountIds: readonly string[]): Promise<void> {
+    for (const id of accountIds) {
+        const left = await prisma.placeDevice.count({ where: { accountId: id, goneAt: null } });
+        if (left > 0) continue;
+        await prisma.placeDeviceAccount.updateMany({
+            where: { id, status: { in: [...RETIRING] } },
+            data: { status: REPLACED, statusNote: null }
+        });
+    }
 }
 
 /** How long a move is reported on the screen. */
@@ -170,9 +198,11 @@ export async function recentHandovers(installedAppId: string): Promise<Handover[
     const placed = new Set<string>();
     for (const entry of entries) {
         // Newest first: a device that moved twice counts only for its last move.
+        const moved = readMovedId(entry.externalId);
+        // A note between two connections later folded into one is no move.
+        if (moved && moved.from === moved.to) continue;
         if (placed.has(entry.deviceId)) continue;
         placed.add(entry.deviceId);
-        const moved = readMovedId(entry.externalId);
         if (!moved || entry.device.accountId !== moved.to) continue;
         const key = `${moved.from}>${moved.to}`;
         const pair = pairs.get(key) ?? { ...moved, devices: new Set<string>() };

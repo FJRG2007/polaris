@@ -310,7 +310,9 @@ export async function savePlaceAction(
     };
     const result = await guard(async () => {
         const shelf = await openPlaceShelf(user);
-        return id ? places.updatePlace(install.id, id, shape, shelf) : places.createPlace(install.id, shape, shelf);
+        return id
+            ? places.updatePlace(install.id, id, shape, shelf)
+            : places.createPlace(install.id, shape, shelf);
     });
     if (result.error || !result.value)
         return { error: result.error ?? (await say("actions.placeNotSaved")) };
@@ -338,7 +340,9 @@ export async function savePlaceLocationAction(
 
 export async function deletePlaceAction(id: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
-    const result = await guard(async () => places.deletePlace(install.id, id, await openPlaceShelf(user)));
+    const result = await guard(async () =>
+        places.deletePlace(install.id, id, await openPlaceShelf(user))
+    );
     if (result.error) return { error: result.error };
     revalidatePath(PATH);
     return {};
@@ -1795,7 +1799,8 @@ export async function readingHistoryAction(
     if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
     const { deviceId, measure, range } = parsed.data;
     const result = await guard(() => {
-        if (!reachesDevice(reach, deviceId)) throw new HomeError("That device is not shared with you");
+        if (!reachesDevice(reach, deviceId))
+            throw new HomeError("That device is not shared with you");
         return readings.readingHistory(install.id, deviceId, measure, range);
     });
     return result.error ? { error: result.error } : { history: result.value };
@@ -1999,6 +2004,9 @@ export async function discoverDeviceUnitsAction(input: unknown): Promise<{
  */
 export async function pollDevicePairingAction(input: unknown): Promise<{
     waiting?: boolean;
+    /** The sign-in was accepted and stored, and the devices are still to be read
+     *  (`defer`): what `finishDevicePairingAction` is for. */
+    confirmed?: boolean;
     /** A step to draw before asking again: a file to upload, with the state
      *  to send back once it is, and what the attempt saw so far. */
     next?: {
@@ -2044,6 +2052,14 @@ export async function pollDevicePairingAction(input: unknown): Promise<{
                 fields: answer.credentials
             });
         }
+        if (parsed.defer) {
+            return {
+                list: null,
+                connected: null,
+                unsupported: [...(answer.unsupported ?? [])],
+                foundIn: answer.foundIn
+            };
+        }
         await devices.syncDevices(install.id);
         const { current } = await currentPlace(install.id);
         return {
@@ -2085,12 +2101,44 @@ export async function pollDevicePairingAction(input: unknown): Promise<{
         targetId: install.id,
         metadata: { connection: connection.id, paired: true }
     });
+    if (!result.value.list || !result.value.connected) {
+        return {
+            confirmed: true,
+            ...(result.value.unsupported.length > 0
+                ? { unsupported: result.value.unsupported }
+                : {}),
+            ...(result.value.foundIn ? { foundIn: { ...result.value.foundIn } } : {})
+        };
+    }
     return {
         devices: result.value.list,
         accounts: result.value.connected,
         ...(result.value.unsupported.length > 0 ? { unsupported: result.value.unsupported } : {}),
         ...(result.value.foundIn ? { foundIn: { ...result.value.foundIn } } : {})
     };
+}
+
+/**
+ * The second half of a pairing answered with `defer`: read the devices, which
+ * is where a connection that replaces another takes its devices over
+ * (`device-handover`), and hand back the lists the screen redraws from.
+ */
+export async function finishDevicePairingAction(): Promise<{
+    devices?: DeviceView[];
+    accounts?: deviceAccounts.DeviceAccountView[];
+    error?: string;
+}> {
+    const { install } = await requireHome("home.manage");
+    const result = await guard(async () => {
+        await devices.syncDevices(install.id);
+        const { current } = await currentPlace(install.id);
+        return {
+            list: await devices.listDevices(install.id, current.id),
+            connected: await deviceAccounts.listAccounts(install.id)
+        };
+    });
+    if (result.error || !result.value) return { error: result.error };
+    return { devices: result.value.list, accounts: result.value.connected };
 }
 
 /** Take one connection away, and the devices and their history with it. */
