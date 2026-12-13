@@ -81,7 +81,14 @@ beforeEach(() => {
 describe("an endpoint's model list", () => {
     it("keeps usable ids once each, skipping anything else", () => {
         const rows = models.parseEndpointModels("mine", {
-            data: [{ id: "alpha", name: "Alpha" }, { id: "alpha" }, { id: "has space" }, { id: 7 }, "x", { id: "beta" }]
+            data: [
+                { id: "alpha", name: "Alpha" },
+                { id: "alpha" },
+                { id: "has space" },
+                { id: 7 },
+                "x",
+                { id: "beta" }
+            ]
         });
         expect(rows).toEqual([
             { slug: "mine/alpha", provider: "mine", modelId: "alpha", name: "Alpha" },
@@ -103,7 +110,11 @@ describe("an endpoint's model list", () => {
                 { id: "odd", type: 7 }
             ]
         });
-        expect(rows.map((row) => row.modelId)).toEqual(["llama-3.3-70b-versatile", "venice-uncensored", "odd"]);
+        expect(rows.map((row) => row.modelId)).toEqual([
+            "llama-3.3-70b-versatile",
+            "venice-uncensored",
+            "odd"
+        ]);
     });
 
     it("reads a list answered as { models }, leaving out its non-chat kinds", () => {
@@ -118,7 +129,9 @@ describe("an endpoint's model list", () => {
             ],
             total: 6
         });
-        expect(rows).toEqual([{ slug: "free-ai/qwen7b", provider: "free-ai", modelId: "qwen7b", name: "Qwen4 35B" }]);
+        expect(rows).toEqual([
+            { slug: "free-ai/qwen7b", provider: "free-ai", modelId: "qwen7b", name: "Qwen4 35B" }
+        ]);
     });
 
     it("refuses an answer that is not the list shape", () => {
@@ -162,8 +175,13 @@ describe("refreshing the endpoints' models", () => {
 
     it("refuses an answer past the byte ceiling", async () => {
         snapshot.replaceCatalogProviders([row("huge", "huge.example")]);
-        const data = Array.from({ length: 60_000 }, (_, i) => ({ id: `model-${i}-${"x".repeat(10)}` }));
-        state.bodies.set("https://huge.example/v1/models", { status: 200, body: JSON.stringify({ data }) });
+        const data = Array.from({ length: 60_000 }, (_, i) => ({
+            id: `model-${i}-${"x".repeat(10)}`
+        }));
+        state.bodies.set("https://huge.example/v1/models", {
+            status: 200,
+            body: JSON.stringify({ data })
+        });
         expect(await models.refreshEndpointModels()).toBe(0);
     });
 

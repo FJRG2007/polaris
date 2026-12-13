@@ -659,7 +659,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         envVar: "AWS_BEARER_TOKEN_BEDROCK",
         summary: "The labs' models on an AWS account, billed by AWS.",
         docsUrl: "https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html",
-        defaultModel: { label: "Claude Sonnet 4.6 (Bedrock)", slug: "amazon-bedrock/eu.anthropic.claude-sonnet-4-6" } // i18n-ignore
+        defaultModel: {
+            label: "Claude Sonnet 4.6 (Bedrock)",
+            slug: "amazon-bedrock/eu.anthropic.claude-sonnet-4-6"
+        } // i18n-ignore
     },
     {
         slug: "azure",
@@ -677,7 +680,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         envVar: "GOOGLE_VERTEX_API_KEY",
         summary: "Gemini on a Google Cloud project, billed by Google Cloud.",
         docsUrl: "https://cloud.google.com/vertex-ai/generative-ai/docs/models",
-        defaultModel: { label: "Gemini 3.1 Pro (Vertex)", slug: "google-vertex/gemini-3.1-pro-preview" } // i18n-ignore
+        defaultModel: {
+            label: "Gemini 3.1 Pro (Vertex)",
+            slug: "google-vertex/gemini-3.1-pro-preview"
+        } // i18n-ignore
     },
     {
         slug: "snowflake-cortex",
@@ -686,7 +692,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         envVar: "SNOWFLAKE_CORTEX_PAT",
         summary: "Models that run inside your Snowflake account.",
         docsUrl: "https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-rest-api",
-        defaultModel: { label: "Claude Sonnet 4.6 (Snowflake)", slug: "snowflake-cortex/claude-sonnet-4-6" } // i18n-ignore
+        defaultModel: {
+            label: "Claude Sonnet 4.6 (Snowflake)",
+            slug: "snowflake-cortex/claude-sonnet-4-6"
+        } // i18n-ignore
     },
     {
         slug: "digitalocean",
@@ -902,7 +911,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         baseUrl: "https://api.oneaiapikey.com/v1",
         wire: "openai",
         anthropicBaseUrl: "https://api.oneaiapikey.com",
-        defaultModel: { label: "GPT 6 Luna free (One AI API Key)", slug: "oneaiapikey/gpt-6-luna:free" } // i18n-ignore
+        defaultModel: {
+            label: "GPT 6 Luna free (One AI API Key)",
+            slug: "oneaiapikey/gpt-6-luna:free"
+        } // i18n-ignore
     },
     {
         // Not in the public index. Every fact below is from its own docs
@@ -964,7 +976,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         baseUrl: "https://oai.aihorde.net/v1",
         wire: "openai",
         defaultModel: { label: "Horde default", slug: "aihorde/koboldcpp/default" }, // i18n-ignore
-        free: { kind: "free", note: "Free and anonymous, answered by whichever volunteer worker is free." }
+        free: {
+            kind: "free",
+            note: "Free and anonymous, answered by whichever volunteer worker is free."
+        }
     },
     {
         // Every fact below is from its own docs (https://free.ai/api/, read
@@ -984,7 +999,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         baseUrl: "https://api.free.ai/v1",
         wire: "openai",
         defaultModel: { label: "Qwen4 35B (Free.ai)", slug: "free-ai/qwen7b" }, // i18n-ignore
-        free: { kind: "free", note: "Anonymous calls are allowed; a confirmed account adds a daily allowance." }
+        free: {
+            kind: "free",
+            note: "Anonymous calls are allowed; a confirmed account adds a daily allowance."
+        }
     },
     {
         // The unified endpoint publishable keys use now; its model list is
@@ -1012,7 +1030,8 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         kind: "host",
         envVar: "CLOUDFLARE_WORKERS_AI_KEY",
         summary: "Open models on Cloudflare's network, with a daily free allowance.",
-        docsUrl: "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+        docsUrl:
+            "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
         keyUrl: "https://dash.cloudflare.com/profile/api-tokens",
         probe: "https://api.cloudflare.com/client/v4/user/tokens/verify",
         defaultModel: {
@@ -1057,7 +1076,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         outsideIndex: true,
         baseUrl: "https://api.sea-lion.ai/v1",
         wire: "openai",
-        defaultModel: { label: "Gemma SEA-LION v4", slug: "sealion/aisingapore/Gemma-SEA-LION-v4-27B-IT" }, // i18n-ignore
+        defaultModel: {
+            label: "Gemma SEA-LION v4",
+            slug: "sealion/aisingapore/Gemma-SEA-LION-v4-27B-IT"
+        }, // i18n-ignore
         free: { kind: "free", note: "A recurring free tier, rate limited rather than metered." }
     },
     {

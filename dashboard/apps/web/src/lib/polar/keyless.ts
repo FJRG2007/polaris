@@ -54,7 +54,11 @@ export function keylessListOf(value: string | null | undefined): Set<string> {
     try {
         const parsed: unknown = JSON.parse(value);
         if (!Array.isArray(parsed)) return new Set();
-        return new Set(parsed.filter((slug): slug is string => typeof slug === "string" && KEYLESS_SLUGS.has(slug)));
+        return new Set(
+            parsed.filter(
+                (slug): slug is string => typeof slug === "string" && KEYLESS_SLUGS.has(slug)
+            )
+        );
     } catch {
         return new Set();
     }

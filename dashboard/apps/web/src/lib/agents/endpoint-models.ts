@@ -87,7 +87,9 @@ export function parseEndpointModels(
 }
 
 /** The providers reached by an endpoint of their own, at most `MAX_PROVIDERS`. */
-export function endpointProviders(only?: readonly string[]): Array<{ slug: string; baseUrl: string }> {
+export function endpointProviders(
+    only?: readonly string[]
+): Array<{ slug: string; baseUrl: string }> {
     const wanted = only ? new Set(only) : null;
     const found: Array<{ slug: string; baseUrl: string }> = [];
     for (const row of catalogProviders()) {
@@ -101,7 +103,12 @@ export function endpointProviders(only?: readonly string[]): Array<{ slug: strin
 }
 
 /** One endpoint's model list, or null when it could not be read. */
-async function readEndpoint(provider: { slug: string; baseUrl: string }, apiKey?: string, most = MAX_MODELS, byteCap = MAX_BYTES) {
+async function readEndpoint(
+    provider: { slug: string; baseUrl: string },
+    apiKey?: string,
+    most = MAX_MODELS,
+    byteCap = MAX_BYTES
+) {
     try {
         const headers: Record<string, string> = { accept: "application/json" };
         if (apiKey) headers.authorization = `Bearer ${apiKey}`;
@@ -119,7 +126,11 @@ async function readEndpoint(provider: { slug: string; baseUrl: string }, apiKey?
             byteCap
         );
         if (!bytes) return null;
-        return parseEndpointModels(provider.slug, JSON.parse(new TextDecoder().decode(bytes)), most);
+        return parseEndpointModels(
+            provider.slug,
+            JSON.parse(new TextDecoder().decode(bytes)),
+            most
+        );
     } catch {
         return null;
     }
@@ -171,7 +182,12 @@ export function readModelsWithKey(
     baseUrl: string,
     apiKey: string
 ): Promise<ReturnType<typeof parseEndpointModels> | null> {
-    return readEndpoint({ slug, baseUrl: baseUrl.replace(/\/+$/, "") }, apiKey, KEY_LIST_MOST, KEY_LIST_BYTES);
+    return readEndpoint(
+        { slug, baseUrl: baseUrl.replace(/\/+$/, "") },
+        apiKey,
+        KEY_LIST_MOST,
+        KEY_LIST_BYTES
+    );
 }
 
 /** Replace what is stored for one provider, unless its read gave nothing. */
