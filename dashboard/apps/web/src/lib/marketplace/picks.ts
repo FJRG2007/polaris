@@ -81,6 +81,8 @@ export interface MarketItem extends MarketCard {
     use: { provider: string; providerName: string; model: string; hasKey: boolean } | null;
     /** Whether it is on the list of the scope being viewed. */
     added: boolean;
+    /** How many providers offer this model (`lib/marketplace/providers.ts`); absent where not asked. */
+    providers?: number;
 }
 
 /** The cards with, for this viewer, whether chat reaches them, whether they

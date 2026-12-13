@@ -7,7 +7,7 @@
  * Polar's model picker for the people that scope covers.
  */
 
-import { RefreshCw, X } from "lucide-react";
+import { LayoutGrid, RefreshCw, Table2, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,6 +15,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ModelCard } from "@/components/polar/model-market-card";
 import { ModelGrid } from "@/components/polar/model-market-grid";
 import { MarketGridSkeleton } from "@/components/polar/model-market-skeleton";
+import { ModelTable } from "@/components/polar/model-market-table";
+import { ModelDrawer } from "@/components/polar/model-market-drawer";
+import type { MarketSort } from "@/lib/marketplace/search";
 import { ScopePicker, type ScopeChoice } from "@/components/polar/model-market-scope";
 import { EMPTY_FILTERS, FilterBar, type Filters } from "@/components/polar/model-market-filters";
 import { filtersFromAddress } from "@/lib/marketplace/address";
@@ -49,6 +52,41 @@ import {
     removePickAction,
     searchMarketAction
 } from "@/app/(app)/polar/settings/marketplace/actions";
+
+/** How the models are laid out; the choice is kept for the browser. */
+type MarketView = "cards" | "table";
+const VIEW_KEY = "polaris.market.view";
+/** The first page of each recent question, kept for the tab so a return draws at once. */
+const PAGE_KEY = "polaris.market.page";
+const PAGES_KEPT = 8;
+
+interface KeptPage {
+    key: string;
+    items: MarketItem[];
+    next: string | null;
+}
+
+function readPages(): KeptPage[] {
+    try {
+        const kept = JSON.parse(window.sessionStorage.getItem(PAGE_KEY) ?? "[]") as unknown;
+        return Array.isArray(kept) ? (kept as KeptPage[]) : [];
+    } catch {
+        return [];
+    }
+}
+
+function readPage(key: string): KeptPage | null {
+    return readPages().find((page) => page?.key === key) ?? null;
+}
+
+function keepPage(page: KeptPage): void {
+    try {
+        const others = readPages().filter((entry) => entry?.key !== page.key);
+        window.sessionStorage.setItem(PAGE_KEY, JSON.stringify([page, ...others].slice(0, PAGES_KEPT)));
+    } catch {
+        // Storage full or blocked: the next visit asks again.
+    }
+}
 
 /** Who the page can add models for: a person, a person and their organizations, the deployment. */
 export type MarketScopes = "account" | "account-and-orgs" | "instance";
@@ -173,6 +211,28 @@ export function MarketSection({
     const generation = useRef(0);
     const [hfConnected, setHfConnected] = useState<boolean | null>(null);
     const [hfDialog, setHfDialog] = useState(false);
+    const [view, setView] = useState<MarketView>("cards");
+    const [sort, setSort] = useState<MarketSort | null>(null);
+    // The list on screen came from the tab's copy and is being checked again.
+    const [fromKept, setFromKept] = useState(false);
+    const [opened, setOpened] = useState<MarketItem | null>(null);
+
+    // The browser's layout, after the first paint so the server's render matches.
+    useEffect(() => {
+        try {
+            if (window.localStorage.getItem(VIEW_KEY) === "table") setView("table");
+        } catch {
+            // No storage: cards, as always.
+        }
+    }, []);
+    const pickView = (next: MarketView) => {
+        setView(next);
+        try {
+            window.localStorage.setItem(VIEW_KEY, next);
+        } catch {
+            // Kept for this visit only.
+        }
+    };
 
     const huggingFaceStatus = admin?.huggingFaceStatus;
     useEffect(() => {
@@ -224,27 +284,38 @@ export function MarketSection({
             uncensored: filters.uncensored ? true : null,
             maxPriceIn: filters.maxPriceIn,
             minContext: filters.minContext,
+            sort,
             cursor,
             scope
         }),
-        [filters, scope]
+        [filters, scope, sort]
     );
 
     /** The first page of a new question; whatever was asking before is dropped. */
     const load = useCallback(async () => {
         const mine = ++generation.current;
+        const input = query(null);
+        const key = JSON.stringify(input);
+        const kept = readPage(key);
+        if (kept) {
+            setItems(kept.items);
+            setNext(kept.next);
+        }
+        setFromKept(kept !== null);
         setLoading(true);
         setMore(false);
         setError(null);
         const result = await runAction(
-            () => searchMarketAction(query(null)),
+            () => searchMarketAction(input),
             () => setError(t("error"))
         );
         if (mine !== generation.current) return;
         setLoading(false);
+        setFromKept(false);
         if (!result) return;
         setItems(result.items);
         setNext(result.nextCursor);
+        keepPage({ key, items: result.items, next: result.nextCursor });
     }, [query, t]);
 
     /** The page after the last one drawn, appended unless the question changed meanwhile. */
@@ -371,6 +442,34 @@ export function MarketSection({
     const patch = (change: Partial<Filters>) =>
         setFilters((previous) => ({ ...previous, ...change }));
 
+    // The drawer follows the row it opened, so adding or removing shows at once.
+    const openedModel = opened ? (items?.find((item) => item.id === opened.id) ?? opened) : null;
+
+    const renderCard = (model: MarketItem) => (
+        <ModelCard
+            model={model}
+            busy={busy}
+            onToggle={(model) => void toggle(model)}
+            onUse={(model) => void openInChat(model)}
+            hfConnected={hfConnected}
+            onConnectHf={() => {
+                // One dialog at a time: the drawer gives way to the one it opened.
+                setOpened(null);
+                setHfDialog(true);
+            }}
+            installed={installed.has(repoKey(model))}
+            local={isLocal(model) ? local.factsFor(model) : undefined}
+            onDownload={
+                canDownload
+                    ? (model) => {
+                          setOpened(null);
+                          setDownloading({ repo: model.modelId, name: model.name });
+                      }
+                    : undefined
+            }
+        />
+    );
+
     return (
         <section className="space-y-3">
             <div className="flex flex-wrap items-start gap-3">
@@ -463,52 +562,84 @@ export function MarketSection({
                 </div>
             ) : null}
 
-            {items === null ? (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("view.label")}>
+                <Button
+                    size="sm"
+                    variant={view === "cards" ? "secondary" : "ghost"}
+                    aria-pressed={view === "cards"}
+                    onClick={() => pickView("cards")}
+                >
+                    <LayoutGrid className="size-4 shrink-0" aria-hidden />
+                    {t("view.cards")}
+                </Button>
+                <Button
+                    size="sm"
+                    variant={view === "table" ? "secondary" : "ghost"}
+                    aria-pressed={view === "table"}
+                    onClick={() => pickView("table")}
+                >
+                    <Table2 className="size-4 shrink-0" aria-hidden />
+                    {t("view.table")}
+                </Button>
+            </div>
+
+            {items && local.targets && items.some(isLocal) ? (
+                <FactsTargetPicker
+                    targets={local.targets}
+                    value={local.targetKey}
+                    onChange={local.pickTarget}
+                    placeName={local.placeName}
+                />
+            ) : null}
+
+            {items === null && (error || view === "cards") ? (
                 error ? null : (
                     <MarketGridSkeleton />
                 )
-            ) : items.length === 0 && !loading ? (
+            ) : items !== null && items.length === 0 && !loading ? (
                 <p className={settingType.hint}>{t("empty")}</p>
-            ) : (
-                <>
-                    {local.targets && items.some(isLocal) ? (
-                        <FactsTargetPicker
-                            targets={local.targets}
-                            value={local.targetKey}
-                            onChange={local.pickTarget}
-                            placeName={local.placeName}
-                        />
-                    ) : null}
-                    <ModelGrid
-                        items={items}
-                        hasMore={next !== null}
-                        loading={more}
-                        dimmed={loading}
-                        onMore={() => void loadMore()}
-                        renderCard={(model) => (
-                            <ModelCard
-                                model={model}
-                                busy={busy}
-                                onToggle={(model) => void toggle(model)}
-                                onUse={(model) => void openInChat(model)}
-                                hfConnected={hfConnected}
-                                onConnectHf={() => setHfDialog(true)}
-                                installed={installed.has(repoKey(model))}
-                                local={isLocal(model) ? local.factsFor(model) : undefined}
-                                onDownload={
-                                    canDownload
-                                        ? (model) =>
-                                              setDownloading({
-                                                  repo: model.modelId,
-                                                  name: model.name
-                                              })
-                                        : undefined
-                                }
-                            />
-                        )}
-                    />
-                </>
+            ) : view === "table" ? (
+                <ModelTable
+                    items={items}
+                    sort={sort}
+                    onSort={setSort}
+                    hasMore={next !== null}
+                    loading={more}
+                    dimmed={loading && !fromKept && items !== null}
+                    onMore={() => void loadMore()}
+                    onOpen={setOpened}
+                    renderActions={(model) =>
+                        model.use ? (
+                            <Button
+                                size="xs"
+                                variant={model.added ? "secondary" : "primary"}
+                                aria-pressed={model.added}
+                                disabled={busy}
+                                onClick={() => void toggle(model)}
+                            >
+                                {model.added ? t("card.remove") : t("card.add")}
+                            </Button>
+                        ) : null
+                    }
+                />
+            ) : items === null ? null : (
+                <ModelGrid
+                    items={items}
+                    hasMore={next !== null}
+                    loading={more}
+                    dimmed={loading && !fromKept}
+                    onMore={() => void loadMore()}
+                    renderCard={renderCard}
+                />
             )}
+
+            {openedModel ? (
+                <ModelDrawer
+                    model={openedModel}
+                    onClose={() => setOpened(null)}
+                    card={renderCard(openedModel)}
+                />
+            ) : null}
 
             {filters.runsOn.some((place) => place !== "cloud") ? (
                 <HubResults

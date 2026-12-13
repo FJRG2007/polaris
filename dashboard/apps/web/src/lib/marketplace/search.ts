@@ -23,6 +23,35 @@ export type MarketSize = keyof typeof MARKET_SIZES;
 const SIZE_NAMES = Object.keys(MARKET_SIZES) as [MarketSize, ...MarketSize[]];
 
 /** One value, as before, or several that widen the match (a person ticking two types). */
+/**
+ * The columns the table sorts by, each a stored column the database orders.
+ * A number nobody published is null and a word nobody published is empty:
+ * either way it is unknown, and unknown rows always come after the known ones,
+ * whichever way the column is sorted.
+ */
+export const MARKET_SORTS = {
+    name: { field: "name", text: true },
+    maker: { field: "maker", text: true },
+    context: { field: "contextTokens", text: false },
+    maxOutput: { field: "maxOutputTokens", text: false },
+    maxInput: { field: "maxInputTokens", text: false },
+    priceIn: { field: "priceIn", text: false },
+    priceCachedIn: { field: "priceCachedIn", text: false },
+    priceOut: { field: "priceOut", text: false },
+    speed: { field: "tokensPerSec", text: false },
+    license: { field: "license", text: true },
+    score: { field: "score", text: false },
+    released: { field: "releasedAt", text: false }
+} as const satisfies Record<string, { field: keyof Prisma.ModelMarketEntryWhereInput; text: boolean }>;
+export type MarketSortBy = keyof typeof MARKET_SORTS;
+const SORT_NAMES = Object.keys(MARKET_SORTS) as [MarketSortBy, ...MarketSortBy[]];
+
+export const marketSortSchema = z.object({
+    by: z.enum(SORT_NAMES),
+    dir: z.enum(["asc", "desc"])
+});
+export type MarketSort = z.infer<typeof marketSortSchema>;
+
 function oneOrMany<T extends z.ZodTypeAny>(item: T, max: number) {
     return z.union([item, z.array(item).max(max)]).nullish();
 }
@@ -45,7 +74,9 @@ export const marketSearchSchema = z.object({
     maxPriceIn: z.number().min(0).max(100_000).nullish(),
     minScore: z.number().min(0).max(100).nullish(),
     license: oneOrMany(z.string().trim().min(1).max(60), 12),
-    cursor: z.string().min(1).max(300).nullish(),
+    // A row id, or for a sorted list an encoded position (`encodeSortCursor`).
+    cursor: z.string().min(1).max(1200).nullish(),
+    sort: marketSortSchema.nullish(),
     take: z.number().int().min(1).max(48).default(24)
 });
 
@@ -140,6 +171,9 @@ export const MARKET_SELECT = {
     contextTokens: true,
     priceIn: true,
     priceOut: true,
+    maxOutputTokens: true,
+    maxInputTokens: true,
+    priceCachedIn: true,
     tokensPerSec: true,
     speedSource: true,
     openWeights: true,
@@ -154,3 +188,73 @@ export const MARKET_SELECT = {
 } satisfies Prisma.ModelMarketEntrySelect;
 
 export type MarketCard = Prisma.ModelMarketEntryGetPayload<{ select: typeof MARKET_SELECT }>;
+
+/** Where a sorted page ended: among the known rows (with the last value) or the unknown ones. */
+const sortCursorSchema = z.union([
+    z.object({ k: z.literal(1), v: z.union([z.string().max(400), z.number()]), id: z.string().min(1).max(300) }),
+    z.object({ k: z.literal(0), id: z.string().min(1).max(300).optional() })
+]);
+export type SortCursor = z.infer<typeof sortCursorSchema>;
+
+export function encodeSortCursor(cursor: SortCursor): string {
+    return JSON.stringify(cursor);
+}
+
+/** Null for anything that is not a cursor this module wrote: the list starts again. */
+export function decodeSortCursor(raw: string | null | undefined): SortCursor | null {
+    if (!raw) return null;
+    try {
+        const parsed = sortCursorSchema.safeParse(JSON.parse(raw));
+        return parsed.success ? parsed.data : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The stored value of a sort column as a cursor holds it: a date as its time. Pure. */
+export function sortValueOf(value: unknown): string | number | null {
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === "number") return value;
+    return typeof value === "string" && value !== "" ? value : null;
+}
+
+function asStored(by: MarketSortBy, value: string | number): string | number | Date {
+    return by === "released" && typeof value === "number" ? new Date(value) : value;
+}
+
+/** The rows a sort column knows, or does not. Pure. */
+export function sortKnownWhere(by: MarketSortBy, known: boolean): Prisma.ModelMarketEntryWhereInput {
+    const { field, text } = MARKET_SORTS[by];
+    const unknown = text ? "" : null;
+    return known ? { NOT: { [field]: unknown } } : { [field]: unknown };
+}
+
+/**
+ * The known rows after a cursor, in the sort's order with the id breaking ties.
+ * Keyset rather than Prisma's own cursor, which does not page a nullable column
+ * reliably. Pure.
+ */
+export function sortAfterWhere(
+    sort: MarketSort,
+    cursor: Extract<SortCursor, { k: 1 }> | null
+): Prisma.ModelMarketEntryWhereInput {
+    const known = sortKnownWhere(sort.by, true);
+    if (!cursor) return known;
+    const field = MARKET_SORTS[sort.by].field;
+    const value = asStored(sort.by, cursor.v);
+    return {
+        AND: [
+            known,
+            {
+                OR: [
+                    { [field]: { [sort.dir === "asc" ? "gt" : "lt"]: value } },
+                    { [field]: value, id: { gt: cursor.id } }
+                ]
+            }
+        ]
+    };
+}
+
+export function sortOrder(sort: MarketSort): Prisma.ModelMarketEntryOrderByWithRelationInput[] {
+    return [{ [MARKET_SORTS[sort.by].field]: sort.dir }, { id: "asc" }];
+}
