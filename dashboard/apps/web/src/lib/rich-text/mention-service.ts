@@ -237,13 +237,14 @@ function handle(username: string | null): string {
  *
  * A drop point's allowlist, a successor, somebody being given a server: all of
  * them are matched later by username or email, so the picker has to hand back
- * the identity and not the id. The reach is the one above plus the two ways the
- * friend search finds somebody: a friend, by part of their name or handle, and
- * anybody else by what the operator's discovery policy allows - by default their
- * whole username. Both of those pass the person's own "who can find me" and
- * every block, exactly as they do there (`people-search.ts`). Naming an account
- * in a field does not make it visible, and a picker that offered the whole
- * instance would be a user directory nobody agreed to publish.
+ * the identity and not the id. The reach is the one above plus the ways the
+ * friend search finds somebody: a friend, by part of their name or handle;
+ * anybody with a nickname the caller gave them, by part of it; and anybody
+ * else by what the operator's discovery policy allows - by default their whole
+ * username. All three pass the person's own "who can find me" and every
+ * block, exactly as they do there (`people-search.ts`). Naming an account in a
+ * field does not make it visible, and a picker that offered the whole instance
+ * would be a user directory nobody agreed to publish.
  *
  * @param actor - The caller, already past the permission check.
  * @param query - What has been typed. Empty offers the first names in reach.

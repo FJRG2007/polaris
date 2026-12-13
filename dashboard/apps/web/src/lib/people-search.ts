@@ -11,12 +11,16 @@
  * moment it opens is a user directory, and an instance is not always a company
  * where everybody may know everybody.
  *
- * **Only friends autocomplete.** A few letters find a friend by their name or
- * their handle; anybody else is found only by what the operator's discovery
- * policy allows (`discovery-policy.ts`) - by default, typing their whole
- * username. A partial match on strangers is a directory with extra steps - two
- * letters at a time, it lists every account on the instance - which is why it is
- * an instance decision and off unless somebody turns it on.
+ * **Only friends autocomplete, and so does a nickname.** A few letters find a
+ * friend by their name or their handle, or anybody by the nickname this
+ * account gave them (`contact-names.ts`) - that still has to pass the same
+ * visibility check as every other match, it only adds another way to spell a
+ * name this account already knows. Everybody else is found only by what the
+ * operator's discovery policy allows (`discovery-policy.ts`) - by default,
+ * typing their whole username. A partial match on strangers is a directory
+ * with extra steps - two letters at a time, it lists every account on the
+ * instance - which is why it is an instance decision and off unless somebody
+ * turns it on.
  */
 
 import * as core from "@polaris/core";
