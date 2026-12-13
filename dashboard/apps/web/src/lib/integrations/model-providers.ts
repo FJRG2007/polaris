@@ -660,9 +660,9 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         summary: "The labs' models on an AWS account, billed by AWS.",
         docsUrl: "https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html",
         defaultModel: {
-            label: "Claude Sonnet 4.6 (Bedrock)",
+            label: "Claude Sonnet 4.6 (Bedrock)", // i18n-ignore
             slug: "amazon-bedrock/eu.anthropic.claude-sonnet-4-6"
-        } // i18n-ignore
+        }
     },
     {
         slug: "azure",
@@ -681,9 +681,9 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         summary: "Gemini on a Google Cloud project, billed by Google Cloud.",
         docsUrl: "https://cloud.google.com/vertex-ai/generative-ai/docs/models",
         defaultModel: {
-            label: "Gemini 3.1 Pro (Vertex)",
+            label: "Gemini 3.1 Pro (Vertex)", // i18n-ignore
             slug: "google-vertex/gemini-3.1-pro-preview"
-        } // i18n-ignore
+        }
     },
     {
         slug: "snowflake-cortex",
@@ -693,9 +693,9 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         summary: "Models that run inside your Snowflake account.",
         docsUrl: "https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-rest-api",
         defaultModel: {
-            label: "Claude Sonnet 4.6 (Snowflake)",
+            label: "Claude Sonnet 4.6 (Snowflake)", // i18n-ignore
             slug: "snowflake-cortex/claude-sonnet-4-6"
-        } // i18n-ignore
+        }
     },
     {
         slug: "digitalocean",
@@ -912,9 +912,9 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         wire: "openai",
         anthropicBaseUrl: "https://api.oneaiapikey.com",
         defaultModel: {
-            label: "GPT 6 Luna free (One AI API Key)",
+            label: "GPT 6 Luna free (One AI API Key)", // i18n-ignore
             slug: "oneaiapikey/gpt-6-luna:free"
-        } // i18n-ignore
+        }
     },
     {
         // Not in the public index. Every fact below is from its own docs
@@ -1077,9 +1077,9 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         baseUrl: "https://api.sea-lion.ai/v1",
         wire: "openai",
         defaultModel: {
-            label: "Gemma SEA-LION v4",
+            label: "Gemma SEA-LION v4", // i18n-ignore
             slug: "sealion/aisingapore/Gemma-SEA-LION-v4-27B-IT"
-        }, // i18n-ignore
+        },
         free: { kind: "free", note: "A recurring free tier, rate limited rather than metered." }
     },
     {
