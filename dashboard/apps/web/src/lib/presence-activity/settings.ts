@@ -49,12 +49,18 @@ export function settingsFromRow(row: Row | null | undefined): core.ActivitySetti
     };
 }
 
+/** The custom programs as a set, the way `identifyGame` asks for them. */
+export function customKeysOf(settings: core.ActivitySettings): Set<string> {
+    return new Set(settings.customGames.map((game) => game.executable));
+}
+
 export async function activitySettingsOf(userId: string): Promise<ActivitySettingsView> {
     const row = await prisma.userActivitySettings.findUnique({ where: { userId }, select: COLUMNS });
-    return {
-        settings: settingsFromRow(row),
-        seenGames: core.readStoredList(row?.seenGames, core.seenGameSchema)
-    };
+    const settings = settingsFromRow(row);
+    // One entry per game even for a list an older build stored with one per
+    // program ("Fortnite", "FortniteGame"); the start-up merge rewrites it.
+    const seen = core.readStoredList(row?.seenGames, core.seenGameSchema);
+    return { settings, seenGames: core.mergeSeenGames(seen, customKeysOf(settings)).seen };
 }
 
 /** Several accounts' settings at once, for a page of faces. Missing is defaults. */
@@ -95,7 +101,9 @@ export async function saveActivitySettings(
 
 /**
  * Remember a game the desktop app saw, newest first, so it can be hidden by name
- * after it has been closed.
+ * after it has been closed. `game` is already its identity (`identifyGame`), and
+ * the list is folded to one entry per game as it is written; a hide saved under a
+ * key the fold moved follows it, so a merged game somebody turned off stays off.
  *
  * Only written when it changes the list - a game already at the top is the
  * common case, and a write every minute of every session for it would be a
@@ -108,18 +116,29 @@ export async function rememberSeenGame(
 ): Promise<void> {
     const row = await prisma.userActivitySettings.findUnique({
         where: { userId },
-        select: { seenGames: true }
+        select: { seenGames: true, hiddenGames: true, customGames: true }
     });
     const seen = core.readStoredList(row?.seenGames, core.seenGameSchema);
     const top = seen[0];
-    if (top && top.key === game.key && top.name === game.name) return;
-    const next: core.SeenGame[] = [
-        { key: game.key, name: game.name, seenAt: now.toISOString() },
-        ...seen.filter((entry) => entry.key !== game.key)
-    ].slice(0, core.MOST_SEEN_GAMES);
+    // Already at the top: kept as it is, its time included.
+    const atTop = top !== undefined && top.key === game.key && top.name === game.name;
+    const custom = new Set(
+        core.readStoredList(row?.customGames, core.customGameSchema).map((entry) => entry.executable)
+    );
+    const { seen: merged, moved } = core.mergeSeenGames(
+        atTop ? seen : [{ key: game.key, name: game.name, seenAt: now.toISOString() }, ...seen],
+        custom
+    );
+    const next: core.SeenGame[] = merged.slice(0, core.MOST_SEEN_GAMES);
+    const hidden = core.readStoredList(row?.hiddenGames, core.gameKeySchema);
+    const rehidden = moved.size > 0 ? core.mergeHiddenGames(hidden, moved) : hidden;
+    const seenGames = JSON.stringify(next);
+    const hiddenChanged = JSON.stringify(rehidden) !== JSON.stringify(hidden);
+    if (seenGames === JSON.stringify(seen) && !hiddenChanged) return;
+    const data = { seenGames, ...(hiddenChanged ? { hiddenGames: JSON.stringify(rehidden) } : {}) };
     await prisma.userActivitySettings.upsert({
         where: { userId },
-        create: { userId, seenGames: JSON.stringify(next) },
-        update: { seenGames: JSON.stringify(next) }
+        create: { userId, ...data },
+        update: data
     });
 }

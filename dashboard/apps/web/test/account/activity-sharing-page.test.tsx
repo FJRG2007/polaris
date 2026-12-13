@@ -159,6 +159,12 @@ describe("Registered games", () => {
         expect(saved.mock.calls[0]?.[0].customGames).toEqual([]);
     });
 
+    it("names a hidden game no longer seen by the game, never by its program (BUG-0386)", () => {
+        draw({ hiddenGames: ["fortnitelauncher.exe"] });
+        expect(within(rowOf("Fortnite")).getByText("Never shown")).toBeDefined();
+        expect(screen.queryByText("fortnitelauncher.exe", { selector: "li span span" })).toBeNull();
+    });
+
     it("grays every game out while sharing is off", () => {
         draw({ share: false });
         expect(screen.queryByText("No game detected")).toBeNull();

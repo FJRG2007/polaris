@@ -49,7 +49,7 @@ export const MOJANG_RUNTIME_FOLDERS: readonly string[] = [
  * The same game under two names: the internal folder or product name a program
  * path gives it, and the name people know it by. Keys are lowercase.
  */
-const GAME_ALIASES: Readonly<Record<string, string>> = {
+export const GAME_ALIASES: Readonly<Record<string, string>> = {
     fortnitegame: "Fortnite"
 };
 

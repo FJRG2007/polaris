@@ -114,7 +114,10 @@ export function ActivitySharingCard({
     for (const game of seenGames) games.set(game.key, game.name);
     for (const game of draft.customGames)
         if (!games.has(game.executable)) games.set(game.executable, game.name);
-    for (const key of draft.hiddenGames) if (!games.has(key)) games.set(key, key);
+    // A hidden game no longer on the seen list is named by the games list when
+    // it is one of its games, never by its bare program.
+    for (const key of draft.hiddenGames)
+        if (!games.has(key)) games.set(key, core.knownGameOf({ key })?.name ?? key);
 
     const off = !draft.share;
     const added = new Set(draft.customGames.map((game) => game.executable));

@@ -493,3 +493,83 @@ describe("a song from the Spotify app on the computer", () => {
         expect(core.musicReportSchema.safeParse({ track: { ...SONG, title: "a\u0007b" } }).success).toBe(false);
     });
 });
+
+describe("one game whatever program or name a desktop app sends (BUG-0386)", () => {
+    const FORTNITE = "fortniteclient-win64-shipping.exe";
+    const seenOf = (user: string) =>
+        JSON.parse(String(fake.settings.get(user)?.seenGames)) as { key: string; name: string }[];
+
+    it("lists Fortnite once, under the game's name, from what old and new apps send", async () => {
+        // New app: the client, by the list. Old apps: the anti-cheat build or
+        // the launcher named after Epic's folder.
+        await reportGame("ada", game(FORTNITE, "Fortnite"), NOW);
+        await reportGame("ada", game("fortniteclient-win64-shipping_eac_eos.exe", "FortniteGame"), new Date(NOW.getTime() + 60_000));
+        await reportGame("ada", game("fortnitelauncher.exe", "FortniteGame"), new Date(NOW.getTime() + 120_000));
+        expect(seenOf("ada")).toEqual([expect.objectContaining({ key: FORTNITE, name: "Fortnite" })]);
+        expect(fake.rows).toEqual([expect.objectContaining({ key: FORTNITE, name: "Fortnite" })]);
+        // Every playtime write lands on the one row.
+        expect(fake.playtime.map((values) => [values[1], values[2]])).toEqual([
+            [FORTNITE, "Fortnite"],
+            [FORTNITE, "Fortnite"],
+            [FORTNITE, "Fortnite"]
+        ]);
+    });
+
+    it("folds an unlisted game's second program into the one already remembered by name", async () => {
+        await reportGame("ada", game("hades2.exe", "Hades II"), NOW);
+        await reportGame("ada", game("hades2_launcher.exe", "Hades II"), new Date(NOW.getTime() + 60_000));
+        expect(seenOf("ada")).toEqual([expect.objectContaining({ key: "hades2.exe", name: "Hades II" })]);
+        expect(fake.rows[0]).toMatchObject({ key: "hades2.exe" });
+    });
+
+    it("keeps a game hidden under any of its programs hidden, from an old app's report too", async () => {
+        fake.settings.set("ada", { ...defaults(), hiddenGames: '["fortnitelauncher.exe"]' });
+        expect(await reportGame("ada", game(FORTNITE, "Fortnite"), NOW)).toEqual({ shown: false, reason: "hidden" });
+        fake.settings.set("ada", { ...defaults(), hiddenGames: `["${FORTNITE}"]` });
+        expect(
+            await reportGame("ada", game("fortniteclient-win64-shipping_be.exe", "FortniteGame"), NOW)
+        ).toEqual({ shown: false, reason: "hidden" });
+        expect(fake.rows).toHaveLength(0);
+    });
+
+    it("moves a hide to the key its game is folded into", async () => {
+        fake.settings.set("ada", {
+            ...defaults(),
+            hiddenGames: '["hades2_launcher.exe"]',
+            seenGames: JSON.stringify([
+                { key: "hades2_launcher.exe", name: "Hades II", seenAt: "2026-09-20T00:00:00.000Z" },
+                { key: "hades2.exe", name: "Hades II", seenAt: "2026-09-10T00:00:00.000Z" }
+            ])
+        });
+        expect(await reportGame("ada", game("hades2.exe", "Hades II"), NOW)).toEqual({ shown: false, reason: "hidden" });
+        expect(seenOf("ada")).toHaveLength(1);
+        expect(JSON.parse(String(fake.settings.get("ada")?.hiddenGames))).toEqual([seenOf("ada")[0]?.key]);
+    });
+
+    it("keeps the name somebody gave a listed program themselves", async () => {
+        fake.settings.set("ada", {
+            ...defaults(),
+            customGames: JSON.stringify([{ executable: FORTNITE, name: "Mine" }])
+        });
+        await reportGame("ada", game(FORTNITE, "Mine"), NOW);
+        expect(fake.rows[0]).toMatchObject({ key: FORTNITE, name: "Mine" });
+    });
+
+    it("hides a live card stored under another program of a hidden game", async () => {
+        fake.settings.set("ada", { ...defaults(), hiddenGames: `["${FORTNITE}"]` });
+        fake.rows.push({
+            userId: "ada",
+            source: "game",
+            key: "fortnitelauncher.exe",
+            name: "FortniteGame",
+            details: "",
+            state: "",
+            imageUrl: null,
+            linkUrl: null,
+            startedAt: NOW,
+            endsAt: null,
+            expiresAt: new Date(NOW.getTime() + 60_000)
+        });
+        expect((await activitiesFor(VIEWER, ["ada"], NOW)).get("ada") ?? []).toHaveLength(0);
+    });
+});
