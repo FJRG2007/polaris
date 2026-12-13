@@ -12,7 +12,7 @@ import { runAction } from "@/lib/run-action";
 import { useCallback, useEffect, useState } from "react";
 import type { MarketItem } from "@/lib/marketplace/picks";
 import { price } from "@/components/polar/model-market-card";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { ModelProviderRow } from "@/lib/marketplace/providers";
 import { compactTokens, DASH } from "@/components/polar/model-market-table";
 import { marketProvidersAction } from "@/app/(app)/polar/settings/marketplace/actions";
@@ -58,6 +58,7 @@ function Fact({ label, value, title }: { label: string; value: string; title?: s
 
 export function ProviderRows({ entryId }: { entryId: string }) {
     const t = useTranslations("modelMarket");
+    const locale = useLocale();
     const [rows, setRows] = useState<ModelProviderRow[] | null>(() => seen.get(entryId) ?? null);
     const [failed, setFailed] = useState(false);
 
@@ -79,7 +80,7 @@ export function ProviderRows({ entryId }: { entryId: string }) {
 
     const unknown = t("table.unknown");
     const tokens = (value: number | null) =>
-        value === null ? DASH : compactTokens(value);
+        value === null ? DASH : compactTokens(value, locale);
     const cost = (value: number | null) => (value === null ? DASH : price(value, DASH));
 
     return (
@@ -129,12 +130,12 @@ export function ProviderRows({ entryId }: { entryId: string }) {
                                 <Fact
                                     label={t("drawer.context")}
                                     value={tokens(row.contextTokens)}
-                                    title={row.contextTokens === null ? unknown : row.contextTokens.toLocaleString("en-US")}
+                                    title={row.contextTokens === null ? unknown : row.contextTokens.toLocaleString(locale)}
                                 />
                                 <Fact
                                     label={t("drawer.maxOutput")}
                                     value={tokens(row.maxOutputTokens)}
-                                    title={row.maxOutputTokens === null ? unknown : row.maxOutputTokens.toLocaleString("en-US")}
+                                    title={row.maxOutputTokens === null ? unknown : row.maxOutputTokens.toLocaleString(locale)}
                                 />
                             </dl>
                             <p className={settingType.hint}>

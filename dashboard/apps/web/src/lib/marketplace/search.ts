@@ -22,7 +22,6 @@ export const MARKET_SIZES = {
 export type MarketSize = keyof typeof MARKET_SIZES;
 const SIZE_NAMES = Object.keys(MARKET_SIZES) as [MarketSize, ...MarketSize[]];
 
-/** One value, as before, or several that widen the match (a person ticking two types). */
 /**
  * The columns the table sorts by, each a stored column the database orders.
  * A number nobody published is null and a word nobody published is empty:
@@ -52,6 +51,7 @@ export const marketSortSchema = z.object({
 });
 export type MarketSort = z.infer<typeof marketSortSchema>;
 
+/** One value, as before, or several that widen the match (a person ticking two types). */
 function oneOrMany<T extends z.ZodTypeAny>(item: T, max: number) {
     return z.union([item, z.array(item).max(max)]).nullish();
 }

@@ -213,6 +213,7 @@ export function MarketSection({
     const [hfDialog, setHfDialog] = useState(false);
     const [view, setView] = useState<MarketView>("cards");
     const [sort, setSort] = useState<MarketSort | null>(null);
+    const order = view === "table" ? sort : null;
     // The list on screen came from the tab's copy and is being checked again.
     const [fromKept, setFromKept] = useState(false);
     const [opened, setOpened] = useState<MarketItem | null>(null);
@@ -284,11 +285,11 @@ export function MarketSection({
             uncensored: filters.uncensored ? true : null,
             maxPriceIn: filters.maxPriceIn,
             minContext: filters.minContext,
-            sort,
+            sort: order,
             cursor,
             scope
         }),
-        [filters, scope, sort]
+        [filters, scope, order]
     );
 
     /** The first page of a new question; whatever was asking before is dropped. */

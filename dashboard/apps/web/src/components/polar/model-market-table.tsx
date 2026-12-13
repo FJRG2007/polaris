@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { cn, settingType, Skeleton } from "@polaris/ui";
 import type { MarketItem } from "@/lib/marketplace/picks";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { list, price } from "@/components/polar/model-market-card";
 import type { MarketSort, MarketSortBy } from "@/lib/marketplace/search";
 import { VirtualTableBody } from "@/components/paged-list/virtual-table-body";
@@ -27,9 +27,9 @@ const SKELETON_ROWS = 8;
 export const DASH = "-";
 
 /** "128K", "1M"; a dash when unpublished. Pure. */
-export function compactTokens(value: number | null | undefined): string {
+export function compactTokens(value: number | null | undefined, locale: string): string {
     if (value === null || value === undefined) return DASH;
-    return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(
+    return new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(
         value
     );
 }
@@ -70,6 +70,8 @@ function known(text: string, title?: string): { text: string; title?: string } {
 
 /** The words a cell needs, in the reader's language. */
 export interface ColumnWords {
+    /** The reader's locale, for numbers. */
+    locale: string;
     unknown: string;
     /** "120 tokens/s", for the title. */
     tokensPerSec: (count: number) => string;
@@ -84,7 +86,7 @@ export function marketColumns(words: ColumnWords): Column[] {
     const tokens = (value: number | null | undefined) =>
         value === null || value === undefined
             ? or(null)
-            : known(compactTokens(value), value.toLocaleString("en-US"));
+            : known(compactTokens(value, words.locale), value.toLocaleString(words.locale));
     const cost = (value: number | null) => or(value === null ? null : price(value, DASH));
     return [
         {
@@ -232,7 +234,9 @@ export function ModelTable({
     renderActions: (model: MarketItem) => ReactNode;
 }) {
     const t = useTranslations("modelMarket");
+    const locale = useLocale();
     const columns = marketColumns({
+        locale,
         unknown: t("table.unknown"),
         tokensPerSec: (count) => t("card.tokensPerSec", { count: String(count) }),
         perSecond: (count) => t("table.tokensPerSec", { count: String(count) })

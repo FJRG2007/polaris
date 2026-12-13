@@ -9818,6 +9818,16 @@ model ModelMarketEntry {
     updatedAt    DateTime  @updatedAt
 
     @@index([modelKey])
+    @@index([name, id])
+    @@index([contextTokens, id])
+    @@index([maxOutputTokens, id])
+    @@index([maxInputTokens, id])
+    @@index([priceIn, id])
+    @@index([priceCachedIn, id])
+    @@index([priceOut, id])
+    @@index([tokensPerSec, id])
+    @@index([license, id])
+    @@index([score, id])
     @@index([kind, releasedAt(sort: Desc), id])
     @@index([paramsB])
     @@index([source, seenAt])

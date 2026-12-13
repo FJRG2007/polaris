@@ -139,9 +139,10 @@ describe("catalog table", () => {
     });
 
     it("formats token counts compactly", () => {
-        expect(compactTokens(1_000_000)).toBe("1M");
-        expect(compactTokens(131_072)).toBe("131.1K");
-        expect(compactTokens(null)).toBe(DASH);
+        expect(compactTokens(1_000_000, "en-US")).toBe("1M");
+        expect(compactTokens(131_072, "en-US")).toBe("131.1K");
+        expect(compactTokens(131_072, "es-ES")).toBe("131,1\u00a0mil");
+        expect(compactTokens(null, "en-US")).toBe(DASH);
     });
 });
 
