@@ -1,10 +1,13 @@
 "use client";
 
 /**
- * The model marketplace page: cards from the stored catalog, filtered and paged
- * by the server and loaded as the list is scrolled. A model is added for one
- * scope at a time (the person, an organization, the deployment) and shows in
- * Polar's model picker for the people that scope covers.
+ * The model marketplace page: the stored catalog, filtered and paged by the
+ * server, as cards loaded while scrolled or as a sortable, virtualized table -
+ * the choice is kept per browser. A row opens the model drawer, with its
+ * per-provider prices and the router's measured success and latency. A model
+ * is added for one scope at a time (the person, an organization, the
+ * deployment) and shows in Polar's model picker for the people that scope
+ * covers.
  */
 
 import { LayoutGrid, RefreshCw, Table2, X } from "lucide-react";
