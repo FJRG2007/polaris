@@ -224,6 +224,72 @@ describe("key source order", () => {
     });
 });
 
+describe("one owner's keys alone, for a providers table's Test", () => {
+    it("reads only the organization's keys, never the tester's own or the deployment's", async () => {
+        expect(
+            ids(
+                await keys.chatCredentialsFor("u1", "groq", "own", Infinity, {
+                    orgId: ORG_A,
+                    only: "org"
+                })
+            )
+        ).toEqual(["org-a"]);
+    });
+
+    it("reads only the person's own keys, never the organization's they work from", async () => {
+        expect(
+            ids(
+                await keys.chatCredentialsFor("u1", "groq", "own", Infinity, {
+                    orgId: ORG_A,
+                    only: "account"
+                })
+            )
+        ).toEqual(["own"]);
+        state.rows = [key("org-a", { orgId: ORG_A }), key("instance", {})];
+        expect(
+            ids(
+                await keys.chatCredentialsFor("u1", "groq", null, Infinity, {
+                    orgId: ORG_A,
+                    only: "account"
+                })
+            )
+        ).toEqual([]);
+    });
+
+    it("finds nothing for an organization test without the organization", async () => {
+        expect(
+            ids(await keys.chatCredentialsFor("u1", "groq", null, Infinity, { only: "org" }))
+        ).toEqual([]);
+    });
+});
+
+describe("which providers a Test reaches", () => {
+    it("is the person's own only on their own table", async () => {
+        expect([...(await keys.providersReachedFrom("u1", "u1"))]).toEqual(["groq"]);
+        expect([...(await keys.providersReachedFrom("u2", "u1"))]).toEqual([]);
+    });
+
+    it("follows an organization key's audience", async () => {
+        state.rows = [
+            key("org-a", { orgId: ORG_A }, { audience: JSON.stringify({ teams: [TEAM_A] }) })
+        ];
+        state.teams.set("u1", [TEAM_A]);
+        expect([...(await keys.providersReachedFrom("u1", keys.orgKeyOwner(ORG_A)))]).toEqual([
+            "groq"
+        ]);
+        expect([...(await keys.providersReachedFrom("u2", keys.orgKeyOwner(ORG_A)))]).toEqual([]);
+    });
+
+    it("follows a deployment key's audience, and whether the deployment shares its keys", async () => {
+        state.rows = [key("instance", {}, { audience: JSON.stringify({ groups: [GROUP] }) })];
+        state.groups.set("u1", [GROUP]);
+        expect([...(await keys.providersReachedFrom("u1", keys.INSTANCE))]).toEqual(["groq"]);
+        expect([...(await keys.providersReachedFrom("u2", keys.INSTANCE))]).toEqual([]);
+        state.settings.set("agents.keys.shareInstance", "off");
+        expect([...(await keys.providersReachedFrom("u1", keys.INSTANCE))]).toEqual([]);
+    });
+});
+
 describe("isolation between organizations", () => {
     it("never hands one organization's key to a call acting for another", async () => {
         const found = await keys.chatCredentialsFor("u1", "groq", null, Infinity, { orgId: ORG_B });

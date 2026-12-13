@@ -4,8 +4,8 @@
  * The providers table: one row per provider with logo and name first, its
  * figures, a row that opens the existing key editor through the hub, its
  * actions on one line (Test, Edit, Add a key), Test linking to Polar's chat
- * on that provider and shown disabled with the reason while no key of it can
- * be spent, and a search that asks the server again.
+ * on that provider with only the table's owner's keys, and shown disabled
+ * with the reason while no key of it can be spent or none is for the reader, and a search that asks the server again.
  */
 
 import type { ReactNode } from "react";
@@ -42,6 +42,7 @@ function row(over: Partial<ProviderTableRow> = {}): ProviderTableRow {
         keys: 2,
         enabled: 1,
         usable: 1,
+        reachable: true,
         probe: { ready: 1, refused: 1, unknown: 0 },
         coolingUntil: null,
         lastUsedAt: null,
@@ -62,7 +63,10 @@ function Flows({ edit, add }: { edit: (id?: string) => void; add: (slug?: string
 function draw(
     items: ProviderTableRow[],
     load = vi.fn(async () => ({ items, next: null })),
-    test: { payer: "own" | "instance"; orgId?: string } = { payer: "own" }
+    test: { payer: "own" | "instance"; keyOwner?: "account" | "org"; orgId?: string } = {
+        payer: "own",
+        keyOwner: "account"
+    }
 ) {
     const edit = vi.fn();
     const add = vi.fn();
@@ -113,7 +117,7 @@ describe("providers table", () => {
     it("links Test to Polar's chat on that provider", () => {
         draw([row()]);
         const test = screen.getByRole("link", { name: "Test Groq in Polar" });
-        expect(test.getAttribute("href")).toBe("/polar?try=groq&payer=own");
+        expect(test.getAttribute("href")).toBe("/polar?try=groq&payer=own&keys=account");
     });
 
     it("tests the deployment's keys from the deployment's table", () => {
@@ -125,9 +129,11 @@ describe("providers table", () => {
     it("tests an organization's keys from that organization's shelf", async () => {
         push.mockClear();
         setScope.mockClear();
-        draw([row()], undefined, { payer: "own", orgId: "o1" });
+        draw([row()], undefined, { payer: "own", keyOwner: "org", orgId: "o1" });
         fireEvent.click(screen.getByRole("link", { name: "Test Groq in Polar" }));
-        await waitFor(() => expect(push).toHaveBeenCalledWith("/polar?try=groq&payer=own"));
+        await waitFor(() =>
+            expect(push).toHaveBeenCalledWith("/polar?try=groq&payer=own&keys=org")
+        );
         expect(setScope).toHaveBeenCalledWith("org:o1");
     });
 
@@ -137,6 +143,14 @@ describe("providers table", () => {
         const test = screen.getByRole("button", { name: /Test Groq in Polar/ });
         expect(test.getAttribute("aria-disabled")).toBe("true");
         expect(test.getAttribute("title")).toMatch(/Turn on a key/);
+    });
+
+    it("shows Test disabled with the reason when none of the keys is for the reader", () => {
+        draw([row({ reachable: false })]);
+        expect(screen.queryByRole("link", { name: /Test Groq/ })).toBeNull();
+        const test = screen.getByRole("button", { name: /Test Groq in Polar/ });
+        expect(test.getAttribute("aria-disabled")).toBe("true");
+        expect(test.getAttribute("title")).toMatch(/available to you/);
     });
 
     it("asks the server again for a search, and says when nothing matches", async () => {

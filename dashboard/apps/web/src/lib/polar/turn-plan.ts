@@ -15,7 +15,13 @@ import type { TurnSignals } from "@/lib/polar/automatic";
 import { polarAgentDefault } from "@/lib/polar/agents/defaults";
 import { pinnedByHand, turnStandIns } from "@/lib/polar/turn-fallback";
 import { agentTurnChoices, polarTurnChoices, type AgentWork } from "@/lib/polar/agents/shared";
-import { automaticChoice, isAutomatic, modelChoiceSchema, type ModelChoice } from "@/lib/polar/shared";
+import {
+    automaticChoice,
+    isAutomatic,
+    modelChoiceSchema,
+    withoutKeyOwner,
+    type ModelChoice
+} from "@/lib/polar/shared";
 import {
     followedBy,
     polarModelOptions,
@@ -53,6 +59,11 @@ export async function planPolarTurn(
 ): Promise<TurnPlan | ModelRefusal> {
     const resolve = (next: ModelChoice) =>
         ask ? resolvePolarModel(userId, next, signals, access, { ask }) : resolvePolarModel(userId, next, signals, access);
+    if (picked.keyOwner !== undefined) {
+        const resolved = await resolve(picked);
+        if (typeof resolved === "string") return resolved;
+        return { resolved, choice: picked, fellBackFrom: null, keptToPick: false };
+    }
     const polarWork = agent ? null : await polarAgentDefault(userId);
     const tries = agent ? agentTurnChoices(agent, picked) : polarTurnChoices(polarWork, picked);
     const listed = agent ?? polarWork;
@@ -72,7 +83,12 @@ export async function planPolarTurn(
         const first = (await polarModelOptions(userId, access))[0]?.models[0];
         if (first) {
             fellBackFrom = choice.model;
-            choice = { ...choice, provider: first.provider, model: first.model, payer: null };
+            choice = {
+                ...withoutKeyOwner(choice),
+                provider: first.provider,
+                model: first.model,
+                payer: null
+            };
             resolved = await resolve(choice);
         }
     }

@@ -6,7 +6,9 @@
 import { describe, expect, it } from "vitest";
 import {
     testable,
+    testBlocked,
     tryChoice,
+    tryKeyOwnerOf,
     tryPayerOf,
     tryProviderHref,
     tryProviderOf,
@@ -30,6 +32,14 @@ describe("the address", () => {
         expect(tryPayerOf("?try=groq")).toBeNull();
     });
 
+    it("carries the one owner whose keys alone the test spends", () => {
+        expect(tryProviderHref("groq", "own", "org")).toBe("/polar?try=groq&payer=own&keys=org");
+        expect(tryKeyOwnerOf("?try=groq&payer=own&keys=org")).toBe("org");
+        expect(tryKeyOwnerOf("?try=groq&keys=account")).toBe("account");
+        expect(tryKeyOwnerOf("?try=groq&keys=instance")).toBeNull();
+        expect(tryKeyOwnerOf("?try=groq")).toBeNull();
+    });
+
     it("ignores anything that is not a provider slug", () => {
         expect(tryProviderOf("")).toBeNull();
         expect(tryProviderOf("?try=")).toBeNull();
@@ -41,6 +51,7 @@ describe("the address", () => {
         expect(withoutTry("/polar", "?try=groq")).toBe("/polar");
         expect(withoutTry("/polar", "?new=1&try=groq", "#x")).toBe("/polar?new=1#x");
         expect(withoutTry("/polar", "?try=groq&payer=instance")).toBe("/polar");
+        expect(withoutTry("/polar", "?try=groq&payer=own&keys=org")).toBe("/polar");
     });
 });
 
@@ -81,6 +92,14 @@ describe("the model it picks", () => {
         expect(tryChoice(paid, "groq", "balanced", "instance")).toBeNull();
     });
 
+    it("spends only the owner the table asked for", () => {
+        expect(tryChoice(providers, "groq", "balanced", "own", "org")).toMatchObject({
+            payer: "own",
+            keyOwner: "org"
+        });
+        expect(tryChoice(providers, "groq", "balanced", "own")).not.toHaveProperty("keyOwner");
+    });
+
     it("is nothing when the picker offers the provider no model", () => {
         expect(tryChoice(providers, "xai", "balanced")).toBeNull();
         expect(tryChoice(providers, "openai", "balanced")).toBeNull();
@@ -89,7 +108,13 @@ describe("the model it picks", () => {
 
 describe("when Test is offered", () => {
     it("needs a key that is on and not expired", () => {
-        expect(testable({ usable: 1 })).toBe(true);
-        expect(testable({ usable: 0 })).toBe(false);
+        expect(testable({ usable: 1, reachable: true })).toBe(true);
+        expect(testable({ usable: 0, reachable: true })).toBe(false);
+        expect(testBlocked({ usable: 0, reachable: false })).toBe("noKey");
+    });
+
+    it("needs one of those keys to answer the reader's own chats", () => {
+        expect(testable({ usable: 2, reachable: false })).toBe(false);
+        expect(testBlocked({ usable: 2, reachable: false })).toBe("notForYou");
     });
 });

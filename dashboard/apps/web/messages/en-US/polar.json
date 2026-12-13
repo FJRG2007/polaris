@@ -344,6 +344,7 @@
         "agentBudgetNone": "Polar will use no agents"
     },
     "picker": {
+        "tryUnavailable": "This provider has no key you can test here.",
         "automatic": "Automatic",
         "automaticHint": "Picks a fast or a reasoning model for each message",
         "answeredBy": "Answered by {model}",

@@ -19,13 +19,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { Payer } from "@/lib/polar/shared";
+import type { KeyOwnerScope, Payer } from "@/lib/polar/shared";
 import { formatScope, orgScope } from "@polaris/core";
 import { IntegrationLogo } from "@/components/logos";
 import { setWorkspaceScopeAction } from "@/app/(app)/scope-actions";
 import { formatUsd } from "@/lib/polar/usage-format";
 import { RelativeTime } from "@/components/relative-time";
-import { testable, tryProviderHref } from "@/lib/polar/try-provider";
+import { testBlocked, tryProviderHref } from "@/lib/polar/try-provider";
 import { useConnectionHub } from "@/components/model-keys/connection-hub";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { VirtualTableBody } from "@/components/paged-list/virtual-table-body";
@@ -70,10 +70,12 @@ const COLUMNS: ReadonlyArray<{
 
 const foldOf = (id: ColumnId) => COLUMNS.find((column) => column.id === id)?.fold;
 
-/** Whose keys a row's Test spends: the payer the chat is told to use, and for
- *  an organization's table the organization whose shelf the chat acts from. */
+/** Whose keys a row's Test spends: the payer the chat is told to use, the one
+ *  owner whose keys alone it may spend, and for an organization's table the
+ *  organization whose shelf the chat acts from. */
 export interface ProvidersTestScope {
     payer: Payer;
+    keyOwner?: KeyOwnerScope;
     orgId?: string;
 }
 
@@ -339,11 +341,16 @@ function TestAction({ row, test }: { row: ProviderTableRow; test: ProvidersTestS
     const t = useTranslations("components");
     const router = useRouter();
     const toast = useToast();
-    const href = tryProviderHref(row.slug, test.payer);
+    const href = tryProviderHref(row.slug, test.payer, test.keyOwner ?? null);
     const orgId = test.orgId;
     const label = t("modelKeys.providersTable.testNamed", { name: row.name });
-    if (!testable(row)) {
-        const reason = t("modelKeys.providersTable.testUnavailable");
+    const blocked = testBlocked(row);
+    if (blocked) {
+        const reason = t(
+            blocked === "noKey"
+                ? "modelKeys.providersTable.testUnavailable"
+                : "modelKeys.providersTable.testNotForYou"
+        );
         return (
             <Button
                 type="button"

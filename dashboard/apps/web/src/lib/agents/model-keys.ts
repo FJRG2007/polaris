@@ -73,6 +73,7 @@ import {
 } from "@/lib/agents/key-owner";
 import { readAudience, type KeyAudience } from "@/lib/agents/key-audience";
 import { audienceReader } from "@/lib/agents/key-audience-read";
+import type { KeyOwnerScope } from "@/lib/polar/shared";
 
 export { INSTANCE, orgKeyOwner, type KeyOwner, type OrgKeyOwner } from "@/lib/agents/key-owner";
 
@@ -986,6 +987,25 @@ export async function keySourcesFor(
 }
 
 /**
+ * The providers one owner's keys reach for this person, read the way a chat
+ * reads them (`chatCredentialsFor`): their own keys only when the owner is
+ * them, an organization's or the deployment's where the key's audience admits
+ * them, and the deployment's only while it shares them. What a providers
+ * table's Test asks before it offers itself.
+ */
+export async function providersReachedFrom(userId: string, owner: KeyOwner): Promise<Set<string>> {
+    const admit = audienceReader(userId);
+    let rows: Array<{ provider: string; config: string; audience: string }>;
+    if (owner === INSTANCE) {
+        if (!(await instanceKeysAreShared())) return new Set();
+        rows = await admit(await activeKeys(INSTANCE), null);
+    } else if (isOrgOwner(owner)) rows = await admit(await activeKeys(owner), owner.orgId);
+    else if (owner === userId) rows = await activeKeys(owner);
+    else return new Set();
+    return new Set(usableProviders(rows));
+}
+
+/**
  * The environment a run is handed, resolved for whoever owns the repository.
  *
  * Every provider that resolves is included rather than only the one the chosen
@@ -1102,6 +1122,9 @@ export interface CredentialOptions {
     /** False leaves the deployment's keys and keyless providers out, for a
      *  person not allowed to spend them. */
     instance?: boolean;
+    /** One owner's keys and nobody else's: the person's own (`account`) or
+     *  the organization's (`org`). Absent reads the usual order. */
+    only?: KeyOwnerScope | null;
 }
 
 /**
@@ -1121,7 +1144,8 @@ export async function chatCredentialsFor(
     options: CredentialOptions = {}
 ): Promise<ChatCredential[]> {
     const found: ChatCredential[] = [];
-    const instanceAllowed = options.instance !== false;
+    const only = options.only ?? null;
+    const instanceAllowed = options.instance !== false && only === null;
     try {
         const admit = audienceReader(typeof userId === "string" ? userId : null);
         const owners: Array<[KeySource, KeyOwner, () => Promise<StoredKey[]>]> = [];
@@ -1131,8 +1155,8 @@ export async function chatCredentialsFor(
         else if (typeof userId === "string") {
             const orgId = options.orgId ?? null;
             if (payer !== "instance") {
-                owners.push(["own", userId, () => storedKeys(userId)]);
-                if (orgId)
+                if (only !== "org") owners.push(["own", userId, () => storedKeys(userId)]);
+                if (orgId && only !== "account")
                     owners.push([
                         "own",
                         orgKeyOwner(orgId),

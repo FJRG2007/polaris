@@ -183,7 +183,7 @@ export async function instanceProvidersPageAction(
     params: unknown,
     limit?: unknown
 ): Promise<ListPage<ProviderTableRow> | { error: string }> {
-    return answerProvidersPage((await scope()).owner, cursor, params, limit);
+    return answerProvidersPage(await scope(), cursor, params, limit);
 }
 
 /** Who may spend one of the deployment's keys. */

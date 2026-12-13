@@ -1723,7 +1723,7 @@
         "audience": {
             "action": "Available to",
             "title": "Who can use {name}",
-            "hint": "Everyone who can reach this key, or only the people in the groups, roles or teams you pick.",
+            "hint": "Everyone who can reach this key, or only the people you pick.",
             "everyone": "Everyone",
             "only": "Only these",
             "kinds": {
@@ -1735,7 +1735,7 @@
             "placeholder": "Pick any",
             "search": "Search",
             "empty": "Nothing matches",
-            "pickOne": "Pick at least one group, role or team, or choose Everyone.",
+            "pickOne": "Pick at least one above, or choose Everyone.",
             "restricted": "Limited",
             "restrictedHint": "Only some people can use this key",
             "unreadable": "The saved list could not be read, so nobody can use this key. Save a new one.",
@@ -1772,6 +1772,7 @@
             "test": "Test",
             "testNamed": "Test {name} in Polar",
             "testUnavailable": "Turn on a key that has not expired to test this provider.",
+            "testNotForYou": "None of these keys is available to you in Polar.",
             "testFailed": "Could not open Polar for this organization. Try again."
         }
     },

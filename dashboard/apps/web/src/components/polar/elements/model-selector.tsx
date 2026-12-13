@@ -46,6 +46,7 @@ import { SourceOrderList } from "@/components/polar/elements/source-order";
 import {
     automaticChoice,
     isAutomatic,
+    withoutKeyOwner,
     ZEN_FREE_SLUG,
     type ModelChoice,
     type Payer
@@ -747,7 +748,7 @@ export function ModelSelector({
                             (payer) => (
                                 <DropdownMenuItem
                                     key={payer}
-                                    onSelect={() => onChoice({ ...choice, payer })}
+                                    onSelect={() => onChoice({ ...withoutKeyOwner(choice), payer })}
                                 >
                                     {t(`picker.${payer}`)}
                                     <Mark on={(choice.payer ?? provider?.payers[0]) === payer} />

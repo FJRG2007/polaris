@@ -95,7 +95,8 @@ describe("provider rows", () => {
             lastUsedAt: EARLIER.toISOString(),
             monthSpendUsd: 1.75,
             strategy: "round_robin",
-            firstKeyId: "g1"
+            firstKeyId: "g1",
+            reachable: false
         });
         const anthropic = rows.find((row) => row.slug === "anthropic");
         expect(anthropic).toMatchObject({
@@ -106,6 +107,12 @@ describe("provider rows", () => {
             strategy: "failover",
             coolingUntil: null
         });
+    });
+
+    it("offers Test only on the providers the reader reaches", async () => {
+        const rows = await table.providerRows(orgKeyOwner(ORG), NOW, new Set(["groq"]));
+        expect(rows.find((row) => row.slug === "groq")?.reachable).toBe(true);
+        expect(rows.find((row) => row.slug === "anthropic")?.reachable).toBe(false);
     });
 
     it("reads one owner's rows only, and this month's spend", async () => {
@@ -146,10 +153,11 @@ describe("a page", () => {
     });
 
     it("refuses input that does not validate", async () => {
-        expect(await table.answerProvidersPage(null, null, { sort: "nope" }, 10)).toEqual({
+        const scope = { owner: null, actorId: "u1" };
+        expect(await table.answerProvidersPage(scope, null, { sort: "nope" }, 10)).toEqual({
             error: "invalid"
         });
-        expect(await table.answerProvidersPage(null, "x".repeat(50), {}, 10)).toEqual({
+        expect(await table.answerProvidersPage(scope, "x".repeat(50), {}, 10)).toEqual({
             error: "invalid"
         });
     });

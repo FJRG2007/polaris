@@ -1723,7 +1723,7 @@
         "audience": {
             "action": "Disponible para",
             "title": "Quién puede usar {name}",
-            "hint": "Todos los que pueden acceder a esta clave, o solo las personas de los grupos, roles o equipos que elijas.",
+            "hint": "Todos los que pueden acceder a esta clave, o solo las personas que elijas.",
             "everyone": "Todos",
             "only": "Solo estos",
             "kinds": {
@@ -1735,7 +1735,7 @@
             "placeholder": "Elige",
             "search": "Buscar",
             "empty": "Sin resultados",
-            "pickOne": "Elige al menos un grupo, rol o equipo, o elige Todos.",
+            "pickOne": "Elige al menos una opción arriba, o elige Todos.",
             "restricted": "Limitada",
             "restrictedHint": "Solo algunas personas pueden usar esta clave",
             "unreadable": "No se pudo leer la lista guardada, así que nadie puede usar esta clave. Guarda una nueva.",
@@ -1772,6 +1772,7 @@
             "test": "Probar",
             "testNamed": "Probar {name} en Polar",
             "testUnavailable": "Activa una clave que no haya caducado para probar este proveedor.",
+            "testNotForYou": "Ninguna de estas claves está disponible para ti en Polar.",
             "testFailed": "No se pudo abrir Polar para esta organización. Inténtalo de nuevo."
         }
     },

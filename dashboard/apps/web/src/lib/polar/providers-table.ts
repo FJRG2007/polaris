@@ -53,6 +53,10 @@ export interface ProviderTableRow {
     enabled: number;
     /** Keys that are on and not past their end date: what a call can spend. */
     usable: number;
+    /** Whether a chat of the person reading the table would reach one of
+     *  them: in the key's audience, allowed the deployment's keys, and so on
+     *  (`polarTestableProviders`). What decides whether Test is offered. */
+    reachable: boolean;
     /** Keys by what the health probe last said. */
     probe: { ready: number; refused: number; unknown: number };
     /** The latest cool-down still running among its keys, or null. */
@@ -115,8 +119,13 @@ function offsetOf(cursor: string | null): number {
     return Number.parseInt(cursor, 10);
 }
 
-/** Every provider row this owner has, unsorted. */
-export async function providerRows(owner: KeyOwner, now = new Date()): Promise<ProviderTableRow[]> {
+/** Every provider row this owner has, unsorted. `reached` is the providers the
+ *  reader may test; none when left out. */
+export async function providerRows(
+    owner: KeyOwner,
+    now = new Date(),
+    reached: ReadonlySet<string> = new Set()
+): Promise<ProviderTableRow[]> {
     const where = { ...ownerWhere(owner), NOT: { provider: { startsWith: SIGNIN_PREFIX } } };
     const [byState, usable, firsts, strategies] = await Promise.all([
         prisma.userModelKey.groupBy({
@@ -162,6 +171,7 @@ export async function providerRows(owner: KeyOwner, now = new Date()): Promise<P
                 keys: 0,
                 enabled: 0,
                 usable: spendable.get(group.provider) ?? 0,
+                reachable: reached.has(group.provider),
                 probe: { ready: 0, refused: 0, unknown: 0 },
                 coolingUntil: null,
                 lastUsedAt: null,
@@ -224,16 +234,25 @@ async function monthSpend(owner: KeyOwner, now: Date): Promise<Map<string, numbe
     return byProvider;
 }
 
-/** One page of the table. */
+/** The providers this reader may test from this owner's keys; none without a
+ *  reader. Loaded on use: the access rules read far more than the table. */
+async function reachedBy(viewer: string | null, owner: KeyOwner): Promise<Set<string>> {
+    if (!viewer) return new Set();
+    return (await import("@/lib/polar/access")).polarTestableProviders(viewer, owner);
+}
+
+/** One page of the table, read for `viewer`, whose Test it offers. */
 export async function providersPage(
     owner: KeyOwner,
     query: ProvidersQuery,
     cursor: string | null,
-    limit = PROVIDERS_PAGE
+    limit = PROVIDERS_PAGE,
+    viewer: string | null = null
 ): Promise<ListPage<ProviderTableRow>> {
     const take = Math.min(Math.max(1, limit), PROVIDERS_PAGE_MOST);
     const offset = offsetOf(cursor);
-    const sorted = sortRows(searchRows(await providerRows(owner), query.q), query.sort, query.dir);
+    const rows = await providerRows(owner, new Date(), await reachedBy(viewer, owner));
+    const sorted = sortRows(searchRows(rows, query.q), query.sort, query.dir);
     const items = sorted.slice(offset, offset + take);
     const end = offset + items.length;
     return { items, next: end < sorted.length ? String(end) : null };
@@ -248,11 +267,12 @@ export const providersPageInput = z.object({
 
 /**
  * A page action's whole body for one owner the caller has already
- * established: validates what the browser sent and reads the page. A read that
- * fails answers an error the table words, never a stack.
+ * established, read for the signed-in person (`actorId`): validates what the
+ * browser sent and reads the page. A read that fails answers an error the
+ * table words, never a stack.
  */
 export async function answerProvidersPage(
-    owner: KeyOwner,
+    { owner, actorId }: { owner: KeyOwner; actorId: string },
     cursor: unknown,
     params: unknown,
     limit: unknown
@@ -264,7 +284,8 @@ export async function answerProvidersPage(
             owner,
             parsed.data.params,
             parsed.data.cursor,
-            parsed.data.limit
+            parsed.data.limit,
+            actorId
         );
     } catch (error) {
         console.error(

@@ -274,7 +274,13 @@ import { useViewSubject } from "@/components/notifications/presence-reporter";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { PreviewPickContext } from "@/components/preview/use-preview-picker";
-import { tryChoice, tryPayerOf, tryProviderOf, withoutTry } from "@/lib/polar/try-provider";
+import {
+    tryChoice,
+    tryKeyOwnerOf,
+    tryPayerOf,
+    tryProviderOf,
+    withoutTry
+} from "@/lib/polar/try-provider";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
 import {
     PolarContext,
@@ -711,6 +717,9 @@ export function PolarChat({
     const [tryPayer] = useState(() =>
         fullPage && typeof window !== "undefined" ? tryPayerOf(window.location.search) : null
     );
+    const [tryKeyOwner] = useState(() =>
+        fullPage && typeof window !== "undefined" ? tryKeyOwnerOf(window.location.search) : null
+    );
     const tryDone = useRef(false);
     const [tryFocus, setTryFocus] = useState<string | null>(null);
     /** The microphone's needs, shared by Chat's composer and Code's. */
@@ -1113,13 +1122,13 @@ export function PolarChat({
         tryDone.current = true;
         const { pathname, search, hash } = window.location;
         window.history.replaceState(window.history.state, "", withoutTry(pathname, search, hash));
-        const picked = tryChoice(providers, tryAsked, "balanced", tryPayer);
+        const picked = tryChoice(providers, tryAsked, "balanced", tryPayer, tryKeyOwner);
         if (picked) {
             pickModel(picked);
             setTryFocus(tryAsked);
-        }
+        } else toast.show({ title: t("picker.tryUnavailable") });
         setModelOpen(true);
-    }, [providers, tryAsked, tryPayer, pickModel]);
+    }, [providers, tryAsked, tryPayer, tryKeyOwner, pickModel, toast, t]);
     const pickEffort = useCallback(
         (level: Intelligence) => {
             if (!choice) return;
@@ -1137,7 +1146,7 @@ export function PolarChat({
         [choice]
     );
     useEffect(() => {
-        if (choice) writeStored(CHOICE_KEY, JSON.stringify(choice));
+        if (choice) writeStored(CHOICE_KEY, JSON.stringify(polarShared.withoutKeyOwner(choice)));
     }, [choice]);
 
     // A finished turn moves its conversation to the top of the list, or puts a
@@ -1258,7 +1267,7 @@ export function PolarChat({
         refine.current = options.refine ?? null;
         turnChoice.current = options.model
             ? {
-                  ...live.current.choice,
+                  ...polarShared.withoutKeyOwner(live.current.choice),
                   provider: options.model.provider,
                   model: options.model.model,
                   payer: null
@@ -1734,7 +1743,7 @@ export function PolarChat({
     const tryWith = (model: { provider: string; model: string }) => {
         if (!choice) return;
         const next: ModelChoice = {
-            ...choice,
+            ...polarShared.withoutKeyOwner(choice),
             provider: model.provider,
             model: model.model,
             payer: null

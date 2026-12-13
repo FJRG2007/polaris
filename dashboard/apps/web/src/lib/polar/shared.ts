@@ -21,6 +21,12 @@ export type Intelligence = (typeof INTELLIGENCE_LEVELS)[number];
 export const PAYERS = ["own", "instance"] as const;
 export type Payer = (typeof PAYERS)[number];
 
+/** One owner whose keys alone a choice may spend: the person's own, or the
+ *  organization's they act for. What a providers table's Test sets, so a key
+ *  of another owner never answers in its place. */
+export const KEY_OWNER_SCOPES = ["account", "org"] as const;
+export type KeyOwnerScope = (typeof KEY_OWNER_SCOPES)[number];
+
 /**
  * The provider slug of OpenCode Zen's free models, reached with no account at
  * all (`zen-free.ts`). Its own slug rather than `opencode`, so a person's own
@@ -43,9 +49,17 @@ export const modelChoiceSchema = z.object({
     /** The provider's own model id, as the catalog lists it. */
     model: z.string().trim().min(1).max(200),
     intelligence: z.enum(INTELLIGENCE_LEVELS).default("balanced"),
-    payer: z.enum(PAYERS).nullable().default(null)
+    payer: z.enum(PAYERS).nullable().default(null),
+    keyOwner: z.enum(KEY_OWNER_SCOPES).optional()
 });
 export type ModelChoice = z.infer<typeof modelChoiceSchema>;
+
+/** The choice spending in the usual order again: a Test's narrowing to one
+ *  owner lasts while that model is used, never once stored or moved on. */
+export function withoutKeyOwner(choice: ModelChoice): ModelChoice {
+    const { keyOwner: _narrowed, ...rest } = choice;
+    return rest;
+}
 
 /** The provider and model a choice names when it is "Automatic": Polar picks
  *  the model each turn (`automatic.ts`). No integration has this slug. */

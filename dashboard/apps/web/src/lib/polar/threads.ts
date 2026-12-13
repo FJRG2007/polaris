@@ -26,6 +26,7 @@ import {
     POLAR_SEARCH_PAGE,
     POLAR_THREAD_PAGE,
     queueSchema,
+    withoutKeyOwner,
     type ModelChoice,
     type PolarProjectRow,
     type PolarThreadRow,
@@ -337,7 +338,9 @@ export async function ensurePolarThread(
             await prisma.polarThread.update({
                 where: { id },
                 data: {
-                    ...(choice ? { choice: choice as unknown as Prisma.InputJsonValue } : {}),
+                    ...(choice
+                        ? { choice: withoutKeyOwner(choice) as unknown as Prisma.InputJsonValue }
+                        : {}),
                     ...(code ? { code: code as unknown as Prisma.InputJsonValue } : {})
                 }
             });
@@ -354,7 +357,9 @@ export async function ensurePolarThread(
             title: titleFrom(firstText),
             titleSource: "placeholder",
             projectId: inProject,
-            ...(choice ? { choice: choice as unknown as Prisma.InputJsonValue } : {}),
+            ...(choice
+                ? { choice: withoutKeyOwner(choice) as unknown as Prisma.InputJsonValue }
+                : {}),
             ...(code ? { code: code as unknown as Prisma.InputJsonValue } : {}),
             agentId,
             temporary

@@ -27,14 +27,17 @@ import { resolveGlobalStatements } from "@polaris/auth";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { ensurePolarAccessCarried } from "@/lib/polar/access-carry";
 import { actingOrgId } from "@/lib/polar/acting-org";
-import { ZEN_FREE_SLUG, isSubscriptionToken } from "@/lib/polar/shared";
+import { ZEN_FREE_SLUG, isSubscriptionToken, type KeyOwnerScope } from "@/lib/polar/shared";
 import { evaluateStatements, type AuthzDecision, type PolicyStatement } from "@polaris/core";
 import { CONNECTOR_AUDIENCES, DEFAULT_CONNECTOR_POLICY } from "@/lib/polar/connectors/shared";
 import {
     chatCredentialFor,
     chatCredentialsFor,
     keySourcesFor,
+    providersReachedFrom,
+    INSTANCE,
     type ChatCredential,
+    type KeyOwner,
     type KeySource
 } from "@/lib/agents/model-keys";
 
@@ -339,6 +342,27 @@ export async function polarKeySources(
     return new Map([...sources].filter(([, source]) => source !== "instance"));
 }
 
+/** The providers this person may test from one owner's keys: none without
+ *  Polar, none of the deployment's without `polar.spend`, and otherwise the
+ *  ones whose keys a chat of theirs would read (`providersReachedFrom`). A
+ *  read that fails answers none. */
+export async function polarTestableProviders(
+    userId: string,
+    owner: KeyOwner
+): Promise<Set<string>> {
+    try {
+        const granted = await polarAccessFor(userId);
+        if (!granted.use || (owner === INSTANCE && !granted.spend)) return new Set();
+        return await providersReachedFrom(userId, owner);
+    } catch (error) {
+        console.error(
+            "polar: could not read which providers can be tested",
+            error instanceof Error ? error.message : error
+        );
+        return new Set();
+    }
+}
+
 /**
  * Whether this account may be offered OpenCode Zen's free models: it may use
  * Polar and no administrator switched the free tier off. A policy that cannot
@@ -359,9 +383,10 @@ export async function zenFreeAllowed(access: PolarAccess): Promise<boolean> {
 async function zenCredentials(
     userId: string,
     payer: KeySource | null,
-    access?: PolarAccess
+    access?: PolarAccess,
+    only: KeyOwnerScope | null = null
 ): Promise<ChatCredential[]> {
-    if (payer === "own") return [];
+    if (payer === "own" || only !== null) return [];
     const granted = access ?? (await polarAccessFor(userId));
     return (await zenFreeAllowed(granted)) ? [zenCredential()] : [];
 }
@@ -371,13 +396,15 @@ export async function polarCredentialFor(
     userId: string,
     provider: string,
     payer: KeySource | null = null,
-    access?: PolarAccess
+    access?: PolarAccess,
+    only: KeyOwnerScope | null = null
 ): Promise<ChatCredential | null> {
-    if (provider === ZEN_FREE_SLUG) return (await zenCredentials(userId, payer, access))[0] ?? null;
+    if (provider === ZEN_FREE_SLUG)
+        return (await zenCredentials(userId, payer, access, only))[0] ?? null;
     const granted = access ?? (await polarAccessFor(userId));
     const spend = granted.spend;
     if (!spend && payer === "instance") return null;
-    const options = { orgId: await polarKeyOrg(userId, granted), instance: spend };
+    const options = { orgId: await polarKeyOrg(userId, granted), instance: spend, only };
     const credential = await chatCredentialFor(userId, provider, payer, options);
     if (!credential || !isSubscriptionToken(credential)) return credential;
     // The first is a subscription token: the next that is a key, if any.
@@ -397,13 +424,14 @@ export async function polarCredentialsFor(
     userId: string,
     provider: string,
     payer: KeySource | null = null,
-    access?: PolarAccess
+    access?: PolarAccess,
+    only: KeyOwnerScope | null = null
 ): Promise<ChatCredential[]> {
-    if (provider === ZEN_FREE_SLUG) return zenCredentials(userId, payer, access);
+    if (provider === ZEN_FREE_SLUG) return zenCredentials(userId, payer, access, only);
     const granted = access ?? (await polarAccessFor(userId));
     const spend = granted.spend;
     if (!spend && payer === "instance") return [];
-    const options = { orgId: await polarKeyOrg(userId, granted), instance: spend };
+    const options = { orgId: await polarKeyOrg(userId, granted), instance: spend, only };
     const all = await chatCredentialsFor(
         userId,
         provider,

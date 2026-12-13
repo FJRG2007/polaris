@@ -344,6 +344,7 @@
         "agentBudgetNone": "Polar no usará agentes"
     },
     "picker": {
+        "tryUnavailable": "Este proveedor no tiene ninguna clave que puedas probar aquí.",
         "automatic": "Automático",
         "automaticHint": "Elige un modelo rápido o uno que razona por mensaje",
         "answeredBy": "Respondió {model}",

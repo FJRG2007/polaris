@@ -166,5 +166,5 @@ export async function orgProvidersPageAction(
     params: unknown,
     limit?: unknown
 ): Promise<ListPage<ProviderTableRow> | { error: string }> {
-    return answerProvidersPage((await orgScope(orgId)).owner, cursor, params, limit);
+    return answerProvidersPage(await orgScope(orgId), cursor, params, limit);
 }

@@ -1009,11 +1009,13 @@ export async function resolvePolarModel(
     const held =
         onComputer(choice.provider)
             ? [{ ...SUBSCRIPTION_CREDENTIAL, provider: choice.provider }]
-            : await polarCredentialsFor(userId, choice.provider, choice.payer, granted);
+            : await polarCredentialsFor(userId, choice.provider, choice.payer, granted, choice.keyOwner ?? null);
     const credentials = options.keyId ? held.filter((key) => key.keyId === options.keyId) : held;
     // The same Claude on the person's own subscription, right after their
     // Anthropic keys, while a computer that runs it is online.
-    const subscription = choice.provider === "anthropic" ? subscriptionModelFor(option.model, catalogue) : null;
+    const narrowed = choice.keyOwner !== undefined;
+    const subscription =
+        choice.provider === "anthropic" && !narrowed ? subscriptionModelFor(option.model, catalogue) : null;
     if (credentials.length === 0 && !subscription) return "no_key";
     const routing = await polarRouting(userId);
     const keysOf = credentialCache(userId, granted);
@@ -1028,7 +1030,7 @@ export async function resolvePolarModel(
     // where the reader would not see that something did (BUG-0309).
     // With picked models kept to themselves (`pinnedFallsBack` off) the free
     // stand-in stays out too: the model picked answers, or the turn says why.
-    const standsIn = pickedStandsIn(options, routing.pinnedFallsBack);
+    const standsIn = !narrowed && pickedStandsIn(options, routing.pinnedFallsBack);
     if (standsIn) {
         entries.push(...(await fallbackEntries(userId, profile.fallbacks, catalogue, keysOf, needs)));
         await endOnZen(entries, userId, granted, signals, catalogue);

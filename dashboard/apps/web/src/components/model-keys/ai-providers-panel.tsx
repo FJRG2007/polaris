@@ -52,6 +52,7 @@ import {
 } from "@/lib/agents/key-audience-read";
 import {
     DEFAULT_PROVIDERS_QUERY,
+    PROVIDERS_PAGE,
     providersPage,
     type ProviderTableRow,
     type ProvidersQuery
@@ -135,7 +136,13 @@ export async function AiProvidersPanel({
         account ? accountFallback(account.userId, shared) : null,
         actions.tools ? keyStrategies(keyOwner).catch(() => new Map<string, KeyStrategy>()) : null,
         table && !narrow
-            ? providersPage(keyOwner, DEFAULT_PROVIDERS_QUERY, null).catch((error: unknown) => {
+            ? providersPage(
+                  keyOwner,
+                  DEFAULT_PROVIDERS_QUERY,
+                  null,
+                  PROVIDERS_PAGE,
+                  viewer.id
+              ).catch((error: unknown) => {
                   console.error(
                       "polar providers: first page unreadable",
                       error instanceof Error ? error.message : error
@@ -183,8 +190,10 @@ export async function AiProvidersPanel({
                             load={table}
                             test={
                                 org
-                                    ? { payer: "own", orgId: org.orgId }
-                                    : { payer: account ? "own" : "instance" }
+                                    ? { payer: "own", keyOwner: "org", orgId: org.orgId }
+                                    : account
+                                      ? { payer: "own", keyOwner: "account" }
+                                      : { payer: "instance" }
                             }
                         />
                     ) : null}
