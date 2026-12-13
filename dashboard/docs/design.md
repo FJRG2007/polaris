@@ -158,10 +158,16 @@ own buttons' width on top of it. The write-up is
   switch carries `flex-wrap`. `DialogFooter` already does.
 - A group of buttons inside such a row does not also carry `min-w-0` - that
   lets it shrink under its own content instead of letting the row wrap.
+- The exception is a table row's own actions (a switch, edit, a menu) inside
+  a `<td>`: the column is as wide as they are, so wrapping stacked them one on
+  top of the other and made every row three times taller
+  (`docs/bugs/BUG-0385-table-row-actions-stacked.md`). Those rows carry
+  `flex-nowrap` instead.
 
 `apps/web/test/design/action-rows-wrap.test.ts` scans every app and package
 for a row or footer matching that shape without `flex-wrap`, and the share
-dialog's footer group for `min-w-0` or a missing `flex-wrap`.
+dialog's footer group for `min-w-0` or a missing `flex-wrap`. It also refuses
+a wrapping end-aligned row found inside a table cell.
 
 ## Tab strips
 
