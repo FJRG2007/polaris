@@ -332,7 +332,7 @@ describe("one session across navigations", () => {
         expect(asked).toEqual([]);
     });
 
-    it("still asks again for a copy of the cookie with no rotor, and never issues a spent generation", async () => {
+    it("only unbinds a copy of the cookie with no rotor, and never issues a spent generation", async () => {
         await prove();
         onApi();
         await guard();
@@ -347,8 +347,9 @@ describe("one session across navigations", () => {
             cookie: "polaris.session_token=token",
             "x-forwarded-proto": "https"
         });
-        expect(await guard()).toBe("ask-again");
-        expect(asked).toEqual(["session-a"]);
+        // A lost signal never asks for the second step again (BUG-0387).
+        expect(await guard()).toBeNull();
+        expect(asked).toEqual([]);
         expect(rows.get("session-a")?.rotorIssued).toBe(2);
 
         // The owner's next proof hands the newest generation again, never one
@@ -357,7 +358,7 @@ describe("one session across navigations", () => {
         expect(browser.get(ROTOR)).toBe(rotorValue("session-a", 2));
         expect(browser.get(ROTOR)).not.toBe(spent);
         await browse();
-        expect(asked).toEqual(["session-a"]);
+        expect(asked).toEqual([]);
         expect(revoked).toEqual([]);
     });
 });

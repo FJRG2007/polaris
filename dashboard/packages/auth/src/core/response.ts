@@ -4,7 +4,7 @@
  *
  * - A plain object or array is JSON (`application/json`); a string is
  *   `text/plain`; `null` is the JSON `null`; nothing at all is an empty body
- *   still labelled JSON.
+ *   still labeled JSON.
  * - An `AuthError` is its body as JSON under its status, the status written
  *   as given (`BAD_REQUEST`, or `400`) for the status text.
  * - `Set-Cookie` lines accumulate, one header each; every other header set
