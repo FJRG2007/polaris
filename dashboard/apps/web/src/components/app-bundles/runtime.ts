@@ -28,6 +28,9 @@ import * as automationHistory from "@polaris/ui/automation-history";
 import * as automationCanvas from "@polaris/ui/automation-canvas";
 import * as automationClipboard from "@polaris/ui/automation-clipboard";
 import * as clipboard from "@polaris/ui/clipboard";
+import * as modelMarks from "@polaris/ui/account-downloads/model-marks";
+import * as brandIcons from "@polaris/ui/account-downloads/brand-icons";
+import * as serviceMarks from "@polaris/ui/account-downloads/service-marks";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as nextNavigation from "next/navigation";
 import * as hostClient from "@polaris/app-host/client";
@@ -64,6 +67,9 @@ const MODULES: Record<string, object> = {
     "@polaris/ui/automation-canvas": automationCanvas,
     // The page's own copy, so an app's refused copy opens the page's by-hand dialog.
     "@polaris/ui/clipboard": clipboard,
+    "@polaris/ui/account-downloads/brand-icons": brandIcons,
+    "@polaris/ui/account-downloads/model-marks": modelMarks,
+    "@polaris/ui/account-downloads/service-marks": serviceMarks,
     "next/image": nextImage,
     "next/link": nextLink,
     "next/navigation": nextNavigation,
