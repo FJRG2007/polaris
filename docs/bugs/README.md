@@ -373,3 +373,4 @@ row by hand when its status changes.
 | BUG-0383 | A Polaris server update showed "This screen stopped working" until reloaded by hand | Dashboard | Fixed, watching (not reproduced) | dashboard/apps/web/src/lib/server-restart.ts | 2026-12-12 |
 | BUG-0384 | The standalone apps' checks ran for every dashboard change | - | - | - | - |
 | BUG-0386 | Registered games listed Fortnite three times | Presence, Desktop | Fixed, watching | dashboard/packages/core/src/game-identity.ts, dashboard/apps/web/src/lib/presence-activity/game-merge.ts | 2026-12-13 |
+| BUG-0385 | A table row's actions stacked one on top of the other | UI (every list table with row actions) | Fixed | dashboard/apps/web/src/components/model-keys/model-keys-view.tsx, dashboard/apps/web/test/design/action-rows-wrap.test.ts | 2026-12-13 |
