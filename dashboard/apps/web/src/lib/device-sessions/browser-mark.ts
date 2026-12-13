@@ -15,12 +15,13 @@
 import {
     HOST_PREFIX,
     SECURE_PREFIX,
+    BROWSER_MARK_COOKIE,
     cookieStem,
     type CookieTransport
 } from "@polaris/core/host-cookies";
 
 /** The cookie's stem (`@polaris/core/host-cookies` puts it on the wire). */
-export const BROWSER_MARK_COOKIE = "polaris.browser_mark";
+export { BROWSER_MARK_COOKIE };
 
 /** 32 random bytes, base64url without padding. */
 export const BROWSER_MARK_PATTERN = /^[A-Za-z0-9_-]{43}$/;

@@ -268,7 +268,8 @@ describe("judgeSessionRisk", () => {
         expect(revoked).toEqual([]);
         expect(stepUp.asked).toEqual(["session-a"]);
         expect(rows.get("session-a")?.rotorSeen).toBe(0);
-        expect(rows.get("session-a")?.rotorIssued).toBe(0);
+        // Never issued again from the start: a value from before stays spent.
+        expect(rows.get("session-a")?.rotorIssued).toBe(4);
     });
 
     it("keeps asking a cookie copied without its rotor while the owner keeps proving", async () => {
