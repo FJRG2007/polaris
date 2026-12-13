@@ -44,7 +44,17 @@ const MARKS: Readonly<Record<string, ComponentType<SVGProps<SVGSVGElement>>>> = 
 export function DnsServiceMark({ id, className = "size-4" }: { id: string; className?: string }) {
     // Minecraft's mark is the vendor's raster file, as everywhere else it is drawn.
     if (id === "minecraft")
-        return <img src="/logos/minecraft.webp" alt="" className={cn("shrink-0 object-contain", className)} />;
+        return (
+            <img
+                src="/logos/minecraft.webp"
+                alt=""
+                className={cn("shrink-0 object-contain", className)}
+            />
+        );
     const Mark = MARKS[id];
-    return Mark ? <Mark className={className} /> : <Globe className={cn(className, "text-muted-foreground")} />;
+    return Mark ? (
+        <Mark className={className} />
+    ) : (
+        <Globe className={cn(className, "text-muted-foreground")} />
+    );
 }

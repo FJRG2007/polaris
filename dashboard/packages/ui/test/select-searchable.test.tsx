@@ -21,14 +21,30 @@ beforeAll(() => {
 afterEach(cleanup);
 
 const OPTIONS = [
-    { value: "netflix", label: "Netflix", icon: <services.NetflixMark data-testid="mark-netflix" /> },
-    { value: "youtube", label: "YouTube", icon: <services.YouTubeMark data-testid="mark-youtube" /> },
+    {
+        value: "netflix",
+        label: "Netflix",
+        icon: <services.NetflixMark data-testid="mark-netflix" />
+    },
+    {
+        value: "youtube",
+        label: "YouTube",
+        icon: <services.YouTubeMark data-testid="mark-youtube" />
+    },
     { value: "twitch", label: "Twitch", icon: <services.TwitchMark data-testid="mark-twitch" /> }
 ];
 
 describe("a searchable select", () => {
     it("opens a search box on a short list and narrows it by typing", () => {
-        render(<Select searchable value="netflix" onValueChange={() => undefined} options={OPTIONS} aria-label="Service" />);
+        render(
+            <Select
+                searchable
+                value="netflix"
+                onValueChange={() => undefined}
+                options={OPTIONS}
+                aria-label="Service"
+            />
+        );
         const trigger = screen.getByRole("button", { name: "Service" });
         expect(trigger.querySelector("[data-testid=mark-netflix]")).not.toBeNull();
         fireEvent.keyDown(trigger, { key: "Enter" });
@@ -41,7 +57,14 @@ describe("a searchable select", () => {
     });
 
     it("stays a plain select when not asked to search", () => {
-        render(<Select value="netflix" onValueChange={() => undefined} options={OPTIONS} aria-label="Service" />);
+        render(
+            <Select
+                value="netflix"
+                onValueChange={() => undefined}
+                options={OPTIONS}
+                aria-label="Service"
+            />
+        );
         expect(screen.getByRole("combobox", { name: "Service" })).toBeTruthy();
     });
 });

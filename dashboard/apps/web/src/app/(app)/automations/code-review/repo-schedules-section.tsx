@@ -280,7 +280,13 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                             options={agents.map((agent) => ({
                                 value: agent.id,
                                 label: agent.label,
-                                icon: <AgentLogo id={agent.id} label={agent.label} className="size-4" />
+                                icon: (
+                                    <AgentLogo
+                                        id={agent.id}
+                                        label={agent.label}
+                                        className="size-4"
+                                    />
+                                )
                             }))}
                         />
                     </label>

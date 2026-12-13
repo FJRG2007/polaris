@@ -28,7 +28,17 @@ const MARKS: Partial<Record<RouterBrand, ComponentType<SVGProps<SVGSVGElement>>>
     googlewifi: GoogleMark
 };
 
-export function RouterBrandMark({ brand, className = "size-4" }: { brand: RouterBrand; className?: string }) {
+export function RouterBrandMark({
+    brand,
+    className = "size-4"
+}: {
+    brand: RouterBrand;
+    className?: string;
+}) {
     const Mark = MARKS[brand];
-    return Mark ? <Mark className={className} /> : <Router className={cn(className, "text-muted-foreground")} />;
+    return Mark ? (
+        <Mark className={className} />
+    ) : (
+        <Router className={cn(className, "text-muted-foreground")} />
+    );
 }

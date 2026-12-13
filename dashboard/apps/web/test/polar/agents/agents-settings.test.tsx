@@ -14,8 +14,16 @@ const savedDefaults: unknown[] = [];
 // The instructions are the shared rich editor, whose surface jsdom cannot type
 // into; a textarea under the same name stands in for it, Markdown in and out.
 vi.mock("@/components/rich-text/markdown-document-field", () => ({
-    MarkdownDocumentField: (props: { value: string; ariaLabel: string; onChange: (next: string) => void }) => (
-        <textarea aria-label={props.ariaLabel} value={props.value} onChange={(event) => props.onChange(event.target.value)} />
+    MarkdownDocumentField: (props: {
+        value: string;
+        ariaLabel: string;
+        onChange: (next: string) => void;
+    }) => (
+        <textarea
+            aria-label={props.ariaLabel}
+            value={props.value}
+            onChange={(event) => props.onChange(event.target.value)}
+        />
     )
 }));
 vi.mock("@/app/(app)/polar/settings/agents-actions", () => ({
@@ -167,9 +175,12 @@ describe("where each half lives", () => {
         expect(screen.queryByText("Polar and coding tools")).toBeNull();
         expect(screen.getByRole("button", { name: "Create agent" })).toBeTruthy();
         agents.unmount();
-        render(<PolarAgents part="tools" initial={[]} defaults={[]} readOnly={false} picks={picks} />, {
-            wrapper: MessagesWrapper
-        });
+        render(
+            <PolarAgents part="tools" initial={[]} defaults={[]} readOnly={false} picks={picks} />,
+            {
+                wrapper: MessagesWrapper
+            }
+        );
         expect(screen.getByText("Polar and coding tools")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Create agent" })).toBeNull();
     });

@@ -15,6 +15,12 @@ const MARKS: Record<ProviderId, (className: string) => ReactNode> = {
     ionos: (className) => <IonosMark className={className} />
 };
 
-export function ProviderMark({ provider, className = "size-4" }: { provider: ProviderId; className?: string }) {
+export function ProviderMark({
+    provider,
+    className = "size-4"
+}: {
+    provider: ProviderId;
+    className?: string;
+}) {
     return MARKS[provider](className);
 }

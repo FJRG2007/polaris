@@ -715,7 +715,11 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
         ...languages
     ];
     const engineOptions = [
-        { value: "auto", label: t("engine.automatic"), icon: <Languages className="size-4 text-muted-foreground" /> },
+        {
+            value: "auto",
+            label: t("engine.automatic"),
+            icon: <Languages className="size-4 text-muted-foreground" />
+        },
         ...usable.map((id) => ({ value: id, label: t(ENGINE_KEY[id]), icon: ENGINE_ICON[id] }))
     ];
     // Until the server has said, a mode is offered: the notice would only flash.
@@ -791,7 +795,9 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                                     </Link>
                                 </Button>
                                 <Button asChild size="sm" variant="outline">
-                                    <Link href="/admin/apps/polar/settings/providers">{t("none.polar")}</Link>
+                                    <Link href="/admin/apps/polar/settings/providers">
+                                        {t("none.polar")}
+                                    </Link>
                                 </Button>
                             </div>
                         ) : undefined

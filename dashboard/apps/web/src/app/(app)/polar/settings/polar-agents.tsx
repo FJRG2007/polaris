@@ -13,7 +13,17 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Bot, Code2, MessageSquarePlus, Pencil, Plus, Sparkles, Trash2, Upload, Users } from "lucide-react";
+import {
+    Bot,
+    Code2,
+    MessageSquarePlus,
+    Pencil,
+    Plus,
+    Sparkles,
+    Trash2,
+    Upload,
+    Users
+} from "lucide-react";
 import {
     Button,
     Card,
@@ -238,196 +248,272 @@ export function PolarAgents({
     return (
         <section className="flex flex-col gap-6">
             {part === "tools" ? (
-            <div className="flex flex-col gap-3">
-                <div className="min-w-0">
-                    <h2 className="text-sm font-semibold">{t("settings.agents.builtInTitle")}</h2>
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.agents.builtInIntro")}</p>
-                </div>
-                <Card>
-                    <CardBody className="flex flex-col divide-y divide-border p-0">
-                        {(allTools ? builtIns : builtIns.slice(0, COLLAPSED_TOOLS)).map((entry) => (
-                            <div key={entry.engine} className="flex items-center gap-3 px-4 py-3">
-                                <EngineMark engine={entry.engine} name={entry.name} />
-                                <div className="min-w-0 flex-1">
-                                    <p className={cn(settingType.body, "truncate font-medium")} title={entry.name}>
-                                        {entry.name}
-                                    </p>
-                                    <p className={cn(settingType.hint, "truncate")}>
-                                        {workSummary(workOf(entry.engine), picks.engines, picks.models, t)}
-                                    </p>
-                                </div>
-                                {!readOnly ? (
-                                    <Button
-                                        type="button"
-                                        size="icon-sm"
-                                        variant="ghost"
-                                        aria-label={t("settings.agents.editNamed", { name: entry.name })}
-                                        title={t("settings.agents.edit")}
-                                        onClick={() => setTuning(entry)}
+                <div className="flex flex-col gap-3">
+                    <div className="min-w-0">
+                        <h2 className="text-sm font-semibold">
+                            {t("settings.agents.builtInTitle")}
+                        </h2>
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
+                            {t("settings.agents.builtInIntro")}
+                        </p>
+                    </div>
+                    <Card>
+                        <CardBody className="flex flex-col divide-y divide-border p-0">
+                            {(allTools ? builtIns : builtIns.slice(0, COLLAPSED_TOOLS)).map(
+                                (entry) => (
+                                    <div
+                                        key={entry.engine}
+                                        className="flex items-center gap-3 px-4 py-3"
                                     >
-                                        <Pencil className="size-4 shrink-0" />
-                                    </Button>
-                                ) : null}
-                            </div>
-                        ))}
-                        {builtIns.length > COLLAPSED_TOOLS ? (
-                            <button
-                                type="button"
-                                className={cn(settingType.small, "px-4 py-2 text-start text-muted-foreground hover:text-foreground")}
-                                aria-expanded={allTools}
-                                onClick={() => setAllTools((current) => !current)}
-                            >
-                                {allTools
-                                    ? t("settings.agents.showFewer")
-                                    : t("settings.agents.showAll", { count: builtIns.length })}
-                            </button>
-                        ) : null}
-                    </CardBody>
-                </Card>
-            </div>
+                                        <EngineMark engine={entry.engine} name={entry.name} />
+                                        <div className="min-w-0 flex-1">
+                                            <p
+                                                className={cn(
+                                                    settingType.body,
+                                                    "truncate font-medium"
+                                                )}
+                                                title={entry.name}
+                                            >
+                                                {entry.name}
+                                            </p>
+                                            <p className={cn(settingType.hint, "truncate")}>
+                                                {workSummary(
+                                                    workOf(entry.engine),
+                                                    picks.engines,
+                                                    picks.models,
+                                                    t
+                                                )}
+                                            </p>
+                                        </div>
+                                        {!readOnly ? (
+                                            <Button
+                                                type="button"
+                                                size="icon-sm"
+                                                variant="ghost"
+                                                aria-label={t("settings.agents.editNamed", {
+                                                    name: entry.name
+                                                })}
+                                                title={t("settings.agents.edit")}
+                                                onClick={() => setTuning(entry)}
+                                            >
+                                                <Pencil className="size-4 shrink-0" />
+                                            </Button>
+                                        ) : null}
+                                    </div>
+                                )
+                            )}
+                            {builtIns.length > COLLAPSED_TOOLS ? (
+                                <button
+                                    type="button"
+                                    className={cn(
+                                        settingType.small,
+                                        "px-4 py-2 text-start text-muted-foreground hover:text-foreground"
+                                    )}
+                                    aria-expanded={allTools}
+                                    onClick={() => setAllTools((current) => !current)}
+                                >
+                                    {allTools
+                                        ? t("settings.agents.showFewer")
+                                        : t("settings.agents.showAll", { count: builtIns.length })}
+                                </button>
+                            ) : null}
+                        </CardBody>
+                    </Card>
+                </div>
             ) : null}
             {part === "agents" ? <WorkflowSizeSettings readOnly={readOnly} /> : null}
             {part === "agents" ? (
-            <div className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                        <h2 className="text-sm font-semibold">{t("settings.agents.title")}</h2>
-                        <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.agents.intro")}</p>
-                    </div>
-                    {!readOnly ? (
-                        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-                            <Button type="button" size="sm" variant="ghost" onClick={() => setImporting(true)}>
-                                <Upload className="h-3.5 w-3.5 shrink-0" />
-                                {t("settings.agents.import.open")}
-                            </Button>
-                            <Button type="button" size="sm" variant="outline" onClick={() => setEditing("new")}>
-                                <Plus className="h-3.5 w-3.5 shrink-0" />
-                                {t("settings.agents.create")}
-                            </Button>
+                <div className="flex flex-col gap-3">
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <h2 className="text-sm font-semibold">{t("settings.agents.title")}</h2>
+                            <p className={cn(settingType.body, "text-muted-foreground")}>
+                                {t("settings.agents.intro")}
+                            </p>
                         </div>
+                        {!readOnly ? (
+                            <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setImporting(true)}
+                                >
+                                    <Upload className="h-3.5 w-3.5 shrink-0" />
+                                    {t("settings.agents.import.open")}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setEditing("new")}
+                                >
+                                    <Plus className="h-3.5 w-3.5 shrink-0" />
+                                    {t("settings.agents.create")}
+                                </Button>
+                            </div>
+                        ) : null}
+                    </div>
+                    {error ? (
+                        <p role="alert" className={settingType.error}>
+                            {error}
+                        </p>
                     ) : null}
-                </div>
-                {error ? (
-                    <p role="alert" className={settingType.error}>
-                        {error}
-                    </p>
-                ) : null}
-                {rows.length === 0 ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.agents.empty")}</p>
-                ) : (
-                    <Card>
-                        <CardBody className="flex flex-col divide-y divide-border p-0">
-                            {rows.map((row) => {
-                                const onPolar = row.engine === POLAR_ENGINE;
-                                return (
-                                    <div key={row.id} className="flex items-center gap-3 px-4 py-3">
-                                        {onPolar ? (
-                                            <span
-                                                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
-                                                aria-hidden="true"
-                                            >
-                                                <Bot className="size-4 shrink-0" />
-                                            </span>
-                                        ) : (
-                                            <EngineMark engine={row.engine} name={engineName(row.engine)} />
-                                        )}
-                                        <div className="min-w-0 flex-1">
-                                            <p className={cn(settingType.body, "truncate font-medium")} title={row.name}>
-                                                {row.name}
-                                            </p>
-                                            <p
-                                                className={cn(settingType.hint, "truncate")}
-                                                title={row.description || row.instructions}
-                                            >
-                                                {row.description || row.instructions}
-                                            </p>
-                                            <p className={cn(settingType.hint, "flex min-w-0 items-center gap-1.5")}>
-                                                {row.shared ? (
-                                                    <span
-                                                        className={cn(settingType.small, "inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5")}
-                                                        title={
-                                                            row.mine
-                                                                ? t("settings.agents.sharedMine")
-                                                                : t("settings.agents.sharedOther")
-                                                        }
-                                                    >
-                                                        <Users className="size-3 shrink-0" aria-hidden="true" />
-                                                        {t("settings.agents.sharedBadge")}
-                                                    </span>
-                                                ) : null}
-                                                <span className="min-w-0 truncate">
-                                                {[
-                                                    // Only worth saying when it is not the usual: an
-                                                    // agent on Polar is what anybody expects.
-                                                    onPolar
-                                                        ? null
-                                                        : t("settings.agents.runsOn", {
-                                                              engine: engineName(row.engine)
-                                                          }),
-                                                    workSummary(row, picks.engines, picks.models, t),
-                                                    row.mode === "subagent"
-                                                        ? t("settings.agents.subagentOnly")
-                                                        : null
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(" - ")}
-                                                </span>
-                                            </p>
-                                        </div>
-                                        {row.mode !== "subagent" ? (
-                                        <Button asChild size="sm" variant="outline" className="shrink-0">
+                    {rows.length === 0 ? (
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
+                            {t("settings.agents.empty")}
+                        </p>
+                    ) : (
+                        <Card>
+                            <CardBody className="flex flex-col divide-y divide-border p-0">
+                                {rows.map((row) => {
+                                    const onPolar = row.engine === POLAR_ENGINE;
+                                    return (
+                                        <div
+                                            key={row.id}
+                                            className="flex items-center gap-3 px-4 py-3"
+                                        >
                                             {onPolar ? (
-                                                <Link href={agentChatHref(row.id)}>
-                                                    <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-                                                    {t("settings.agents.chat")}
-                                                </Link>
+                                                <span
+                                                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+                                                    aria-hidden="true"
+                                                >
+                                                    <Bot className="size-4 shrink-0" />
+                                                </span>
                                             ) : (
-                                                <Link
-                                                    href={CODE_TASK_HREF}
-                                                    onClick={() =>
-                                                        writeStored(
-                                                            CODE_AGENT_STORAGE_KEY,
-                                                            customAgentKey(row.id)
-                                                        )
-                                                    }
-                                                >
-                                                    <Code2 className="h-3.5 w-3.5 shrink-0" />
-                                                    {t("settings.agents.newTask")}
-                                                </Link>
+                                                <EngineMark
+                                                    engine={row.engine}
+                                                    name={engineName(row.engine)}
+                                                />
                                             )}
-                                        </Button>
-                                        ) : null}
-                                        {!readOnly && row.mine !== false ? (
-                                            <>
-                                                <Button
-                                                    type="button"
-                                                    size="icon-sm"
-                                                    variant="ghost"
-                                                    aria-label={t("settings.agents.edit")}
-                                                    title={t("settings.agents.edit")}
-                                                    onClick={() => setEditing(row)}
+                                            <div className="min-w-0 flex-1">
+                                                <p
+                                                    className={cn(
+                                                        settingType.body,
+                                                        "truncate font-medium"
+                                                    )}
+                                                    title={row.name}
                                                 >
-                                                    <Pencil className="size-4 shrink-0" />
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    size="icon-sm"
-                                                    variant="ghost"
-                                                    aria-label={t("settings.agents.delete")}
-                                                    title={t("settings.agents.delete")}
-                                                    onClick={() => setRemoving(row)}
+                                                    {row.name}
+                                                </p>
+                                                <p
+                                                    className={cn(settingType.hint, "truncate")}
+                                                    title={row.description || row.instructions}
                                                 >
-                                                    <Trash2 className="size-4 shrink-0" />
+                                                    {row.description || row.instructions}
+                                                </p>
+                                                <p
+                                                    className={cn(
+                                                        settingType.hint,
+                                                        "flex min-w-0 items-center gap-1.5"
+                                                    )}
+                                                >
+                                                    {row.shared ? (
+                                                        <span
+                                                            className={cn(
+                                                                settingType.small,
+                                                                "inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5"
+                                                            )}
+                                                            title={
+                                                                row.mine
+                                                                    ? t(
+                                                                          "settings.agents.sharedMine"
+                                                                      )
+                                                                    : t(
+                                                                          "settings.agents.sharedOther"
+                                                                      )
+                                                            }
+                                                        >
+                                                            <Users
+                                                                className="size-3 shrink-0"
+                                                                aria-hidden="true"
+                                                            />
+                                                            {t("settings.agents.sharedBadge")}
+                                                        </span>
+                                                    ) : null}
+                                                    <span className="min-w-0 truncate">
+                                                        {[
+                                                            // Only worth saying when it is not the usual: an
+                                                            // agent on Polar is what anybody expects.
+                                                            onPolar
+                                                                ? null
+                                                                : t("settings.agents.runsOn", {
+                                                                      engine: engineName(row.engine)
+                                                                  }),
+                                                            workSummary(
+                                                                row,
+                                                                picks.engines,
+                                                                picks.models,
+                                                                t
+                                                            ),
+                                                            row.mode === "subagent"
+                                                                ? t("settings.agents.subagentOnly")
+                                                                : null
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(" - ")}
+                                                    </span>
+                                                </p>
+                                            </div>
+                                            {row.mode !== "subagent" ? (
+                                                <Button
+                                                    asChild
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="shrink-0"
+                                                >
+                                                    {onPolar ? (
+                                                        <Link href={agentChatHref(row.id)}>
+                                                            <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
+                                                            {t("settings.agents.chat")}
+                                                        </Link>
+                                                    ) : (
+                                                        <Link
+                                                            href={CODE_TASK_HREF}
+                                                            onClick={() =>
+                                                                writeStored(
+                                                                    CODE_AGENT_STORAGE_KEY,
+                                                                    customAgentKey(row.id)
+                                                                )
+                                                            }
+                                                        >
+                                                            <Code2 className="h-3.5 w-3.5 shrink-0" />
+                                                            {t("settings.agents.newTask")}
+                                                        </Link>
+                                                    )}
                                                 </Button>
-                                            </>
-                                        ) : null}
-                                    </div>
-                                );
-                            })}
-                        </CardBody>
-                    </Card>
-                )}
-            </div>
+                                            ) : null}
+                                            {!readOnly && row.mine !== false ? (
+                                                <>
+                                                    <Button
+                                                        type="button"
+                                                        size="icon-sm"
+                                                        variant="ghost"
+                                                        aria-label={t("settings.agents.edit")}
+                                                        title={t("settings.agents.edit")}
+                                                        onClick={() => setEditing(row)}
+                                                    >
+                                                        <Pencil className="size-4 shrink-0" />
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="icon-sm"
+                                                        variant="ghost"
+                                                        aria-label={t("settings.agents.delete")}
+                                                        title={t("settings.agents.delete")}
+                                                        onClick={() => setRemoving(row)}
+                                                    >
+                                                        <Trash2 className="size-4 shrink-0" />
+                                                    </Button>
+                                                </>
+                                            ) : null}
+                                        </div>
+                                    );
+                                })}
+                            </CardBody>
+                        </Card>
+                    )}
+                </div>
             ) : null}
             <WorkEditor
                 tuning={tuning}
@@ -537,7 +623,11 @@ function WorkEditor({
                         <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>
                             {t("settings.agents.cancel")}
                         </Button>
-                        <Button type="submit" aria-disabled={unchanged || pending} disabled={pending}>
+                        <Button
+                            type="submit"
+                            aria-disabled={unchanged || pending}
+                            disabled={pending}
+                        >
                             {t("settings.agents.save")}
                         </Button>
                     </DialogFooter>
@@ -686,7 +776,9 @@ function AgentEditor({
             <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>
-                        {saved ? t("settings.agents.editor.titleEdit") : t("settings.agents.editor.titleNew")}
+                        {saved
+                            ? t("settings.agents.editor.titleEdit")
+                            : t("settings.agents.editor.titleNew")}
                     </DialogTitle>
                     <DialogDescription>{t("settings.agents.editor.body")}</DialogDescription>
                 </DialogHeader>
@@ -698,7 +790,10 @@ function AgentEditor({
                         const problem = agentFieldError(field.key, values[field.key]);
                         const id = `agent-${field.key}`;
                         return (
-                            <div key={field.key} className={cn(settingType.body, "flex flex-col gap-1")}>
+                            <div
+                                key={field.key}
+                                className={cn(settingType.body, "flex flex-col gap-1")}
+                            >
                                 <label htmlFor={id}>
                                     {field.label}
                                     {field.required ? " *" : ""}
@@ -711,13 +806,7 @@ function AgentEditor({
                                     aria-invalid={problem ? true : undefined}
                                     onChange={(event) => set(field.key, event.target.value)}
                                 />
-                                <span
-                                    className={
-                                        problem
-                                            ? settingType.error
-                                            : settingType.hint
-                                    }
-                                >
+                                <span className={problem ? settingType.error : settingType.hint}>
                                     {problem ? t("settings.agents.errors.too_long") : field.hint}
                                 </span>
                             </div>
@@ -726,34 +815,45 @@ function AgentEditor({
                     {!advanced ? (
                         <button
                             type="button"
-                            className={cn(settingType.small, "self-start text-muted-foreground underline-offset-2 hover:text-foreground hover:underline")}
+                            className={cn(
+                                settingType.small,
+                                "self-start text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                            )}
                             onClick={() => setAdvanced(true)}
                         >
                             {t("settings.agents.editor.engineMore")}
                         </button>
                     ) : (
-                    <div className={cn(settingType.body, "flex flex-col gap-1")}>
-                        <label htmlFor="agent-engine">{t("settings.agents.editor.engine")}</label>
-                        <Select
-                            id="agent-engine"
-                            searchable
-                            value={values.engine}
-                            options={engineOptions}
-                            onValueChange={(engine) =>
-                                // Another tool has other accounts and models.
-                                setValues((current) =>
-                                    current.engine === engine
-                                        ? current
-                                        : { ...current, engine, account: null, models: [], modelPolicy: "preferred" }
-                                )
-                            }
-                        />
-                        <span className={settingType.hint}>
-                            {onPolar
-                                ? t("settings.agents.editor.enginePolarHint")
-                                : t("settings.agents.editor.engineToolHint")}
-                        </span>
-                    </div>
+                        <div className={cn(settingType.body, "flex flex-col gap-1")}>
+                            <label htmlFor="agent-engine">
+                                {t("settings.agents.editor.engine")}
+                            </label>
+                            <Select
+                                id="agent-engine"
+                                searchable
+                                value={values.engine}
+                                options={engineOptions}
+                                onValueChange={(engine) =>
+                                    // Another tool has other accounts and models.
+                                    setValues((current) =>
+                                        current.engine === engine
+                                            ? current
+                                            : {
+                                                  ...current,
+                                                  engine,
+                                                  account: null,
+                                                  models: [],
+                                                  modelPolicy: "preferred"
+                                              }
+                                    )
+                                }
+                            />
+                            <span className={settingType.hint}>
+                                {onPolar
+                                    ? t("settings.agents.editor.enginePolarHint")
+                                    : t("settings.agents.editor.engineToolHint")}
+                            </span>
+                        </div>
                     )}
                     <div className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span>{t("settings.agents.editor.instructions")} *</span>
@@ -765,11 +865,7 @@ function AgentEditor({
                             onChange={(instructions) => set("instructions", instructions)}
                         />
                         <span
-                            className={
-                                instructionsProblem
-                                    ? settingType.error
-                                    : settingType.hint
-                            }
+                            className={instructionsProblem ? settingType.error : settingType.hint}
                         >
                             {instructionsProblem
                                 ? t("settings.agents.errors.too_long")
@@ -785,7 +881,12 @@ function AgentEditor({
                     />
                     {onPolar ? (
                         <>
-                            <label className={cn(settingType.body, "flex items-center justify-between gap-3")}>
+                            <label
+                                className={cn(
+                                    settingType.body,
+                                    "flex items-center justify-between gap-3"
+                                )}
+                            >
                                 <span className="min-w-0">
                                     <span className="block">{t("settings.agents.editor.web")}</span>
                                     <span className={cn(settingType.hint, "block")}>
@@ -839,7 +940,12 @@ function AgentEditor({
                         onChange={(permission) => set("permission", permission)}
                     />
                     {admin ? (
-                        <label className={cn(settingType.body, "flex items-center justify-between gap-3")}>
+                        <label
+                            className={cn(
+                                settingType.body,
+                                "flex items-center justify-between gap-3"
+                            )}
+                        >
                             <span className="min-w-0">
                                 <span className="block">{t("settings.agents.editor.shared")}</span>
                                 <span className={cn(settingType.hint, "block")}>
