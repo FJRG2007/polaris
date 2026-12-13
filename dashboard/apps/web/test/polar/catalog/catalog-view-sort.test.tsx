@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 /**
- * Sort is table-only: the choice a header makes narrows the server's order
- * while the table is on screen, but cards never asked to be sorted and must
- * not start asking just because a header was clicked earlier in the visit.
+ * The table is the marketplace's only view: there is no layout to pick, a
+ * layout kept by an older version ("cards") is ignored, and a header's sort
+ * always reaches the server's order.
  */
 
 import { MessagesWrapper } from "../../setup/i18n";
@@ -33,11 +33,17 @@ vi.mock("@/components/polar/model-market-filters", async (importOriginal) => {
     return { ...actual, FilterBar: () => null };
 });
 
-vi.mock("@/components/polar/model-market-grid", () => ({
-    ModelGrid: () => <div data-testid="cards-view" />
-}));
-
 vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@/components/polar/computers/computer-actions", () => ({
+    listComputersAction: async () => [],
+    localInstallAction: async () => ({}),
+    modelCatalogueAction: async () => ({ models: [] })
+}));
+vi.mock("@/app/(app)/apps/servers/server-models-actions", () => ({
+    serverModelsAction: async () => null,
+    serverModelInstallAction: async () => ({}),
+    serverModelCatalogueAction: async () => ({ models: [] })
+}));
 
 const { MarketSection } = await import("@/components/polar/model-market");
 
@@ -88,8 +94,27 @@ function lastSort() {
     return (input as { sort: unknown }).sort;
 }
 
-describe("sort is scoped to the table", () => {
-    it("only sends a sort while the table is on screen", async () => {
+describe("the table is the only view", () => {
+    it("draws the table at once, with no layout toggle, even with a stored cards preference", async () => {
+        // What an older version kept for a browser that picked the cards.
+        vi.stubGlobal("localStorage", {
+            getItem: (key: string) => (key === "polaris.market.view" ? "cards" : null),
+            setItem: () => undefined,
+            removeItem: () => undefined
+        });
+        searchMarketAction.mockResolvedValue({ items: ITEMS, nextCursor: null });
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }));
+
+        render(<MarketSection scopes="instance" />, { wrapper: MessagesWrapper });
+
+        expect(await screen.findByRole("table", { name: "Models" })).toBeTruthy();
+        expect(await screen.findByRole("row", { name: "Open Model A" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Cards" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Table" })).toBeNull();
+        expect(screen.queryByRole("group", { name: "Layout" })).toBeNull();
+    });
+
+    it("sends the sort a header picks, and drops it on the third press", async () => {
         searchMarketAction.mockResolvedValue({ items: ITEMS, nextCursor: null });
         vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }));
 
@@ -98,21 +123,12 @@ describe("sort is scoped to the table", () => {
         await waitFor(() => expect(searchMarketAction).toHaveBeenCalled());
         expect(lastSort()).toBeNull();
 
-        // Cards is the default view: it has no headers to sort by.
-        expect(screen.getByTestId("cards-view")).not.toBeNull();
-
-        fireEvent.click(screen.getByRole("button", { name: "Table" }));
         const priceHeader = await screen.findByRole("button", { name: "Input $/M" });
-
         fireEvent.click(priceHeader);
         await waitFor(() => expect(lastSort()).toEqual({ by: "priceIn", dir: "asc" }));
-
-        // Back to cards: the sort chosen in the table must not follow it.
-        fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+        fireEvent.click(screen.getByRole("button", { name: "Input $/M" }));
+        await waitFor(() => expect(lastSort()).toEqual({ by: "priceIn", dir: "desc" }));
+        fireEvent.click(screen.getByRole("button", { name: "Input $/M" }));
         await waitFor(() => expect(lastSort()).toBeNull());
-
-        // Returning to the table picks the same column up again.
-        fireEvent.click(screen.getByRole("button", { name: "Table" }));
-        await waitFor(() => expect(lastSort()).toEqual({ by: "priceIn", dir: "asc" }));
     });
 });

@@ -1,19 +1,28 @@
 "use client";
 
 /**
- * The marketplace as a table: the same models, search and filters as the
- * cards, laid out to compare limits and prices side by side. Every column the
- * database stores is sortable there (`MARKET_SORTS`), so a sort holds across
- * every page rather than only the rows already loaded. A figure no source
- * published is a dash, never a guess. A row opens the model's drawer.
+ * The marketplace's one view: the models, searched and filtered by the
+ * server, laid out to compare limits and prices side by side. Every column the
+ * database stores is sortable (`MARKET_SORTS`), so a sort holds across every
+ * page rather than only the rows already loaded. A figure no source published
+ * is a dash, never a guess. A row opens the model's drawer, which holds every
+ * figure and action, so a column dropped for room is never out of reach.
+ *
+ * Columns size to their content and fill the width they are given. When the
+ * table is narrower than its columns need, the least telling ones are dropped,
+ * lowest priority first (`visibleColumns`), before the table ever scrolls
+ * sideways.
  */
 
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn, settingType, Skeleton } from "@polaris/ui";
 import type { MarketItem } from "@/lib/marketplace/picks";
+import { IntegrationLogo } from "@/components/logos";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { marketLogoCandidates } from "@/lib/marketplace/logo";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { list, price } from "@/components/polar/model-market-card";
+import { list, MakerLogo, price } from "@/components/polar/model-market-card";
 import type { MarketSort, MarketSortBy } from "@/lib/marketplace/search";
 import { VirtualTableBody } from "@/components/paged-list/virtual-table-body";
 
@@ -23,6 +32,8 @@ type MarketKey = Parameters<ReturnType<typeof useTranslations<"modelMarket">>>[0
 const ROW_ESTIMATE = 44;
 /** Rows drawn while the first answer is on the way. */
 const SKELETON_ROWS = 8;
+/** Provider marks drawn in a row before the count says the rest. */
+const PROVIDER_MARKS = 3;
 
 export const DASH = "-";
 
@@ -54,14 +65,75 @@ export function nextSort(current: MarketSort | null, by: MarketSortBy): MarketSo
     return null;
 }
 
-interface Column {
+/** What `visibleColumns` weighs: the room a column needs, and when it gives way. */
+export interface ColumnRoom {
     id: string;
+    /** Room the column needs, in rem, padding included. */
+    rem: number;
+    /** Dropped for room in this order, lowest first; absent is never dropped. */
+    priority?: number;
+}
+
+interface Column extends ColumnRoom {
     sort: MarketSortBy | null;
     /** Numbers line up on the end. */
     numeric?: boolean;
-    /** A cell of free text: truncated, with the whole of it on hover. */
+    /** A cell of free text: truncated past this width, with the whole of it on hover. */
     width?: string;
     cell: (model: MarketItem) => { text: string; title?: string };
+}
+
+/** The added mark: the first to give way, since the row's button says it too. */
+export const ADDED_COLUMN: ColumnRoom = { id: "added", rem: 5.5, priority: 0 };
+/** The row's actions, always drawn. */
+export const ACTIONS_COLUMN: ColumnRoom = { id: "actions", rem: 7.5 };
+
+/**
+ * The columns that fit `width` pixels: every one while they all fit, else the
+ * lowest priorities dropped one at a time until the rest do. A null width (not
+ * measured yet, or no layout at all) keeps every column. Pure.
+ */
+export function visibleColumns<C extends ColumnRoom>(
+    columns: readonly C[],
+    width: number | null,
+    remPx = 16
+): C[] {
+    if (width === null || width <= 0) return [...columns];
+    const room = width / remPx;
+    const droppable = columns
+        .filter((column) => column.priority !== undefined)
+        .sort((a, b) => a.priority! - b.priority!);
+    const dropped = new Set<string>();
+    let need = columns.reduce((sum, column) => sum + column.rem, 0);
+    for (const column of droppable) {
+        if (need <= room) break;
+        dropped.add(column.id);
+        need -= column.rem;
+    }
+    return columns.filter((column) => !dropped.has(column.id));
+}
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** The element's width, followed as it resizes; null until measured, or where there is no layout. */
+function useWidth(element: RefObject<HTMLElement | null>): number | null {
+    const [width, setWidth] = useState<number | null>(null);
+    useIsomorphicLayoutEffect(() => {
+        const node = element.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        const measure = () => setWidth(node.clientWidth || null);
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, [element]);
+    return width;
+}
+
+/** The root font size, so the rem estimates follow the reader's text size. */
+function rootRem(): number {
+    if (typeof window === "undefined") return 16;
+    return Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
 function known(text: string, title?: string): { text: string; title?: string } {
@@ -92,51 +164,77 @@ export function marketColumns(words: ColumnWords): Column[] {
         {
             id: "model",
             sort: "name",
-            width: "w-[16rem] max-w-[16rem]",
+            width: "max-w-[18rem]",
+            rem: 13,
             cell: (model) => known(model.name, `${model.name}\n${model.modelId}`)
         },
         {
             id: "maker",
             sort: "maker",
-            width: "w-[10rem] max-w-[10rem]",
+            width: "max-w-[10rem]",
+            rem: 7,
+            priority: 9,
             cell: (model) => or(model.maker || null)
         },
         {
             id: "providers",
             sort: null,
             numeric: true,
+            rem: 6.5,
+            priority: 6,
             cell: (model) => or(model.providers ? String(model.providers) : null)
         },
         {
             id: "context",
             sort: "context",
             numeric: true,
+            rem: 5.5,
             cell: (model) => tokens(model.contextTokens)
         },
         {
             id: "maxOutput",
             sort: "maxOutput",
             numeric: true,
+            rem: 6.5,
+            priority: 5,
             cell: (model) => tokens(model.maxOutputTokens)
         },
         {
             id: "maxInput",
             sort: "maxInput",
             numeric: true,
+            rem: 6,
+            priority: 1,
             cell: (model) => tokens(model.maxInputTokens)
         },
-        { id: "priceIn", sort: "priceIn", numeric: true, cell: (model) => cost(model.priceIn) },
+        {
+            id: "priceIn",
+            sort: "priceIn",
+            numeric: true,
+            rem: 6,
+            cell: (model) => cost(model.priceIn)
+        },
         {
             id: "priceCachedIn",
             sort: "priceCachedIn",
             numeric: true,
+            rem: 6.5,
+            priority: 2,
             cell: (model) => cost(model.priceCachedIn)
         },
-        { id: "priceOut", sort: "priceOut", numeric: true, cell: (model) => cost(model.priceOut) },
+        {
+            id: "priceOut",
+            sort: "priceOut",
+            numeric: true,
+            rem: 6.5,
+            cell: (model) => cost(model.priceOut)
+        },
         {
             id: "speed",
             sort: "speed",
             numeric: true,
+            rem: 5.5,
+            priority: 8,
             cell: (model) => {
                 if (!model.tokensPerSec) return or(null);
                 const full = words.tokensPerSec(model.tokensPerSec);
@@ -149,7 +247,9 @@ export function marketColumns(words: ColumnWords): Column[] {
         {
             id: "modalities",
             sort: null,
-            width: "w-[10rem] max-w-[10rem]",
+            width: "max-w-[10rem]",
+            rem: 9,
+            priority: 3,
             cell: (model) => {
                 const inputs = list(model.inputs).join(", ");
                 const outputs = list(model.outputs).join(", ");
@@ -161,13 +261,17 @@ export function marketColumns(words: ColumnWords): Column[] {
         {
             id: "license",
             sort: "license",
-            width: "w-[8rem] max-w-[8rem]",
+            width: "max-w-[8rem]",
+            rem: 6.5,
+            priority: 4,
             cell: (model) => or(model.license || null)
         },
         {
             id: "score",
             sort: "score",
             numeric: true,
+            rem: 5,
+            priority: 7,
             cell: (model) =>
                 model.score === null
                     ? or(null)
@@ -179,6 +283,34 @@ export function marketColumns(words: ColumnWords): Column[] {
                       )
         }
     ];
+}
+
+/** The providers' own marks, side by side, before how many there are. */
+function ProviderStack({ names, children }: { names: readonly string[]; children: ReactNode }) {
+    const shown = names.slice(0, PROVIDER_MARKS);
+    return (
+        <span className="inline-flex items-center justify-end gap-1.5">
+            {shown.length > 0 ? (
+                <span
+                    className="flex shrink-0 items-center gap-1"
+                    aria-hidden
+                    data-provider-marks=""
+                >
+                    {shown.map((name) => (
+                        <IntegrationLogo
+                            key={name}
+                            slug={
+                                marketLogoCandidates({ id: "", source: "", maker: name })[0] ?? name
+                            }
+                            name={name}
+                            className="size-4"
+                        />
+                    ))}
+                </span>
+            ) : null}
+            {children}
+        </span>
+    );
 }
 
 function SortHeader({
@@ -201,7 +333,7 @@ function SortHeader({
             scope="col"
             aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
             className={cn(
-                "whitespace-nowrap px-3 py-2 font-medium",
+                "whitespace-nowrap px-3 py-2 font-medium normal-case",
                 column.numeric ? "text-end" : "text-start"
             )}
         >
@@ -234,7 +366,8 @@ export function ModelTable({
     dimmed,
     onMore,
     onOpen,
-    renderActions
+    renderActions,
+    renderSpeed
 }: {
     /** Null while the first answer is on the way: the header shows, the rows are skeletons. */
     items: readonly MarketItem[] | null;
@@ -249,26 +382,40 @@ export function ModelTable({
     onOpen: (model: MarketItem) => void;
     /** The row's actions, on one line. */
     renderActions: (model: MarketItem) => ReactNode;
+    /** The speed cell of a model that runs locally (its estimate on the picked place); null for the published figure. */
+    renderSpeed?: (model: MarketItem) => ReactNode | null;
 }) {
     const t = useTranslations("modelMarket");
     const locale = useLocale();
-    const columns = marketColumns({
+    const frame = useRef<HTMLDivElement>(null);
+    const width = useWidth(frame);
+    const all = marketColumns({
         locale,
         unknown: t("table.unknown"),
         tokensPerSec: (count) => t("card.tokensPerSec", { count: String(count) }),
         perSecond: (count) => t("table.tokensPerSec", { count: String(count) })
     });
-    const span = columns.length + 2;
+    const fitted = visibleColumns<ColumnRoom>(
+        [...all, ADDED_COLUMN, ACTIONS_COLUMN],
+        width,
+        rootRem()
+    );
+    const shownIds = new Set(fitted.map((column) => column.id));
+    const columns = all.filter((column) => shownIds.has(column.id));
+    const showAdded = shownIds.has(ADDED_COLUMN.id);
+    const span = columns.length + (showAdded ? 2 : 1);
     const label = (id: string) => t(`table.columns.${id}` as MarketKey);
     return (
         <div
+            ref={frame}
             className={cn(
-                "overflow-x-auto rounded-lg border border-border transition-opacity",
+                "w-full overflow-x-auto rounded-lg border border-border transition-opacity",
                 dimmed && "opacity-60"
             )}
             aria-busy={dimmed || loading || items === null}
+            data-market-table=""
         >
-            <table className={cn(settingType.body, "w-full min-w-[80rem]")}>
+            <table className={cn(settingType.body, "w-full")}>
                 <caption className="sr-only">{t("table.caption")}</caption>
                 <thead className={cn(settingType.small, "bg-surface/60 text-muted-foreground")}>
                     <tr>
@@ -281,12 +428,14 @@ export function ModelTable({
                                 onSort={onSort}
                             />
                         ))}
-                        <th
-                            scope="col"
-                            className="whitespace-nowrap px-3 py-2 text-start font-medium"
-                        >
-                            {label("added")}
-                        </th>
+                        {showAdded ? (
+                            <th
+                                scope="col"
+                                className="whitespace-nowrap px-3 py-2 text-start font-medium normal-case"
+                            >
+                                {label("added")}
+                            </th>
+                        ) : null}
                         <th scope="col" className="px-3 py-2">
                             <span className="sr-only">{label("actions")}</span>
                         </th>
@@ -339,39 +488,64 @@ export function ModelTable({
                                     }
                                 }}
                             >
-                                {columns.map((column, at) => {
+                                {columns.map((column) => {
                                     const value = column.cell(model);
+                                    const local =
+                                        column.id === "speed"
+                                            ? (renderSpeed?.(model) ?? null)
+                                            : null;
+                                    const text = (
+                                        <span
+                                            className={cn(
+                                                "block min-w-0",
+                                                column.width && cn("truncate", column.width)
+                                            )}
+                                            title={value.title}
+                                        >
+                                            {value.text}
+                                        </span>
+                                    );
                                     return (
                                         <td
                                             key={column.id}
                                             className={cn(
                                                 "px-3 py-2",
-                                                column.width ?? "whitespace-nowrap",
+                                                !column.width && "whitespace-nowrap",
                                                 column.numeric && "text-end tabular-nums",
-                                                value.text === DASH && "text-muted-foreground",
-                                                at === 0 && "font-medium"
+                                                value.text === DASH &&
+                                                    !local &&
+                                                    "text-muted-foreground"
                                             )}
                                         >
-                                            <span
-                                                className={cn(
-                                                    "block min-w-0",
-                                                    column.width && "truncate"
-                                                )}
-                                                title={value.title}
-                                            >
-                                                {value.text}
-                                            </span>
+                                            {column.id === "model" ? (
+                                                <span className="flex min-w-0 items-center gap-2 font-medium">
+                                                    <MakerLogo model={model} className="size-5" />
+                                                    {text}
+                                                </span>
+                                            ) : column.id === "providers" ? (
+                                                <ProviderStack names={model.providerNames ?? []}>
+                                                    {text}
+                                                </ProviderStack>
+                                            ) : local ? (
+                                                <span className="inline-flex justify-end">
+                                                    {local}
+                                                </span>
+                                            ) : (
+                                                text
+                                            )}
                                         </td>
                                     );
                                 })}
-                                <td
-                                    className={cn(
-                                        "whitespace-nowrap px-3 py-2",
-                                        !model.added && "text-muted-foreground"
-                                    )}
-                                >
-                                    {model.added ? t("table.added") : DASH}
-                                </td>
+                                {showAdded ? (
+                                    <td
+                                        className={cn(
+                                            "whitespace-nowrap px-3 py-2",
+                                            !model.added && "text-muted-foreground"
+                                        )}
+                                    >
+                                        {model.added ? t("table.added") : DASH}
+                                    </td>
+                                ) : null}
                                 <td
                                     className="whitespace-nowrap px-3 py-2"
                                     onClick={(event) => event.stopPropagation()}

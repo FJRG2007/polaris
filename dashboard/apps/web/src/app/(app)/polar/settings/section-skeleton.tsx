@@ -13,9 +13,16 @@ export type SkeletonPart =
     | { kind: "block" }
     | { kind: "banner" };
 
-export function SectionSkeleton({ parts }: { parts: readonly SkeletonPart[] }) {
+export function SectionSkeleton({
+    parts,
+    wide = false
+}: {
+    parts: readonly SkeletonPart[];
+    /** The page it stands for takes the whole width (`data-wide`, see the layout). */
+    wide?: boolean;
+}) {
     return (
-        <div className="flex min-w-0 flex-col gap-6" aria-hidden>
+        <div className="flex min-w-0 flex-col gap-6" aria-hidden data-wide={wide ? "" : undefined}>
             <div className="flex flex-col gap-1.5">
                 <Skeleton className="h-4 w-40" />
                 <Skeleton className="h-3 w-full max-w-md" />

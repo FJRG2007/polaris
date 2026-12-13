@@ -5,6 +5,11 @@
  * Polaris app's settings do: being in the settings is a place of its own, and
  * Back to chat leaves it. The layout stays put while a page changes, so only
  * the page waits on its own loading shape.
+ *
+ * Pages are a reading column wide, except a page built around a wide table
+ * (the Model marketplace, Installed models, AI providers): it marks its root
+ * `data-wide` and takes the whole width, so its columns are not squeezed into
+ * a sideways scroll.
  */
 
 import type { ReactNode } from "react";
@@ -37,7 +42,7 @@ export default async function PolarSettingsLayout({ children }: { children: Reac
         <div className={cn(PAGE_BLEED, "flex")}>
             <SettingsWithSidebar sections={sections}>
                 <SectionFromHash ids={sections} />
-                <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-6">
+                <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-6 has-[[data-wide]]:max-w-none">
                     {children}
                 </div>
             </SettingsWithSidebar>

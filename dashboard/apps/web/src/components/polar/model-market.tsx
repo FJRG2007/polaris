@@ -2,22 +2,25 @@
 
 /**
  * The model marketplace page: the stored catalog, filtered and paged by the
- * server, as cards loaded while scrolled or as a sortable, virtualized table -
- * the choice is kept per browser. A row opens the model drawer, with its
- * per-provider prices and the router's measured success and latency. A model
- * is added for one scope at a time (the person, an organization, the
- * deployment) and shows in Polar's model picker for the people that scope
- * covers.
+ * server, as one sortable, virtualized table. A row opens the model drawer,
+ * with every action the model has and its per-provider prices and the
+ * router's measured success and latency. A model is added for one scope at a
+ * time (the person, an organization, the deployment) and shows in Polar's
+ * model picker for the people that scope covers.
+ *
+ * It is also the one place models are found to run locally: open-weight
+ * models with their fit and speed on the picked computer or server, the
+ * Hub's builds, and the hand-picked models for that place, all downloaded
+ * from here. Local models manages what is already installed.
  */
 
-import { LayoutGrid, RefreshCw, Table2, X } from "lucide-react";
+import { Download, RefreshCw, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { ModelCard } from "@/components/polar/model-market-card";
-import { ModelGrid } from "@/components/polar/model-market-grid";
-import { MarketGridSkeleton } from "@/components/polar/model-market-skeleton";
+import { LocalSpeed, ModelCard } from "@/components/polar/model-market-card";
+import { LocalPicks } from "@/components/polar/model-market-picks";
 import { ModelTable } from "@/components/polar/model-market-table";
 import { ModelDrawer } from "@/components/polar/model-market-drawer";
 import type { MarketSort } from "@/lib/marketplace/search";
@@ -56,9 +59,6 @@ import {
     searchMarketAction
 } from "@/app/(app)/polar/settings/marketplace/actions";
 
-/** How the models are laid out; the choice is kept for the browser. */
-type MarketView = "cards" | "table";
-const VIEW_KEY = "polaris.market.view";
 /** The first page of each recent question, kept for the tab so a return draws at once. */
 const PAGE_KEY = "polaris.market.page";
 const PAGES_KEPT = 8;
@@ -217,29 +217,10 @@ export function MarketSection({
     const generation = useRef(0);
     const [hfConnected, setHfConnected] = useState<boolean | null>(null);
     const [hfDialog, setHfDialog] = useState(false);
-    const [view, setView] = useState<MarketView>("cards");
     const [sort, setSort] = useState<MarketSort | null>(null);
-    const order = view === "table" ? sort : null;
     // The list on screen came from the tab's copy and is being checked again.
     const [fromKept, setFromKept] = useState(false);
     const [opened, setOpened] = useState<MarketItem | null>(null);
-
-    // The browser's layout, after the first paint so the server's render matches.
-    useEffect(() => {
-        try {
-            if (window.localStorage.getItem(VIEW_KEY) === "table") setView("table");
-        } catch {
-            // No storage: cards, as always.
-        }
-    }, []);
-    const pickView = (next: MarketView) => {
-        setView(next);
-        try {
-            window.localStorage.setItem(VIEW_KEY, next);
-        } catch {
-            // Kept for this visit only.
-        }
-    };
 
     const huggingFaceStatus = admin?.huggingFaceStatus;
     useEffect(() => {
@@ -250,7 +231,7 @@ export function MarketSection({
         ).then((result) => setHfConnected(result?.connected ?? false));
     }, [huggingFaceStatus]);
 
-    // What is already downloaded somewhere this person may use; the cards work without it.
+    // What is already downloaded somewhere this person may use; the list works without it.
     const readInstalled = useCallback(() => {
         void fetch("/api/polar/marketplace/local?installed=1", { cache: "no-store" })
             .then(async (response) =>
@@ -291,11 +272,11 @@ export function MarketSection({
             uncensored: filters.uncensored ? true : null,
             maxPriceIn: filters.maxPriceIn,
             minContext: filters.minContext,
-            sort: order,
+            sort,
             cursor,
             scope
         }),
-        [filters, scope, order]
+        [filters, scope, sort]
     );
 
     /** The first page of a new question; whatever was asking before is dropped. */
@@ -356,7 +337,7 @@ export function MarketSection({
         return () => clearTimeout(timer);
     }, [load, filters.q]);
 
-    // The card flips at once and goes back if the server refuses.
+    // The row flips at once and goes back if the server refuses.
     const toggle = async (model: MarketItem) => {
         const adding = !model.added;
         const flip = (added: boolean) =>
@@ -478,7 +459,7 @@ export function MarketSection({
     );
 
     return (
-        <section className="space-y-3">
+        <section className="space-y-3" data-wide="">
             <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-[1_1_16rem] space-y-1">
                     <h2 className={cn(settingType.body, "font-medium")}>{t("title")}</h2>
@@ -569,31 +550,6 @@ export function MarketSection({
                 </div>
             ) : null}
 
-            <div
-                className="flex flex-wrap items-center gap-2"
-                role="group"
-                aria-label={t("view.label")}
-            >
-                <Button
-                    size="sm"
-                    variant={view === "cards" ? "secondary" : "ghost"}
-                    aria-pressed={view === "cards"}
-                    onClick={() => pickView("cards")}
-                >
-                    <LayoutGrid className="size-4 shrink-0" aria-hidden />
-                    {t("view.cards")}
-                </Button>
-                <Button
-                    size="sm"
-                    variant={view === "table" ? "secondary" : "ghost"}
-                    aria-pressed={view === "table"}
-                    onClick={() => pickView("table")}
-                >
-                    <Table2 className="size-4 shrink-0" aria-hidden />
-                    {t("view.table")}
-                </Button>
-            </div>
-
             {items && local.targets && items.some(isLocal) ? (
                 <FactsTargetPicker
                     targets={local.targets}
@@ -603,13 +559,9 @@ export function MarketSection({
                 />
             ) : null}
 
-            {items === null && (error || view === "cards") ? (
-                error ? null : (
-                    <MarketGridSkeleton />
-                )
-            ) : items !== null && items.length === 0 && !loading ? (
+            {items !== null && items.length === 0 && !loading ? (
                 <p className={settingType.hint}>{t("empty")}</p>
-            ) : view === "table" ? (
+            ) : items === null && error ? null : (
                 <ModelTable
                     items={items}
                     sort={sort}
@@ -619,28 +571,48 @@ export function MarketSection({
                     dimmed={loading && !fromKept && items !== null}
                     onMore={() => void loadMore()}
                     onOpen={setOpened}
-                    renderActions={(model) =>
-                        model.use ? (
-                            <Button
-                                size="xs"
-                                variant={model.added ? "secondary" : "primary"}
-                                aria-pressed={model.added}
-                                disabled={busy}
-                                onClick={() => void toggle(model)}
-                            >
-                                {model.added ? t("card.remove") : t("card.add")}
-                            </Button>
+                    renderSpeed={(model) =>
+                        isLocal(model) ? (
+                            <LocalSpeed model={model} local={local.factsFor(model)} />
                         ) : null
                     }
-                />
-            ) : items === null ? null : (
-                <ModelGrid
-                    items={items}
-                    hasMore={next !== null}
-                    loading={more}
-                    dimmed={loading && !fromKept}
-                    onMore={() => void loadMore()}
-                    renderCard={renderCard}
+                    renderActions={(model) => {
+                        const download = t(
+                            installed.has(repoKey(model)) ? "table.downloaded" : "table.download",
+                            { name: model.name }
+                        );
+                        return (
+                            <>
+                                {isLocal(model) && model.kind === "text" ? (
+                                    <Button
+                                        size="xs"
+                                        variant="secondary"
+                                        aria-label={download}
+                                        title={download}
+                                        onClick={() =>
+                                            setDownloading({
+                                                repo: model.modelId,
+                                                name: model.name
+                                            })
+                                        }
+                                    >
+                                        <Download className="size-3.5 shrink-0" aria-hidden />
+                                    </Button>
+                                ) : null}
+                                {model.use ? (
+                                    <Button
+                                        size="xs"
+                                        variant={model.added ? "secondary" : "primary"}
+                                        aria-pressed={model.added}
+                                        disabled={busy}
+                                        onClick={() => void toggle(model)}
+                                    >
+                                        {model.added ? t("card.remove") : t("card.add")}
+                                    </Button>
+                                ) : null}
+                            </>
+                        );
+                    }}
                 />
             )}
 
@@ -650,6 +622,10 @@ export function MarketSection({
                     onClose={() => setOpened(null)}
                     card={renderCard(openedModel)}
                 />
+            ) : null}
+
+            {filters.runsOn.some((place) => place !== "cloud") ? (
+                <LocalPicks targetKey={local.targetKey} targets={local.targets} />
             ) : null}
 
             {filters.runsOn.some((place) => place !== "cloud") ? (

@@ -46,9 +46,10 @@ const modelId = z
     .max(200)
     .regex(/^[^\s/][^\s]*$/);
 
-/** Only what is read: the id of each entry, its name, and the kind the
- *  provider states. Entries that are not usable, or not chat models
- *  (`listedAsChat`), are skipped rather than failing the whole list. */
+/** Only what is read: the id of each entry, its name, the kind the provider
+ *  states, and the model it is another name for (`alias_of`). Entries that are
+ *  not usable, or not chat models (`listedAsChat`), are skipped rather than
+ *  failing the whole list. */
 const entries = z.array(z.unknown()).max(10_000);
 /** The OpenAI-compatible `{ data }`, or `{ models }` as some endpoints (Free.ai) answer. */
 const modelListSchema = z.union([
@@ -58,32 +59,59 @@ const modelListSchema = z.union([
 const entrySchema = z.object({
     id: modelId,
     name: z.string().trim().min(1).max(200).optional(),
-    type: z.string().max(100).optional().catch(undefined)
+    type: z.string().max(100).optional().catch(undefined),
+    alias_of: z.string().trim().max(200).optional().catch(undefined)
 });
 
-/** One endpoint's answer as model rows, or an empty list for anything else. Pure. */
+type EndpointModelRow = { slug: string; provider: string; modelId: string; name: string };
+
+/**
+ * One endpoint's answer as model rows, or an empty list for anything else.
+ *
+ * Two things a list may do that a picker must not repeat: name one model
+ * twice, as an alias (`auto` with `alias_of: "qwen7b"`) beside the model it
+ * stands for, and give different models one display name. An alias of a model
+ * the same list carries is left out of the picker - its target is there - and
+ * stays callable by its id, which nothing here refuses. Models of one provider
+ * that still share a name are told apart by their id ("Qwen4 35B - qwen-coder").
+ * Pure.
+ */
+
 export function parseEndpointModels(
     provider: string,
     payload: unknown,
     most = MAX_MODELS
-): Array<{ slug: string; provider: string; modelId: string; name: string }> {
+): EndpointModelRow[] {
     const parsed = modelListSchema.safeParse(payload);
     if (!parsed.success) return [];
     const seen = new Set<string>();
-    const rows: Array<{ slug: string; provider: string; modelId: string; name: string }> = [];
+    const listed: Array<z.infer<typeof entrySchema>> = [];
     for (const raw of parsed.data) {
         const entry = entrySchema.safeParse(raw);
         if (!entry.success || seen.has(entry.data.id) || !listedAsChat(entry.data)) continue;
         seen.add(entry.data.id);
-        rows.push({
-            slug: `${provider}/${entry.data.id}`,
-            provider,
-            modelId: entry.data.id,
-            name: entry.data.name ?? entry.data.id
-        });
-        if (rows.length >= most) break;
+        listed.push(entry.data);
     }
-    return rows;
+    const kept = listed
+        .filter(
+            (entry) => !entry.alias_of || entry.alias_of === entry.id || !seen.has(entry.alias_of)
+        )
+        .slice(0, most);
+    const named = new Map<string, number>();
+    for (const entry of kept) {
+        const name = (entry.name ?? entry.id).toLowerCase();
+        named.set(name, (named.get(name) ?? 0) + 1);
+    }
+    return kept.map((entry) => {
+        const name = entry.name ?? entry.id;
+        const shared = (named.get(name.toLowerCase()) ?? 0) > 1 && name !== entry.id;
+        return {
+            slug: `${provider}/${entry.id}`,
+            provider,
+            modelId: entry.id,
+            name: shared ? `${name} - ${entry.id}`.slice(0, 200) : name
+        };
+    });
 }
 
 /** The providers reached by an endpoint of their own, at most `MAX_PROVIDERS`. */

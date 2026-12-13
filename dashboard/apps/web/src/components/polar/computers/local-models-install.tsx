@@ -9,6 +9,11 @@
  * capabilities, which the list around this reads again (faster while
  * something is under way), so a press shows "starting" until that answer
  * arrives and goes back if the press was refused.
+ *
+ * `show` splits the one list in two for the screens that split the work:
+ * Local models manages what a machine already has (`installed`), and the Model
+ * marketplace is where the rest is found and installed (`available`). Every
+ * row is in exactly one of the two, so nothing either screen did is lost.
  */
 
 import Link from "next/link";
@@ -50,6 +55,15 @@ function placeWords(t: Say, place: InstallPlace): Say {
     }) as unknown as Say;
 }
 
+/** Which rows a screen lists: all of them, what the machine has or is getting, or what it could get. */
+export type InstallShow = "all" | "installed" | "available";
+
+/** Whether a row belongs to `show`. Pure. */
+export function inShow(row: Pick<InstallRow, "state">, show: InstallShow): boolean {
+    if (show === "all") return true;
+    return show === "available" ? row.state.kind === "available" : row.state.kind !== "available";
+}
+
 /** A press the runner has not answered yet, by tag (`runtime` for the runtime). */
 type Pending = Record<string, "pull" | "stop" | "remove" | "runtime" | "uninstall">;
 
@@ -62,7 +76,9 @@ export function LocalModelsInstall({
     install,
     onAction,
     loadCatalogue,
-    onChanged
+    onChanged,
+    show = "all",
+    empty
 }: {
     /** The computer's or the server's id, for the heading's own id. */
     id: string;
@@ -74,6 +90,10 @@ export function LocalModelsInstall({
     loadCatalogue: () => Promise<core.ModelCatalogue>;
     /** Read the machine again now; the caller polls faster while `busy` holds. */
     onChanged: () => void;
+    /** Which rows to list (`InstallShow`); every row by default. */
+    show?: InstallShow;
+    /** Drawn in place of the list when `show` leaves no row: where to find more. */
+    empty?: ReactNode;
 }) {
     const t = placeWords(useTranslations("polar"), place);
     const [catalogue, setCatalogue] = useState<core.ModelCatalogue>(core.BUNDLED_MODEL_CATALOGUE);
@@ -103,7 +123,10 @@ export function LocalModelsInstall({
         return () => clearTimeout(timer);
     }, [pending]);
 
-    const rows = useMemo(() => installRows(catalogue, install), [catalogue, install]);
+    const rows = useMemo(
+        () => installRows(catalogue, install).filter((row) => inShow(row, show)),
+        [catalogue, install, show]
+    );
     const visible = showAll ? rows : rows.filter(shownByDefault);
     const hidden = rows.length - rows.filter(shownByDefault).length;
 
@@ -149,7 +172,13 @@ export function LocalModelsInstall({
                     {error}
                 </p>
             ) : null}
-            <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+            {visible.length === 0 && empty ? empty : null}
+            <ul
+                className={cn(
+                    "flex min-w-0 flex-col divide-y divide-border rounded-md border border-border",
+                    visible.length === 0 && "hidden"
+                )}
+            >
                 {visible.map((row) => (
                     <ModelRow
                         key={row.model.id}

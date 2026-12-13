@@ -69,6 +69,26 @@ export interface ModelSelectorProvider {
     }>;
 }
 
+/**
+ * One provider's models with every name told apart: two models one list names
+ * the same ("Qwen4 35B" for several ids) are shown with their id after the
+ * name, so a picker never offers the same line twice. Pure.
+ */
+export function distinctNames<M extends { model: string; name: string }>(
+    models: readonly M[]
+): M[] {
+    const counts = new Map<string, number>();
+    for (const entry of models) {
+        const key = entry.name.toLowerCase();
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return models.map((entry) =>
+        (counts.get(entry.name.toLowerCase()) ?? 0) > 1 && entry.name !== entry.model
+            ? { ...entry, name: `${entry.name} - ${entry.model}` }
+            : entry
+    );
+}
+
 /** The mark a provider draws: the free tier is OpenCode Zen's. */
 function logoSlug(provider: string): string {
     return provider === ZEN_FREE_SLUG ? "opencode" : provider;
@@ -440,7 +460,10 @@ export function ModelSelector({
     const [ordering, setOrdering] = useState(false);
     // The person's own order, in the list and in the search results alike.
     const providers = useMemo(
-        () => applyOrder(given, (entry) => polarSourceKey(entry.provider), prefs.order),
+        () =>
+            applyOrder(given, (entry) => polarSourceKey(entry.provider), prefs.order).map(
+                (entry) => ({ ...entry, models: distinctNames(entry.models) })
+            ),
         [given, prefs.order]
     );
     const recent = useMemo(
@@ -528,7 +551,8 @@ export function ModelSelector({
                                 name: entry.name,
                                 icon: (
                                     <IntegrationLogo
-                                        slug={entry.provider}
+                                        slug={logoSlug(entry.provider)}
+                                        name={entry.name}
                                         className="size-3.5 shrink-0"
                                     />
                                 )
@@ -574,7 +598,7 @@ export function ModelSelector({
                                 }
                             >
                                 <IntegrationLogo
-                                    slug={owner.provider}
+                                    slug={logoSlug(owner.provider)}
                                     name={owner.name}
                                     className="size-3.5 shrink-0"
                                 />

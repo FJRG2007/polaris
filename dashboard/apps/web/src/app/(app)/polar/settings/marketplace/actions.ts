@@ -14,7 +14,7 @@ import { searchMarket } from "@/lib/marketplace/refresh";
 import { pickScopeSchema } from "@/lib/marketplace/pick-scope";
 import { polarChatHref } from "@/lib/polar/chat-link";
 import { marketFacets } from "@/lib/marketplace/facets";
-import { modelProvidersOf, providerCounts } from "@/lib/marketplace/providers";
+import { modelProvidersOf, providerSummaries } from "@/lib/marketplace/providers";
 import {
     addPick,
     authorizeScope,
@@ -35,10 +35,14 @@ export async function searchMarketAction(input: unknown) {
     const page = await searchMarket(search);
     const [items, providers] = await Promise.all([
         cardsFor(user, scope, page.items),
-        providerCounts(page.items)
+        providerSummaries(page.items)
     ]);
     return {
-        items: items.map((item) => ({ ...item, providers: providers[item.id] ?? 0 })),
+        items: items.map((item) => ({
+            ...item,
+            providers: providers[item.id]?.count ?? 0,
+            providerNames: providers[item.id]?.names ?? []
+        })),
         nextCursor: page.nextCursor
     };
 }

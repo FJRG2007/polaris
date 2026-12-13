@@ -97,6 +97,8 @@ export interface MarketItem extends MarketCard {
     added: boolean;
     /** How many providers offer this model (`lib/marketplace/providers.ts`); absent where not asked. */
     providers?: number;
+    /** The names of the first few of those providers, for their marks; absent where not asked. */
+    providerNames?: string[];
 }
 
 /** The cards with, for this viewer, whether chat reaches them, whether they

@@ -2,8 +2,9 @@
 /**
  * The Local models screen: a person who may use the servers' models sees
  * them with what is loaded, its memory and speed, and picks a preset, with no
- * administrator's tabs; an administrator gets Discover, Downloads and Server,
- * and is offered to turn on a model server where there is none. Every word
+ * administrator's tabs; an administrator gets Downloads and Server, the
+ * hand-picked models installed there (finding new ones is the marketplace's,
+ * so there is no Discover tab), and is offered to turn on a model server where there is none. Every word
  * comes from the catalogs, in both languages.
  */
 
@@ -88,11 +89,13 @@ describe("the Local models screen", () => {
         expect(screen.getByText("Presets")).toBeTruthy();
     });
 
-    it("gives an administrator Discover, Downloads and Server, and Unload on a loaded model", async () => {
+    it("gives an administrator Downloads, Server and the installed picks, and Unload on a loaded model", async () => {
         answer = screenOf(true);
         render(wrap(<PolarLocalModels />));
         await screen.findByText(MODEL.tag);
-        for (const tab of ["Discover", "Downloads", "Server"]) expect(screen.getByText(tab)).toBeTruthy();
+        for (const tab of ["Downloads", "Server"]) expect(screen.getByText(tab)).toBeTruthy();
+        expect(screen.queryByText("Discover")).toBeNull();
+        expect(screen.getByText("staff picks list")).toBeTruthy();
         fireEvent.click(screen.getByText("Unload"));
         await waitFor(() => expect(posted).toEqual([{ server: "local", action: { kind: "unload", tag: MODEL.tag } }]));
     });
@@ -124,7 +127,7 @@ describe("the Local models screen", () => {
         answer = screenOf(true);
         render(wrap(<PolarLocalModels />, "es-ES"));
         await screen.findByText(MODEL.tag);
-        expect(screen.getByText("Descubrir")).toBeTruthy();
+        expect(screen.getByText("Descargas")).toBeTruthy();
         expect(screen.getByText("Cargado")).toBeTruthy();
     });
 });

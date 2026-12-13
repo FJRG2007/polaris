@@ -8,10 +8,10 @@
  */
 
 import { Skeleton } from "@polaris/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ServerModelsView } from "@/lib/polar/server-models/service";
-import { LocalModelsInstall } from "@/components/polar/computers/local-models-install";
+import { LocalModelsInstall, type InstallShow } from "@/components/polar/computers/local-models-install";
 import { serverModelCatalogueAction, serverModelInstallAction, serverModelsAction } from "./server-models-actions";
 
 const BUSY_MS = 3_000;
@@ -22,7 +22,17 @@ function busy(view: ServerModelsView | null): boolean {
     return Boolean(view?.jobs.some((job) => job.step !== "failed" && job.step !== "done" && job.step !== "paused"));
 }
 
-export function ServerModels({ serverId }: { serverId: string }) {
+export function ServerModels({
+    serverId,
+    show,
+    empty
+}: {
+    serverId: string;
+    /** Which rows to list; every one by default (`LocalModelsInstall`). */
+    show?: InstallShow;
+    /** Drawn when `show` leaves no row. */
+    empty?: ReactNode;
+}) {
     const t = useTranslations("servers");
     const [view, setView] = useState<ServerModelsView | null>(null);
     const [failed, setFailed] = useState(false);
@@ -61,6 +71,8 @@ export function ServerModels({ serverId }: { serverId: string }) {
                     onAction={(action) => serverModelInstallAction(serverId, action)}
                     loadCatalogue={serverModelCatalogueAction}
                     onChanged={read}
+                    show={show}
+                    empty={empty}
                 />
             ) : failed ? (
                 <p className="text-xs text-muted-foreground">{t("models.unread")}</p>

@@ -3038,10 +3038,10 @@
                     "ports": "This server has no port left for another llama.cpp model."
                 }
             },
-            "nav": "Local models",
-            "title": "Local models",
-            "intro": "The open models on this deployment's own servers. See what is loaded and how fast it answers, and choose a preset of yours for each model.",
-            "introAdmin": "Run open models on your own servers, as LM Studio does on one computer: find them on Hugging Face, see whether each size fits, download, load and tune them. Everything stays on your servers.",
+            "nav": "Installed models",
+            "title": "Installed models",
+            "intro": "The open models installed on this deployment's own servers. See what is loaded and how fast it answers, and choose a preset of yours for each model.",
+            "introAdmin": "The open models installed on your own servers: load, unload and tune them, follow their downloads and set up the model server. Find new ones in the Model marketplace.",
             "unread": "The local models could not be read. Try again in a moment.",
             "noServers": "No models on your servers yet",
             "noServersHint": "Your administrators decide which servers run models. Once one does, its models show here.",
@@ -3051,7 +3051,6 @@
             "notAnswering": "The model server on this server is not answering. It may be restarting; this page tries again by itself.",
             "tabs": {
                 "models": "Models",
-                "discover": "Discover",
                 "downloads": "Downloads",
                 "server": "Server",
                 "presets": "Presets"
@@ -3072,7 +3071,7 @@
             "memory": "{count, plural, =0 {Nothing loaded} one {# loaded, {size} in memory, {gpu} on the GPU} other {# loaded, {size} in memory, {gpu} on the GPU}}",
             "empty": "No models downloaded",
             "emptyHint": "Your administrators have not offered a model on this server yet.",
-            "emptyAdmin": "Find one under Discover and download it.",
+            "emptyAdmin": "Find one in the Model marketplace and download it.",
             "capability": {
                 "vision": "Vision",
                 "tools": "Uses tools",
@@ -3175,10 +3174,9 @@
             "sorts": {
                 "likes": "Most liked"
             },
-            "staffPicks": "Staff picks",
             "find": {
                 "title": "Find models",
-                "hint": "Search every model, uncensored and open-weight ones included, in the Model marketplace and download it to a server or your computer.",
+                "hint": "Search every model, open-weight and uncensored ones included, see whether it fits and how fast it runs, and download it to a server or your computer.",
                 "open": "Find models"
             },
             "uses": {
@@ -3187,7 +3185,7 @@
             "params": "{count}B parameters",
             "checked": "Checked",
             "noDownloads": "No downloads",
-            "noDownloadsHint": "Models you download from Discover show here while they arrive.",
+            "noDownloadsHint": "Models you download from the Model marketplace show here while they arrive.",
             "phase": {
                 "queued": "Waiting",
                 "downloading": "Downloading",
@@ -3276,7 +3274,7 @@
             "unreachable": "{server} is not answering on your computer. Start it and try again.",
             "model-missing": "{server} does not have this model loaded. Load it there and try again.",
             "rate-limited": "{server} is busy right now. Try again in a moment.",
-            "not-allowed": "Your computer no longer allows this address. Add it again under Local models.",
+            "not-allowed": "Your computer no longer allows this address. Add it again under Installed models.",
             "failed": "{server} stopped before answering. Try again."
         }
     },
@@ -4503,7 +4501,7 @@
             }
         },
         "local": {
-            "button": "Local models",
+            "button": "Installed models",
             "title": "Local models on {name}",
             "intro": "Models served on this computer by Ollama, LM Studio, vLLM or llama.cpp show up in Polar while it is online.",
             "none": "No model server found on this computer yet.",
@@ -4630,7 +4628,8 @@
                     "disk": "Not enough free disk on this server.",
                     "unreachable": "The model server is not answering. Try again in a moment."
                 }
-            }
+            },
+            "findEmpty": "Nothing is installed here yet. Find a model in the Model marketplace and install it."
         }
     }
 }

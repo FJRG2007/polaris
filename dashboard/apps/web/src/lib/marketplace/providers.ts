@@ -42,20 +42,60 @@ const SOURCE_NAMES: Readonly<Record<string, string>> = {
     bedrock: "Amazon Bedrock"
 };
 
-/** How many providers offer each model of a page, keyed by entry id. One grouped, indexed read. */
-export async function providerCounts(
+/** Provider names kept per model for the table's marks. */
+export const PROVIDER_NAMES_MOST = 5;
+
+/** The name a provider row is shown by: models.dev files the provider as the maker. Pure. */
+export function providerNameOf(row: { source: string; maker: string }): string {
+    return row.source === "models.dev"
+        ? row.maker || row.source
+        : (SOURCE_NAMES[row.source] ?? row.source);
+}
+
+/**
+ * How many providers offer each model of a page, and the names of the most
+ * common few, keyed by entry id. One grouped, indexed read: one group per
+ * model and provider, so it is bounded by the page, not the catalog.
+ */
+export async function providerSummaries(
     cards: ReadonlyArray<{ id: string; modelId: string }>
-): Promise<Record<string, number>> {
+): Promise<Record<string, { count: number; names: string[] }>> {
     if (cards.length === 0) return {};
     const keys = [...new Set(cards.map((card) => modelKeyOf(card.modelId)).filter(Boolean))];
     const groups = await prisma.modelMarketEntry.groupBy({
-        by: ["modelKey"],
+        by: ["modelKey", "source", "maker"],
         where: { modelKey: { in: keys }, source: { in: [...PROVIDER_SOURCES] } },
         _count: { _all: true }
     });
-    const byKey = new Map(groups.map((group) => [group.modelKey, group._count._all]));
+    const byKey = new Map<string, { count: number; names: Map<string, number> }>();
+    for (const group of groups) {
+        const held = byKey.get(group.modelKey) ?? { count: 0, names: new Map<string, number>() };
+        const name = providerNameOf(group);
+        held.count += group._count._all;
+        held.names.set(name, (held.names.get(name) ?? 0) + group._count._all);
+        byKey.set(group.modelKey, held);
+    }
     return Object.fromEntries(
-        cards.map((card) => [card.id, byKey.get(modelKeyOf(card.modelId)) ?? 0])
+        cards.map((card) => {
+            const held = byKey.get(modelKeyOf(card.modelId));
+            const names = held
+                ? [...held.names.entries()]
+                      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+                      .slice(0, PROVIDER_NAMES_MOST)
+                      .map(([name]) => name)
+                : [];
+            return [card.id, { count: held?.count ?? 0, names }];
+        })
+    );
+}
+
+/** How many providers offer each model of a page, keyed by entry id. */
+export async function providerCounts(
+    cards: ReadonlyArray<{ id: string; modelId: string }>
+): Promise<Record<string, number>> {
+    const summaries = await providerSummaries(cards);
+    return Object.fromEntries(
+        Object.entries(summaries).map(([id, summary]) => [id, summary.count])
     );
 }
 
@@ -132,10 +172,7 @@ export async function modelProvidersOf(
         const target = targets[at];
         return {
             id: row.id,
-            name:
-                row.source === "models.dev"
-                    ? row.maker || row.source
-                    : (SOURCE_NAMES[row.source] ?? row.source),
+            name: providerNameOf(row),
             source: row.source,
             modelId: row.modelId,
             contextTokens: row.contextTokens,

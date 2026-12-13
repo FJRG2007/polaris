@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * A model opened from the table: its card, with every action the card offers,
- * and the providers that serve it - each with the prices and limits it
- * publishes and what Polar measured calling it. The providers last read are
+ * A model opened from the table: its card (the maker's mark, every figure and
+ * every action the model has), and the providers that serve it, each with its
+ * own mark, the prices and limits it publishes and what Polar measured calling
+ * it. The providers last read are
  * kept for the visit and drawn at once, then asked again in the background.
  */
 
@@ -12,6 +13,8 @@ import { runAction } from "@/lib/run-action";
 import { useCallback, useEffect, useState } from "react";
 import type { MarketItem } from "@/lib/marketplace/picks";
 import { price } from "@/components/polar/model-market-card";
+import { IntegrationLogo } from "@/components/logos";
+import { marketLogoCandidates } from "@/lib/marketplace/logo";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { ModelProviderRow } from "@/lib/marketplace/providers";
 import { compactTokens, DASH } from "@/components/polar/model-market-table";
@@ -113,10 +116,24 @@ export function ProviderRows({ entryId }: { entryId: string }) {
                     {rows.map((row) => (
                         <li key={row.id} className="space-y-2 rounded-lg border border-border p-3">
                             <p
-                                className={cn(settingType.body, "truncate font-medium")}
+                                className={cn(
+                                    settingType.body,
+                                    "flex min-w-0 items-center gap-2 font-medium"
+                                )}
                                 title={`${row.name} - ${row.modelId}`}
                             >
-                                {row.name}
+                                <IntegrationLogo
+                                    slug={
+                                        marketLogoCandidates({
+                                            id: row.id,
+                                            source: row.source,
+                                            maker: row.name
+                                        })[0] ?? row.name
+                                    }
+                                    name={row.name}
+                                    className="size-4 shrink-0"
+                                />
+                                <span className="min-w-0 truncate">{row.name}</span>
                             </p>
                             <dl
                                 className={cn(

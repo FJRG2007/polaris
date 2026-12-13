@@ -45,6 +45,7 @@ import { actorForUser } from "@/lib/agents/environments/actor";
 import type { SessionUser } from "@/lib/session";
 import { PolarLocalModels } from "./local-models/polar-local-models";
 import { ComputerModels } from "./local-models/computer-models";
+import { FindModelsCard } from "./local-models/find-models-card";
 import { PolarQuality } from "./polar-quality";
 import { qualitySettings } from "@/lib/polar/quality/settings";
 import { listHookProjects, listHookSets } from "@/lib/polar/user-hooks/store";
@@ -459,7 +460,10 @@ export async function SettingsSectionPage({
             const computers = await sessionCan(user, "agents.manage");
             if (!access.servers && !computers) redirect(settingsSection(FIRST_SETTINGS_SECTION));
             return (
-                <div className="flex flex-col gap-8">
+                <div className="flex flex-col gap-8" data-wide="">
+                    <FindModelsCard
+                        runsOn={[...(computers ? ["computer" as const] : []), ...(access.servers ? ["server" as const] : [])]}
+                    />
                     {computers ? <ComputerModels /> : null}
                     {access.servers ? (
                         <Messages namespaces={["servers", "account"]}>
@@ -482,7 +486,7 @@ export async function SettingsSectionPage({
 async function ProvidersSection({ user }: { user: SessionUser }) {
     const t = await getTranslations("account");
     return (
-        <section className="flex flex-col gap-2">
+        <section className="flex flex-col gap-2" data-wide="">
             <div className="min-w-0">
                 <h2 className="text-sm font-medium text-foreground">{t("aiKeys.page.title")}</h2>
                 <p className={settingType.hint}>{t("aiKeys.page.intro")}</p>

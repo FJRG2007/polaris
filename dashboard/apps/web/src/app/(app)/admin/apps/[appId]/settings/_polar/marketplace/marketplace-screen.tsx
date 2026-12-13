@@ -18,8 +18,8 @@ import { connectHuggingFaceAction, huggingFaceStatusAction, refreshBedrockAction
 export async function PolarMarketplaceScreen() {
     const marketplace = await getTranslations("marketplace");
     return (
-        <Messages namespaces={["modelMarket"]}>
-            <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4">
+        <Messages namespaces={["modelMarket", "polar"]}>
+            <div className="flex w-full min-w-0 flex-col gap-4">
                 <Link
                     data-swipe-back
                     href={appSettingsPath("polar")}

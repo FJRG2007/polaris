@@ -4,17 +4,16 @@
  * Polar settings > Local models: the models on the deployment's own servers,
  * to LM Studio's standard. Everybody who may use them sees what is there,
  * what is loaded, how much memory it holds and how fast it answers, and picks
- * a preset of their own for each model. An administrator also discovers
- * models on Hugging Face with a fit estimate for each quantization on the
- * chosen server, downloads them with pause, resume and cancel, loads and
- * unloads them, sets each model's load settings and defaults, and the model
- * server's own settings.
+ * a preset of their own for each model. An administrator also follows the
+ * downloads with pause, resume and cancel, loads and unloads models, sets
+ * each model's load settings and defaults, and the model server's own
+ * settings. Finding and downloading new models happens in the Model
+ * marketplace (`FindModelsCard` links there, narrowed to what runs locally).
  *
  * Read through a route every few seconds while something moves and slowly
  * otherwise, only while the tab is on screen.
  */
 
-import Link from "next/link";
 import * as core from "@polaris/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -49,7 +48,6 @@ import {
     Pause,
     Play,
     RotateCw,
-    Search,
     Settings2,
     Square,
     Trash2,
@@ -61,7 +59,6 @@ import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 import type { ModelRow, RunnerView } from "@/lib/polar/local-models/runtime";
 import type { DownloadView } from "@/lib/polar/local-models/downloads";
 import type { PresetView } from "@/lib/polar/local-models/presets";
-import { marketplaceHref } from "@/lib/marketplace/address";
 import {
     ENGINES,
     FLASH_ATTENTION,
@@ -79,7 +76,7 @@ import { ServerModels } from "@/app/(app)/apps/servers/server-models";
 import { InferenceFields, LoadFields } from "./local-model-fields";
 
 type Say = ReturnType<typeof useTranslations<"polar">>;
-type Tab = "models" | "discover" | "downloads" | "server" | "presets";
+type Tab = "models" | "downloads" | "server" | "presets";
 
 const BUSY_MS = 3_000;
 const IDLE_MS = 20_000;
@@ -208,7 +205,6 @@ export function PolarLocalModels() {
         { value: "models", label: t("localModels.studio.tabs.models") },
         ...(screen.admin
             ? ([
-                  { value: "discover", label: t("localModels.studio.tabs.discover") },
                   { value: "downloads", label: t("localModels.studio.tabs.downloads") },
                   { value: "server", label: t("localModels.studio.tabs.server") }
               ] as const)
@@ -281,8 +277,16 @@ export function PolarLocalModels() {
                             {shownTab === "models" ? (
                                 <ModelsTab t={t} screen={screen} act={act} onChanged={read} />
                             ) : null}
-                            {shownTab === "discover" && screen.serverId ? (
-                                <DiscoverTab t={t} serverId={screen.serverId} />
+                            {shownTab === "models" && screen.admin && screen.serverId ? (
+                                <ServerModels
+                                    serverId={screen.serverId}
+                                    show="installed"
+                                    empty={
+                                        <p className={settingType.hint}>
+                                            {t("computers.install.findEmpty")}
+                                        </p>
+                                    }
+                                />
                             ) : null}
                             {shownTab === "downloads" ? (
                                 <DownloadsTab t={t} downloads={screen.downloads} act={act} />
@@ -952,42 +956,6 @@ function ToggleRow({
                 <span className={settingType.hint}>{hint}</span>
             </div>
             <Switch checked={checked} onChange={onChange} aria-label={label} />
-        </div>
-    );
-}
-
-// ---- discover -----------------------------------------------------------------
-
-/**
- * Finding models: the search lives in the Model marketplace, which opens
- * narrowed to what runs on a server; the staff picks install from here as
- * before.
- */
-function DiscoverTab({ t, serverId }: { t: Say; serverId: string }) {
-    return (
-        <div className="flex min-w-0 flex-col gap-4">
-            <Card>
-                <CardBody className="flex min-w-0 flex-wrap items-center gap-3">
-                    <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1">
-                        <p className={cn(settingType.body, "font-medium")}>
-                            {t("localModels.studio.find.title")}
-                        </p>
-                        <p className={settingType.hint}>{t("localModels.studio.find.hint")}</p>
-                    </div>
-                    <Button asChild size="sm">
-                        <Link href={marketplaceHref({ runsOn: ["computer", "server"] })}>
-                            <Search className="size-4" aria-hidden />
-                            {t("localModels.studio.find.open")}
-                        </Link>
-                    </Button>
-                </CardBody>
-            </Card>
-            <div className="flex flex-col gap-2">
-                <h3 className={cn(settingType.body, "font-medium")}>
-                    {t("localModels.studio.staffPicks")}
-                </h3>
-                <ServerModels serverId={serverId} />
-            </div>
         </div>
     );
 }
