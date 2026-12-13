@@ -366,12 +366,21 @@ const PROVIDER_FILES: Record<string, { src: string; ink: "mask" | "image" | "chi
     gmicloud: { src: "/logos/providers/gmicloud.webp", ink: "image" },
     // The Spark icon xinghuo.xfyun.cn serves (spark-icon.ico, 32 px: the
     // largest it publishes).
-    xfyun: { src: "/logos/providers/xfyun.webp", ink: "image" }
+    xfyun: { src: "/logos/providers/xfyun.webp", ink: "image" },
+    // oneaiapikey.com/favicon.svg, on its own dark tile.
+    oneaiapikey: { src: "/logos/providers/oneaiapikey.svg", ink: "image" }
 };
 
 /** Index slugs that are a coding agent's own vendor, drawn as that agent. */
 const PROVIDER_AGENTS: Record<string, string> = {
     commandcode: "command-code",
+    // Makers whose agent wears the maker's own mark: Droid's file is Factory's
+    // favicon, Prime Intellect's and Oh My Pi's agents carry the company's mark,
+    // and Hermes's portrait is Nous Research's favicon.
+    factory: "droid",
+    primeintellect: "prime-agent",
+    ohmypi: "omp",
+    nousresearch: "hermes",
     prime: "prime-agent",
     "kimi-code-plan-cn": "kimi",
     "kimi-code-plan-global": "kimi"
@@ -427,12 +436,54 @@ function ProviderMonogram({
     );
 }
 
+/** The name a router files a maker's models under (`zai-org/glm-5`,
+ *  `deepseek-ai/...`) when it is not the maker's slug here: the same company,
+ *  so the same mark. */
+const MAKER_ALIASES: Record<string, string> = {
+    "zai-org": "zai",
+    "z-ai": "zai",
+    "deepseek-ai": "deepseek",
+    "meta-llama": "meta",
+    "meta-models": "meta",
+    mistralai: "mistral",
+    minimaxai: "minimax",
+    "x-ai": "xai",
+    xiaomimimo: "xiaomi",
+    fireworks: "fireworks-ai",
+    "together-ai": "togetherai",
+    "google-ai-studio": "google-ai",
+    "aws-bedrock": "amazon-bedrock",
+    coherelabs: "cohere",
+    novita: "novita-ai",
+    nanogpt: "nano-gpt",
+    "aion-labs": "aion",
+    rekaai: "reka",
+    "reka-ai": "reka",
+    "fal-ai": "fal",
+    bfl: "black-forest-labs",
+    abacusai: "abacus",
+    liquidai: "liquid",
+    regolo: "regolo-ai",
+    "meganova-ai": "meganova",
+    "primalabs-ai": "primalabs",
+    "inference-net": "inference",
+    "inference.net": "inference"
+};
+
+/** The key a slug is looked up by: every map is lowercase, and a router's
+ *  maker prefix is not always (`Qwen/...`, `MiniMaxAI/...`, `~google/...`). */
+function logoKey(slug: string): string {
+    const key = slug.toLowerCase().replace(/^~/, "");
+    return MAKER_ALIASES[key] ?? key;
+}
+
 /** Whether this slug has a logo of its own, which is what the catalog test
  *  asks so a new integration cannot ship drawing the generic block. A model
  *  provider from the catalog is drawn as its own monogram from its name,
  *  which the caller passes (`IntegrationLogo`'s `name`), so the browser is never
  *  shipped the catalog to look it up. */
-export function hasIntegrationLogo(slug: string, name?: string): boolean {
+export function hasIntegrationLogo(given: string, name?: string): boolean {
+    const slug = logoKey(given);
     return (
         Boolean(name) ||
         slug === "virustotal" ||
@@ -449,7 +500,7 @@ export function hasIntegrationLogo(slug: string, name?: string): boolean {
 /** The logo for a marketplace integration slug: its own mark, a monogram from
  *  `name` for a catalog provider without one, a neutral block otherwise. */
 export function IntegrationLogo({
-    slug,
+    slug: given,
     name,
     className
 }: {
@@ -457,6 +508,7 @@ export function IntegrationLogo({
     name?: string;
     className?: string;
 }) {
+    const slug = logoKey(given);
     if (slug === "virustotal") return <VirusTotalLogo className={className} brand />;
     // An agent sign-in listed in the keys table. Drawn as the tool it signs in,
     // which is the thing anybody scanning the column recognizes - the credential's
