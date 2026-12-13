@@ -287,7 +287,8 @@ export function extensionStatement(timeoutMs = 800): Promise<string | null> {
 export interface ProofResult {
     readonly ended: boolean;
     readonly status: unknown;
-    /** The session's key was gone and the server asks for the second step again. */
+    /** The server always answers `false` now (BUG-0387): a lost key, rotor or
+     *  DBSC cookie only unbinds the session and re-enrolls, never asks again. */
     readonly askAgain?: boolean;
 }
 
