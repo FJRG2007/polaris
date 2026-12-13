@@ -91,7 +91,7 @@ export async function setOwnSecurityProfileAction(
         if (!(await twoFactorEnabled(user.id))) return { error: t("profile.needsSecondFactor") };
         if (
             stored === "maximum" &&
-            (await prisma.passkey.count({ where: { userId: user.id } })) === 0
+            (await prisma.passkey.count({ where: { userId: user.id, disabledAt: null } })) === 0
         ) {
             return { error: t("profile.needsKey") };
         }

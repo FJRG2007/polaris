@@ -65,7 +65,7 @@ export async function saveInstanceSecurityAction(
     // where passkeys do not work it would hold everybody's. Holding one proves
     // both that they can sign in and that keys work here.
     if (chosen.requirePhishingResistant !== "off") {
-        const own = await prisma.passkey.count({ where: { userId: admin.id } });
+        const own = await prisma.passkey.count({ where: { userId: admin.id, disabledAt: null } });
         if (own === 0) return { error: t("security.phishing.needOwnKey") };
     }
 

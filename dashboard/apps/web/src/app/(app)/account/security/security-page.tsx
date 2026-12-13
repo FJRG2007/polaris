@@ -41,6 +41,7 @@ import { SecurityProfileCard } from "./security-profile-card";
 import type { ConnectedSignIn } from "./connected-sign-in-card";
 import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
 import { CONNECTION_PROVIDERS, findConnectionProvider } from "@polaris/core";
+import { passkeyFloor } from "@/lib/passkey-floor";
 import { connectionSignInAllowed, listConnections } from "@/lib/connections/store";
 import {
     ADVANCED_PROTECTION_MIN_PASSKEYS,
@@ -133,7 +134,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         instanceProfile,
         profile,
         session,
-        instanceAlwaysAsk
+        instanceAlwaysAsk,
+        floor
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
@@ -181,7 +183,9 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         getInstanceSecurityProfile(),
         securityProfileOf(user.id),
         prisma.session.findUnique({ where: { id: user.sessionId }, select: { createdAt: true } }),
-        getInstanceAlwaysAsk()
+        getInstanceAlwaysAsk(),
+        // How many passkeys must stay on, for the switch that turns one off.
+        passkeyFloor(user.id)
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
 
@@ -211,7 +215,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                                 session !== null &&
                                 session.createdAt.getTime() < profile.since.getTime(),
                             hasTwoFactor,
-                            hasPasskey: passkeys.length > 0,
+                            hasPasskey: passkeys.some((key) => !key.disabledAt),
                             instanceAlwaysAsk,
                             ownAlwaysAsk: optIn?.alwaysAskSecondStep === true
                         }}
@@ -240,6 +244,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                     backupCodesRemaining={backupCodes}
                     questions={questions.map((entry) => entry.question)}
                     passkeys={passkeys}
+                    passkeyFloor={floor.floor}
                     twoFactorMethods={methods}
                     trustedDevices={trustedDevices}
                     twoFactorPreferred={settings.twoFactorPreferred}
@@ -257,7 +262,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                         minPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS,
                         recommendations: securityRecommendations({
                             sessions,
-                            passkeys: passkeys.length,
+                            passkeys: passkeys.filter((key) => !key.disabledAt).length,
                             twoFactorEnabled: hasTwoFactor,
                             backupCodesRemaining: backupCodes ?? 0,
                             hasSuccessor: successor !== null,

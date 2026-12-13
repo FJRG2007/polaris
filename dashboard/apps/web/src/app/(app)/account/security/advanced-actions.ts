@@ -48,7 +48,7 @@ export async function setAdvancedProtectionAction(input: unknown): Promise<Actio
     if (blocked) return localized({ error: blocked });
 
     if (parsed.data.on) {
-        const keys = await prisma.passkey.count({ where: { userId: user.id } });
+        const keys = await prisma.passkey.count({ where: { userId: user.id, disabledAt: null } });
         if (keys < ADVANCED_PROTECTION_MIN_PASSKEYS) {
             return { error: t("advanced.needsKeys", { count: ADVANCED_PROTECTION_MIN_PASSKEYS }) };
         }

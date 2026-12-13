@@ -29,16 +29,19 @@ export default async function SecurityKeyPage() {
 
     const keys = await prisma.passkey.findMany({
         where: { userId: session.id },
-        select: { credentialID: true, transports: true, name: true },
+        select: { credentialID: true, transports: true, name: true, disabledAt: true },
         orderBy: { createdAt: "asc" }
     });
+    // A turned-off key cannot sign in, so it is not offered; its name still
+    // counts against a new one's.
+    const usable = keys.filter((key) => !key.disabledAt);
     return (
         // Account > Security's words, for the refusals a registration can answer with.
         <Messages namespaces={["accountSecurity"]}>
             <SecurityKeyView
                 account={session.email}
                 name={session.name}
-                keys={keys.map((key) => ({
+                keys={usable.map((key) => ({
                     id: key.credentialID,
                     transports: key.transports ? key.transports.split(",") : []
                 }))}

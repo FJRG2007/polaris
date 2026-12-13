@@ -228,7 +228,7 @@ export function RecoverPasswordDialog({
     const [totpCode, setTotpCode] = useState("");
     const [sentProof, setSentProof] = useState<StepUpProofInput | null>(null);
     const sentCode =
-        sentProof && sentProof.proof !== "password" && sentProof.proof !== "totp"
+        sentProof && "code" in sentProof && sentProof.proof !== "totp"
             ? { method: sentProof.proof, code: sentProof.code }
             : undefined;
     const [busy, setBusy] = useState(false);

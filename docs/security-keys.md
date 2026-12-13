@@ -2,7 +2,7 @@
 
 How Polaris handles passkeys and roaming FIDO2/U2F authenticators (YubiKey,
 SoloKey, Google Titan and similar), what an administrator can require, and the
-gaps that remain. Written from the code as of 2026-11-21.
+gaps that remain. Written from the code as of 2026-12-12.
 
 ## What works today
 
@@ -13,7 +13,9 @@ gaps that remain. Written from the code as of 2026-11-21.
 | User verification (PIN, biometrics) | `userVerification: "preferred"`, the passkey plugin's default: a key with a PIN asks for it, a key without one still works. |
 | Resident and non-resident credentials | `residentKey: "preferred"`. A key with no room for a discoverable credential still registers one that is not discoverable; sign-in narrows the prompt to the typed account's credentials (`lib/passkey-sign-in.ts`), so both kinds sign in. |
 | Removing a key | Account > Security. Refused for the last key when the instance requires keys of that account (see below). |
-| Vault unlock | `lib/vault/passkey-client.ts` asks for `userVerification: "required"` and works with any authenticator that supports the PRF extension; many security keys do not, and the Vault says so. |
+| Turning a key off, without removing it | Yes. Account > Security > Passkeys, behind a fresh second step (`setPasskeyEnabledAction`, `passkey-actions.ts`). Held to the same floor as removing one - a turned-off key does not count toward what remains. It stays registered, cannot sign in or confirm a step-up while off (`refuseDisabledPasskey`, `packages/auth/src/auth.ts`), and can turn itself back on with its own fresh assertion. |
+| Step-up for sensitive actions | Yes. A passkey or security key that works on the current address is offered first (`packages/auth/src/passkey-step-up.ts`, `apps/web/src/lib/passkey-step-up.ts`); the authenticator, delivered codes and password follow. The challenge is bound to the open session and to one purpose and is single-use, so it never opens a new session the way the sign-in ceremony does. |
+| Vault unlock | `lib/vault/passkey-client.ts` asks for `userVerification: "required"` and works with any authenticator that supports the PRF extension; many security keys do not, and the Vault says so. A turned-off key cannot unlock it or enroll for it. |
 
 ## Requiring passkeys or security keys
 
@@ -34,8 +36,9 @@ Administrators, Everyone.
 - Saving the requirement is refused while the administrator saving it has no
   key, which also proves keys work at this instance's address. An instance on a
   bare IP cannot register passkeys at all, so it cannot turn this on.
-- The last key of a covered account cannot be removed (checked in a
-  serializable transaction, so two removals cannot race past it).
+- The last key of a covered account cannot be removed or turned off (checked
+  in a serializable transaction, so two removals or toggles cannot race past
+  it; a turned-off key does not count as remaining either).
 - Recovery cannot downgrade a covered account: a password reset or a recovery
   sign-in opens a password session, which the guard holds like any other until
   the person signs in with a key.
@@ -53,12 +56,6 @@ requirement, so an account owing both arms the second factor first.
 
 ## Gaps
 
-- **Step-up for sensitive actions does not accept a key yet.** The mid-session
-  proofs (`STEP_UP_PROOFS`) are the authenticator, emailed/WhatsApp/Telegram
-  codes and the password. Adding a key needs a WebAuthn assertion verified on
-  the server without opening a new session, which the passkey plugin does not
-  offer; it would mean verifying with `@simplewebauthn/server` directly against
-  the stored credential and counter.
 - **No attestation, so no allowlist of key models.** The passkey plugin
   hard-codes `attestationType: "none"` and never verifies an attestation
   statement. With `none`, browsers may replace the AAGUID with zeros, and an
