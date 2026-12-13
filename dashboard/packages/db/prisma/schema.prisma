@@ -2327,10 +2327,13 @@ model SessionRisk {
     // The client-hinted system the session was issued on, unquoted.
     issuedPlatform String?
     // The rotating session token: the newest generation handed out, the newest a
-    // request presented, and when it was first presented.
+    // request presented, and when it was first presented; and when a request
+    // last arrived without the rotor the browser had shown (null since it showed
+    // one again).
     rotorIssued Int       @default(0)
     rotorSeen   Int       @default(0)
     rotorSeenAt DateTime?
+    rotorLostAt DateTime?
     // The per-device key: its id (an HMAC key the browser holds non-extractable
     // in IndexedDB), one offered and not yet proven, the last proof, and when the
     // session started being used without one.

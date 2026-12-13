@@ -143,6 +143,8 @@ export interface RotorState {
     readonly seen: number;
     /** When `seen` was first presented. */
     readonly seenAt: Date | null;
+    /** When a request last arrived without the rotor its browser had shown; null since. */
+    readonly lostAt?: Date | null;
 }
 
 export type RotorVerdict =
@@ -172,11 +174,11 @@ export function rotorVerdict(state: RotorState, presented: number | null, now: D
     if (presented > state.issued) return "missing";
     if (presented > state.seen) return "advance";
     if (presented === state.seen) return "ok";
-    if (
-        presented === state.seen - 1 &&
-        state.seenAt &&
-        now.getTime() - state.seenAt.getTime() <= ROTOR_GRACE_MS
-    )
+    // The previous generation is given the grace a rotation gives it, counted
+    // from the rotation or from a loss, whichever came last: a tab's request in
+    // flight across either is the owner's, never a copy.
+    const since = Math.max(state.seenAt?.getTime() ?? 0, state.lostAt?.getTime() ?? 0);
+    if (presented === state.seen - 1 && since > 0 && now.getTime() - since <= ROTOR_GRACE_MS)
         return "ok";
     return "reuse";
 }
