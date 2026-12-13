@@ -16,6 +16,7 @@
  * editable there) instead of discarding it.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { popupCeiling } from '@polaris/ui/title-bar'
 import type { ReactElement } from 'react'
 import type { Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
@@ -260,12 +261,13 @@ export function AiAskPopover({
     const height = boxRef.current?.offsetHeight ?? EST_HEIGHT
     const below = rect.bottom + GAP
     const above = rect.top - GAP - height
+    const ceiling = popupCeiling(EDGE)
     const top =
       below + height <= window.innerHeight - EDGE
         ? below
-        : above >= EDGE
+        : above >= ceiling
           ? above
-          : Math.max(EDGE, window.innerHeight - EDGE - height)
+          : Math.max(ceiling, window.innerHeight - EDGE - height)
     const left = Math.min(
       Math.max(EDGE, (rect.left + rect.right) / 2 - WIDTH / 2),
       Math.max(EDGE, window.innerWidth - WIDTH - EDGE),

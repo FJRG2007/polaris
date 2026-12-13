@@ -15,7 +15,7 @@
  * when there is no room below.
  */
 
-import { cn } from "@polaris/ui";
+import { cn, popupCeiling, windowControlsHeight } from "@polaris/ui";
 import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
 import { createPortal } from "react-dom";
@@ -121,10 +121,11 @@ const MIN_WIDTH = 240;
 
 export function placeUnder(
     box: { top: number; bottom: number; left: number; width: number },
-    viewport: { width: number; height: number }
+    viewport: { width: number; height: number },
+    topInset = 0
 ): Placement {
     const below = viewport.height - box.bottom - GAP * 2;
-    const above = box.top - GAP * 2;
+    const above = box.top - popupCeiling(GAP * 2, topInset);
     const width = Math.min(Math.max(box.width, MIN_WIDTH), viewport.width - GAP * 2);
     // Shifted back inside the window rather than hanging off its right edge.
     const left = Math.max(GAP, Math.min(box.left, viewport.width - width - GAP));
@@ -167,10 +168,11 @@ export function ContactSuggestionList({
             const node = anchor.current;
             if (!node) return;
             setPlace(
-                placeUnder(node.getBoundingClientRect(), {
-                    width: window.innerWidth,
-                    height: window.innerHeight
-                })
+                placeUnder(
+                    node.getBoundingClientRect(),
+                    { width: window.innerWidth, height: window.innerHeight },
+                    windowControlsHeight()
+                )
             );
         };
         measure();

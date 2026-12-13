@@ -21,7 +21,9 @@ vi.mock("next/navigation", () => ({
     usePathname: () => "/mail",
     useSearchParams: () => new URLSearchParams(query)
 }));
-vi.mock("@/app/(app)/mail/mail-shell", () => ({ useMail: () => ({ shelf: "personal", labels: [] }) }));
+vi.mock("@/app/(app)/mail/mail-shell", () => ({
+    useMail: () => ({ shelf: "personal", labels: [] })
+}));
 const suggestContactsAction = vi.fn();
 vi.mock("@/app/(app)/mail/actions", () => ({
     suggestContactsAction: (...args: unknown[]) => suggestContactsAction(...args)
@@ -118,6 +120,14 @@ describe("where the list is drawn", () => {
         const place = placeUnder({ top: 700, bottom: 730, left: 50, width: 300 }, viewport);
         expect(place.top).toBeUndefined();
         expect(place.bottom).toBe(104);
+    });
+
+    it("does not open upwards into the desktop app's title bar", () => {
+        const short = { width: 1000, height: 500 };
+        expect(placeUnder({ top: 300, bottom: 330, left: 50, width: 300 }, short).bottom).toBe(204);
+        const place = placeUnder({ top: 300, bottom: 330, left: 50, width: 300 }, short, 200);
+        expect(place.top).toBe(334);
+        expect(place.bottom).toBeUndefined();
     });
 
     it("never hangs off the right edge", () => {

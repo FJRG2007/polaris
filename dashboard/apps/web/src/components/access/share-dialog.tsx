@@ -93,6 +93,7 @@ import {
     Skeleton,
     Textarea,
     cn,
+    popupCeiling,
     useResetOnOpen,
     useToast
 } from "@polaris/ui";
@@ -314,7 +315,7 @@ export function ShareDialog({
             const box = addBox.current?.getBoundingClientRect();
             if (!box) return;
             const below = window.innerHeight - box.bottom - 12;
-            const above = box.top - 12;
+            const above = box.top - popupCeiling(12);
             const up = below < LIST_HEIGHT && above > below;
             setListAt({
                 left: box.left,

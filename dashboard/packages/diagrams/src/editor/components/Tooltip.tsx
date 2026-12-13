@@ -2,6 +2,8 @@ import "./Tooltip.scss";
 
 import React, { useEffect } from "react";
 
+import { popupCeiling } from "@polaris/ui";
+
 export const getTooltipDiv = () => {
   const existingDiv = document.querySelector<HTMLDivElement>(
     ".polaris-diagram-tooltip",
@@ -48,7 +50,7 @@ export const updateTooltipPosition = (
     }
   } else {
     top = item.top - tooltipRect.height - margin;
-    if (top < 0) {
+    if (top < popupCeiling(0)) {
       top = item.top + item.height + margin;
     }
   }

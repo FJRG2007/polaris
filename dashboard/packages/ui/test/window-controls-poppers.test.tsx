@@ -13,12 +13,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TitlebarWidths } from "../src/shell/titlebar-widths";
-import { clearOfWindowControls, windowControlsHeight } from "../src/shell/window-controls";
+import {
+    clearOfWindowControls,
+    popupCeiling,
+    windowControlsHeight
+} from "../src/shell/window-controls";
 
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
-    delete (navigator as { windowControlsOverlay?: unknown; }).windowControlsOverlay;
+    delete (navigator as { windowControlsOverlay?: unknown }).windowControlsOverlay;
 });
 
 function overlay(visible: boolean, height: number) {
@@ -48,12 +52,28 @@ describe("a popper's collision padding", () => {
         expect(clearOfWindowControls({ bottom: 4 })).toEqual({ bottom: 4, top: 47 });
     });
 
-    const ROOTS = [join(__dirname, "../src/components"), join(__dirname, "../../diagrams/src/editor/components")];
+    it("puts a hand-placed popup's ceiling below the band", () => {
+        expect(popupCeiling(8)).toBe(8);
+        overlay(true, 47);
+        expect(popupCeiling(8)).toBe(55);
+        expect(popupCeiling(8, 20)).toBe(28);
+        expect(popupCeiling(8, -5)).toBe(8);
+    });
+
+    const ROOTS = [
+        join(__dirname, "../src/components"),
+        join(__dirname, "../../diagrams/src/editor/components")
+    ];
     const walk = (dir: string): string[] =>
         readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-            entry.isDirectory() ? walk(join(dir, entry.name)) : entry.name.endsWith(".tsx") ? [join(dir, entry.name)] : []
+            entry.isDirectory()
+                ? walk(join(dir, entry.name))
+                : entry.name.endsWith(".tsx")
+                  ? [join(dir, entry.name)]
+                  : []
         );
-    const PRIMITIVE = /import \* as (\w+) from "@radix-ui\/react-(popover|dropdown-menu|context-menu|select)"/;
+    const PRIMITIVE =
+        /import \* as (\w+) from "@radix-ui\/react-(popover|dropdown-menu|context-menu|select)"/;
 
     it("goes through clearOfWindowControls on every popper", () => {
         let found = 0;
@@ -65,9 +85,13 @@ describe("a popper's collision padding", () => {
             // A wrapper that only forwards its props is checked where it is used.
             const wrappers = (tag: string, at: number) => {
                 if (/collisionPadding=/.test(tag) || !/\{\.\.\.props\}/.test(tag)) return [tag];
-                const name = [...source.slice(0, at).matchAll(/const (\w+) = forwardRef/g)].at(-1)?.[1];
+                const name = [...source.slice(0, at).matchAll(/const (\w+) = forwardRef/g)].at(
+                    -1
+                )?.[1];
                 expect(name, path).toBeDefined();
-                return [...source.matchAll(new RegExp(`<${name}\\b([\\s\\S]*?)>`, "g"))].map((use) => use[0]);
+                return [...source.matchAll(new RegExp(`<${name}\\b([\\s\\S]*?)>`, "g"))].map(
+                    (use) => use[0]
+                );
             };
             for (const match of source.matchAll(opening)) {
                 for (const tag of wrappers(match[0], match.index)) {
@@ -82,7 +106,7 @@ describe("a popper's collision padding", () => {
 
 describe("TitlebarWidths", () => {
     it("lists on <html> the screens the bar's frame is narrower than, and clears them on unmount", () => {
-        let report: ((entries: { contentRect: { width: number; }; }[]) => void) | undefined;
+        let report: ((entries: { contentRect: { width: number } }[]) => void) | undefined;
         let observed: Element | undefined;
         vi.stubGlobal(
             "ResizeObserver",

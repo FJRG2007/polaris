@@ -15,6 +15,10 @@
             "types": "./src/lib/title-tooltips.ts",
             "import": "./src/lib/title-tooltips.ts"
         },
+        "./title-bar": {
+            "types": "./src/lib/title-bar.ts",
+            "import": "./src/lib/title-bar.ts"
+        },
         "./zoom": {
             "types": "./src/lib/zoom.ts",
             "import": "./src/lib/zoom.ts"
