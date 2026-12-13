@@ -147,3 +147,55 @@ describe("pressing land", () => {
         expect(pick.longitude).toBeLessThan(-6);
     });
 });
+
+describe("filling a screen", () => {
+    function drawIn(width: number, height: number) {
+        const callbacks: ResizeObserverCallback[] = [];
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                constructor(callback: ResizeObserverCallback) {
+                    callbacks.push(callback);
+                }
+                observe() {
+                    for (const callback of callbacks) callback([], this as never);
+                }
+                unobserve() {}
+                disconnect() {}
+            }
+        );
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+            width,
+            height,
+            top: 0,
+            left: 0,
+            right: width,
+            bottom: height,
+            x: 0,
+            y: 0,
+            toJSON: () => ({})
+        });
+        render(
+            <I18nProvider locale="en-US" messages={webCatalogs.pick("en-US", ["components"])}>
+                <WorldMap label="Exits" places={PLACES} fill />
+            </I18nProvider>
+        );
+    }
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it("spans a wide screen with no bands beside the map", async () => {
+        drawIn(1920, 700);
+        const map = await screen.findByRole("group", { name: "Exits" });
+        await waitFor(() => expect(map.style.width).toBe("1920px"));
+    });
+
+    it("keeps the whole world on a narrow screen instead of cutting its sides", async () => {
+        drawIn(390, 750);
+        const map = await screen.findByRole("group", { name: "Exits" });
+        await waitFor(() => expect(map.style.width).toBe("390px"));
+    });
+});

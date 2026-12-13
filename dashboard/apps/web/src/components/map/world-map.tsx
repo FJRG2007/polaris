@@ -221,14 +221,14 @@ function DrawnMap({
         const element = box.current;
         if (!fill || !element || typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(() => {
-            const { width, height } = element.getBoundingClientRect();
-            // Cover the box: as wide as the box or as its height asks, whichever is
-            // larger, so a wide screen shows no bands beside the map.
-            setFitWidth(Math.max(0, width, (height * shape.w) / shape.h));
+            const { width } = element.getBoundingClientRect();
+            // As wide as the box: a wide screen shows no bands beside the map, and a
+            // narrow one still shows the whole world instead of cutting its sides off.
+            setFitWidth(Math.max(0, width));
         });
         observer.observe(element);
         return () => observer.disconnect();
-    }, [fill, shape]);
+    }, [fill]);
 
     // A place picked from a list is brought into view when it is off the map's
     // edge or hidden in a group; one already in sight stays where it is.
