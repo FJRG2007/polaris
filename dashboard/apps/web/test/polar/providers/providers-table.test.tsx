@@ -87,6 +87,14 @@ describe("providers table", () => {
         expect(within(line).getByText("In order")).toBeTruthy();
     });
 
+    it("fits the normal settings width: no wide opt-in, cool-down under the name", () => {
+        draw([row({ coolingUntil: "2099-01-01T00:00:00.000Z" })]);
+        expect(document.querySelector("[data-wide]")).toBeNull();
+        const line = screen.getByRole("row", { name: "Edit the keys of Groq" });
+        expect(within(line).getByText(/Cooling until/)).toBeTruthy();
+        expect(screen.queryByRole("columnheader", { name: /Cooling until/ })).toBeNull();
+    });
+
     it("opens the existing key editor on the provider's first key", () => {
         const { edit } = draw([row()]);
         fireEvent.click(screen.getByRole("row", { name: "Edit the keys of Groq" }));

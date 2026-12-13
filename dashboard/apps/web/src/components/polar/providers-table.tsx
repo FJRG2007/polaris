@@ -10,9 +10,10 @@
  * and windowed as it scrolls, so it reads the same with three providers or
  * three hundred. Drawn inside the providers panel's connection hub: a row
  * opens the existing key editor on that provider's first key, and its actions
- * - test, edit, add a key - sit on one line. The columns are fluid: the ones
- * that matter least fold away on a narrow screen instead of scrolling it
- * sideways, and `data-wide` lets a settings column widen around the table.
+ * - test, edit, add a key - sit on one line. It fits the settings column's
+ * normal width: the strategy and any cool-down read under the provider's name,
+ * and the columns that matter least fold away on a narrow screen instead of
+ * scrolling it sideways.
  */
 
 import Link from "next/link";
@@ -49,8 +50,7 @@ export function nextProviderSort(current: ProvidersQuery, by: ProviderSort): Pro
     return { ...current, sort: "name", dir: "asc" };
 }
 
-type ColumnId =
-    "provider" | "keys" | "enabled" | "probe" | "cooling" | "lastUsed" | "spend" | "strategy";
+type ColumnId = "provider" | "keys" | "enabled" | "probe" | "lastUsed" | "spend";
 
 /** The columns in order; `fold` hides the ones that matter least on a narrow
  *  screen, so the table never needs a sideways scroll. */
@@ -62,12 +62,10 @@ const COLUMNS: ReadonlyArray<{
 }> = [
     { id: "provider", sort: "name" },
     { id: "keys", sort: "keys", numeric: true },
-    { id: "enabled", sort: null, numeric: true, fold: "hidden md:table-cell" },
+    { id: "enabled", sort: null, numeric: true, fold: "hidden lg:table-cell" },
     { id: "probe", sort: null, fold: "hidden sm:table-cell" },
-    { id: "cooling", sort: "cooling", fold: "hidden xl:table-cell" },
     { id: "lastUsed", sort: "lastUsed", fold: "hidden lg:table-cell" },
-    { id: "spend", sort: "spend", numeric: true, fold: "hidden md:table-cell" },
-    { id: "strategy", sort: null, fold: "hidden xl:table-cell" }
+    { id: "spend", sort: "spend", numeric: true, fold: "hidden lg:table-cell" }
 ];
 
 const foldOf = (id: ColumnId) => COLUMNS.find((column) => column.id === id)?.fold;
@@ -107,7 +105,7 @@ export function ProvidersTable({
     const open = (row: ProviderTableRow) => hub?.open("edit", row.firstKeyId);
 
     return (
-        <section data-wide className="flex min-w-0 flex-col gap-3">
+        <section className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
                 <div className="min-w-0">
                     <h3 className={cn(settingType.body, "font-medium")}>
@@ -226,6 +224,21 @@ export function ProvidersTable({
                                                 {row.name}
                                             </span>
                                         </span>
+                                        <span
+                                            className={cn(
+                                                settingType.small,
+                                                "block truncate ps-6 text-muted-foreground"
+                                            )}
+                                        >
+                                            {tp(`gatewayKeys.strategy.${row.strategy}`)}
+                                            {row.coolingUntil ? (
+                                                <>
+                                                    {" - "}
+                                                    {t("modelKeys.providersTable.columns.cooling")}{" "}
+                                                    <RelativeTime iso={row.coolingUntil} tense="future" />
+                                                </>
+                                            ) : null}
+                                        </span>
                                     </td>
                                     <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">
                                         {row.keys}
@@ -240,23 +253,11 @@ export function ProvidersTable({
                                     </td>
                                     <td
                                         className={cn(
-                                            "whitespace-nowrap px-3 py-2",
+                                            "px-3 py-2",
                                             foldOf("probe")
                                         )}
                                     >
                                         <ProbeCell probe={row.probe} />
-                                    </td>
-                                    <td
-                                        className={cn(
-                                            "whitespace-nowrap px-3 py-2",
-                                            foldOf("cooling")
-                                        )}
-                                    >
-                                        {row.coolingUntil ? (
-                                            <RelativeTime iso={row.coolingUntil} tense="future" />
-                                        ) : (
-                                            <span className="text-muted-foreground">-</span>
-                                        )}
                                     </td>
                                     <td
                                         className={cn(
@@ -283,14 +284,6 @@ export function ProvidersTable({
                                         ) : (
                                             formatUsd(row.monthSpendUsd, locale)
                                         )}
-                                    </td>
-                                    <td
-                                        className={cn(
-                                            "whitespace-nowrap px-3 py-2",
-                                            foldOf("strategy")
-                                        )}
-                                    >
-                                        {tp(`gatewayKeys.strategy.${row.strategy}`)}
                                     </td>
                                     <td
                                         className="whitespace-nowrap px-3 py-2"
@@ -363,7 +356,7 @@ function TestAction({ row, test }: { row: ProviderTableRow; test: ProvidersTestS
                 onClick={(event) => event.preventDefault()}
             >
                 <FlaskConical className="size-4" aria-hidden />
-                <span className="hidden sm:inline">{t("modelKeys.providersTable.test")}</span>
+                <span className="hidden xl:inline">{t("modelKeys.providersTable.test")}</span>
             </Button>
         );
     }
@@ -390,7 +383,7 @@ function TestAction({ row, test }: { row: ProviderTableRow; test: ProvidersTestS
             className={buttonVariants({ variant: "ghost", size: "sm" })}
         >
             <FlaskConical className="size-4" aria-hidden />
-            <span className="hidden sm:inline">{t("modelKeys.providersTable.test")}</span>
+            <span className="hidden xl:inline">{t("modelKeys.providersTable.test")}</span>
         </Link>
     );
 }
