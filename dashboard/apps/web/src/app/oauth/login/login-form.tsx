@@ -320,7 +320,11 @@ export function LoginForm({
                 setError(t("login.ssoRequired"));
                 return;
             }
-            setError(t("login.passkeyFailed"));
+            setError(
+                result.error.code === "PASSKEY_DISABLED"
+                    ? t("login.passkeyDisabled")
+                    : t("login.passkeyFailed")
+            );
             return;
         }
         if (identifier) window.localStorage.setItem(LAST_IDENTIFIER_KEY, identifier);

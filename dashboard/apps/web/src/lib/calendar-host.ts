@@ -334,7 +334,7 @@ export async function displayTimeZone(userId: string): Promise<string> {
  * that never left is worth knowing about.
  */
 export async function sendCalendarEmail(message: EmailMessage): Promise<{ error?: string }> {
-    return sendAuthEmail(message);
+    return sendAuthEmail(message, null);
 }
 
 /** Whether an account has a text-message sender that works, for a booking page
@@ -350,7 +350,8 @@ export async function sendCalendarSms(
     to: string,
     text: string
 ): Promise<{ error?: string }> {
-    return sendSms(ownerId, to, text);
+    // A booking page's guest, who has no account here to check a receipt with.
+    return sendSms(ownerId, to, text, null);
 }
 
 /** One Tasks task, as the calendar draws it. */
@@ -662,7 +663,11 @@ export async function publicAvatar(userId: string): Promise<string | null> {
 
 /** The Polaris account the caller is signed in with, or null: a public page
  *  uses it to fill in who is booking and to warn about their own busy time. */
-export async function signedInPerson(): Promise<{ id: string; name: string; email: string } | null> {
+export async function signedInPerson(): Promise<{
+    id: string;
+    name: string;
+    email: string;
+} | null> {
     const { guardedUser } = await import("@/lib/session");
     const user = await guardedUser({ touch: false }).catch(() => null);
     return user ? { id: user.id, name: user.name, email: user.email } : null;

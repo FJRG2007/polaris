@@ -59,7 +59,10 @@ const SECURITY_CHANGES: Readonly<Record<string, SecurityChange>> = {
     "account.phone.set": { key: "security.account_phone_set", href: SECURITY },
     "account.phone.verified": { key: "security.account_phone_verified", href: SECURITY },
     "account.phone.removed": { key: "security.account_phone_removed", href: SECURITY },
-    "account.2fa.methods-updated": { key: "security.account_2fa_methods_updated", href: TWO_FACTOR },
+    "account.2fa.methods-updated": {
+        key: "security.account_2fa_methods_updated",
+        href: TWO_FACTOR
+    },
     "account.2fa.backup-codes-issued": {
         key: "security.account_2fa_backup_codes_issued",
         href: RECOVERY
@@ -76,6 +79,8 @@ const SECURITY_CHANGES: Readonly<Record<string, SecurityChange>> = {
     "account.chat-device.removed": { key: "security.chat_device_removed", href: SESSIONS },
     "account.passkey.removed": { key: "security.account_passkey_removed", href: PASSKEYS },
     "account.passkey.added": { key: "security.account_passkey_added", href: PASSKEYS },
+    "account.passkey.disabled": { key: "security.account_passkey_disabled", href: PASSKEYS },
+    "account.passkey.enabled": { key: "security.account_passkey_enabled", href: PASSKEYS },
     "vault.passkey.added": { key: "security.vault_passkey_added", href: VAULT_SETTINGS },
     "vault.passkey.removed": { key: "security.vault_passkey_removed", href: VAULT_SETTINGS },
     "vault.passkeys.reset": { key: "security.vault_passkeys_reset", href: VAULT_SETTINGS },
@@ -146,8 +151,14 @@ const SECURITY_CHANGES: Readonly<Record<string, SecurityChange>> = {
         key: "security.account_api_key_deleted",
         href: "/account/api-keys"
     },
-    "account.ai-key.added": { key: "security.account_ai_key_added", href: "/polar/settings/providers" },
-    "account.ai-key.deleted": { key: "security.account_ai_key_deleted", href: "/polar/settings/providers" },
+    "account.ai-key.added": {
+        key: "security.account_ai_key_added",
+        href: "/polar/settings/providers"
+    },
+    "account.ai-key.deleted": {
+        key: "security.account_ai_key_deleted",
+        href: "/polar/settings/providers"
+    },
     // An assistant connected over MCP is a credential like a key, made by a
     // different door; one ended because its token turned up twice means
     // somebody else held it.
@@ -193,7 +204,8 @@ export async function notifySecurityChange(userId: string | null, action: string
         event: "account.security",
         title: t(change.key),
         body: t("security.advice"),
-        href: change.href
+        href: change.href,
+        vouch: true
     });
 }
 
@@ -203,7 +215,11 @@ export async function notifySecurityChange(userId: string | null, action: string
  * it was this account's only way to finish signing in. Neither names the other
  * account - only that somebody now receives messages at the number.
  */
-export async function notifyPhoneClaimed(userId: string, phone: string, outcome: "taken" | "kept"): Promise<void> {
+export async function notifyPhoneClaimed(
+    userId: string,
+    phone: string,
+    outcome: "taken" | "kept"
+): Promise<void> {
     const t = await wordsFor(userId, "notices");
     await notify({
         userId,
@@ -212,8 +228,12 @@ export async function notifyPhoneClaimed(userId: string, phone: string, outcome:
             outcome === "taken"
                 ? t("security.account_phone_taken", { phone })
                 : t("security.account_phone_contested", { phone }),
-        body: outcome === "taken" ? t("security.account_phone_taken_body") : t("security.account_phone_contested_body"),
-        href: "/account/details"
+        body:
+            outcome === "taken"
+                ? t("security.account_phone_taken_body")
+                : t("security.account_phone_contested_body"),
+        href: "/account/details",
+        vouch: true
     });
 }
 
@@ -244,7 +264,10 @@ export async function notifyKeyDeviceAdded(
         userId,
         event: "account.security",
         title: t(strict ? "security.key_device_waiting" : "security.key_device_added"),
-        body: t(strict ? "security.key_device_waiting_body" : "security.key_device_added_body", { origin, at: at.toISOString().slice(0, 16).replace("T", " ") + " UTC" }),
+        body: t(strict ? "security.key_device_waiting_body" : "security.key_device_added_body", {
+            origin,
+            at: at.toISOString().slice(0, 16).replace("T", " ") + " UTC"
+        }),
         href: SESSIONS,
         ...(sessionId ? { condition: deviceNoticeKey(sessionId), resurface } : {})
     });

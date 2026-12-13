@@ -330,12 +330,10 @@
         },
         "areas": {
             "organization": "Organization",
-            "deploy": "Deploy",
-            "domains": "Domains",
+            "apps": "Apps",
             "vault": "Vault",
             "mail": "Mail",
             "drive": "Drive",
-            "code": "Code",
             "tasks": "Tasks"
         },
         "permissions": {

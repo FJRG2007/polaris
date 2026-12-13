@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { loadEnv } from "@polaris/config";
 import * as hostCookies from "@polaris/core/host-cookies";
 import { serveOnTheWire } from "./wire.js";
+import type { PasskeyCeremony } from "./passkey-step-up.js";
 import { passkey } from "@better-auth/passkey";
 import { setSessionCookie } from "better-auth/cookies";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -145,6 +146,7 @@ function passkeyPlugin(
         },
         authentication: {
             afterVerification: async ({ ctx, clientData }) => {
+                await refuseDisabledPasskey(clientData.id);
                 await stampPasskeyUse(clientData.id, requestOrigin(ctx?.headers));
             }
         }
@@ -180,6 +182,25 @@ async function assertPasskeyNameFree(userId: string, supplied: unknown): Promise
     if (existing.some((row) => row.name && passkeyNameKey(row.name) === key)) {
         throw new APIError("BAD_REQUEST", {
             message: "One of your passkeys is already called that."
+        });
+    }
+}
+
+/**
+ * Refuse a sign-in by a passkey its owner turned off. Runs after the signature
+ * verified and before the session is made, so the refusal costs the holder the
+ * key itself and nothing is written for the attempt.
+ */
+export async function refuseDisabledPasskey(credentialId: string): Promise<void> {
+    const row = await prisma.passkey.findFirst({
+        where: { credentialID: credentialId },
+        select: { disabledAt: true }
+    });
+    if (row?.disabledAt) {
+        throw new APIError("UNAUTHORIZED", {
+            message:
+                "This passkey is turned off. Sign in another way, or turn it back on under Security.",
+            code: "PASSKEY_DISABLED"
         });
     }
 }
@@ -1108,6 +1129,13 @@ export interface RequestAuth {
     /** Serve one better-auth request with the instance for the address it arrived
      *  on. This is what the catch-all route exports. */
     readonly handle: (request: Request) => Promise<Response>;
+
+    /** The relying party and origins a passkey assertion made on this request's
+     *  address is checked against, or null when the address is not one this
+     *  deployment trusts or could never hold a passkey - the same rule the
+     *  sign-in ceremony follows. For the step-up that is not a better-auth
+     *  ceremony (`passkey-step-up`). */
+    readonly passkeyCeremony: (headers: Headers) => Promise<PasskeyCeremony | null>;
 }
 
 /**
@@ -1141,7 +1169,13 @@ export function createRequestAuth(options: AuthOptions = {}): RequestAuth {
 
     return {
         auth: shared,
-        handle: (incoming) => serveOnTheWire(incoming, secureFallback, answer)
+        handle: (incoming) => serveOnTheWire(incoming, secureFallback, answer),
+        passkeyCeremony: async (headers) => {
+            const address = await resolvePasskeyAddress({ headers }, options);
+            const rpID = address ? passkeyRelyingPartyId(address) : null;
+            if (!address || !rpID) return null;
+            return { rpID, origins: [...origins(address), ...(options.appOrigins?.() ?? [])] };
+        }
     };
 
     async function answer(request: Request): Promise<Response> {
@@ -1396,7 +1430,9 @@ export async function refuseProtectedEndpoint(
     if (await owesKeySignIn(session.user.id, session.session.id)) {
         const firstKey =
             NEEDS_PASSWORD.has(endpoint) &&
-            (await prisma.passkey.count({ where: { userId: session.user.id } })) === 0;
+            (await prisma.passkey.count({
+                where: { userId: session.user.id, disabledAt: null }
+            })) === 0;
         if (!firstKey) {
             return refused(
                 "This Polaris requires signing in with a passkey or security key. Sign in with one first.",
@@ -1502,7 +1538,7 @@ async function removeKeepingSpare(request: Request, userId: string): Promise<Res
  * relying party a credential is created under.
  */
 export async function resolvePasskeyAddress(
-    request: Request,
+    request: Pick<Request, "headers">,
     options: AuthOptions
 ): Promise<string | null> {
     const header = request.headers.get("x-forwarded-host") ?? request.headers.get("host");

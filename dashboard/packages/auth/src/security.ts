@@ -420,10 +420,16 @@ export async function removePasskeyAboveFloor(
             async (tx) => {
                 const passkey = await tx.passkey.findFirst({
                     where: { id: passkeyId, userId },
-                    select: { credentialID: true }
+                    select: { credentialID: true, disabledAt: true }
                 });
                 if (!passkey) return "gone" as const;
-                if ((await tx.passkey.count({ where: { userId } })) <= floor)
+                // A turned-off passkey signs nobody in, so only the ones that
+                // still can count toward the floor, and removing a turned-off
+                // one never takes the account under it.
+                if (
+                    !passkey.disabledAt &&
+                    (await tx.passkey.count({ where: { userId, disabledAt: null } })) <= floor
+                )
                     return "floor" as const;
                 const removed = await tx.passkey.deleteMany({ where: { id: passkeyId, userId } });
                 if (removed.count === 0) return "gone" as const;
@@ -431,6 +437,47 @@ export async function removePasskeyAboveFloor(
                     where: { userId, credentialId: passkey.credentialID }
                 });
                 return "removed" as const;
+            },
+            { isolationLevel: "Serializable" }
+        )
+        .catch(() => "retry" as const);
+}
+
+/** What became of turning a passkey off or on. `same`: it already was. */
+export type PasskeyToggle = "changed" | "same" | "floor" | "gone" | "retry";
+
+/**
+ * Turn one of an account's passkeys off, or back on. Turning one off is held to
+ * the same floor as removing it - a turned-off passkey signs nobody in - and in
+ * the same serializable step, so two changes racing over the last enabled ones
+ * cannot both see a spare. Turning one on is never held.
+ */
+export async function setPasskeyDisabled(
+    userId: string,
+    passkeyId: string,
+    disabled: boolean,
+    floor: number
+): Promise<PasskeyToggle> {
+    return prisma
+        .$transaction(
+            async (tx) => {
+                const passkey = await tx.passkey.findFirst({
+                    where: { id: passkeyId, userId },
+                    select: { disabledAt: true }
+                });
+                if (!passkey) return "gone" as const;
+                if (Boolean(passkey.disabledAt) === disabled) return "same" as const;
+                if (
+                    disabled &&
+                    floor > 0 &&
+                    (await tx.passkey.count({ where: { userId, disabledAt: null } })) <= floor
+                )
+                    return "floor" as const;
+                const changed = await tx.passkey.updateMany({
+                    where: { id: passkeyId, userId, disabledAt: disabled ? null : { not: null } },
+                    data: { disabledAt: disabled ? new Date() : null }
+                });
+                return changed.count === 0 ? ("gone" as const) : ("changed" as const);
             },
             { isolationLevel: "Serializable" }
         )

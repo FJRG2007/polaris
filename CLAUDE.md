@@ -663,6 +663,14 @@ a couple of those doors, and review had to close them after.
   delete a passkey - the account page's own action and better-auth's
   `/passkey/delete-passkey` (`refuseProtectedEndpoint` in `auth.ts`) - call it,
   so neither can be used to go around the other's floor.
+- **Turning a passkey off is held to the same floor, through the same kind of
+  step**, `setPasskeyDisabled` (`packages/auth/src/security.ts`): a turned-off
+  passkey signs nobody in, so only the enabled ones count toward the floor, and
+  it never deletes the row - the key stays on the account so it can prove
+  itself again to turn back on. `refuseDisabledPasskey` (`auth.ts`) is what
+  stops a turned-off passkey from signing in. Turning one off or on is itself
+  gated behind a fresh step-up proof, and a passkey being toggled is one of the
+  two factors that may answer with itself (`passkey-step-up.ts`'s `only`).
 
 ## This machine
 

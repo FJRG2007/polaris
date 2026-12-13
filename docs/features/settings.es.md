@@ -61,7 +61,9 @@ PIN de desbloqueo rápido, dispositivos de confianza, inicio de sesión con una
 cuenta conectada, bloqueo por inactividad y límites de sesión, y un sucesor
 para tus organizaciones. La cuenta también tiene su perfil, las insignias
 ganadas por la actividad en las aplicaciones, privacidad, notificaciones,
-sesiones, claves de API y los asistentes de IA que pueden actuar por ti.
+sesiones, claves de API, los asistentes de IA que pueden actuar por ti, y una
+forma de pegar el recibo de un mensaje que dice venir de Polaris y saber si
+es cierto.
 
 Las reglas de acceso deciden desde dónde y en qué se puede usar la cuenta: un
 país, una lista de direcciones guardada, un navegador, una hora del día. Una

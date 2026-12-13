@@ -117,15 +117,19 @@ async function removeDevicePasskeys(
     const [made, total, required] = await Promise.all([
         prisma.passkey.findMany({
             where: { userId, userAgent: { in: [...userAgents] } },
-            select: { id: true, credentialID: true },
+            select: { id: true, credentialID: true, disabledAt: true },
             orderBy: { createdAt: "asc" },
             take: 50
         }),
-        prisma.passkey.count({ where: { userId } }),
+        prisma.passkey.count({ where: { userId, disabledAt: null } }),
         phishingResistantRequiredFor(userId)
     ]);
+    const enabled = made.filter((row) => row.disabledAt === null);
     const removable = required
-        ? made.slice(0, Math.max(0, Math.min(made.length, total - 1)))
+        ? [
+              ...made.filter((row) => row.disabledAt !== null),
+              ...enabled.slice(0, Math.max(0, Math.min(enabled.length, total - 1)))
+          ]
         : made;
     if (removable.length === 0) return { removed: 0, kept: made.length };
     const ids = removable.map((row) => row.id);

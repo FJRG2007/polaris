@@ -89,7 +89,9 @@
         "key_device_added": "Nuevo dispositivo añadido a tus chats cifrados",
         "key_device_added_body": "{origin}, a las {at}. Lee tus chats y archivos cifrados, también los anteriores. ¿No es tuyo? Quítalo en la página de sesiones.",
         "key_device_waiting": "Un dispositivo nuevo espera tu aprobación",
-        "key_device_waiting_body": "{origin}, a las {at}. Solo recibe tus chats y archivos cifrados cuando lo apruebes en un dispositivo que ya los tenga. ¿No es tuyo? Recházalo y quítalo en sesiones."
+        "key_device_waiting_body": "{origin}, a las {at}. Solo recibe tus chats y archivos cifrados cuando lo apruebes en un dispositivo que ya los tenga. ¿No es tuyo? Recházalo y quítalo en sesiones.",
+        "account_passkey_disabled": "Se ha desactivado una llave de acceso de tu cuenta",
+        "account_passkey_enabled": "Se ha vuelto a activar una llave de acceso de tu cuenta"
     },
     "friends": {
         "somebody": "Alguien",
@@ -658,5 +660,11 @@
     "memberDeviceLost": {
         "title": "Un miembro de {org} perdió un dispositivo",
         "body": "{member} ha dado un dispositivo por perdido. Revisa las claves y secretos a los que tiene acceso."
+    },
+    "receipt": {
+        "line": "Recibo: {token}",
+        "mailLine": "Recibo del mensaje: {token}",
+        "mailCheck": "Comprueba que lo envió Polaris: {url}",
+        "mailCheckLink": "Comprueba que lo envió Polaris"
     }
 }

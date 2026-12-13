@@ -1818,7 +1818,8 @@
             "whatsapp": "WhatsApp code",
             "sms": "Text message code",
             "telegram": "Telegram code",
-            "password": "Your password"
+            "password": "Your password",
+            "passkey": "Passkey or security key"
         },
         "optionsFailed": "Could not work out how to confirm this.",
         "working": "Working out how to confirm this",
@@ -1853,7 +1854,11 @@
                 "title": "Confirm it is you",
                 "description": "This lowers the protection your account is held to, so it needs a fresh proof. It holds for up to two minutes."
             }
-        }
+        },
+        "usePasskey": "Use passkey",
+        "passkeyWaiting": "Waiting for your device...",
+        "passkeyCancelled": "Canceled, or your device stopped waiting. Try again.",
+        "passkeyUnsupported": "{surface, select, app {This app cannot use passkeys here.} other {This browser cannot use passkeys here.}}"
     },
     "desktop": {
         "logsTitle": "Logs - {label}",

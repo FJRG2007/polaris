@@ -67,14 +67,15 @@ const requestAuth = createRequestAuth({
     // The sign-in check (docs/auth-captcha.md): refused before better-auth sees
     // the request when an unauthenticated credential endpoint carries no valid
     // proof. Lazily imported: it reaches the database.
-    credentialGuard: async (request, run) => (await import("./captcha/guard")).guardCredentialRequest(request, run),
+    credentialGuard: async (request, run) =>
+        (await import("./captcha/guard")).guardCredentialRequest(request, run),
     // Lazily imported for the same reason as the domain modules: the mail service
     // reaches the database and pulls in an SMTP client, and this module is loaded
     // by everything. Resolved per send, so nominating a channel takes effect
     // without a restart.
     sendMail: async (message) => {
         const { sendAuthEmail } = await import("./auth-mail");
-        return sendAuthEmail(message);
+        return sendAuthEmail(message, { kind: "sign-in" });
     },
     // Same reason, and the same per-send resolution: which methods an account
     // accepts, and whether any of them can deliver, is decided at the moment a
@@ -104,3 +105,7 @@ export const auth = requestAuth.auth;
  * of the names this deployment answers on rather than only the published one.
  */
 export const handleAuthRequest = requestAuth.handle;
+
+/** The relying party and origins a passkey step-up on this request's address is
+ *  checked against, or null where no passkey can work (`lib/passkey-step-up`). */
+export const passkeyCeremony = requestAuth.passkeyCeremony;

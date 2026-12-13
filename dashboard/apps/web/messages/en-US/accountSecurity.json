@@ -119,7 +119,9 @@
         "unknownDevice": "That device is no longer listed. Reload the page.",
         "lastRequiredPasskey": "This is your last passkey, and this Polaris requires signing in with one. Add another before removing it.",
         "passkeyRetry": "The passkey was not removed. Try again.",
-        "advancedProtectionKeys": "Advanced protection keeps at least {count} passkeys. Add another before removing this one."
+        "advancedProtectionKeys": "Advanced protection keeps at least {count} passkeys. Add another before removing this one.",
+        "advancedProtectionKeysOn": "Advanced protection keeps at least {count} passkeys enabled. Add another before disabling this one.",
+        "lastRequiredPasskeyOn": "This Polaris requires signing in with a passkey. Add another before disabling this one."
     },
     "phone": {
         "confirmationMessage": "{code} is your Polaris confirmation code. It expires in {minutes} minutes."
@@ -446,7 +448,25 @@
         "confirmDescription": "Adding a passkey adds a way into your account, so it asks for your password first. Your device will prompt you next.",
         "originUnknown": "Not recorded yet",
         "firstSeen": "First seen on use",
-        "firstSeenHint": "Nothing was recorded when this passkey was added. This is the browser, system and address of its first sign-in after that."
+        "firstSeenHint": "Nothing was recorded when this passkey was added. This is the browser, system and address of its first sign-in after that.",
+        "toggle": {
+            "status": "Disabled",
+            "since": "Disabled",
+            "enable": "Enable",
+            "disable": "Disable",
+            "enableNamed": "Enable {name}",
+            "disableNamed": "Disable {name}",
+            "keepOn": "Keep at least {count, plural, one {# passkey} other {# passkeys}} enabled. Add another to disable one.",
+            "onTitle": "Enable {name}?",
+            "offTitle": "Disable {name}?",
+            "onDescription": "It will sign in and confirm it is you again.",
+            "offDescription": "It stays on your account but cannot sign in or confirm it is you until you enable it.",
+            "confirmWith": "Confirm with {name}",
+            "useOther": "Use another way",
+            "useThis": "Use {name} instead",
+            "otherHost": "This passkey only works on {host}.",
+            "unsupported": "{surface, select, app {This app cannot use passkeys here.} other {This browser cannot use passkeys here.}}"
+        }
     },
     "emailLink": {
         "title": "Sign in with an emailed link",
@@ -606,7 +626,12 @@
         "noSmsSender": "SMS codes are not set up. An administrator turns them on in Integrations > Messaging.",
         "noTelegramSender": "Telegram codes are not set up. An administrator turns them on in Integrations > Messaging.",
         "linkTelegramFirst": "Link your Telegram account first.",
-        "telegramLinkExpired": "That link has expired. Start again."
+        "telegramLinkExpired": "That link has expired. Start again.",
+        "passkeyNoneHere": "None of your passkeys work on this address.",
+        "passkeyStartAgain": "That passkey prompt expired. Try again.",
+        "passkeyNotAsked": "Use a passkey this prompt asked for.",
+        "passkeyTurnedOff": "That passkey is disabled.",
+        "passkeyNotVerified": "That passkey could not be verified. Try again."
     },
     "binding": {
         "title": "Where your sessions may be used",
@@ -945,6 +970,51 @@
             "platform": "The operating system changed",
             "device-key": "The device key answered wrongly",
             "device-key-lost": "{surface, select, app {The device key was gone from this app} other {The device key was gone from this browser}}"
+        }
+    },
+    "receipts": {
+        "title": "Verify a message",
+        "description": "Check that an email or text really came from Polaris.",
+        "info": "Messages Polaris sends to your account end with a receipt. Paste it here to confirm Polaris sent it to you. Nothing is saved.",
+        "open": "Verify",
+        "dialogIntro": "Paste the receipt from the end of the message.",
+        "field": "Receipt",
+        "check": "Check it",
+        "checking": "Checking...",
+        "close": "Close",
+        "valid": "Sent by Polaris to you.",
+        "invalid": "This receipt can't be confirmed.",
+        "invalidHint": "Don't trust the message, its links or any code in it.",
+        "kind": "Type",
+        "channel": "Channel",
+        "sent": "Sent",
+        "to": "To",
+        "ref": "Reference",
+        "noLongerYours": "Not an address saved on your account",
+        "kinds": {
+            "notification": "Notification",
+            "verification": "Address confirmation",
+            "sign-in": "Link to sign in",
+            "two-factor": "Security code",
+            "password": "Password reset",
+            "security": "Security notice",
+            "invitation": "Invitation",
+            "alarm": "Alarm",
+            "test": "Test message"
+        },
+        "channels": {
+            "email": "Email",
+            "sms": "Text message",
+            "whatsapp": "WhatsApp",
+            "telegram": "Telegram",
+            "discord": "Discord",
+            "slack": "Slack",
+            "teams": "Microsoft Teams",
+            "webhook": "Webhook"
+        },
+        "errors": {
+            "empty": "Paste a receipt.",
+            "failed": "Couldn't check it. Try again."
         }
     }
 }

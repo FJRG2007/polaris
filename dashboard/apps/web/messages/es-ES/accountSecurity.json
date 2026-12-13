@@ -119,7 +119,9 @@
         "unknownDevice": "Ese dispositivo ya no aparece. Recarga la página.",
         "lastRequiredPasskey": "Es tu última llave de acceso y este Polaris exige iniciar sesión con una. Añade otra antes de quitarla.",
         "passkeyRetry": "No se ha quitado la llave de acceso. Inténtalo de nuevo.",
-        "advancedProtectionKeys": "La protección avanzada conserva al menos {count} passkeys. Añade otra antes de quitar esta."
+        "advancedProtectionKeys": "La protección avanzada conserva al menos {count} passkeys. Añade otra antes de quitar esta.",
+        "advancedProtectionKeysOn": "La protección avanzada mantiene al menos {count} llaves de acceso activadas. Añade otra antes de desactivar esta.",
+        "lastRequiredPasskeyOn": "Este Polaris exige iniciar sesión con una llave de acceso. Añade otra antes de desactivar esta."
     },
     "phone": {
         "confirmationMessage": "{code} es tu código de confirmación de Polaris. Caduca en {minutes} minutos."
@@ -446,7 +448,25 @@
         "confirmDescription": "Añadir una llave de acceso añade una forma de entrar en tu cuenta, así que primero pide tu contraseña. Después te preguntará tu dispositivo.",
         "originUnknown": "Aún sin registrar",
         "firstSeen": "Visto al usarla",
-        "firstSeenHint": "No se registró nada al añadir esta llave. Es el navegador, sistema y dirección de su primer inicio de sesión después."
+        "firstSeenHint": "No se registró nada al añadir esta llave. Es el navegador, sistema y dirección de su primer inicio de sesión después.",
+        "toggle": {
+            "status": "Desactivada",
+            "since": "Desactivada",
+            "enable": "Activar",
+            "disable": "Desactivar",
+            "enableNamed": "Activar {name}",
+            "disableNamed": "Desactivar {name}",
+            "keepOn": "Mantén al menos {count, plural, one {# llave de acceso activada} other {# llaves de acceso activadas}}. Añade otra para desactivar una.",
+            "onTitle": "¿Activar {name}?",
+            "offTitle": "¿Desactivar {name}?",
+            "onDescription": "Volverá a iniciar sesión y a confirmar que eres tú.",
+            "offDescription": "Sigue en tu cuenta, pero no podrá iniciar sesión ni confirmar que eres tú hasta que la actives.",
+            "confirmWith": "Confirmar con {name}",
+            "useOther": "Usar otro método",
+            "useThis": "Usar {name}",
+            "otherHost": "Esta llave de acceso solo funciona en {host}.",
+            "unsupported": "{surface, select, app {Esta aplicación no puede usar llaves de acceso aquí.} other {Este navegador no puede usar llaves de acceso aquí.}}"
+        }
     },
     "emailLink": {
         "title": "Entrar con un enlace por correo",
@@ -606,7 +626,12 @@
         "noSmsSender": "Los códigos por SMS no están activos. Un administrador los activa en Integraciones > Mensajería.",
         "noTelegramSender": "Los códigos por Telegram no están activos. Un administrador los activa en Integraciones > Mensajería.",
         "linkTelegramFirst": "Vincula primero tu cuenta de Telegram.",
-        "telegramLinkExpired": "Ese enlace ha caducado. Empieza de nuevo."
+        "telegramLinkExpired": "Ese enlace ha caducado. Empieza de nuevo.",
+        "passkeyNoneHere": "Ninguna de tus llaves de acceso funciona en esta dirección.",
+        "passkeyStartAgain": "La solicitud de la llave de acceso ha caducado. Inténtalo de nuevo.",
+        "passkeyNotAsked": "Usa una llave de acceso de las que se pidieron.",
+        "passkeyTurnedOff": "Esa llave de acceso está desactivada.",
+        "passkeyNotVerified": "No se ha podido verificar esa llave de acceso. Inténtalo de nuevo."
     },
     "binding": {
         "title": "Dónde se pueden usar tus sesiones",
@@ -945,6 +970,51 @@
             "platform": "Cambió el sistema operativo",
             "device-key": "La clave del dispositivo respondió mal",
             "device-key-lost": "{surface, select, app {La clave del dispositivo ya no estaba en esta app} other {La clave del dispositivo ya no estaba en este navegador}}"
+        }
+    },
+    "receipts": {
+        "title": "Verificar un mensaje",
+        "description": "Comprueba que un correo o un SMS lo envió Polaris de verdad.",
+        "info": "Los mensajes que Polaris envía a tu cuenta terminan con un recibo. Pégalo aquí para confirmar que te lo envió Polaris. No se guarda nada.",
+        "open": "Verificar",
+        "dialogIntro": "Pega el recibo del final del mensaje.",
+        "field": "Recibo",
+        "check": "Comprobar",
+        "checking": "Comprobando...",
+        "close": "Cerrar",
+        "valid": "Enviado por Polaris a ti.",
+        "invalid": "No se puede confirmar este recibo.",
+        "invalidHint": "No te fíes del mensaje, de sus enlaces ni de ningún código que contenga.",
+        "kind": "Tipo",
+        "channel": "Canal",
+        "sent": "Enviado",
+        "to": "Para",
+        "ref": "Referencia",
+        "noLongerYours": "No es una dirección guardada en tu cuenta",
+        "kinds": {
+            "notification": "Notificación",
+            "verification": "Confirmación de dirección",
+            "sign-in": "Enlace de acceso",
+            "two-factor": "Código de acceso",
+            "password": "Cambio de clave",
+            "security": "Aviso de seguridad",
+            "invitation": "Invitación",
+            "alarm": "Alarma",
+            "test": "Prueba"
+        },
+        "channels": {
+            "email": "Correo",
+            "sms": "SMS",
+            "whatsapp": "WhatsApp",
+            "telegram": "Telegram",
+            "discord": "Discord",
+            "slack": "Slack",
+            "teams": "Microsoft Teams",
+            "webhook": "Webhook"
+        },
+        "errors": {
+            "empty": "Pega un recibo.",
+            "failed": "No se pudo comprobar. Inténtalo de nuevo."
         }
     }
 }

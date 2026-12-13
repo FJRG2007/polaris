@@ -76,11 +76,11 @@ now on is sealed to it.
 
 Every one of these presses - and signing out or blocking any other device,
 disconnecting an extension, removing an encrypted-chat device or a passkey -
-first asks the owner to confirm it is them (their second factor, or their
-password over OPAQUE when they have none), and the proof holds for two minutes
-on that session only. A stolen device that is still signed in therefore cannot
-use these moves against its owner without the second factor. Passkeys are not
-yet accepted as that proof.
+first asks the owner to confirm it is them (a passkey that works on this
+address, their second factor, or their password over OPAQUE when they have
+none), and the proof holds for two minutes on that session only. A stolen
+device that is still signed in therefore cannot use these moves against its
+owner without that second step.
 
 Limits: what the device already opened stays readable on it, and until the
 owner rotates (step 4) the account key it holds still opens what is sealed for

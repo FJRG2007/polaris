@@ -33,7 +33,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
-const paramsSchema = z.object({ approvalId: z.string().uuid(), decision: z.enum(["approve", "deny"]) });
+const paramsSchema = z.object({
+    approvalId: z.string().uuid(),
+    decision: z.enum(["approve", "deny"])
+});
 const numberSchema = z
     .string()
     .regex(/^[1-9][0-9]$/)
@@ -63,7 +66,8 @@ async function tellAccount(userId: string, mismatch: boolean): Promise<void> {
         title: t("account.signInRefusedTitle"),
         body: t(mismatch ? "account.signInMismatchBody" : "account.signInRefusedBody"),
         href: "/account/security",
-        actionRequired: true
+        actionRequired: true,
+        vouch: true
     }).catch(() => undefined);
 }
 
@@ -76,7 +80,10 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
         return Response.json({ error: "Not found" }, { status: 404, headers: NO_STORE });
     }
     const target = signedTarget(input.data.approvalId, input.data.decision, picked);
-    return Response.json({ challenge: deviceChallenge("sign-in-approval", target, user.id) }, { headers: NO_STORE });
+    return Response.json(
+        { challenge: deviceChallenge("sign-in-approval", target, user.id) },
+        { headers: NO_STORE }
+    );
 }
 
 export async function POST(request: Request, { params }: Params): Promise<Response> {
@@ -87,14 +94,26 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     const proof = deviceProofSchema.safeParse(await request.json().catch(() => null));
     const picked = input.success ? pickedNumber(request, input.data.decision) : undefined;
     if (!input.success || !proof.success || picked === undefined) {
-        return Response.json({ error: words("mobile.signIn.refused.signature") }, { status: 400, headers: NO_STORE });
+        return Response.json(
+            { error: words("mobile.signIn.refused.signature") },
+            { status: 400, headers: NO_STORE }
+        );
     }
     const allowed = await rateLimit(`phone-approval:answer:${user.id}`, 20, 60_000);
-    if (!allowed.ok) return Response.json({ error: words("mobile.signIn.tooMany") }, { status: 429, headers: NO_STORE });
+    if (!allowed.ok)
+        return Response.json(
+            { error: words("mobile.signIn.tooMany") },
+            { status: 429, headers: NO_STORE }
+        );
     const { approvalId, decision } = input.data;
     let keyId: string;
     try {
-        keyId = await proveDevice(user.id, "sign-in-approval", signedTarget(approvalId, decision, picked), proof.data);
+        keyId = await proveDevice(
+            user.id,
+            "sign-in-approval",
+            signedTarget(approvalId, decision, picked),
+            proof.data
+        );
     } catch (error) {
         if (error instanceof DeviceProofRefused) {
             return Response.json(
@@ -106,10 +125,16 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     }
     const outcome = await decideApproval(user.id, approvalId, decision, picked);
     if (outcome === "gone") {
-        return Response.json({ error: words("mobile.signIn.gone") }, { status: 410, headers: NO_STORE });
+        return Response.json(
+            { error: words("mobile.signIn.gone") },
+            { status: 410, headers: NO_STORE }
+        );
     }
     if (outcome === "outdated") {
-        return Response.json({ error: words("mobile.signIn.outdated") }, { status: 426, headers: NO_STORE });
+        return Response.json(
+            { error: words("mobile.signIn.outdated") },
+            { status: 426, headers: NO_STORE }
+        );
     }
     await deviceUsed(keyId);
     await recordAudit({
@@ -120,10 +145,16 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     });
     if (outcome !== "approved") await tellAccount(user.id, outcome === "mismatch");
     if (outcome === "mismatch") {
-        return Response.json({ error: words("mobile.signIn.mismatch") }, { status: 409, headers: NO_STORE });
+        return Response.json(
+            { error: words("mobile.signIn.mismatch") },
+            { status: 409, headers: NO_STORE }
+        );
     }
     return Response.json(
-        { ok: true, text: words(outcome === "approved" ? "mobile.signIn.approved" : "mobile.signIn.denied") },
+        {
+            ok: true,
+            text: words(outcome === "approved" ? "mobile.signIn.approved" : "mobile.signIn.denied")
+        },
         { headers: NO_STORE }
     );
 }

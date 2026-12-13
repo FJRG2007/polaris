@@ -17,7 +17,9 @@ const state = vi.hoisted(() => ({
     overrideCalls: [] as unknown[]
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ refresh: () => undefined, push: () => undefined })
+}));
 vi.mock("@/components/presence-store", () => ({ usePresence: () => null }));
 vi.mock("@/components/photo-access", () => ({ usePhotoOpenable: () => false }));
 vi.mock("@/app/(app)/access-actions", () => ({
@@ -62,7 +64,8 @@ vi.mock("@/app/(app)/account/organizations/actions", () => ({
     removeTeamMemberAction: async () => ({})
 }));
 
-const { MemberSheet } = await import("@/app/(app)/account/organizations/[slug]/people/member-sheet");
+const { MemberSheet } =
+    await import("@/app/(app)/account/organizations/[slug]/people/member-sheet");
 
 const MEMBER = {
     userId: "0190f7a0-0000-7000-8000-000000000002",
@@ -86,8 +89,22 @@ function draw(canManage: boolean) {
             ]}
             canManage={canManage}
             currentUserId="0190f7a0-0000-7000-8000-0000000000aa"
-            listed={["org.read", "people.manage", "teams.manage", "deploy.manage", "vault.manage", "crm.companies.edit"]}
-            appPermissions={[{ key: "crm.companies.edit", label: "Add and change companies", area: "CRM", app: "crm" }]}
+            listed={[
+                "org.read",
+                "people.manage",
+                "teams.manage",
+                "deploy.manage",
+                "vault.manage",
+                "crm.companies.edit"
+            ]}
+            appPermissions={[
+                {
+                    key: "crm.companies.edit",
+                    label: "Add and change companies",
+                    area: "CRM",
+                    app: "crm"
+                }
+            ]}
             onClose={() => undefined}
         />,
         { wrapper: MessagesWrapper }
@@ -104,7 +121,7 @@ describe("a member's sheet", () => {
     it("groups their permissions by app, the organization's own first", async () => {
         draw(true);
         const dialog = await screen.findByRole("dialog");
-        await within(dialog).findByText("Deploy");
+        await within(dialog).findByText("Apps");
         const headings = within(dialog)
             .getAllByRole("button", { expanded: false })
             .concat(within(dialog).queryAllByRole("button", { expanded: true }))
@@ -113,6 +130,10 @@ describe("a member's sheet", () => {
         expect(headings.some((text) => text.includes("Vault"))).toBe(true);
         expect(headings.some((text) => text.includes("CRM"))).toBe(true);
         expect(headings.some((text) => text.includes("Work"))).toBe(false);
+        // Deploy, Domains and Code are sections of Apps, not apps of their own.
+        for (const section of ["Deploy", "Domains", "Code"]) {
+            expect(headings.some((text) => text.trim().startsWith(section))).toBe(false);
+        }
     });
 
     it("shows what is shared with them and their teams", async () => {
@@ -131,15 +152,22 @@ describe("a member's sheet", () => {
         expect(on.getAttribute("aria-checked")).toBe("true");
         await user.click(within(group).getByRole("radio", { name: "Off" }));
         await waitFor(() => expect(state.overrideCalls).toHaveLength(1));
-        await waitFor(() => expect(within(group).getByRole("radio", { name: "On" }).getAttribute("aria-checked")).toBe("true"));
+        await waitFor(() =>
+            expect(
+                within(group).getByRole("radio", { name: "On" }).getAttribute("aria-checked")
+            ).toBe("true")
+        );
     });
 
     it("holds every control still for somebody who does not run the roster, and says why", async () => {
         draw(false);
-        expect(await screen.findByText("Only people who can manage people here can change this.")).toBeTruthy();
+        expect(
+            await screen.findByText("Only people who can manage people here can change this.")
+        ).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Suspend" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Share something" })).toBeNull();
         const group = await screen.findByRole("radiogroup", { name: /Deploy and configure/ });
-        for (const radio of within(group).getAllByRole("radio")) expect((radio as HTMLButtonElement).disabled).toBe(true);
+        for (const radio of within(group).getAllByRole("radio"))
+            expect((radio as HTMLButtonElement).disabled).toBe(true);
     });
 });

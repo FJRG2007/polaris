@@ -86,6 +86,8 @@ export {
     setAdvancedProtection,
     ADVANCED_PROTECTION_MIN_PASSKEYS,
     removePasskeyAboveFloor,
+    setPasskeyDisabled,
+    type PasskeyToggle,
     type FlooredPasskeyRemoval,
     polarLockdownOn,
     setPolarLockdown,
@@ -260,3 +262,13 @@ export {
     setAccountSecurityProfile,
     spendOutlivedTrustedPass
 } from "./security-profile.js";
+export {
+    issuePasskeyStepUp,
+    passkeysUsableHere,
+    verifyPasskeyStepUp,
+    PASSKEY_STEP_UP_TTL_MS,
+    type PasskeyCeremony,
+    type PasskeyRequestOptions,
+    type PasskeyStepUpOutcome,
+    type PasskeyStepUpScope
+} from "./passkey-step-up.js";

@@ -115,7 +115,8 @@ export async function raiseLockdown(userId: string, note: string): Promise<void>
         title: t("account.lockedDownTitle"),
         body: t("account.lockedDownBody"),
         href: SECURITY_HREF,
-        actionRequired: true
+        actionRequired: true,
+        vouch: true
     }).catch(() => undefined);
 }
 
@@ -169,7 +170,8 @@ export async function closeAccount(userId: string, closure: core.AccountClosure)
             closure === "deleting"
                 ? t("account.deletingBody", { days: core.DELETION_GRACE_DAYS })
                 : t("account.disabledBody"),
-        href: SECURITY_HREF
+        href: SECURITY_HREF,
+        vouch: true
     }).catch(() => undefined);
 }
 
@@ -204,7 +206,8 @@ export async function restoreAccount(userId: string): Promise<core.AccountClosur
         event: "account.security",
         title: undone === "deleting" ? t("account.notDeletingTitle") : t("account.backTitle"),
         body: t("account.backBody"),
-        href: SECURITY_HREF
+        href: SECURITY_HREF,
+        vouch: true
     }).catch(() => undefined);
     return undone;
 }

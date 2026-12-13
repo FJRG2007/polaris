@@ -37,6 +37,8 @@ export interface PasskeyView {
     addedAt: string;
     /** When it last proved a sign-in, or null if it never has. */
     lastUsedAt: string | null;
+    /** When its owner turned it off, or null while it is on. */
+    disabledAt: string | null;
 }
 
 /**
@@ -62,7 +64,8 @@ export async function listUserPasskeys(userId: string, userAgent?: string): Prom
             userAgentPlatform: true,
             originSeenAt: true,
             createdAt: true,
-            lastUsedAt: true
+            lastUsedAt: true,
+            disabledAt: true
         }
     });
     const hostOf = passkeyHostReader();
@@ -77,7 +80,8 @@ export async function listUserPasskeys(userId: string, userAgent?: string): Prom
             ip: row.ip,
             originSeenAt: row.originSeenAt?.toISOString() ?? null,
             addedAt: row.createdAt.toISOString(),
-            lastUsedAt: row.lastUsedAt?.toISOString() ?? null
+            lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+            disabledAt: row.disabledAt?.toISOString() ?? null
         };
     });
 }

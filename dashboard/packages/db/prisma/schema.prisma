@@ -1416,6 +1416,10 @@ model Passkey {
     // passkey was added and were filled in on its first sign-in after that. The
     // screen then says "first seen" rather than claiming that is where it was added.
     originSeenAt DateTime?
+    // When its owner turned it off, with a fresh second step. Null is on. While
+    // set it neither signs in nor confirms a step-up, but it stays on the account
+    // so the same key can prove itself again to be turned back on.
+    disabledAt   DateTime?
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

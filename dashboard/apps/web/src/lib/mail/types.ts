@@ -14,6 +14,16 @@ export interface EmailMessage {
     html?: string;
     /** An iTIP message (RFC 5546) to carry as an invitation, per RFC 6047: a text/calendar part with its METHOD, which mail clients render as Accept/Decline. */
     calendar?: { method: "REQUEST" | "CANCEL" | "REPLY" | "PUBLISH"; ics: string };
+    /** Extra headers, ASCII names and values only: the message receipt travels in one. */
+    headers?: Record<string, string>;
+}
+
+/** A header pair is only passed on when nothing in it can start a header of its own. */
+export function safeHeaders(message: EmailMessage): Record<string, string> | null {
+    const entries = Object.entries(message.headers ?? {}).filter(
+        ([name, value]) => /^[A-Za-z0-9-]{1,76}$/.test(name) && /^[\x20-\x7e]{0,900}$/.test(value)
+    );
+    return entries.length > 0 ? Object.fromEntries(entries) : null;
 }
 
 /** The file name an invitation travels under, whichever provider carries it. */

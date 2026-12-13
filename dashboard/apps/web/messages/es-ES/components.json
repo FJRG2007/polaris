@@ -1818,7 +1818,8 @@
             "whatsapp": "Código por WhatsApp",
             "sms": "Código por SMS",
             "telegram": "Cód. Telegram",
-            "password": "Tu contraseña"
+            "password": "Tu contraseña",
+            "passkey": "Llave de acceso"
         },
         "optionsFailed": "No se pudo averiguar cómo confirmar esto.",
         "working": "Averiguando cómo confirmar esto",
@@ -1853,7 +1854,11 @@
                 "title": "Confirma que eres tú",
                 "description": "Esto rebaja la protección de tu cuenta, así que pide una prueba reciente. Vale hasta dos minutos."
             }
-        }
+        },
+        "usePasskey": "Usar llave",
+        "passkeyWaiting": "Esperando a tu dispositivo...",
+        "passkeyCancelled": "Cancelado, o tu dispositivo dejó de esperar. Inténtalo de nuevo.",
+        "passkeyUnsupported": "{surface, select, app {Esta aplicación no puede usar llaves de acceso aquí.} other {Este navegador no puede usar llaves de acceso aquí.}}"
     },
     "desktop": {
         "logsTitle": "Registros - {label}",

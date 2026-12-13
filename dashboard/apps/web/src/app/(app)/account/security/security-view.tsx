@@ -41,6 +41,7 @@ import { ChatRecoveryCard } from "./chat-recovery-card";
 import { KeyRotationCard } from "./key-rotation-card";
 import { DeviceTrustCard } from "./device-trust-card";
 import { SessionBindingCard } from "./session-binding-card";
+import { ReceiptCard } from "./receipt-card";
 import type { AccountStanding } from "@/lib/account-lifecycle";
 import { setNewDeviceGraceAction, updateSessionLimitsAction } from "./actions";
 import { ChangePasswordDialog, RecoverPasswordDialog } from "./password-dialogs";
@@ -103,6 +104,7 @@ export function SecurityView({
     backupCodesRemaining,
     questions,
     passkeys,
+    passkeyFloor = 0,
     twoFactorMethods,
     twoFactorPreferred,
     twoFactorPolicy,
@@ -153,6 +155,8 @@ export function SecurityView({
     backupCodesRemaining: number | null;
     questions: string[];
     passkeys: PasskeyView[];
+    /** How many passkeys must stay able to sign in (`lib/passkey-floor`). */
+    passkeyFloor?: number;
     twoFactorMethods: TwoFactorMethodStatus[];
     twoFactorPreferred: TwoFactorMethod;
     twoFactorPolicy: TwoFactorPolicy;
@@ -541,7 +545,7 @@ export function SecurityView({
 
             {part === "passkeys" ? (
                 <>
-                    <PasskeysCard passkeys={passkeys} lock={lock} />
+                    <PasskeysCard passkeys={passkeys} lock={lock} floor={passkeyFloor} />
                     <AutoPasskeyCard enabled={autoPasskey} lock={lock} />
                 </>
             ) : null}
@@ -551,12 +555,13 @@ export function SecurityView({
             {signIn ? <ChatRecoveryCard username={username} /> : null}
             {signIn ? <KeyRotationCard /> : null}
             {signIn ? <DeviceTrustCard /> : null}
+            {signIn ? <ReceiptCard /> : null}
 
             {signIn ? (
                 <div id="advanced" className="scroll-mt-20">
                     <AdvancedCard
                         enrolled={advanced.enrolled}
-                        passkeys={passkeys.length}
+                        passkeys={passkeys.filter((key) => !key.disabledAt).length}
                         minPasskeys={advanced.minPasskeys}
                         polarLockdown={advanced.polarLockdown}
                         passkeySession={advanced.passkeySession}

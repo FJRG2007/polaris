@@ -89,7 +89,9 @@
         "key_device_added": "New device added to your encrypted chats",
         "key_device_added_body": "{origin}, at {at}. It reads your encrypted chats and files, earlier ones included. Not yours? Remove it on the sessions page.",
         "key_device_waiting": "A new device is waiting for your approval",
-        "key_device_waiting_body": "{origin}, at {at}. It gets your encrypted chats and files only once you approve it on a device that already has them. Not yours? Deny it and remove it on the sessions page."
+        "key_device_waiting_body": "{origin}, at {at}. It gets your encrypted chats and files only once you approve it on a device that already has them. Not yours? Deny it and remove it on the sessions page.",
+        "account_passkey_disabled": "A passkey on your account was disabled",
+        "account_passkey_enabled": "A passkey on your account was enabled again"
     },
     "friends": {
         "somebody": "Somebody",
@@ -658,5 +660,11 @@
     "memberDeviceLost": {
         "title": "A member of {org} reported a lost device",
         "body": "{member} reported a device lost. Review the keys and secrets they can reach."
+    },
+    "receipt": {
+        "line": "Receipt: {token}",
+        "mailLine": "Message receipt: {token}",
+        "mailCheck": "Check it came from Polaris: {url}",
+        "mailCheckLink": "Check it came from Polaris"
     }
 }

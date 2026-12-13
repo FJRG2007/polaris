@@ -97,10 +97,13 @@ export async function sendTaskThroughConnector(
     );
     if (!limited.ok) return "tooMany";
     try {
-        await sendThroughChannel(channel.id, {
-            peerId,
-            text: connectorText(input.note, task.name, task.url)
-        });
+        // Sent to somebody else on the sender's behalf, carrying the sender's
+        // note: the person it reaches has no account here to check a receipt with.
+        await sendThroughChannel(
+            channel.id,
+            { peerId, text: connectorText(input.note, task.name, task.url) },
+            null
+        );
         return "sent";
     } catch (caught) {
         console.error("polaris: a task was not sent through a messaging app:", caught);

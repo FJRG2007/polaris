@@ -201,7 +201,11 @@ export async function pushToSubscriptions(
     try {
         const [keys, base] = await Promise.all([vapidKeys(), appBaseUrl()]);
         const options = {
-            vapidDetails: { subject: vapidSubject(base), publicKey: keys.publicKey, privateKey: keys.privateKey },
+            vapidDetails: {
+                subject: vapidSubject(base),
+                publicKey: keys.publicKey,
+                privateKey: keys.privateKey
+            },
             TTL: 60 * 60,
             urgency: "high" as const,
             timeout: 10_000
@@ -211,7 +215,10 @@ export async function pushToSubscriptions(
             targets.slice(0, MAX_DEVICES).map(async (target) => {
                 try {
                     await webpush.sendNotification(
-                        { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
+                        {
+                            endpoint: target.endpoint,
+                            keys: { p256dh: target.p256dh, auth: target.auth }
+                        },
                         body,
                         options
                     );
@@ -244,7 +251,8 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
             select: { endpoint: true, p256dh: true, auth: true }
         });
         const { sent, gone } = await pushToSubscriptions(devices, payload);
-        if (gone.length > 0) await prisma.pushSubscription.deleteMany({ where: { userId, endpoint: { in: gone } } });
+        if (gone.length > 0)
+            await prisma.pushSubscription.deleteMany({ where: { userId, endpoint: { in: gone } } });
         return sent;
     } catch (error) {
         console.error("polaris: push delivery failed:", error);

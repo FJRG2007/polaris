@@ -16,19 +16,23 @@
  * wait (components/use-code-sending.ts) - the same as the sign-in steps.
  */
 
-import { Loader2 } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import type { StepUpChoice } from "@/lib/step-up";
 import { Button, Input, Select } from "@polaris/ui";
-import type { StepUpProofInput } from "@polaris/core";
+import type { PasskeyAssertion, StepUpProofInput } from "@polaris/core";
 import { useEffect, useId, useRef, useState } from "react";
 import { useCodeSending } from "@/components/use-code-sending";
-import { sendStepUpCodeAction } from "@/app/(app)/account/step-up-actions";
+import {
+    passkeyStepUpChallengeAction,
+    sendStepUpCodeAction
+} from "@/app/(app)/account/step-up-actions";
+import { assertWithPasskey, passkeysSupported } from "@/lib/passkey-step-up-client";
 import { CodeInput } from "@/components/code-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import * as polls from "./shared-polls";
 
-const PROOFS = new Set(["totp", "email", "whatsapp", "sms", "telegram", "password"]);
+const PROOFS = new Set(["passkey", "totp", "email", "whatsapp", "sms", "telegram", "password"]);
 
 /** How a proof is named, from its id; one this build has no words for keeps the
  *  label the service gave it. */
@@ -67,11 +71,14 @@ export function StepUpFields({
     const [choices, setChoices] = useState<StepUpChoice[] | null>(null);
     const [proof, setProof] = useState<StepUpChoice | null>(null);
     const [value, setValue] = useState("");
+    const [assertion, setAssertion] = useState<PasskeyAssertion | null>(null);
+    const [asking, setAsking] = useState(false);
     const [error, setError] = useState("");
 
     useEffect(() => {
         if (!open) return;
         setValue("");
+        setAssertion(null);
         setError("");
         if (offered) {
             setChoices(offered);
@@ -105,12 +112,37 @@ export function StepUpFields({
         const typed = value.trim();
         if (!proof) {
             report.current(null);
+        } else if (proof.proof === "passkey") {
+            report.current(assertion ? { proof: "passkey", response: assertion } : null);
         } else if (proof.proof === "password") {
             report.current(typed ? { proof: "password", password: typed } : null);
         } else {
             report.current(/^\d{6}$/.test(typed) ? { proof: proof.proof, code: typed } : null);
         }
-    }, [proof, value]);
+    }, [proof, value, assertion]);
+
+    /** Raise the device's prompt for a challenge bound to this confirmation.
+     *  Each answer is a new proof, so one refused is never sent again. */
+    async function askPasskey(): Promise<void> {
+        setAsking(true);
+        setError("");
+        setAssertion(null);
+        const challenge = await passkeyStepUpChallengeAction(purpose).catch(() => ({
+            error: t("stepUp.optionsFailed")
+        }));
+        if (!("options" in challenge) || !challenge.options) {
+            setAsking(false);
+            setError(challenge.error ?? t("stepUp.optionsFailed"));
+            return;
+        }
+        const answered = await assertWithPasskey(challenge.options);
+        setAsking(false);
+        if (!answered) {
+            setError(t("stepUp.passkeyCancelled"));
+            return;
+        }
+        setAssertion(answered);
+    }
 
     // Before the early return below: a hook may not be skipped on a render.
     const sending = useCodeSending({
@@ -118,7 +150,9 @@ export function StepUpFields({
         auto: true,
         send: async () => {
             if (!proof?.sends) return { error: "" };
-            const result = sendCode ? await sendCode(proof.proof) : await sendStepUpCodeAction(purpose, proof.proof);
+            const result = sendCode
+                ? await sendCode(proof.proof)
+                : await sendStepUpCodeAction(purpose, proof.proof);
             return result.error ? { error: result.error } : {};
         }
     });
@@ -155,35 +189,60 @@ export function StepUpFields({
                         onValueChange={(next) => {
                             setProof(choices.find((choice) => choice.proof === next) ?? null);
                             setValue("");
+                            setAssertion(null);
                             setError("");
                         }}
                     />
                 </label>
             )}
 
-            <label className="text-muted-foreground flex flex-col gap-1 text-xs" htmlFor={fieldId}>
-                {proof ? proofLabel(t, proof) : t("stepUp.confirm")}
-                {password ? (
-                    <Input
-                        id={fieldId}
-                        value={value}
-                        className="h-9"
-                        autoComplete="current-password"
-                        type="password"
-                        autoFocus
-                        placeholder={t("stepUp.proofs.password")}
-                        onChange={(event) => setValue(event.target.value)}
-                    />
-                ) : (
-                    <CodeInput
-                        id={fieldId}
-                        value={value}
-                        autoSubmit={autoSubmit}
-                        placeholder={t("stepUp.codePlaceholder")}
-                        onValueChange={setValue}
-                    />
-                )}
-            </label>
+            {proof?.proof === "passkey" ? (
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={asking || !passkeysSupported()}
+                    title={passkeysSupported() ? undefined : t("stepUp.passkeyUnsupported")}
+                    onClick={() => void askPasskey()}
+                >
+                    {asking ? (
+                        <Loader2 className="size-4 shrink-0 animate-spin" />
+                    ) : (
+                        <KeyRound className="size-4 shrink-0" />
+                    )}
+                    {asking ? t("stepUp.passkeyWaiting") : t("stepUp.usePasskey")}
+                </Button>
+            ) : (
+                <label
+                    className="text-muted-foreground flex flex-col gap-1 text-xs"
+                    htmlFor={fieldId}
+                >
+                    {proof ? proofLabel(t, proof) : t("stepUp.confirm")}
+                    {password ? (
+                        <Input
+                            id={fieldId}
+                            value={value}
+                            className="h-9"
+                            autoComplete="current-password"
+                            type="password"
+                            autoFocus
+                            placeholder={t("stepUp.proofs.password")}
+                            onChange={(event) => setValue(event.target.value)}
+                        />
+                    ) : (
+                        <CodeInput
+                            id={fieldId}
+                            value={value}
+                            autoSubmit={autoSubmit}
+                            placeholder={t("stepUp.codePlaceholder")}
+                            onValueChange={setValue}
+                        />
+                    )}
+                </label>
+            )}
+            {proof?.proof === "passkey" && !passkeysSupported() ? (
+                <p className="text-muted-foreground text-xs">{t("stepUp.passkeyUnsupported")}</p>
+            ) : null}
 
             {proof?.sends && (
                 <Button
