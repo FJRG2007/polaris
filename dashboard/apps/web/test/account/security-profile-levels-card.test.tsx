@@ -107,9 +107,9 @@ describe("the choices", () => {
         expect(screen.queryByText("Advanced protection")).toBeNull();
         expect(screen.getAllByText("New sign-ins").length).toBe(6);
         // Lockdown is the top level of new sign-ins, the presets under it a passkey or less.
-        expect(
-            screen.getAllByText("Passkey only, no email links (2 passkeys kept)").length
-        ).toBe(1);
+        expect(screen.getAllByText("Passkey only, no email links (2 passkeys kept)").length).toBe(
+            1
+        );
         expect(screen.getAllByText("Never").length).toBe(1);
     });
 
