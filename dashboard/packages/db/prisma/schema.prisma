@@ -2456,6 +2456,13 @@ model SessionRisk {
     // issued with, and the last few addresses it was used from.
     privateMode  Boolean?
     fingerprint  Json?
+    // Hardware recognition (device-sessions/device-recognition): the keyed
+    // hardware vector this session reported, how much it looks like another
+    // device of the account (0-100) and that device's mark when it reads as the
+    // same. A confidence for the screens, never a decision.
+    recognition      Json?
+    recognitionScore Int?
+    recognizedMark   String?
     addressTrail Json     @default("[]")
     // The decision and why: score 0-100, low | elevated | high, the codes that
     // produced it, the device's trust state (new | known | trusted | flagged),
@@ -2489,6 +2496,8 @@ model RiskDevice {
     // When a session on it was revoked as stolen, and why.
     flaggedAt     DateTime?
     flaggedReason String?
+    // The last keyed hardware vector a session on it reported, for recognizing it from another browser.
+    recognition   Json?
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

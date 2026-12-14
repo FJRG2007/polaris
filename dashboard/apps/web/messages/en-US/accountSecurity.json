@@ -374,7 +374,9 @@
             "addresses": "{count, plural, one {# address} other {# addresses}}",
             "movedFrom": "moved here from {address}",
             "seenBetween": "First seen {first}, last seen {last}",
-            "olderAddresses": "{count, plural, one {# older address} other {# older addresses}} not shown"
+            "olderAddresses": "{count, plural, one {# older address} other {# older addresses}} not shown",
+            "lookalike": "Its hardware looks like {device} ({score}% match). If both are yours, nothing to do; if not, sign this device out.",
+            "anotherDevice": "another of your devices"
         }
     },
     "stepUp": {
@@ -1002,7 +1004,7 @@
             "profile": "Set by the security profile.",
             "account-limit": "Set by your own session limit."
         },
-        "localNote": "The ad blocker is checked on this device and never sent. Whether this is a private window is sent to set how long the session lasts.",
+        "localNote": "The ad blocker is checked on this device and never sent. Whether this is a private window is sent to set how long the session lasts. To tell whether a sign-in looks like one of your devices from another browser, it also reads hardware details (graphics chip, installed fonts, screen, processor count, time zone, camera and microphone count); each is hashed before it is sent and again on this server, compared only with your own devices, and never sent anywhere else.",
         "card": {
             "title": "Sign-in risk",
             "description": "What Polaris noticed about your recent sign-ins, and what it did about it.",

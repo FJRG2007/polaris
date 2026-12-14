@@ -29,6 +29,7 @@ import {
     type DeviceRowFacts,
     type ProofKind
 } from "@/lib/device-sessions/device-union";
+import { RECOGNIZED_AT } from "@/lib/device-sessions/device-recognition";
 import { like, usedWithinWhere } from "./list-query";
 import {
     PLATFORM_OS_NAME,
@@ -74,6 +75,17 @@ export interface SessionDeviceView {
     readonly extensions: ExtensionSessionView[];
     readonly deviceSessions: DeviceSessionView[];
     readonly clients: VaultClientRow[];
+    /**
+     * Another of the account's devices whose hardware this one's looks like,
+     * and how sure (`device-recognition`). Shown, never acted on: only proof
+     * joins devices.
+     */
+    readonly lookalike: {
+        os: string | null;
+        browsers: string[];
+        label: string | null;
+        score: number;
+    } | null;
 }
 
 const JOINING_PROOFS: ReadonlySet<ProofKind> = new Set(["browser", "machine", "key", "phone"]);
@@ -371,6 +383,12 @@ export async function sessionDevicesPage(
             : Promise.resolve([])
     ]);
     const countOf = new Map(counts.map((row) => [row.deviceId, row._count._all]));
+    const lookalikes = await lookalikesOf(
+        user.id,
+        shown.map((device) => device.id),
+        rows.sessions,
+        placed
+    );
     const on = (deviceId: string) => (row: { id: string }) => placed.get(row.id) === deviceId;
     const words = (column: string) => column.trim().split(/\s+/).filter(Boolean);
     const items = shown.map((device, index): SessionDeviceView => {
@@ -400,7 +418,8 @@ export async function sessionDevicesPage(
                 .map((session) => ({ ...session, deviceId: device.id })),
             extensions: rows.extensions.filter(on(device.id)),
             deviceSessions: rows.deviceSessions.filter(on(device.id)),
-            clients: rows.clients.filter(on(device.id))
+            clients: rows.clients.filter(on(device.id)),
+            lookalike: lookalikes.get(device.id) ?? null
         };
     });
     const last = shown[shown.length - 1];
@@ -409,6 +428,61 @@ export async function sessionDevicesPage(
         next:
             found.length > size && last ? encodeCursor({ at: last.lastSeenAt, id: last.id }) : null
     };
+}
+
+/**
+ * For each device, the other device of the account its sessions' hardware
+ * reads as (`device-recognition`), when the risk engine recognized one. Two
+ * bounded reads; a device recognized as itself is left out.
+ */
+async function lookalikesOf(
+    userId: string,
+    deviceIds: readonly string[],
+    sessions: readonly SessionView[],
+    placed: ReadonlyMap<string, string>
+): Promise<Map<string, NonNullable<SessionDeviceView["lookalike"]>>> {
+    const out = new Map<string, NonNullable<SessionDeviceView["lookalike"]>>();
+    const wanted = new Set(deviceIds);
+    const ids = sessions
+        .filter((session) => wanted.has(placed.get(session.id) ?? ""))
+        .map((session) => session.id);
+    if (ids.length === 0) return out;
+    const risks = await prisma.sessionRisk.findMany({
+        where: {
+            userId,
+            sessionId: { in: ids },
+            recognizedMark: { not: null },
+            recognitionScore: { gte: RECOGNIZED_AT }
+        },
+        select: { sessionId: true, recognizedMark: true, recognitionScore: true }
+    });
+    if (risks.length === 0) return out;
+    const marks = [...new Set(risks.map((risk) => risk.recognizedMark!))];
+    const proofs = await prisma.sessionDeviceProof.findMany({
+        where: { userId, kind: { in: ["browser", "machine"] }, value: { in: marks } },
+        select: { value: true, deviceId: true }
+    });
+    const deviceOfMark = new Map(proofs.map((proof) => [proof.value, proof.deviceId]));
+    const others = await prisma.sessionDevice.findMany({
+        where: { userId, id: { in: [...new Set(proofs.map((proof) => proof.deviceId))] } },
+        select: { id: true, os: true, browsers: true, label: true }
+    });
+    const byId = new Map(others.map((device) => [device.id, device]));
+    for (const risk of risks) {
+        const here = placed.get(risk.sessionId);
+        const there = deviceOfMark.get(risk.recognizedMark!);
+        const other = there ? byId.get(there) : undefined;
+        if (!here || !other || there === here) continue;
+        const score = risk.recognitionScore ?? 0;
+        if ((out.get(here)?.score ?? -1) >= score) continue;
+        out.set(here, {
+            os: other.os,
+            browsers: other.browsers.trim().split(/\s+/).filter(Boolean),
+            label: other.label,
+            score
+        });
+    }
+    return out;
 }
 
 /** The countries the account's devices have been seen from, for the country cut. */
