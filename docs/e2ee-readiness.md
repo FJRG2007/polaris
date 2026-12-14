@@ -82,10 +82,10 @@ named. Anything short of that says what is missing and why.
 | --- | --- | --- | --- | --- |
 | 1 | Encrypted call between two devices, join mid-call, device switch | `e2e/chat-e2ee/calls.e2e.ts` through livekit-server 1.14.0 (dev mode) with Chromium's fake camera, muted: both ends bound to the conversation's keys, each decoding the other's video, the media server reporting every track as GCM; a phone joining mid-call; the computer leaving | RESULT_CALLS | STATUS_CALLS |
 | 1b | Call key wrap is post-quantum | `chat/call-e2ee.test.ts`, `chat/call-e2ee-session.test.ts`, `chat/e2ee/pq-safety.test.ts` | local: pass | Unit; browser run is row 1 |
-| 2 | Desktop app key store | `clients/desktop/test/electron/key-store` (real Electron, real DPAPI) and `test/main/key-wrap.test.ts`; desktop.yml job "Key store in a real Electron (Windows)" | RESULT_DESKTOP | STATUS_DESKTOP |
+| 2 | Desktop app key store | `clients/desktop/test/electron/key-store` (real Electron, real DPAPI) and `test/main/key-wrap.test.ts`; desktop.yml job "Key store in a real Electron (Windows)" | desktop run 49292566864 (PR #1629): pass; locally on Windows: 6/6 | Proven (key store under real DPAPI) |
 | 2b | Desktop app with a sealed chat against web and phone | none | - | Unproven: the desktop window loads the same dashboard page the web e2e drives; its only E2EE code of its own is the key store above. Driving the packaged app against a dashboard would need the Electron build inside the browser workflow, not done here |
-| 3 | Android native key store | `mobile/android/app/src/androidTest` on an API 34 emulator (mobile.yml "Android key store on an emulator"): Keystore round trip, fresh IV, origin binding, every changed byte refused, key not exportable, and `window.PolarisKeyStore` in a real WebView | mobile run 49284396634: pass | Proven (key store and bridge) |
-| 3b | iOS native key store | `mobile/ios/PolarisTests` on a simulator (mobile.yml "iOS key store on a simulator"): Keychain round trip, origin binding, every changed byte refused, item kept this-device-only, `polarisKeyStore` handler in a real WKWebView | RESULT_IOS | STATUS_IOS |
+| 3 | Android native key store | `mobile/android/app/src/androidTest` on an API 34 emulator (mobile.yml "Android key store on an emulator"): Keystore round trip, fresh IV, origin binding, every changed byte refused, key not exportable, and `window.PolarisKeyStore` in a real WebView | mobile run 49292538649 (PR #1629): pass | Proven (key store and bridge) |
+| 3b | iOS native key store | `mobile/ios/PolarisTests` on a simulator (mobile.yml "iOS key store on a simulator"): Keychain round trip, origin binding, every changed byte refused, item kept this-device-only, `polarisKeyStore` handler in a real WKWebView | mobile run 49292538649 (PR #1629): pass on the iOS 18.5 simulator | Proven (key store and bridge) |
 | 3c | Send and receive inside the Android and iOS apps against a server | none | - | Unproven: the apps are webviews of the page the e2e drives (Pixel 7 profile row above); running the app itself against a dashboard needs that dashboard reachable from the emulator or simulator in the same job (a 20-minute production build on the macOS or emulator runner), not done here |
 | 4a | Network cut mid-send and mid-upload | `e2e/chat-e2ee/edge-cases.e2e.ts` a | RESULT_EDGE_A | STATUS_EDGE_A |
 | 4b | Lost device, recovery kit restore, lost device signed out and retired | `edge-cases.e2e.ts` b; `late-device.e2e.ts` a | RESULT_EDGE_B | STATUS_EDGE_B |
@@ -134,6 +134,10 @@ offer, so it is open.
   open a sealed value longer than 4096, which the longest lock always is.
   Regressions: `ChatKeyStoreTest` (emulator), `ChatKeyStoreTests` (simulator),
   `key-wrap.test.ts` and the Electron harness.
+- **A lost only device read as a dead end**: with no other session signed in,
+  the unlock line said to sign in on another device, and the recovery code was
+  behind "Use another way". With a password or a saved kit it now says so and
+  its button is Unlock. Regression: `chat-key-notice.test.tsx`.
 - **Two messages for one short recovery code**: the chat's unlock dialog said
   it was "not a recovery code", Security that it has 32 letters and digits.
   Both say the latter.
