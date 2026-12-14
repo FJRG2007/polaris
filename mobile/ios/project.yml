@@ -77,3 +77,23 @@ targets:
           - CFBundleURLName: app.polaris.mobile
             CFBundleURLSchemes:
               - polaris
+  # The native key store on a simulator (mobile.yml, "iOS key store on a simulator").
+  PolarisTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PolarisTests
+    dependencies:
+      - target: Polaris
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.polaris.mobile.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Polaris:
+    build:
+      targets:
+        Polaris: all
+    test:
+      targets:
+        - PolarisTests
