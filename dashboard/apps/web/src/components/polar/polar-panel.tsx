@@ -145,7 +145,12 @@ import { Reasoning } from "@/components/polar/elements/reasoning";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { UsageDialog } from "@/components/polar/polar-usage";
 import { useConfirm } from "@/components/confirm-dialog";
-import { ContextBar, ContextDialog, CompactionDivider } from "@/components/polar/polar-context";
+import {
+    ContextBar,
+    ContextRing,
+    ContextDialog,
+    CompactionDivider
+} from "@/components/polar/polar-context";
 import {
     AnswerSpendLine,
     answerSpendOf,
@@ -2218,6 +2223,9 @@ export function PolarChat({
     }, [threadId, composerLayout, noKeys]);
     const lastMessage = chat.messages.at(-1);
     const canCompact = !busy && !compacting && !!lastMessage && !compactionOf(lastMessage);
+    // Counted once a render, for the ring, the bar and the dialog.
+    const contextNow = contextUsed(chat.messages);
+    const draftTokens = estimateTokens(input);
     const commandsFull = commands.commands.length >= polarShared.POLAR_COMMAND_MOST;
     const slashFound = slashMatches(input, commands.commands, commands.enigma.chat);
     const slashItems: SuggestionListItem[] = [
@@ -2749,6 +2757,17 @@ export function PolarChat({
                         </>
                     ) : null
                 }
+                meter={
+                    <ContextRing
+                        used={contextNow}
+                        draft={draftTokens}
+                        window={windowOf(providers, choice)}
+                        threadId={temporary ? null : threadId}
+                        canCompact={canCompact}
+                        onCompact={() => void compact(null, false)}
+                        onMonth={() => setShowUsage(true)}
+                    />
+                }
                 picker={
                     <>
                         <ModelSelector
@@ -3081,8 +3100,8 @@ export function PolarChat({
                                 <>
                                     {queueView}
                                     <ContextBar
-                                        used={contextUsed(chat.messages)}
-                                        draft={estimateTokens(input)}
+                                        used={contextNow}
+                                        draft={draftTokens}
                                         window={windowOf(providers, choice)}
                                         canCompact={canCompact}
                                         onCompact={() => void compact(null, false)}
@@ -3291,7 +3310,7 @@ export function PolarChat({
             {showUsage ? <UsageDialog onClose={() => setShowUsage(false)} /> : null}
             {showContext ? (
                 <ContextDialog
-                    used={contextUsed(chat.messages)}
+                    used={contextNow}
                     window={windowOf(providers, choice)}
                     threadId={temporary ? null : threadId}
                     canCompact={canCompact}
@@ -3653,7 +3672,10 @@ function MessageView({
             output: tool.output,
             error: tool.errorText ?? null,
             state,
-            title: stepTitle(name, tool.input, tool.state),
+            // A described command is said by its description, beside the command.
+            title: serverCommand.serverCommandOf(name, tool.input)?.description
+                ? null
+                : stepTitle(name, tool.input, tool.state),
             verb: kind.verb,
             fields: kind.fields,
             startedAt: times.startedAt,
@@ -3789,7 +3811,11 @@ function MessageView({
                                 .groupRuns(work, (entry) => {
                                     const found = toolOf(entry);
                                     return found && found.tool.state === "output-available"
-                                        ? chatStepGroup(found.name, found.tool.input)
+                                        ? chatStepGroup(
+                                              found.name,
+                                              found.tool.input,
+                                              found.tool.output
+                                          )
                                         : null;
                                 })
                                 .map((run) => {

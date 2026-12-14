@@ -3578,6 +3578,7 @@
         },
         "command": {
             "exit": "Código de salida {code}",
+            "exitShort": "salida {code}",
             "stderr": "Errores"
         },
         "output": {

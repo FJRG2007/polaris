@@ -122,7 +122,11 @@ export function forgetOpened(): void {
 /** Three dots that pulse while a group runs, still under reduced motion. */
 export function RunningDots() {
     return (
-        <span className="inline-flex w-3.5 shrink-0 items-center justify-center gap-[2px]" aria-hidden data-running-dots>
+        <span
+            className="inline-flex w-3.5 shrink-0 items-center justify-center gap-[2px]"
+            aria-hidden
+            data-running-dots
+        >
             {[0, 1, 2].map((index) => (
                 <span
                     key={index}
@@ -134,7 +138,13 @@ export function RunningDots() {
     );
 }
 
-function StateIcon({ state, family }: { state: display.ActionState; family: display.ActionFamily }) {
+function StateIcon({
+    state,
+    family
+}: {
+    state: display.ActionState;
+    family: display.ActionFamily;
+}) {
     switch (state) {
         case "running":
             return <RunningDots />;
@@ -155,7 +165,9 @@ function useJoin(): (parts: readonly string[]) => string {
     const locale = useLocale();
     return (parts) => {
         try {
-            return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(parts);
+            return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(
+                parts
+            );
         } catch {
             return parts.join(", ");
         }
@@ -166,11 +178,24 @@ function useJoin(): (parts: readonly string[]) => string {
  *  else the table's verb, target and result. */
 function rowWords(t: Translate, step: display.ActionStep): StepWords {
     if (step.title) return { label: step.title, target: null, result: null };
-    if (step.description && (step.family === "command" || step.family === "task")) {
+    // A described command keeps the command beside its description, so a
+    // fold of them reads as what each did and what it ran.
+    if (step.description && step.family === "command") {
+        return {
+            label: step.description,
+            target: stepWords(t, display.codeStepOf(step)).target,
+            result: null
+        };
+    }
+    if (step.description && step.family === "task") {
         return { label: step.description, target: null, result: null };
     }
     if (step.family === "mcp" || step.family === "todo") {
-        return { label: display.stepSaid(t, step, (one) => stepLine(t, one)), target: null, result: null };
+        return {
+            label: display.stepSaid(t, step, (one) => stepLine(t, one)),
+            target: null,
+            result: null
+        };
     }
     return stepWords(t, display.codeStepOf(step));
 }
@@ -188,7 +213,9 @@ function TargetMark({ target }: { target: steps.StepTarget }) {
     if ("file" in target) {
         return (
             <span className="flex min-w-0 flex-1">
-                <span className="min-w-0 truncate rounded bg-muted px-1.5 font-mono text-[11px] text-foreground">{target.file}</span>
+                <span className="min-w-0 truncate rounded bg-muted px-1.5 font-mono text-[11px] text-foreground">
+                    {target.file}
+                </span>
             </span>
         );
     }
@@ -218,6 +245,27 @@ function StateMark({ state }: { state: display.ActionState }) {
     );
 }
 
+/** A finished command's exit code and how long it took, on its row. */
+function CommandFacts({ step }: { step: display.ActionStep }) {
+    const t = useTranslations("polar");
+    if (display.isLive(step)) return null;
+    const took = stepTime(t, step.ms);
+    if (step.exitCode === null && took === null) return null;
+    return (
+        <span
+            className="inline-flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-foreground-subtle"
+            data-command-facts
+        >
+            {step.exitCode !== null ? (
+                <span className={cn(step.exitCode !== 0 && "text-danger-ink")}>
+                    {t("actionDisplay.command.exitShort", { code: step.exitCode })}
+                </span>
+            ) : null}
+            {took !== null ? <span className="max-sm:hidden">{took}</span> : null}
+        </span>
+    );
+}
+
 // ---------------------------------------------------------------------------
 // One step
 
@@ -240,13 +288,26 @@ export const ActionStepItem = memo(function ActionStepItem({
     const [open, toggle] = useRememberedOpen(`step:${step.id}`, defaultOpen);
     const words = rowWords(t, step);
     // Opened, the body shows the command whole: the line does not say it twice.
-    const shown = open && words.target && "code" in words.target && step.family === "command" ? { ...words, target: null } : words;
-    const title = [words.label, words.target?.whole, words.result, display.isLive(step) ? null : stepTime(t, step.ms)]
+    const shown =
+        open && words.target && "code" in words.target && step.family === "command"
+            ? { ...words, target: null }
+            : words;
+    const title = [
+        words.label,
+        words.target?.whole,
+        words.result,
+        display.isLive(step) ? null : stepTime(t, step.ms)
+    ]
         .filter(Boolean)
         .join(" - ");
     return (
         <li className="min-w-0 list-none">
-            <div className={cn("min-w-0 rounded-md border", open ? "border-border bg-background" : "border-transparent")}>
+            <div
+                className={cn(
+                    "min-w-0 rounded-md border",
+                    open ? "border-border bg-background" : "border-transparent"
+                )}
+            >
                 <button
                     type="button"
                     aria-expanded={open}
@@ -260,12 +321,28 @@ export const ActionStepItem = memo(function ActionStepItem({
                     )}
                 >
                     <span className="text-foreground-subtle">{FAMILY_ICONS[step.family]}</span>
-                    <span className={cn("min-w-0 truncate", shown.target === null ? "flex-1" : "max-w-[45%] shrink-0")}>{shown.label}</span>
+                    <span
+                        className={cn(
+                            "min-w-0 truncate",
+                            shown.target === null ? "flex-1" : "max-w-[45%] shrink-0"
+                        )}
+                    >
+                        {shown.label}
+                    </span>
                     {shown.target === null ? null : <TargetMark target={shown.target} />}
-                    {shown.result ? <span className="shrink-0 text-[11px] tabular-nums text-foreground-subtle">{shown.result}</span> : null}
+                    {shown.result ? (
+                        <span className="shrink-0 text-[11px] tabular-nums text-foreground-subtle">
+                            {shown.result}
+                        </span>
+                    ) : null}
+                    {step.family === "command" ? <CommandFacts step={step} /> : null}
                     <StateMark state={step.state} />
                     <ChevronRight
-                        className={cn(ICON, "text-foreground-subtle transition-transform duration-fast motion-reduce:transition-none", open && "rotate-90")}
+                        className={cn(
+                            ICON,
+                            "text-foreground-subtle transition-transform duration-fast motion-reduce:transition-none",
+                            open && "rotate-90"
+                        )}
                         aria-hidden
                     />
                 </button>
@@ -289,7 +366,11 @@ function GroupElapsed({ group, live }: { group: display.ActionGroup; live: boole
     const start = display.groupStart(group);
     const ms = live ? (start === null ? null : now - start) : display.groupElapsed(group);
     if (ms === null) return null;
-    return <span className="shrink-0 text-[11px] tabular-nums text-foreground-subtle">{display.formatElapsed(t, ms)}</span>;
+    return (
+        <span className="shrink-0 text-[11px] tabular-nums text-foreground-subtle">
+            {display.formatElapsed(t, ms)}
+        </span>
+    );
 }
 
 function StepPages({
@@ -308,7 +389,12 @@ function StepPages({
     return (
         <>
             {shown.map((step) => (
-                <ActionStepItem key={step.id} step={step} defaultOpen={defaultOpen} progress={progressOf?.(step) ?? null} />
+                <ActionStepItem
+                    key={step.id}
+                    step={step}
+                    defaultOpen={defaultOpen}
+                    progress={progressOf?.(step) ?? null}
+                />
             ))}
             {left > 0 ? (
                 <li className="list-none">
@@ -338,7 +424,13 @@ export interface ActionGroupViewProps {
     readonly children?: ReactNode;
 }
 
-function ActionGroupViewBase({ group, defaultOpen, summary, progressOf, children }: ActionGroupViewProps) {
+function ActionGroupViewBase({
+    group,
+    defaultOpen,
+    summary,
+    progressOf,
+    children
+}: ActionGroupViewProps) {
     const t = useTranslations("polar");
     const join = useJoin();
     const id = useId();
@@ -364,29 +456,50 @@ function ActionGroupViewBase({ group, defaultOpen, summary, progressOf, children
                 <StateIcon state={state} family={group.family} />
                 <span className={cn("min-w-0 truncate", live && "polar-shimmer")}>{said}</span>
                 {state === "waiting" ? (
-                    <span className="shrink-0 text-[11px] text-warning-ink">{t("actionDisplay.state.waiting")}</span>
+                    <span className="shrink-0 text-[11px] text-warning-ink">
+                        {t("actionDisplay.state.waiting")}
+                    </span>
                 ) : null}
                 {failed > 0 ? (
-                    <span className="shrink-0 text-[11px] text-danger-ink">{t("actionDisplay.failed", { count: failed })}</span>
+                    <span className="shrink-0 text-[11px] text-danger-ink">
+                        {t("actionDisplay.failed", { count: failed })}
+                    </span>
                 ) : null}
                 <GroupElapsed group={group} live={live} />
                 <ChevronRight
-                    className={cn(ICON, "transition-transform duration-fast motion-reduce:transition-none", open && "rotate-90")}
+                    className={cn(
+                        ICON,
+                        "transition-transform duration-fast motion-reduce:transition-none",
+                        open && "rotate-90"
+                    )}
                     aria-hidden
                 />
             </button>
             {open ? (
                 children !== undefined ? (
-                    <div id={id} className="mt-1 flex min-w-0 flex-col gap-1.5 border-s border-border ps-3">
+                    <div
+                        id={id}
+                        className="mt-1 flex min-w-0 flex-col gap-1.5 border-s border-border ps-3"
+                    >
                         {children}
                     </div>
                 ) : single ? (
-                    <div id={id} className="mt-1 flex min-w-0 flex-col gap-2 border-s border-border ps-3">
+                    <div
+                        id={id}
+                        className="mt-1 flex min-w-0 flex-col gap-2 border-s border-border ps-3"
+                    >
                         <ActionEffect step={single} progress={progressOf?.(single) ?? null} />
                     </div>
                 ) : (
-                    <ol id={id} className="mt-1 flex min-w-0 flex-col gap-0.5 border-s border-border ps-2">
-                        <StepPages group={group} defaultOpen={defaultOpen} progressOf={progressOf} />
+                    <ol
+                        id={id}
+                        className="mt-1 flex min-w-0 flex-col gap-0.5 border-s border-border ps-2"
+                    >
+                        <StepPages
+                            group={group}
+                            defaultOpen={defaultOpen}
+                            progressOf={progressOf}
+                        />
                     </ol>
                 )
             ) : null}
@@ -403,7 +516,8 @@ export const ActionGroupView = memo(
         before.summary === after.summary &&
         before.children === after.children &&
         before.progressOf === after.progressOf &&
-        (before.group === after.group || display.groupSignature(before.group) === display.groupSignature(after.group))
+        (before.group === after.group ||
+            display.groupSignature(before.group) === display.groupSignature(after.group))
 );
 
 /** One line of a timeline: a group, or anything else the thread says
