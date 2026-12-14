@@ -132,7 +132,7 @@ export function NetworksScreen() {
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
                                         <DropdownMenuItem onSelect={() => setEditing({ path })}>{t("actions.edit")}</DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => void remove(path)}>{t("actions.remove")}</DropdownMenuItem>
+                                        <DropdownMenuItem variant="danger" onSelect={() => void remove(path)}>{t("actions.remove")}</DropdownMenuItem>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
                             ) : (

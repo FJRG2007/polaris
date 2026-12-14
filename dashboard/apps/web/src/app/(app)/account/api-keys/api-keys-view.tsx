@@ -615,7 +615,7 @@ function KeyRow({
                                 </Link>
                             </DropdownMenuItem>
                             {state === "revoked" ? null : (
-                                <DropdownMenuItem onSelect={onRevoke}>
+                                <DropdownMenuItem variant="danger" onSelect={onRevoke}>
                                     <Ban className="size-3.5" />
                                     {t("apiKeys.list.revoke")}
                                 </DropdownMenuItem>
