@@ -46,3 +46,16 @@ abrió y desde dónde, y se revoca al momento.
 - **Puntos de entrega** para recoger archivos, o texto, de gente sin cuenta.
 - **Fragmentos** para repartir texto por enlace, con los mismos límites que un
   archivo compartido.
+
+## Límites de almacenamiento
+
+Un administrador fija cuánto espacio de Drive tiene cada persona, el archivo
+más grande que admite una subida y el tope de una transferencia por Envío
+rápido - para toda la instancia, con una excepción por usuario, grupo, rol u
+organización. La excepción propia de una persona gana sobre la de su grupo, la
+de su grupo sobre la de su rol y la de su rol sobre la de su organización;
+cuando varias excepciones la alcanzan en un mismo nivel, se aplica la más
+generosa, y Sin límite es una elección tan explícita como cualquier número.
+Los ajustes de Drive de cada persona muestran su uso frente a su
+almacenamiento, y una subida que no cabe se rechaza antes de empezar, o a
+media transferencia.
