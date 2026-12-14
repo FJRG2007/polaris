@@ -69,11 +69,11 @@ import {
     orgKeyOwner,
     ownerData,
     ownerWhere,
-    type KeyOwner
+    type KeyOwner,
+    type KeyOwnerScope
 } from "@/lib/agents/key-owner";
 import { readAudience, type KeyAudience } from "@/lib/agents/key-audience";
 import { audienceReader } from "@/lib/agents/key-audience-read";
-import type { KeyOwnerScope } from "@/lib/polar/shared";
 
 export { INSTANCE, orgKeyOwner, type KeyOwner, type OrgKeyOwner } from "@/lib/agents/key-owner";
 

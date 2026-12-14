@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { PolarVisual } from "@/lib/polar/visuals";
 import type { LinkGuardsView } from "@/lib/link-guards";
 import { parseRepoAddress, repoLabel } from "@/lib/polar/code-host";
+import { KEY_OWNER_SCOPES } from "@/lib/agents/key-owner";
 
 /** How hard the model thinks. Mapped to the AI SDK's provider-neutral
  *  `reasoning` call option, which each provider translates to its own effort
@@ -21,11 +22,7 @@ export type Intelligence = (typeof INTELLIGENCE_LEVELS)[number];
 export const PAYERS = ["own", "instance"] as const;
 export type Payer = (typeof PAYERS)[number];
 
-/** One owner whose keys alone a choice may spend: the person's own, or the
- *  organization's they act for. What a providers table's Test sets, so a key
- *  of another owner never answers in its place. */
-export const KEY_OWNER_SCOPES = ["account", "org"] as const;
-export type KeyOwnerScope = (typeof KEY_OWNER_SCOPES)[number];
+export { KEY_OWNER_SCOPES, type KeyOwnerScope } from "@/lib/agents/key-owner";
 
 /**
  * The provider slug of OpenCode Zen's free models, reached with no account at

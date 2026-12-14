@@ -20,6 +20,14 @@ export interface OrgKeyOwner {
  *  the deployment itself (null). */
 export type KeyOwner = string | null | OrgKeyOwner;
 
+/** One owner whose keys alone a choice may spend: the person's own, or the
+ *  organization's they act for. What a providers table's Test sets, so a key
+ *  of another owner never answers in its place. Here rather than in
+ *  `polar/shared` so the key store can name it without loading Polar's
+ *  client schemas and everything they import. */
+export const KEY_OWNER_SCOPES = ["account", "org"] as const;
+export type KeyOwnerScope = (typeof KEY_OWNER_SCOPES)[number];
+
 /** The deployment's own keys, which belong to no account and outlive all of
  *  them. Named rather than written as a bare null at every call site, because
  *  "the instance" is the thing being said. */
