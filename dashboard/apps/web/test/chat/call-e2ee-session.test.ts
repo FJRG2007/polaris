@@ -174,7 +174,7 @@ describe("call key exchange", () => {
         // A message that opens, from a key pair swapped in by whoever relays it.
         const swapped = await e2ee.makeCallKeyPair();
         const bPub = JSON.parse(b.attributes[e2ee.CALL_KEY_ATTRIBUTE]).pub;
-        const forged = await e2ee.wrapCallKey(e2ee.makeCallKey(), swapped.pair, swapped.pub, bPub, {
+        const forged = await e2ee.wrapCallKey(e2ee.makeCallKey(), swapped.pub, bPub, {
             room: "room-1",
             gen: 50,
             leader: "seat-a",
@@ -207,7 +207,7 @@ describe("call key exchange", () => {
         const pair = await e2ee.makeCallKeyPair();
         const bPub = JSON.parse(b.attributes[e2ee.CALL_KEY_ATTRIBUTE]).pub;
         const key = e2ee.makeCallKey();
-        const next = await e2ee.wrapCallKey(key, pair.pair, pair.pub, bPub, {
+        const next = await e2ee.wrapCallKey(key, pair.pub, bPub, {
             room: "room-1",
             gen: message.gen + 1,
             leader: "seat-a",
@@ -218,7 +218,7 @@ describe("call key exchange", () => {
         expect(b.puts.at(-1)).not.toBe(Buffer.from(key).toString("hex"));
         // Then it arrives (here with the key pair that message was wrapped with).
         expect(said).toBeDefined();
-        entry.from.attributes[e2ee.CALL_KEY_ATTRIBUTE] = JSON.stringify({ v: 1, pub: pair.pub, epoch: null });
+        entry.from.attributes[e2ee.CALL_KEY_ATTRIBUTE] = JSON.stringify({ v: 2, pub: pair.pub, epoch: null });
         b.room.emit("participantAttributesChanged", {}, entry.from);
         await net.settle();
         expect(b.puts.at(-1)).toBe(Buffer.from(key).toString("hex"));

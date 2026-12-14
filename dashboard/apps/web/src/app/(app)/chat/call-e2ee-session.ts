@@ -94,7 +94,7 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
 
     const announce = () =>
         room.localParticipant
-            .setAttributes({ [e2ee.CALL_KEY_ATTRIBUTE]: JSON.stringify({ v: 1, pub, epoch: bind?.epoch ?? null }) })
+            .setAttributes({ [e2ee.CALL_KEY_ATTRIBUTE]: JSON.stringify({ v: 2, pub, epoch: bind?.epoch ?? null }) })
             .catch(() => undefined);
 
     function peers(): Map<string, e2ee.CallKeyAnnounce> {
@@ -124,7 +124,7 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
             [...known].map(async ([identity, said]) => {
                 const shared = bind && said.epoch === bind.epoch ? bind : null;
                 if (!shared) allBound = false;
-                const message = await e2ee.wrapCallKey(key, pair, pub, said.pub, { room: roomName, gen, leader: self, to: identity, bind: shared });
+                const message = await e2ee.wrapCallKey(key, pub, said.pub, { room: roomName, gen, leader: self, to: identity, bind: shared });
                 await room.localParticipant
                     .publishData(encoder.encode(JSON.stringify(message)), {
                         reliable: true,
