@@ -166,6 +166,15 @@ describe("rules in a chat turn", () => {
         expect(callResource({ command: "ls" })).toBe("ls");
     });
 
+    it("never lets an allow rule skip a tool asked every time", async () => {
+        const all = rulesFromConfig({ "*": "allow" })!;
+        const asked = new Set(["agent_session_start"]);
+        const own = { agent_session_start: async () => "user-approval" as const };
+        expect(await agentApproval(own, ["agent_session_start"], all, asked).agent_session_start!({})).toBe("user-approval");
+        expect(await agentApproval({}, ["agent_session_start"], all, asked).agent_session_start!({})).toBe("user-approval");
+        expect(await agentApproval({}, ["web_fetch"], all, asked).web_fetch!({})).toBe("approved");
+    });
+
     it("refuses a denied call where it runs", async () => {
         const narrow = rulesFromConfig({ web_fetch: { "https://evil.*": "deny" } })!;
         const offered = withAgentRules(tools as never, narrow) as Record<string, { execute: (input: unknown, o: never) => Promise<unknown> }>;

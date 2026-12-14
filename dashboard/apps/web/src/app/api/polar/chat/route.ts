@@ -679,7 +679,12 @@ export async function POST(request: Request): Promise<Response> {
             ...(mayRunCommands ? serverCommandApprovalFor(body.data.server) : {})
         },
         [...Object.keys(tools), ...(mayRunCommands ? Object.keys(serverTools) : [])],
-        agentRules
+        agentRules,
+        new Set(
+            Object.entries(toolset.described)
+                .filter(([, described]) => described.grantable === false)
+                .map(([name]) => name)
+        )
     );
     const ownAgents = await listAgents(user.id, org).catch((error: unknown) => {
         console.error("polar: could not read the agents for subagents", error);

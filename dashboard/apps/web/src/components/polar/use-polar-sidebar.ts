@@ -25,12 +25,12 @@ import {
 const CACHE_KEY = "polar.sidebar.v2";
 const PROJECT_LIST = "project:";
 
-/** The key of a project's list for `loadMore` and `hasMore`. */
 /** The rows, less the ones deleted from this tab. */
 function withoutGone(rows: PolarThreadRow[], gone: ReadonlySet<string>): PolarThreadRow[] {
     return gone.size === 0 ? rows : rows.filter((row) => !gone.has(row.id));
 }
 
+/** The key of a project's list for `loadMore` and `hasMore`. */
 export function projectList(id: string): string {
     return `${PROJECT_LIST}${id}`;
 }

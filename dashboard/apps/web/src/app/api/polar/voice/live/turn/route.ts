@@ -51,7 +51,9 @@ export async function POST(request: Request): Promise<Response> {
         temporary,
         null,
         null,
-        await polarShelfOrg(user)
+        await polarShelfOrg(user),
+        // A parent means the chat already had messages: a deleted one stays deleted.
+        parentId !== null
     );
     if (!owned) return refuse("not_found", 404);
     const messages: UIMessage[] = [

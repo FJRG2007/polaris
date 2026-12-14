@@ -62,11 +62,14 @@ export function withAgentRules<T extends ToolSet>(tools: T, rules: PermissionRul
     return out as T;
 }
 
-/** The approval rules of a turn under an agent's rules, for every tool named. */
+/** The approval rules of a turn under an agent's rules, for every tool named.
+ *  A tool in `askEveryTime` is never allowed by a rule: an `allow` falls back
+ *  to the tool's own approval, which asks. */
 export function agentApproval(
     approval: Partial<Record<string, Approval>>,
     names: readonly string[],
-    rules: PermissionRuleset
+    rules: PermissionRuleset,
+    askEveryTime: ReadonlySet<string> = new Set()
 ): Partial<Record<string, Approval>> {
     if (rules.length === 0) return approval;
     const out: Partial<Record<string, Approval>> = { ...approval };
@@ -75,9 +78,11 @@ export function agentApproval(
         out[name] = async (input, options) => {
             const rule = matchingRule(name, callResource(input), rules);
             // A denied call is refused where it runs; no card for it.
-            if (rule?.effect === "allow" || rule?.effect === "deny") return "approved";
+            if (rule?.effect === "deny") return "approved";
+            if (rule?.effect === "allow" && !askEveryTime.has(name)) return "approved";
             if (rule?.effect === "ask") return "user-approval";
-            return own ? own(input, options) : "approved";
+            if (own) return own(input, options);
+            return askEveryTime.has(name) ? "user-approval" : "approved";
         };
     }
     return out;

@@ -743,8 +743,11 @@ function CodeList({
     if (rows === null) return <ListSkeleton />;
     const picked = selection.chosen.filter((id) => order.includes(id));
     const byId = new Map(rows.map((row) => [row.id, row]));
-    // A live one is stopped first, and the dialog says so.
-    const removable = picked.filter((id) => byId.has(id));
+    // A live one is stopped first, and the dialog says so. Stopping takes
+    // manage access, so without it a live one is left out.
+    const removable = picked.filter(
+        (id) => byId.has(id) && (code.canRename || byId.get(id)?.live !== true)
+    );
     const stopsLive = removable.some((id) => byId.get(id)?.live === true);
     const removeChosen = () => {
         const ids = removable;
@@ -1045,11 +1048,15 @@ function CodeItem({
                     </Item>
                 </>
             ) : null}
-            <Separator />
-            <Item variant="danger" onSelect={take(onDelete)}>
-                <Trash2 />
-                {row.live ? t("code.deleteLive") : t("history.delete")}
-            </Item>
+            {row.live && !canRename ? null : (
+                <>
+                    <Separator />
+                    <Item variant="danger" onSelect={take(onDelete)}>
+                        <Trash2 />
+                        {row.live ? t("code.deleteLive") : t("history.delete")}
+                    </Item>
+                </>
+            )}
         </>
     );
 
