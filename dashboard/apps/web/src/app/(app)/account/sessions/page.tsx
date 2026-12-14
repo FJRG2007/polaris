@@ -47,7 +47,7 @@ export default async function SessionsPage() {
     // extension and came here to check found no trace of it.
     const [
         devices,
-        sessions,
+        listedSessions,
         trusted,
         extensions,
         clients,
@@ -114,6 +114,15 @@ export default async function SessionsPage() {
             .catch(() => []),
         countTrustedDevices(user.id)
     ]);
+
+    // The first page placed sessions on devices after they were read above.
+    const placedOn = new Map(
+        (devices?.items ?? []).flatMap((device) => device.sessions.map((session) => [session.id, device.id] as const))
+    );
+    const sessions = listedSessions.map((session) => {
+        const deviceId = placedOn.get(session.id);
+        return deviceId ? { ...session, deviceId } : session;
+    });
 
     // Read after the first page, which is what records the devices it reads.
     const countries = devices ? await sessionDeviceCountries(user.id).catch(() => []) : [];

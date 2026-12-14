@@ -1533,6 +1533,7 @@ function trackSessionDevice(input: {
     const { state } = input;
     if (state?.deviceId && input.moved) {
         void deviceRegistry.noteDeviceAddress({
+            userId: input.userId,
             deviceId: state.deviceId,
             from: state.ip ?? null,
             to: input.moved

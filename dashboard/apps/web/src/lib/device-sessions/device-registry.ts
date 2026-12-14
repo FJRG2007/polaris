@@ -13,6 +13,7 @@
  * write does is leave a row on a device of its own until the list is next read.
  */
 
+import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@polaris/db";
 import {
     proofKey,
@@ -74,45 +75,41 @@ async function mergeDevices(tx: Tx, target: string, others: readonly string[]): 
     }
 }
 
-/** Record one address on a device, widening the time it was seen there. */
+/** Record one address on a device, widening the time it was seen there. One
+ *  statement, so a write racing it on the same address widens it instead of
+ *  failing; a device already gone records nothing. */
 async function keepAddress(
     tx: Tx,
     deviceId: string,
     address: { ip: string; country?: string | null; movedFrom?: string | null; firstSeenAt: Date; lastSeenAt: Date }
 ): Promise<void> {
-    const held = await tx.sessionDeviceAddress.findUnique({
-        where: { deviceId_ip: { deviceId, ip: address.ip } },
-        select: { id: true, country: true, movedFrom: true, firstSeenAt: true, lastSeenAt: true }
-    });
-    if (!held) {
-        await tx.sessionDeviceAddress.create({
-            data: {
-                deviceId,
-                ip: address.ip,
-                country: address.country ?? null,
-                movedFrom: address.movedFrom && address.movedFrom !== address.ip ? address.movedFrom : null,
-                firstSeenAt: address.firstSeenAt,
-                lastSeenAt: address.lastSeenAt
-            }
+    const movedFrom = address.movedFrom && address.movedFrom !== address.ip ? address.movedFrom : null;
+    const written = await tx.$queryRaw<{ inserted: boolean }[]>`
+        INSERT INTO "SessionDeviceAddress" ("id", "deviceId", "ip", "country", "movedFrom", "firstSeenAt", "lastSeenAt")
+        SELECT ${randomUUID()}::uuid, device."id", ${address.ip}, ${address.country ?? null}, ${movedFrom}, ${address.firstSeenAt}, ${address.lastSeenAt}
+        FROM "SessionDevice" AS device
+        WHERE device."id" = ${deviceId}::uuid
+        ON CONFLICT ("deviceId", "ip") DO UPDATE SET
+            "firstSeenAt" = LEAST("SessionDeviceAddress"."firstSeenAt", EXCLUDED."firstSeenAt"),
+            "lastSeenAt" = GREATEST("SessionDeviceAddress"."lastSeenAt", EXCLUDED."lastSeenAt"),
+            "country" = COALESCE("SessionDeviceAddress"."country", EXCLUDED."country"),
+            "movedFrom" = COALESCE("SessionDeviceAddress"."movedFrom", EXCLUDED."movedFrom")
+        WHERE EXCLUDED."firstSeenAt" < "SessionDeviceAddress"."firstSeenAt"
+            OR EXCLUDED."lastSeenAt" > "SessionDeviceAddress"."lastSeenAt"
+            OR ("SessionDeviceAddress"."country" IS NULL AND EXCLUDED."country" IS NOT NULL)
+            OR ("SessionDeviceAddress"."movedFrom" IS NULL AND EXCLUDED."movedFrom" IS NOT NULL)
+        RETURNING (xmax = 0) AS inserted`;
+    if (!written[0]?.inserted) return;
+    const count = await tx.sessionDeviceAddress.count({ where: { deviceId } });
+    if (count > ADDRESSES_KEPT) {
+        const stale = await tx.sessionDeviceAddress.findMany({
+            where: { deviceId },
+            orderBy: [{ lastSeenAt: "asc" }, { id: "asc" }],
+            take: count - ADDRESSES_KEPT,
+            select: { id: true }
         });
-        const count = await tx.sessionDeviceAddress.count({ where: { deviceId } });
-        if (count > ADDRESSES_KEPT) {
-            const stale = await tx.sessionDeviceAddress.findMany({
-                where: { deviceId },
-                orderBy: [{ lastSeenAt: "asc" }, { id: "asc" }],
-                take: count - ADDRESSES_KEPT,
-                select: { id: true }
-            });
-            await tx.sessionDeviceAddress.deleteMany({ where: { id: { in: stale.map((row) => row.id) } } });
-        }
-        return;
+        await tx.sessionDeviceAddress.deleteMany({ where: { id: { in: stale.map((row) => row.id) } } });
     }
-    const data: Prisma.SessionDeviceAddressUpdateInput = {};
-    if (address.lastSeenAt > held.lastSeenAt) data.lastSeenAt = address.lastSeenAt;
-    if (address.firstSeenAt < held.firstSeenAt) data.firstSeenAt = address.firstSeenAt;
-    if (!held.country && address.country) data.country = address.country;
-    if (!held.movedFrom && address.movedFrom && address.movedFrom !== address.ip) data.movedFrom = address.movedFrom;
-    if (Object.keys(data).length > 0) await tx.sessionDeviceAddress.update({ where: { id: held.id }, data });
 }
 
 /**
@@ -251,6 +248,7 @@ export async function settleSessionDevice(userId: string, row: DeviceRowFacts): 
  * history with where it moved from. Never awaited by the guard, never thrown.
  */
 export async function noteDeviceAddress(input: {
+    userId: string;
     deviceId: string;
     from: string | null;
     to: string;
@@ -258,9 +256,10 @@ export async function noteDeviceAddress(input: {
 }): Promise<void> {
     try {
         const now = new Date();
-        await prisma.$transaction((tx) =>
-            keepAddress(tx, input.deviceId, { ip: input.to, country: input.country ?? null, movedFrom: input.from, firstSeenAt: now, lastSeenAt: now })
-        );
+        await prisma.$transaction(async (tx) => {
+            await lockAccount(tx, input.userId);
+            await keepAddress(tx, input.deviceId, { ip: input.to, country: input.country ?? null, movedFrom: input.from, firstSeenAt: now, lastSeenAt: now });
+        });
     } catch (error) {
         console.error("polaris: device address not recorded:", error);
     }
