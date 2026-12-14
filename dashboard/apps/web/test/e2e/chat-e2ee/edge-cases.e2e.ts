@@ -351,6 +351,61 @@ describe("sealed chat at its edges", () => {
         await exchange(back, [yan, zoe], `${tag} the laptop is back`);
     }, 600_000);
 
+    it("g. one sealed message edited from two devices at once: every device and a reload settle on the same words", async () => {
+        const channel = seed.channels.edits;
+        const tag = session.tag("ce");
+        const desk = await as("eva-desk", "eva");
+        const phone = await as("eva-phone", "eva", true);
+        const hal = await as("hal", "hal");
+        for (const page of [desk, phone, hal]) await session.openChat(page, channel);
+        const original = `${tag} as first written`;
+        await exchange(desk, [phone, hal], original);
+
+        // Both of Eva's devices open the same message for editing and change it, then send together.
+        const fromDesk = secret(`${tag} changed on the desk`);
+        const fromPhone = secret(`${tag} changed on the phone`);
+        for (const [page, words] of [
+            [desk, fromDesk],
+            [phone, fromPhone]
+        ] as const) {
+            const row = session.rowWith(page, original).last();
+            await row.hover();
+            await row.getByRole("button", { name: session.text("messageList.moreForThisMessage"), exact: true }).click();
+            await page.getByRole("menuitem", { name: session.text("messageList.edit"), exact: true }).click();
+            const editor = session.composer(page);
+            await expect.poll(() => editor.innerText(), { timeout: 10_000 }).toContain(original);
+            await editor.click();
+            await page.keyboard.press("ControlOrMeta+A");
+            await page.keyboard.type(words);
+        }
+        await Promise.all([desk.keyboard.press("Enter"), phone.keyboard.press("Enter")]);
+
+        // One version wins and every device shows that one, and only that one.
+        const shownOn = async (page: Page) => {
+            const desk = await shown(page, fromDesk);
+            const phone = await shown(page, fromPhone);
+            const first = await shown(page, original);
+            return desk + phone === 1 && first === 0 ? (desk ? "desk" : "phone") : `desk ${desk}, phone ${phone}, original ${first}`;
+        };
+        let winner = "";
+        await expect
+            .poll(
+                async () => {
+                    const seen = await Promise.all([desk, phone, hal].map(shownOn));
+                    winner = seen[0]!;
+                    return seen.every((entry) => entry === seen[0] && (entry === "desk" || entry === "phone"));
+                },
+                { timeout: 60_000, interval: 1_000 }
+            )
+            .toBe(true);
+        console.log(`concurrent edit: the ${winner}'s words stood`);
+        for (const page of [desk, phone, hal]) {
+            await page.reload();
+            await session.openChat(page, channel);
+            await expect.poll(() => shownOn(page), { timeout: 60_000 }).toBe(winner);
+        }
+    }, 600_000);
+
     it("f. no word or file byte sealed here ever reached the server in the clear: requests, database, log", async () => {
         expect(secrets.length, "words sealed in this file").toBeGreaterThan(10);
         expect(sentBodies.length, "request bodies recorded").toBeGreaterThan(50);

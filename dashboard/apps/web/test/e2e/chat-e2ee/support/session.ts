@@ -15,9 +15,9 @@ export const BASE_URL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000";
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
 
 export interface Seed {
-    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june" | "kim" | "leo" | "kai" | "lea" | "mia" | "noa" | "oli" | "pia" | "rex" | "una" | "vic" | "wes" | "xia" | "yan" | "zoe" | "ari" | "cal" | "dan", string>;
+    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june" | "kim" | "leo" | "kai" | "lea" | "mia" | "noa" | "oli" | "pia" | "rex" | "una" | "vic" | "wes" | "xia" | "yan" | "zoe" | "ari" | "cal" | "dan" | "eva" | "hal", string>;
     readonly channels: Record<
-        "sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict" | "offline" | "receiptsSealed" | "receiptsPlain" | "lifecycle" | "trio" | "cut" | "lost" | "edgeGroup" | "call",
+        "sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict" | "offline" | "receiptsSealed" | "receiptsPlain" | "lifecycle" | "trio" | "cut" | "lost" | "edgeGroup" | "call" | "edits",
         string
     >;
 }

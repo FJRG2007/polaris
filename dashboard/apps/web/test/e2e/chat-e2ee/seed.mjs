@@ -26,6 +26,7 @@
  *   wes/xia   edge-cases.e2e.ts: Wes loses his only device, restores from his kit, rotates his key
  *   yan/zoe/ari  edge-cases.e2e.ts: Ari is removed from a sealed group; Zoe's laptop is away meanwhile
  *   cal/dan   calls.e2e.ts: an encrypted call between two devices, joined mid-call and switched
+ *   eva/hal   edge-cases.e2e.ts: Eva edits one sealed message from two devices at once
  *
  * Fixture data only. Reads POLARIS_* from the environment and E2E_PASSWORD for
  * every account; writes the ids to E2E_SEED_FILE.
@@ -75,7 +76,9 @@ const PEOPLE = [
     { key: "zoe", name: "Zoe", admin: false },
     { key: "ari", name: "Ari", admin: false },
     { key: "cal", name: "Cal", admin: false },
-    { key: "dan", name: "Dan", admin: false }
+    { key: "dan", name: "Dan", admin: false },
+    { key: "eva", name: "Eva", admin: false },
+    { key: "hal", name: "Hal", admin: false }
 ];
 
 const auth = createAuth();
@@ -161,7 +164,8 @@ const channels = {
     cut: await directMessage(ids.una, ids.vic),
     lost: await directMessage(ids.wes, ids.xia),
     edgeGroup: await group("Sealed edge group", ids.yan, [ids.zoe, ids.ari]),
-    call: await directMessage(ids.cal, ids.dan)
+    call: await directMessage(ids.cal, ids.dan),
+    edits: await directMessage(ids.eva, ids.hal)
 };
 
 // Cal and Dan are friends: a one-to-one call rings only someone whose "who can
@@ -188,7 +192,8 @@ const settings = {
         channels.cut,
         channels.lost,
         channels.edgeGroup,
-        channels.call
+        channels.call,
+        channels.edits
     ]),
     // A fresh instance asks every account to arm a second factor before it can
     // use Polaris (INSTANCE_SECURITY_DEFAULTS), so a seeded account would stop at
