@@ -58,9 +58,13 @@ pub const ACK: u8 = 0x14;
 pub const SCREEN_ON: [u8; 5] = [0x12, 0, 0, 0, 0];
 /// Screen off (standby).
 pub const SCREEN_OFF: [u8; 5] = [0x13, 0, 0, 0, 0];
-/// Screen configuration showing the host's own background: screen type 0,
-/// background type `0xff`, then colors and an action-zone style that a
-/// custom background does not use.
+/// Screen configuration showing the host's own background. The layout is
+/// `38 screenType bkgType [darkest u32] [lightest u32] azStyle [azColor u32]`
+/// (bytes 1, 2, 3..7, 7..11, 11, 12..16), each color `0x00RRGGBB`
+/// little-endian (New-Hera-lunx `docs/protocol/commands.md`, and its drivers'
+/// `ScreenConfig` encoders). Here: screen type 0, background type `0xff`, no
+/// gradient colors (unused by a custom background), style 0 and a zero
+/// action-zone color.
 pub const CUSTOM_BACKGROUND: [u8; 16] = [0x38, 0x00, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 /// Where the firmware draws its own action-zone separators over any
@@ -71,9 +75,9 @@ pub const CUSTOM_BACKGROUND: [u8; 16] = [0x38, 0x00, 0xff, 0, 0, 0, 0, 0, 0, 0, 
 pub const SEPARATOR_ROW: usize = 208;
 pub const SEPARATOR_COLUMNS: [usize; 3] = [120, 240, 360];
 
-/// [`CUSTOM_BACKGROUND`] with the action-zone color set to `separator`
-/// (`0x00RRGGBB`, little-endian, with an opaque top byte as the official
-/// software sends it). With [`CUSTOM_BACKGROUND`]'s zero the separators come
+/// [`CUSTOM_BACKGROUND`] with the action-zone color (bytes 12..16) set to
+/// `separator` (`0x00RRGGBB`, little-endian, with an opaque top byte as the
+/// official software sends it: `38 00 04 ffffffff ffffffff 04 ffffffff`). With [`CUSTOM_BACKGROUND`]'s zero the separators come
 /// out black over every page, the lock page included.
 pub fn screen_configuration(separator: (u8, u8, u8)) -> [u8; 16] {
     let (red, green, blue) = separator;

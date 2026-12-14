@@ -79,7 +79,7 @@ whose checksum is wrong before reading it.
 | `0x31` | `31 01 00 <0-100>` | backlight brightness |
 | `0x33` | `33 00 00 <first> <count u16> 00` + RGB565 LE | palette |
 | `0x37` | `37 01 <tile u32> 00 f0 0f` + 4080 | background tile |
-| `0x38` | 16 | screen configuration; background type `0xff` = the host's own image; the action-zone color is the separators' (below) |
+| `0x38` | 16 | screen configuration: `38 <screen type> <background type> <darkest u32> <lightest u32> <action-zone style> <action-zone color u32>` (bytes 1, 2, 3-6, 7-10, 11, 12-15), colors `0x00RRGGBB` little-endian, style 0-5; background type `0xff` = the host's own image; the action-zone color is the separators' (below). Captured from the official software: `38 00 04 ffffffff ffffffff 04 ffffffff` |
 | `0x35` / `0x36` | .. | the firmware's own 32x32 icons and 110x16 labels (not used) |
 | `0x30`, `0x32`, `0x34`, `0x40`, `0x41` | .. | LEDs, panel and meter settings (not used) |
 

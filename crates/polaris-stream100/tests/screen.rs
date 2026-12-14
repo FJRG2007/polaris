@@ -1152,6 +1152,9 @@ fn the_firmware_separators_take_the_background_color_not_black() {
     // in the configuration's color; zero drew black lines on every page.
     let configuration = display::screen_configuration((0x12, 0x34, 0x56));
     assert_eq!(&configuration[..12], &CUSTOM_BACKGROUND[..12]);
+    assert_eq!(&configuration[..3], &[0x38, 0x00, 0xff]);
+    assert_eq!(&configuration[3..11], &[0; 8], "no gradient colors");
+    assert_eq!(configuration[11], 0, "action-zone style 0");
     assert_eq!(&configuration[12..], &[0x56, 0x34, 0x12, 0xff]);
     let look = |color: &str| {
         Theme::new(&Look {
