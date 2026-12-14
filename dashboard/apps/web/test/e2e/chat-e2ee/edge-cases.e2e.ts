@@ -328,10 +328,15 @@ describe("sealed chat at its edges", () => {
         for (const body of after) expect(await shown(ari, body), `"${body}" on the screen of the member who left after a reload`).toBe(0);
 
         // Nor as a key: every message after is under an epoch no history key of Ari's opens.
-        const sealedAfter = await prisma.chatMessage.findMany({
+        // The group's own notices (who left) are the server's and never sealed;
+        // they carry none of the words sent after.
+        const sentAfter = await prisma.chatMessage.findMany({
             where: { channelId: channel, createdAt: { gte: removedAt } },
-            select: { e2eeEpoch: true, body: true, e2eeCiphertext: true }
+            select: { kind: true, e2eeEpoch: true, body: true, e2eeCiphertext: true }
         });
+        const notices = sentAfter.filter((row) => row.kind === "system");
+        for (const row of notices) for (const body of after) expect(row.body, "a notice of the group").not.toContain(body);
+        const sealedAfter = sentAfter.filter((row) => row.kind !== "system");
         expect(sealedAfter.length, "the messages sent after the removal").toBeGreaterThanOrEqual(after.length);
         for (const row of sealedAfter) {
             expect(row.e2eeCiphertext?.length, "a message after the removal is sealed").toBeGreaterThan(0);
