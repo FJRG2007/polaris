@@ -353,7 +353,13 @@ export async function publicUnsealed(channelId: string): Promise<boolean> {
 export async function callBinding(channelId: string, room: string): Promise<{ epoch: string; secret: Uint8Array } | null> {
     if (!sealedChatActive()) return null;
     const mls = await device().catch(() => null);
-    if (!mls || !mls.hasGroup(channelId)) return null;
+    if (!mls) return null;
+    // A conversation opened before anything in it was sealed has no group on
+    // this device until the next open: the group made since is joined now, or
+    // the call can never be bound to it (the other end announces its epoch,
+    // this one none).
+    if (!mls.hasGroup(channelId) && (await mls.joinOnOpen(channelId).catch(() => false))) keysArrived(channelId);
+    if (!mls.hasGroup(channelId)) return null;
     return mls.currentCallSecret(channelId, room);
 }
 

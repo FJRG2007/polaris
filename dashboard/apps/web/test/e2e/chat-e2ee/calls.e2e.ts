@@ -129,7 +129,7 @@ async function announcedEpochs(): Promise<string> {
             } catch {
                 epoch = "unreadable";
             }
-            said.push(`${person.identity.slice(0, 8)}=${epoch}`);
+            said.push(`${person.identity.slice(-6)}=${epoch}`);
         }
     }
     return said.join(" ") || "nobody";
