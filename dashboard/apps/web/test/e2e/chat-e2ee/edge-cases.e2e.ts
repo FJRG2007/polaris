@@ -376,9 +376,11 @@ describe("sealed chat at its edges", () => {
             [phone, fromPhone]
         ] as const) {
             const row = session.rowWith(page, original).last();
-            // The message's own menu, which a phone has too (a touch screen has no hover toolbar).
+            // The message's own menu, which a phone opens too (a touch screen has no hover toolbar).
             await row.click({ button: "right" });
-            await page.getByRole("menuitem", { name: new RegExp(`^${session.text("messageMenu.edit")}`) }).first().click();
+            // A menu on a computer, a sheet of buttons on a phone.
+            const edit = new RegExp(`^${session.text("messageMenu.edit")}`);
+            await page.getByRole("menuitem", { name: edit }).or(page.getByRole("dialog").getByRole("button", { name: edit })).first().click();
             const editor = session.composer(page);
             await expect.poll(() => editor.innerText(), { timeout: 10_000 }).toContain(original);
             await editor.click();

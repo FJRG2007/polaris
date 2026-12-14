@@ -430,9 +430,14 @@ export function bellRows(menu: Locator, title: string): Locator {
  */
 export async function confirmItIsYou(page: Page, asked: Locator): Promise<boolean> {
     if (!PASSWORD) throw new Error("E2E_PASSWORD is not set");
-    const proof = page.getByRole("dialog", { name: componentText("stepUp.gate.deviceSecurity.title") });
+    // Its own dialog, or asked in place inside the dialog that needed it (the key
+    // rotation): either way a dialog that says the proof's title.
+    const proof = page
+        .getByRole("dialog")
+        .filter({ has: page.getByText(componentText("stepUp.gate.deviceSecurity.title"), { exact: true }) })
+        .last();
     // Whichever comes first; the other one's wait is settled too, so it never rejects unheard.
-    const shown = await Promise.race([
+    const shown: boolean = await Promise.race([
         proof.waitFor({ state: "visible", timeout: 30_000 }).then(
             () => true,
             () => false
@@ -442,9 +447,10 @@ export async function confirmItIsYou(page: Page, asked: Locator): Promise<boolea
             () => false
         )
     ]);
-    if (!shown) return false;
+    // Asked in place, the button that asked goes as the proof comes: look once more.
+    if (!shown && !(await proof.waitFor({ state: "visible", timeout: 2_000 }).then(() => true, () => false))) return false;
     await proof.locator('input[autocomplete="current-password"]').fill(PASSWORD);
     await proof.getByRole("button", { name: componentText("actions.confirm"), exact: true }).click();
-    await proof.waitFor({ state: "hidden", timeout: 30_000 });
+    await proof.getByText(componentText("stepUp.gate.deviceSecurity.title"), { exact: true }).waitFor({ state: "hidden", timeout: 30_000 });
     return true;
 }
