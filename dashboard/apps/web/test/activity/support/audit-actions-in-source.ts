@@ -26,14 +26,27 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 
 const AUDIT_CALLEE = /audit/i;
 const ACTION_KEY = /^[a-z*][A-Za-z0-9_*-]*(\.[A-Za-z0-9_*][A-Za-z0-9_*-]*)+$/;
-const SKIP_DIRS = new Set(["node_modules", "generated", "dist", ".next", "test", "tests", "__tests__"]);
+const SKIP_DIRS = new Set([
+    "node_modules",
+    "generated",
+    "dist",
+    ".next",
+    "test",
+    "tests",
+    "__tests__"
+]);
 
 function walk(dir: string, out: string[]): void {
     for (const name of readdirSync(dir)) {
         if (SKIP_DIRS.has(name)) continue;
         const path = join(dir, name);
         if (statSync(path).isDirectory()) walk(path, out);
-        else if (/\.(ts|tsx)$/.test(name) && !/\.(test|spec)\.tsx?$/.test(name) && !name.endsWith(".d.ts")) out.push(path);
+        else if (
+            /\.(ts|tsx)$/.test(name) &&
+            !/\.(test|spec)\.tsx?$/.test(name) &&
+            !name.endsWith(".d.ts")
+        )
+            out.push(path);
     }
 }
 
@@ -57,7 +70,8 @@ function calleeName(call: ts.CallExpression): string {
     const callee = call.expression;
     if (ts.isIdentifier(callee)) return callee.text;
     if (ts.isPropertyAccessExpression(callee)) {
-        return ts.isIdentifier(callee.expression) || ts.isPropertyAccessExpression(callee.expression)
+        return ts.isIdentifier(callee.expression) ||
+            ts.isPropertyAccessExpression(callee.expression)
             ? `${callee.expression.getText()}.${callee.name.text}`
             : callee.name.text;
     }
@@ -73,8 +87,10 @@ function isAuditCall(call: ts.CallExpression): boolean {
 
 function typedAsAuditEvent(node: ts.ObjectLiteralExpression): boolean {
     const parent = node.parent;
-    if (ts.isVariableDeclaration(parent) && parent.type) return /AuditEvent/.test(parent.type.getText());
-    if (ts.isSatisfiesExpression(parent) || ts.isAsExpression(parent)) return /AuditEvent/.test(parent.type.getText());
+    if (ts.isVariableDeclaration(parent) && parent.type)
+        return /AuditEvent/.test(parent.type.getText());
+    if (ts.isSatisfiesExpression(parent) || ts.isAsExpression(parent))
+        return /AuditEvent/.test(parent.type.getText());
     return false;
 }
 
@@ -106,7 +122,11 @@ function spanValues(node: ts.Expression): string[] {
     while (ts.isParenthesizedExpression(node)) node = node.expression;
     if (ts.isConditionalExpression(node)) {
         const branches = [node.whenTrue, node.whenFalse];
-        if (branches.every((branch) => ts.isStringLiteral(branch) || ts.isNoSubstitutionTemplateLiteral(branch))) {
+        if (
+            branches.every(
+                (branch) => ts.isStringLiteral(branch) || ts.isNoSubstitutionTemplateLiteral(branch)
+            )
+        ) {
             return branches.map((branch) => (branch as ts.StringLiteral).text);
         }
     }
@@ -125,21 +145,32 @@ function keysOf(node: ts.Expression, scope: Scope, depth = 0): string[] {
     if (ts.isTemplateExpression(node)) {
         return node.templateSpans.reduce(
             (heads, span) =>
-                spanValues(span.expression).flatMap((value) => heads.map((head) => head + value + span.literal.text)),
+                spanValues(span.expression).flatMap((value) =>
+                    heads.map((head) => head + value + span.literal.text)
+                ),
             [node.head.text]
         );
     }
-    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
+    if (
+        ts.isParenthesizedExpression(node) ||
+        ts.isAsExpression(node) ||
+        ts.isSatisfiesExpression(node)
+    ) {
         return keysOf(node.expression, scope, depth);
     }
     if (ts.isConditionalExpression(node)) {
         return [...keysOf(node.whenTrue, scope, depth), ...keysOf(node.whenFalse, scope, depth)];
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
+    if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+    ) {
         return [...keysOf(node.left, scope, depth), ...keysOf(node.right, scope, depth)];
     }
     if (ts.isIdentifier(node)) {
-        return (scope.consts.get(node.text) ?? []).flatMap((value) => keysOf(value, scope, depth + 1));
+        return (scope.consts.get(node.text) ?? []).flatMap((value) =>
+            keysOf(value, scope, depth + 1)
+        );
     }
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
         return (scope.functions.get(node.expression.text) ?? [])
@@ -156,7 +187,13 @@ export interface FoundAction {
 }
 
 export function auditActionsIn(file: string, text: string): string[] {
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const source = ts.createSourceFile(
+        file,
+        text,
+        ts.ScriptTarget.Latest,
+        true,
+        file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+    );
     const scope: Scope = { consts: new Map(), functions: new Map() };
     const found = new Set<string>();
     const add = <T>(map: Map<string, T[]>, name: string, value: T): void => {
@@ -182,7 +219,8 @@ export function auditActionsIn(file: string, text: string): string[] {
     };
 
     const actionProperties = (node: ts.Node): void => {
-        if (ts.isPropertyAssignment(node) && node.name.getText() === "action") take(keysOf(node.initializer, scope));
+        if (ts.isPropertyAssignment(node) && node.name.getText() === "action")
+            take(keysOf(node.initializer, scope));
         if (ts.isShorthandPropertyAssignment(node) && node.name.text === "action") {
             take(keysOf(node.name, scope));
         }
@@ -213,5 +251,7 @@ export function auditActionsInSource(dashboard: string): FoundAction[] {
             if (!byKey.has(key)) byKey.set(key, relative(dashboard, file).replaceAll("\\", "/"));
         }
     }
-    return [...byKey].map(([key, file]) => ({ key, file })).sort((a, b) => a.key.localeCompare(b.key));
+    return [...byKey]
+        .map(([key, file]) => ({ key, file }))
+        .sort((a, b) => a.key.localeCompare(b.key));
 }

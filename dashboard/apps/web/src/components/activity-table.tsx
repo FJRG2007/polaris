@@ -87,13 +87,19 @@ export function ActivityTable({
                             there, so the content area is narrower than it was a
                             breakpoint earlier and a column added then only puts the
                             table on a scrollbar. */}
-                        <th className="hidden px-3 py-2 font-medium lg:table-cell">{contextLabel}</th>
+                        <th className="hidden px-3 py-2 font-medium lg:table-cell">
+                            {contextLabel}
+                        </th>
                         {/* w-full max-w-0: the folded context line is nowrap text and
                             would otherwise set a floor under this column that no amount
                             of truncating gets below, spilling the table sideways.
                             Capped, it takes whatever is left instead. */}
-                        <th className="w-full max-w-0 px-3 py-2 font-medium">{t("activityTable.action")}</th>
-                        <th className="hidden px-3 py-2 font-medium xl:table-cell">{t("activityTable.details")}</th>
+                        <th className="w-full max-w-0 px-3 py-2 font-medium">
+                            {t("activityTable.action")}
+                        </th>
+                        <th className="hidden px-3 py-2 font-medium xl:table-cell">
+                            {t("activityTable.details")}
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
@@ -121,7 +127,9 @@ export function ActivityTable({
                                     is not what an auto table lays a column out by, so
                                     the truncation has to be given something to bite on. */}
                                 <td className="hidden px-3 py-2 align-top lg:table-cell">
-                                    <span className="block max-w-[14rem] truncate">{row.context}</span>
+                                    <span className="block max-w-[14rem] truncate">
+                                        {row.context}
+                                    </span>
                                 </td>
                                 <td className="w-full max-w-0 px-3 py-2 align-top">
                                     <Badge variant="neutral" title={row.action}>
@@ -146,7 +154,10 @@ export function ActivityTable({
                                     </span>
                                 </td>
                                 <td className="hidden px-3 py-2 align-top text-xs text-muted-foreground xl:table-cell">
-                                    <ActivityDetails summary={row.summary} metadata={technical ? row.metadata : undefined} />
+                                    <ActivityDetails
+                                        summary={row.summary}
+                                        metadata={technical ? row.metadata : undefined}
+                                    />
                                 </td>
                             </tr>
                         ))
@@ -180,7 +191,9 @@ function ActivityRun({ row }: { row: ActivityRow }) {
                 aria-expanded={open}
                 className="flex items-center gap-1 text-start hover:text-foreground"
             >
-                <ChevronDown className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")} />
+                <ChevronDown
+                    className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")}
+                />
                 <span className="truncate">
                     {t("activityTable.run", {
                         count: format.number(count),

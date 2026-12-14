@@ -42,7 +42,9 @@ function isLabel(text: string): boolean {
 }
 
 function load(root: string, locale: string, namespace: string): Map<string, string> {
-    return flattenCatalog(JSON.parse(readFileSync(join(root, locale, `${namespace}.json`), "utf8")) as Catalog);
+    return flattenCatalog(
+        JSON.parse(readFileSync(join(root, locale, `${namespace}.json`), "utf8")) as Catalog
+    );
 }
 
 /** `<app>/<namespace>:<key> (<locale>)` for every label over its budget. */
@@ -59,7 +61,11 @@ function overBudget(): string[] {
             if (SENTENCE_NAMESPACES.has(namespace)) continue;
             const source = load(root, SOURCE_LOCALE, namespace);
             for (const locale of LOCALES) {
-                if (locale === SOURCE_LOCALE || !existsSync(join(root, locale, `${namespace}.json`))) continue;
+                if (
+                    locale === SOURCE_LOCALE ||
+                    !existsSync(join(root, locale, `${namespace}.json`))
+                )
+                    continue;
                 const translated = load(root, locale, namespace);
                 for (const [key, text] of source) {
                     const other = translated.get(key);

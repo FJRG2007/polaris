@@ -107,7 +107,9 @@ export function auditWhere(scope: AuditScope, filter: core.AuditFilter): Prisma.
     }
     if (filter.resource) and.push({ targetType: filter.resource });
     if (filter.q) {
-        and.push({ OR: [{ action: { contains: filter.q } }, { metadata: { contains: filter.q } }] });
+        and.push({
+            OR: [{ action: { contains: filter.q } }, { metadata: { contains: filter.q } }]
+        });
     }
     if (filter.from) and.push({ at: { gte: filter.from } });
     if (filter.to) and.push({ at: { lte: filter.to } });
@@ -229,7 +231,7 @@ function drawn(row: EntryRow, names: Map<string, string>, view: View): AuditEntr
 async function queryAuditEntries(
     scope: AuditScope,
     filter: core.AuditFilter
-): Promise<{ items: AuditEntry[]; nextCursor: string | null; }> {
+): Promise<{ items: AuditEntry[]; nextCursor: string | null }> {
     const rows = await prisma.auditLog.findMany({
         where: auditWhere(scope, filter),
         orderBy: [{ at: "desc" }, { id: "desc" }],
@@ -239,11 +241,15 @@ async function queryAuditEntries(
         select: ENTRY_COLUMNS
     });
     const page = rows.slice(0, filter.limit);
-    const [names, view] = await Promise.all([actorNames(page.map((row) => row.actorId)), viewFor(scope)]);
+    const [names, view] = await Promise.all([
+        actorNames(page.map((row) => row.actorId)),
+        viewFor(scope)
+    ]);
     const last = page.at(-1);
     return {
         items: page.map((row) => drawn(row, names, view)),
-        nextCursor: rows.length > filter.limit && last ? core.encodeAuditCursor(last.at, last.id) : null
+        nextCursor:
+            rows.length > filter.limit && last ? core.encodeAuditCursor(last.at, last.id) : null
     };
 }
 
@@ -276,7 +282,7 @@ interface Run {
 export async function queryAudit(
     scope: AuditScope,
     filter: core.AuditFilter
-): Promise<{ items: AuditEntry[]; nextCursor: string | null; }> {
+): Promise<{ items: AuditEntry[]; nextCursor: string | null }> {
     const runs: Run[] = [];
     let cursor = filter.cursor;
     let last: EntryRow | undefined;
@@ -284,7 +290,10 @@ export async function queryAudit(
     let more = false;
 
     reading: for (;;) {
-        const take = Math.min(runs.length === 0 ? filter.limit + 1 : READ_AHEAD, AUDIT_SCAN_MAX - scanned);
+        const take = Math.min(
+            runs.length === 0 ? filter.limit + 1 : READ_AHEAD,
+            AUDIT_SCAN_MAX - scanned
+        );
         const batch: EntryRow[] = await prisma.auditLog.findMany({
             where: auditWhere(scope, { ...filter, cursor }),
             orderBy: [{ at: "desc" }, { id: "desc" }],
@@ -317,7 +326,10 @@ export async function queryAudit(
         if (last) cursor = core.encodeAuditCursor(last.at, last.id);
     }
 
-    const [names, view] = await Promise.all([actorNames(runs.map((run) => run.rows[0]!.actorId)), viewFor(scope)]);
+    const [names, view] = await Promise.all([
+        actorNames(runs.map((run) => run.rows[0]!.actorId)),
+        viewFor(scope)
+    ]);
     const items = runs.map((run) => {
         const head = drawn(run.rows[0]!, names, view);
         if (run.count === 1) return head;
@@ -406,25 +418,27 @@ const CSV_COLUMNS = [
 ] as const;
 
 function csvLine(entry: AuditEntry): string {
-    return [
-        entry.id,
-        entry.at,
-        entry.seq ?? "",
-        entry.actorId ?? "",
-        entry.actorName,
-        entry.action,
-        entry.targetType ?? "",
-        entry.targetId ?? "",
-        entry.orgId ?? "",
-        entry.sessionId ?? "",
-        entry.metadata,
-        entry.hash ?? "",
-        entry.summary
-    ]
-        // Guarded against formula injection: an action's metadata carries names
-        // people typed, and a cell starting with `=` is a formula to a spreadsheet.
-        .map(core.csvField)
-        .join(",");
+    return (
+        [
+            entry.id,
+            entry.at,
+            entry.seq ?? "",
+            entry.actorId ?? "",
+            entry.actorName,
+            entry.action,
+            entry.targetType ?? "",
+            entry.targetId ?? "",
+            entry.orgId ?? "",
+            entry.sessionId ?? "",
+            entry.metadata,
+            entry.hash ?? "",
+            entry.summary
+        ]
+            // Guarded against formula injection: an action's metadata carries names
+            // people typed, and a cell starting with `=` is a formula to a spreadsheet.
+            .map(core.csvField)
+            .join(",")
+    );
 }
 
 /** What an export says about itself, at the top of a JSON file. */
@@ -436,7 +450,10 @@ export interface AuditExportMeta {
 
 /** How many entries an export of this scope and narrowing would carry, so the
  *  response can say before the first byte whether it will be cut short. */
-export async function auditExportCount(scope: AuditScope, filter: core.AuditFilter): Promise<number> {
+export async function auditExportCount(
+    scope: AuditScope,
+    filter: core.AuditFilter
+): Promise<number> {
     return prisma.auditLog.count({ where: auditWhere(scope, { ...filter, cursor: undefined }) });
 }
 
@@ -526,6 +543,10 @@ export function streamAuditExport(
 /** The name an export is saved under: what it is of, and when. */
 export function auditExportFilename(label: string, format: core.AuditExportFormat): string {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    const safe = label.replace(/[^a-z0-9-]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase() || "activity";
+    const safe =
+        label
+            .replace(/[^a-z0-9-]+/gi, "-")
+            .replace(/^-+|-+$/g, "")
+            .toLowerCase() || "activity";
     return `${safe}-audit-${stamp}.${format}`;
 }

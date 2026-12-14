@@ -36,11 +36,13 @@ describe("audit metadata redaction", () => {
     });
 
     it("judges a field by its words, not by letters inside them", () => {
-        expect(redactAuditObject({ footprint: "small", seeded: "yes", keyName: "deploy" })).toEqual({
-            footprint: "small",
-            seeded: "yes",
-            keyName: "deploy"
-        });
+        expect(redactAuditObject({ footprint: "small", seeded: "yes", keyName: "deploy" })).toEqual(
+            {
+                footprint: "small",
+                seeded: "yes",
+                keyName: "deploy"
+            }
+        );
     });
 
     it("removes a credential whatever its field is called", () => {
@@ -65,7 +67,9 @@ describe("audit metadata redaction", () => {
     });
 
     it("removes a path on the host's own disk", () => {
-        expect(redactAuditObject({ dir: "/var/lib/polaris/data", win: "C:\\polaris\\data" })).toEqual({
+        expect(
+            redactAuditObject({ dir: "/var/lib/polaris/data", win: "C:\\polaris\\data" })
+        ).toEqual({
             dir: REDACTED,
             win: REDACTED
         });
@@ -84,7 +88,9 @@ describe("audit metadata redaction", () => {
     });
 
     it("serializes again, and drops what is not a document at all", () => {
-        expect(redactAuditMetadata('{"via":"dbsc","token":"x"}')).toBe(`{"via":"dbsc","token":"${REDACTED}"}`);
+        expect(redactAuditMetadata('{"via":"dbsc","token":"x"}')).toBe(
+            `{"via":"dbsc","token":"${REDACTED}"}`
+        );
         expect(redactAuditMetadata("")).toBe("");
         expect(redactAuditMetadata(null)).toBe("");
         expect(redactAuditMetadata("not json, maybe a secret")).toBe("");

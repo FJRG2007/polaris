@@ -59,7 +59,11 @@ const PATTERNS: readonly Pattern[] = Object.keys(enUS)
 
 /** "lan-sign-in" reads as "lan sign in". */
 function words(code: string): string {
-    return code.replace(/[._-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase();
+    return code
+        .replace(/[._-]+/g, " ")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .trim()
+        .toLowerCase();
 }
 
 /** The catalog key for an action and what its wildcards matched, or null. */
@@ -82,7 +86,8 @@ function params(metadata: unknown): Record<string, string> {
     if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return out;
     const safe = redactAuditObject(metadata) as Record<string, unknown>;
     for (const [name, value] of Object.entries(safe)) {
-        if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") continue;
+        if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean")
+            continue;
         let text = String(value).slice(0, PARAM_MAX);
         if (ACRONYM_PARAMS.has(name)) text = text.toUpperCase();
         out[name] = text;
@@ -124,7 +129,9 @@ export function describeAudit(locale: core.Locale, action: string, metadata: str
     const found = auditSentenceKey(action);
     if (!found) {
         const message = UNKNOWN[locale] ?? UNKNOWN[core.SOURCE_LOCALE]!;
-        return core.formatMessage(locale, message, { area: words(core.auditArea(action)) || words(action) });
+        return core.formatMessage(locale, message, {
+            area: words(core.auditArea(action)) || words(action)
+        });
     }
     if (found.captured.length > 0) values.what = found.captured.map(words).join(", ");
     const message = CATALOGS[locale]?.[found.key] ?? (enUS as Sentences)[found.key]!;

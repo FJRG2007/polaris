@@ -34,7 +34,9 @@ export function ActivityView() {
                     context={(entry) => entry.actorName}
                     technical
                     detail={(entry) =>
-                        entry.targetType ? [entry.targetType, entry.targetId].filter(Boolean).join(" ") : ""
+                        entry.targetType
+                            ? [entry.targetType, entry.targetId].filter(Boolean).join(" ")
+                            : ""
                     }
                 />
             </div>

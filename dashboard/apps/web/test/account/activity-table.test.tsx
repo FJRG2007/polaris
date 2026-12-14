@@ -87,7 +87,12 @@ describe("the activity table", () => {
         const markup = renderToStaticMarkup(
             withMessages(
                 <ActivityTable
-                    rows={[row({ summary: "Bound to the browser's key (DBSC, ES256)", metadata: '{"via":"dbsc","alg":"ES256"}' })]}
+                    rows={[
+                        row({
+                            summary: "Bound to the browser's key (DBSC, ES256)",
+                            metadata: '{"via":"dbsc","alg":"ES256"}'
+                        })
+                    ]}
                     loading={false}
                     error={null}
                     contextLabel="Session"

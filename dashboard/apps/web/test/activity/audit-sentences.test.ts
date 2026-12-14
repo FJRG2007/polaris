@@ -64,11 +64,15 @@ describe("one entry as a sentence", () => {
     });
 
     it("drops the parenthesis an older entry has nothing to fill", () => {
-        expect(describeAudit("en-US", "account.session.device-bound", "")).toBe("Bound to the browser's key");
+        expect(describeAudit("en-US", "account.session.device-bound", "")).toBe(
+            "Bound to the browser's key"
+        );
     });
 
     it("names what a runtime-built action did", () => {
-        expect(describeAudit("en-US", "docker.container.restart", "")).toBe("Container action: restart");
+        expect(describeAudit("en-US", "docker.container.restart", "")).toBe(
+            "Container action: restart"
+        );
         expect(describeAudit("en-US", "account.ai-key.added", "")).toBe("Added an AI provider key");
         expect(auditSentenceKey("admin.instance.ai-key.deleted")?.key).toBe("*.ai-key.deleted");
     });
@@ -79,7 +83,11 @@ describe("one entry as a sentence", () => {
     });
 
     it("reads an action nobody wrote a sentence for as the area it happened in", () => {
-        const sentence = describeAudit("en-US", "someday.thing.happened", JSON.stringify({ token: "abc" }));
+        const sentence = describeAudit(
+            "en-US",
+            "someday.thing.happened",
+            JSON.stringify({ token: "abc" })
+        );
         expect(sentence).toBe("Activity in someday");
         expect(describeAudit("es-ES", "someday.thing.happened", "")).toBe("Actividad en someday");
     });
@@ -88,7 +96,10 @@ describe("one entry as a sentence", () => {
         const sentence = describeAudit(
             "en-US",
             "account.session.device-bound",
-            JSON.stringify({ via: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl", alg: "ES256" })
+            JSON.stringify({
+                via: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl",
+                alg: "ES256"
+            })
         );
         expect(sentence).not.toContain("EYJ");
         expect(sentence).toContain("ES256");

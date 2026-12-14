@@ -34,11 +34,20 @@ export function ActivityDetails({ summary, metadata }: { summary: string; metada
                         aria-expanded={open}
                         className="mt-0.5 flex items-center gap-1 text-start hover:text-foreground"
                     >
-                        <ChevronDown className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")} />
+                        <ChevronDown
+                            className={cn(
+                                "size-3 shrink-0 transition-transform",
+                                open && "rotate-180"
+                            )}
+                        />
                         <span>{t("activityTable.technical")}</span>
                     </button>
                     {open ? (
-                        <JsonView value={technical} label={t("activityTable.technical")} className="mt-1 max-h-72" />
+                        <JsonView
+                            value={technical}
+                            label={t("activityTable.technical")}
+                            className="mt-1 max-h-72"
+                        />
                     ) : null}
                 </>
             ) : null}

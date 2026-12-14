@@ -68,7 +68,12 @@ export function mergeAdjacent<T extends Collapsible>(entries: readonly T[]): T[]
         const last = out.at(-1);
         // An entry cached before rows carried a key has none, and two of those are
         // not the same event.
-        if (last && entry.collapseKey && last.collapseKey === entry.collapseKey && last.id !== entry.id) {
+        if (
+            last &&
+            entry.collapseKey &&
+            last.collapseKey === entry.collapseKey &&
+            last.id !== entry.id
+        ) {
             out[out.length - 1] = foldInto(last, entry);
         } else if (!last || last.id !== entry.id) {
             out.push(entry);

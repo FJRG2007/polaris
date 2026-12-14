@@ -60,7 +60,8 @@ function secretField(name: string): boolean {
         .split(/[^a-z0-9]+/)
         .filter(Boolean);
     return words.some(
-        (word, index) => SECRET_WORDS.has(word) || (index > 0 && SECRET_PAIRS.has(`${words[index - 1]} ${word}`))
+        (word, index) =>
+            SECRET_WORDS.has(word) || (index > 0 && SECRET_PAIRS.has(`${words[index - 1]} ${word}`))
     );
 }
 
@@ -79,7 +80,8 @@ const SECRET_VALUE = [
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A path on the host's own disk, as opposed to one inside somebody's Drive. */
-const HOST_PATH = /^(\/(var|srv|opt|etc|root|home|run|proc|tmp|usr|mnt|data|app|polaris)\/|[A-Za-z]:[\\/]|\\\\)/;
+const HOST_PATH =
+    /^(\/(var|srv|opt|etc|root|home|run|proc|tmp|usr|mnt|data|app|polaris)\/|[A-Za-z]:[\\/]|\\\\)/;
 
 /** The deepest a document is walked; past it a branch is replaced whole. */
 const MAX_DEPTH = 8;
@@ -114,7 +116,8 @@ function redactValue(value: unknown, depth: number): unknown {
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
         out[key] =
-            secretField(key) && (typeof item === "string" || (typeof item === "object" && item !== null))
+            secretField(key) &&
+            (typeof item === "string" || (typeof item === "object" && item !== null))
                 ? REDACTED
                 : redactValue(item, depth + 1);
     }

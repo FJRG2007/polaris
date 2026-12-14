@@ -50,9 +50,13 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: "test-secret-test-secret-test-secret" }) }));
+vi.mock("@polaris/config", () => ({
+    loadEnv: () => ({ POLARIS_AUTH_SECRET: "test-secret-test-secret-test-secret" })
+}));
 
-vi.mock("@/lib/audit-chain", () => ({ auditChainStatus: async () => ({ head: null, checkpoint: null }) }));
+vi.mock("@/lib/audit-chain", () => ({
+    auditChainStatus: async () => ({ head: null, checkpoint: null })
+}));
 
 const { queryAudit, auditCollapseKey, AUDIT_SCAN_MAX } = await import("@/lib/audit-query");
 const { mergeAdjacent, OCCURRENCES_KEPT } = await import("@/lib/audit-collapse");
@@ -135,13 +139,19 @@ describe("collapsing runs in the query", () => {
         expect(reads).toBeGreaterThan(1);
 
         const second = await queryAudit(scope, filter({ limit: "2", cursor: first.nextCursor! }));
-        expect(second.items.map((item) => item.action)).toEqual(["account.passkey.added", "account.pin.set"]);
+        expect(second.items.map((item) => item.action)).toEqual([
+            "account.passkey.added",
+            "account.pin.set"
+        ]);
         expect(second.nextCursor).toBeNull();
     });
 
     it("bounds a page however long a run is, and the pages join where they meet", async () => {
         const total = AUDIT_SCAN_MAX + 150;
-        table = build([...Array<string>(total).fill("account.session.device-bound"), "account.signin"]);
+        table = build([
+            ...Array<string>(total).fill("account.session.device-bound"),
+            "account.signin"
+        ]);
 
         const first = await queryAudit(scope, filter({ limit: "5" }));
         expect(first.items).toHaveLength(1);
@@ -169,12 +179,17 @@ describe("collapsing runs in the query", () => {
 
     it("never repeats or skips an entry across pages", async () => {
         table = build(
-            Array.from({ length: 40 }, (_, index) => (index % 7 < 3 ? "account.signin" : `account.pin.${index % 2 ? "set" : "cleared"}`))
+            Array.from({ length: 40 }, (_, index) =>
+                index % 7 < 3 ? "account.signin" : `account.pin.${index % 2 ? "set" : "cleared"}`
+            )
         );
         let cursor: string | undefined;
         let seen = 0;
         for (let guard = 0; guard < 50; guard += 1) {
-            const page = await queryAudit(scope, filter({ limit: "3", ...(cursor ? { cursor } : {}) }));
+            const page = await queryAudit(
+                scope,
+                filter({ limit: "3", ...(cursor ? { cursor } : {}) })
+            );
             seen += page.items.reduce((sum, item) => sum + item.count, 0);
             if (!page.nextCursor) break;
             cursor = page.nextCursor;
@@ -239,6 +254,8 @@ describe("joining pages on screen", () => {
             .slice(0, 24);
         expect(auditCollapseKey(fields)).toBe(auditCollapseKey({ ...fields }));
         expect(auditCollapseKey(fields)).not.toBe(guess);
-        expect(auditCollapseKey(fields)).not.toBe(auditCollapseKey({ ...fields, metadata: '{"role":"member"}' }));
+        expect(auditCollapseKey(fields)).not.toBe(
+            auditCollapseKey({ ...fields, metadata: '{"role":"member"}' })
+        );
     });
 });
