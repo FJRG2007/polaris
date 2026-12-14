@@ -12,9 +12,8 @@ import type { ConnectionOption } from "@/components/model-keys/connection-hub";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 
-const { groupConnections, entryLines, matchesConnection } = await import(
-    "@/components/model-keys/add-connection"
-);
+const { groupConnections, entryLines, matchesConnection } =
+    await import("@/components/model-keys/add-connection");
 
 const MINIMAX_CODE: ConnectionOption = {
     method: "account",
