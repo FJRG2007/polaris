@@ -63,7 +63,7 @@ Encrypted Drive is behind its own flag, off on every install
 | --- | --- | --- | --- |
 | Upload, download, list, new folder, rename, move, delete | `drive/e2ee/tree.test.ts` (round trip of names and bytes, no name in clear, tampered blob refused) | Dashboard CI on main: pass | Unit only, over a fake database and drive; no browser runs it |
 | Large files | `drive/e2ee/tree.test.ts` (4 MiB blocks, a failed block sent again, joined into one blob) | pass | Unit only |
-| Streaming, seeking, thumbnails, viewers on decrypted streams, zip | not built (milestone "Not started") | - | Missing |
+| Streaming, seeking, thumbnails, zip | `drive/e2ee/tree.test.ts` (ranged, verified streaming through a stubbed service worker; a tampered header refused; a sealed thumbnail that opens only for its own file; a zip of a folder tree, verified and stoppable) | Dashboard CI on main: pass | Unit only, over a fake database and drive and a stubbed service worker; no browser runs it |
 | Sharing to people and by link, unshare rotation | not built | - | Missing |
 | Multi-device | `drive/e2ee/key-client.test.ts` "opens the same Drive key on another device of the account" (added here); the account key reaching that device is the chat handover above | local run: pass | Unit only |
 | Recovery | the kit gate (`drive/e2ee/policy.test.ts`, `service.test.ts`) | pass | Unit only |
@@ -79,9 +79,9 @@ no CI run reaches: a call between two devices, the native apps (iOS still
 unreleased with its key store), and files larger than a few KiB through a
 browser. Each is a check on real devices before the flag flips.
 
-Drive: not ready for default-on, let alone mandatory. Sharing, previews and
-streaming, migration of existing files, search, Office and versions are not
-built, and nothing has run in a browser.
+Drive: not ready for default-on, let alone mandatory. Streaming, thumbnails
+and zip are built but unverified in a real browser; sharing, migration of
+existing files, search, Office and versions are not built.
 
 ## Bug found while doing this
 
