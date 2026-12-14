@@ -902,7 +902,7 @@
         "stopFrom": "Dejar de recibir estos correos de {name}",
         "andOthers": "{names} y {count} más",
         "clearSelection": "Borrar la selección",
-        "selectAllShort": "Seleccionar todo",
+        "selectAllShort": "Marcar todo",
         "moreActions": "Más acciones",
         "oneAtATime": "Mostrar un mensaje cada vez",
         "split": "Mostrar la lista junto al mensaje",

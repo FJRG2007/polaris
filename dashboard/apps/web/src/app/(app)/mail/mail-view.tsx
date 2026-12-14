@@ -1879,7 +1879,7 @@ export function MailView({
                     <div
                         role="toolbar"
                         aria-label={t("list.picked", { count: selected.length })}
-                        className="absolute inset-x-3 bottom-3 z-10 flex items-center justify-around gap-1 rounded-full border border-border bg-popover px-2 py-1 shadow-lg md:hidden"
+                        className="absolute inset-x-3 bottom-3 z-10 flex items-center justify-around gap-1 rounded-full border border-border bg-elevated px-2 py-1 shadow-lg md:hidden"
                     >
                         {bulkActions}
                     </div>
