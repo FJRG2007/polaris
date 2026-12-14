@@ -102,6 +102,7 @@ import type { SeatModeration } from "./call-moderation-menu";
 import { callBareFaces, directLayout, type CallPlace } from "./call-band";
 import { CombineRequestDialog, CombineStrip } from "./call-combine-panel";
 import { AnnotateButton, AnnotateLayer, AnnotateProvider, AnnotateStrip } from "./call-annotate";
+import { CallControlProvider, ControlButton, ControlLayer, ControlStrip } from "./call-control";
 import type { PickedPerson } from "@/components/people-picker";
 import {
     ACTIVITY_KEY,
@@ -736,6 +737,7 @@ export function CallRoom({
         // window with a notice up used to look like: the messages drawn under
         // the call's own rows.
         <AnnotateProvider call={call}>
+        <CallControlProvider call={call}>
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
                 {/* What is not a control: raising a hand, bringing somebody in, and
                 writing the call down. None of them is reached for mid-sentence,
@@ -887,6 +889,7 @@ export function CallRoom({
 
                 {/* Who is asking to draw on this browser's share, and who can. */}
                 <AnnotateStrip />
+                <ControlStrip />
 
                 {/* Who has asked to speak, and in what order. Here rather than only
                 on the faces because a hand raised in a grid of eight thumbnails
@@ -1724,6 +1727,7 @@ export function CallRoom({
                     </DialogContent>
                 </Dialog>
             </div>
+        </CallControlProvider>
         </AnnotateProvider>
     );
 }
@@ -3033,6 +3037,7 @@ function Tile({
                     blank && "invisible"
                 )}
             />
+            {annotate && !blank && <ControlLayer owner={annotate} aspect={pictureShape} />}
             {annotate && !blank && (
                 <AnnotateLayer
                     owner={annotate}
@@ -3235,6 +3240,9 @@ function Tile({
             {!blank && (
                 <span {...controlsBox(screen ? "bottom-1 right-1" : "right-1 top-1")}>
                     {screen && annotate && <AnnotateButton owner={annotate} />}
+                    {screen && annotate && (
+                        <ControlButton owner={annotate} />
+                    )}
                     {screen && streamMenu && (
                         <StreamVolumeControl
                             name={streamMenu.name}

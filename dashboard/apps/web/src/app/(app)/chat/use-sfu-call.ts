@@ -147,6 +147,7 @@ import type {
 } from "livekit-client";
 import { ACTIVITY_ATTRIBUTE, ACTIVITY_TOPIC, reportPoseFailure } from "@/lib/chat/call-activity";
 import { ANNOTATE_TOPIC, ANNOTATORS } from "@/lib/chat/call-annotate";
+import { CONTROL_OFFER, CONTROL_TOPIC } from "@/lib/chat/call-control";
 import {
     cameraBackground,
     useCameraBackground,
@@ -912,6 +913,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const annotatorsRef = useRef("");
     /** Who hears drawing messages: the call's drawing layer, while it is mounted. */
     const heardAnnotate = useRef<((from: string, raw: unknown) => void) | null>(null);
+    /** Whether this browser's shared screen can be controlled from the call ("1"), said again on every announce. */
+    const controlOfferRef = useRef("");
+    /** Who hears control asks and answers: the call's control layer, while it is mounted. */
+    const heardControl = useRef<((from: string, raw: unknown) => void) | null>(null);
 
     /** The seats whose screens this browser has on its stage, as said to the
      *  room, so a sharer can hear somebody start or stop watching. */
@@ -962,6 +967,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 [HAND_AT]: handUpAt.current ? String(handUpAt.current) : "",
                 [ACTIVITY_ATTRIBUTE]: activityRef.current,
                 [ANNOTATORS]: annotatorsRef.current,
+                [CONTROL_OFFER]: controlOfferRef.current,
                 [sharePause.SHARE_PAUSED]: sharePausedRef.current ? "1" : "",
                 [cues.WATCHING]: watchingRef.current
             })
@@ -2302,6 +2308,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (participant) heardAnnotate.current?.(participant.identity, raw);
                 return;
             }
+            // Asking to control a shared screen and the answer: handed to the
+            // control layer, which validates them - see `lib/chat/call-control`.
+            if (topic === CONTROL_TOPIC) {
+                if (participant) heardControl.current?.(participant.identity, raw);
+                return;
+            }
             if (topic === SOUNDBOARD_TOPIC) {
                 if (participant) return;
                 const played = soundPlayedSchema.safeParse(raw);
@@ -2932,6 +2944,36 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 ...(to ? { destinationIdentities: [...to] } : {})
             })
             .catch(() => undefined);
+    }, []);
+
+    const setControlOffer = useCallback(
+        (on: boolean) => {
+            const value = on ? "1" : "";
+            if (controlOfferRef.current === value) return;
+            controlOfferRef.current = value;
+            say({ [CONTROL_OFFER]: value });
+        },
+        [say]
+    );
+
+    /** A control ask or answer, to one seat. Reliable: a lost answer is a request left hanging. */
+    const sendControl = useCallback((to: string, message: unknown) => {
+        const local = room.current?.localParticipant;
+        if (!local) return;
+        void local
+            .publishData(new TextEncoder().encode(JSON.stringify(message)), {
+                reliable: true,
+                topic: CONTROL_TOPIC,
+                destinationIdentities: [to]
+            })
+            .catch(() => undefined);
+    }, []);
+
+    const listenControl = useCallback((listener: (from: string, raw: unknown) => void) => {
+        heardControl.current = listener;
+        return () => {
+            if (heardControl.current === listener) heardControl.current = null;
+        };
     }, []);
 
     const listenAnnotate = useCallback((listener: (from: string, raw: unknown) => void) => {
@@ -5157,6 +5199,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         setAnnotators,
         sendAnnotate,
         listenAnnotate,
+        setControlOffer,
+        sendControl,
+        listenControl,
+        /** The call room's name, which a control code is sealed to. */
+        roomName: meeting?.id ?? null,
         audio,
         outgoing: filteredTrack ?? micTrack
     };

@@ -3423,5 +3423,30 @@
         "openFile": "Open {name}",
         "reload": "Reload",
         "viewOnceLocked": "Opens once its message opens here"
+    },
+    "control": {
+        "request": "Request control",
+        "asked": "Waiting for an answer",
+        "declined": "Control declined. Ask again",
+        "noAnswer": "{name} did not answer the request for control.",
+        "consentTitle": "Let {name} control your computer?",
+        "consentBody": "{name} will use your mouse and keyboard on the screen you are sharing.",
+        "consentWarning": "They can do anything you can: open your files, see and take your passwords, and install programs, including malware. Polaris is not responsible for what they do. Only allow someone you trust.",
+        "consentStop": "You can stop at any moment with Stop or Ctrl+Alt+End.",
+        "allow": "Allow control",
+        "decline": "Decline",
+        "indicator": "{name} is controlling your computer",
+        "stop": "Stop",
+        "hotkey": "or press {keys}",
+        "beingControlled": "{name} is controlling your computer.",
+        "controlling": "You are controlling {name}'s screen.",
+        "stopControlling": "Stop controlling",
+        "layer": "{name}'s screen. Your mouse and keyboard control it.",
+        "ended": "{name} no longer controls your computer.",
+        "endedShare": "Control ended with your share.",
+        "youStopped": "You took back control.",
+        "theyStopped": "{name} took back control.",
+        "cannotHere": "This computer cannot be controlled now. Share a whole screen from the Polaris desktop app on Windows.",
+        "failed": "Control could not start. Try again."
     }
 }

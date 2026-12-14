@@ -3423,5 +3423,30 @@
         "openFile": "Abrir {name}",
         "reload": "Recargar",
         "viewOnceLocked": "Se abre cuando su mensaje se abra aquí"
+    },
+    "control": {
+        "request": "Pedir el control",
+        "asked": "Esperando respuesta",
+        "declined": "Control rechazado. Pedir de nuevo",
+        "noAnswer": "{name} no ha respondido a la petición de control.",
+        "consentTitle": "¿Dejar que {name} controle tu equipo?",
+        "consentBody": "{name} usará tu ratón y tu teclado en la pantalla que compartes.",
+        "consentWarning": "Podrá hacer todo lo que tú puedes: abrir tus archivos, ver y llevarse tus contraseñas e instalar programas, malware incluido. Polaris no se hace responsable de lo que haga. Permítelo solo a alguien de confianza.",
+        "consentStop": "Puedes pararlo en cualquier momento con Detener o Ctrl+Alt+Fin.",
+        "allow": "Permitir",
+        "decline": "Rechazar",
+        "indicator": "{name} está controlando tu equipo",
+        "stop": "Detener",
+        "hotkey": "o pulsa {keys}",
+        "beingControlled": "{name} está controlando tu equipo.",
+        "controlling": "Estás controlando la pantalla de {name}.",
+        "stopControlling": "Dejar de controlar",
+        "layer": "Pantalla de {name}. Tu ratón y tu teclado la controlan.",
+        "ended": "{name} ya no controla tu equipo.",
+        "endedShare": "El control terminó con tu pantalla compartida.",
+        "youStopped": "Has recuperado el control.",
+        "theyStopped": "{name} ha recuperado el control.",
+        "cannotHere": "Este equipo no se puede controlar ahora. Comparte una pantalla completa desde la app de escritorio de Polaris en Windows.",
+        "failed": "No se pudo iniciar el control. Inténtalo de nuevo."
     }
 }

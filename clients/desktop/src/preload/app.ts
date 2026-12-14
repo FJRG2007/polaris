@@ -129,6 +129,17 @@ const bridge: PolarisDesktop = {
             return () => { ipcRenderer.removeListener(CHANNELS.keyboardCaptureRelease, heard); };
         }
     },
+    remoteControl: {
+        available: () => ipcRenderer.invoke(CHANNELS.remoteControlAvailable),
+        start: (text) => ipcRenderer.invoke(CHANNELS.remoteControlStart, text),
+        input: (events) => ipcRenderer.invoke(CHANNELS.remoteControlInput, events),
+        stop: () => ipcRenderer.invoke(CHANNELS.remoteControlStop),
+        onStopped: (listener) => {
+            const heard = (_event: unknown, reason: string) => listener(reason);
+            ipcRenderer.on(CHANNELS.remoteControlStopped, heard);
+            return () => { ipcRenderer.removeListener(CHANNELS.remoteControlStopped, heard); };
+        }
+    },
     onNoticeReply: (listener) => {
         const heard = (_event: unknown, reply: NoticeReply) => listener(reply);
         ipcRenderer.on(CHANNELS.noticeReply, heard);
