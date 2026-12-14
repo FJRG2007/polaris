@@ -349,7 +349,7 @@ export function MailView({
     const [busy, startBusy] = useBusy();
     // Which row the keyboard is on. Separate from the selection on purpose: the
     // pointer and the keyboard are two ways of pointing at a row, and a keyboard
-    // walk that ticked every checkbox on the way past would be unusable.
+    // walk that picked every row on the way past would be unusable.
     const [onIndex, setOnIndex] = useState(0);
     /**
      * The last row picked on its own, which is where a run measured with Shift
