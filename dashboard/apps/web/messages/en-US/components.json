@@ -2837,27 +2837,25 @@
             "reinforced": "You sign in again more often, and remembered devices ask for the code sooner.",
             "maximum": "Sign in with a passkey or security key, with the shortest time limits.",
             "hardened": "Passkey sign-in, and remembered devices ask for the second step again after a few hours.",
-            "lockdown": "No device is remembered: the second step at every sign-in. Only a passkey opens a new sign-in.",
+            "lockdown": "Asks for the second step at every sign-in, and only a passkey opens one, with no email recovery.",
             "custom": "Set each rule yourself, never looser than this instance allows."
         },
         "rows": {
+            "newSignIns": "New sign-ins",
             "secondFactor": "Second step at sign-in",
             "trustedDevice": "Remembered device skips the second step for",
             "session": "Sign in again after",
             "stepUp": "Sensitive actions ask again after",
-            "reauth": "Password asked again after",
-            "phishingResistant": "Sign in with a passkey or security key",
-            "advancedProtection": "Advanced protection"
+            "reauth": "Password asked again after"
         },
         "hints": {
+            "newSignIns": "What may open a new sign-in. \"Passkey only\" means a passkey or security key instead of a password and code, so a fake sign-in page gets nowhere. The last level also stops emailed sign-in links and keeps at least two passkeys, so losing one never locks you out. Devices already signed in stay signed in, and leaving it needs a passkey sign-in.",
             "secondFactor": "After your password, Polaris asks for a code from your phone or a security key. Someone who learns your password still cannot get in.",
             "trustedDevice": "When you check \"Remember this device\" while signing in, that device skips the second step for this long. Other devices still ask every time.",
             "session": "How long you stay signed in on a device before Polaris asks you to sign in again. Shorter means signing in more often, but a lost device stays open for less time.",
             "stepUp": "Sensitive actions are things like changing your password, removing a passkey or making a transfer. After you confirm it is you for one, Polaris does not ask again for this long.",
             "reauth": "Some actions ask you to type your password again. After you do, it counts for this long before Polaris asks for it again.",
-            "phishingResistant": "You sign in with a passkey or a security key instead of a code. A fake sign-in page cannot copy it, so a phishing link gets nowhere.",
-            "alwaysAsk": "Worth it where devices are shared or easily lost: a remembered device lets whoever holds it skip the second step with only the password.",
-            "advancedProtection": "Decides what may open a new sign-in: only a passkey or a security key. No sign-in links are emailed, you always keep at least two passkeys, and devices already signed in stay signed in. Turning it off needs a passkey sign-in."
+            "alwaysAsk": "Worth it where devices are shared or easily lost: a remembered device lets whoever holds it skip the second step with only the password."
         },
         "required": "Required",
         "notRequired": "Not required",
@@ -2875,9 +2873,16 @@
             "title": "Your rules",
             "hint": "Pick each rule. Anything looser than this instance allows is not offered.",
             "atMost": "Limited to {value}. {reason}",
-            "advancedNeedsKey": "Advanced protection signs in with a passkey, so this stays on.",
             "invalid": "These rules do not fit together. Check them and try again."
-        }
+        },
+        "newSignIns": {
+            "any": "Password or passkey",
+            "passkey": "Passkey only",
+            "advanced": "Passkey only, no email recovery (2 passkeys kept)"
+        },
+        "passkeyCovers": "Covered by the passkey",
+        "passkeyCoversHint": "A passkey sign-in counts as both steps, so this is always met.",
+        "details": "Details"
     },
     "customProvider": {
         "title": "Add a provider",

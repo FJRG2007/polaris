@@ -8,18 +8,24 @@
  * requires - is offered disabled with the reason beside the rule, so the screen
  * never builds a choice the server would refuse. The rules are checked against
  * the same schema the server parses with, on every change.
+ *
+ * "New sign-ins" is one control for two stored rules (the passkey requirement and
+ * advanced protection), and the second step reads as covered while a passkey is
+ * required, since a passkey sign-in is both steps at once.
  */
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { cn, Select, settingType, Switch } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { RULE_ROWS, RuleLabel, ruleValue } from "@/components/security-profile-rule";
+import { RULE_ROWS, RuleLabel, windowValue } from "@/components/security-profile-rule";
 import {
     CUSTOM_RULE_OPTIONS,
     customSecurityRulesSchema,
     looserRuleKeys,
+    NEW_SIGN_IN_LEVELS,
+    newSignInLevel,
     NO_PROFILE_RULES,
-    SECURITY_RULE_KEYS,
+    withNewSignInLevel,
     type CustomWindowKey,
     type SecurityProfileRules,
     type SecurityRuleKey
@@ -32,43 +38,52 @@ export interface CustomRulesControl {
     floor: SecurityProfileRules;
     /** Why a rule cannot go looser than the floor, said once per locked rule. */
     floorReason: string;
-    /** Why a rule cannot take this value right now (a key to add first, a
-     *  passkey sign-in to leave advanced protection), or null when it can. */
-    refuse?: (rule: SecurityRuleKey, next: number | boolean) => string | null;
+    /** Why these rules cannot be chosen right now, or null when they can. An
+     *  empty string disables without words, for a reason said once elsewhere. */
+    refuse?: (next: SecurityProfileRules) => string | null;
+    /** Said once under "New sign-ins", for what holds its lower levels back. */
+    newSignInsNote?: ReactNode;
     /** Why nothing can be changed here, or null. */
     locked?: string | null;
 }
 
-/** Whether `value` for one rule is looser than the floor's. */
+const WINDOWS: readonly CustomWindowKey[] = [
+    "trustedDeviceMs",
+    "sessionMaxMinutes",
+    "stepUpGrantMs",
+    "reauthMs"
+];
+
+/** Whether these rules are looser than the floor for any of `keys`. */
 function belowFloor(
-    rule: SecurityRuleKey,
-    value: number | boolean,
-    floor: SecurityProfileRules
+    rules: SecurityProfileRules,
+    floor: SecurityProfileRules,
+    keys: readonly SecurityRuleKey[]
 ): boolean {
-    return looserRuleKeys({ ...floor, [rule]: value }, floor).includes(rule);
+    return looserRuleKeys(rules, floor).some((key) => keys.includes(key));
 }
 
 /** Whether the floor sets this rule tighter than having no profile would. */
-function setByFloor(rule: SecurityRuleKey, floor: SecurityProfileRules): boolean {
-    return looserRuleKeys(NO_PROFILE_RULES, floor).includes(rule);
+function setByFloor(key: SecurityRuleKey, floor: SecurityProfileRules): boolean {
+    return looserRuleKeys(NO_PROFILE_RULES, floor).includes(key);
 }
 
 export function CustomRulesEditor({ control }: { control: CustomRulesControl }) {
     const t = useTranslations("components");
     const id = useId();
     const { rules, floor, refuse, locked } = control;
-    const checked = customSecurityRulesSchema.safeParse(rules);
-    const problem = checked.success
-        ? null
-        : (checked.error.issues[0]?.path[0] as string | undefined);
+    const problem = !customSecurityRulesSchema.safeParse(rules).success;
+    const blocked = (next: SecurityProfileRules) => refuse?.(next) != null;
+    const level = newSignInLevel(rules);
+    const passkeyKeys: readonly SecurityRuleKey[] = ["phishingResistant", "advancedProtection"];
 
-    function set(rule: SecurityRuleKey, value: number | boolean) {
-        const next = { ...rules, [rule]: value };
-        // Advanced protection signs in with a passkey, so it brings the passkey
-        // requirement with it rather than leaving a combination the server refuses.
-        if (rule === "advancedProtection" && value === true) next.phishingResistant = true;
-        control.onChange(next);
-    }
+    const secondFactorReason =
+        locked ??
+        (rules.phishingResistant
+            ? t("securityProfile.passkeyCoversHint")
+            : rules.secondFactor && floor.secondFactor
+              ? control.floorReason
+              : (refuse?.({ ...rules, secondFactor: !rules.secondFactor }) ?? null));
 
     return (
         <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
@@ -79,68 +94,86 @@ export function CustomRulesEditor({ control }: { control: CustomRulesControl }) 
                 <p className={settingType.hint}>{t("securityProfile.custom.hint")}</p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-                {SECURITY_RULE_KEYS.map((rule) => {
-                    const value = rules[rule];
-                    const byFloor = setByFloor(rule, floor);
-                    const fieldId = `${id}-${rule}`;
-                    if (typeof value === "boolean") {
-                        const forcedOn =
-                            rule === "phishingResistant" && rules.advancedProtection && value;
-                        const reason =
-                            locked ??
-                            (byFloor && value && floor[rule] === true
-                                ? control.floorReason
-                                : forcedOn
-                                  ? t("securityProfile.custom.advancedNeedsKey")
-                                  : (refuse?.(rule, !value) ?? null));
-                        return (
-                            <div
-                                key={rule}
-                                className="flex min-w-0 items-start justify-between gap-3"
-                            >
-                                <div className="min-w-0">
-                                    <div className={cn(settingType.body, "font-medium")}>
-                                        <RuleLabel rule={rule} />
-                                    </div>
-                                    {reason ? (
-                                        <p id={`${fieldId}-why`} className={settingType.hint}>
-                                            {reason}
-                                        </p>
-                                    ) : null}
-                                </div>
-                                <Switch
-                                    checked={value}
-                                    disabled={reason !== null}
-                                    onChange={(next) => set(rule, next)}
-                                    aria-label={t(`securityProfile.rows.${RULE_ROWS[rule]}`)}
-                                    aria-describedby={reason ? `${fieldId}-why` : undefined}
-                                />
-                            </div>
-                        );
-                    }
-                    const options = CUSTOM_RULE_OPTIONS[rule as CustomWindowKey];
+                <div className="flex min-w-0 flex-col gap-1">
+                    <div className={cn(settingType.body, "font-medium")}>
+                        <RuleLabel rule="newSignIns" />
+                    </div>
+                    <Select
+                        value={level}
+                        disabled={Boolean(locked)}
+                        aria-label={t("securityProfile.rows.newSignIns")}
+                        onValueChange={(next) =>
+                            control.onChange(
+                                withNewSignInLevel(
+                                    rules,
+                                    next as (typeof NEW_SIGN_IN_LEVELS)[number]
+                                )
+                            )
+                        }
+                        options={NEW_SIGN_IN_LEVELS.map((option) => {
+                            const next = withNewSignInLevel(rules, option);
+                            return {
+                                value: option,
+                                label: t(`securityProfile.newSignIns.${option}`),
+                                disabled:
+                                    option !== level &&
+                                    (belowFloor(next, floor, passkeyKeys) || blocked(next))
+                            };
+                        })}
+                    />
+                    {setByFloor("phishingResistant", floor) ? (
+                        <p className={settingType.hint}>{control.floorReason}</p>
+                    ) : null}
+                    {control.newSignInsNote}
+                </div>
+                <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <div className={cn(settingType.body, "font-medium")}>
+                            <RuleLabel rule="secondFactor" />
+                        </div>
+                        {secondFactorReason ? (
+                            <p id={`${id}-second-why`} className={settingType.hint}>
+                                {secondFactorReason}
+                            </p>
+                        ) : null}
+                    </div>
+                    <Switch
+                        checked={rules.secondFactor || rules.phishingResistant}
+                        disabled={secondFactorReason !== null}
+                        onChange={(next) => control.onChange({ ...rules, secondFactor: next })}
+                        aria-label={t("securityProfile.rows.secondFactor")}
+                        aria-describedby={secondFactorReason ? `${id}-second-why` : undefined}
+                    />
+                </div>
+                {WINDOWS.map((key) => {
+                    const value = rules[key];
                     return (
-                        <div key={rule} className="flex min-w-0 flex-col gap-1">
+                        <div key={key} className="flex min-w-0 flex-col gap-1">
                             <div className={cn(settingType.body, "font-medium")}>
-                                <RuleLabel rule={rule} />
+                                <RuleLabel rule={key} />
                             </div>
                             <Select
                                 value={String(value)}
                                 disabled={Boolean(locked)}
-                                aria-label={t(`securityProfile.rows.${RULE_ROWS[rule]}`)}
-                                onValueChange={(next) => set(rule, Number(next))}
-                                options={options.map((option) => ({
-                                    value: String(option),
-                                    label: ruleValue(rule, option, t),
-                                    disabled:
-                                        belowFloor(rule, option, floor) ||
-                                        (option !== value && refuse?.(rule, option) != null)
-                                }))}
+                                aria-label={t(`securityProfile.rows.${RULE_ROWS[key]}`)}
+                                onValueChange={(next) =>
+                                    control.onChange({ ...rules, [key]: Number(next) })
+                                }
+                                options={CUSTOM_RULE_OPTIONS[key].map((option) => {
+                                    const next = { ...rules, [key]: option };
+                                    return {
+                                        value: String(option),
+                                        label: windowValue(key, option, t),
+                                        disabled:
+                                            belowFloor(next, floor, [key]) ||
+                                            (option !== value && blocked(next))
+                                    };
+                                })}
                             />
-                            {byFloor ? (
+                            {setByFloor(key, floor) ? (
                                 <p className={settingType.hint}>
                                     {t("securityProfile.custom.atMost", {
-                                        value: ruleValue(rule, floor[rule], t),
+                                        value: windowValue(key, floor[key], t),
                                         reason: control.floorReason
                                     })}
                                 </p>

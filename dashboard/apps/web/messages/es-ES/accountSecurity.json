@@ -902,7 +902,7 @@
     },
     "profile": {
         "title": "Perfil de seguridad",
-        "none": "Tu cuenta no tiene perfil. Elige uno para que entrar sea más seguro.",
+        "none": "Tu cuenta no tiene perfil, así que A medida muestra las reglas que sigue hoy. Elige un nivel para que entrar sea más seguro.",
         "heldByInstance": "Esta instancia pone tu cuenta en {level}.",
         "heldByYou": "Has puesto tu cuenta en {level}.",
         "nextSignIn": "Esta sesión empezó antes, así que sigue estas reglas desde tu próximo inicio de sesión. Sigues con la sesión abierta aquí.",
@@ -915,14 +915,11 @@
         "needsKey": "Añade antes una llave de acceso o de seguridad.",
         "belowInstance": "Esta instancia exige un perfil más estricto.",
         "saved": "Guardado. Se aplica desde tu próximo inicio de sesión.",
-        "alwaysAskHint": "Ningún dispositivo se recuerda: se te pide el segundo paso cada vez que entras. Los dispositivos ya recordados lo piden la próxima vez. Sigues con la sesión abierta aquí.",
-        "alwaysAskByInstance": "Esta instancia pide el segundo paso en cada inicio de sesión, así que sigue activado.",
-        "description": "Cada cuánto se te pide demostrar que eres tú, y qué puede abrir un inicio de sesión nuevo.",
+        "description": "Tu perfil decide cada cuánto demuestras que eres tú y qué puede abrir un inicio de sesión nuevo.",
         "policyFloor": "Lo exige la política de seguridad de esta instancia.",
         "customBelowInstance": "Algunas reglas son más flexibles de lo que permite esta instancia.",
-        "leaveAdvancedNeedsPasskey": "Para desactivar la protección avanzada, vuelve a iniciar sesión con una llave de acceso o de seguridad.",
-        "needsKeys": "Añade antes al menos {count} llaves de acceso, para que perder una nunca te deje fuera.",
-        "advancedOn": "La protección avanzada está activa: solo una llave de acceso o de seguridad abre un inicio de sesión nuevo, no se envían enlaces por email y conservas al menos {count} llaves de acceso."
+        "leaveAdvancedNeedsPasskey": "Para salir de \"Solo llave, sin email\", vuelve a iniciar sesión con una llave de acceso o de seguridad.",
+        "needsKeys": "Añade antes al menos {count} llaves de acceso, para que perder una nunca te deje fuera."
     },
     "sessionRisk": {
         "open": "Seguridad de sesión",

@@ -478,3 +478,63 @@ export function securityProfileFloor(
     if (demands.phishingResistant) floor.phishingResistant = true;
     return floor;
 }
+
+/**
+ * What may open a new sign-in, as the screens show it: one rule built from two
+ * stored ones. "passkey" is the passkey requirement; "advanced" is advanced
+ * protection on top of it (no emailed sign-in link, two passkeys kept). The
+ * stored fields stay as they are, so this is only a view of them.
+ */
+export const NEW_SIGN_IN_LEVELS = ["any", "passkey", "advanced"] as const;
+
+export type NewSignInLevel = (typeof NEW_SIGN_IN_LEVELS)[number];
+
+export function newSignInLevel(rules: SecurityProfileRules): NewSignInLevel {
+    if (rules.advancedProtection) return "advanced";
+    return rules.phishingResistant ? "passkey" : "any";
+}
+
+/** The rules with what may open a new sign-in set to `level`. */
+export function withNewSignInLevel(
+    rules: SecurityProfileRules,
+    level: NewSignInLevel
+): SecurityProfileRules {
+    return {
+        ...rules,
+        phishingResistant: level !== "any",
+        advancedProtection: level === "advanced"
+    };
+}
+
+/**
+ * What the account screen shows as chosen, and with which rules: exactly what the
+ * account is held to, said with the choices that screen offers. It has no "no
+ * profile" and no separate "always ask" switch, so an account that has none, that
+ * always asks, or that enrolled in advanced protection on its own reads as Custom
+ * with the rules it already has. Nothing is rewritten: this is only how it reads.
+ */
+export function accountProfileView(input: {
+    /** The profile the account is held to, or none. */
+    profile: ActiveSecurityProfile | null;
+    /** The loosest rules allowed: the instance's profile and policy. */
+    floor: SecurityProfileRules;
+    /** The account enrolled in advanced protection itself. */
+    enrolled: boolean;
+    /** The account asks for the second step at every sign-in itself. */
+    ownAlwaysAsk: boolean;
+}): { level: Exclude<AccountSecurityProfileChoice, "off">; rules: SecurityProfileRules } {
+    let rules = input.profile ? securityProfileRules(input.profile) : { ...input.floor };
+    let custom = input.profile === null || input.profile.level === CUSTOM_SECURITY_PROFILE;
+    if (input.enrolled && !rules.advancedProtection) {
+        rules = { ...rules, phishingResistant: true, advancedProtection: true };
+        custom = true;
+    }
+    if (input.ownAlwaysAsk && rules.trustedDeviceMs > 0) {
+        rules = { ...rules, trustedDeviceMs: 0 };
+        custom = true;
+    }
+    return {
+        level: custom ? CUSTOM_SECURITY_PROFILE : (input.profile!.level as SecurityProfileLevel),
+        rules
+    };
+}

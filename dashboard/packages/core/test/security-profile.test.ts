@@ -362,3 +362,92 @@ describe("always asking for the second step", () => {
         ).toBe(false);
     });
 });
+
+describe("new sign-ins as one rule", () => {
+    const base = profiles.NO_PROFILE_RULES;
+
+    it("reads three levels from the two stored rules", () => {
+        expect(profiles.newSignInLevel(base)).toBe("any");
+        expect(profiles.newSignInLevel({ ...base, phishingResistant: true })).toBe("passkey");
+        expect(
+            profiles.newSignInLevel({ ...base, phishingResistant: true, advancedProtection: true })
+        ).toBe("advanced");
+        expect(profiles.newSignInLevel(profiles.SECURITY_PROFILE_RULES.lockdown)).toBe("advanced");
+        expect(profiles.newSignInLevel(profiles.SECURITY_PROFILE_RULES.maximum)).toBe("passkey");
+    });
+
+    it("writes each level back to rules the Custom schema accepts", () => {
+        for (const level of profiles.NEW_SIGN_IN_LEVELS) {
+            const rules = profiles.withNewSignInLevel(profiles.SECURITY_PROFILE_RULES.basic, level);
+            expect(profiles.newSignInLevel(rules)).toBe(level);
+            expect(profiles.customSecurityRulesSchema.safeParse(rules).success).toBe(true);
+        }
+    });
+});
+
+describe("what the account screen shows as chosen", () => {
+    const since = new Date("2026-01-01T00:00:00Z");
+    const floor = profiles.NO_PROFILE_RULES;
+
+    it("keeps a preset as it is", () => {
+        const view = profiles.accountProfileView({
+            profile: { level: "maximum", since },
+            floor,
+            enrolled: false,
+            ownAlwaysAsk: false
+        });
+        expect(view).toEqual({ level: "maximum", rules: profiles.SECURITY_PROFILE_RULES.maximum });
+    });
+
+    it("shows no profile as Custom with the floor's rules", () => {
+        const demanded = { ...floor, secondFactor: true };
+        expect(
+            profiles.accountProfileView({
+                profile: null,
+                floor: demanded,
+                enrolled: false,
+                ownAlwaysAsk: false
+            })
+        ).toEqual({ level: "custom", rules: demanded });
+    });
+
+    it("folds an own 'always ask' into Custom as never remembering", () => {
+        const view = profiles.accountProfileView({
+            profile: { level: "basic", since },
+            floor,
+            enrolled: false,
+            ownAlwaysAsk: true
+        });
+        expect(view.level).toBe("custom");
+        expect(view.rules).toEqual({
+            ...profiles.SECURITY_PROFILE_RULES.basic,
+            trustedDeviceMs: 0
+        });
+        expect(
+            profiles.rememberedDeviceMs({ level: "custom", since, rules: view.rules }, false)
+        ).toBe(0);
+    });
+
+    it("leaves Lockdown as Lockdown, since it already remembers nothing", () => {
+        expect(
+            profiles.accountProfileView({
+                profile: { level: "lockdown", since },
+                floor,
+                enrolled: true,
+                ownAlwaysAsk: true
+            }).level
+        ).toBe("lockdown");
+    });
+
+    it("folds an own enrollment into Custom at the top level of new sign-ins", () => {
+        const view = profiles.accountProfileView({
+            profile: { level: "reinforced", since },
+            floor,
+            enrolled: true,
+            ownAlwaysAsk: false
+        });
+        expect(view.level).toBe("custom");
+        expect(profiles.newSignInLevel(view.rules)).toBe("advanced");
+        expect(profiles.customSecurityRulesSchema.safeParse(view.rules).success).toBe(true);
+    });
+});

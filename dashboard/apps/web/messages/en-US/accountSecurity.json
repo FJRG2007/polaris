@@ -902,7 +902,7 @@
     },
     "profile": {
         "title": "Security profile",
-        "none": "No profile is set for your account. Pick one to make signing in safer.",
+        "none": "No profile is set for your account, so Custom shows the rules it follows today. Pick a level to make signing in safer.",
         "heldByInstance": "This instance sets your account to {level}.",
         "heldByYou": "You set your account to {level}.",
         "nextSignIn": "This session started before it, so it follows these rules from your next sign-in. You stay signed in here.",
@@ -915,14 +915,11 @@
         "needsKey": "Add a passkey or security key first.",
         "belowInstance": "This instance requires a stricter profile.",
         "saved": "Saved. It applies from your next sign-in.",
-        "alwaysAskHint": "No device is remembered: you get the second step every time you sign in. Devices already remembered ask again next time. You stay signed in here.",
-        "alwaysAskByInstance": "This instance asks for the second step at every sign-in, so it stays on.",
-        "description": "How often you are asked to prove it is you, and what may open a new sign-in.",
+        "description": "Your profile decides how often you prove it is you and what can open a new sign-in.",
         "policyFloor": "This instance's security policy requires it.",
         "customBelowInstance": "Some rules are looser than this instance allows.",
-        "leaveAdvancedNeedsPasskey": "To turn off advanced protection, sign in again with a passkey or a security key.",
-        "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out.",
-        "advancedOn": "Advanced protection is on: only a passkey or a security key opens a new sign-in, no sign-in links are emailed, and you keep at least {count} passkeys."
+        "leaveAdvancedNeedsPasskey": "To leave \"Passkey only, no email recovery\", sign in again with a passkey or a security key.",
+        "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out."
     },
     "sessionRisk": {
         "open": "Session security",
