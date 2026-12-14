@@ -19,6 +19,7 @@ import { cn, Select, settingType, Switch } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { RULE_ROWS, RuleLabel, windowValue } from "@/components/security-profile-rule";
 import {
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
     CUSTOM_RULE_OPTIONS,
     customSecurityRulesSchema,
     looserRuleKeys,
@@ -114,7 +115,9 @@ export function CustomRulesEditor({ control }: { control: CustomRulesControl }) 
                             const next = withNewSignInLevel(rules, option);
                             return {
                                 value: option,
-                                label: t(`securityProfile.newSignIns.${option}`),
+                                label: t(`securityProfile.newSignIns.${option}`, {
+                                    count: ADVANCED_PROTECTION_MIN_PASSKEYS
+                                }),
                                 disabled:
                                     option !== level &&
                                     (belowFloor(next, floor, passkeyKeys) || blocked(next))

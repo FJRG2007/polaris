@@ -385,6 +385,21 @@ describe("new sign-ins as one rule", () => {
     });
 });
 
+describe("leaving a passkey requirement", () => {
+    it("keeps the second step the passkey was covering", () => {
+        const rules = {
+            ...profiles.NO_PROFILE_RULES,
+            secondFactor: false,
+            phishingResistant: true,
+            advancedProtection: true
+        };
+        expect(profiles.withNewSignInLevel(rules, "any").secondFactor).toBe(true);
+        expect(profiles.withNewSignInLevel(profiles.NO_PROFILE_RULES, "any").secondFactor).toBe(
+            profiles.NO_PROFILE_RULES.secondFactor
+        );
+    });
+});
+
 describe("what the account screen shows as chosen", () => {
     const since = new Date("2026-01-01T00:00:00Z");
     const floor = profiles.NO_PROFILE_RULES;

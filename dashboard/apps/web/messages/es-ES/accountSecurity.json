@@ -918,7 +918,7 @@
         "description": "Tu perfil decide cada cuánto demuestras que eres tú y qué puede abrir un inicio de sesión nuevo.",
         "policyFloor": "Lo exige la política de seguridad de esta instancia.",
         "customBelowInstance": "Algunas reglas son más flexibles de lo que permite esta instancia.",
-        "leaveAdvancedNeedsPasskey": "Para salir de \"Solo llave, sin email\", vuelve a iniciar sesión con una llave de acceso o de seguridad.",
+        "leaveAdvancedNeedsPasskey": "Para salir de \"Solo llave, sin enlaces\", vuelve a iniciar sesión con una llave de acceso o de seguridad.",
         "needsKeys": "Añade antes al menos {count} llaves de acceso, para que perder una nunca te deje fuera."
     },
     "sessionRisk": {

@@ -14,7 +14,11 @@ import { cn } from "@polaris/ui";
 import { InfoTip } from "@/components/info-tip";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { newSignInLevel, type SecurityProfileRules } from "@polaris/core";
+import {
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
+    newSignInLevel,
+    type SecurityProfileRules
+} from "@polaris/core";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -76,7 +80,9 @@ export function rowValue(
 ): string {
     switch (row) {
         case "newSignIns":
-            return t(`securityProfile.newSignIns.${newSignInLevel(rules)}`);
+            return t(`securityProfile.newSignIns.${newSignInLevel(rules)}`, {
+                count: ADVANCED_PROTECTION_MIN_PASSKEYS
+            });
         case "secondFactor":
             if (rules.phishingResistant) return t("securityProfile.passkeyCovers");
             return rules.secondFactor

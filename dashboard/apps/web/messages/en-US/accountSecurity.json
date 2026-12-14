@@ -918,7 +918,7 @@
         "description": "Your profile decides how often you prove it is you and what can open a new sign-in.",
         "policyFloor": "This instance's security policy requires it.",
         "customBelowInstance": "Some rules are looser than this instance allows.",
-        "leaveAdvancedNeedsPasskey": "To leave \"Passkey only, no email recovery\", sign in again with a passkey or a security key.",
+        "leaveAdvancedNeedsPasskey": "To leave \"Passkey only, no email links\", sign in again with a passkey or a security key.",
         "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out."
     },
     "sessionRisk": {

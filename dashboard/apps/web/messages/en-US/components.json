@@ -2837,7 +2837,7 @@
             "reinforced": "You sign in again more often, and remembered devices ask for the code sooner.",
             "maximum": "Sign in with a passkey or security key, with the shortest time limits.",
             "hardened": "Passkey sign-in, and remembered devices ask for the second step again after a few hours.",
-            "lockdown": "Asks for the second step at every sign-in, and only a passkey opens one, with no email recovery.",
+            "lockdown": "Asks for the second step at every sign-in, and only a passkey opens one, with no emailed sign-in links.",
             "custom": "Set each rule yourself, never looser than this instance allows."
         },
         "rows": {
@@ -2878,7 +2878,7 @@
         "newSignIns": {
             "any": "Password or passkey",
             "passkey": "Passkey only",
-            "advanced": "Passkey only, no email recovery (2 passkeys kept)"
+            "advanced": "Passkey only, no email links ({count} passkeys kept)"
         },
         "passkeyCovers": "Covered by the passkey",
         "passkeyCoversHint": "A passkey sign-in counts as both steps, so this is always met.",

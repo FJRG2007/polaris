@@ -2837,7 +2837,7 @@
             "reinforced": "Vuelves a entrar más a menudo, y los dispositivos recordados piden el código antes.",
             "maximum": "Inicio de sesión con llave de acceso o llave de seguridad, con los plazos más cortos.",
             "hardened": "Inicio de sesión con llave de acceso, y los dispositivos recordados vuelven a pedir el segundo paso a las pocas horas.",
-            "lockdown": "Pide el segundo paso en cada inicio de sesión, y solo una llave de acceso lo abre, sin recuperación por email.",
+            "lockdown": "Pide el segundo paso en cada inicio de sesión, y solo una llave de acceso lo abre, sin enlaces de inicio por email.",
             "custom": "Ajusta cada regla tú mismo, nunca más flexible de lo que permite esta instancia."
         },
         "rows": {
@@ -2878,7 +2878,7 @@
         "newSignIns": {
             "any": "Contraseña o llave",
             "passkey": "Solo con llave",
-            "advanced": "Solo llave, sin email (2 llaves)"
+            "advanced": "Solo llave, sin enlaces ({count} llaves)"
         },
         "passkeyCovers": "Cubierto por la llave",
         "passkeyCoversHint": "Entrar con llave de acceso cuenta como los dos pasos, así que siempre se cumple.",

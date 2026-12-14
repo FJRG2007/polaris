@@ -487,6 +487,9 @@ export function securityProfileFloor(
  */
 export const NEW_SIGN_IN_LEVELS = ["any", "passkey", "advanced"] as const;
 
+/** The passkeys an account enrolled in advanced protection must always keep. */
+export const ADVANCED_PROTECTION_MIN_PASSKEYS = 2;
+
 export type NewSignInLevel = (typeof NEW_SIGN_IN_LEVELS)[number];
 
 export function newSignInLevel(rules: SecurityProfileRules): NewSignInLevel {
@@ -501,6 +504,7 @@ export function withNewSignInLevel(
 ): SecurityProfileRules {
     return {
         ...rules,
+        secondFactor: rules.secondFactor || rules.phishingResistant,
         phishingResistant: level !== "any",
         advancedProtection: level === "advanced"
     };
