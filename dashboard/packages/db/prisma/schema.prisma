@@ -13932,6 +13932,13 @@ model Camera {
     /// reach: that machine holds the RTSP connection on its own LAN and the
     /// stream comes back over the channel Polaris already has to it.
     reachVia      String  @default("direct")
+    /// The route carrying the camera right now, chosen by the route manager
+    /// (`direct` or `server:<hostId>`). Null means the one `reachVia` names,
+    /// which is where every camera added before routes existed stays until
+    /// that route fails and another one is measured working.
+    activeRoute    String?
+    /// When `activeRoute` last changed; null for never.
+    routeChangedAt DateTime?
     /// The DeployTarget running the relay that holds this camera's connection.
     /// Null until the first viewer, which is what keeps an added-but-never-opened
     /// camera from costing anything.

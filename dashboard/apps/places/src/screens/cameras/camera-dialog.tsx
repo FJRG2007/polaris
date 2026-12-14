@@ -31,6 +31,7 @@ import {
 } from "../../lib/vendors";
 import { usePlacesT } from "../use-places-t";
 import { MachinePicker } from "../machine-picker";
+import { CameraRoutes } from "./camera-routes";
 import {
     MATTER_VENDOR,
     leavesMatterBridge,
@@ -805,6 +806,7 @@ export function CameraDialog({
                             }
                             fixed={[{ value: "direct", label: t("dialog.direct") }]}
                         />
+                        {camera ? <CameraRoutes cameraId={camera.id} /> : null}
                     </Section>
 
                     <Section title={t("dialog.sections.notice")}>
@@ -897,7 +899,9 @@ export function CameraDialog({
                                             max={100}
                                             value={form.sensitivity}
                                             format={String}
-                                            onValueChange={(sensitivity) => set("sensitivity", sensitivity)}
+                                            onValueChange={(sensitivity) =>
+                                                set("sensitivity", sensitivity)
+                                            }
                                             className="w-64"
                                             aria-label={t("dialog.sensitivityLabel")}
                                         />

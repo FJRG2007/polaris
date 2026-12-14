@@ -76,7 +76,7 @@ export async function recordClip(
 ): Promise<ClipView | null> {
     const camera = await getCamera(installedAppId, cameraId);
     if (!camera || !camera.enabled || camera.privacy) return null;
-    const endpoint = await relayEndpoint(relayServerFor(camera.reachVia));
+    const endpoint = await relayEndpoint(relayServerFor(camera.reachVia, camera.activeRoute));
     if (!endpoint) return null;
 
     const duration = Math.min(Math.max(seconds, 5), MAX_SECONDS);

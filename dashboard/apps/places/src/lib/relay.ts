@@ -18,6 +18,7 @@
  */
 
 import { cameraVendor, redactSource, relaySource } from "./vendors";
+import { relayServerOf } from "./camera-routes";
 import { drawsFromBattery } from "./camera-models";
 import { streamPathOf } from "./stream-path";
 import { RELAY_LOG_TAIL, UNEXPLAINED, explainRelayFailure, relaySaid } from "./relay-failure";
@@ -49,8 +50,13 @@ export interface RelayEndpoint extends ServiceUrls {
 }
 
 /** Where a camera's connection is made from: "local", or the id of the server
- *  that can see it. Read off the camera's own `reachVia`. */
-export function relayServerFor(reachVia: string): string {
+ *  that can see it. The route the route manager has the camera on when it has
+ *  moved it (`route-manager.ts`), else the one its own `reachVia` names - so
+ *  every integration that asks follows a failover, and a camera never moved
+ *  reads exactly as it always did. */
+export function relayServerFor(reachVia: string, activeRoute?: string | null): string {
+    const active = activeRoute ? relayServerOf(activeRoute) : null;
+    if (active) return active;
     return reachVia.startsWith("server:") ? reachVia.slice("server:".length) : "local";
 }
 
@@ -221,7 +227,7 @@ async function matterSource(camera: CameraTarget): Promise<string> {
     const path = mainPathOf(camera);
     if (!path.startsWith("/cameras/"))
         throw new HomeError("This Matter camera has not been added yet");
-    const bridge = await matterBridge(relayServerFor(camera.reachVia));
+    const bridge = await matterBridge(relayServerFor(camera.reachVia, camera.activeRoute));
     if (!bridge) throw new HomeError("The Matter bridge is still starting");
     return relaySourceFor(bridge, path);
 }
