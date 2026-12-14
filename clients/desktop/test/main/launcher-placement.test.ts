@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { fitWithin, launcherBounds, launcherDisplay, samePlace, type PlacementDisplay } from "../../src/main/launcher-placement";
+import { fitWithin, launcherBounds, launcherDisplay, samePlace, viewportOff, type PlacementDisplay } from "../../src/main/launcher-placement";
 
 /** A 1920x1080 primary display at 1x with a 40 px taskbar at the bottom. */
 const primary: PlacementDisplay = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
@@ -86,5 +86,18 @@ describe("samePlace", () => {
     it("tolerates the pixel a scale factor rounds away, not a window on the wrong display", () => {
         expect(samePlace({ x: 1, y: 0, width: 1919, height: 1040 }, primary.workArea)).toBe(true);
         expect(samePlace({ x: 200, y: -1440, width: 3840, height: 2100 }, above.workArea)).toBe(false);
+    });
+});
+
+describe("viewportOff", () => {
+    it("catches a window drawn by another display's scale while getBounds reports the asked bounds", () => {
+        expect(viewportOff({ width: 1920, height: 1040 }, primary.workArea, 1)).toBe(false);
+        expect(viewportOff({ width: 1921, height: 1039 }, primary.workArea, 1)).toBe(false);
+        expect(viewportOff({ width: 2880, height: 1560 }, primary.workArea, 1)).toBe(true);
+    });
+
+    it("undoes the page's zoom before comparing, and treats a bad zoom as none", () => {
+        expect(viewportOff({ width: 1536, height: 832 }, primary.workArea, 1.25)).toBe(false);
+        expect(viewportOff({ width: 1920, height: 1040 }, primary.workArea, Number.NaN)).toBe(false);
     });
 });

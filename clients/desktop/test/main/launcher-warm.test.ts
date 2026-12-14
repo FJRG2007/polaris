@@ -17,7 +17,8 @@ class FakeWindow extends EventEmitter {
     webContents = Object.assign(new EventEmitter(), {
         send: vi.fn(),
         focus: vi.fn(),
-        setWindowOpenHandler: vi.fn()
+        setWindowOpenHandler: vi.fn(),
+        getZoomFactor: vi.fn(() => 1)
     });
     constructor(readonly options: { webPreferences?: Record<string, unknown> } = {}) {
         super();
@@ -145,6 +146,35 @@ describe("the launcher window", () => {
         vi.mocked(electron.screen.getAllDisplays).mockReset();
         vi.mocked(electron.screen.getCursorScreenPoint).mockReturnValue({ x: 0, y: 0 });
         vi.mocked(electron.screen.getPrimaryDisplay).mockReturnValue({ id: 1 } as never);
+    });
+
+    it("puts the window back when the page inside is another size than it was given, a bounded number of times", async () => {
+        const primary = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
+        vi.mocked(electron.screen.getAllDisplays).mockReturnValue([primary] as never);
+        launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
+        await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
+        const made = first();
+        made.emit("ready-to-show");
+        made.getBounds.mockReturnValue(primary.workArea);
+        launcher.toggleLauncher();
+        const handler = vi.mocked(electron.ipcMain.handle).mock.calls.filter(([name]) => name === "launcher:viewport").at(-1)?.[1] as (event: unknown, raw: unknown) => void;
+        const event = { sender: made.webContents, senderFrame: { url: "file:///launcher.html", parent: null } };
+        made.setBounds.mockClear();
+        handler(event, { width: 1920, height: 1040 });
+        expect(made.setBounds).not.toHaveBeenCalled();
+        handler(event, { width: 2880, height: 1560 });
+        expect(made.setBounds.mock.calls).toEqual([[{ x: 0, y: 0, width: 320, height: 240 }], [primary.workArea]]);
+        handler(event, { width: 2880, height: 1560 });
+        handler(event, { width: 2880, height: 1560 });
+        handler(event, "not a size");
+        expect(made.setBounds).toHaveBeenCalledTimes(4);
+        // Another page, or a page that is not the launcher's, is not listened to.
+        made.setBounds.mockClear();
+        launcher.toggleLauncher();
+        launcher.toggleLauncher();
+        handler({ sender: {}, senderFrame: event.senderFrame }, { width: 2880, height: 1560 });
+        expect(made.setBounds.mock.calls.filter(([rect]) => (rect as { width: number }).width === 320)).toHaveLength(0);
+        vi.mocked(electron.screen.getAllDisplays).mockReset();
     });
 
     it("shows the window already made on the first press, without making another", async () => {
