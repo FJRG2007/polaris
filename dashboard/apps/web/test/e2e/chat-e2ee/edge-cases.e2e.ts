@@ -216,7 +216,12 @@ describe("sealed chat at its edges", () => {
 
         // From the new browser, the lost one is signed out.
         await phone.goto("/account/sessions");
-        const others = phone.getByRole("button", { name: /^Sign .* out$/ });
+        // Every row has the control, but this browser's own signs out here at once
+        // with no question: only the rows not marked "This device" are pressed.
+        const others = phone
+            .locator("tr")
+            .filter({ hasNot: phone.getByText(session.componentText("sessionsTable.thisDevice"), { exact: true }) })
+            .getByRole("button", { name: /^Sign .* out$/ });
         await others.first().waitFor({ state: "visible", timeout: 30_000 });
         const before = await others.count();
         await others.first().click();
@@ -293,8 +298,9 @@ describe("sealed chat at its edges", () => {
 
         // Yan removes Ari from the group, from the members list.
         const removedAt = new Date();
-        // A member's row is named by its content (avatar, name); "Message Ari" is its title.
-        const ariRow = yan.locator(`button[title="${session.text("messageList.messageNamed").replace("{name}", "Ari")}"]`);
+        // A member's row is named by its content (avatar, name); its title says what pressing it does.
+        const ariTitles = [session.text("messageList.messageNamed"), session.text("messageList.viewProfile")].map((words) => words.replace("{name}", "Ari"));
+        const ariRow = yan.locator("aside").locator(ariTitles.map((title) => `button[title="${title}"]`).join(", "));
         const roster = yan.getByRole("button", { name: session.text("channelHeader.whoIsInHere"), exact: true });
         if ((await roster.first().getAttribute("aria-pressed")) !== "true") await roster.first().click();
         await ariRow.first().waitFor({ state: "visible", timeout: 30_000 });
@@ -369,9 +375,9 @@ describe("sealed chat at its edges", () => {
             [phone, fromPhone]
         ] as const) {
             const row = session.rowWith(page, original).last();
-            await row.hover();
-            await row.getByRole("button", { name: session.text("messageList.moreForThisMessage"), exact: true }).click();
-            await page.getByRole("menuitem", { name: session.text("messageList.edit"), exact: true }).click();
+            // The message's own menu, which a phone has too (a touch screen has no hover toolbar).
+            await row.click({ button: "right" });
+            await page.getByRole("menuitem", { name: new RegExp(`^${session.text("messageMenu.edit")}`) }).first().click();
             const editor = session.composer(page);
             await expect.poll(() => editor.innerText(), { timeout: 10_000 }).toContain(original);
             await editor.click();

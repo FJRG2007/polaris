@@ -99,7 +99,7 @@ named. Anything short of that says what is missing and why.
 | 5b | Server only ever stores and sees ciphertext | `edge-cases.e2e.ts` f: every request body of every browser, every text, json and byte column of every table, and the dashboard's log searched for each sealed word and file prefix; `lifecycle.e2e.ts` | RESULT_EDGE_F | STATUS_EDGE_F |
 | 5c | Post-quantum | `chat/e2ee/pq-safety.test.ts`: MLS 0x004F only (the delivery service now refuses 0x0001), hybrid envelope refuses any KEM but X-Wing, call keys on X-Wing, and an inventory that fails on any unlisted classical primitive in E2EE code | local: pass | Proven for confidentiality. Signatures are Ed25519 only (no ML-DSA): see note below |
 | 6 | UX of the E2EE screens | code walk of the unlock dialog, key notices, recovery kit, rotation, device trust copy (en-US, es-ES); screenshots and traces of every failing e2e step | one fix (below) | Partly: no rendered walk of every state as a daily user and as a breaker was done |
-| 7 | Drive streaming, thumbnails, zip (milestone M2) | PR for `feat/drive-e2ee-streaming`: `test/drive` 857 tests | local: pass | Built and unit-tested; nothing plays a sealed video through the service worker in a browser yet. M3-M5 (sharing, migration, search/Office/versions) not built |
+| 7 | Drive streaming, thumbnails, zip (milestone M2) | #1626 (merged): `test/drive` 859 tests; gate checks passed | local and gate: pass | Built and unit-tested; nothing plays a sealed video through the service worker in a browser yet. M3-M5 (sharing, migration, search/Office/versions) not built |
 
 **Revocation.** Signing a device out retires it at once: its device record and
 key packages go, the next send removes its MLS leaf, and the server stops

@@ -162,8 +162,10 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
             [cal, "Cal"],
             [dan, "Dan"]
         ] as const) {
-            const lock = await lockOf(page);
-            expect(lock.hint, `${who}: the call bound to the conversation's own keys`).toBe(WORDS.boundHint);
+            // Bound once the leader has wrapped for everybody at one epoch, which may take an exchange.
+            await expect
+                .poll(async () => (await lockOf(page)).hint, { timeout: 30_000, interval: 500, message: `${who}: the call bound to the conversation's own keys` })
+                .toBe(WORDS.boundHint);
         }
         await decodes(cal, "Cal sees Dan");
         await decodes(dan, "Dan sees Cal");
