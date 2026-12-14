@@ -73,10 +73,43 @@ final class ChatKeyStoreTests: XCTestCase {
         view.navigationDelegate = delegate
         view.loadHTMLString("<!DOCTYPE html><title>bridge</title>", baseURL: URL(string: origin + "/"))
         await fulfillment(of: [loaded], timeout: 30)
-        let call = "return await window.webkit.messageHandlers.polarisKeyStore.postMessage({ op: op, data: data });"
-        let sealed = try await view.callAsyncJavaScript(call, arguments: ["op": "seal", "data": "AAECAwQFBgcICQoLDA0ODw"], contentWorld: .page) as? String
-        let opened = try await view.callAsyncJavaScript(call, arguments: ["op": "open", "data": try XCTUnwrap(sealed)], contentWorld: .page) as? String
+        let sealed = try await bridge(view, op: "seal", data: "AAECAwQFBgcICQoLDA0ODw")
+        let opened = try await bridge(view, op: "open", data: try XCTUnwrap(sealed))
         XCTAssertEqual(opened, "AAECAwQFBgcICQoLDA0ODw")
         withExtendedLifetime(delegate) {}
+    }
+
+    /// Asks the bridge from the page and reads its answer back. Only the
+    /// Objective-C `evaluateJavaScript(_:completionHandler:)` is used: the async
+    /// and Result forms come from WebKit's Swift overlay, a library the
+    /// simulator runtimes on the runners no longer ship, so a bundle that links
+    /// it does not load.
+    @MainActor
+    private func bridge(_ view: WKWebView, op: String, data: String) async throws -> String? {
+        let start = """
+        window.__answer = undefined;
+        window.webkit.messageHandlers.polarisKeyStore.postMessage({ op: "\(op)", data: "\(data)" })
+            .then((value) => { window.__answer = { value: value }; }, () => { window.__answer = { value: null }; });
+        0;
+        """
+        _ = try await evaluate(view, start)
+        for _ in 0..<300 {
+            if let answer = try await evaluate(view, "window.__answer === undefined ? 'pending' : JSON.stringify(window.__answer)") as? String, answer != "pending" {
+                let parsed = try JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any]
+                return parsed?["value"] as? String
+            }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTFail("the bridge never answered \(op)")
+        return nil
+    }
+
+    @MainActor
+    private func evaluate(_ view: WKWebView, _ script: String) async throws -> Any? {
+        try await withCheckedThrowingContinuation { continuation in
+            view.evaluateJavaScript(script) { value, error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: value) }
+            }
+        }
     }
 }
