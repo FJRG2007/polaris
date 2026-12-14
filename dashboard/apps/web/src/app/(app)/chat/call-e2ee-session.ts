@@ -166,11 +166,17 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
             return;
         }
         if (message.pub !== announced) return;
-        if (message.epoch !== null && message.epoch !== bind?.epoch) {
-            // The leader is at another epoch of the conversation's group: read
-            // ours again and say it, and the leader wraps again for it.
-            bind = await options.binding().catch(() => null);
-            await announce();
+        // The epoch the leader is at: the one it wrapped under, or, for a key
+        // it wrapped unbound because this browser said an older one, the one
+        // it announced. Either way this browser reads its group again and says
+        // where it is, and the leader wraps again for it, bound.
+        const leaderEpoch = message.epoch ?? peers().get(from.identity)?.epoch ?? null;
+        if (leaderEpoch !== null && leaderEpoch !== bind?.epoch) {
+            const fresh = await options.binding().catch(() => null);
+            if (fresh?.epoch !== bind?.epoch) {
+                bind = fresh;
+                await announce();
+            }
         }
         const key = await e2ee.unwrapCallKey(message, pair, {
             room: roomName,
