@@ -207,13 +207,13 @@ export function PermissionModeSwitch({
                             </DropdownMenuItem>
                         );
                     })}
-                    {failed ? (
-                        <p role="alert" className="px-2 pb-1 text-xs text-danger">
-                            {t("permissionMode.failed")}
-                        </p>
-                    ) : null}
                 </DropdownMenuContent>
             </DropdownMenu>
+            {failed ? (
+                <p role="alert" className="px-2 pt-1 text-xs text-danger">
+                    {t("permissionMode.failed")}
+                </p>
+            ) : null}
             <Dialog open={confirming} onOpenChange={setConfirming}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
