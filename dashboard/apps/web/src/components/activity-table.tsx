@@ -129,6 +129,12 @@ export function ActivityTable({
                                     </Badge>
                                     {/* The target belongs under the action it happened to, not
                                         buried in the metadata a narrow screen never shows. */}
+                                    <span
+                                        className="mt-0.5 block truncate text-xs text-muted-foreground xl:hidden"
+                                        title={row.summary}
+                                    >
+                                        {row.summary}
+                                    </span>
                                     {row.count && row.count > 1 ? <ActivityRun row={row} /> : null}
                                     {row.detail ? (
                                         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
@@ -172,7 +178,6 @@ function ActivityRun({ row }: { row: ActivityRow }) {
                 type="button"
                 onClick={() => setOpen((value) => !value)}
                 aria-expanded={open}
-                aria-label={t("activityTable.runToggle", { count })}
                 className="flex items-center gap-1 text-start hover:text-foreground"
             >
                 <ChevronDown className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")} />
@@ -183,6 +188,7 @@ function ActivityRun({ row }: { row: ActivityRow }) {
                         to: sameDay ? format.time(row.at) : format.dateTime(row.at)
                     })}
                 </span>
+                <span className="sr-only">{t("activityTable.runToggle", { count })}</span>
             </button>
             {open ? (
                 <ul className="mt-1 flex flex-col gap-0.5 ps-4">
@@ -215,7 +221,7 @@ function ActivityRowsSkeleton() {
                     <td className="px-3 py-2">
                         <Skeleton className="h-5 w-24 rounded-full" />
                     </td>
-                    <td className="hidden px-3 py-2 lg:table-cell">
+                    <td className="hidden px-3 py-2 xl:table-cell">
                         <Skeleton className="h-4 w-full max-w-md" />
                     </td>
                 </tr>

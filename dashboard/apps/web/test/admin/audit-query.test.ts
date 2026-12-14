@@ -25,6 +25,8 @@ let rows: {
     hash: string | null;
 }[] = [];
 
+vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: "test-secret-test-secret-test-secret" }) }));
+
 vi.mock("@polaris/db", () => ({
     prisma: {
         auditLog: {

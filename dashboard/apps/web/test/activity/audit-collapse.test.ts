@@ -50,11 +50,14 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
+vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: "test-secret-test-secret-test-secret" }) }));
+
 vi.mock("@/lib/audit-chain", () => ({ auditChainStatus: async () => ({ head: null, checkpoint: null }) }));
 
-const { queryAudit, AUDIT_SCAN_MAX } = await import("@/lib/audit-query");
+const { queryAudit, auditCollapseKey, AUDIT_SCAN_MAX } = await import("@/lib/audit-query");
 const { mergeAdjacent, OCCURRENCES_KEPT } = await import("@/lib/audit-collapse");
 const core = await import("@polaris/core");
+const { createHash } = await import("node:crypto");
 
 const USER = "018f0000-0000-7000-8000-0000000000aa";
 const START = Date.UTC(2026, 7, 3, 18, 50);
@@ -208,5 +211,34 @@ describe("joining pages on screen", () => {
     it("does not join entries cached before rows carried a key", () => {
         const keyless = (id: string) => ({ ...entry(id, "", "2026-08-03T18:50:00.000Z") });
         expect(mergeAdjacent([keyless("2"), keyless("1")])).toHaveLength(2);
+    });
+
+    it("keys a run so a reader who is not sent the details cannot test guesses of them", () => {
+        const fields = {
+            action: "org.member.role-changed",
+            actorId: USER,
+            sessionId: "s-1",
+            targetType: "member",
+            targetId: "m-1",
+            orgId: "o-1",
+            metadata: '{"role":"admin"}'
+        };
+        const guess = createHash("sha256")
+            .update(
+                JSON.stringify([
+                    fields.action,
+                    fields.actorId,
+                    fields.sessionId,
+                    fields.targetType,
+                    fields.targetId,
+                    fields.orgId,
+                    fields.metadata
+                ])
+            )
+            .digest("hex")
+            .slice(0, 24);
+        expect(auditCollapseKey(fields)).toBe(auditCollapseKey({ ...fields }));
+        expect(auditCollapseKey(fields)).not.toBe(guess);
+        expect(auditCollapseKey(fields)).not.toBe(auditCollapseKey({ ...fields, metadata: '{"role":"member"}' }));
     });
 });

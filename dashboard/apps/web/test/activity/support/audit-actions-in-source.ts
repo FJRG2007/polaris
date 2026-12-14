@@ -15,7 +15,8 @@
  *    per-file `audit(actorId, "x.y", ...)` helpers are called.
  *
  * A template literal becomes a pattern: each `${...}` is a `*`, so
- * `docker.container.${action}` is `docker.container.*`. An identifier resolves
+ * `docker.container.${action}` is `docker.container.*` - unless it picks between
+ * two strings, which spells both keys out. An identifier resolves
  * when it names a `const` with a string initializer in the same file.
  */
 
@@ -98,6 +99,20 @@ function returnsOf(fn: ts.SignatureDeclaration): ts.Expression[] {
     return out;
 }
 
+/** What one `${...}` of a template stands for: both words of a conditional
+ *  between two strings, which is how an outcome is usually spelled into a key,
+ *  and a `*` for anything else. */
+function spanValues(node: ts.Expression): string[] {
+    while (ts.isParenthesizedExpression(node)) node = node.expression;
+    if (ts.isConditionalExpression(node)) {
+        const branches = [node.whenTrue, node.whenFalse];
+        if (branches.every((branch) => ts.isStringLiteral(branch) || ts.isNoSubstitutionTemplateLiteral(branch))) {
+            return branches.map((branch) => (branch as ts.StringLiteral).text);
+        }
+    }
+    return ["*"];
+}
+
 /**
  * Every key or pattern an expression can evaluate to: a string, a template, both
  * branches of a conditional, a same-file const, or what a same-file function
@@ -108,7 +123,11 @@ function keysOf(node: ts.Expression, scope: Scope, depth = 0): string[] {
     if (depth > 4) return [];
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return [node.text];
     if (ts.isTemplateExpression(node)) {
-        return [node.head.text + node.templateSpans.map((span) => `*${span.literal.text}`).join("")];
+        return node.templateSpans.reduce(
+            (heads, span) =>
+                spanValues(span.expression).flatMap((value) => heads.map((head) => head + value + span.literal.text)),
+            [node.head.text]
+        );
     }
     if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
         return keysOf(node.expression, scope, depth);

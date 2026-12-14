@@ -100,6 +100,11 @@ describe("the activity table", () => {
         expect(markup).not.toContain("Technical details");
     });
 
+    it("says the sentence under the action too, where the details column is hidden", () => {
+        const markup = render({ rows: [row({ summary: "Signed in with a passkey" })] });
+        expect(markup).toMatch(/xl:hidden"[^>]*>Signed in with a passkey</);
+    });
+
     it("offers the document only to the administrator, folded under Technical details", () => {
         const markup = renderToStaticMarkup(
             withMessages(
@@ -142,7 +147,8 @@ describe("the activity table", () => {
             )
         );
         expect(markup).toMatch(/x12, [^<]+-[^<]+/);
-        expect(markup).toContain('aria-label="Show all 12 times"');
+        expect(markup).not.toContain("aria-label=");
+        expect(markup).toContain('<span class="sr-only">Show all 12 times</span>');
         expect(markup.match(/<tr class="border-t/g)).toHaveLength(1);
     });
 

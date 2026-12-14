@@ -24,7 +24,8 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import type { Prisma } from "@polaris/db";
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { loadEnv } from "@polaris/config";
 import { describeAudit } from "@/lib/audit-describe";
 import { auditChainStatus } from "@/lib/audit-chain";
 import { readerLocale } from "@/lib/i18n/reader-words";
@@ -166,11 +167,14 @@ async function actorNames(ids: readonly (string | null)[]): Promise<Map<string, 
 
 /**
  * What makes two entries the same event: the action, who, from which session,
- * aimed at what, in which organization, carrying which details. Hashed so the
- * key can travel to a reader who is not shown the details it was made from.
+ * aimed at what, in which organization, carrying which details. Keyed with the
+ * deployment's secret so the key can travel to a reader who is not shown the
+ * details it was made from without letting them test guesses of those details
+ * against it.
  */
 export function auditCollapseKey(row: Omit<EntryRow, "id" | "at" | "seq" | "hash">): string {
-    return createHash("sha256")
+    return createHmac("sha256", loadEnv().POLARIS_AUTH_SECRET)
+        .update("polaris.audit.collapse.v1\0")
         .update(
             JSON.stringify([
                 row.action,
