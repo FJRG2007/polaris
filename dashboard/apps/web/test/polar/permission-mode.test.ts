@@ -5,6 +5,7 @@ import {
     gateVerdict,
     nextMode,
     normalizeDomainPattern,
+    underCap,
     type CallKind,
     type PermissionState
 } from "@/lib/polar/permission-mode";
@@ -53,6 +54,9 @@ describe("domain patterns", () => {
         expect(domainVerdict(rules, "a.b.trusted.org")).toBe("allow");
         expect(domainVerdict(rules, "ads.trusted.org")).toBe("deny");
         expect(domainVerdict(rules, "eviltrusted.org")).toBeNull();
+        const reading = [{ pattern: "docs.example.com", effect: "read" as const }];
+        expect(domainVerdict(reading, "docs.example.com")).toBe("allow");
+        expect(domainVerdict(reading, "docs.example.com", true)).toBeNull();
     });
 });
 
@@ -65,6 +69,24 @@ describe("modes and the cap", () => {
         expect(nextMode("bypass", "bypass")).toBe("ask");
         expect(nextMode("auto", "auto")).toBe("ask");
         expect(nextMode("ask", "ask")).toBe("ask");
+    });
+
+    it("under a cap below Bypass, auto-approved kinds and trusted sites do not apply", () => {
+        const wide: PermissionState = {
+            mode: "bypass",
+            categories: ["run_commands", "send_messages"],
+            rules: [
+                { pattern: "trusted.example", effect: "allow" },
+                { pattern: "blocked.example", effect: "deny" }
+            ]
+        };
+        const held = underCap(wide, "ask");
+        expect(held.mode).toBe("ask");
+        expect(held.categories).toEqual([]);
+        expect(held.rules).toEqual([{ pattern: "blocked.example", effect: "deny" }]);
+        const command: CallKind = { category: "run_commands", risky: true, highRisk: false, host: null };
+        expect(gateVerdict(held, command)).toBe("own");
+        expect(underCap(wide, "bypass")).toEqual(wide);
     });
 });
 

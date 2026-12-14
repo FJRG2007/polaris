@@ -72,11 +72,18 @@ export const DOMAIN_RULE_MOST = 500;
 
 export const DOMAIN_EFFECTS = ["allow", "deny"] as const;
 export type DomainEffect = (typeof DOMAIN_EFFECTS)[number];
+/**
+ * What a stored rule does: `allow` trusts the site for everything Polar does
+ * on it, `read` only for the server reading its pages ("don't ask again" on a
+ * page-read card, which never asked about acting in the person's browser),
+ * `deny` blocks it.
+ */
+export type StoredEffect = DomainEffect | "read";
 
 export interface DomainRule {
     /** `example.com`, or `*.example.com` for it and every subdomain. */
     pattern: string;
-    effect: DomainEffect;
+    effect: StoredEffect;
 }
 
 const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
@@ -143,13 +150,19 @@ export function domainMatches(pattern: string, host: string): boolean {
 }
 
 /** What the rules say about a host: a deny anywhere wins over any allow. */
-export function domainVerdict(rules: readonly DomainRule[], host: string | null): DomainEffect | null {
+export function domainVerdict(
+    rules: readonly DomainRule[],
+    host: string | null,
+    inBrowser = false
+): DomainEffect | null {
     if (!host) return null;
     let allowed = false;
     for (const rule of rules) {
         if (!domainMatches(rule.pattern, host)) continue;
         if (rule.effect === "deny") return "deny";
-        allowed = true;
+        // A site trusted for reading lets the server read it, never act as
+        // the person in their browser there.
+        if (rule.effect === "allow" || !inBrowser) allowed = true;
     }
     return allowed ? "allow" : null;
 }
@@ -165,12 +178,33 @@ export interface CallKind {
     highRisk: boolean;
     /** The site it reaches, for the domain rules; null for none. */
     host: string | null;
+    /** Runs in the person's own browser, signed in as them. */
+    inBrowser?: boolean;
 }
 
 export interface PermissionState {
     mode: PermissionMode;
     categories: readonly AutoCategory[];
     rules: readonly DomainRule[];
+}
+
+/**
+ * Whether `cap` lets auto-approved kinds and trusted sites apply. Both skip
+ * the card for steps Auto would still ask about, so they reach past every cap
+ * below Bypass; under one, only blocks (which only narrow) still apply.
+ */
+export function trustAllowed(cap: PermissionMode): boolean {
+    return cap === "bypass";
+}
+
+/** `state` as `cap` lets it apply: the mode clamped, and trust dropped below Bypass. */
+export function underCap(state: PermissionState, cap: PermissionMode): PermissionState {
+    if (trustAllowed(cap)) return { ...state, mode: clampMode(state.mode, cap) };
+    return {
+        mode: clampMode(state.mode, cap),
+        categories: [],
+        rules: state.rules.filter((rule) => rule.effect === "deny")
+    };
 }
 
 /**
@@ -189,7 +223,7 @@ export function gateVerdict(state: PermissionState, kind: CallKind): GateVerdict
     if (kind.category && state.categories.includes(kind.category)) return "approved";
     // A trusted site covers what Polar does on it, the way an allowed site in
     // the browser did; what sends, buys or deletes was handled above.
-    if (domainVerdict(state.rules, kind.host) === "allow") return "approved";
+    if (domainVerdict(state.rules, kind.host, kind.inBrowser) === "allow") return "approved";
     if (state.mode === "auto" && !kind.risky) return "approved";
     return "own";
 }

@@ -28,5 +28,6 @@ export async function POST(request: Request): Promise<Response> {
     const saved = await saveDomainRule(user.id, body.data.pattern, body.data.effect);
     if (saved === "invalid") return NextResponse.json({ error: "invalid" }, { status: 400 });
     if (saved === "limit") return NextResponse.json({ error: "limit" }, { status: 409 });
+    if (saved === "above_cap") return NextResponse.json({ error: "above_cap" }, { status: 403 });
     return NextResponse.json({ id: saved.id, pattern: saved.pattern, effect: saved.effect });
 }

@@ -468,7 +468,11 @@
         "withSubdomains": "{site} and its subdomains",
         "remove": "Remove",
         "removeLabel": "Remove the rule for {site}",
-        "saveFailed": "Couldn't save that. Try again."
+        "saveFailed": "Couldn't save that. Try again.",
+        "trustCapped": "Your administrator's limit turns these off: Polar asks for them as the mode says.",
+        "loadFailed": "Couldn't load your permissions.",
+        "retry": "Try again",
+        "trustedRead": "Trusted for reading"
     },
     "page": {
         "title": "Polar"

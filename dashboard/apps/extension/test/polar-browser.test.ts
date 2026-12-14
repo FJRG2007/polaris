@@ -118,6 +118,15 @@ describe("Polar using this browser", () => {
         expect(env.store[SITES_KEY]).toEqual(["github.com"]);
     });
 
+    it("takes Polar's gate as an answer once, with no window and nothing remembered", async () => {
+        const env = fake();
+        const agent = worker(env);
+        const opened = await agent.run({ kind: "open", url: "https://x.com/", approved: true });
+        expect(opened).toMatchObject({ ok: true });
+        expect(env.windows).toHaveLength(0);
+        expect(env.store[SITES_KEY]).toBeUndefined();
+    });
+
     it("asks in its own window only for a command that carries no answer", async () => {
         const env = fake();
         const agent = worker(env);

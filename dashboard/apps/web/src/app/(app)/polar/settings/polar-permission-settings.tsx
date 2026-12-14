@@ -27,7 +27,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 interface Rule {
     id: string;
     pattern: string;
-    effect: perm.DomainEffect;
+    effect: perm.StoredEffect;
 }
 
 interface View {
@@ -43,19 +43,23 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
     const [failed, setFailed] = useState<string | null>(null);
     const [draft, setDraft] = useState("");
     const [draftError, setDraftError] = useState<string | null>(null);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let live = true;
         fetch("/api/polar/permissions")
             .then((response) => (response.ok ? (response.json() as Promise<View>) : null))
+            .catch(() => null)
             .then((found) => {
-                if (live && found) setView(found);
-            })
-            .catch(() => undefined);
+                if (!live) return;
+                if (found) setView(found);
+                else setLoadFailed(true);
+            });
         return () => {
             live = false;
         };
-    }, []);
+    }, [attempt]);
 
     async function patch(change: Partial<Pick<View, "mode" | "categories">>) {
         if (!view) return;
@@ -114,6 +118,8 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
         setFailed(t("permissionMode.saveFailed"));
     }
 
+    const trust = view ? perm.trustAllowed(view.cap) : true;
+
     const siteName = (pattern: string) =>
         pattern.startsWith("*.") ? t("permissionMode.withSubdomains", { site: pattern.slice(2) }) : pattern;
 
@@ -125,7 +131,24 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                         {failed}
                     </p>
                 ) : null}
-                {!view ? (
+                {!view && loadFailed ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                        <p role="alert" className={cn(settingType.error, "min-w-0 flex-1")}>
+                            {t("permissionMode.loadFailed")}
+                        </p>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                                setLoadFailed(false);
+                                setAttempt((count) => count + 1);
+                            }}
+                        >
+                            {t("permissionMode.retry")}
+                        </Button>
+                    </div>
+                ) : !view ? (
                     <Skeleton className="h-24 w-full" />
                 ) : (
                     <>
@@ -158,7 +181,9 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                 <p className={cn(settingType.body, "font-medium")}>
                                     {t("permissionMode.categoriesTitle")}
                                 </p>
-                                <p className={settingType.hint}>{t("permissionMode.categoriesHint")}</p>
+                                <p className={settingType.hint}>
+                                    {trust ? t("permissionMode.categoriesHint") : t("permissionMode.trustCapped")}
+                                </p>
                             </div>
                             <ul className="grid gap-2 sm:grid-cols-2">
                                 {perm.AUTO_CATEGORIES.map((category) => {
@@ -167,8 +192,8 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                         <li key={category} className="min-w-0">
                                             <label className={cn(settingType.body, "flex min-w-0 items-center gap-2")}>
                                                 <Checkbox
-                                                    checked={on}
-                                                    disabled={readOnly}
+                                                    checked={on && trust}
+                                                    disabled={readOnly || !trust}
                                                     onChange={(event) =>
                                                         void patch({
                                                             categories: event.target.checked
@@ -190,6 +215,9 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                             <div className="min-w-0">
                                 <p className={cn(settingType.body, "font-medium")}>{t("permissionMode.sitesTitle")}</p>
                                 <p className={settingType.hint}>{t("permissionMode.sitesHint")}</p>
+                                {trust ? null : (
+                                    <p className={settingType.hint}>{t("permissionMode.trustCapped")}</p>
+                                )}
                             </div>
                             {readOnly ? null : (
                                 <div className="flex flex-wrap items-start gap-2">
@@ -204,7 +232,7 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                                 if (draftError) setDraftError(null);
                                             }}
                                             onKeyDown={(event) => {
-                                                if (event.key === "Enter") void addRule("allow");
+                                                if (event.key === "Enter" && trust) void addRule("allow");
                                             }}
                                         />
                                     </div>
@@ -212,7 +240,7 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                         type="button"
                                         size="sm"
                                         variant="outline"
-                                        disabled={!draft.trim()}
+                                        disabled={!draft.trim() || !trust}
                                         onClick={() => void addRule("allow")}
                                     >
                                         {t("permissionMode.siteAllow")}
@@ -250,7 +278,9 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                             <Badge variant={rule.effect === "deny" ? "danger" : "neutral"}>
                                                 {rule.effect === "deny"
                                                     ? t("permissionMode.blocked")
-                                                    : t("permissionMode.trusted")}
+                                                    : rule.effect === "read"
+                                                      ? t("permissionMode.trustedRead")
+                                                      : t("permissionMode.trusted")}
                                             </Badge>
                                             {readOnly ? null : (
                                                 <Button

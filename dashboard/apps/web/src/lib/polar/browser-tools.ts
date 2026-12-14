@@ -103,14 +103,17 @@ export type BrowserInput = z.infer<typeof browserInput>;
 /** The command one call of the tool asks for, checked. Pure. */
 export function commandOf(
     input: BrowserInput,
-    grant?: "once" | "always"
+    grant?: "once" | "always",
+    approved = false
 ): ReturnType<typeof browserCommand.safeParse> {
     const { action, element: _element, ...rest } = input;
     const fields = Object.fromEntries(
         Object.entries(rest).filter(([, value]) => value !== undefined)
     );
-    const hint = grant && action !== "wait" && action !== "close" ? { grant } : {};
-    return browserCommand.safeParse({ ...fields, ...hint, kind: action });
+    const carries = action !== "wait" && action !== "close";
+    const hint = grant && carries ? { grant } : {};
+    const passed = approved && carries ? { approved: true as const } : {};
+    return browserCommand.safeParse({ ...fields, ...hint, ...passed, kind: action });
 }
 
 function schema<T extends z.ZodType>(input: T): FlexibleSchema<z.infer<T>> {
@@ -297,18 +300,18 @@ export function siteOfTab(tab: number, messages: readonly ModelMessageLike[]): s
     return site;
 }
 
-/** The sites the person approved a browser call on earlier in this
- *  conversation. Pure. */
-export function sitesApprovedIn(messages: readonly ModelMessageLike[]): Set<string> {
+/** What `keyOf` names for each call the person approved a card for in this
+ *  conversation (a site, a host). Pure. */
+export function approvedKeysIn(
+    messages: readonly ModelMessageLike[],
+    keyOf: (name: string, input: unknown) => string | null
+): Set<string> {
     const parts = partsOf(messages);
     const calls = new Map<string, string>();
     for (const part of parts) {
         if (part.type !== "tool-call" || !part.toolCallId || !part.toolName) continue;
-        const name = part.toolName;
-        if (name !== BROWSER_TOOL && !Object.values(BROWSER_TOOLS).includes(name as never))
-            continue;
-        const site = siteOfInput(name, part.input);
-        if (site) calls.set(part.toolCallId, site);
+        const key = keyOf(part.toolName, part.input);
+        if (key) calls.set(part.toolCallId, key);
     }
     const asked = new Map<string, string>();
     for (const part of parts) {
@@ -317,13 +320,23 @@ export function sitesApprovedIn(messages: readonly ModelMessageLike[]): Set<stri
             if (site) asked.set(part.approvalId, site);
         }
     }
-    const sites = new Set<string>();
+    const keys = new Set<string>();
     for (const part of parts) {
         if (part.type !== "tool-approval-response" || !part.approved || !part.approvalId) continue;
-        const site = asked.get(part.approvalId);
-        if (site) sites.add(site);
+        const key = asked.get(part.approvalId);
+        if (key) keys.add(key);
     }
-    return sites;
+    return keys;
+}
+
+/** The sites the person approved a browser call on earlier in this
+ *  conversation. Pure. */
+export function sitesApprovedIn(messages: readonly ModelMessageLike[]): Set<string> {
+    return approvedKeysIn(messages, (name, input) =>
+        name === BROWSER_TOOL || Object.values(BROWSER_TOOLS).includes(name as never)
+            ? siteOfInput(name, input)
+            : null
+    );
 }
 
 /**
@@ -381,9 +394,10 @@ export function polarBrowserTools(userId: string): ToolSet {
                 // Running at all means Polar's gate approved it (a card, a
                 // trusted site, the mode): the extension takes that answer and
                 // asks in a window of its own only before a dangerous change.
-                const grant =
-                    cardAnswerFor(options.toolCallId, options.messages as never) ?? "once";
-                const command = commandOf(input, grant);
+                // `grant` stays the card's own answer, as extensions from
+                // before `approved` read it as "the chat already judged this".
+                const grant = cardAnswerFor(options.toolCallId, options.messages as never);
+                const command = commandOf(input, grant, true);
                 if (!command.success)
                     return Promise.resolve({
                         ok: false as const,

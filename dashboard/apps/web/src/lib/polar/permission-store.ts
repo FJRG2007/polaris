@@ -2,15 +2,12 @@
  * One person's Polar permissions as stored (`permission-mode.ts` for what
  * they mean): the mode, the kinds of step auto-approved, and the sites
  * trusted or blocked. The mode is always read under the cap - the
- * administrator's for the deployment, lowered by any role or group policy
- * that denies `polar.permissions.bypass` or `polar.permissions.auto` - so a
- * stored or requested mode above it never applies. Server-only.
+ * administrator's for the deployment (`maxPermissionMode` in Polar's policy) -
+ * so a stored or requested mode above it never applies. Server-only.
  */
 
 import { prisma } from "@polaris/db";
-import { evaluateStatements } from "@polaris/core";
 import { readPolarPolicy } from "@/lib/polar/access";
-import { resolveGlobalStatements } from "@polaris/auth";
 import * as perm from "@/lib/polar/permission-mode";
 
 export interface StoredDomainRule extends perm.DomainRule {
@@ -27,18 +24,9 @@ export interface PermissionView {
 }
 
 /** The most this person's mode may reach. A store that cannot be read answers "ask". */
-export async function permissionCap(userId: string): Promise<perm.PermissionMode> {
+export async function permissionCap(_userId: string): Promise<perm.PermissionMode> {
     try {
-        const [policy, statements] = await Promise.all([
-            readPolarPolicy(),
-            resolveGlobalStatements(userId)
-        ]);
-        let cap = policy.maxPermissionMode;
-        if (evaluateStatements(statements, "polar.permissions.bypass", "*") === "deny")
-            cap = perm.lowerCap(cap, "auto");
-        if (evaluateStatements(statements, "polar.permissions.auto", "*") === "deny")
-            cap = perm.lowerCap(cap, "ask");
-        return cap;
+        return (await readPolarPolicy()).maxPermissionMode;
     } catch (error) {
         console.error("polar: could not read the permission cap", error);
         return "ask";
@@ -50,12 +38,8 @@ function categoriesOf(stored: readonly string[]): perm.AutoCategory[] {
 }
 
 function ruleOf(row: { id: string; pattern: string; effect: string; createdAt: Date }): StoredDomainRule {
-    return {
-        id: row.id,
-        pattern: row.pattern,
-        effect: row.effect === "deny" ? "deny" : "allow",
-        createdAt: row.createdAt
-    };
+    const effect: perm.StoredEffect = row.effect === "deny" || row.effect === "read" ? row.effect : "allow";
+    return { id: row.id, pattern: row.pattern, effect, createdAt: row.createdAt };
 }
 
 export async function permissionView(userId: string): Promise<PermissionView> {
@@ -84,19 +68,24 @@ export async function permissionView(userId: string): Promise<PermissionView> {
 /** What the chat's gate reads on one turn. */
 export async function permissionState(userId: string): Promise<perm.PermissionState> {
     const view = await permissionView(userId);
-    return { mode: view.mode, categories: view.categories, rules: view.rules };
+    return perm.underCap({ mode: view.mode, categories: view.categories, rules: view.rules }, view.cap);
 }
 
 export type PermissionRefusal = "above_cap";
 
-/** Changes the mode and/or the auto-approved kinds; refuses a mode above the cap. */
+/**
+ * Changes the mode and/or the auto-approved kinds; refuses a mode above the
+ * cap, and auto-approved kinds under a cap that does not let them apply.
+ */
 export async function setPermissions(
     userId: string,
     change: { mode?: perm.PermissionMode; categories?: perm.AutoCategory[] }
 ): Promise<PermissionView | PermissionRefusal> {
-    if (change.mode) {
+    const widens = Boolean(change.categories && change.categories.length > 0);
+    if (change.mode || widens) {
         const cap = await permissionCap(userId);
-        if (perm.clampMode(change.mode, cap) !== change.mode) return "above_cap";
+        if (change.mode && perm.clampMode(change.mode, cap) !== change.mode) return "above_cap";
+        if (widens && !perm.trustAllowed(cap)) return "above_cap";
     }
     const data = {
         ...(change.mode ? { permissionMode: change.mode } : {}),
@@ -112,20 +101,27 @@ export async function setPermissions(
     return permissionView(userId);
 }
 
-export type DomainRefusal = "invalid" | "limit";
+export type DomainRefusal = "invalid" | "limit" | "above_cap";
 
-/** Stores a rule, or changes the effect of the one already there. Idempotent. */
+/**
+ * Stores a rule, or changes the effect of the one already there. Idempotent.
+ * A trusted site is refused under a cap that does not let trust apply; a
+ * block always goes through. Trust for reading never narrows a rule already
+ * there: the site stays trusted, or blocked.
+ */
 export async function saveDomainRule(
     userId: string,
     raw: string,
-    effect: perm.DomainEffect
+    effect: perm.StoredEffect
 ): Promise<StoredDomainRule | DomainRefusal> {
     const pattern = perm.normalizeDomainPattern(raw);
     if (!pattern) return "invalid";
+    if (effect !== "deny" && !perm.trustAllowed(await permissionCap(userId))) return "above_cap";
     const existing = await prisma.polarDomainRule.findUnique({
         where: { ownerId_pattern: { ownerId: userId, pattern } },
-        select: { id: true }
+        select: { id: true, pattern: true, effect: true, createdAt: true }
     });
+    if (existing && effect === "read") return ruleOf(existing);
     if (!existing) {
         const count = await prisma.polarDomainRule.count({ where: { ownerId: userId } });
         if (count >= perm.DOMAIN_RULE_MOST) return "limit";

@@ -8,10 +8,12 @@
  * tool's own rule decides, as it did before modes existed.
  *
  * Two causes of being asked the same thing again are closed here:
- * - A site approved earlier in the conversation, by a card for a page read or
- *   a browser call, is not asked about again in it (`hostsApprovedIn`).
+ * - A site approved earlier in the conversation is not asked about again in
+ *   it (`hostsApprovedIn`): a page-read card for page reads, a browser card
+ *   for the browser. Reading a page never approves acting as the person.
  *   "Always for this site" is stored on the server (`domainGrantsIn`), so it
- *   outlives the conversation, the browser and a restart.
+ *   outlives the conversation, the browser and a restart; from a page-read
+ *   card it trusts the site for reading only.
  * - A change the person already approved that ran and answered is not run,
  *   nor asked about, a second time in the same turn: the model gets the
  *   earlier answer back (`repeatedAnswer`). An approved call that failed used
@@ -26,7 +28,7 @@ import { browserHighRisk } from "@polaris/core/browser-agent";
 import { SERVER_COMMAND_TOOL } from "@/lib/polar/server-command";
 import { READ_TOOL, SEARCH_TOOLS } from "@/lib/polar/web-sources";
 import { ALWAYS_SITE_REASON, ALWAYS_SUBDOMAINS_REASON, isBrowserTool } from "@/lib/polar/browser-steps";
-import { commandOf, siteOfTab, type BrowserInput } from "@/lib/polar/browser-tools";
+import { approvedKeysIn, commandOf, siteOfTab, type BrowserInput } from "@/lib/polar/browser-tools";
 
 
 type Verdict = "approved" | "user-approval";
@@ -120,7 +122,8 @@ export function callKind(
             category: acts ? null : "open_browser",
             risky: true,
             highRisk: browserHighRisk(command.data, element),
-            host
+            host,
+            inBrowser: true
         };
     }
     if (name === SERVER_COMMAND_TOOL)
@@ -139,36 +142,34 @@ export function callKind(
     };
 }
 
-/** The hosts the person approved a card for, earlier in this conversation. Pure. */
-export function hostsApprovedIn(messages: readonly ModelMessageLike[]): Set<string> {
-    const parts = partsOf(messages);
-    const calls = new Map<string, string>();
-    for (const part of parts) {
-        if (part.type !== "tool-call" || !part.toolCallId || !part.toolName) continue;
-        const host = callHost(part.toolName, part.input, messages);
-        if (host) calls.set(part.toolCallId, host);
-    }
-    const asked = new Map<string, string>();
-    for (const part of parts) {
-        if (part.type !== "tool-approval-request" || !part.approvalId || !part.toolCallId) continue;
-        const host = calls.get(part.toolCallId);
-        if (host) asked.set(part.approvalId, host);
-    }
-    const hosts = new Set<string>();
-    for (const part of parts) {
-        if (part.type !== "tool-approval-response" || !part.approved || !part.approvalId) continue;
-        const host = asked.get(part.approvalId);
-        if (host) hosts.add(host);
-    }
-    return hosts;
+/**
+ * The hosts the person approved a card for earlier in this conversation:
+ * browser cards with `inBrowser`, page-read cards without, so agreeing to a
+ * read never lets Polar act as the person on that site. Pure.
+ */
+export function hostsApprovedIn(
+    messages: readonly ModelMessageLike[],
+    inBrowser = false
+): Set<string> {
+    return approvedKeysIn(messages, (name, input) => {
+        const fits = inBrowser ? isBrowserTool(name) : name === READ_TOOL;
+        return fits ? callHost(name, input, messages) : null;
+    });
+}
+
+/** A site to store from an "Always" answer, and what it trusts the site for. */
+export interface DomainGrant {
+    pattern: string;
+    effect: "allow" | "read";
 }
 
 /**
  * The sites the person answered "Always" for in the turn in progress, as
  * patterns to store: the host of the call the card was for, read here from
- * the call, so a browser can never name a site of its own. Pure.
+ * the call, so a browser can never name a site of its own. A page-read card
+ * trusts the site for reading only. Pure.
  */
-export function domainGrantsIn(messages: readonly ModelMessageLike[]): string[] {
+export function domainGrantsIn(messages: readonly ModelMessageLike[]): DomainGrant[] {
     const turn = currentTurn(messages);
     const all = partsOf(messages);
     const calls = new Map<string, ContentPart>();
@@ -180,7 +181,7 @@ export function domainGrantsIn(messages: readonly ModelMessageLike[]): string[] 
         if (part.type === "tool-approval-request" && part.approvalId && part.toolCallId)
             requests.set(part.approvalId, part.toolCallId);
     }
-    const patterns = new Set<string>();
+    const grants = new Map<string, DomainGrant["effect"]>();
     for (const part of partsOf(turn)) {
         if (part.type !== "tool-approval-response" || !part.approved || !part.approvalId) continue;
         const wide = part.reason === ALWAYS_SUBDOMAINS_REASON;
@@ -189,9 +190,12 @@ export function domainGrantsIn(messages: readonly ModelMessageLike[]): string[] 
         if (!call?.toolName) continue;
         const host = callHost(call.toolName, call.input, messages);
         const pattern = host ? perm.normalizeDomainPattern(wide ? `*.${host}` : host) : null;
-        if (pattern) patterns.add(pattern);
+        if (!pattern) continue;
+        const effect = call.toolName === READ_TOOL ? "read" : "allow";
+        // The same site answered on a browser card and a read card: the wider wins.
+        if (grants.get(pattern) !== "allow") grants.set(pattern, effect);
     }
-    return [...patterns];
+    return [...grants].map(([pattern, effect]) => ({ pattern, effect }));
 }
 
 /** One stored form of an input, keys sorted, for comparing two calls. */
@@ -246,6 +250,18 @@ export function repeatedText(name: string, answer: string): string {
     return `${name} already ran with exactly this input in this turn and answered: ${answer}\nDo not call it again with the same input. Tell the person what happened, or change the input if it needs something else.`;
 }
 
+export const UNNAMED_SITE_TEXT =
+    "Not run: the person blocked some sites, so name the site the tab is on (site) and call again.";
+
+/** A browser call on a page it does not name, while some site is blocked. */
+function unchecked(name: string, input: unknown, state: perm.PermissionState): boolean {
+    if (!isBrowserTool(name) || !state.rules.some((rule) => rule.effect === "deny")) return false;
+    const command = commandOf(record(input) as BrowserInput);
+    if (!command.success) return false;
+    const kind = command.data.kind;
+    return kind !== "wait" && kind !== "close" && kind !== "forget";
+}
+
 export function blockedText(host: string): string {
     return `The person blocked ${host} in Polar's permissions. Do not try it again; say so, and carry on without it.`;
 }
@@ -280,7 +296,11 @@ export function gateApproval(
             if (guardsRepeats(name, info) && repeatedAnswer(name, input, messages) !== null)
                 return "approved";
             if (verdict === "ask") return "user-approval";
-            if (kind.host && !kind.highRisk && hostsApprovedIn(messages).has(kind.host))
+            if (
+                kind.host &&
+                !kind.highRisk &&
+                hostsApprovedIn(messages, kind.inBrowser === true).has(kind.host)
+            )
                 return "approved";
             return typeof own === "function" ? own(input, options) : own;
         };
@@ -309,6 +329,9 @@ export function withGate<T extends ToolSet>(
                 const host = callHost(name, input, messages);
                 if (host && perm.domainVerdict(state.rules, host) === "deny")
                     return { ok: false, text: blockedText(host) };
+                // The tab in front, unnamed: it cannot be checked against a block.
+                if (!host && unchecked(name, input, state))
+                    return { ok: false, text: UNNAMED_SITE_TEXT };
                 if (guardsRepeats(name, info)) {
                     const answer = repeatedAnswer(name, input, messages);
                     if (answer !== null) return { ok: false, text: repeatedText(name, answer) };

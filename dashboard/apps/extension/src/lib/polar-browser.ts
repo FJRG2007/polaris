@@ -110,6 +110,12 @@ export interface PolarBrowserDeps {
 
 type Grant = "once" | "always" | "deny";
 
+/** The answer Polar already gave for a command's site: its card's, or once
+ *  when its gate let the command through without one. */
+function hintOf(command: { grant?: "once" | "always"; approved?: true }): "once" | "always" | undefined {
+    return command.grant ?? (command.approved ? "once" : undefined);
+}
+
 function writes(op: AgentOp | null): op is WriteOp {
     return op !== null && ["click", "type", "key", "select"].includes(op.op);
 }
@@ -348,7 +354,7 @@ export class PolarBrowser {
         if (command.kind === "open") {
             const site = browserSiteOf(command.url);
             if (!site) return { ok: false, refusal: "unscriptable" };
-            if (!(await this.allowed(site, null, command.grant)))
+            if (!(await this.allowed(site, null, hintOf(command))))
                 return { ok: false, refusal: "site-denied" };
             if (this.isStopped()) return { ok: false, refusal: "stopped" };
             const created = await api.tabs
@@ -381,7 +387,7 @@ export class PolarBrowser {
         if (command.site !== undefined && command.site !== site) {
             return { ok: false, refusal: "wrong-site" };
         }
-        if (!(await this.allowed(site, tab, command.grant)))
+        if (!(await this.allowed(site, tab, hintOf(command))))
             return { ok: false, refusal: "site-denied" };
         if (this.isStopped()) return { ok: false, refusal: "stopped" };
         const allowed = this.tabs.get(tab) ?? new Set<string>();

@@ -890,12 +890,13 @@ export async function POST(request: Request): Promise<Response> {
     );
     // "Always for this site" answered on a card in this turn: stored for the
     // person now, from the call's own address, and honored from this step on.
-    for (const pattern of domainGrantsIn(modelMessages as never)) {
-        const saved = await saveDomainRule(user.id, pattern, "allow").catch((error: unknown) => {
+    for (const grant of domainGrantsIn(modelMessages as never)) {
+        const saved = await saveDomainRule(user.id, grant.pattern, grant.effect).catch((error: unknown) => {
             console.error("polar: could not store a trusted site", error);
             return null;
         });
         if (saved && typeof saved === "object") gateRules.push(saved);
+        else if (saved) console.warn(`polar: a trusted site was not stored (${saved})`);
     }
     const run = beginPolarRun(
         user.id,

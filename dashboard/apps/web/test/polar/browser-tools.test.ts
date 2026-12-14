@@ -238,6 +238,12 @@ describe("approval", () => {
         expect(commandOf({ action: "key", site: "x.com", keys: "rm -rf;" }).success).toBe(false);
         const parsed = commandOf({ action: "read", element: "ignored" }, "always");
         expect(parsed.success && parsed.data).toEqual({ kind: "read", grant: "always" });
+        // The gate's pass travels as its own field, never as a default grant:
+        // an older extension reads `grant` as "already judged" and skips its checks.
+        const passed = commandOf({ action: "read" }, undefined, true);
+        expect(passed.success && passed.data).toEqual({ kind: "read", approved: true });
+        const waiting = commandOf({ action: "wait", seconds: 1 }, undefined, true);
+        expect(waiting.success && waiting.data).toEqual({ kind: "wait", seconds: 1 });
     });
 
     it("asks the first time a site is used, then not on a site allowed earlier or always", () => {

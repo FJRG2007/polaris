@@ -468,7 +468,11 @@
         "withSubdomains": "{site} y sus subdominios",
         "remove": "Quitar",
         "removeLabel": "Quitar la regla de {site}",
-        "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+        "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+        "trustCapped": "El límite de tu administrador desactiva esto: Polar pregunta según el modo.",
+        "loadFailed": "No se pudieron cargar tus permisos.",
+        "retry": "Reintentar",
+        "trustedRead": "De confianza para leer"
     },
     "page": {
         "title": "Polar"

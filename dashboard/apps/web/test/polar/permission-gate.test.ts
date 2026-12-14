@@ -104,7 +104,33 @@ describe("not asking the same thing twice (regression)", () => {
             call("c3", "read_page", { url: "https://no.example/" }),
             answer("c3", false, "always-site")
         ];
-        expect(domainGrantsIn(messages)).toEqual(["docs.example.com", "*.app.example.org"]);
+        expect(domainGrantsIn(messages)).toEqual([
+            { pattern: "docs.example.com", effect: "read" },
+            { pattern: "*.app.example.org", effect: "allow" }
+        ]);
+    });
+
+    it("approving a page read never approves acting in the browser on that site", async () => {
+        const messages = [
+            user("read it"),
+            call("c1", "read_page", { url: "https://shop.example/a" }),
+            answer("c1", true)
+        ];
+        expect(hostsApprovedIn(messages, true)).toEqual(new Set());
+        const own = vi.fn(() => "user-approval" as const);
+        const approval = gateApproval({ browser: own }, ["browser"], ask, {});
+        await expect(
+            approval.browser!({ action: "click", site: "shop.example", ref: "e1", element: "Next" }, { messages })
+        ).resolves.toBe("user-approval");
+        // A site trusted from a read card is trusted for reading only.
+        const read = { ...ask, rules: [{ pattern: "shop.example", effect: "read" as const }] };
+        const trusted = gateApproval({ browser: own, read_page: own }, ["browser", "read_page"], read, {});
+        await expect(
+            trusted.browser!({ action: "open", url: "https://shop.example/" }, { messages: [] })
+        ).resolves.toBe("user-approval");
+        await expect(trusted.read_page!({ url: "https://shop.example/b" }, { messages: [] })).resolves.toBe(
+            "approved"
+        );
     });
 
     it("an approved change that ran is neither asked about nor run again in the same turn", async () => {
@@ -163,5 +189,21 @@ describe("not asking the same thing twice (regression)", () => {
         } as never);
         expect(run).not.toHaveBeenCalled();
         expect(outcome).toMatchObject({ ok: false });
+    });
+
+    it("a browser call on the front tab it does not name is refused while a site is blocked", async () => {
+        const state = { ...ask, mode: "bypass" as const, rules: [{ pattern: "blocked.example", effect: "deny" as const }] };
+        const run = vi.fn(async () => ({ ok: true, text: "page" }));
+        const browser = tool({ inputSchema: z.object({ action: z.string() }).passthrough(), execute: run });
+        const tools = withGate({ browser }, state, {});
+        const outcome = await tools.browser!.execute!({ action: "read" } as never, {
+            messages: [],
+            toolCallId: "c1"
+        } as never);
+        expect(run).not.toHaveBeenCalled();
+        expect(outcome).toMatchObject({ ok: false });
+        const open = withGate({ browser }, { ...state, rules: [] }, {});
+        await open.browser!.execute!({ action: "read" } as never, { messages: [], toolCallId: "c2" } as never);
+        expect(run).toHaveBeenCalledTimes(1);
     });
 });

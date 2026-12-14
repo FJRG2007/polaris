@@ -205,6 +205,7 @@ import { GithubAppGapNotice, gapIdentity, gapsOf } from "@/components/github-app
 import { READ_TOOL } from "@/lib/polar/web-sources";
 import { SiteBatchConfirmation } from "@/components/polar/elements/site-batch-confirmation";
 import { approvalSiteOf, failureOf, siteBatchOf } from "@/lib/polar/approval-site";
+import { normalizeDomainPattern } from "@/lib/polar/permission-mode";
 import { Queue, QueueItem, QueueSection } from "@/components/polar/elements/queue";
 import { learnPath, pathThrough, versionsOf, type VersionTree } from "@/lib/polar/versions";
 import { AttachmentList, type AttachmentData } from "@/components/polar/elements/attachments";
@@ -4037,9 +4038,14 @@ function MessageView({
                                     tool.approval &&
                                     onApprove(tool.approval.id, true, ALWAYS_SITE_REASON)
                                 }
-                                onAlwaysSubdomains={() =>
-                                    tool.approval &&
-                                    onApprove(tool.approval.id, true, ALWAYS_SUBDOMAINS_REASON)
+                                onAlwaysSubdomains={
+                                    // Only where "*.site" is a pattern Polar can store
+                                    // (not an address, not a single label).
+                                    normalizeDomainPattern(`*.${approvalSiteOf(name, tool.input)}`)
+                                        ? () =>
+                                              tool.approval &&
+                                              onApprove(tool.approval.id, true, ALWAYS_SUBDOMAINS_REASON)
+                                        : undefined
                                 }
                             />
                         );
