@@ -22,6 +22,7 @@ import { findPeople } from "@/lib/people-search";
 import { recordAudit } from "@/lib/audit-service";
 import { publishAccessChange } from "@/lib/access-live";
 import {
+    MAIL_FILTER_NOT_SHAREABLE,
     owningOrgIds,
     requireMayShare,
     shareCandidates,
@@ -55,7 +56,11 @@ type ShareFailure =
     "share.unreadable" | "share.notWritten" | "share.nobodyFound" | "share.notTakenBack";
 
 async function refusal(caught: unknown, key: ShareFailure): Promise<{ error: string }> {
-    if (caught instanceof GrantError) return { error: caught.message };
+    if (caught instanceof GrantError) {
+        if (caught.message === MAIL_FILTER_NOT_SHAREABLE)
+            return { error: (await getTranslations("common"))("share.mailFilterNotShareable") };
+        return { error: caught.message };
+    }
     if (caught instanceof Error && caught.name.endsWith("AccessError")) {
         return { error: caught.message };
     }

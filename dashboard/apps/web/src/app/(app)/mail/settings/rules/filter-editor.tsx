@@ -109,10 +109,16 @@ export function FilterEditor({
     serverIssues,
     serverError,
     onSave,
-    onClose
+    onClose,
+    scope,
+    scopeChanged = false,
+    scopeBlocked = false,
+    stepKinds = words.STEP_KINDS
 }: {
-    /** The mailbox the filter is on, whose inbox the side panel looks into. */
-    accountId: string;
+    /** The mailbox whose inbox the side panel looks into, or null where no
+     *  inbox may be looked into (an organization's filter): no preview then,
+     *  and no run over the mail already there. */
+    accountId: string | null;
     initial: FilterDraft;
     /** Nothing saved yet: Save is there to press from the first moment. */
     isNew: boolean;
@@ -127,6 +133,14 @@ export function FilterEditor({
     serverError: string;
     onSave: (draft: FilterDraft) => void;
     onClose: () => void;
+    /** Which mailboxes it applies to, drawn under the name. */
+    scope?: ReactNode;
+    /** Whether the scope differs from the saved one: something to save. */
+    scopeChanged?: boolean;
+    /** Whether the scope as chosen cannot be saved yet. */
+    scopeBlocked?: boolean;
+    /** The steps it may take. */
+    stepKinds?: readonly core.MailFilterStepKind[];
 }) {
     const t = useTranslations("mailSettings");
     const tm = useTranslations("mail");
@@ -140,7 +154,7 @@ export function FilterEditor({
     const [answered, setAnswered] = useState<readonly FilterIssue[]>(serverIssues);
     const [layout, chooseLayout] = flow.useFlowLayout(LAYOUT_KEY);
     const definition = draft.definition;
-    const dirty = snapshot(draft) !== saved;
+    const dirty = snapshot(draft) !== saved || scopeChanged;
 
     /** Every complaint about the draft as it stands: the schema's, then the ones
      *  about where a forward goes, which the schema cannot know. */
@@ -258,7 +272,7 @@ export function FilterEditor({
                 describe: (condition) => words.describeCondition(condition, t)
             },
             steps: {
-                kinds: words.STEP_KINDS,
+                kinds: stepKinds,
                 kindText: (kind) => words.stepKindText(kind, t),
                 blank: words.blankStep,
                 describe: (step) => words.describeStep(step, lookup, t)
@@ -271,10 +285,10 @@ export function FilterEditor({
             },
             newId: core.automationNodeId
         }),
-        [t, lookup]
+        [t, lookup, stepKinds]
     );
 
-    const blocked = issues.length > 0 || !dirty;
+    const blocked = issues.length > 0 || !dirty || scopeBlocked;
     /** Every condition filled in, so the side panel can ask what it catches. */
     const conditionsComplete = !issues.some(
         (issue) => issue.path[0] === "definition" && issue.path[1] === "conditions"
@@ -282,7 +296,7 @@ export function FilterEditor({
     const save = async () => {
         setAttempted(true);
         if (blocked) return;
-        const applying = draft.enabled && draft.applyToExisting;
+        const applying = accountId !== null && draft.enabled && draft.applyToExisting;
         // Confirmed with the count, because a filter that trashes or moves mail
         // does it to everything already here that matches.
         if (applying && (preview === null || preview.matched > 0)) {
@@ -343,6 +357,7 @@ export function FilterEditor({
             folders={folders}
             labels={labels}
             forwardTargets={forwardTargets}
+            stepKinds={stepKinds}
             disabled={false}
             onChange={(next) =>
                 editDefinition((current) => ({
@@ -509,7 +524,9 @@ export function FilterEditor({
                     </Button>
                 </div>
 
-                {draft.enabled ? (
+                {scope}
+
+                {draft.enabled && accountId !== null ? (
                     <label className={cn(settingType.body, "flex min-w-0 items-start gap-2")}>
                         <Switch
                             checked={draft.applyToExisting}
@@ -637,7 +654,7 @@ export function FilterEditor({
                                     {definition.actions.length < core.MAIL_FILTER_LIMITS.steps && (
                                         <flow.AddMenu
                                             label={t("rules.editor.addStep")}
-                                            options={words.STEP_KINDS.map((kind) => ({
+                                            options={stepKinds.map((kind) => ({
                                                 value: kind,
                                                 label: words.stepKindText(kind, t)
                                             }))}
@@ -661,6 +678,7 @@ export function FilterEditor({
                     {/* Beside the form on a wide screen, kept in view while it scrolls;
                     under it on a narrow one. */}
                     <div className="min-w-0 lg:sticky lg:top-4 lg:self-start">
+                        {accountId === null ? null : (
                         <FilterExplain
                             accountId={accountId}
                             definition={definition}
@@ -668,6 +686,7 @@ export function FilterEditor({
                             lookup={lookup}
                             onPreview={setPreview}
                         />
+                        )}
                     </div>
                 </div>
             </div>

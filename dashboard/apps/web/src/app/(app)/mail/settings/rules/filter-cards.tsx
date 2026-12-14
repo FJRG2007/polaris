@@ -529,6 +529,7 @@ export function StepCard({
     folders,
     labels,
     forwardTargets,
+    stepKinds,
     disabled,
     onChange,
     onRemove,
@@ -542,6 +543,8 @@ export function StepCard({
     folders: readonly MailFolderView[];
     labels: readonly MailLabelView[];
     forwardTargets: readonly string[];
+    /** The steps it may become. */
+    stepKinds?: readonly core.MailFilterStepKind[];
     disabled: boolean;
     onChange: (step: core.MailFilterStep) => void;
     onRemove: () => void;
@@ -558,7 +561,7 @@ export function StepCard({
             kind={
                 <flow.KindPicker
                     value={step.kind}
-                    kinds={words.STEP_KINDS}
+                    kinds={stepKinds ?? words.STEP_KINDS}
                     label={t("rules.actionLabel")}
                     text={(kind) => words.stepKindText(kind, t)}
                     disabled={disabled}

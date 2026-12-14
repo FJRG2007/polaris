@@ -241,6 +241,33 @@ export async function createFolderForRole(
     return created.id;
 }
 
+/**
+ * Make a folder by name, because an import its owner confirmed names one this
+ * mailbox does not have. At the top of the mailbox, like a folder made in any
+ * client; an existing one by that path is reused rather than made twice.
+ */
+export async function createFolderNamed(
+    userId: string,
+    accountId: string,
+    name: string
+): Promise<string> {
+    const account = await ownedAccount(userId, accountId);
+    const path = name.trim();
+    if (!path) throw new MailAccessError("A folder needs a name.");
+    await withImap(account, async (client) => {
+        await client.mailboxCreate(path).catch(() => undefined);
+        await client.mailboxSubscribe(path).catch(() => undefined);
+    });
+    const created = await prisma.mailFolder.upsert({
+        where: { accountId_path: { accountId, path } },
+        update: { subscribed: true },
+        create: { accountId, path, name: path, subscribed: true },
+        select: { id: true }
+    });
+    publishMail({ accountId, kind: "folders", actorId: userId });
+    return created.id;
+}
+
 /** Group a set of messages by the folder they are in, because every IMAP command
  *  acts on one open folder. */
 function byFolder<T extends { folderId: string }>(rows: readonly T[]): Map<string, T[]> {

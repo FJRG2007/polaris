@@ -12,7 +12,7 @@
 import * as core from "@polaris/core";
 import { ToastProvider } from "@polaris/ui";
 import { MessagesWrapper } from "../../setup/i18n";
-import type { MailRuleView } from "@/lib/mailbox/rules";
+import type { MailFilterView } from "@/lib/mailbox/filters";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     act,
@@ -31,9 +31,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/session", () => ({}));
 vi.mock("@/lib/auth", () => ({}));
 
-const saveRuleAction = vi.fn(
-    async (..._args: unknown[]): Promise<Record<string, unknown>> => ({ id: "r1" })
-);
+const saveRuleAction = vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown>> => ({
+    id: "r1"
+}));
 const setRuleEnabledAction = vi.fn(
     async (..._args: unknown[]): Promise<Record<string, unknown>> => ({})
 );
@@ -43,13 +43,18 @@ const deleteRuleAction = vi.fn(
 const reorderRulesAction = vi.fn(
     async (..._args: unknown[]): Promise<Record<string, unknown>> => ({})
 );
+vi.mock("@/app/(app)/mail/settings/rules/actions", () => ({
+    saveFilterAction: (...args: unknown[]) => saveRuleAction(...args),
+    setFilterEnabledAction: (...args: unknown[]) => setRuleEnabledAction(...args),
+    deleteFilterAction: (...args: unknown[]) => deleteRuleAction(...args),
+    reorderFiltersAction: (...args: unknown[]) => reorderRulesAction(...args),
+    duplicateFilterAction: async () => ({}),
+    runFilterAction: async () => ({}),
+    exportFiltersAction: async () => ({}),
+    importFiltersAction: async () => ({}),
+    acceptSharedFilterAction: async () => ({})
+}));
 vi.mock("@/app/(app)/mail/actions", () => ({
-    saveRuleAction: (...args: unknown[]) => saveRuleAction(...args),
-    setRuleEnabledAction: (...args: unknown[]) => setRuleEnabledAction(...args),
-    deleteRuleAction: (...args: unknown[]) => deleteRuleAction(...args),
-    reorderRulesAction: (...args: unknown[]) => reorderRulesAction(...args),
-    duplicateRuleAction: async () => ({}),
-    runRuleOverInboxAction: async () => ({}),
     previewFilterAction: async () => ({
         preview: { matched: 4, scanned: 40, complete: true, sample: [], next: null }
     })
@@ -57,19 +62,12 @@ vi.mock("@/app/(app)/mail/actions", () => ({
 
 const { RulesView } = await import("@/app/(app)/mail/settings/rules/rules-view");
 
-const ACCOUNT = {
-    id: "acc-1",
-    address: "me@example.com",
-    displayName: "",
-    label: "",
-    color: null,
-    service: "custom",
-    serviceName: "Custom",
-    auth: "password"
-};
+/** The reader's one mailbox, as a fixture id. */
+const ACC = "00000000-0000-4000-8000-00000000acc1";
+const ACCOUNT = { id: ACC, address: "me@example.com", label: "" };
 
 /** The filter from the report, as an older Polaris saved it. */
-const GITHUB: MailRuleView = {
+const GITHUB: MailFilterView = {
     id: "r1",
     name: "Auto delete GitHub Failed PRs email notifications",
     enabled: true,
@@ -81,10 +79,13 @@ const GITHUB: MailRuleView = {
     }),
     position: 0,
     matchCount: 4,
-    lastRunAt: null
+    lastRunAt: null,
+    owner: { kind: "me" },
+    scope: { kind: "selected", mailboxes: [ACC] },
+    editable: true
 };
 
-const SECOND: MailRuleView = {
+const SECOND: MailFilterView = {
     ...GITHUB,
     id: "r2",
     name: "Second fixture filter",
@@ -93,7 +94,7 @@ const SECOND: MailRuleView = {
 };
 
 /** A filter that forwards instead of trashing, for the verified-address checks. */
-const FORWARDER: MailRuleView = {
+const FORWARDER: MailFilterView = {
     ...GITHUB,
     id: "r3",
     name: "Forward invoices",
@@ -107,14 +108,16 @@ const FORWARDER: MailRuleView = {
     matchCount: 0
 };
 
-function draw(rules: MailRuleView[] = [GITHUB], forwardTargets: string[] = []) {
+function draw(rules: MailFilterView[] = [GITHUB], forwardTargets: string[] = []) {
     render(
         <MessagesWrapper>
             <RulesView
-                accounts={[ACCOUNT] as never}
+                mailboxes={[ACCOUNT]}
                 folders={[]}
                 labels={[]}
-                rules={{ "acc-1": rules }}
+                filters={rules}
+                orgs={[]}
+                shared={[]}
                 forwardTargets={forwardTargets}
             />
         </MessagesWrapper>
@@ -123,14 +126,16 @@ function draw(rules: MailRuleView[] = [GITHUB], forwardTargets: string[] = []) {
 
 /** The same screen, with a note stack mounted, for the toast a run over the
  *  inbox raises. */
-function drawWithToast(rules: MailRuleView[] = [GITHUB], forwardTargets: string[] = []) {
+function drawWithToast(rules: MailFilterView[] = [GITHUB], forwardTargets: string[] = []) {
     render(
         <ToastProvider>
             <RulesView
-                accounts={[ACCOUNT] as never}
+                mailboxes={[ACCOUNT]}
                 folders={[]}
                 labels={[]}
-                rules={{ "acc-1": rules }}
+                filters={rules}
+                orgs={[]}
+                shared={[]}
                 forwardTargets={forwardTargets}
             />
         </ToastProvider>,
@@ -178,12 +183,14 @@ describe("an existing filter", () => {
             fireEvent.click(screen.getByRole("button", { name: "Save the filter" }));
         });
         expect(saveRuleAction).toHaveBeenCalledTimes(1);
-        const [accountId, ruleId, draft] = saveRuleAction.mock.calls[0]! as [
+        const [ruleId, payload] = saveRuleAction.mock.calls[0]! as [
             string,
-            string,
-            { definition: core.MailFilterDefinition }
+            { filter: { definition: core.MailFilterDefinition }; scope: core.MailFilterScope }
         ];
-        expect([accountId, ruleId]).toEqual(["acc-1", "r1"]);
+        const draft = payload.filter;
+        expect(ruleId).toBe("r1");
+        // Saved on the mailbox it was on.
+        expect(payload.scope).toEqual({ kind: "selected", mailboxes: [ACC] });
         const group = draft.definition.conditions.groups[0]!;
         expect(group.match).toBe("all");
         expect(group.items.map((item) => [item.kind, item.operator, item.value])).toEqual([
@@ -347,7 +354,7 @@ describe("the list", () => {
         await act(async () => {
             fireEvent.click(toggle);
         });
-        expect(setRuleEnabledAction).toHaveBeenCalledWith("acc-1", "r1", false);
+        expect(setRuleEnabledAction).toHaveBeenCalledWith("r1", false);
         await wait();
         expect(
             screen
@@ -358,12 +365,21 @@ describe("the list", () => {
 
     it("moves a filter down and sends the new order", async () => {
         draw([GITHUB, SECOND]);
-        await act(async () => {
-            fireEvent.click(screen.getByRole("button", { name: `Move ${GITHUB.name} down` }));
+        // From the row's menu, the keyboard's way to move it.
+        fireEvent.pointerDown(screen.getByRole("button", { name: `More for ${GITHUB.name}` }), {
+            button: 0,
+            ctrlKey: false
         });
-        expect(reorderRulesAction).toHaveBeenCalledWith("acc-1", ["r2", "r1"]);
+        await act(async () => {
+            fireEvent.click(await screen.findByRole("menuitem", { name: "Move down" }));
+        });
+        expect(reorderRulesAction).toHaveBeenCalledWith({
+            owner: { kind: "me" },
+            ids: ["r2", "r1"]
+        });
         const names = screen
-            .getAllByRole("listitem")
+            .getAllByRole("row")
+            .slice(1)
             .map((item) => within(item).getAllByRole("button")[0]!.textContent);
         expect(names).toEqual([SECOND.name, GITHUB.name]);
     });
@@ -382,7 +398,7 @@ describe("the list", () => {
             fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
         });
         await wait();
-        expect(deleteRuleAction).toHaveBeenCalledWith("acc-1", "r1");
+        expect(deleteRuleAction).toHaveBeenCalledWith("r1");
         expect(screen.queryByRole("button", { name: GITHUB.name })).toBeNull();
         expect(screen.getByRole("button", { name: SECOND.name })).toBeTruthy();
     });
@@ -390,7 +406,7 @@ describe("the list", () => {
 
 describe("putting a filter in a different order", () => {
     /** Two groups, the first with two conditions, and two steps. */
-    const ORDERED: MailRuleView = {
+    const ORDERED: MailFilterView = {
         ...GITHUB,
         definition: {
             triggers: [{ id: "arrival", kind: "arrival" }],
@@ -425,8 +441,11 @@ describe("putting a filter in a different order", () => {
             fireEvent.click(screen.getByRole("button", { name: "Save the filter" }));
         });
         expect(saveRuleAction).toHaveBeenCalledTimes(1);
-        return (saveRuleAction.mock.calls[0]![2] as { definition: core.MailFilterDefinition })
-            .definition;
+        return (
+            saveRuleAction.mock.calls[0]![1] as {
+                filter: { definition: core.MailFilterDefinition };
+            }
+        ).filter.definition;
     }
 
     const data = { effectAllowed: "", dropEffect: "", setData: () => undefined };

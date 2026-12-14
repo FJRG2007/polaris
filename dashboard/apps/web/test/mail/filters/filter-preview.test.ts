@@ -58,7 +58,11 @@ function filter(
         conditions: {
             match: "all",
             groups: [
-                { id: "g", match, items: items.map((item, index) => ({ id: `c${index}`, ...item })) }
+                {
+                    id: "g",
+                    match,
+                    items: items.map((item, index) => ({ id: `c${index}`, ...item }))
+                }
             ]
         },
         actions: []

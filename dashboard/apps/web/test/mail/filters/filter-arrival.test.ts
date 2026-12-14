@@ -33,7 +33,13 @@ vi.mock("@polaris/db", () => ({
         mailRule: { findMany: ruleRows, updateMany: ruleUpdateMany },
         mailMessage: { findUnique: messageRow },
         mailBlockedSender: { findFirst: vi.fn(async () => null) },
-        mailAccount: { findUnique: vi.fn(async () => ({ userId: "u1" })) }
+        mailAccount: {
+            findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+                id: where.id,
+                userId: "u1",
+                orgId: null
+            }))
+        }
     }
 }));
 vi.mock("@/lib/mailbox/messages", () => ({
@@ -143,12 +149,34 @@ describe("a message that arrives after the filter was saved", () => {
         quiet.mockRestore();
     });
 
+    it("meets the organization's filters first, without any step that reaches its holder's own things", async () => {
+        const mine = { ...REPORTED, id: "mine", actions: [{ kind: "star" }] };
+        // Written some other way than the save, which refuses these steps.
+        const theirs = {
+            ...REPORTED,
+            id: "org",
+            orgId: "org-1",
+            actions: [{ kind: "forward", to: "outside@example.com" }, { kind: "archive" }]
+        };
+        ruleRows.mockResolvedValue([mine, theirs]);
+        messageRow.mockResolvedValue(arriving("PR run failed: CI"));
+        const outcome = await applyRulesToMessage(MAILBOX, "m7");
+        expect(outcome.actions).toEqual([{ kind: "archive" }, { kind: "star" }]);
+    });
+
     it("is not judged by a filter that is switched off", async () => {
         ruleRows.mockResolvedValue([]);
         messageRow.mockResolvedValue(arriving("PR run failed: CI"));
         expect((await applyRulesToMessage(MAILBOX, "m6")).applied).toBe(false);
+        // Switched-on filters only: the mailbox's own, its holder's for all of
+        // their mailboxes, and those naming it.
         expect(ruleRows).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { accountId: MAILBOX, enabled: true } })
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    enabled: true,
+                    OR: expect.arrayContaining([{ accountId: MAILBOX }])
+                })
+            })
         );
     });
 });

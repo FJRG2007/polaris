@@ -39,44 +39,41 @@ const previewFilterAction = vi.fn(async (..._args: unknown[]) => ({
         ]
     }
 }));
+vi.mock("@/app/(app)/mail/settings/rules/actions", () => ({
+    saveFilterAction: (...args: unknown[]) => saveRuleAction(...args),
+    deleteFilterAction: async () => ({}),
+    duplicateFilterAction: async () => ({}),
+    reorderFiltersAction: async () => ({}),
+    runFilterAction: async () => ({}),
+    setFilterEnabledAction: async () => ({}),
+    exportFiltersAction: async () => ({}),
+    importFiltersAction: async () => ({}),
+    acceptSharedFilterAction: async () => ({})
+}));
 vi.mock("@/app/(app)/mail/actions", () => ({
-    saveRuleAction: (...args: unknown[]) => saveRuleAction(...args),
-    deleteRuleAction: async () => ({}),
-    duplicateRuleAction: async () => ({}),
-    reorderRulesAction: async () => ({}),
-    runRuleOverInboxAction: async () => ({}),
-    previewFilterAction: (...args: unknown[]) => previewFilterAction(...args),
-    setRuleEnabledAction: async () => ({})
+    previewFilterAction: (...args: unknown[]) => previewFilterAction(...args)
 }));
 
 const { RulesView } = await import("@/app/(app)/mail/settings/rules/rules-view");
 
-const ACCOUNT = {
-    id: "acc-2",
-    address: "me@example.com",
-    displayName: "",
-    label: "",
-    color: null,
-    service: "custom",
-    serviceName: "Custom",
-    auth: "password",
-    connectionId: null,
-    username: "",
-    imapHost: "",
-    imapPort: 993
-};
+/** The reader's two mailboxes, as fixture ids. */
+const ACC1 = "00000000-0000-4000-8000-00000000acc1";
+const ACC2 = "00000000-0000-4000-8000-00000000acc2";
 
 function screenFor(params: URLSearchParams) {
     query = params;
     render(
         <MessagesWrapper>
             <RulesView
-                accounts={
-                    [{ ...ACCOUNT, id: "acc-1", address: "other@example.com" }, ACCOUNT] as never
-                }
+                mailboxes={[
+                    { id: ACC1, address: "other@example.com", label: "" },
+                    { id: ACC2, address: "me@example.com", label: "" }
+                ]}
                 folders={[]}
                 labels={[]}
-                rules={{ "acc-1": [], "acc-2": [] }}
+                filters={[]}
+                orgs={[]}
+                shared={[]}
                 forwardTargets={[]}
             />
         </MessagesWrapper>
@@ -93,10 +90,10 @@ afterEach(cleanup);
 
 describe("filter messages like this", () => {
     it("is a link to the filters screen carrying the mailbox, the sender and the subject", () => {
-        const href = filterLikeHref("acc-2", "notifications@github.example", SUBJECT);
+        const href = filterLikeHref(ACC2, "notifications@github.example", SUBJECT);
         const url = new URL(href, "https://polaris.example");
         expect(url.pathname).toBe("/mail/settings/rules");
-        expect(url.searchParams.get("account")).toBe("acc-2");
+        expect(url.searchParams.get("account")).toBe(ACC2);
         expect(url.searchParams.get("from")).toBe("notifications@github.example");
         expect(url.searchParams.get("similar")).toBe(SUBJECT);
     });
@@ -104,7 +101,7 @@ describe("filter messages like this", () => {
     it("opens the form on that mailbox, written from the message, and shows the shape", () => {
         screenFor(
             new URLSearchParams({
-                account: "acc-2",
+                account: ACC2,
                 from: "notifications@github.example",
                 similar: SUBJECT
             })
@@ -121,14 +118,16 @@ describe("filter messages like this", () => {
     it("saves both conditions, all of which have to hold", async () => {
         screenFor(
             new URLSearchParams({
-                account: "acc-2",
+                account: ACC2,
                 from: "notifications@github.example",
                 similar: SUBJECT
             })
         );
         // A new filter also applies to what is already in the inbox, and says
         // how much before it does.
-        expect(await screen.findByText("3 messages there match now.", {}, { timeout: 3000 })).toBeTruthy();
+        expect(
+            await screen.findByText("3 messages there match now.", {}, { timeout: 3000 })
+        ).toBeTruthy();
         await act(async () => {
             fireEvent.click(screen.getByRole("button", { name: "Save the filter" }));
         });
@@ -139,39 +138,42 @@ describe("filter messages like this", () => {
             fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
         });
         expect(saveRuleAction).toHaveBeenCalledWith(
-            "acc-2",
             null,
             expect.objectContaining({
-                definition: expect.objectContaining({
-                    triggers: [expect.objectContaining({ kind: "arrival" })],
-                    conditions: {
-                        match: "all",
-                        groups: [
-                            expect.objectContaining({
-                                match: "all",
-                                items: [
-                                    expect.objectContaining({
-                                        kind: "from",
-                                        operator: "is",
-                                        value: "notifications@github.example",
-                                        part: "address"
-                                    }),
-                                    expect.objectContaining({
-                                        kind: "subject",
-                                        operator: "similar",
-                                        value: SUBJECT
-                                    })
-                                ]
-                            })
-                        ]
-                    }
+                // On the mailbox the message was in.
+                scope: { kind: "selected", mailboxes: [ACC2] },
+                filter: expect.objectContaining({
+                    definition: expect.objectContaining({
+                        triggers: [expect.objectContaining({ kind: "arrival" })],
+                        conditions: {
+                            match: "all",
+                            groups: [
+                                expect.objectContaining({
+                                    match: "all",
+                                    items: [
+                                        expect.objectContaining({
+                                            kind: "from",
+                                            operator: "is",
+                                            value: "notifications@github.example",
+                                            part: "address"
+                                        }),
+                                        expect.objectContaining({
+                                            kind: "subject",
+                                            operator: "similar",
+                                            value: SUBJECT
+                                        })
+                                    ]
+                                })
+                            ]
+                        }
+                    })
                 })
             })
         );
     });
 
     it("will not save a similar-subject condition that would match nothing, and says why", () => {
-        screenFor(new URLSearchParams({ account: "acc-2", similar: "#42" }));
+        screenFor(new URLSearchParams({ account: ACC2, similar: "#42" }));
         expect(screen.getByText(/would match nothing/)).toBeTruthy();
         expect(
             screen.getByRole("button", { name: "Save the filter" }).getAttribute("aria-disabled")
@@ -179,7 +181,7 @@ describe("filter messages like this", () => {
     });
 
     it("carries the sender's name, which names a filter written without a subject", () => {
-        const href = filterLikeHref("acc-2", "jose@acme.example", "", "José Álvarez");
+        const href = filterLikeHref(ACC2, "jose@acme.example", "", "José Álvarez");
         const url = new URL(href, "https://polaris.example");
         expect(url.searchParams.get("name")).toBe("José Álvarez");
         screenFor(url.searchParams);
@@ -193,7 +195,7 @@ describe("filter messages like this", () => {
         try {
             screenFor(
                 new URLSearchParams({
-                    account: "acc-2",
+                    account: ACC2,
                     from: "notifications@github.example",
                     similar: SUBJECT
                 })
@@ -210,7 +212,7 @@ describe("filter messages like this", () => {
                 await vi.advanceTimersByTimeAsync(700);
             });
             expect(previewFilterAction).toHaveBeenCalledTimes(1);
-            expect(previewFilterAction.mock.calls[0]![0]).toBe("acc-2");
+            expect(previewFilterAction.mock.calls[0]![0]).toBe(ACC2);
             expect(previewFilterAction.mock.calls[0]![1]).toEqual(
                 expect.objectContaining({ match: "all" })
             );
@@ -226,7 +228,7 @@ describe("filter messages like this", () => {
     it("waits for the conditions to be finished before looking at the inbox", async () => {
         vi.useFakeTimers();
         try {
-            screenFor(new URLSearchParams({ account: "acc-2", from: "a@example.com" }));
+            screenFor(new URLSearchParams({ account: ACC2, from: "a@example.com" }));
             const value = screen.getByRole("textbox", { name: "What to look for" });
             fireEvent.change(value, { target: { value: "" } });
             await act(async () => {

@@ -55,7 +55,10 @@ describe("the sender entries of the add menus", () => {
             size: 1
         });
         expect(
-            core.mailFilterMatches(definition, message({ name: "ana perez", address: "x@y.example" }))
+            core.mailFilterMatches(
+                definition,
+                message({ name: "ana perez", address: "x@y.example" })
+            )
         ).toBe(true);
         // The address holds the words, the name does not: a name condition passes.
         expect(

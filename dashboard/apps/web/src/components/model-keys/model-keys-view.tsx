@@ -41,6 +41,7 @@ import {
 import type { SigninStatus } from "@/lib/agents/signin-status";
 import { machineLoginCheck, machineLoginEnv } from "@/lib/agents/machine-login-config";
 import { RelativeTime } from "@/components/relative-time";
+import { ReorderHandle, useReorderRow } from "@/components/reorder-row";
 import type { ModelKeyView } from "@/lib/agents/model-keys";
 import type { ProviderRow, ProviderRowLifecycle } from "@/lib/agents/model-key-providers";
 import type { BulkKeyResult, KeyActionResult } from "@/lib/agents/model-key-actions";
@@ -66,7 +67,6 @@ import {
     ChevronDown,
     ChevronUp,
     Gauge,
-    GripVertical,
     LogIn,
     LogOut,
     MoreHorizontal,
@@ -1439,7 +1439,7 @@ function KeyRow({
     } | null;
 }) {
     const t = useTranslations("components");
-    const [over, setOver] = useState(false);
+    const { over, rowProps } = useReorderRow({ index, reorderable, onMove });
     const label = provider?.name ?? row.provider;
     const keyText: ReactNode = machine ? machineKeyText(machine.status, t) : row.keyHint;
     const keyTitle = machine ? undefined : row.keyHint;
@@ -1449,22 +1449,7 @@ function KeyRow({
 
     return (
         <tr
-            draggable={reorderable}
-            onDragStart={(event) => event.dataTransfer.setData("text/plain", String(index))}
-            onDragOver={(event) => {
-                if (!reorderable) return;
-                // Without this the drop never fires: the default handling of a
-                // dragover is to refuse the drop.
-                event.preventDefault();
-                setOver(true);
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(event) => {
-                event.preventDefault();
-                setOver(false);
-                const from = Number(event.dataTransfer.getData("text/plain"));
-                if (Number.isInteger(from)) onMove(from, index);
-            }}
+            {...rowProps}
             aria-selected={choose ? choose.chosen : undefined}
             onClick={choose ? (event) => void choose.onRowPress(event) : undefined}
             className={`border-t border-border ${over ? "bg-muted/40" : ""} ${choose?.chosen ? "bg-primary/5" : ""} ${expired || !row.enabled ? "opacity-60" : ""}`}
@@ -1482,17 +1467,7 @@ function KeyRow({
                     />
                 </td>
             ) : null}
-            <td className="px-2 py-2" title={reorderable ? undefined : reorderReason}>
-                <div className="flex items-center gap-1">
-                    <GripVertical
-                        className={`text-muted-foreground size-4 shrink-0 ${reorderable ? "cursor-grab" : "opacity-30"}`}
-                        aria-hidden
-                    />
-                    <span className="text-muted-foreground w-4 shrink-0 text-xs tabular-nums">
-                        {index + 1}
-                    </span>
-                </div>
-            </td>
+            <ReorderHandle index={index} reorderable={reorderable} reorderReason={reorderReason} />
             <td className="px-3 py-2">
                 {/* Capped, so one long vendor name cannot push the table sideways. */}
                 <div className="flex max-w-40 items-center gap-2">

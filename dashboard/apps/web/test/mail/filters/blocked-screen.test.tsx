@@ -31,7 +31,9 @@ const listBlockedAction = vi.fn(async (..._args: unknown[]): Promise<Record<stri
 const unblockSendersAction = vi.fn(
     async (..._args: unknown[]): Promise<Record<string, unknown>> => ({ removed: 2 })
 );
-const blockSenderAction = vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown>> => ({}));
+const blockSenderAction = vi.fn(
+    async (..._args: unknown[]): Promise<Record<string, unknown>> => ({})
+);
 vi.mock("@/app/(app)/mail/actions", () => ({
     listBlockedAction: (...args: unknown[]) => listBlockedAction(...args),
     unblockSendersAction: (...args: unknown[]) => unblockSendersAction(...args),
@@ -66,7 +68,11 @@ function sender(index: number, extra: Partial<BlockedSender> = {}): BlockedSende
 }
 
 const FIRST: BlockedPage = {
-    items: [sender(1, { name: "Ada Lovelace" }), sender(2), sender(3, { value: "spam.example", kind: "domain" })],
+    items: [
+        sender(1, { name: "Ada Lovelace" }),
+        sender(2),
+        sender(3, { value: "spam.example", kind: "domain" })
+    ],
     total: 1_000_000,
     next: "00000000-0000-4000-8000-000000000003"
 };
@@ -161,15 +167,22 @@ describe("the Blocked screen", () => {
         const add = screen.getByRole("button", { name: "Block" });
 
         fireEvent.change(field, { target: { value: "not a sender" } });
-        expect(screen.getByText("Enter an email address or a domain like example.com.")).toBeTruthy();
+        expect(
+            screen.getByText("Enter an email address or a domain like example.com.")
+        ).toBeTruthy();
         expect(add.getAttribute("aria-disabled")).toBe("true");
 
-        blockSenderAction.mockResolvedValueOnce({ blocked: sender(9, { value: "spam.example", kind: "domain" }) });
+        blockSenderAction.mockResolvedValueOnce({
+            blocked: sender(9, { value: "spam.example", kind: "domain" })
+        });
         fireEvent.change(field, { target: { value: "@Spam.Example" } });
         await act(async () => {
             fireEvent.click(add);
         });
-        expect(blockSenderAction).toHaveBeenCalledWith(ACCOUNT.id, { value: "spam.example", as: "trash" });
+        expect(blockSenderAction).toHaveBeenCalledWith(ACCOUNT.id, {
+            value: "spam.example",
+            as: "trash"
+        });
         expect(screen.getByText("Anyone at spam.example")).toBeTruthy();
         expect(screen.queryByRole("textbox", { name: /Address or domain/ })).toBeNull();
     });
