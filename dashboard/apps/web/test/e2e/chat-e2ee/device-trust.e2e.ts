@@ -355,9 +355,14 @@ describe("a new device of an account gets its key from the others", () => {
         await ask.getByRole("button", { name: WORDS.signOutConfirm, exact: true }).click();
         // The phone's row by its markup, not its role: the "Confirm it is you" dialog hides the page
         // behind it from the accessibility tree, which reads as the button gone before anything was proved.
-        const phoneRow = desk.locator("tr").filter({
-            has: desk.locator(`button[aria-label^="Sign "][aria-label*="${PHONE_SYSTEM}"]`)
-        });
+        // The innermost row only: each device is a row of its own holding its sessions' table, so the
+        // device's row holds the phone's button too.
+        const phoneRow = desk
+            .locator("tr")
+            .filter({
+                has: desk.locator(`button[aria-label^="Sign "][aria-label*="${PHONE_SYSTEM}"]`)
+            })
+            .filter({ hasNot: desk.locator("tr") });
         await session.confirmItIsYou(desk, phoneRow);
         await phoneRow.waitFor({ state: "hidden", timeout: 30_000 });
 

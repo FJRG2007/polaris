@@ -26,7 +26,8 @@ import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
 import type { UnreadHandle } from "@/lib/mailbox/unread-overlay";
 import { ThreadView } from "./thread-view";
-import { SenderFace } from "./sender-face";
+import { PickFace } from "./pick-face";
+import { isTouch, useLongPress } from "./use-long-press";
 import { MailSearch } from "./mail-search";
 import { mailOptionLabel } from "./option-label";
 import { useMailLayout } from "./use-mail-layout";
@@ -112,7 +113,9 @@ import {
     Undo2,
     Rows3,
     Star,
-    Trash2
+    Trash2,
+    Ellipsis,
+    X
 } from "lucide-react";
 import {
     Button,
@@ -346,7 +349,7 @@ export function MailView({
     const [busy, startBusy] = useBusy();
     // Which row the keyboard is on. Separate from the selection on purpose: the
     // pointer and the keyboard are two ways of pointing at a row, and a keyboard
-    // walk that ticked every checkbox on the way past would be unusable.
+    // walk that picked every row on the way past would be unusable.
     const [onIndex, setOnIndex] = useState(0);
     /**
      * The last row picked on its own, which is where a run measured with Shift
@@ -1568,6 +1571,145 @@ export function MailView({
      */
     const reading = Boolean(openThreadId) && (opened.loading || openThread !== null);
 
+    /**
+     * The menu a right click opens on a row, opened on the first row picked -
+     * for a phone, which has no right click and whose held finger picks.
+     */
+    const moreFor = (from: HTMLElement) => {
+        let row: Element | null = null;
+        for (const id of selected) {
+            row = document.querySelector(`[data-thread-row="${CSS.escape(id)}"]`);
+            if (row) break;
+        }
+        if (!row) return;
+        const at = from.getBoundingClientRect();
+        row.dispatchEvent(
+            new MouseEvent("contextmenu", {
+                bubbles: true,
+                cancelable: true,
+                clientX: at.left + at.width / 2,
+                clientY: at.top
+            })
+        );
+    };
+
+    /** What can be done to the rows picked: in the header on a wide screen,
+     *  and in a bar over the bottom of the list on a phone. */
+    const bulkActions = (
+        <>
+            {context.canArchive ? (
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("view.archive")}
+                    title={t("view.archive")}
+                    disabled={busy}
+                    onClick={() =>
+                        act("archive", selectedMessageIds, t("thread.announce.archived"))
+                    }
+                >
+                    <Archive className="size-4 shrink-0" aria-hidden />
+                </Button>
+            ) : null}
+            <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("list.markRead")}
+                title={t("list.markRead")}
+                disabled={busy}
+                onClick={() => act("read", selectedMessageIds, t("thread.announce.read"))}
+            >
+                <MailOpen className="size-4 shrink-0" aria-hidden />
+            </Button>
+            <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("view.markUnread")}
+                title={t("view.markUnread")}
+                disabled={busy}
+                onClick={() => act("unread", selectedMessageIds, t("thread.announce.unread"))}
+            >
+                <Mail className="size-4 shrink-0" aria-hidden />
+            </Button>
+            <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("list.snoozeTomorrow")}
+                title={t("list.snoozeTomorrow")}
+                disabled={busy}
+                onClick={() => snooze(selectedMessageIds, tomorrowMorning())}
+            >
+                <Clock className="size-4 shrink-0" aria-hidden />
+            </Button>
+            {context.restorable ? (
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("view.restore")}
+                    title={t("view.restore")}
+                    disabled={busy}
+                    onClick={() =>
+                        act("restore", selectedMessageIds, t("thread.announce.restored"))
+                    }
+                >
+                    <Undo2 className="size-4 shrink-0" aria-hidden />
+                </Button>
+            ) : context.emptyRole === "junk" ? (
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("list.notJunk")}
+                    title={t("list.notJunk")}
+                    disabled={busy}
+                    onClick={() =>
+                        act("not-junk", selectedMessageIds, t("thread.announce.notJunk"))
+                    }
+                >
+                    <ShieldCheck className="size-4 shrink-0" aria-hidden />
+                </Button>
+            ) : (
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("list.junk")}
+                    title={t("list.junk")}
+                    disabled={busy}
+                    onClick={() => act("junk", selectedMessageIds, t("thread.announce.junk"))}
+                >
+                    <Bug className="size-4 shrink-0" aria-hidden />
+                </Button>
+            )}
+            <Button
+                variant="ghost"
+                size="icon"
+                aria-label={context.permanentDelete ? t("view.deleteForever") : t("view.trash")}
+                title={context.permanentDelete ? t("view.deleteForever") : t("view.trash")}
+                disabled={busy}
+                onClick={() =>
+                    act(
+                        context.permanentDelete ? "delete" : "trash",
+                        selectedMessageIds,
+                        context.permanentDelete
+                            ? t("thread.announce.deleted")
+                            : t("thread.announce.trashed")
+                    )
+                }
+            >
+                <Trash2 className="size-4 shrink-0" aria-hidden />
+            </Button>
+            <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("list.moreActions")}
+                title={t("list.moreActions")}
+                disabled={busy}
+                onClick={(event) => moreFor(event.currentTarget)}
+            >
+                <Ellipsis className="size-4 shrink-0" aria-hidden />
+            </Button>
+        </>
+    );
+
     return (
         <div className="flex h-full min-h-0">
             <section
@@ -1577,7 +1719,7 @@ export function MailView({
                     // `overflow-y-auto` inside never gets shorter than the list
                     // and the scroll escapes to whatever contains both - which
                     // is one scrollbar moving the message and the list together.
-                    "flex min-h-0 min-w-0 flex-col",
+                    "relative flex min-h-0 min-w-0 flex-col",
                     // Two shapes, and which one is a decision its reader makes.
                     //
                     // `split` keeps a narrow list beside the conversation, which
@@ -1606,15 +1748,34 @@ export function MailView({
             >
                 <header className="flex shrink-0 flex-col gap-2 border-b border-border px-3 py-2">
                     <div className="flex items-center gap-2">
-                        <Checkbox
-                            checked={allPicked}
-                            aria-label={allPicked ? t("list.clearSelection") : t("keys.selectAll")}
-                            onChange={(event) =>
-                                setSelected(
-                                    event.target.checked ? threads.map((thread) => thread.id) : []
-                                )
-                            }
-                        />
+                        {selected.length === 0 ? (
+                            <Checkbox
+                                checked={allPicked}
+                                aria-label={
+                                    allPicked ? t("list.clearSelection") : t("keys.selectAll")
+                                }
+                                onChange={(event) =>
+                                    setSelected(
+                                        event.target.checked
+                                            ? threads.map((thread) => thread.id)
+                                            : []
+                                    )
+                                }
+                            />
+                        ) : (
+                            // Picking is a mode, and this is its way out - the
+                            // same as unpicking the last row.
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="-ms-1.5 shrink-0"
+                                aria-label={t("list.clearSelection")}
+                                title={t("list.clearSelection")}
+                                onClick={() => setSelected([])}
+                            >
+                                <X className="size-4 shrink-0" aria-hidden />
+                            </Button>
+                        )}
                         {selected.length === 0 ? (
                             <>
                                 <h1
@@ -1678,140 +1839,25 @@ export function MailView({
                                 >
                                     {t("list.picked", { count: selected.length })}
                                 </span>
-                                {context.canArchive ? (
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label={t("view.archive")}
-                                        title={t("view.archive")}
-                                        disabled={busy}
-                                        onClick={() =>
-                                            act(
-                                                "archive",
-                                                selectedMessageIds,
-                                                t("thread.announce.archived")
-                                            )
-                                        }
-                                    >
-                                        <Archive className="size-4 shrink-0" aria-hidden />
-                                    </Button>
-                                ) : null}
                                 <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label={t("list.markRead")}
-                                    title={t("list.markRead")}
-                                    disabled={busy}
+                                    variant="secondary"
+                                    size="sm"
+                                    className="me-auto h-7 shrink-0 rounded-full px-3"
+                                    aria-pressed={allPicked}
                                     onClick={() =>
-                                        act("read", selectedMessageIds, t("thread.announce.read"))
-                                    }
-                                >
-                                    <MailOpen className="size-4 shrink-0" aria-hidden />
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label={t("view.markUnread")}
-                                    title={t("view.markUnread")}
-                                    disabled={busy}
-                                    onClick={() =>
-                                        act(
-                                            "unread",
-                                            selectedMessageIds,
-                                            t("thread.announce.unread")
+                                        setSelected(
+                                            allPicked ? [] : threads.map((thread) => thread.id)
                                         )
                                     }
                                 >
-                                    <Mail className="size-4 shrink-0" aria-hidden />
+                                    {allPicked ? (
+                                        <Check className="size-3.5 shrink-0" aria-hidden />
+                                    ) : null}
+                                    {t("list.selectAllShort")}
                                 </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label={t("list.snoozeTomorrow")}
-                                    title={t("list.snoozeTomorrow")}
-                                    disabled={busy}
-                                    onClick={() => snooze(selectedMessageIds, tomorrowMorning())}
-                                >
-                                    <Clock className="size-4 shrink-0" aria-hidden />
-                                </Button>
-                                {context.restorable ? (
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label={t("view.restore")}
-                                        title={t("view.restore")}
-                                        disabled={busy}
-                                        onClick={() =>
-                                            act(
-                                                "restore",
-                                                selectedMessageIds,
-                                                t("thread.announce.restored")
-                                            )
-                                        }
-                                    >
-                                        <Undo2 className="size-4 shrink-0" aria-hidden />
-                                    </Button>
-                                ) : context.emptyRole === "junk" ? (
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label={t("list.notJunk")}
-                                        title={t("list.notJunk")}
-                                        disabled={busy}
-                                        onClick={() =>
-                                            act(
-                                                "not-junk",
-                                                selectedMessageIds,
-                                                t("thread.announce.notJunk")
-                                            )
-                                        }
-                                    >
-                                        <ShieldCheck className="size-4 shrink-0" aria-hidden />
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label={t("list.junk")}
-                                        title={t("list.junk")}
-                                        disabled={busy}
-                                        onClick={() =>
-                                            act(
-                                                "junk",
-                                                selectedMessageIds,
-                                                t("thread.announce.junk")
-                                            )
-                                        }
-                                    >
-                                        <Bug className="size-4 shrink-0" aria-hidden />
-                                    </Button>
-                                )}
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label={
-                                        context.permanentDelete
-                                            ? t("view.deleteForever")
-                                            : t("view.trash")
-                                    }
-                                    title={
-                                        context.permanentDelete
-                                            ? t("view.deleteForever")
-                                            : t("view.trash")
-                                    }
-                                    disabled={busy}
-                                    onClick={() =>
-                                        act(
-                                            context.permanentDelete ? "delete" : "trash",
-                                            selectedMessageIds,
-                                            context.permanentDelete
-                                                ? t("thread.announce.deleted")
-                                                : t("thread.announce.trashed")
-                                        )
-                                    }
-                                >
-                                    <Trash2 className="size-4 shrink-0" aria-hidden />
-                                </Button>
+                                <div className="hidden min-w-0 items-center gap-1 md:flex">
+                                    {bulkActions}
+                                </div>
                             </div>
                         )}
                     </div>
@@ -1827,6 +1873,17 @@ export function MailView({
                     />
                 </header>
 
+                {selected.length > 0 ? (
+                    // A phone's header has no room for these beside the count,
+                    // and a thumb is at the bottom of the screen anyway.
+                    <div
+                        role="toolbar"
+                        aria-label={t("list.picked", { count: selected.length })}
+                        className="absolute inset-x-3 bottom-3 z-10 flex items-center justify-around gap-1 rounded-full border border-border bg-elevated px-2 py-1 shadow-lg md:hidden"
+                    >
+                        {bulkActions}
+                    </div>
+                ) : null}
                 <div ref={pane} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                     {list.loading ? (
                         // Nothing kept for this list and nothing arrived yet,
@@ -1913,6 +1970,7 @@ export function MailView({
                                             mine={mine}
                                             sort={sort}
                                             onPick={(next, run) => pick(thread.id, next, run)}
+                                            selecting={selected.length > 0}
                                             dragging={() => dragging(thread)}
                                             canArchive={context.canArchive}
                                             permanentDelete={context.permanentDelete}
@@ -1940,6 +1998,8 @@ export function MailView({
                     )}
 
                     {cursor ? <MoreRows pane={pane} onReach={loadMore} busy={loadingMore} /> : null}
+                    {/* Room under the last row for the bar over the bottom. */}
+                    {selected.length > 0 ? <div aria-hidden className="h-20 md:hidden" /> : null}
                 </div>
             </section>
 
@@ -2578,6 +2638,7 @@ function ThreadRow({
     wide,
     mine,
     onPick,
+    selecting,
     dragging,
     canArchive,
     permanentDelete,
@@ -2613,6 +2674,9 @@ function ThreadRow({
     /** `run` is Shift being held: take everything between the last row picked
      *  on its own and this one. */
     onPick: (next: boolean, run: boolean) => void;
+    /** Rows are being picked. On a touch screen a tap then picks or unpicks a
+     *  row instead of opening it, the way a held finger started the picking. */
+    selecting: boolean;
     /** What a drag from this row is carrying, asked as it starts. */
     dragging: () => readonly string[];
     canArchive: boolean;
@@ -2634,9 +2698,17 @@ function ThreadRow({
     /** Whether this list is being read by size rather than by date - see
      *  `Stamp`, which is what the row shows for it. */
     const bySize = sort === "largest" || sort === "smallest";
+    /** What the last press on this row was made with, for the tap that picks. */
+    const pressedWith = useRef("mouse");
+    // A finger held on the row picks it. It answers before the system's long
+    // press does, and stands in for this row's own menu on touch, which opened
+    // on the same gesture - the menu stays a right click away, and on a phone
+    // it is the selection bar's More.
+    const press = useLongPress(() => onPick(true, false));
     return (
         <li
             {...rest}
+            data-thread-row={thread.id}
             // A pointer resting here, or focus landing on it, is enough to go
             // and fetch what is in it - so opening it is a screen drawing rather
             // than a wait on somebody else's mail server.
@@ -2653,8 +2725,41 @@ function ThreadRow({
             // hovering it first, and they were the ones paying the whole round
             // trip with a spinner in front of them.
             onPointerDown={(event) => {
-                rest.onPointerDown?.(event);
+                pressedWith.current = event.pointerType;
+                press.start(event);
+                // The menu's own touch long press is not started: a held finger
+                // picks the row here.
+                if (!isTouch(event.pointerType)) rest.onPointerDown?.(event);
                 onDecided();
+            }}
+            onPointerMove={(event) => {
+                press.move(event);
+                rest.onPointerMove?.(event);
+            }}
+            onPointerUp={(event) => {
+                press.end();
+                rest.onPointerUp?.(event);
+            }}
+            onPointerCancel={(event) => {
+                press.end();
+                rest.onPointerCancel?.(event);
+            }}
+            // A browser that answers a held finger with its own context menu
+            // event is answered by the pick instead; a menu asked for any other
+            // way - a right click, More in the selection bar - still opens.
+            onContextMenu={(event) => {
+                if (press.holding()) {
+                    event.preventDefault();
+                    return;
+                }
+                rest.onContextMenu?.(event);
+            }}
+            // The click a long press ends with is not a tap on the row.
+            onClickCapture={(event) => {
+                rest.onClickCapture?.(event);
+                if (!press.consumed()) return;
+                event.preventDefault();
+                event.stopPropagation();
             }}
             onFocus={(event) => {
                 rest.onFocus?.(event);
@@ -2732,30 +2837,21 @@ function ThreadRow({
                 {/* Who it is from, before the name is read. Drawn from the
                     first person who is not the reader, which in an inbox is the
                     sender and in Sent is who it went to. */}
-                <SenderFace
+                <PickFace
                     className="mt-0.5"
                     name={faceOf(thread, mine).name}
                     address={faceOf(thread, mine).address}
-                />
-                <Checkbox
-                    className="mt-0.5"
-                    checked={picked}
-                    aria-label={
+                    picked={picked}
+                    label={
                         thread.subject
                             ? t("list.select", { subject: thread.subject })
                             : t("list.selectUntitled")
                     }
                     // Read off the click rather than off a key handler: the
-                    // browser tells us which modifiers were down when the box
-                    // was ticked, and tracking that ourselves would be wrong
+                    // browser tells us which modifiers were down when the face
+                    // was clicked, and tracking that ourselves would be wrong
                     // every time somebody alt-tabbed away holding shift.
-                    onClick={(event) => event.stopPropagation()}
-                    onChange={(event) =>
-                        onPick(
-                            event.target.checked,
-                            (event.nativeEvent as MouseEvent).shiftKey === true
-                        )
-                    }
+                    onToggle={(event) => onPick(!picked, event.shiftKey)}
                 />
                 <button
                     type="button"
@@ -2790,6 +2886,12 @@ function ThreadRow({
                     onClick={(event) => {
                         if (!plainClick(event.nativeEvent)) return;
                         event.preventDefault();
+                        // Picking on a phone: a tap picks or unpicks, as the
+                        // held finger that started it did.
+                        if (selecting && isTouch(pressedWith.current)) {
+                            onPick(!picked, false);
+                            return;
+                        }
                         goShallow(mailAddress({ open: thread.id }));
                     }}
                     // Wide is one line - sender, subject, snippet, date - but only

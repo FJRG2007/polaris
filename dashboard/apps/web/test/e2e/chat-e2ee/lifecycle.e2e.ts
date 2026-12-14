@@ -169,7 +169,11 @@ describe("a sealed conversation over its life", () => {
 
         await openDetails(mia);
         await mia.getByRole("button", { name: WORDS.deleteChat, exact: true }).first().click();
-        await mia.getByRole("button", { name: WORDS.deleteForMe, exact: true }).click();
+        const forMe = mia.getByRole("button", { name: WORDS.deleteForMe, exact: true });
+        await forMe.click();
+        // The screen empties before the server is asked; the dialog closes only once it answered,
+        // and a reload before that cancels the clear it was waiting on.
+        await forMe.waitFor({ state: "hidden", timeout: 15_000 });
         await expect.poll(() => session.rowWith(mia, before).count(), { timeout: 15_000, message: "the message on Mia's screen" }).toBe(0);
 
         await reload(mia, channel);
@@ -200,7 +204,10 @@ describe("a sealed conversation over its life", () => {
         await openDetails(noa);
         await noa.getByRole("button", { name: WORDS.deleteChat, exact: true }).first().click();
         await noa.getByText(WORDS.alsoFor("Mia"), { exact: true }).click();
-        await noa.getByRole("button", { name: WORDS.deleteForAll, exact: true }).click();
+        const forAll = noa.getByRole("button", { name: WORDS.deleteForAll, exact: true });
+        await forAll.click();
+        // Closed only once the server answered: a reload before that cancels the delete.
+        await forAll.waitFor({ state: "hidden", timeout: 15_000 });
 
         for (const page of [noa, mia]) {
             const who = page === mia ? "Mia" : "Noa";

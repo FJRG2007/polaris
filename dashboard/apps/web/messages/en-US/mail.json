@@ -886,7 +886,7 @@
         "flagged": "{subject} is flagged by security engines"
     },
     "list": {
-        "picked": "{count} picked",
+        "picked": "{count} selected",
         "changeFailed": "Your mail could not be changed, so it is back as it was. Try again.",
         "blockTitle": "Block {address}?",
         "blockQuestion": "Send everything from {address} to the trash?",
@@ -902,6 +902,8 @@
         "stopFrom": "Stop these emails from {name}",
         "andOthers": "{names} and {count} others",
         "clearSelection": "Clear the selection",
+        "selectAllShort": "Select all",
+        "moreActions": "More actions",
         "oneAtATime": "Show one message at a time",
         "split": "Show the list beside the message",
         "emptyNow": "Empty now",
