@@ -13,7 +13,7 @@ import { noticeOpenLabel } from "@/lib/notifications/notice-target";
 import { detectCommand, commandSuggestions } from "@/lib/search/parse";
 import { referenceFromUrl, referenceHref } from "@/components/rich-text/references";
 import { appPackages, packageIntegrationViews, registerPackageIntegrations } from "../helpers/app-integrations";
-import { appIntegrations, integrationsView, launcherParsersOf, recordSearchApps, registerAppIntegrations } from "@/lib/apps/app-integrations";
+import { appIntegrations, callControlRoute, integrationsView, launcherParsersOf, recordSearchApps, registerAppIntegrations } from "@/lib/apps/app-integrations";
 
 const EVENT = "0193a0b2-7c1d-7e2f-8a3b-4c5d6e7f8091";
 const open = (key: string) => `core:${key.replace("notice.open.", "")}`;
@@ -45,6 +45,7 @@ describe("with no app installed", () => {
         expect(scopeOffered(searchScope("records"), ["crm", "tasks"])).toBe(false);
         expect(detectCommand("/crm acme")).toBeNull();
         expect(launcherParsersOf("clock")).toEqual([]);
+        expect(callControlRoute()).toBeNull();
     });
 });
 
@@ -108,6 +109,11 @@ describe("with the apps installed", () => {
         expect(clock).toMatchObject({ app: "calendar", post: "/api/calendar/time/quick" });
         expect(clock!.opens.timer).toBe("/calendar/time?tab=timers");
     });
+
+    it("asks for control of a call's shared screen through the app that declares it", () => {
+        registerPackageIntegrations();
+        expect(callControlRoute()).toBe("/api/remote-desktops/call-control");
+    });
 });
 
 describe("an app's declaration", () => {
@@ -139,6 +145,13 @@ describe("an app's declaration", () => {
         expect(view?.screenKinds.map((entry) => entry.route)).toEqual(["/bakery/o/[id]"]);
         expect(view?.references).toEqual([]);
         expect(view?.launcherParsers).toEqual([]);
+    });
+
+    it("keeps a call control route only when it is one of its own", () => {
+        const own = new Set(["/bakery", "/api/bakery/control"]);
+        expect(integrationsView("bakery", { callControl: { route: "/api/bakery/control" } }, own, "en-US")?.callControl).toBe("/api/bakery/control");
+        expect(integrationsView("bakery", { callControl: { route: "/api/chat/control" } }, own, "en-US")?.callControl).toBeUndefined();
+        expect(integrationsView("bakery", {}, own, "en-US")?.callControl).toBeUndefined();
     });
 
     it("is refused whole when malformed, and adds record words only to an app that searches records", () => {

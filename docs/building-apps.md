@@ -227,7 +227,8 @@ All six keys are required. Keep them equal to what the extension returns.
 
 `polaris.integrations` (beside `catalog`) is how the app plugs into core's
 shared surfaces: screen kinds for Polar's context, record words for pasted
-links, notice targets. `{}` when it plugs into none. Read by
+links, notice targets, and `callControl` - the route a call asks when somebody
+wants control of a screen shared in it. `{}` when it plugs into none. Read by
 `lib/apps/app-integrations.ts`.
 
 ## Surfaces without a host reader

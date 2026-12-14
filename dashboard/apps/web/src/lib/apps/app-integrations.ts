@@ -119,6 +119,8 @@ export const appIntegrationsSchema = z.object({
         .default([]),
     /** The kinds of notification it sends. */
     notificationKinds: z.array(notificationKindSchema).max(32).default([]),
+    /** The route a call asks when somebody wants control of a screen shared in it (`GET` what the reader may do, `POST` the session). */
+    callControl: z.object({ route: API_ROUTE }).optional(),
 
     /* ---------------------------------------------------------------------- */
     /* Shortcuts, badges and automations (refactor/apps-automations-shortcuts-badges) */
@@ -214,6 +216,8 @@ export interface AppIntegrationsView {
     readonly searchesRecords: boolean;
     readonly recordWords: readonly string[];
     readonly launcherParsers: readonly AppIntegrations["launcherParsers"][number][];
+    /** Where a call asks for control of a shared screen, one of its own API routes. */
+    readonly callControl?: string;
     /** The top segments of its own routes: what its notification kinds' ids and groups may start with.
      *  These three are absent from a view that carries no notifications. */
     readonly namespaces?: readonly string[];
@@ -280,6 +284,7 @@ export function integrationsView(
             (entry) => own(entry.post) && Object.values(entry.opens).every((page) => own(page.split("?")[0]!))
         ),
         namespaces,
+        ...(block.callControl && own(block.callControl.route) ? { callControl: block.callControl.route } : {}),
         notificationGroups: block.notificationGroups,
         notificationKinds: block.notificationKinds.flatMap((kind) => {
             const group = kind.group ?? fallbackGroup;
@@ -392,6 +397,11 @@ export function appBadge(id: string): (AppBadgeView & { app: string }) | null {
         if (badge) return { ...badge, app: view.app };
     }
     return null;
+}
+
+/** The route of the installed app that answers control of a screen shared in a call; null when none does. */
+export function callControlRoute(): string | null {
+    return state.views.find((view) => view.callControl)?.callControl ?? null;
 }
 
 /** Every app's integrations registered now. */

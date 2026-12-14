@@ -43,6 +43,7 @@ import type { CallState } from "./call-state";
 import * as wire from "@/lib/chat/call-control";
 import { toPicture } from "@/lib/chat/call-annotate";
 import { desktopBridge } from "@/lib/desktop-bridge";
+import { callControlRoute } from "@/lib/apps/app-integrations";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { newSupportSecret, type SupportInputEvent } from "@polaris/core/support-protocol";
 import {
@@ -51,7 +52,6 @@ import {
     type SupportTicket
 } from "@/lib/chat/call-control-session";
 
-const ROUTE = "/api/remote-desktops/call-control";
 /** How often a sharer's app is asked again whether its share can be controlled (a share can change screen or turn into a window). */
 const OFFER_CHECK_MS = 10_000;
 /** How long a seat that was declined waits before its next ask reaches the sharer. */
@@ -67,7 +67,9 @@ interface Status {
 type Answer<T> = ({ ok: true } & T) | { ok: false; error: string };
 
 async function post<T>(body: unknown): Promise<Answer<T>> {
-    const response = await fetch(ROUTE, {
+    const route = callControlRoute();
+    if (!route) throw new Error("no app answers call control");
+    const response = await fetch(route, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body)
@@ -117,6 +119,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
     const { setControlOffer, sendControl, listenControl, sharing, roomName } = call;
     const me = call.participantId;
     const [status, setStatus] = useState<Status | null>(null);
+    const route = callControlRoute();
     const nameOf = useCallback(
         (seat: string) =>
             call.meeting?.participants.find((person) => person.id === seat)?.name ??
@@ -126,9 +129,12 @@ export function CallControlProvider({ call, children }: { call: CallState; child
 
     // What Remote desktops lets this person do here, asked once per call: the server decides, the screen follows.
     useEffect(() => {
-        if (!sendControl) return;
+        if (!sendControl || !route) {
+            setStatus(null);
+            return;
+        }
         let live = true;
-        fetch(ROUTE, { cache: "no-store" })
+        fetch(route, { cache: "no-store" })
             .then((response) => (response.ok ? response.json() : null))
             .then(
                 (answer: Status | null) =>
@@ -139,7 +145,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
         return () => {
             live = false;
         };
-    }, [sendControl]);
+    }, [route, sendControl]);
 
     // --- The sharer's side ------------------------------------------------------------
 
@@ -153,6 +159,8 @@ export function CallControlProvider({ call, children }: { call: CallState; child
         session: ControlSession;
     } | null>(null);
     const offering = useRef(false);
+    const granting = useRef(false);
+    const left = useRef(false);
     const declinedAt = useRef(new Map<string, number>());
 
     useEffect(() => {
@@ -181,7 +189,10 @@ export function CallControlProvider({ call, children }: { call: CallState; child
         };
     }, [setControlOffer, sharing, status?.host]);
 
-    const nextAsk = useCallback(() => setDeciding(queue.current.shift() ?? null), []);
+    const nextAsk = useCallback(
+        () => setDeciding(granting.current ? null : (queue.current.shift() ?? null)),
+        []
+    );
 
     const stopBeingControlled = useCallback(
         (notice?: string) => {
@@ -232,9 +243,11 @@ export function CallControlProvider({ call, children }: { call: CallState; child
     const allow = useCallback(() => {
         const ask = deciding;
         const desktop = desktopBridge()?.remoteControl;
-        nextAsk();
-        if (!ask || !me || !roomName || !sendControl || !desktop) return;
-        void (async () => {
+        if (granting.current) return;
+        if (!ask || !me || !roomName || !sendControl || !desktop) return nextAsk();
+        granting.current = true;
+        setDeciding(null);
+        const grant = async () => {
             const refuse = (title: string) => {
                 sendControl(ask.seat, { kind: "control-deny", id: ask.id });
                 toast.show({ key: "call-control", title });
@@ -253,6 +266,11 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                     hotkey: t("control.hotkey", { keys: "{keys}" })
                 })
                 .catch(() => false);
+            if (started && left.current) {
+                void desktop.stop().catch(() => undefined);
+                void post({ op: "end", id: granted.code.sessionId }).catch(() => undefined);
+                return;
+            }
             if (!started) {
                 void post({ op: "end", id: granted.code.sessionId }).catch(() => undefined);
                 const shareable = await desktop.available().catch(() => false);
@@ -291,7 +309,13 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                     id: ask.id
                 })
             );
-        })();
+        };
+        void grant()
+            .catch(() => undefined)
+            .finally(() => {
+                granting.current = false;
+                if (!left.current) nextAsk();
+            });
     }, [deciding, me, nameOf, nextAsk, roomName, sendControl, stopBeingControlled, t, toast]);
 
     // --- The asking side ------------------------------------------------------------
@@ -374,7 +398,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 }
                 const next = { seat: from, id: message.id, pub: message.pub };
                 setDeciding((now) => {
-                    if (now) {
+                    if (now || granting.current) {
                         queue.current.push(next);
                         return now;
                     }
@@ -466,14 +490,15 @@ export function CallControlProvider({ call, children }: { call: CallState; child
     ]);
 
     // Leaving the call ends whatever control there was.
-    useEffect(
-        () => () => {
+    useEffect(() => {
+        left.current = false;
+        return () => {
+            left.current = true;
             stopControlling();
             stopBeingControlled();
             for (const { timer } of pending.current.values()) window.clearTimeout(timer);
-        },
-        [stopBeingControlled, stopControlling]
-    );
+        };
+    }, [stopBeingControlled, stopControlling]);
 
     const value = useMemo<Control>(
         () => ({
@@ -534,7 +559,7 @@ function ControlConsentDialog() {
                         {t("control.consentBody", { name: ask ? control!.nameOf(ask.seat) : "" })}
                     </DialogDescription>
                 </DialogHeader>
-                <p className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+                <p className="flex gap-2 rounded-md border border-danger-edge bg-danger-soft p-3 text-sm text-danger">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                     <span className="min-w-0">{t("control.consentWarning")}</span>
                 </p>
@@ -601,6 +626,10 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
     const frame = useRef(0);
     const active = control?.controlling === owner;
     const send = control?.send;
+    const sending = useRef(send);
+    sending.current = send;
+    const keys = useRef(new Set<string>());
+    const buttons = useRef(new Set<0 | 1 | 2>());
 
     const queue = useCallback(
         (event: SupportInputEvent) => {
@@ -622,10 +651,31 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
         [send]
     );
 
+    const release = useCallback(() => {
+        const events: SupportInputEvent[] = batch.current.splice(0);
+        for (const b of buttons.current) events.push({ t: "button", b, down: false });
+        for (const code of keys.current) events.push({ t: "key", code, down: false });
+        buttons.current.clear();
+        keys.current.clear();
+        for (let at = 0; at < events.length; at += 32) sending.current?.(events.slice(at, at + 32));
+    }, []);
+
     useEffect(() => {
-        if (active) layer.current?.focus({ preventScroll: true });
-        return () => cancelAnimationFrame(frame.current);
-    }, [active]);
+        if (!active) return;
+        layer.current?.focus({ preventScroll: true });
+        const hidden = () => {
+            if (document.visibilityState === "hidden") release();
+        };
+        document.addEventListener("visibilitychange", hidden);
+        window.addEventListener("blur", release);
+        return () => {
+            document.removeEventListener("visibilitychange", hidden);
+            window.removeEventListener("blur", release);
+            cancelAnimationFrame(frame.current);
+            frame.current = 0;
+            release();
+        };
+    }, [active, release]);
 
     if (!active) return null;
     const at = (event: { clientX: number; clientY: number }) => {
@@ -642,6 +692,11 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
             aria-label={t("control.layer", { name: control!.nameOf(owner) })}
             className="absolute inset-0 z-10 cursor-default outline-none ring-2 ring-inset ring-primary"
             onContextMenu={(event) => event.preventDefault()}
+            onBlur={release}
+            onLostPointerCapture={() => {
+                for (const b of buttons.current) queue({ t: "button", b, down: false });
+                buttons.current.clear();
+            }}
             onPointerMove={(event) => {
                 const point = at(event);
                 if (point) queue({ t: "move", x: point[0], y: point[1] });
@@ -653,12 +708,14 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
                 event.preventDefault();
                 layer.current?.focus({ preventScroll: true });
                 layer.current?.setPointerCapture(event.pointerId);
+                buttons.current.add(b);
                 queue({ t: "move", x: point[0], y: point[1] });
                 queue({ t: "button", b, down: true });
             }}
             onPointerUp={(event) => {
                 const b = button(event.button);
-                if (b !== null) queue({ t: "button", b, down: false });
+                if (b === null || !buttons.current.delete(b)) return;
+                queue({ t: "button", b, down: false });
             }}
             onWheel={(event) => {
                 const dx = wire.wheelNotches(event.deltaX, event.deltaMode);
@@ -675,15 +732,17 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
                     code.startsWith("Arrow") ||
                     code === "Backspace" ||
                     code === "Delete"
-                )
+                ) {
+                    keys.current.add(code);
                     queue({ t: "key", code, down: true });
+                }
             }}
             onKeyUp={(event) => {
                 const code = wire.controlKey(event.code);
                 if (!code) return;
                 event.preventDefault();
                 event.stopPropagation();
-                queue({ t: "key", code, down: false });
+                if (keys.current.delete(code)) queue({ t: "key", code, down: false });
             }}
         />
     );
@@ -699,9 +758,9 @@ export function ControlStrip() {
             {control.controlledBy && (
                 <div
                     role="status"
-                    className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs"
+                    className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-xs"
                 >
-                    <MousePointerClick className="size-4 shrink-0 text-destructive" aria-hidden />
+                    <MousePointerClick className="size-4 shrink-0 text-danger" aria-hidden />
                     <span className="min-w-0 flex-[1_1_16rem]">
                         {t("control.beingControlled", {
                             name: control.nameOf(control.controlledBy)

@@ -146,14 +146,14 @@ function showIndicator(text: NonNullable<ReturnType<typeof parseControlStart>>, 
 }
 
 /** Start control for the page in `sender`; false when this computer cannot be controlled now. */
-export function startControl(sender: WebContents, raw: unknown, spawn: SpawnTracker = spawnPowerShell): boolean {
+export function startControl(sender: WebContents, raw: unknown, start: SpawnTracker = spawnPowerShell): boolean {
     const text = parseControlStart(raw);
     const shared = sharedScreen();
     if (!text || !shared || process.platform !== "win32") return false;
     if (active) stopControl("stopped");
     const releaseKey = holdGlobalKey(STOP_ACCELERATOR, () => stopControl("hotkey"));
     if (!releaseKey) return false;
-    const helper = spawn(inputHelperScript());
+    const helper = start(inputHelperScript());
     const lines = createInterface({ input: helper.stdout });
     lines.on("line", (line) => {
         if (line.trim() === "failed") stopControl("helper-failed");
