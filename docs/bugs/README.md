@@ -381,3 +381,5 @@ row by hand when its status changes.
 | BUG-0391 | Ctrl/Cmd+J and the search's keys did nothing while connected to a remote desktop session | Remote desktops; Desktop | Fixed, watching | dashboard/apps/remote-desktops/src/screens/polaris-keys.ts | 2026-12-14 |
 | BUG-0396 | The same computer counts as a new device on every sign-in, so its sessions end after 7 days | Auth; Session risk | Fixed, watching | dashboard/apps/web/src/lib/session-risk/engine.ts | 2026-12-14 |
 | BUG-0395 | Menus stay open over a remote desktop session | Remote desktops; Shell | Fixed, watching | dashboard/apps/remote-desktops/src/screens/outside-press.ts | 2026-12-14 |
+| BUG-0393 | A Polar chat started a Claude Code session on its own, and a stopped session came back | Polar; Code sessions | Fixed, watching | dashboard/apps/web/src/lib/mcp/tools/sessions.ts | 2026-12-14 |
+| BUG-0394 | Deleted Polar chats and Code sessions come back, and a Claude chat could not be deleted | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/threads.ts | 2026-12-14 |
