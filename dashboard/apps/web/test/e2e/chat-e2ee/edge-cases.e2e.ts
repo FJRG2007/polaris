@@ -271,7 +271,8 @@ describe("sealed chat at its edges", () => {
         await dialog.getByRole("button", { name: session.securityText("keyRotation.confirm"), exact: true }).click();
         await session.confirmItIsYou(phone, dialog.getByRole("button", { name: session.securityText("keyRotation.confirm"), exact: true }));
         await dialog.getByText(session.securityText("keyRotation.done")).waitFor({ state: "visible", timeout: KEY_MS });
-        await dialog.getByRole("button", { name: session.securityText("keyRotation.close"), exact: true }).click();
+        await phone.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden", timeout: 30_000 });
 
         const after = await prisma.chatAccountKey.findUnique({ where: { userId: seed.users.wes }, select: { akVersion: true, hpkePublicKey: true } });
         expect(after?.akVersion, "the account key's version").toBe((before?.akVersion ?? 0) + 1);
