@@ -95,6 +95,32 @@ export function deviceMarkOf(
     return marks?.browserMark ?? marks?.machineMark ?? null;
 }
 
+/**
+ * Every mark a device presents: its browser's and its computer's. A device is
+ * known when any of them is, so a browser mark that is new (a cookie jar the
+ * desktop app or a browser did not keep) never hides a computer the account
+ * has used for months, and the computer's mark is recorded beside it.
+ */
+export function deviceMarksOf(
+    marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined
+): string[] {
+    return [...new Set([marks?.browserMark, marks?.machineMark])].filter(
+        (mark): mark is string => typeof mark === "string" && mark !== ""
+    );
+}
+
+/** One history out of the records of the marks one device presents. */
+function mergedHistory(rows: readonly DeviceHistory[]): DeviceHistory {
+    return rows.reduce((merged, row) => ({
+        firstSeenAt: row.firstSeenAt < merged.firstSeenAt ? row.firstSeenAt : merged.firstSeenAt,
+        sessions: Math.max(merged.sessions, row.sessions),
+        flaggedAt:
+            row.flaggedAt && (!merged.flaggedAt || row.flaggedAt > merged.flaggedAt)
+                ? row.flaggedAt
+                : merged.flaggedAt
+    }));
+}
+
 async function accountLimit(userId: string): Promise<number> {
     const row = await prisma.userSecurity.findUnique({
         where: { userId },
@@ -190,17 +216,18 @@ async function holdPassToPolicy(
 async function deviceHistory(
     userId: string,
     sessionId: string | null,
-    mark: string
+    marks: readonly string[]
 ): Promise<DeviceHistory | null> {
-    const own = await prisma.riskDevice.findUnique({
-        where: { userId_mark: { userId, mark } },
+    if (marks.length === 0) return null;
+    const own = await prisma.riskDevice.findMany({
+        where: { userId, mark: { in: [...marks] } },
         select: { firstSeenAt: true, sessions: true, flaggedAt: true }
     });
-    if (own) return own;
+    if (own.length > 0) return mergedHistory(own);
     const where = {
         userId,
         ...(sessionId ? { sessionId: { not: sessionId } } : {}),
-        OR: [{ browserMark: mark }, { machineMark: mark }]
+        OR: [{ browserMark: { in: [...marks] } }, { machineMark: { in: [...marks] } }]
     };
     const [first, sessions] = await Promise.all([
         prisma.sessionState.findFirst({
@@ -240,22 +267,24 @@ export async function openSessionRisk(input: {
 }): Promise<void> {
     try {
         const now = new Date();
-        const mark = deviceMarkOf(input.marks);
-        const history = mark ? await deviceHistory(input.userId, input.sessionId, mark) : null;
+        const marks = deviceMarksOf(input.marks);
+        const history = await deviceHistory(input.userId, input.sessionId, marks);
         const remembered = history ? await requestFromTrustedDevice(input.userId) : false;
         // A browser that sends no mark cannot be dated: it reads as new.
         const device = deviceTrustState(history, now, remembered);
-        if (mark && input.recordDevice !== false) {
-            await prisma.riskDevice.upsert({
-                where: { userId_mark: { userId: input.userId, mark } },
-                create: {
-                    userId: input.userId,
-                    mark,
-                    sessions: (history?.sessions ?? 0) + 1,
-                    firstSeenAt: history?.firstSeenAt ?? now
-                },
-                update: { sessions: { increment: 1 }, lastSeenAt: now }
-            });
+        if (input.recordDevice !== false) {
+            for (const mark of marks) {
+                await prisma.riskDevice.upsert({
+                    where: { userId_mark: { userId: input.userId, mark } },
+                    create: {
+                        userId: input.userId,
+                        mark,
+                        sessions: (history?.sessions ?? 0) + 1,
+                        firstSeenAt: history?.firstSeenAt ?? now
+                    },
+                    update: { sessions: { increment: 1 }, lastSeenAt: now }
+                });
+            }
         }
         const previous = await prisma.sessionState.findFirst({
             where: {
@@ -846,6 +875,105 @@ export async function ensureSessionRisk(input: {
 }
 
 /**
+ * A signed-in session, past every gate, showing the marks of the device it is
+ * on: each one is recorded against the account, so the device is known at its
+ * next sign-in. The first look (`openSessionRisk`) only sees what the session's
+ * first request carried; a mark that arrived later, or one the account never
+ * had recorded before the engine kept a register, is caught here.
+ *
+ * When the device turns out to be one the account knew before this session
+ * started, the session stops being held to the new-device length: its ceiling
+ * is set again from its own signals, exactly what a sign-in on that known
+ * device would have been given. A device first seen with this session is still
+ * new, and a flagged one is never lifted. Says whether the session was lifted.
+ * Never throws.
+ */
+export async function noteDeviceMarks(input: {
+    userId: string;
+    sessionId: string;
+    sessionCreatedAt: Date;
+    marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined;
+    risk: SessionRiskRow | null;
+}): Promise<boolean> {
+    try {
+        const marks = deviceMarksOf(input.marks);
+        if (marks.length === 0) return false;
+        const now = new Date();
+        const found = await prisma.riskDevice.findMany({
+            where: { userId: input.userId, mark: { in: marks } },
+            select: { mark: true, firstSeenAt: true, sessions: true, flaggedAt: true }
+        });
+        const history = found.length > 0 ? mergedHistory(found) : null;
+        const firstSeenAt =
+            history && history.firstSeenAt < input.sessionCreatedAt
+                ? history.firstSeenAt
+                : input.sessionCreatedAt;
+        for (const mark of marks) {
+            await prisma.riskDevice.upsert({
+                where: { userId_mark: { userId: input.userId, mark } },
+                create: {
+                    userId: input.userId,
+                    mark,
+                    sessions: Math.max(history?.sessions ?? 0, 1),
+                    firstSeenAt
+                },
+                update: { lastSeenAt: now }
+            });
+        }
+        const risk = input.risk;
+        const knownBefore =
+            history !== null &&
+            history.firstSeenAt < input.sessionCreatedAt &&
+            deviceTrustState(history, now) !== "flagged";
+        if (!risk || risk.deviceState !== "new" || !knownBefore) return false;
+        const reasons = storedReasons(risk.reasons).filter(
+            (reason) => reason.code !== "new-device"
+        );
+        const { decision, policy, ceiling } = await decide({
+            userId: input.userId,
+            reasons,
+            privateMode: risk.privateMode === true,
+            device: "known",
+            previousCeiling: null,
+            ageMinutes: (now.getTime() - input.sessionCreatedAt.getTime()) / 60_000
+        });
+        // Only the row as it was read: a racing request lifts it once.
+        const { count } = await prisma.sessionRisk.updateMany({
+            where: { sessionId: input.sessionId, deviceState: "new" },
+            data: {
+                deviceState: "known",
+                score: decision.score,
+                level: decision.level,
+                reasons: decision.reasons as unknown as Prisma.InputJsonValue,
+                ceilingMinutes: ceiling,
+                stepUpFactor: Math.min(risk.stepUpFactor ?? 1, policy.stepUpFactor),
+                policyReasons: policy.reasons as unknown as Prisma.InputJsonValue
+            }
+        });
+        if (count === 0) return false;
+        await recordAudit({
+            actorId: input.userId,
+            action: "account.session.risk",
+            targetType: "session",
+            targetId: input.sessionId,
+            metadata: {
+                score: decision.score,
+                level: decision.level,
+                reasons: decision.reasons.map((reason) => reason.code),
+                device: "known",
+                sessionMinutes: ceiling ?? 0,
+                policy: policy.reasons,
+                recognized: true
+            }
+        });
+        return true;
+    } catch (error) {
+        console.error("polaris: device marks not recorded:", error);
+        return false;
+    }
+}
+
+/**
  * Whether the second-step screen may offer "remember this device" to the account
  * signing in: only on a browser the account already knows. A new or flagged one
  * is never offered it. Read before any session exists, from the browser's own
@@ -853,9 +981,9 @@ export async function ensureSessionRisk(input: {
  */
 export async function rememberOffered(userId: string): Promise<boolean> {
     try {
-        const mark = deviceMarkOf(await requestDeviceMarks(null));
-        if (!mark) return false;
-        const state = deviceTrustState(await deviceHistory(userId, null, mark), new Date());
+        const marks = deviceMarksOf(await requestDeviceMarks(null));
+        if (marks.length === 0) return false;
+        const state = deviceTrustState(await deviceHistory(userId, null, marks), new Date());
         return state === "known" || state === "trusted";
     } catch {
         return false;

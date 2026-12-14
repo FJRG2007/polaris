@@ -448,18 +448,22 @@ function clearedWhere(userId: string, sessionId: string) {
 export async function deviceStanding(
     userId: string,
     sessionId: string,
-    mark: string | null
+    marks: readonly string[]
 ): Promise<{ known: boolean; firstDevice: boolean }> {
-    if (mark) {
-        const own = await prisma.riskDevice.findUnique({
-            where: { userId_mark: { userId, mark } },
+    if (marks.length > 0) {
+        // Every mark the device shows (its browser's and its computer's): known
+        // when any of them is, and never while any of them is flagged.
+        const own = await prisma.riskDevice.findMany({
+            where: { userId, mark: { in: [...marks] } },
             select: { flaggedAt: true }
         });
-        if (own) return { known: own.flaggedAt === null, firstDevice: false };
+        if (own.length > 0) {
+            return { known: own.every((row) => row.flaggedAt === null), firstDevice: false };
+        }
         const before = await prisma.sessionState.findFirst({
             where: {
                 ...clearedWhere(userId, sessionId),
-                OR: [{ browserMark: mark }, { machineMark: mark }]
+                OR: [{ browserMark: { in: [...marks] } }, { machineMark: { in: [...marks] } }]
             },
             select: { sessionId: true }
         });
@@ -497,8 +501,8 @@ export async function releaseNewDevice(state: {
     machineMark?: string | null;
 }): Promise<void> {
     try {
-        const mark = state.browserMark ?? state.machineMark ?? null;
-        if (mark) {
+        for (const mark of new Set([state.browserMark, state.machineMark])) {
+            if (!mark) continue;
             await prisma.riskDevice.upsert({
                 where: { userId_mark: { userId: state.userId, mark } },
                 create: { userId: state.userId, mark },

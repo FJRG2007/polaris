@@ -329,6 +329,8 @@ export const prisma = {
                 });
             return tables.riskDevices.get(key);
         },
+        findMany: async ({ where }: { where: Row }) =>
+            [...tables.riskDevices.values()].filter((row) => matches(row, where)),
         count: async ({ where }: { where: Row }) =>
             [...tables.riskDevices.values()].filter((row) => matches(row, where)).length
     },
@@ -369,6 +371,13 @@ export const engineModule = () => ({
     deviceMarkOf: (
         marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined
     ) => marks?.browserMark ?? marks?.machineMark ?? null,
+    deviceMarksOf: (
+        marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined
+    ) =>
+        [...new Set([marks?.browserMark, marks?.machineMark])].filter((mark): mark is string =>
+            Boolean(mark)
+        ),
+    noteDeviceMarks: async () => false,
     judgeSessionRisk: async () => null,
     afterStolenSession: async () => [],
     openSessionRisk: async (input: {

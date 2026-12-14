@@ -38,7 +38,9 @@ import { reportStolenAddress } from "@/lib/session-risk/firewall";
 import {
     afterStolenSession,
     deviceMarkOf,
+    deviceMarksOf,
     judgeSessionRisk,
+    noteDeviceMarks,
     openSessionRisk,
     type RiskVerdict
 } from "@/lib/session-risk/engine";
@@ -905,6 +907,22 @@ export async function guardSession({
             })
             .catch(() => undefined);
     }
+    // 7a. The device behind a session that is through every gate is one the
+    //     account knows from now on, under every mark it shows - on the same
+    //     clock as the stamp, and at once when a mark arrives the first request
+    //     did not carry. Never fatal.
+    if (stale || markChanges) {
+        await noteDeviceMarks({
+            userId,
+            sessionId,
+            sessionCreatedAt,
+            marks: {
+                browserMark: marks.browserMark ?? state.browserMark,
+                machineMark: marks.machineMark ?? state.machineMark
+            },
+            risk: state.risk ?? null
+        });
+    }
 
     return { ok: true, view: state };
 }
@@ -1279,7 +1297,7 @@ async function createSessionState(input: {
         : await judgeNewDevice({
               userId: input.userId,
               sessionId: input.sessionId,
-              mark: deviceMarkOf(input.marks),
+              marks: deviceMarksOf(input.marks),
               limits: input.limits,
               isAdmin: input.isAdmin,
               signIn,
@@ -1447,7 +1465,7 @@ async function createSessionState(input: {
 async function judgeNewDevice(input: {
     userId: string;
     sessionId: string;
-    mark: string | null;
+    marks: string[];
     limits: EffectiveSessionLimits;
     isAdmin: boolean;
     signIn: CollectedSignIn;
@@ -1462,7 +1480,7 @@ async function judgeNewDevice(input: {
     const { limits } = input;
     if (limits.newDevice === "off" && limits.newDeviceSessionMinutes === null) return null;
     try {
-        const standing = await seats.deviceStanding(input.userId, input.sessionId, input.mark);
+        const standing = await seats.deviceStanding(input.userId, input.sessionId, input.marks);
         if (standing.known) return { known: true, action: "allow", held: null, stepUp: null };
         const rule = limits.newDevice;
         const [hasPasskey, approver] = await Promise.all([
