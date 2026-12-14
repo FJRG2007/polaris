@@ -326,7 +326,7 @@ function OverrideDialog({
                                 placeholder={t("limits.overrides.search")}
                                 aria-label={t("limits.overrides.search")}
                             />
-                            <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+                            <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto overscroll-contain">
                                 {found === null ? (
                                     <li className={settingType.hint}>
                                         {t("limits.overrides.searching")}
