@@ -96,7 +96,13 @@ describe("agent_session_start from inside a session", () => {
     it("starts the new agent in the caller's own workspace, on the caller's server", async () => {
         mocks.getSession.mockResolvedValue(workspaceOnServer);
         await tool("agent_session_start").run(
-            { repo: "", title: "Tests", prompt: "Write the tests", agent: "claude", baseRef: "" } as never,
+            {
+                repo: "",
+                title: "Tests",
+                prompt: "Write the tests",
+                agent: "claude",
+                baseRef: ""
+            } as never,
             asSession(BACKEND) as never
         );
         const created = mocks.createSession.mock.calls[0][0];
@@ -122,7 +128,11 @@ describe("agent_session_start from inside a session", () => {
     });
 
     it("lands on the caller's repository, on a branch of its own, when it has one", async () => {
-        mocks.getSession.mockResolvedValue({ ...workspaceOnServer, repoId: "repo-9", place: "local" });
+        mocks.getSession.mockResolvedValue({
+            ...workspaceOnServer,
+            repoId: "repo-9",
+            place: "local"
+        });
         await tool("agent_session_start").run(
             { repo: "", title: "Api", prompt: "Go", agent: "claude", baseRef: "" } as never,
             asSession(BACKEND) as never
@@ -180,7 +190,9 @@ describe("agent_session_start from Polar's chat", () => {
 describe("agent_session_prompt between sessions", () => {
     it("tells the receiving agent who wrote and how to answer", async () => {
         mocks.getSession.mockImplementation(async (id: string) =>
-            id === BACKEND ? workspaceOnServer : { ...workspaceOnServer, id: FRONTEND, title: "Frontend" }
+            id === BACKEND
+                ? workspaceOnServer
+                : { ...workspaceOnServer, id: FRONTEND, title: "Frontend" }
         );
         await tool("agent_session_prompt").run(
             { sessionId: FRONTEND, text: "Which port does the API use?" } as never,

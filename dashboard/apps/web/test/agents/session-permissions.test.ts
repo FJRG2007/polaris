@@ -17,7 +17,11 @@ import {
     readPermissionRequest,
     settlesPermissions
 } from "@/lib/agents/session-permissions";
-import { claudeHookSettings, hookScript, PERMISSION_HOOK_TIMEOUT_SECONDS } from "@/lib/agents/session-hooks";
+import {
+    claudeHookSettings,
+    hookScript,
+    PERMISSION_HOOK_TIMEOUT_SECONDS
+} from "@/lib/agents/session-hooks";
 import { pushBody, vapidSubject } from "@/lib/notifications/web-push";
 import { arrivedDeployResults } from "@/lib/desktop-bridge";
 
@@ -36,11 +40,17 @@ describe("readPermissionRequest", () => {
             tool_input: { command: "npm test" },
             permission_suggestions: [SUGGESTION, "junk"]
         });
-        expect(asked).toEqual({ tool: "Bash", detail: "Bash: npm test", suggestions: [SUGGESTION] });
+        expect(asked).toEqual({
+            tool: "Bash",
+            detail: "Bash: npm test",
+            suggestions: [SUGGESTION]
+        });
     });
 
     it("is null for any other event", () => {
-        expect(readPermissionRequest({ hook_event_name: "PreToolUse", tool_name: "Bash" })).toBeNull();
+        expect(
+            readPermissionRequest({ hook_event_name: "PreToolUse", tool_name: "Bash" })
+        ).toBeNull();
         expect(readPermissionRequest("nonsense")).toBeNull();
     });
 });
@@ -53,7 +63,10 @@ describe("hookDecision", () => {
 
     it("allows and denies in Claude Code's shape", () => {
         expect(hookDecision("allow", "Bash", null)).toEqual({
-            hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } }
+            hookSpecificOutput: {
+                hookEventName: "PermissionRequest",
+                decision: { behavior: "allow" }
+            }
         });
         const denied = hookDecision("deny", "Bash", null) as {
             hookSpecificOutput: { decision: { behavior: string } };
@@ -76,15 +89,23 @@ describe("hookDecision", () => {
             hookSpecificOutput: { decision: { updatedPermissions: unknown[] } };
         };
         expect(always.hookSpecificOutput.decision.updatedPermissions).toEqual([
-            { type: "addRules", rules: [{ toolName: "Edit" }], behavior: "allow", destination: "session" }
+            {
+                type: "addRules",
+                rules: [{ toolName: "Edit" }],
+                behavior: "allow",
+                destination: "session"
+            }
         ]);
     });
 });
 
 describe("a request denied by a message", () => {
     const messageOf = (answer: unknown) =>
-        (hookDecision("deny", "Bash", null, answer) as { hookSpecificOutput: { decision: { message: string } } })
-            .hookSpecificOutput.decision.message;
+        (
+            hookDecision("deny", "Bash", null, answer) as {
+                hookSpecificOutput: { decision: { message: string } };
+            }
+        ).hookSpecificOutput.decision.message;
 
     it("tells the agent the person's own words as the reason", () => {
         expect(denialMessage({ feedback: "  use pnpm instead  " })).toBe(
@@ -94,13 +115,19 @@ describe("a request denied by a message", () => {
     });
 
     it("says a new message follows when the words go as one", () => {
-        expect(denialMessage({ byMessage: true })).toBe("The user declined this and sent a new message instead.");
-        expect(messageOf({ byMessage: true })).toBe("The user declined this and sent a new message instead.");
+        expect(denialMessage({ byMessage: true })).toBe(
+            "The user declined this and sent a new message instead."
+        );
+        expect(messageOf({ byMessage: true })).toBe(
+            "The user declined this and sent a new message instead."
+        );
     });
 
     it("keeps the plain refusal for a Deny pressed with nothing typed", () => {
         expect(denialMessage(null)).toBe("Denied from Polaris by the session owner.");
-        expect(denialMessage({ feedback: "   " })).toBe("Denied from Polaris by the session owner.");
+        expect(denialMessage({ feedback: "   " })).toBe(
+            "Denied from Polaris by the session owner."
+        );
         expect(denialMessage("junk")).toBe("Denied from Polaris by the session owner.");
         expect(messageOf(undefined)).toBe("Denied from Polaris by the session owner.");
     });
@@ -127,8 +154,16 @@ describe("denyPendingFor", () => {
     it("gives the words to a request that carries a reason, and tells the rest a message follows", async () => {
         const writes = fakeRequests({ carrying: 1, plain: 2 });
         expect(await denyPendingFor("s1", "u1", "  use pnpm  ")).toEqual({ denied: 3, carried: 1 });
-        expect(writes[0]?.where).toEqual({ sessionId: "s1", status: "pending", carriesReason: true });
-        expect(writes[0]?.data).toMatchObject({ status: "deny", answeredById: "u1", answer: { feedback: "use pnpm" } });
+        expect(writes[0]?.where).toEqual({
+            sessionId: "s1",
+            status: "pending",
+            carriesReason: true
+        });
+        expect(writes[0]?.data).toMatchObject({
+            status: "deny",
+            answeredById: "u1",
+            answer: { feedback: "use pnpm" }
+        });
         expect(writes[1]?.where).toEqual({ sessionId: "s1", status: "pending" });
         expect(writes[1]?.data).toMatchObject({ status: "deny", answer: { byMessage: true } });
         expect(touched).toEqual(["s1"]);
@@ -136,7 +171,10 @@ describe("denyPendingFor", () => {
 
     it("carries nothing when the message has files, so the message itself goes", async () => {
         const writes = fakeRequests({ carrying: 1, plain: 0 });
-        expect(await denyPendingFor("s1", "u1", "look at this", { withFiles: true })).toEqual({ denied: 1, carried: 0 });
+        expect(await denyPendingFor("s1", "u1", "look at this", { withFiles: true })).toEqual({
+            denied: 1,
+            carried: 0
+        });
         expect(writes[0]?.data.answer).toEqual({ byMessage: true });
     });
 
@@ -148,7 +186,9 @@ describe("denyPendingFor", () => {
     it("clips a long message to what a reason holds", async () => {
         const writes = fakeRequests({ carrying: 1, plain: 0 });
         await denyPendingFor("s1", "u1", "x".repeat(DENIAL_REASON_MAX + 50));
-        expect((writes[0]?.data.answer as { feedback: string }).feedback).toHaveLength(DENIAL_REASON_MAX);
+        expect((writes[0]?.data.answer as { feedback: string }).feedback).toHaveLength(
+            DENIAL_REASON_MAX
+        );
     });
 
     it("changes nothing and wakes nobody when no request is open", async () => {
@@ -160,7 +200,11 @@ describe("denyPendingFor", () => {
 
 describe("the permission hook", () => {
     it("asks Polaris for a permission prompt, a question or a plan, with a longer timeout", () => {
-        const script = hookScript("https://p.example/events", "tok", "https://p.example/permission");
+        const script = hookScript(
+            "https://p.example/events",
+            "tok",
+            "https://p.example/permission"
+        );
         expect(script).toContain("PermissionRequest");
         expect(script).toContain("'https://p.example/permission'");
         expect(script).toContain("curl -sf -m 125");
@@ -168,9 +212,13 @@ describe("the permission hook", () => {
         const settings = claudeHookSettings("/s/hook.sh") as {
             hooks: Record<string, { hooks: { timeout: number }[] }[]>;
         };
-        expect(settings.hooks.PermissionRequest![0]!.hooks[0]!.timeout).toBe(PERMISSION_HOOK_TIMEOUT_SECONDS);
+        expect(settings.hooks.PermissionRequest![0]!.hooks[0]!.timeout).toBe(
+            PERMISSION_HOOK_TIMEOUT_SECONDS
+        );
         // PreToolUse waits on an AskUserQuestion or ExitPlanMode answer.
-        expect(settings.hooks.PreToolUse![0]!.hooks[0]!.timeout).toBe(PERMISSION_HOOK_TIMEOUT_SECONDS);
+        expect(settings.hooks.PreToolUse![0]!.hooks[0]!.timeout).toBe(
+            PERMISSION_HOOK_TIMEOUT_SECONDS
+        );
         expect(settings.hooks.PostToolUse![0]!.hooks[0]!.timeout).toBe(5);
     });
 

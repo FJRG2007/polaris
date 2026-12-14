@@ -33,7 +33,12 @@ import { NO_OUTCOME, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
 import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
 import { polarUiTools, RENDER_UI_ENTRY } from "@/lib/polar/ui-tool";
 import { RENDER_UI_TOOL, wantsLayout } from "@/lib/polar/ui-tree";
-import { intentAnswerFor, intentTurnResponse, mightBeWidget, plainQuestion } from "@/lib/polar/intents/turn";
+import {
+    intentAnswerFor,
+    intentTurnResponse,
+    mightBeWidget,
+    plainQuestion
+} from "@/lib/polar/intents/turn";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import {
@@ -513,14 +518,20 @@ export async function POST(request: Request): Promise<Response> {
     let early: HookOutcome | null = null;
     if (question && !off.has(POLAR_VISUAL_TOOL) && mightBeWidget(question)) {
         // The person's own hooks still hear the question, and may refuse it.
-        const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch(() => null);
+        const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch(
+            () => null
+        );
         early = hooks
-            ? await hooks.run("UserPromptSubmit", { prompt: firstText(messages.at(-1)) }, request.signal).catch(
-                  () => NO_OUTCOME
-              )
+            ? await hooks
+                  .run("UserPromptSubmit", { prompt: firstText(messages.at(-1)) }, request.signal)
+                  .catch(() => NO_OUTCOME)
             : null;
         if (early && early.blocked !== null) {
-            return refusedTurn(messages, { code: "hook_blocked", reason: early.blocked.slice(0, 2_000) }, save);
+            return refusedTurn(
+                messages,
+                { code: "hook_blocked", reason: early.blocked.slice(0, 2_000) },
+                save
+            );
         }
         const display = await resolveDisplayPreferencesFor(user.id).catch(() => null);
         const zone = display?.timeZone && display.timeZone !== "auto" ? display.timeZone : "UTC";
@@ -542,7 +553,13 @@ export async function POST(request: Request): Promise<Response> {
             return null;
         });
         if (found) {
-            return intentTurnResponse({ messages, found, userId: user.id, threadId: body.data.threadId, save });
+            return intentTurnResponse({
+                messages,
+                found,
+                userId: user.id,
+                threadId: body.data.threadId,
+                save
+            });
         }
     }
 

@@ -131,7 +131,9 @@ describe("Code sessions in Polar's list", () => {
 
     it("shares a session from its row's menu", () => {
         list([session("a")]);
-        const menu = screen.getAllByRole("button", { name: "Conversation options" }).at(-1) as HTMLElement;
+        const menu = screen
+            .getAllByRole("button", { name: "Conversation options" })
+            .at(-1) as HTMLElement;
         fireEvent.keyDown(menu, { key: "Enter" });
         fireEvent.click(screen.getByRole("menuitem", { name: "Share" }));
         expect(screen.getByTestId("share-dialog").textContent).toBe("agents.session:a");
@@ -182,7 +184,11 @@ describe("Code sessions in Polar's list", () => {
     it("keeps a Shift press from highlighting text", () => {
         list([session("a")]);
         const row = screen.getByRole("button", { name: "Task a" });
-        const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true, shiftKey: true });
+        const event = new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+            shiftKey: true
+        });
         row.dispatchEvent(event);
         expect(event.defaultPrevented).toBe(true);
     });

@@ -26,7 +26,16 @@ type Verdict = "approved" | "user-approval";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each approval takes its own options
 type Approval = (input: unknown, options: any) => Verdict | Promise<Verdict>;
 
-const RESOURCE_KEYS = ["url", "command", "path", "filePath", "file_path", "query", "name", "id"] as const;
+const RESOURCE_KEYS = [
+    "url",
+    "command",
+    "path",
+    "filePath",
+    "file_path",
+    "query",
+    "name",
+    "id"
+] as const;
 
 /** What a call works on, from its input. */
 export function callResource(input: unknown): string {
@@ -49,15 +58,17 @@ export function withAgentRules<T extends ToolSet>(tools: T, rules: PermissionRul
     for (const [name, entry] of Object.entries(tools)) {
         if (toolDisabled(name, rules)) continue;
         const run = entry.execute;
-        out[name] = (run
-            ? {
-                  ...entry,
-                  execute: (input: unknown, options: never) =>
-                      matchingRule(name, callResource(input), rules)?.effect === "deny"
-                          ? { ok: false, text: deniedText(name) }
-                          : run(input as never, options)
-              }
-            : entry) as ToolSet[string];
+        out[name] = (
+            run
+                ? {
+                      ...entry,
+                      execute: (input: unknown, options: never) =>
+                          matchingRule(name, callResource(input), rules)?.effect === "deny"
+                              ? { ok: false, text: deniedText(name) }
+                              : run(input as never, options)
+                  }
+                : entry
+        ) as ToolSet[string];
     }
     return out as T;
 }

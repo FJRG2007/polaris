@@ -13,7 +13,9 @@ vi.mock("@/lib/agents/session-prompt-queue", async () => {
     const core = await import("@polaris/core");
     return {
         shouldQueuePrompt: (state: string, waiting: number) =>
-            state === "working" || state === "waiting" || (waiting > 0 && !core.isSessionOver(state as never))
+            state === "working" ||
+            state === "waiting" ||
+            (waiting > 0 && !core.isSessionOver(state as never))
     };
 });
 vi.mock("@/lib/agents/session-service", () => ({ readableFailure: () => "It could not be sent." }));
@@ -56,11 +58,14 @@ describe("delivering into a session", () => {
         expect(calls).toEqual(["send"]);
     });
 
-    it.each(["working", "waiting", "queued", "starting"])("queues it behind a %s session", async (state) => {
-        const { ports: p, calls } = ports(state);
-        expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ outcome: "queued" });
-        expect(calls).toEqual(["queue"]);
-    });
+    it.each(["working", "waiting", "queued", "starting"])(
+        "queues it behind a %s session",
+        async (state) => {
+            const { ports: p, calls } = ports(state);
+            expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ outcome: "queued" });
+            expect(calls).toEqual(["queue"]);
+        }
+    );
 
     it("queues it behind messages already waiting, even at the prompt", async () => {
         const { ports: p, calls } = ports("idle", { queuedCount: async () => 2 });
@@ -71,7 +76,12 @@ describe("delivering into a session", () => {
     it("sends the queue on when the turn ended between the read and the write", async () => {
         let reads = 0;
         const { ports: p, calls } = ports("working", {
-            session: async () => ({ id: "s", ownerId: "me", state: reads++ === 0 ? "working" : "idle", work: null })
+            session: async () => ({
+                id: "s",
+                ownerId: "me",
+                state: reads++ === 0 ? "working" : "idle",
+                work: null
+            })
         });
         await deliverIntoSession("s", "me", "hi", p);
         expect(calls).toEqual(["queue", "next"]);
@@ -102,7 +112,13 @@ describe("delivering into a session", () => {
 
     it("starts a session Polaris stopped to free a slot again, with the message", async () => {
         const { ports: p, calls } = ports("stopped", {
-            session: async () => ({ id: "s", ownerId: "me", state: "stopped", retired: true, work: null })
+            session: async () => ({
+                id: "s",
+                ownerId: "me",
+                state: "stopped",
+                retired: true,
+                work: null
+            })
         });
         expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ outcome: "reopened" });
         await Promise.resolve();
@@ -110,12 +126,21 @@ describe("delivering into a session", () => {
     });
 
     it("says it is queued when the reopened session waits for a slot", async () => {
-        const { ports: p } = ports("failed", { reopen: async () => ({ session: {}, queuedAt: 3 }) });
+        const { ports: p } = ports("failed", {
+            reopen: async () => ({ session: {}, queuedAt: 3 })
+        });
         expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ outcome: "queued" });
     });
 
     it("refuses a session whose work is held in its container", async () => {
-        const { ports: p } = ports("stopped", { session: async () => ({ id: "s", ownerId: "me", state: "stopped", work: { state: "kept" } }) });
+        const { ports: p } = ports("stopped", {
+            session: async () => ({
+                id: "s",
+                ownerId: "me",
+                state: "stopped",
+                work: { state: "kept" }
+            })
+        });
         expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ refusal: "kept" });
     });
 
@@ -135,6 +160,9 @@ describe("delivering into a session", () => {
                 throw new Error("ssh: /home/x/.ssh/id_rsa denied");
             }
         });
-        expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ refusal: "failed", message: "It could not be sent." });
+        expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({
+            refusal: "failed",
+            message: "It could not be sent."
+        });
     });
 });

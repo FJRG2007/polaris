@@ -28,7 +28,10 @@ import {
 const OVER: core.AgentSessionState[] = ["stopped", "failed"];
 
 /** The where clause of a Sessions screen page. Pure, so the scope is asserted. */
-export function sessionListWhere(userId: string, query: SessionListQuery): Prisma.AgentSessionWhereInput {
+export function sessionListWhere(
+    userId: string,
+    query: SessionListQuery
+): Prisma.AgentSessionWhereInput {
     const and: Prisma.AgentSessionWhereInput[] = [];
     switch (query.status) {
         case "live":
@@ -41,7 +44,12 @@ export function sessionListWhere(userId: string, query: SessionListQuery): Prism
             and.push({ state: { in: ["queued", "starting", "working"] }, turnFailedAt: null });
             break;
         case "failed":
-            and.push({ OR: [{ state: "failed" }, { turnFailedAt: { not: null }, state: { not: "stopped" } }] });
+            and.push({
+                OR: [
+                    { state: "failed" },
+                    { turnFailedAt: { not: null }, state: { not: "stopped" } }
+                ]
+            });
             break;
         case "done":
             and.push({ state: "stopped" });
@@ -51,7 +59,9 @@ export function sessionListWhere(userId: string, query: SessionListQuery): Prism
     }
     const after = query.after ? readSessionCursor(query.after) : null;
     if (after)
-        and.push({ OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] });
+        and.push({
+            OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }]
+        });
     if (query.q) and.push({ title: { contains: query.q, mode: "insensitive" } });
     return {
         startedById: userId,
@@ -75,7 +85,10 @@ const ROW_SELECT = {
 type RowRecord = Prisma.AgentSessionGetPayload<{ select: typeof ROW_SELECT }>;
 
 /** One stored session as a row; `label` words its state. Pure. */
-export function rowOf(record: RowRecord, label: (state: core.AgentSessionState) => string): SessionListRow {
+export function rowOf(
+    record: RowRecord,
+    label: (state: core.AgentSessionState) => string
+): SessionListRow {
     const state = (core.AGENT_SESSION_STATES as readonly string[]).includes(record.state)
         ? (record.state as core.AgentSessionState)
         : "failed";
@@ -119,7 +132,11 @@ export async function listSessionRows(
 /** Archive (take out of the Code history) or bring back one of the person's
  *  sessions. Archiving only a finished one: a live one is still being worked
  *  on. False when nothing changed. */
-export async function setArchived(userId: string, sessionId: string, archived: boolean): Promise<boolean> {
+export async function setArchived(
+    userId: string,
+    sessionId: string,
+    archived: boolean
+): Promise<boolean> {
     const { count } = await prisma.agentSession.updateMany({
         where: archived
             ? { id: sessionId, startedById: userId, state: { in: OVER }, polarHiddenAt: null }
@@ -175,7 +192,9 @@ export async function actOnChild(
     const state = child.state as core.AgentSessionState;
     try {
         if (action === "archive") {
-            return (await setArchived(userId, child.id, true)) ? { ok: true } : { refusal: "notFinished" };
+            return (await setArchived(userId, child.id, true))
+                ? { ok: true }
+                : { refusal: "notFinished" };
         }
         if (core.isSessionOver(state)) return { refusal: "notLive" };
         if (action === "interrupt") {
@@ -197,7 +216,10 @@ export async function actOnChild(
  * receiving agent reads it: who sent it and how to answer, since the receiver
  * cannot otherwise tell it from its person. Pure.
  */
-export function messageFromSession(sender: { id: string; title: string } | null, text: string): string {
+export function messageFromSession(
+    sender: { id: string; title: string } | null,
+    text: string
+): string {
     if (!sender) return text;
     return `[Message from the agent session "${sender.title.replace(/["\n\r]/g, " ").slice(0, 80)}" (${sender.id}). To reply, send a message back to session ${sender.id}.]\n\n${text}`;
 }

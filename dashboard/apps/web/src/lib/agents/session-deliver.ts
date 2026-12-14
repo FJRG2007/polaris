@@ -43,7 +43,8 @@ export type DeliveryRefusal =
     /** The machine would not take it. */
     | "failed";
 
-export type DeliveryResult = { outcome: DeliveryOutcome } | { refusal: DeliveryRefusal; message?: string };
+export type DeliveryResult =
+    { outcome: DeliveryOutcome } | { refusal: DeliveryRefusal; message?: string };
 
 /** The ports a delivery reaches, so the routing is asserted without a machine. */
 export interface DeliveryPorts {
@@ -91,13 +92,17 @@ export async function deliverIntoSession(
         if (!session) return { refusal: "gone" };
         if (core.isSessionOver(session.state)) {
             if (session.work?.state === "kept") return { refusal: "kept" };
-            if (session.state === "stopped" && !session.retired && !byPerson) return { refusal: "stopped" };
+            if (session.state === "stopped" && !session.retired && !byPerson)
+                return { refusal: "stopped" };
             const admission = await ports.reopen(sessionId, ownerId, text);
             if (admission) {
                 if (admission.startError)
                     return {
                         refusal: "failed",
-                        message: sessions.readableFailure(admission.startError, `reopening ${sessionId} for a delivery`)
+                        message: sessions.readableFailure(
+                            admission.startError,
+                            `reopening ${sessionId} for a delivery`
+                        )
                     };
                 if (admission.queuedAt !== null) return { outcome: "queued" };
                 // The terminal is a clone and an install away; the delivery
@@ -113,7 +118,10 @@ export async function deliverIntoSession(
         // Awaited here, so a failure below is caught here.
         return await live(session, ownerId, text, ports);
     } catch (error) {
-        return { refusal: "failed", message: sessions.readableFailure(error, `delivering into ${sessionId}`) };
+        return {
+            refusal: "failed",
+            message: sessions.readableFailure(error, `delivering into ${sessionId}`)
+        };
     }
 }
 

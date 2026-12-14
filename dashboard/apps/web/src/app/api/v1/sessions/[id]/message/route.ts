@@ -36,7 +36,13 @@ export const POST = sessionApiRoute("agents.manage", true, async (context) => {
     const body = sessionMessageBody.parse(await readBody(context.request));
     const id = z.string().uuid().safeParse(context.params.id);
     if (!id.success) throw new SessionApiRefusal(...REFUSALS.gone!);
-    const result = await sendBetweenSessions(context.principal.userId, body.from, id.data, body.text);
-    if ("refusal" in result) throw new SessionApiRefusal(...(REFUSALS[result.refusal] ?? REFUSALS.failed!));
+    const result = await sendBetweenSessions(
+        context.principal.userId,
+        body.from,
+        id.data,
+        body.text
+    );
+    if ("refusal" in result)
+        throw new SessionApiRefusal(...(REFUSALS[result.refusal] ?? REFUSALS.failed!));
     return answer({ delivery: result.outcome });
 });

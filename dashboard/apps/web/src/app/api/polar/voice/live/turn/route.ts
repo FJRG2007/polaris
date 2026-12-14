@@ -61,9 +61,14 @@ export async function POST(request: Request): Promise<Response> {
         { id: assistant.id, role: "assistant", parts: [{ type: "text", text: assistant.text }] }
     ];
     try {
-        await savePolarMessages(user.id, threadId, messages, (index) => (index === 0 ? parentId : said.id));
+        await savePolarMessages(user.id, threadId, messages, (index) =>
+            index === 0 ? parentId : said.id
+        );
     } catch (error) {
-        console.error("polar: could not save a live voice turn", error instanceof Error ? error.name : "error");
+        console.error(
+            "polar: could not save a live voice turn",
+            error instanceof Error ? error.name : "error"
+        );
         return refuse("failed", 500);
     }
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });

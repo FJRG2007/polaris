@@ -225,7 +225,11 @@ export async function polarTools(
                 }
                 // A list the chat draws from `data` is not written out again (`tool-results.ts`).
                 const listed = outcome.ok && listTreeOf({ data: outcome.data }) !== null;
-                return { ok: outcome.ok, text: listed ? `${outcome.text}\n\n${SHOWN_NOTE}` : outcome.text, data: outcome.data };
+                return {
+                    ok: outcome.ok,
+                    text: listed ? `${outcome.text}\n\n${SHOWN_NOTE}` : outcome.text,
+                    data: outcome.data
+                };
             }
         });
         if (writes) {

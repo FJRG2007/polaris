@@ -125,13 +125,19 @@ const reach = {
     asked: [] as unknown[],
     linked: true,
     connected: [] as string[],
-    connect: { id: "33333333-3333-4333-8333-333333333333", name: "acme/new" } as Record<string, unknown>
+    connect: { id: "33333333-3333-4333-8333-333333333333", name: "acme/new" } as Record<
+        string,
+        unknown
+    >
 };
 vi.mock("@/lib/agents/reachable-repos", () => ({
     reachableRepoPage: async (_owner: string, request: { query: string }) => {
         reach.asked.push(request);
         const query = request.query.trim().toLowerCase();
-        return { items: reach.repos.filter((repo) => repo.name.toLowerCase().includes(query)), next: null };
+        return {
+            items: reach.repos.filter((repo) => repo.name.toLowerCase().includes(query)),
+            next: null
+        };
     },
     connectSessionRepo: async (_owner: string, fullName: string) => {
         reach.connected.push(fullName);
@@ -315,7 +321,9 @@ describe("the message queue", () => {
     });
 
     it("shows what waits to the person who may steer, and to nobody else", async () => {
-        queue.waiting = [{ id: QUEUED, text: "then add tests", at: "2026-10-20T10:00:05.000Z", files: 0 }];
+        queue.waiting = [
+            { id: QUEUED, text: "then add tests", at: "2026-10-20T10:00:05.000Z", files: 0 }
+        ];
         state.held = new Set(["agents.read", "agents.manage"]);
         expect((await polarCodeThread(USER, SESSION))?.waiting).toEqual(queue.waiting);
         state.held = new Set(["agents.read"]);
@@ -324,9 +332,14 @@ describe("the message queue", () => {
 
     it("edits a waiting message and says when it already went", async () => {
         state.held = new Set(["agents.read", "agents.manage"]);
-        expect(await polarCodeQueue(USER, { action: "edit", sessionId: SESSION, id: QUEUED, text: " new words " })).toEqual(
-            {}
-        );
+        expect(
+            await polarCodeQueue(USER, {
+                action: "edit",
+                sessionId: SESSION,
+                id: QUEUED,
+                text: " new words "
+            })
+        ).toEqual({});
         expect(queue.edited).toEqual([`${QUEUED}:new words`]);
         expect(
             await polarCodeQueue(USER, {
@@ -341,26 +354,36 @@ describe("the message queue", () => {
     it("takes a message back with its words, for the reply box", async () => {
         state.held = new Set(["agents.read", "agents.manage"]);
         queue.takenBack = "then add tests";
-        expect(await polarCodeQueue(USER, { action: "remove", sessionId: SESSION, id: QUEUED })).toEqual({
+        expect(
+            await polarCodeQueue(USER, { action: "remove", sessionId: SESSION, id: QUEUED })
+        ).toEqual({
             text: "then add tests"
         });
         queue.takenBack = null;
-        expect(await polarCodeQueue(USER, { action: "remove", sessionId: SESSION, id: QUEUED })).toEqual({
+        expect(
+            await polarCodeQueue(USER, { action: "remove", sessionId: SESSION, id: QUEUED })
+        ).toEqual({
             gone: true
         });
     });
 
     it("refuses a reader, a malformed change and somebody else's session", async () => {
         state.held = new Set(["agents.read"]);
-        expect(await polarCodeQueue(USER, { action: "remove", sessionId: SESSION, id: QUEUED })).toEqual({
+        expect(
+            await polarCodeQueue(USER, { action: "remove", sessionId: SESSION, id: QUEUED })
+        ).toEqual({
             error: "t:code.noAccess"
         });
         state.held = new Set(["agents.read", "agents.manage"]);
-        expect(await polarCodeQueue(USER, { action: "remove", sessionId: "nope", id: QUEUED })).toEqual({
+        expect(
+            await polarCodeQueue(USER, { action: "remove", sessionId: "nope", id: QUEUED })
+        ).toEqual({
             error: "t:code.queue.invalid"
         });
         state.owner = false;
-        expect(await polarCodeQueue(USER, { action: "remove", sessionId: SESSION, id: QUEUED })).toEqual({
+        expect(
+            await polarCodeQueue(USER, { action: "remove", sessionId: SESSION, id: QUEUED })
+        ).toEqual({
             error: "t:code.queue.invalid"
         });
         state.owner = true;
@@ -376,7 +399,9 @@ describe("the transcript download", () => {
         const jsonl = await polarCodeTranscript(USER, SESSION, "jsonl");
         const lines = jsonl?.body.trimEnd().split("\n") ?? [];
         expect(JSON.parse(lines[0]!)).toMatchObject({ type: "session", id: SESSION });
-        expect(lines.slice(1).some((line) => (JSON.parse(line) as { text: string }).text === "Fix it")).toBe(true);
+        expect(
+            lines.slice(1).some((line) => (JSON.parse(line) as { text: string }).text === "Fix it")
+        ).toBe(true);
     });
 
     it("is nothing for somebody who cannot read Code sessions", async () => {
@@ -563,7 +588,10 @@ describe("polarCodeThread queued", () => {
         });
         // Nothing full any more: still waiting on the next sweep, no reason given.
         state.full = false;
-        expect((await polarCodeThread(USER, SESSION))?.queued).toEqual({ reason: null, position: 2 });
+        expect((await polarCodeThread(USER, SESSION))?.queued).toEqual({
+            reason: null,
+            position: 2
+        });
     });
 
     it("is null for a session that has started", async () => {
@@ -576,7 +604,9 @@ describe("polarCodeThread queued", () => {
 describe("polarCodeCancel", () => {
     it("refuses somebody who cannot steer sessions, and cancels nothing", async () => {
         state.held.add("agents.read");
-        expect(await polarCodeCancel(USER, { sessionId: SESSION })).toEqual({ error: "t:code.noAccess" });
+        expect(await polarCodeCancel(USER, { sessionId: SESSION })).toEqual({
+            error: "t:code.noAccess"
+        });
         expect(state.stopped).toEqual([]);
     });
 
@@ -610,7 +640,13 @@ describe("polarCodeStartLike", () => {
         state.startedWith = null;
         Object.assign(session, like);
         try {
-            expect(await polarCodeStartLike(USER, { from: SESSION, title: "Fix the docs", repository: null })).toEqual({
+            expect(
+                await polarCodeStartLike(USER, {
+                    from: SESSION,
+                    title: "Fix the docs",
+                    repository: null
+                })
+            ).toEqual({
                 id: "started"
             });
             expect(state.startedWith).toMatchObject({
@@ -624,7 +660,13 @@ describe("polarCodeStartLike", () => {
             });
             // A repository not among the person's starts nothing.
             state.startedWith = null;
-            expect(await polarCodeStartLike(USER, { from: SESSION, title: "X", repository: "acme/nowhere" })).toEqual({
+            expect(
+                await polarCodeStartLike(USER, {
+                    from: SESSION,
+                    title: "X",
+                    repository: "acme/nowhere"
+                })
+            ).toEqual({
                 error: "no_repository"
             });
             expect(state.startedWith).toBeNull();
@@ -641,7 +683,13 @@ describe("polarCodeStartLike", () => {
         reach.asked = [];
         Object.assign(session, like);
         try {
-            expect(await polarCodeStartLike(USER, { from: SESSION, title: "X", repository: " acme/web " })).toEqual({
+            expect(
+                await polarCodeStartLike(USER, {
+                    from: SESSION,
+                    title: "X",
+                    repository: " acme/web "
+                })
+            ).toEqual({
                 id: "started"
             });
             expect(reach.asked).toMatchObject([{ query: "acme/web" }]);
@@ -687,7 +735,11 @@ describe("polarCodeStart", () => {
         await polarCodeStart(USER, {
             prompt: "x",
             engine: "polaris-native",
-            pick: { source: "polar:openrouter", provider: "openrouter", model: "anthropic/claude-opus" }
+            pick: {
+                source: "polar:openrouter",
+                provider: "openrouter",
+                model: "anthropic/claude-opus"
+            }
         });
         // The model is called through Polaris with the session's token, so
         // nothing signs the agent in.
@@ -703,7 +755,11 @@ describe("polarCodeStart", () => {
         state.held.add("agents.manage");
         await polarCodeStart(USER, {
             prompt: "x",
-            pick: { source: "polar:openrouter", provider: "openrouter", model: "anthropic/claude-opus" }
+            pick: {
+                source: "polar:openrouter",
+                provider: "openrouter",
+                model: "anthropic/claude-opus"
+            }
         });
         expect(state.startedWith).toMatchObject({
             cli: "polaris-native",
@@ -714,7 +770,9 @@ describe("polarCodeStart", () => {
     it("refuses a pick that is not this person's or does not validate", async () => {
         state.held.add("agents.manage");
         state.startedWith = null;
-        expect(await polarCodeStart(USER, { prompt: "x", pick: { source: "account:someone-else" } })).toEqual({
+        expect(
+            await polarCodeStart(USER, { prompt: "x", pick: { source: "account:someone-else" } })
+        ).toEqual({
             error: "t:code.noSource"
         });
         expect(await polarCodeStart(USER, { prompt: "x", pick: { source: 42 } })).toEqual({
@@ -725,7 +783,12 @@ describe("polarCodeStart", () => {
 
     it("reads a start sent the old way as the source it meant", async () => {
         state.held.add("agents.manage");
-        await polarCodeStart(USER, { prompt: "x", cli: "opencode", accountId: PLAN, useMachineLogin: false });
+        await polarCodeStart(USER, {
+            prompt: "x",
+            cli: "opencode",
+            accountId: PLAN,
+            useMachineLogin: false
+        });
         expect(state.startedWith).toMatchObject({ cli: "claude", accountId: PLAN });
     });
 
@@ -821,7 +884,9 @@ describe("polarCodeConnectRepo", () => {
 
     it("refuses a reader, a malformed name, and says why GitHub would not", async () => {
         state.held = new Set(["agents.read"]);
-        expect(await polarCodeConnectRepo(USER, { fullName: "acme/new" })).toEqual({ error: "t:code.noAccess" });
+        expect(await polarCodeConnectRepo(USER, { fullName: "acme/new" })).toEqual({
+            error: "t:code.noAccess"
+        });
         state.held = new Set(["agents.read", "agents.manage"]);
         expect(await polarCodeConnectRepo(USER, { fullName: "not a repo" })).toEqual({
             error: "t:text.pickRepository"
@@ -834,7 +899,12 @@ describe("polarCodeConnectRepo", () => {
         expect(await polarCodeConnectRepo(USER, { fullName: "acme/gone" })).toEqual({
             error: "t:errors.accessUnchecked"
         });
-        const gap = { kind: "repo-not-selected", owner: "acme", repository: "acme/gone", url: "https://github.test" };
+        const gap = {
+            kind: "repo-not-selected",
+            owner: "acme",
+            repository: "acme/gone",
+            url: "https://github.test"
+        };
         reach.connect = { kind: "gap", gap };
         expect(await polarCodeConnectRepo(USER, { fullName: "acme/gone" })).toEqual({
             error: "t:errors.githubRepoNotSelected",

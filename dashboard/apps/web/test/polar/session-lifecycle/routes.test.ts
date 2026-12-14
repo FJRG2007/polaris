@@ -23,11 +23,14 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/session", () => ({
-    userHasManage: async (_user: unknown, permission: string) => (permission === "agents.manage" ? access.manage : access.read)
+    userHasManage: async (_user: unknown, permission: string) =>
+        permission === "agents.manage" ? access.manage : access.read
 }));
 vi.mock("@/lib/i18n/request", async () => {
     const { translatorFor } = await import("@/lib/i18n/translate");
-    return { getTranslations: async (namespace: string) => translatorFor("en-US", namespace as never) };
+    return {
+        getTranslations: async (namespace: string) => translatorFor("en-US", namespace as never)
+    };
 });
 vi.mock("@/lib/agents/session-lifecycle", () => ({
     listSessionRows: mocks.listSessionRows,
@@ -74,20 +77,34 @@ describe("the Polar lifecycle handlers", () => {
         access.read = false;
         access.manage = false;
         expect(await handlers.codeSessionList(USER, {})).toEqual({ error: expect.any(String) });
-        expect(await handlers.codeArchive(USER, { action: "unarchive", sessionId: ID })).toMatchObject({ ok: false });
-        expect(await handlers.codeTagEdit(USER, { action: "add", sessionId: ID, tags: ["x"] })).toMatchObject({ error: expect.any(String) });
-        expect(await handlers.codeSend(USER, { to: ID, text: "x" })).toMatchObject({ error: expect.any(String) });
-        expect(await handlers.codeScheduleAction(USER, { action: "fire", id: ID })).toMatchObject({ error: expect.any(String) });
-        expect(await handlers.codeWebhookEdit(USER, { action: "create", sessionId: ID })).toMatchObject({ error: expect.any(String) });
+        expect(
+            await handlers.codeArchive(USER, { action: "unarchive", sessionId: ID })
+        ).toMatchObject({ ok: false });
+        expect(
+            await handlers.codeTagEdit(USER, { action: "add", sessionId: ID, tags: ["x"] })
+        ).toMatchObject({ error: expect.any(String) });
+        expect(await handlers.codeSend(USER, { to: ID, text: "x" })).toMatchObject({
+            error: expect.any(String)
+        });
+        expect(await handlers.codeScheduleAction(USER, { action: "fire", id: ID })).toMatchObject({
+            error: expect.any(String)
+        });
+        expect(
+            await handlers.codeWebhookEdit(USER, { action: "create", sessionId: ID })
+        ).toMatchObject({ error: expect.any(String) });
         for (const mock of Object.values(mocks)) expect(mock).not.toHaveBeenCalled();
     });
 
     it("let somebody who only reads archive their own, but not change tags or send", async () => {
         access.manage = false;
         mocks.setArchived.mockResolvedValue(true);
-        expect(await handlers.codeArchive(USER, { action: "unarchive", sessionId: ID })).toEqual({ ok: true });
+        expect(await handlers.codeArchive(USER, { action: "unarchive", sessionId: ID })).toEqual({
+            ok: true
+        });
         expect(mocks.setArchived).toHaveBeenCalledWith("me", ID, false);
-        expect(await handlers.codeTagEdit(USER, { action: "add", sessionId: ID, tags: ["x"] })).toMatchObject({ error: expect.any(String) });
+        expect(
+            await handlers.codeTagEdit(USER, { action: "add", sessionId: ID, tags: ["x"] })
+        ).toMatchObject({ error: expect.any(String) });
     });
 
     it("pass the caller's own id down", async () => {
@@ -95,23 +112,37 @@ describe("the Polar lifecycle handlers", () => {
         await handlers.codeTagEdit(USER, { action: "add", sessionId: ID, tags: ["X"] });
         expect(mocks.editSessionTags).toHaveBeenCalledWith("me", ID, { add: ["x"] });
         mocks.renameTag.mockResolvedValue(2);
-        expect(await handlers.codeTagEdit(USER, { action: "rename", from: "a", to: "b" })).toEqual({ changed: 2 });
+        expect(await handlers.codeTagEdit(USER, { action: "rename", from: "a", to: "b" })).toEqual({
+            changed: 2
+        });
         expect(mocks.renameTag).toHaveBeenCalledWith("me", "a", "b");
         mocks.sendBetweenSessions.mockResolvedValue({ outcome: "queued" });
-        expect(await handlers.codeSend(USER, { from: OTHER, to: ID, text: "hi" })).toEqual({ outcome: "queued" });
+        expect(await handlers.codeSend(USER, { from: OTHER, to: ID, text: "hi" })).toEqual({
+            outcome: "queued"
+        });
         expect(mocks.sendBetweenSessions).toHaveBeenCalledWith("me", OTHER, ID, "hi", true);
     });
 
     it("refuse what does not parse, and a body with extra fields", async () => {
-        expect(await handlers.codeSessionList(USER, { view: "everything" })).toMatchObject({ error: expect.any(String) });
-        expect(await handlers.codeTagEdit(USER, { action: "add", sessionId: ID, tags: ["<x>"] })).toMatchObject({ error: expect.any(String) });
-        expect(await handlers.codeSend(USER, { to: ID, text: "x", as: "admin" })).toMatchObject({ error: expect.any(String) });
-        expect(await handlers.codeSend(USER, { to: ID, text: "" })).toMatchObject({ error: expect.any(String) });
+        expect(await handlers.codeSessionList(USER, { view: "everything" })).toMatchObject({
+            error: expect.any(String)
+        });
+        expect(
+            await handlers.codeTagEdit(USER, { action: "add", sessionId: ID, tags: ["<x>"] })
+        ).toMatchObject({ error: expect.any(String) });
+        expect(await handlers.codeSend(USER, { to: ID, text: "x", as: "admin" })).toMatchObject({
+            error: expect.any(String)
+        });
+        expect(await handlers.codeSend(USER, { to: ID, text: "" })).toMatchObject({
+            error: expect.any(String)
+        });
     });
 
     it("word every refusal from the catalog", async () => {
         mocks.editSessionTags.mockResolvedValue({ refusal: "tooMany" });
-        expect(await handlers.codeTagEdit(USER, { action: "add", sessionId: ID, tags: ["x"] })).toEqual({
+        expect(
+            await handlers.codeTagEdit(USER, { action: "add", sessionId: ID, tags: ["x"] })
+        ).toEqual({
             error: "A session holds at most 10 tags."
         });
         mocks.firePersonalScheduleNow.mockResolvedValue({ refusal: "busy" });
@@ -119,9 +150,17 @@ describe("the Polar lifecycle handlers", () => {
             error: "It ran moments ago. Wait a few seconds."
         });
         mocks.sendBetweenSessions.mockResolvedValue({ refusal: "queueFull" });
-        expect((await handlers.codeSend(USER, { to: ID, text: "x" })).error).not.toContain("sessionLifecycle");
+        expect((await handlers.codeSend(USER, { to: ID, text: "x" })).error).not.toContain(
+            "sessionLifecycle"
+        );
         mocks.actOnChild.mockResolvedValue({ refusal: "notLive" });
-        expect(await handlers.codeChildAction(USER, { action: "interrupt", parentId: ID, childId: OTHER })).toEqual({
+        expect(
+            await handlers.codeChildAction(USER, {
+                action: "interrupt",
+                parentId: ID,
+                childId: OTHER
+            })
+        ).toEqual({
             ok: false,
             error: "That session is not running."
         });

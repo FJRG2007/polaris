@@ -61,9 +61,8 @@ vi.mock("@/lib/agents/session-runtime", () => ({
     deliverFirstPrompt: vi.fn()
 }));
 
-const { admitSession, idleToRetire, makeRoom, sweepSessionQueue, IDLE_RETIRE_AFTER_MS } = await import(
-    "@/lib/agents/session-queue"
-);
+const { admitSession, idleToRetire, makeRoom, sweepSessionQueue, IDLE_RETIRE_AFTER_MS } =
+    await import("@/lib/agents/session-queue");
 
 const NOW = Date.UTC(2026, 10, 14, 13, 57);
 const capacityOf = (mine: number) => ({ mine, perAccount: 3, total: mine, totalCeiling: 12 });
@@ -128,7 +127,12 @@ describe("makeRoom", () => {
         // read is not stopped.
         expect(mocks.updateMany).toHaveBeenCalledExactlyOnceWith({
             where: { ...where, id: "oldest" },
-            data: { state: "stopped", finishedAt: new Date(NOW), retiredAt: new Date(NOW), tokenHash: null }
+            data: {
+                state: "stopped",
+                finishedAt: new Date(NOW),
+                retiredAt: new Date(NOW),
+                tokenHash: null
+            }
         });
     });
 
@@ -191,7 +195,9 @@ describe("admitSession", () => {
         const admitted = await admitSession(input, "Que hay en el repo?");
         expect(mocks.stopSession).toHaveBeenCalledExactlyOnceWith("yesterday");
         expect(admitted.queuedAt).toBeNull();
-        expect(mocks.createSession).toHaveBeenCalledWith(expect.not.objectContaining({ queued: true }));
+        expect(mocks.createSession).toHaveBeenCalledWith(
+            expect.not.objectContaining({ queued: true })
+        );
         expect(mocks.startSession).toHaveBeenCalledOnce();
     });
 
