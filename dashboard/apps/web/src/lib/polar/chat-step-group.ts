@@ -5,8 +5,9 @@
  * page read and a repository read, list or search fold by the shared verb;
  * a browser action folds with the same action; any other tool with itself.
  * Commands run on a server fold into "Ran 7 commands", each still a row of
- * its own when opened; one that exited non-zero stands alone, so a failure is
- * never hidden in a fold. Pure and client-safe.
+ * its own when opened; one that exited non-zero, was refused or timed out
+ * stands alone, so a failure is never hidden in a fold. Pure and
+ * client-safe.
  */
 
 import { browserStepOf } from "@/lib/polar/browser-steps";
@@ -19,6 +20,8 @@ import { TASK_TOOL } from "@/lib/polar/subagents/shared";
 
 export function chatStepGroup(name: string, input: unknown, output?: unknown): string | null {
     if (serverCommand.serverCommandOf(name, input)) {
+        const read = serverCommand.serverCommandOutput.safeParse(output);
+        if (read.success && (!read.data.ok || read.data.timedOut)) return null;
         const exit = commandExitOf(output);
         return exit === null || exit === 0 ? "command" : null;
     }

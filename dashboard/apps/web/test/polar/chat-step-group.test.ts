@@ -27,6 +27,13 @@ describe("server commands", () => {
         expect(chatStepGroup("server_run_command", input, { stdout: "", exitCode: 1 })).toBeNull();
         expect(chatStepGroup("server_run_command", input, "boom\nExit code 2")).toBeNull();
     });
+
+    it("keep a refused or timed-out run out of the fold", () => {
+        const input = { command: "ls", serverId: "srv-1" };
+        expect(chatStepGroup("server_run_command", input, { ok: true, exitCode: 0 })).toBe("command");
+        expect(chatStepGroup("server_run_command", input, { ok: false, text: "has not approved this command" })).toBeNull();
+        expect(chatStepGroup("server_run_command", input, { ok: true, exitCode: null, timedOut: true })).toBeNull();
+    });
 });
 
 describe("groupRuns", () => {
