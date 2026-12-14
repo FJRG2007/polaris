@@ -9,6 +9,8 @@
  * menu is open tells the document that a press landed outside it.
  */
 
+import { useEffect, type RefObject } from "react";
+
 /** Whether a floating menu or popover is open on the page. */
 function menuOpen(doc: Document): boolean {
     return doc.querySelector("[data-radix-popper-content-wrapper]") !== null;
@@ -32,4 +34,15 @@ export function relayOutsidePress(event: PointerEvent, doc: Document = document)
             button: 0
         })
     );
+}
+
+/** Relays a press on `frame` while a menu is open, for as long as it is mounted. */
+export function useOutsidePressRelay(frame: RefObject<HTMLElement | null>): void {
+    useEffect(() => {
+        const root = frame.current;
+        if (!root) return;
+        const onPress = (event: PointerEvent) => relayOutsidePress(event);
+        root.addEventListener("pointerdown", onPress, { capture: true });
+        return () => root.removeEventListener("pointerdown", onPress, { capture: true });
+    }, [frame]);
 }

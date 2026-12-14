@@ -4,27 +4,44 @@
  * remote screen stops every press it takes from reaching the page.
  */
 
+import { useRef } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { relayOutsidePress } from "@polaris-app/remote-desktops/src/screens/outside-press";
+import { cleanup, render } from "@testing-library/react";
+import { useOutsidePressRelay } from "@polaris-app/remote-desktops/src/screens/outside-press";
+
+/** The session's frame as `SessionScreen` wires it: the relay on its root. */
+function Frame() {
+    const frame = useRef<HTMLDivElement>(null);
+    useOutsidePressRelay(frame);
+    return (
+        <div ref={frame}>
+            <button id="trigger" aria-expanded="true" />
+            <canvas
+                id="screen"
+                // What noVNC does with a press on the remote screen.
+                ref={(node) => node?.addEventListener("pointerdown", (event) => event.stopPropagation())}
+            />
+        </div>
+    );
+}
 
 function stage(menuOpen: boolean) {
-    document.body.innerHTML = `
-        ${menuOpen ? '<div data-radix-popper-content-wrapper><div role="menu"></div></div>' : ""}
-        <div id="frame"><button id="trigger" aria-expanded="true"></button><canvas id="screen"></canvas></div>`;
-    const frame = document.getElementById("frame")!;
-    const screen = document.getElementById("screen")!;
-    // What noVNC does with a press on the remote screen.
-    screen.addEventListener("pointerdown", (event) => event.stopPropagation());
-    frame.addEventListener("pointerdown", (event) => relayOutsidePress(event as PointerEvent), { capture: true });
+    if (menuOpen) {
+        const menu = document.createElement("div");
+        menu.setAttribute("data-radix-popper-content-wrapper", "");
+        document.body.append(menu);
+    }
+    render(<Frame />);
     const heard: EventTarget[] = [];
     document.addEventListener("pointerdown", (event) => heard.push(event.target!));
-    return { screen, trigger: document.getElementById("trigger")!, heard };
+    return { screen: document.getElementById("screen")!, trigger: document.getElementById("trigger")!, heard };
 }
 
 const press = (target: Element) =>
     target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
 
 afterEach(() => {
+    cleanup();
     document.body.innerHTML = "";
 });
 
