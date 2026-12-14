@@ -10,9 +10,11 @@
  * session would do first, so that asks for a fresh proof; raising never does.
  *
  * Advanced protection is part of the profile: Lockdown turns it on, and Custom
- * has it as a rule. Turning it on asks for the fresh proof and two passkeys, as
- * enrolling always did; turning it off - a lower level, or unticking it - also
- * needs this session to have been opened with a passkey.
+ * carries it as the top level of "New sign-ins", the one rule merging the
+ * passkey requirement and advanced protection (`newSignInLevel`). Turning it on
+ * asks for the fresh proof and two passkeys, as enrolling always did; turning it
+ * off - a lower level, or a lower "New sign-ins" choice - also needs this
+ * session to have been opened with a passkey.
  *
  * "Always ask for the second step" has no switch on the account screen any
  * more: an account that has it on reads as Custom with remembered devices set to
