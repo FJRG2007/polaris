@@ -459,7 +459,14 @@ export async function listExtensionSessions(
         where: {
             userId,
             revokedAt: null,
-            ...(only ? { OR: [{ id: { in: [...only.ids] } }, { deviceKey: { in: [...only.deviceKeys] } }] } : {})
+            ...(only
+                ? {
+                      OR: [
+                          { id: { in: [...only.ids] } },
+                          { deviceKey: { in: [...only.deviceKeys] } }
+                      ]
+                  }
+                : {})
         },
         orderBy: { lastSeenAt: "desc" },
         select: {

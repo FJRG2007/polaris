@@ -50,7 +50,9 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         sessionState: {
             findMany: async ({ select }: { select: Row }) =>
-                "browserMark" in select ? states : states.map((state) => ({ sessionId: state["sessionId"] })),
+                "browserMark" in select
+                    ? states
+                    : states.map((state) => ({ sessionId: state["sessionId"] })),
             findFirst: async ({ where }: { where: Row }) =>
                 states.find((state) => state["sessionId"] === where["sessionId"]) ?? null
         },
@@ -115,7 +117,8 @@ vi.mock("@/lib/device-sessions/device-registry", () => ({
 }));
 
 const { sessionDevicesPage } = await import("@/lib/account-lists/session-devices");
-const { SESSION_DEVICE_FILTER_ALL, sessionDeviceListSchema } = await import("@/lib/account-lists/filters");
+const { SESSION_DEVICE_FILTER_ALL, sessionDeviceListSchema } =
+    await import("@/lib/account-lists/filters");
 const { encodeCursor } = await import("@/lib/pagination/cursor");
 
 const user = { id: ADA, sessionId: HERE };
@@ -151,7 +154,10 @@ describe("sessionDevicesPage", () => {
     });
 
     it("only reads under a search, reading just the rows on the devices it shows", async () => {
-        const narrowed = sessionDeviceListSchema.parse({ query: "firefox", filter: SESSION_DEVICE_FILTER_ALL });
+        const narrowed = sessionDeviceListSchema.parse({
+            query: "firefox",
+            filter: SESSION_DEVICE_FILTER_ALL
+        });
         const page = await sessionDevicesPage(user, narrowed, null);
         expect(calls.sync).toHaveLength(0);
         expect(calls.sessions).toEqual([[HERE, OTHER]]);
@@ -163,7 +169,10 @@ describe("sessionDevicesPage", () => {
     });
 
     it("only reads under a cut", async () => {
-        const cut = sessionDeviceListSchema.parse({ query: "", filter: { ...SESSION_DEVICE_FILTER_ALL, app: "browser" } });
+        const cut = sessionDeviceListSchema.parse({
+            query: "",
+            filter: { ...SESSION_DEVICE_FILTER_ALL, app: "browser" }
+        });
         await sessionDevicesPage(user, cut, null);
         expect(calls.sync).toHaveLength(0);
     });

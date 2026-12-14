@@ -110,7 +110,16 @@ export async function listDeviceSessions(
             where: {
                 ...liveWhere(userId, now),
                 ...(only
-                    ? { AND: [{ OR: [{ id: { in: [...only.ids] } }, { clientDeviceKey: { in: [...only.deviceKeys] } }] }] }
+                    ? {
+                          AND: [
+                              {
+                                  OR: [
+                                      { id: { in: [...only.ids] } },
+                                      { clientDeviceKey: { in: [...only.deviceKeys] } }
+                                  ]
+                              }
+                          ]
+                      }
                     : {})
             },
             orderBy: [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],

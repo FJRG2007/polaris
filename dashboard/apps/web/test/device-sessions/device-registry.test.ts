@@ -48,7 +48,11 @@ const tx = {
     sessionState: { updateMany: op("state.updateMany") },
     sessionDevice: {
         create: op("device.create", () => ({ id: NEW })),
-        findUnique: op("device.findUnique", () => ({ countries: " ", search: "", lastSeenAt: SEEN })),
+        findUnique: op("device.findUnique", () => ({
+            countries: " ",
+            search: "",
+            lastSeenAt: SEEN
+        })),
         update: op("device.update"),
         updateMany: op("device.updateMany"),
         deleteMany: op("device.deleteMany"),
@@ -66,10 +70,21 @@ vi.mock("@polaris/db", () => ({
     prisma: { $transaction: async (run: (client: typeof tx) => Promise<unknown>) => run(tx) }
 }));
 
-const { noteDeviceAddress, syncAccountDevices } = await import("@/lib/device-sessions/device-registry");
+const { noteDeviceAddress, syncAccountDevices } =
+    await import("@/lib/device-sessions/device-registry");
 
 function browserSession(id: string, mark: string, extra: Row = {}): Row {
-    return { kind: "session", id, browserMark: mark, app: "browser", os: "macOS", browser: "Firefox", ip: "203.0.113.4", lastSeenAt: SEEN, ...extra };
+    return {
+        kind: "session",
+        id,
+        browserMark: mark,
+        app: "browser",
+        os: "macOS",
+        browser: "Firefox",
+        ip: "203.0.113.4",
+        lastSeenAt: SEEN,
+        ...extra
+    };
 }
 
 beforeEach(() => {
@@ -80,19 +95,31 @@ beforeEach(() => {
 
 describe("syncAccountDevices", () => {
     it("puts two sessions of one browser on one new device and retires the rest", async () => {
-        const placed = await syncAccountDevices(ADA, [browserSession("s1", "mark-1"), browserSession("s2", "mark-1")] as never);
+        const placed = await syncAccountDevices(ADA, [
+            browserSession("s1", "mark-1"),
+            browserSession("s2", "mark-1")
+        ] as never);
         expect([...placed]).toEqual([
             ["s1", NEW],
             ["s2", NEW]
         ]);
         expect(steps[0]!.op).toBe("lock");
         expect(steps.filter((step) => step.op === "device.create")).toHaveLength(1);
-        const proofs = steps.find((step) => step.op === "proof.createMany")!.args as { data: Row[] };
-        expect(proofs.data).toEqual([{ userId: ADA, kind: "browser", value: "mark-1", deviceId: NEW }]);
-        const states = steps.find((step) => step.op === "state.updateMany")!.args as { where: Row; data: Row };
+        const proofs = steps.find((step) => step.op === "proof.createMany")!.args as {
+            data: Row[];
+        };
+        expect(proofs.data).toEqual([
+            { userId: ADA, kind: "browser", value: "mark-1", deviceId: NEW }
+        ]);
+        const states = steps.find((step) => step.op === "state.updateMany")!.args as {
+            where: Row;
+            data: Row;
+        };
         expect(states.where["sessionId"]).toEqual({ in: ["s1", "s2"] });
         expect(states.data).toEqual({ deviceId: NEW });
-        const retired = steps.find((step) => step.op === "device.updateMany")!.args as { where: Row };
+        const retired = steps.find((step) => step.op === "device.updateMany")!.args as {
+            where: Row;
+        };
         expect(retired.where["id"]).toEqual({ notIn: [NEW] });
     });
 
@@ -101,11 +128,18 @@ describe("syncAccountDevices", () => {
             { kind: "browser", value: "mark-1", deviceId: NEW },
             { kind: "key", value: "key-1", deviceId: OLD }
         ];
-        const placed = await syncAccountDevices(ADA, [browserSession("s1", "mark-1", { deviceKey: "key-1", app: "desktop" })] as never);
+        const placed = await syncAccountDevices(ADA, [
+            browserSession("s1", "mark-1", { deviceKey: "key-1", app: "desktop" })
+        ] as never);
         expect(placed.get("s1")).toBe(OLD);
-        const moved = steps.find((step) => step.op === "proof.updateMany")!.args as { where: Row; data: Row };
+        const moved = steps.find((step) => step.op === "proof.updateMany")!.args as {
+            where: Row;
+            data: Row;
+        };
         expect(moved).toEqual({ where: { deviceId: { in: [NEW] } }, data: { deviceId: OLD } });
-        const gone = steps.filter((step) => step.op === "device.deleteMany").map((step) => (step.args as { where: Row }).where);
+        const gone = steps
+            .filter((step) => step.op === "device.deleteMany")
+            .map((step) => (step.args as { where: Row }).where);
         expect(gone[0]).toEqual({ id: { in: [NEW] } });
         expect(steps.some((step) => step.op === "device.create")).toBe(false);
     });
@@ -120,7 +154,12 @@ describe("syncAccountDevices", () => {
 
 describe("noteDeviceAddress", () => {
     it("takes the account's lock before writing the address", async () => {
-        await noteDeviceAddress({ userId: ADA, deviceId: OLD, from: "203.0.113.4", to: "198.51.100.7" });
+        await noteDeviceAddress({
+            userId: ADA,
+            deviceId: OLD,
+            from: "203.0.113.4",
+            to: "198.51.100.7"
+        });
         expect(steps.map((step) => step.op)).toEqual(["lock", "address"]);
         expect(steps[1]!.args).toContain("ON CONFLICT");
     });

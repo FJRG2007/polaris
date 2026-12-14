@@ -149,7 +149,11 @@ export function describeOrigin(
 /** Every live session a user holds, newest first, as stored. */
 async function liveSessionRows(userId: string, only?: readonly string[]) {
     return prisma.session.findMany({
-        where: { userId, expiresAt: { gt: new Date() }, ...(only ? { id: { in: [...only] } } : {}) },
+        where: {
+            userId,
+            expiresAt: { gt: new Date() },
+            ...(only ? { id: { in: [...only] } } : {})
+        },
         orderBy: { createdAt: "desc" },
         select: {
             id: true,
@@ -271,7 +275,10 @@ function toSessionView(
  */
 /** Which of the sessions that let these rows in are still live, for a list read
  *  only in part - where the rows alone cannot say. */
-async function liveAuthorizers(userId: string, rows: readonly SessionRow[]): Promise<ReadonlySet<string>> {
+async function liveAuthorizers(
+    userId: string,
+    rows: readonly SessionRow[]
+): Promise<ReadonlySet<string>> {
     const ids = [...new Set(rows.flatMap((row) => row.state?.authorizedBySessionId ?? []))];
     if (ids.length === 0) return new Set();
     const live = await prisma.session.findMany({

@@ -15,7 +15,16 @@ import {
 const AT = new Date("2026-12-10T10:00:00Z");
 
 function row(id: string, extra: Partial<DeviceRowFacts> = {}): DeviceRowFacts {
-    return { kind: "session", id, app: "browser", os: "Windows", browser: "Chrome 140", ip: "192.0.2.10", lastSeenAt: AT, ...extra };
+    return {
+        kind: "session",
+        id,
+        app: "browser",
+        os: "Windows",
+        browser: "Chrome 140",
+        ip: "192.0.2.10",
+        lastSeenAt: AT,
+        ...extra
+    };
 }
 
 function groups(rows: DeviceRowFacts[], known = new Map<string, string>()) {
@@ -36,7 +45,9 @@ describe("unionDevices", () => {
 
     it("never joins identical-looking devices with no shared proof", () => {
         // Same system, browser, version and address: two laptops behind one router.
-        const twins = Array.from({ length: 50 }, (_, index) => row(`twin-${index}`, { browserMark: `mark-${index}` }));
+        const twins = Array.from({ length: 50 }, (_, index) =>
+            row(`twin-${index}`, { browserMark: `mark-${index}` })
+        );
         expect(groups(twins)).toHaveLength(50);
         // And rows with no proof at all are each a device of their own.
         const bare = Array.from({ length: 20 }, (_, index) => row(`bare-${index}`));
@@ -46,7 +57,12 @@ describe("unionDevices", () => {
     it("joins the desktop app, its command line and a paired extension by the device key", () => {
         expect(
             groups([
-                row("desktop", { app: "desktop", machineMark: "machine-1", deviceKey: "key-1", browserMark: "mark-d" }),
+                row("desktop", {
+                    app: "desktop",
+                    machineMark: "machine-1",
+                    deviceKey: "key-1",
+                    browserMark: "mark-d"
+                }),
                 row("cli", { kind: "cli", app: "cli", deviceKey: "key-1" }),
                 row("ext", { kind: "extension", app: "extension", deviceKey: "key-1" }),
                 row("chrome", { browserMark: "mark-c" })
@@ -55,9 +71,15 @@ describe("unionDevices", () => {
     });
 
     it("joins through a chain of proofs and through the device already on record", () => {
-        const known = new Map([["browser:mark-old", "device-1"], ["phone:phone-1", "device-1"]]);
+        const known = new Map([
+            ["browser:mark-old", "device-1"],
+            ["phone:phone-1", "device-1"]
+        ]);
         const components = unionDevices(
-            [row("new-tab", { browserMark: "mark-old" }), row("phone", { app: "phone", phoneKey: "phone-1" })],
+            [
+                row("new-tab", { browserMark: "mark-old" }),
+                row("phone", { app: "phone", phoneKey: "phone-1" })
+            ],
             known
         );
         expect(components).toHaveLength(1);
@@ -69,7 +91,10 @@ describe("unionDevices", () => {
             ["browser:mark-a", "0190-b"],
             ["machine:machine-1", "0190-a"]
         ]);
-        const components = unionDevices([row("webview", { browserMark: "mark-a", machineMark: "machine-1" })], known);
+        const components = unionDevices(
+            [row("webview", { browserMark: "mark-a", machineMark: "machine-1" })],
+            known
+        );
         expect(components[0]!.known).toEqual(["0190-a", "0190-b"]);
     });
 
@@ -87,14 +112,22 @@ describe("unionDevices", () => {
             for (let copy = 0; copy <= device % 3; copy += 1) {
                 const id = `d${device}-r${copy}`;
                 truth.set(id, `d${device}`);
-                rows.push(row(id, device % 2 ? { browserMark: `mark-${device}` } : { deviceKey: `key-${device}`, kind: copy ? "cli" : "session" }));
+                rows.push(
+                    row(
+                        id,
+                        device % 2
+                            ? { browserMark: `mark-${device}` }
+                            : { deviceKey: `key-${device}`, kind: copy ? "cli" : "session" }
+                    )
+                );
             }
         }
         const components = unionDevices(rows, new Map());
         const falseMerges = components.filter(
             (component) => new Set(component.rows.map((member) => truth.get(member.id))).size > 1
         ).length;
-        const splits = new Set(components.map((component) => truth.get(component.rows[0]!.id))).size;
+        const splits = new Set(components.map((component) => truth.get(component.rows[0]!.id)))
+            .size;
         expect(falseMerges).toBe(0);
         expect(splits).toBe(30);
         expect(components).toHaveLength(30);

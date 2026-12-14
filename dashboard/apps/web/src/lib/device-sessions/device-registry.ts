@@ -42,7 +42,11 @@ async function lockAccount(tx: Tx, userId: string): Promise<void> {
 }
 
 /** The device each proof is recorded against, by proof key. */
-async function recordedProofs(tx: Tx, userId: string, proofs: readonly Proof[]): Promise<Map<string, string>> {
+async function recordedProofs(
+    tx: Tx,
+    userId: string,
+    proofs: readonly Proof[]
+): Promise<Map<string, string>> {
     const known = new Map<string, string>();
     for (let at = 0; at < proofs.length; at += PROOF_CHUNK) {
         const chunk = proofs.slice(at, at + PROOF_CHUNK);
@@ -58,8 +62,14 @@ async function recordedProofs(tx: Tx, userId: string, proofs: readonly Proof[]):
 /** Fold `others` into `target`: their proofs, addresses and sessions become its. */
 async function mergeDevices(tx: Tx, target: string, others: readonly string[]): Promise<void> {
     if (others.length === 0) return;
-    await tx.sessionDeviceProof.updateMany({ where: { deviceId: { in: [...others] } }, data: { deviceId: target } });
-    await tx.sessionState.updateMany({ where: { deviceId: { in: [...others] } }, data: { deviceId: target } });
+    await tx.sessionDeviceProof.updateMany({
+        where: { deviceId: { in: [...others] } },
+        data: { deviceId: target }
+    });
+    await tx.sessionState.updateMany({
+        where: { deviceId: { in: [...others] } },
+        data: { deviceId: target }
+    });
     const moving = await tx.sessionDeviceAddress.findMany({
         where: { deviceId: { in: [...others] } },
         select: { ip: true, country: true, movedFrom: true, firstSeenAt: true, lastSeenAt: true }
@@ -71,7 +81,10 @@ async function mergeDevices(tx: Tx, target: string, others: readonly string[]): 
     });
     await tx.sessionDevice.deleteMany({ where: { id: { in: [...others] } } });
     if (firstSeen._min.firstSeenAt) {
-        await tx.sessionDevice.update({ where: { id: target }, data: { firstSeenAt: firstSeen._min.firstSeenAt } });
+        await tx.sessionDevice.update({
+            where: { id: target },
+            data: { firstSeenAt: firstSeen._min.firstSeenAt }
+        });
     }
 }
 
@@ -81,9 +94,16 @@ async function mergeDevices(tx: Tx, target: string, others: readonly string[]): 
 async function keepAddress(
     tx: Tx,
     deviceId: string,
-    address: { ip: string; country?: string | null; movedFrom?: string | null; firstSeenAt: Date; lastSeenAt: Date }
+    address: {
+        ip: string;
+        country?: string | null;
+        movedFrom?: string | null;
+        firstSeenAt: Date;
+        lastSeenAt: Date;
+    }
 ): Promise<void> {
-    const movedFrom = address.movedFrom && address.movedFrom !== address.ip ? address.movedFrom : null;
+    const movedFrom =
+        address.movedFrom && address.movedFrom !== address.ip ? address.movedFrom : null;
     const written = await tx.$queryRaw<{ inserted: boolean }[]>`
         INSERT INTO "SessionDeviceAddress" ("id", "deviceId", "ip", "country", "movedFrom", "firstSeenAt", "lastSeenAt")
         SELECT ${randomUUID()}::uuid, device."id", ${address.ip}, ${address.country ?? null}, ${movedFrom}, ${address.firstSeenAt}, ${address.lastSeenAt}
@@ -108,7 +128,9 @@ async function keepAddress(
             take: count - ADDRESSES_KEPT,
             select: { id: true }
         });
-        await tx.sessionDeviceAddress.deleteMany({ where: { id: { in: stale.map((row) => row.id) } } });
+        await tx.sessionDeviceAddress.deleteMany({
+            where: { id: { in: stale.map((row) => row.id) } }
+        });
     }
 }
 
@@ -117,7 +139,12 @@ async function keepAddress(
  * the account has signed in, so any other device on record is no longer live.
  * Returns the device id of every row, by row id.
  */
-async function settle(tx: Tx, userId: string, rows: readonly DeviceRowFacts[], whole: boolean): Promise<Map<string, string>> {
+async function settle(
+    tx: Tx,
+    userId: string,
+    rows: readonly DeviceRowFacts[],
+    whole: boolean
+): Promise<Map<string, string>> {
     await lockAccount(tx, userId);
     const allProofs = unionDevices(rows, new Map()).flatMap((component) => component.proofs);
     const known = await recordedProofs(tx, userId, allProofs);
@@ -156,7 +183,13 @@ async function settle(tx: Tx, userId: string, rows: readonly DeviceRowFacts[], w
         let target = component.known[0];
         if (!target) {
             const created = await tx.sessionDevice.create({
-                data: { userId, ...columns, countries: wordColumn(summary.countries), search: searchText, firstSeenAt: summary.lastSeenAt },
+                data: {
+                    userId,
+                    ...columns,
+                    countries: wordColumn(summary.countries),
+                    search: searchText,
+                    firstSeenAt: summary.lastSeenAt
+                },
                 select: { id: true }
             });
             target = created.id;
@@ -168,13 +201,22 @@ async function settle(tx: Tx, userId: string, rows: readonly DeviceRowFacts[], w
             });
             // Countries and the search text keep what the device was seen with
             // before, so an address it left is still found by its history.
-            const countries = new Set([...(held?.countries ?? "").trim().split(/\s+/).filter(Boolean), ...summary.countries.map((code) => code.toLowerCase())]);
-            const words = new Set([...(held?.search ?? "").split(" ").filter(Boolean), ...searchText.split(" ").filter(Boolean)]);
+            const countries = new Set([
+                ...(held?.countries ?? "").trim().split(/\s+/).filter(Boolean),
+                ...summary.countries.map((code) => code.toLowerCase())
+            ]);
+            const words = new Set([
+                ...(held?.search ?? "").split(" ").filter(Boolean),
+                ...searchText.split(" ").filter(Boolean)
+            ]);
             await tx.sessionDevice.update({
                 where: { id: target },
                 data: {
                     ...columns,
-                    lastSeenAt: held && held.lastSeenAt > summary.lastSeenAt ? held.lastSeenAt : summary.lastSeenAt,
+                    lastSeenAt:
+                        held && held.lastSeenAt > summary.lastSeenAt
+                            ? held.lastSeenAt
+                            : summary.lastSeenAt,
                     countries: wordColumn([...countries]),
                     search: [...words].join(" ").slice(0, 4000)
                 }
@@ -185,14 +227,25 @@ async function settle(tx: Tx, userId: string, rows: readonly DeviceRowFacts[], w
             // A proof recorded against a device just folded into this one was
             // moved by the merge; the rest are new.
             await tx.sessionDeviceProof.createMany({
-                data: missing.map((proof) => ({ userId, kind: proof.kind, value: proof.value, deviceId: target })),
+                data: missing.map((proof) => ({
+                    userId,
+                    kind: proof.kind,
+                    value: proof.value,
+                    deviceId: target
+                })),
                 skipDuplicates: true
             });
         }
-        const sessions = component.rows.filter((row) => row.kind === "session").map((row) => row.id);
+        const sessions = component.rows
+            .filter((row) => row.kind === "session")
+            .map((row) => row.id);
         if (sessions.length > 0) {
             await tx.sessionState.updateMany({
-                where: { userId, sessionId: { in: sessions }, OR: [{ deviceId: null }, { deviceId: { not: target } }] },
+                where: {
+                    userId,
+                    sessionId: { in: sessions },
+                    OR: [{ deviceId: null }, { deviceId: { not: target } }]
+                },
                 data: { deviceId: target }
             });
         }
@@ -202,7 +255,8 @@ async function settle(tx: Tx, userId: string, rows: readonly DeviceRowFacts[], w
                 await keepAddress(tx, target, {
                     ip: row.ip,
                     country: row.country,
-                    firstSeenAt: row.since && row.since < row.lastSeenAt ? row.since : row.lastSeenAt,
+                    firstSeenAt:
+                        row.since && row.since < row.lastSeenAt ? row.since : row.lastSeenAt,
                     lastSeenAt: row.lastSeenAt
                 });
             }
@@ -210,7 +264,10 @@ async function settle(tx: Tx, userId: string, rows: readonly DeviceRowFacts[], w
         live.push(target);
     }
     if (whole) {
-        await tx.sessionDevice.updateMany({ where: { userId, live: true, id: { notIn: live } }, data: { live: false } });
+        await tx.sessionDevice.updateMany({
+            where: { userId, live: true, id: { notIn: live } },
+            data: { live: false }
+        });
         // A device known only by rows of its own can never be recognized again
         // once they are gone, so it is not kept: only one with a browser,
         // machine, device or phone proof has a history worth continuing.
@@ -226,7 +283,10 @@ async function settle(tx: Tx, userId: string, rows: readonly DeviceRowFacts[], w
  * now: the sessions list calls this before reading its first page. Also the
  * backfill - a session from before devices were recorded is placed here.
  */
-export async function syncAccountDevices(userId: string, rows: readonly DeviceRowFacts[]): Promise<Map<string, string>> {
+export async function syncAccountDevices(
+    userId: string,
+    rows: readonly DeviceRowFacts[]
+): Promise<Map<string, string>> {
     return prisma.$transaction((tx) => settle(tx, userId, rows, true), { timeout: 20_000 });
 }
 
@@ -258,7 +318,13 @@ export async function noteDeviceAddress(input: {
         const now = new Date();
         await prisma.$transaction(async (tx) => {
             await lockAccount(tx, input.userId);
-            await keepAddress(tx, input.deviceId, { ip: input.to, country: input.country ?? null, movedFrom: input.from, firstSeenAt: now, lastSeenAt: now });
+            await keepAddress(tx, input.deviceId, {
+                ip: input.to,
+                country: input.country ?? null,
+                movedFrom: input.from,
+                firstSeenAt: now,
+                lastSeenAt: now
+            });
         });
     } catch (error) {
         console.error("polaris: device address not recorded:", error);

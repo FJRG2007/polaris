@@ -463,7 +463,10 @@ describe("in-use cap", () => {
 
         const tv = signIn(browser("tv"));
         expect(await visit(guard, tv)).toBe(limits.DEVICES_IN_USE_PATH);
-        await limits.takeOverSeat(stateOf(tv) as unknown as Parameters<Limits["takeOverSeat"]>[0], stack);
+        await limits.takeOverSeat(
+            stateOf(tv) as unknown as Parameters<Limits["takeOverSeat"]>[0],
+            stack
+        );
         expect(streams.every((signal) => signal.aborted)).toBe(true);
         expect(bystander.aborted).toBe(false);
 
@@ -479,7 +482,10 @@ describe("in-use cap", () => {
         expect(tables.sessions.size).toBe(2);
 
         // The laptop takes its seat back: its polls are served again, the TV's are not.
-        await limits.takeOverSeat(stateOf(laptop) as unknown as Parameters<Limits["takeOverSeat"]>[0], stack);
+        await limits.takeOverSeat(
+            stateOf(laptop) as unknown as Parameters<Limits["takeOverSeat"]>[0],
+            stack
+        );
         expect(await twoTabs(guard, laptop)).toEqual(["ok", "ok"]);
         expect(await visit(guard, laptop, false)).toBe("ok");
         expect(await visit(guard, tv, false)).toBe(limits.DEVICES_IN_USE_PATH);

@@ -117,7 +117,9 @@ export default async function SessionsPage() {
 
     // The first page placed sessions on devices after they were read above.
     const placedOn = new Map(
-        (devices?.items ?? []).flatMap((device) => device.sessions.map((session) => [session.id, device.id] as const))
+        (devices?.items ?? []).flatMap((device) =>
+            device.sessions.map((session) => [session.id, device.id] as const)
+        )
     );
     const sessions = listedSessions.map((session) => {
         const deviceId = placedOn.get(session.id);

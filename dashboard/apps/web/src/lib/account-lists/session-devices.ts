@@ -30,7 +30,11 @@ import {
     type ProofKind
 } from "@/lib/device-sessions/device-union";
 import { like, usedWithinWhere } from "./list-query";
-import { PLATFORM_OS_NAME, SESSION_DEVICE_FILTER_ALL, type sessionDeviceListSchema } from "./filters";
+import {
+    PLATFORM_OS_NAME,
+    SESSION_DEVICE_FILTER_ALL,
+    type sessionDeviceListSchema
+} from "./filters";
 
 /** Devices per page. Each carries its rows and addresses, so fewer than a plain list. */
 export const DEVICE_PAGE = 20;
@@ -105,7 +109,13 @@ async function readRows(userId: string, currentSessionId: string, scope?: RowSco
     const live = sessions.filter((session) => session.approval !== "pending");
     const marks = await prisma.sessionState.findMany({
         where: { userId, sessionId: { in: live.map((session) => session.id) } },
-        select: { sessionId: true, browserMark: true, machineMark: true, deviceKey: true, mobileKeyId: true }
+        select: {
+            sessionId: true,
+            browserMark: true,
+            machineMark: true,
+            deviceKey: true,
+            mobileKeyId: true
+        }
     });
     const markOf = new Map(marks.map((row) => [row.sessionId, row]));
     const facts: DeviceRowFacts[] = [
@@ -133,43 +143,37 @@ async function readRows(userId: string, currentSessionId: string, scope?: RowSco
                 lastSeenAt: new Date(session.lastSeenAt)
             };
         }),
-        ...deviceSessions.map(
-            (device): DeviceRowFacts => ({
-                kind: "cli",
-                id: device.id,
-                deviceKey: device.deviceKey,
-                app: device.kind,
-                appVersion: device.version,
-                os: device.os,
-                osVersion: device.osVersion,
-                hostname: device.hostname,
-                ip: device.lastUsedIp ?? device.signedInIp,
-                since: new Date(device.createdAt),
-                lastSeenAt: new Date(device.lastUsedAt ?? device.createdAt)
-            })
-        ),
-        ...extensions.map(
-            (extension): DeviceRowFacts => ({
-                kind: "extension",
-                id: extension.id,
-                deviceKey: extension.deviceKey,
-                app: "extension",
-                os: extension.os,
-                browser: extension.browser,
-                ip: extension.ip,
-                since: new Date(extension.createdAt),
-                lastSeenAt: new Date(extension.lastSeenAt)
-            })
-        ),
-        ...clients.map(
-            (client): DeviceRowFacts => ({
-                kind: "client",
-                id: client.id,
-                app: "client",
-                since: new Date(client.firstSeenAt),
-                lastSeenAt: new Date(client.lastSeenAt)
-            })
-        )
+        ...deviceSessions.map((device): DeviceRowFacts => ({
+            kind: "cli",
+            id: device.id,
+            deviceKey: device.deviceKey,
+            app: device.kind,
+            appVersion: device.version,
+            os: device.os,
+            osVersion: device.osVersion,
+            hostname: device.hostname,
+            ip: device.lastUsedIp ?? device.signedInIp,
+            since: new Date(device.createdAt),
+            lastSeenAt: new Date(device.lastUsedAt ?? device.createdAt)
+        })),
+        ...extensions.map((extension): DeviceRowFacts => ({
+            kind: "extension",
+            id: extension.id,
+            deviceKey: extension.deviceKey,
+            app: "extension",
+            os: extension.os,
+            browser: extension.browser,
+            ip: extension.ip,
+            since: new Date(extension.createdAt),
+            lastSeenAt: new Date(extension.lastSeenAt)
+        })),
+        ...clients.map((client): DeviceRowFacts => ({
+            kind: "client",
+            id: client.id,
+            app: "client",
+            since: new Date(client.firstSeenAt),
+            lastSeenAt: new Date(client.lastSeenAt)
+        }))
     ];
     return { sessions: live, extensions, deviceSessions, clients, facts };
 }
@@ -177,13 +181,19 @@ async function readRows(userId: string, currentSessionId: string, scope?: RowSco
 /** The rows the proofs on record put on these devices, so a page reads only its own. */
 async function rowsOnDevices(userId: string, deviceIds: readonly string[]): Promise<RowScope> {
     if (deviceIds.length === 0) {
-        return { sessions: [], extensions: { ids: [], deviceKeys: [] }, deviceSessions: { ids: [], deviceKeys: [] }, clients: [] };
+        return {
+            sessions: [],
+            extensions: { ids: [], deviceKeys: [] },
+            deviceSessions: { ids: [], deviceKeys: [] },
+            clients: []
+        };
     }
     const proofs = await prisma.sessionDeviceProof.findMany({
         where: { userId, deviceId: { in: [...deviceIds] } },
         select: { kind: true, value: true }
     });
-    const of = (kind: ProofKind) => proofs.filter((proof) => proof.kind === kind).map((proof) => proof.value);
+    const of = (kind: ProofKind) =>
+        proofs.filter((proof) => proof.kind === kind).map((proof) => proof.value);
     const keys = of("key");
     const states = await prisma.sessionState.findMany({
         where: {
@@ -210,7 +220,13 @@ async function rowsOnDevices(userId: string, deviceIds: readonly string[]): Prom
 async function currentDeviceOf(userId: string, sessionId: string): Promise<string | null> {
     const state = await prisma.sessionState.findFirst({
         where: { userId, sessionId },
-        select: { deviceId: true, browserMark: true, machineMark: true, deviceKey: true, mobileKeyId: true }
+        select: {
+            deviceId: true,
+            browserMark: true,
+            machineMark: true,
+            deviceKey: true,
+            mobileKeyId: true
+        }
     });
     if (!state) return null;
     if (state.deviceId) return state.deviceId;
@@ -237,7 +253,10 @@ function unnarrowed(params: z.output<typeof sessionDeviceListSchema>): boolean {
 }
 
 /** Where each row is on record, read only: its first proof that names a device. */
-async function placeRows(userId: string, facts: readonly DeviceRowFacts[]): Promise<Map<string, string>> {
+async function placeRows(
+    userId: string,
+    facts: readonly DeviceRowFacts[]
+): Promise<Map<string, string>> {
     const proofs = facts.flatMap(rowProofs);
     const known = new Map<string, string>();
     for (let at = 0; at < proofs.length; at += 200) {
@@ -267,7 +286,8 @@ function deviceWhere(
 ) {
     const { query, filter } = params;
     const and: Record<string, unknown>[] = [];
-    if (filter.which === "current") and.push(currentDevice ? { id: currentDevice } : { id: { in: [] } });
+    if (filter.which === "current")
+        and.push(currentDevice ? { id: currentDevice } : { id: { in: [] } });
     if (filter.which === "other" && currentDevice) and.push({ NOT: { id: currentDevice } });
     const seen = usedWithinWhere("lastSeenAt", filter.seen, now);
     if (seen) and.push(seen);
@@ -293,9 +313,14 @@ export async function sessionDevicesPage(
     const sync = !cursor && unnarrowed(params);
     const all = sync ? await readRows(user.id, user.sessionId) : null;
     const synced = all ? await syncAccountDevices(user.id, all.facts) : null;
-    const currentDevice = synced ? (synced.get(user.sessionId) ?? null) : await currentDeviceOf(user.id, user.sessionId);
+    const currentDevice = synced
+        ? (synced.get(user.sessionId) ?? null)
+        : await currentDeviceOf(user.id, user.sessionId);
     const found = await prisma.sessionDevice.findMany({
-        where: { ...deviceWhere(user.id, params, currentDevice), ...before("lastSeenAt", decodeCursor(cursor)) },
+        where: {
+            ...deviceWhere(user.id, params, currentDevice),
+            ...before("lastSeenAt", decodeCursor(cursor))
+        },
         orderBy: [{ lastSeenAt: "desc" }, { id: "desc" }],
         take: size + 1,
         select: {
@@ -308,12 +333,17 @@ export async function sessionDevicesPage(
             facts: true,
             firstSeenAt: true,
             lastSeenAt: true,
-            proofs: { where: { kind: { in: [...JOINING_PROOFS] } }, select: { kind: true }, distinct: ["kind"] }
+            proofs: {
+                where: { kind: { in: [...JOINING_PROOFS] } },
+                select: { kind: true },
+                distinct: ["kind"]
+            }
         }
     });
     const shown = found.slice(0, size);
     const ids = shown.map((device) => device.id);
-    const rows = all ?? (await readRows(user.id, user.sessionId, await rowsOnDevices(user.id, ids)));
+    const rows =
+        all ?? (await readRows(user.id, user.sessionId, await rowsOnDevices(user.id, ids)));
     const placed = synced ?? (await placeRows(user.id, rows.facts));
     const [addresses, counts] = await Promise.all([
         Promise.all(
@@ -322,12 +352,22 @@ export async function sessionDevicesPage(
                     where: { deviceId },
                     orderBy: [{ lastSeenAt: "desc" }, { id: "desc" }],
                     take: ADDRESSES_SHOWN,
-                    select: { ip: true, country: true, movedFrom: true, firstSeenAt: true, lastSeenAt: true }
+                    select: {
+                        ip: true,
+                        country: true,
+                        movedFrom: true,
+                        firstSeenAt: true,
+                        lastSeenAt: true
+                    }
                 })
             )
         ),
         ids.length > 0
-            ? prisma.sessionDeviceAddress.groupBy({ by: ["deviceId"], where: { deviceId: { in: ids } }, _count: { _all: true } })
+            ? prisma.sessionDeviceAddress.groupBy({
+                  by: ["deviceId"],
+                  where: { deviceId: { in: ids } },
+                  _count: { _all: true }
+              })
             : Promise.resolve([])
     ]);
     const countOf = new Map(counts.map((row) => [row.deviceId, row._count._all]));
@@ -355,7 +395,9 @@ export async function sessionDevicesPage(
                 lastSeenAt: address.lastSeenAt.toISOString()
             })),
             addressCount: countOf.get(device.id) ?? 0,
-            sessions: rows.sessions.filter(on(device.id)).map((session) => ({ ...session, deviceId: device.id })),
+            sessions: rows.sessions
+                .filter(on(device.id))
+                .map((session) => ({ ...session, deviceId: device.id })),
             extensions: rows.extensions.filter(on(device.id)),
             deviceSessions: rows.deviceSessions.filter(on(device.id)),
             clients: rows.clients.filter(on(device.id))
@@ -364,7 +406,8 @@ export async function sessionDevicesPage(
     const last = shown[shown.length - 1];
     return {
         items,
-        next: found.length > size && last ? encodeCursor({ at: last.lastSeenAt, id: last.id }) : null
+        next:
+            found.length > size && last ? encodeCursor({ at: last.lastSeenAt, id: last.id }) : null
     };
 }
 
@@ -375,5 +418,7 @@ export async function sessionDeviceCountries(userId: string): Promise<string[]> 
         select: { countries: true },
         take: 500
     });
-    return [...new Set(rows.flatMap((row) => row.countries.trim().split(/\s+/).filter(Boolean)))].sort();
+    return [
+        ...new Set(rows.flatMap((row) => row.countries.trim().split(/\s+/).filter(Boolean)))
+    ].sort();
 }

@@ -114,7 +114,15 @@ export const TRUSTED_DEVICE_FILTER_ALL: TrustedDeviceFilter = {
 };
 
 /** The browsers the sessions list can be cut by, as a device's rows name them. */
-export const DEVICE_BROWSERS = ["all", "chrome", "edge", "firefox", "safari", "brave", "opera"] as const;
+export const DEVICE_BROWSERS = [
+    "all",
+    "chrome",
+    "edge",
+    "firefox",
+    "safari",
+    "brave",
+    "opera"
+] as const;
 /** The apps the sessions list can be cut by (`device-union` `DeviceApp`). */
 export const DEVICE_APPS = [
     "all",
