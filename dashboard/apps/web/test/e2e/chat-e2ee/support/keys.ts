@@ -31,7 +31,13 @@ export async function createRecoveryKit(page: Page): Promise<string> {
  */
 export async function restoreWithCode(page: Page, channel: string, code: string): Promise<void> {
     await session.openChat(page, channel);
-    await page.getByRole("status").getByRole("button", { name: session.text("chatKeyNotice.unlock"), exact: true }).first().click();
+    // Unlock when nothing else can bring the key; "Use another way" beside the
+    // wait while the account has another session (a lost device counts until
+    // it is signed out).
+    const notice = page.getByRole("status");
+    const unlock = notice.getByRole("button", { name: session.text("chatKeyNotice.unlock"), exact: true });
+    const otherWay = notice.getByRole("button", { name: session.text("chatKeyNotice.otherWay"), exact: true });
+    await unlock.or(otherWay).first().click();
     const dialog = page.getByRole("dialog", { name: session.text("chatKeyNotice.unlockTitle") });
     const toCode = dialog.getByRole("button", { name: session.text("chatKeyNotice.useCode"), exact: true });
     const field = dialog.getByLabel(session.text("chatKeyNotice.codeLabel"));

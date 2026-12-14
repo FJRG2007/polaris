@@ -3340,6 +3340,7 @@
         "noLockBody": "This device cannot open them yet. Open Polaris on another of your devices where they open.",
         "waitingBody": "Earlier messages open here by themselves once one of your other devices is open.",
         "noDeviceBody": "Earlier messages open here once you sign in on another of your devices.",
+        "noDeviceUnlockBody": "None of your other devices is signed in. Unlock earlier messages here instead.",
         "otherWay": "Use another way",
         "usePasskey": "Use a passkey",
         "passwordLabel": "Password",

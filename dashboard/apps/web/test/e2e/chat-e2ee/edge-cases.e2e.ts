@@ -293,7 +293,10 @@ describe("sealed chat at its edges", () => {
 
         // Yan removes Ari from the group, from the members list.
         const removedAt = new Date();
-        const ariRow = yan.getByRole("button", { name: session.text("messageList.messageNamed").replace("{name}", "Ari"), exact: true });
+        // A member's row is named by its content (avatar, name); "Message Ari" is its title.
+        const ariRow = yan.locator(`button[title="${session.text("messageList.messageNamed").replace("{name}", "Ari")}"]`);
+        const roster = yan.getByRole("button", { name: session.text("channelHeader.whoIsInHere"), exact: true });
+        if ((await roster.first().getAttribute("aria-pressed")) !== "true") await roster.first().click();
         await ariRow.first().waitFor({ state: "visible", timeout: 30_000 });
         await ariRow.first().click({ button: "right" });
         await yan.getByRole("menuitem", { name: session.text("memberMenu.removeFromTheGroup"), exact: true }).click();

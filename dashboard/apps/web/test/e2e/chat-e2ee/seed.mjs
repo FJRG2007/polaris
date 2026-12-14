@@ -164,6 +164,10 @@ const channels = {
     call: await directMessage(ids.cal, ids.dan)
 };
 
+// Cal and Dan are friends: a one-to-one call rings only someone whose "who can
+// call me" lets the caller in, and friends is what it allows when never changed.
+await prisma.friendship.create({ data: { requesterId: ids.cal, addresseeId: ids.dan, status: "accepted", respondedAt: new Date() } });
+
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
 const settings = {
     "chat.e2ee.rollout": "pilot",
