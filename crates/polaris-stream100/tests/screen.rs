@@ -12,8 +12,8 @@ use polaris_stream100::engine::{Command, Engine, Output};
 use polaris_stream100::plugin::Locale;
 use polaris_stream100::report::KnobMap;
 use polaris_stream100::screen::{
-    render, Call, Idle, IdleRow, Knob, NowPlaying, PageMark, Painter, Person, Screen, CARRIER_TILE,
-    IDLE_HOLD, TILE_EVERY,
+    render, separator_color, Call, Idle, IdleRow, Knob, NowPlaying, PageMark, Painter, Person,
+    Screen, CARRIER_TILE, IDLE_HOLD, TILE_EVERY,
 };
 use polaris_stream100::session::KEEPALIVE_EVERY;
 use polaris_stream100::settings::{DisplayMode, Settings};
@@ -251,10 +251,11 @@ fn the_first_page_sets_the_screen_up_then_sends_thirty_two_tiles_in_order() {
     let tiles = draws(&sent);
     assert_eq!(tiles.len(), CHUNK_COUNT);
     let first = &tiles[0][8..];
+    let configuration = display::screen_configuration(separator_color(&Theme::default()));
     let setup = [
         &SCREEN_ON[..],
         &display::brightness_command(80),
-        &CUSTOM_BACKGROUND,
+        &configuration,
     ]
     .concat();
     assert_eq!(&first[..setup.len()], &setup[..]);
@@ -1143,6 +1144,63 @@ fn the_action_zone_style_draws_tiles_or_a_line_only_under_lit_buttons() {
     // The line sits at the zone's top, the accent color, only under the lit button.
     assert_ne!(pixel(&bar, 12, top), background);
     assert_eq!(pixel(&bar, 120 + 12, top), background);
+}
+
+#[test]
+fn the_firmware_separators_take_the_background_color_not_black() {
+    // The firmware draws its action-zone separators over a custom background
+    // in the configuration's color; zero drew black lines on every page.
+    let configuration = display::screen_configuration((0x12, 0x34, 0x56));
+    assert_eq!(&configuration[..12], &CUSTOM_BACKGROUND[..12]);
+    assert_eq!(&configuration[12..], &[0x56, 0x34, 0x12, 0xff]);
+    let look = |color: &str| {
+        Theme::new(&Look {
+            background_color: color.into(),
+            ..Look::default()
+        })
+    };
+    assert_eq!(separator_color(&look("#203040")), (0x20, 0x30, 0x40));
+    let plain = Theme::default();
+    assert_eq!(separator_color(&plain), plain.colors[theme::BACKGROUND]);
+    // The lock page is the mark on that same color, so its lines vanish too.
+    let mut locked = page(40);
+    locked.locked = true;
+    let frame = render(&locked).unwrap();
+    let rgb = frame.rgb();
+    let (red, green, blue) = separator_color(&plain);
+    let at = (display::SEPARATOR_ROW * WIDTH + 4) * 3;
+    let shown = display::rgb565(red, green, blue);
+    assert_eq!(display::rgb565(rgb[at], rgb[at + 1], rgb[at + 2]), shown);
+}
+
+#[test]
+fn another_look_sends_its_separator_color_with_its_palette() {
+    let mut painter = Painter::default();
+    painter.show(&page(40));
+    let start = Instant::now();
+    let first = run(&mut painter, start, TILE_EVERY * 40);
+    assert_eq!(draws(&first).len(), CHUNK_COUNT);
+    let mut light = page(40);
+    light.theme = Arc::new(Theme::new(&Look {
+        background_color: "#e0e0e0".into(),
+        ..Look::default()
+    }));
+    painter.show(&light);
+    let later = start + TILE_EVERY * 41;
+    let sent = run(&mut painter, later, TILE_EVERY * 40);
+    let tiles = draws(&sent);
+    let wanted = display::screen_configuration(separator_color(&light.theme));
+    let body = &tiles[0][8..];
+    assert!(
+        body.windows(wanted.len()).any(|window| window == wanted),
+        "the first tile of the new look carries its configuration"
+    );
+    assert!(
+        tiles[1..].iter().all(|tile| !tile[8..]
+            .windows(wanted.len())
+            .any(|window| window == wanted)),
+        "and only that one"
+    );
 }
 
 #[test]

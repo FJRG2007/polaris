@@ -993,6 +993,29 @@ fn base(theme: &Theme) -> &[(u8, u8, u8)] {
     })
 }
 
+/// The color the firmware's action-zone separators are drawn in
+/// ([`display::SEPARATOR_ROW`]): what `theme`'s pages are drawn on under
+/// them, averaged, so on a plain background they vanish and over a picture
+/// they take its own tone instead of cutting it with black lines.
+pub fn separator_color(theme: &Theme) -> (u8, u8, u8) {
+    let pixels = base(theme);
+    let row = display::SEPARATOR_ROW;
+    let across = (row - 1..=row + 1).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+    let down = display::SEPARATOR_COLUMNS.iter().flat_map(|column| {
+        (column - 1..=column + 1).flat_map(|x| (row..HEIGHT).map(move |y| (x, y)))
+    });
+    let (mut sum, mut count) = ([0u64; 3], 0u64);
+    for (x, y) in across.chain(down) {
+        let (red, green, blue) = pixels[y * WIDTH + x];
+        sum[0] += u64::from(red);
+        sum[1] += u64::from(green);
+        sum[2] += u64::from(blue);
+        count += 1;
+    }
+    let mean = |total: u64| (total / count) as u8;
+    (mean(sum[0]), mean(sum[1]), mean(sum[2]))
+}
+
 /// The box `(x0, y0)..(x1, y1)` of `pixels` blurred: a box blur of
 /// [`BACKDROP_BLUR`] run three times each way, edges clamped.
 fn blur(pixels: &[(u8, u8, u8)], x0: usize, y0: usize, x1: usize, y1: usize) -> Vec<(u8, u8, u8)> {
@@ -1564,6 +1587,10 @@ pub struct Painter {
     setup_due: bool,
     /// A new brightness rides on the next tile, or goes alone.
     brightness_due: bool,
+    /// The screen configuration the newest page wants ([`separator_color`]).
+    configuration: Option<[u8; 16]>,
+    /// The screen configuration the panel has; a new look sends it again.
+    configured: Option<[u8; 16]>,
     ack: bool,
     last_keepalive: Option<Instant>,
     last_tile: Option<Instant>,
@@ -1591,6 +1618,8 @@ impl Default for Painter {
             set_up: false,
             setup_due: false,
             brightness_due: false,
+            configuration: None,
+            configured: None,
             ack: false,
             last_keepalive: None,
             last_tile: None,
@@ -1664,6 +1693,9 @@ impl Painter {
         }
         self.next_cache.set(None);
         self.held = None;
+        self.configuration = Some(display::screen_configuration(separator_color(
+            &screen.theme,
+        )));
         let Some(mut frame) = render(screen) else {
             if self.set_up || previous.is_none() {
                 self.queue.push_back([&SCREEN_OFF[..], &[END]].concat());
@@ -1739,6 +1771,7 @@ impl Painter {
         self.setup_due = false;
         self.brightness_due = false;
         self.palette_due = false;
+        self.configured = None;
         self.held = None;
         self.palette = None;
         self.pending = None;
@@ -1811,10 +1844,12 @@ impl Painter {
                 .as_ref()
                 .map(IndexedFrame::palette_command)
                 .unwrap_or_default();
+            let configuration = self.configuration.unwrap_or(CUSTOM_BACKGROUND);
+            self.configured = Some(configuration);
             return [
                 &SCREEN_ON[..],
                 &brightness[..],
-                &CUSTOM_BACKGROUND[..],
+                &configuration[..],
                 &palette[..],
             ]
             .concat();
@@ -1822,6 +1857,12 @@ impl Painter {
         let mut out = Vec::new();
         if std::mem::take(&mut self.brightness_due) {
             out.extend_from_slice(&brightness);
+        }
+        if self.configuration_due() {
+            if let Some(configuration) = self.configuration {
+                out.extend_from_slice(&configuration);
+                self.configured = Some(configuration);
+            }
         }
         if std::mem::take(&mut self.palette_due) {
             if let Some(target) = self.target.as_ref() {
@@ -1847,7 +1888,12 @@ impl Painter {
                 }
             }
         }
-        if tile.is_none() && !self.setup_due && !self.brightness_due && !self.palette_due {
+        if tile.is_none()
+            && !self.setup_due
+            && !self.brightness_due
+            && !self.palette_due
+            && !self.configuration_due()
+        {
             return None;
         }
         let palette = self.setup_due || self.palette_due;
@@ -1914,8 +1960,14 @@ impl Painter {
             || self.setup_due
             || self.brightness_due
             || self.palette_due
+            || self.configuration_due()
             || self.held.is_some()
             || self.next_tile().is_some()
+    }
+
+    /// Whether a set-up panel has another look's screen configuration.
+    fn configuration_due(&self) -> bool {
+        self.set_up && !self.setup_due && self.configuration != self.configured
     }
 }
 
