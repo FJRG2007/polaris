@@ -110,7 +110,11 @@ function isUniqueViolation(caught: unknown): boolean {
  */
 export async function createSupportCode(
     user: SessionUser,
-    input: { readonly role: SupportRole; readonly mode: "view" | "control"; readonly origin?: "code" | "call" },
+    input: {
+        readonly role: SupportRole;
+        readonly mode: "view" | "control";
+        readonly origin?: "code" | "call";
+    },
     now = new Date()
 ): Promise<IssuedSupportCode> {
     asThemselves(user);

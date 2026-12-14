@@ -380,13 +380,26 @@ const notches = z.number().int().min(-20).max(20);
  */
 export const supportInputEventSchema = z.discriminatedUnion("t", [
     z.object({ t: z.literal("move"), x: unit, y: unit }).strict(),
-    z.object({ t: z.literal("button"), b: z.union([z.literal(0), z.literal(1), z.literal(2)]), down: z.boolean() }).strict(),
+    z
+        .object({
+            t: z.literal("button"),
+            b: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+            down: z.boolean()
+        })
+        .strict(),
     // A wheel event that turns neither way is refused as a batch by the desktop app; senders leave it out.
     z.object({ t: z.literal("wheel"), dx: notches, dy: notches }).strict(),
     z
-        .object({ t: z.literal("key"), code: z.string().regex(/^[A-Za-z0-9]{1,24}$/), down: z.boolean() })
+        .object({
+            t: z.literal("key"),
+            code: z.string().regex(/^[A-Za-z0-9]{1,24}$/),
+            down: z.boolean()
+        })
         .strict()
 ]);
 export type SupportInputEvent = z.infer<typeof supportInputEventSchema>;
 
-export const supportInputBatchSchema = z.array(supportInputEventSchema).min(1).max(SUPPORT_INPUT_BATCH);
+export const supportInputBatchSchema = z
+    .array(supportInputEventSchema)
+    .min(1)
+    .max(SUPPORT_INPUT_BATCH);

@@ -77,13 +77,17 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 export function startControlSession(options: ControlSessionOptions): ControlSession {
-    const open = options.open ?? ((url, protocols) => new WebSocket(url, protocols) as unknown as SupportSocket);
+    const open =
+        options.open ??
+        ((url, protocols) => new WebSocket(url, protocols) as unknown as SupportSocket);
     const socket = open(socketUrl(options.origin, options.ticket.path), [options.ticket.token]);
     socket.binaryType = "arraybuffer";
     let session: string | null = null;
     let cipher: SupportCipher | null = null;
     let finished = false;
-    let viewerFinish: ((reply: Uint8Array) => Promise<{ confirm: Uint8Array; cipher: SupportCipher }>) | null = null;
+    let viewerFinish:
+        ((reply: Uint8Array) => Promise<{ confirm: Uint8Array; cipher: SupportCipher }>) | null =
+        null;
     let hostFinish: HostHandshake["finish"] | null = null;
     const guard = new SupportCodeGuard();
     let queue: Promise<void> = Promise.resolve();
@@ -98,7 +102,11 @@ export function startControlSession(options: ControlSessionOptions): ControlSess
         }
         options.onEnd(why);
     };
-    const binding = () => ({ session: session!, rendezvous: options.code.rendezvous, origin: options.origin });
+    const binding = () => ({
+        session: session!,
+        rendezvous: options.code.rendezvous,
+        origin: options.origin
+    });
 
     const onText = async (text: string) => {
         let parsed;
@@ -110,11 +118,16 @@ export function startControlSession(options: ControlSessionOptions): ControlSess
         if (!parsed.success) return;
         const message = parsed.data;
         if (message.type === "ready") session = message.session;
-        else if (message.type === "bye") end(message.reason === "stopped" || message.reason === "peer_left" ? "ended" : "refused");
+        else if (message.type === "bye")
+            end(
+                message.reason === "stopped" || message.reason === "peer_left" ? "ended" : "refused"
+            );
         else if (message.type === "consent" && message.decision === "deny") end("refused");
         else if (message.type === "peer" && message.state === "joined" && session) {
             if (options.role === "host") {
-                socket.send(JSON.stringify({ type: "consent", decision: "allow", mode: "control" }));
+                socket.send(
+                    JSON.stringify({ type: "consent", decision: "allow", mode: "control" })
+                );
             } else {
                 const handshake = await beginViewerHandshake(options.code.secret, binding());
                 viewerFinish = handshake.finish;
@@ -131,7 +144,9 @@ export function startControlSession(options: ControlSessionOptions): ControlSess
             if (!opened || opened.channel !== SUPPORT_CHANNELS.input) return;
             let batch;
             try {
-                batch = supportInputBatchSchema.safeParse(JSON.parse(decoder.decode(opened.payload)));
+                batch = supportInputBatchSchema.safeParse(
+                    JSON.parse(decoder.decode(opened.payload))
+                );
             } catch {
                 return;
             }
@@ -160,7 +175,11 @@ export function startControlSession(options: ControlSessionOptions): ControlSess
     socket.onmessage = (event) => {
         const data = event.data;
         queue = queue
-            .then(() => (typeof data === "string" ? onText(data) : onBinary(new Uint8Array(data as ArrayBuffer))))
+            .then(() =>
+                typeof data === "string"
+                    ? onText(data)
+                    : onBinary(new Uint8Array(data as ArrayBuffer))
+            )
             .catch(() => end("failed"));
     };
     socket.onclose = () => end("ended");

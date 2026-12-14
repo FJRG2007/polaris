@@ -18,7 +18,12 @@ import {
 import { startControlSession, type SupportSocket } from "@/lib/chat/call-control-session";
 
 const code = { rendezvous: "1234", secret: "56789" };
-const binding = { room: "room-fixture", sharer: "seat-sharer", asker: "seat-asker", id: "request-fixture-1" };
+const binding = {
+    room: "room-fixture",
+    sharer: "seat-sharer",
+    asker: "seat-asker",
+    id: "request-fixture-1"
+};
 
 describe("handing the code over in the call", () => {
     it("opens for the asker of that request only", async () => {
@@ -31,17 +36,36 @@ describe("handing the code over in the call", () => {
 
         const stranger = await controlKeyPair();
         expect(await openControlCode(grant, stranger.pair, binding)).toBeNull();
-        expect(await openControlCode(grant, asker.pair, { ...binding, room: "another-room" })).toBeNull();
-        expect(await openControlCode(grant, asker.pair, { ...binding, asker: "seat-other" })).toBeNull();
-        expect(await openControlCode({ ...grant, id: "request-fixture-2" }, asker.pair, binding)).toBeNull();
-        const flipped = grant.sealed.startsWith("A") ? `B${grant.sealed.slice(1)}` : `A${grant.sealed.slice(1)}`;
-        expect(await openControlCode({ ...grant, sealed: flipped }, asker.pair, binding)).toBeNull();
+        expect(
+            await openControlCode(grant, asker.pair, { ...binding, room: "another-room" })
+        ).toBeNull();
+        expect(
+            await openControlCode(grant, asker.pair, { ...binding, asker: "seat-other" })
+        ).toBeNull();
+        expect(
+            await openControlCode({ ...grant, id: "request-fixture-2" }, asker.pair, binding)
+        ).toBeNull();
+        const flipped = grant.sealed.startsWith("A")
+            ? `B${grant.sealed.slice(1)}`
+            : `A${grant.sealed.slice(1)}`;
+        expect(
+            await openControlCode({ ...grant, sealed: flipped }, asker.pair, binding)
+        ).toBeNull();
     });
 
     it("reads only well-formed messages and offers", () => {
-        expect(readControlMessage({ kind: "control-ask", id: controlRequestId(), pub: "AAAA" })).not.toBeNull();
+        expect(
+            readControlMessage({ kind: "control-ask", id: controlRequestId(), pub: "AAAA" })
+        ).not.toBeNull();
         expect(readControlMessage({ kind: "control-ask", id: "x", pub: "AAAA" })).toBeNull();
-        expect(readControlMessage({ kind: "control-grant", id: "request-fixture-1", pub: "A", iv: "A" })).toBeNull();
+        expect(
+            readControlMessage({
+                kind: "control-grant",
+                id: "request-fixture-1",
+                pub: "A",
+                iv: "A"
+            })
+        ).toBeNull();
         expect(readControlMessage({ kind: "control-take", id: "request-fixture-1" })).toBeNull();
         expect(offersControl({ "polaris.control": "1" })).toBe(true);
         expect(offersControl({ "polaris.control": "" })).toBe(false);
@@ -81,7 +105,13 @@ function relay() {
                 const message = JSON.parse(data);
                 if (message.type === "hello") {
                     greeted.add(this.role);
-                    this.deliver(JSON.stringify({ type: "ready", session: "0b9f4f3e-6a51-4c63-9a0e-2a1b7c0d9e11", role: this.role }));
+                    this.deliver(
+                        JSON.stringify({
+                            type: "ready",
+                            session: "0b9f4f3e-6a51-4c63-9a0e-2a1b7c0d9e11",
+                            role: this.role
+                        })
+                    );
                     if (greeted.size === 2) {
                         sockets.host!.deliver(JSON.stringify({ type: "peer", state: "joined" }));
                         sockets.viewer!.deliver(JSON.stringify({ type: "peer", state: "joined" }));
@@ -102,7 +132,10 @@ function relay() {
             this.onclose?.();
         }
     }
-    return { open: (url: string) => new FakeSocket(url.includes("role=host") ? "host" : "viewer"), passed };
+    return {
+        open: (url: string) => new FakeSocket(url.includes("role=host") ? "host" : "viewer"),
+        passed
+    };
 }
 
 describe("the session that carries the input", () => {
@@ -112,13 +145,34 @@ describe("the session that carries the input", () => {
         const ended: string[] = [];
         let ready!: () => void;
         const up = new Promise<void>((resolve) => (ready = resolve));
-        const base = { code, origin: "https://polaris.example", open: wire.open, onEnd: (why: string) => ended.push(why) };
-        startControlSession({ ...base, role: "host", ticket: { token: "t1", path: "/api/deploy/ws/support?role=host" }, onInput: (events) => heard.push(...events) });
-        const viewer = startControlSession({ ...base, role: "viewer", ticket: { token: "t2", path: "/api/deploy/ws/support?role=viewer" }, onReady: () => ready() });
+        const base = {
+            code,
+            origin: "https://polaris.example",
+            open: wire.open,
+            onEnd: (why: string) => ended.push(why)
+        };
+        startControlSession({
+            ...base,
+            role: "host",
+            ticket: { token: "t1", path: "/api/deploy/ws/support?role=host" },
+            onInput: (events) => heard.push(...events)
+        });
+        const viewer = startControlSession({
+            ...base,
+            role: "viewer",
+            ticket: { token: "t2", path: "/api/deploy/ws/support?role=viewer" },
+            onReady: () => ready()
+        });
         await up;
-        viewer.send([{ t: "move", x: 0.25, y: 0.75 }, { t: "key", code: "KeyA", down: true }]);
+        viewer.send([
+            { t: "move", x: 0.25, y: 0.75 },
+            { t: "key", code: "KeyA", down: true }
+        ]);
         await new Promise((resolve) => setTimeout(resolve, 50));
-        expect(heard).toEqual([{ t: "move", x: 0.25, y: 0.75 }, { t: "key", code: "KeyA", down: true }]);
+        expect(heard).toEqual([
+            { t: "move", x: 0.25, y: 0.75 },
+            { t: "key", code: "KeyA", down: true }
+        ]);
         const input = wire.passed.filter((frame) => frame[1] === 3);
         expect(input).toHaveLength(1);
         expect(new TextDecoder().decode(input[0])).not.toContain("KeyA");
@@ -129,9 +183,24 @@ describe("the session that carries the input", () => {
         const wire = relay();
         const ended: string[] = [];
         let readied = false;
-        const base = { origin: "https://polaris.example", open: wire.open, onEnd: (why: string) => ended.push(why) };
-        startControlSession({ ...base, code, role: "host", ticket: { token: "t1", path: "/s?role=host" } });
-        startControlSession({ ...base, code: { ...code, secret: "00000" }, role: "viewer", ticket: { token: "t2", path: "/s?role=viewer" }, onReady: () => (readied = true) });
+        const base = {
+            origin: "https://polaris.example",
+            open: wire.open,
+            onEnd: (why: string) => ended.push(why)
+        };
+        startControlSession({
+            ...base,
+            code,
+            role: "host",
+            ticket: { token: "t1", path: "/s?role=host" }
+        });
+        startControlSession({
+            ...base,
+            code: { ...code, secret: "00000" },
+            role: "viewer",
+            ticket: { token: "t2", path: "/s?role=viewer" },
+            onReady: () => (readied = true)
+        });
         await new Promise((resolve) => setTimeout(resolve, 200));
         expect(readied).toBe(false);
         expect(ended).toContain("failed");

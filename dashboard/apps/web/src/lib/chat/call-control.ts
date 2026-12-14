@@ -20,7 +20,11 @@
 
 import { z } from "zod";
 import { fromBase64, toBase64 } from "./call-e2ee";
-import { formatSupportCode, parseSupportCode, type SupportCode } from "@polaris/core/support-protocol";
+import {
+    formatSupportCode,
+    parseSupportCode,
+    type SupportCode
+} from "@polaris/core/support-protocol";
 
 /** Data-message topic the asks and answers travel on. */
 export const CONTROL_TOPIC = "polaris.call-control";
@@ -32,7 +36,11 @@ export const CONTROL_OFFER = "polaris.control";
 export const CONTROL_ASK_MS = 60_000;
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
-const b64 = z.string().min(1).max(512).regex(/^[A-Za-z0-9+/=]+$/);
+const b64 = z
+    .string()
+    .min(1)
+    .max(512)
+    .regex(/^[A-Za-z0-9+/=]+$/);
 
 export const controlMessageSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("control-ask"), id, pub: b64 }).strict(),
@@ -77,10 +85,18 @@ export interface ControlBinding {
 }
 
 function info(binding: ControlBinding): Uint8Array<ArrayBuffer> {
-    return new TextEncoder().encode(["polaris/call-control/v1", binding.room, binding.sharer, binding.asker, binding.id].join("\n"));
+    return new TextEncoder().encode(
+        ["polaris/call-control/v1", binding.room, binding.sharer, binding.asker, binding.id].join(
+            "\n"
+        )
+    );
 }
 
-async function sealingKey(own: CryptoKey, peerPub: string, binding: ControlBinding): Promise<CryptoKey> {
+async function sealingKey(
+    own: CryptoKey,
+    peerPub: string,
+    binding: ControlBinding
+): Promise<CryptoKey> {
     const peer = await crypto.subtle.importKey("raw", fromBase64(peerPub), ECDH, false, []);
     const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: peer }, own, 256);
     const material = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
@@ -103,8 +119,20 @@ export async function sealControlCode(
     const key = await sealingKey(own.pair.privateKey, askerPub, binding);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const plain = new TextEncoder().encode(formatSupportCode(code));
-    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: info(binding) }, key, plain));
-    return { kind: "control-grant", id: binding.id, pub: own.pub, iv: toBase64(iv), sealed: toBase64(sealed) };
+    const sealed = new Uint8Array(
+        await crypto.subtle.encrypt(
+            { name: "AES-GCM", iv, additionalData: info(binding) },
+            key,
+            plain
+        )
+    );
+    return {
+        kind: "control-grant",
+        id: binding.id,
+        pub: own.pub,
+        iv: toBase64(iv),
+        sealed: toBase64(sealed)
+    };
 }
 
 /** The code inside a grant, or null when it does not open: another ask, another seat, a changed byte. */
@@ -136,5 +164,8 @@ export function controlKey(code: string): string | null {
 export function wheelNotches(delta: number, mode: number): number {
     const lines = mode === 1 ? delta : mode === 2 ? delta * 3 : delta / 40;
     const notches = Math.trunc(lines / 3);
-    return Math.max(-20, Math.min(20, notches === 0 && Math.abs(lines) >= 1 ? Math.sign(lines) : notches));
+    return Math.max(
+        -20,
+        Math.min(20, notches === 0 && Math.abs(lines) >= 1 ? Math.sign(lines) : notches)
+    );
 }

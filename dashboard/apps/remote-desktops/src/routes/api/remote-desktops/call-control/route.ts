@@ -38,19 +38,29 @@ type Caller = Exclude<Awaited<ReturnType<typeof host.apiSession.apiUser>>, Respo
 async function refusal(caught: unknown): Promise<Response> {
     const t = await remoteDesktopsT();
     if (caught instanceof RemoteRefusal)
-        return Response.json({ ok: false, error: caught.sentence ?? t(caught.key) }, { status: 200 });
+        return Response.json(
+            { ok: false, error: caught.sentence ?? t(caught.key) },
+            { status: 200 }
+        );
     console.error("polaris: call control failed:", caught);
     return Response.json({ ok: false, error: t("errors.generic") }, { status: 200 });
 }
 
-async function may(user: Caller, permission: "remote-desktops.use" | "remote-desktops.help"): Promise<boolean> {
+async function may(
+    user: Caller,
+    permission: "remote-desktops.use" | "remote-desktops.help"
+): Promise<boolean> {
     return host.session.sessionCan(user, own(permission)).catch(() => false);
 }
 
 export async function GET(): Promise<Response> {
     const user = await host.apiSession.apiUser();
     if (user instanceof Response) return user;
-    const [enabled, use, help] = await Promise.all([support.supportEnabled(), may(user, "remote-desktops.use"), may(user, "remote-desktops.help")]);
+    const [enabled, use, help] = await Promise.all([
+        support.supportEnabled(),
+        may(user, "remote-desktops.use"),
+        may(user, "remote-desktops.help")
+    ]);
     const asSelf = !(user as { viewingAs?: unknown }).viewingAs;
     return Response.json(
         { enabled, host: enabled && asSelf && use, help: enabled && asSelf && use && help },
@@ -61,14 +71,20 @@ export async function GET(): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
     const user = await host.apiSession.apiUser();
     if (user instanceof Response) return user;
-    if (!(await may(user, "remote-desktops.use"))) return refusal(new RemoteRefusal("support.errors.notUser"));
-    if (Number(request.headers.get("content-length") ?? 0) > BODY_MAX) return refusal(new RemoteRefusal("errors.checkInput"));
+    if (!(await may(user, "remote-desktops.use")))
+        return refusal(new RemoteRefusal("support.errors.notUser"));
+    if (Number(request.headers.get("content-length") ?? 0) > BODY_MAX)
+        return refusal(new RemoteRefusal("errors.checkInput"));
     const parsed = requestSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return refusal(new RemoteRefusal("errors.checkInput"));
     try {
         const input = parsed.data;
         if (input.op === "grant") {
-            const code = await support.createSupportCode(user, { role: "host", mode: "control", origin: "call" });
+            const code = await support.createSupportCode(user, {
+                role: "host",
+                mode: "control",
+                origin: "call"
+            });
             return Response.json({ ok: true, code });
         }
         if (input.op === "redeem") {

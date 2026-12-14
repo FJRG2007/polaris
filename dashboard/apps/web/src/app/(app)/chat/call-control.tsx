@@ -18,7 +18,16 @@
  */
 
 import { AlertTriangle, MousePointer2, MousePointerClick, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ReactNode
+} from "react";
 import {
     Button,
     cn,
@@ -36,7 +45,11 @@ import { toPicture } from "@/lib/chat/call-annotate";
 import { desktopBridge } from "@/lib/desktop-bridge";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { newSupportSecret, type SupportInputEvent } from "@polaris/core/support-protocol";
-import { startControlSession, type ControlSession, type SupportTicket } from "@/lib/chat/call-control-session";
+import {
+    startControlSession,
+    type ControlSession,
+    type SupportTicket
+} from "@/lib/chat/call-control-session";
 
 const ROUTE = "/api/remote-desktops/call-control";
 /** How often a sharer's app is asked again whether its share can be controlled (a share can change screen or turn into a window). */
@@ -105,7 +118,9 @@ export function CallControlProvider({ call, children }: { call: CallState; child
     const me = call.participantId;
     const [status, setStatus] = useState<Status | null>(null);
     const nameOf = useCallback(
-        (seat: string) => call.meeting?.participants.find((person) => person.id === seat)?.name ?? t("callRoom.somebody"),
+        (seat: string) =>
+            call.meeting?.participants.find((person) => person.id === seat)?.name ??
+            t("callRoom.somebody"),
         [call.meeting, t]
     );
 
@@ -115,7 +130,11 @@ export function CallControlProvider({ call, children }: { call: CallState; child
         let live = true;
         fetch(ROUTE, { cache: "no-store" })
             .then((response) => (response.ok ? response.json() : null))
-            .then((answer: Status | null) => live && setStatus(answer && { host: answer.host === true, help: answer.help === true }))
+            .then(
+                (answer: Status | null) =>
+                    live &&
+                    setStatus(answer && { host: answer.host === true, help: answer.help === true })
+            )
             .catch(() => live && setStatus(null));
         return () => {
             live = false;
@@ -127,7 +146,12 @@ export function CallControlProvider({ call, children }: { call: CallState; child
     const [deciding, setDeciding] = useState<Ask | null>(null);
     const queue = useRef<Ask[]>([]);
     const [controlledBy, setControlledBy] = useState<string | null>(null);
-    const hosting = useRef<{ seat: string; id: string; sessionId: string; session: ControlSession } | null>(null);
+    const hosting = useRef<{
+        seat: string;
+        id: string;
+        sessionId: string;
+        session: ControlSession;
+    } | null>(null);
     const offering = useRef(false);
     const declinedAt = useRef(new Map<string, number>());
 
@@ -166,7 +190,9 @@ export function CallControlProvider({ call, children }: { call: CallState; child
             hosting.current = null;
             setControlledBy(null);
             held.session.close();
-            void desktopBridge()?.remoteControl?.stop().catch(() => undefined);
+            void desktopBridge()
+                ?.remoteControl?.stop()
+                .catch(() => undefined);
             void post({ op: "end", id: held.sessionId }).catch(() => undefined);
             sendControl?.(held.seat, { kind: "control-end", id: held.id });
             if (notice) toast.show({ key: "call-control", title: notice });
@@ -185,7 +211,11 @@ export function CallControlProvider({ call, children }: { call: CallState; child
         return desktop.onStopped((reason) => {
             if (!hosting.current) return;
             stopBeingControlled(
-                reason === "share-ended" ? t("control.endedShare") : reason === "helper-failed" ? t("control.helperFailed") : t("control.youStopped")
+                reason === "share-ended"
+                    ? t("control.endedShare")
+                    : reason === "helper-failed"
+                      ? t("control.helperFailed")
+                      : t("control.youStopped")
             );
         });
     }, [stopBeingControlled, t]);
@@ -210,17 +240,27 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 toast.show({ key: "call-control", title });
             };
             stopBeingControlled();
-            const granted = await post<{ code: { sessionId: string; rendezvous: string; ticket: SupportTicket } }>({ op: "grant" }).catch(() => null);
+            const granted = await post<{
+                code: { sessionId: string; rendezvous: string; ticket: SupportTicket };
+            }>({ op: "grant" }).catch(() => null);
             if (!granted) return refuse(t("control.failed"));
             if (!granted.ok) return refuse(granted.error);
             const name = nameOf(ask.seat);
             const started = await desktop
-                .start({ title: t("control.indicator", { name }), stop: t("control.stop"), hotkey: t("control.hotkey", { keys: "{keys}" }) })
+                .start({
+                    title: t("control.indicator", { name }),
+                    stop: t("control.stop"),
+                    hotkey: t("control.hotkey", { keys: "{keys}" })
+                })
                 .catch(() => false);
             if (!started) {
                 void post({ op: "end", id: granted.code.sessionId }).catch(() => undefined);
                 const shareable = await desktop.available().catch(() => false);
-                return refuse(shareable ? t("control.stopKeyTaken", { keys: "Ctrl+Alt+End" }) : t("control.cannotHere"));
+                return refuse(
+                    shareable
+                        ? t("control.stopKeyTaken", { keys: "Ctrl+Alt+End" })
+                        : t("control.cannotHere")
+                );
             }
             const code = { rendezvous: granted.code.rendezvous, secret: newSupportSecret() };
             const session = startControlSession({
@@ -230,15 +270,26 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 origin: window.location.origin,
                 onInput: (events) => void desktop.input(events).catch(() => undefined),
                 onEnd: () => {
-                    if (hosting.current?.session === session) stopBeingControlled(t("control.ended", { name }));
+                    if (hosting.current?.session === session)
+                        stopBeingControlled(t("control.ended", { name }));
                 }
             });
-            hosting.current = { seat: ask.seat, id: ask.id, sessionId: granted.code.sessionId, session };
+            hosting.current = {
+                seat: ask.seat,
+                id: ask.id,
+                sessionId: granted.code.sessionId,
+                session
+            };
             setControlledBy(ask.seat);
             const own = await wire.controlKeyPair();
             sendControl(
                 ask.seat,
-                await wire.sealControlCode(code, own, ask.pub, { room: roomName, sharer: me, asker: ask.seat, id: ask.id })
+                await wire.sealControlCode(code, own, ask.pub, {
+                    room: roomName,
+                    sharer: me,
+                    asker: ask.seat,
+                    id: ask.id
+                })
             );
         })();
     }, [deciding, me, nameOf, nextAsk, roomName, sendControl, stopBeingControlled, t, toast]);
@@ -248,7 +299,12 @@ export function CallControlProvider({ call, children }: { call: CallState; child
     const [asks, setAsks] = useState<ReadonlyMap<string, AskState>>(new Map());
     const pending = useRef(new Map<string, { id: string; pair: CryptoKeyPair; timer: number }>());
     const [controlling, setControlling] = useState<string | null>(null);
-    const viewing = useRef<{ owner: string; id: string; sessionId: string; session: ControlSession } | null>(null);
+    const viewing = useRef<{
+        owner: string;
+        id: string;
+        sessionId: string;
+        session: ControlSession;
+    } | null>(null);
 
     const mark = useCallback((owner: string, state: AskState) => {
         setAsks((before) => new Map(before).set(owner, state));
@@ -280,7 +336,10 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                     if (pending.current.get(owner)?.id !== id) return;
                     pending.current.delete(owner);
                     mark(owner, "none");
-                    toast.show({ key: "call-control", title: t("control.noAnswer", { name: nameOf(owner) }) });
+                    toast.show({
+                        key: "call-control",
+                        title: t("control.noAnswer", { name: nameOf(owner) })
+                    });
                 }, wire.CONTROL_ASK_MS);
                 pending.current.set(owner, { id, pair, timer });
                 mark(owner, "asked");
@@ -290,7 +349,10 @@ export function CallControlProvider({ call, children }: { call: CallState; child
         [mark, nameOf, sendControl, t, toast]
     );
 
-    const send = useCallback((events: readonly SupportInputEvent[]) => viewing.current?.session.send(events), []);
+    const send = useCallback(
+        (events: readonly SupportInputEvent[]) => viewing.current?.session.send(events),
+        []
+    );
 
     // Asks, answers and endings from the other seats.
     useEffect(() => {
@@ -301,7 +363,12 @@ export function CallControlProvider({ call, children }: { call: CallState; child
             if (message.kind === "control-ask") {
                 const declined = declinedAt.current.get(from);
                 const resting = declined !== undefined && Date.now() - declined < DECLINED_REST_MS;
-                if (!offering.current || resting || queue.current.length >= 8 || queue.current.some((each) => each.seat === from)) {
+                if (
+                    !offering.current ||
+                    resting ||
+                    queue.current.length >= 8 ||
+                    queue.current.some((each) => each.seat === from)
+                ) {
                     sendControl?.(from, { kind: "control-deny", id: message.id });
                     return;
                 }
@@ -316,10 +383,14 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 return;
             }
             if (message.kind === "control-end") {
-                if (hosting.current?.seat === from && hosting.current.id === message.id) stopBeingControlled(t("control.ended", { name: nameOf(from) }));
+                if (hosting.current?.seat === from && hosting.current.id === message.id)
+                    stopBeingControlled(t("control.ended", { name: nameOf(from) }));
                 if (viewing.current?.owner === from && viewing.current.id === message.id) {
                     stopControlling(false);
-                    toast.show({ key: "call-control", title: t("control.theyStopped", { name: nameOf(from) }) });
+                    toast.show({
+                        key: "call-control",
+                        title: t("control.theyStopped", { name: nameOf(from) })
+                    });
                 }
                 return;
             }
@@ -337,16 +408,26 @@ export function CallControlProvider({ call, children }: { call: CallState; child
             }
             void (async () => {
                 if (!me || !roomName) return unused();
-                const code = await wire.openControlCode(message, asked.pair, { room: roomName, sharer: from, asker: me, id: message.id });
+                const code = await wire.openControlCode(message, asked.pair, {
+                    room: roomName,
+                    sharer: from,
+                    asker: me,
+                    id: message.id
+                });
                 if (!code) {
                     unused();
                     return mark(from, "none");
                 }
-                const redeemed = await post<{ session: { sessionId: string; ticket: SupportTicket } }>({ op: "redeem", rendezvous: code.rendezvous }).catch(() => null);
+                const redeemed = await post<{
+                    session: { sessionId: string; ticket: SupportTicket };
+                }>({ op: "redeem", rendezvous: code.rendezvous }).catch(() => null);
                 if (!redeemed?.ok) {
                     unused();
                     mark(from, "none");
-                    toast.show({ key: "call-control", title: redeemed && !redeemed.ok ? redeemed.error : t("control.failed") });
+                    toast.show({
+                        key: "call-control",
+                        title: redeemed && !redeemed.ok ? redeemed.error : t("control.failed")
+                    });
                     return;
                 }
                 stopControlling();
@@ -363,10 +444,26 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                         if (viewing.current?.session === session) stopControlling(false);
                     }
                 });
-                viewing.current = { owner: from, id: message.id, sessionId: redeemed.session.sessionId, session };
+                viewing.current = {
+                    owner: from,
+                    id: message.id,
+                    sessionId: redeemed.session.sessionId,
+                    session
+                };
             })();
         });
-    }, [listenControl, mark, me, nameOf, roomName, sendControl, stopBeingControlled, stopControlling, t, toast]);
+    }, [
+        listenControl,
+        mark,
+        me,
+        nameOf,
+        roomName,
+        sendControl,
+        stopBeingControlled,
+        stopControlling,
+        t,
+        toast
+    ]);
 
     // Leaving the call ends whatever control there was.
     useEffect(
@@ -395,7 +492,22 @@ export function CallControlProvider({ call, children }: { call: CallState; child
             nameOf,
             controllable: (seat) => call.states.get(seat)?.controllable === true
         }),
-        [allow, ask, asks, call.states, controlledBy, controlling, deciding, decline, me, nameOf, send, status, stopBeingControlled, stopControlling]
+        [
+            allow,
+            ask,
+            asks,
+            call.states,
+            controlledBy,
+            controlling,
+            deciding,
+            decline,
+            me,
+            nameOf,
+            send,
+            status,
+            stopBeingControlled,
+            stopControlling
+        ]
     );
 
     return (
@@ -415,8 +527,12 @@ function ControlConsentDialog() {
         <Dialog open={ask !== null} onOpenChange={(open) => !open && control?.decline()}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{t("control.consentTitle", { name: ask ? control!.nameOf(ask.seat) : "" })}</DialogTitle>
-                    <DialogDescription>{t("control.consentBody", { name: ask ? control!.nameOf(ask.seat) : "" })}</DialogDescription>
+                    <DialogTitle>
+                        {t("control.consentTitle", { name: ask ? control!.nameOf(ask.seat) : "" })}
+                    </DialogTitle>
+                    <DialogDescription>
+                        {t("control.consentBody", { name: ask ? control!.nameOf(ask.seat) : "" })}
+                    </DialogDescription>
                 </DialogHeader>
                 <p className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -456,7 +572,12 @@ export function ControlButton({ owner }: { owner: string }) {
             </button>
         );
     if (!control.controllable(owner) && state !== "asked") return null;
-    const label = state === "asked" ? t("control.asked") : state === "declined" ? t("control.declined") : t("control.request");
+    const label =
+        state === "asked"
+            ? t("control.asked")
+            : state === "declined"
+              ? t("control.declined")
+              : t("control.request");
     return (
         <button
             type="button"
@@ -485,7 +606,8 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
         (event: SupportInputEvent) => {
             const events = batch.current;
             // Only the latest position of a burst matters.
-            if (event.t === "move" && events.at(-1)?.t === "move") events[events.length - 1] = event;
+            if (event.t === "move" && events.at(-1)?.t === "move")
+                events[events.length - 1] = event;
             else events.push(event);
             if (events.length >= 32) {
                 send?.(events.splice(0));
@@ -548,7 +670,13 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
                 if (!code) return;
                 event.preventDefault();
                 event.stopPropagation();
-                if (!event.repeat || code.startsWith("Arrow") || code === "Backspace" || code === "Delete") queue({ t: "key", code, down: true });
+                if (
+                    !event.repeat ||
+                    code.startsWith("Arrow") ||
+                    code === "Backspace" ||
+                    code === "Delete"
+                )
+                    queue({ t: "key", code, down: true });
             }}
             onKeyUp={(event) => {
                 const code = wire.controlKey(event.code);
@@ -575,20 +703,39 @@ export function ControlStrip() {
                 >
                     <MousePointerClick className="size-4 shrink-0 text-destructive" aria-hidden />
                     <span className="min-w-0 flex-[1_1_16rem]">
-                        {t("control.beingControlled", { name: control.nameOf(control.controlledBy) })}
-                        <span className="block text-muted-foreground">{t("control.hotkey", { keys: "Ctrl+Alt+End" })}</span>
+                        {t("control.beingControlled", {
+                            name: control.nameOf(control.controlledBy)
+                        })}
+                        <span className="block text-muted-foreground">
+                            {t("control.hotkey", { keys: "Ctrl+Alt+End" })}
+                        </span>
                     </span>
-                    <Button className="ms-auto" size="sm" variant="danger" onClick={control.stopBeingControlled}>
+                    <Button
+                        className="ms-auto"
+                        size="sm"
+                        variant="danger"
+                        onClick={control.stopBeingControlled}
+                    >
                         <X className="size-3.5" />
                         {t("control.stop")}
                     </Button>
                 </div>
             )}
             {control.controlling && (
-                <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs">
+                <div
+                    role="status"
+                    className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
+                >
                     <MousePointerClick className="size-4 shrink-0 text-primary" aria-hidden />
-                    <span className="min-w-0 flex-[1_1_16rem]">{t("control.controlling", { name: control.nameOf(control.controlling) })}</span>
-                    <Button className="ms-auto" size="sm" variant="ghost" onClick={control.stopControlling}>
+                    <span className="min-w-0 flex-[1_1_16rem]">
+                        {t("control.controlling", { name: control.nameOf(control.controlling) })}
+                    </span>
+                    <Button
+                        className="ms-auto"
+                        size="sm"
+                        variant="ghost"
+                        onClick={control.stopControlling}
+                    >
                         <X className="size-3.5" />
                         {t("control.stopControlling")}
                     </Button>
