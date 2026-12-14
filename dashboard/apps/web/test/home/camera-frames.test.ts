@@ -25,8 +25,8 @@ vi.mock("@polaris-app/places/src/lib/route-manager", () => ({
         reachVia: "direct",
         activeRoute: null
     }),
-    onBestRoute: async (_camera: unknown, use: (endpoint: unknown) => Promise<unknown>) => {
-        const value = await use({ baseUrl: "http://relay:1984", key: "k" });
+    onBestRoute: async (_camera: unknown, run: (endpoint: unknown) => Promise<unknown>) => {
+        const value = await run({ baseUrl: "http://relay:1984", key: "k" });
         return value === null ? null : { value, route: "direct" };
     },
     reportOutcome: () => undefined
