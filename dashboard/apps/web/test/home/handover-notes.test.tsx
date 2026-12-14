@@ -12,10 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeviceView } from "@polaris-app/places/src/lib/device-kinds";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { DeviceAccountView } from "@polaris-app/places/src/lib/device-accounts";
-import {
-    GoneDevices,
-    HandoverNotes
-} from "@polaris-app/places/src/screens/devices/handover-notes";
+import { GoneDevices, HandoverNotes } from "@polaris-app/places/src/screens/devices/handover-notes";
 
 function account(overrides: Partial<DeviceAccountView>): DeviceAccountView {
     return {
@@ -68,7 +65,10 @@ describe("handover notes", () => {
         render(
             withMessages(
                 <HandoverNotes
-                    accounts={[empty, account({ movedIn: [{ from: "Tuya cloud project", count: 3 }] })]}
+                    accounts={[
+                        empty,
+                        account({ movedIn: [{ from: "Tuya cloud project", count: 3 }] })
+                    ]}
                     canManage
                     onRemove={remove}
                 />
@@ -77,7 +77,9 @@ describe("handover notes", () => {
         expect(screen.getByRole("status").textContent).toBe(
             "3 devices moved from Tuya cloud project to Smart Life / Tuya Smart app, with their names, rooms, automations and history."
         );
-        fireEvent.click(screen.getByRole("button", { name: "Remove Home" }));
+        // Named by the way in it is, never by a name both connections share.
+        expect(screen.getByText(/^Tuya cloud project has no devices left/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Remove Tuya cloud project" }));
         expect(remove).toHaveBeenCalledWith(empty);
     });
 
@@ -121,7 +123,11 @@ describe("devices that left", () => {
     it("shows nothing to change for somebody who may only look", () => {
         render(
             withMessages(
-                <GoneDevices devices={[{ ...lamp, gone: "away" }]} canManage={false} onSettle={vi.fn()} />
+                <GoneDevices
+                    devices={[{ ...lamp, gone: "away" }]}
+                    canManage={false}
+                    onSettle={vi.fn()}
+                />
             )
         );
         expect(screen.getByText("Desk lamp")).toBeTruthy();

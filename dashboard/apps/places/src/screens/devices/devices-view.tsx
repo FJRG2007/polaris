@@ -153,6 +153,9 @@ export function DevicesView({
     const [devices, setDevices] = useState<DeviceView[] | null>(null);
     const [accounts, setAccounts] = useState<DeviceAccountView[]>([]);
     const [connecting, setConnecting] = useState(false);
+    /** The way in the connect dialog opens on, for an account being switched
+     *  over to it. Null opens on the list of makes. */
+    const [startOn, setStartOn] = useState<string | null>(null);
     const [arranging, setArranging] = useState(false);
     /** The account being given a new credential, where that is what the dialog is
      *  open for. Null is connecting something new. */
@@ -484,11 +487,18 @@ export function DevicesView({
     const settleConnection = (result: Connected) => {
         take(result);
         setConnecting(false);
+        setStartOn(null);
         setReconnecting(null);
     };
     const closeConnect = () => {
         setConnecting(false);
+        setStartOn(null);
         setReconnecting(null);
+    };
+    /** The connect dialog, straight on the way in an account is switched to. */
+    const switchTo = (start: string) => {
+        setStartOn(start);
+        setConnecting(true);
     };
 
     // One dialog, in the same place in every branch below: it can be opened
@@ -498,6 +508,7 @@ export function DevicesView({
         <ConnectDialog
             open={connecting || reconnecting !== null}
             reconnect={reconnecting}
+            start={startOn}
             onClose={closeConnect}
             onConnected={settleConnection}
         />
@@ -557,7 +568,11 @@ export function DevicesView({
             <div className="flex flex-wrap items-center gap-2">
                 <span className="flex-1" />
                 {!onAccounts && accounts.length > 0 && (
-                    <Button size="sm" variant="outline" onClick={() => router.push("/places/devices/accounts")}>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => router.push("/places/devices/accounts")}
+                    >
                         <Link2 className="size-4 shrink-0" />
                         {t("devicesView.accounts")}
                     </Button>
@@ -590,7 +605,9 @@ export function DevicesView({
                 <EmptyState
                     title={t("devicesView.noAccountsTitle")}
                     description={
-                        canManage ? t("devicesView.noAccountsManage") : t("devicesView.noAccountsView")
+                        canManage
+                            ? t("devicesView.noAccountsManage")
+                            : t("devicesView.noAccountsView")
                     }
                 />
             )}
@@ -602,11 +619,13 @@ export function DevicesView({
                     shownAccountId={null}
                     onShowDevices={(id) =>
                         router.push(
-                            id ? `/places/devices?account=${encodeURIComponent(id)}` : "/places/devices"
+                            id
+                                ? `/places/devices?account=${encodeURIComponent(id)}`
+                                : "/places/devices"
                         )
                     }
                     onReconnect={setReconnecting}
-                    onConnect={() => setConnecting(true)}
+                    onConnect={switchTo}
                     onLink={setLinking}
                     onAdjust={setAdjusting}
                     onDisconnect={setDisconnecting}
@@ -632,21 +651,33 @@ export function DevicesView({
             )}
 
             {onAccounts && (
-                <HandoverNotes accounts={accounts} canManage={canManage} onRemove={setDisconnecting} />
+                <HandoverNotes
+                    accounts={accounts}
+                    canManage={canManage}
+                    onRemove={setDisconnecting}
+                />
             )}
 
             {accounts
-                // One left empty by a move says so above, with its own button.
-                .filter((account) => account.status !== "ok" && !account.movedOut)
+                // One left empty by a move says so above, with its own button,
+                // and one replaced by another connection is not failing.
+                .filter(
+                    (account) =>
+                        account.status !== "ok" &&
+                        account.status !== "replaced" &&
+                        !account.movedOut
+                )
                 .map((account) => {
-                    // A plan that ran out at the maker is fixed in the maker's
-                    // console, so the way there is offered - and, where the make
-                    // has a way in that needs no such plan, that one beside it.
+                    // A plan that ran out at the maker: where the make has a way
+                    // in that needs no such plan, switching to it is the button,
+                    // and the maker's console stays in the account's menu.
+                    // Otherwise the console is the only way out, so it is here.
                     const connection = registry.deviceConnection(account.connection);
                     const said = connection ? registry.connectionWords(t, connection) : null;
                     const instead = registry.recommendedConnection(account.brand);
                     const offerInstead =
                         account.status === "lapsed" && instead && instead.id !== account.connection;
+                    const switchable = canManage && offerInstead;
                     return (
                         <div
                             key={account.id}
@@ -663,7 +694,11 @@ export function DevicesView({
                                     : ""}
                             </p>
                             {canManage && account.status === "unauthorized" && (
-                                <Button className="ms-auto" size="sm" onClick={() => setReconnecting(account)}>
+                                <Button
+                                    className="ms-auto"
+                                    size="sm"
+                                    onClick={() => setReconnecting(account)}
+                                >
                                     {t("devicesView.reconnect")}
                                 </Button>
                             )}
@@ -687,7 +722,7 @@ export function DevicesView({
                                     {t("devicesView.checkAgain")}
                                 </Button>
                             )}
-                            {account.status === "lapsed" && connection?.link && (
+                            {account.status === "lapsed" && connection?.link && !switchable && (
                                 <Button asChild size="sm">
                                     <a href={connection.link.href} target="_blank" rel="noreferrer">
                                         {t("devicesView.openWhere", {
@@ -697,12 +732,8 @@ export function DevicesView({
                                 </Button>
                             )}
                             {canManage && offerInstead && (
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setConnecting(true)}
-                                >
-                                    {t("devicesView.connectInstead", {
+                                <Button size="sm" onClick={() => switchTo(instead.id)}>
+                                    {t("devicesView.switchTo", {
                                         label: registry.connectionWords(t, instead).label
                                     })}
                                 </Button>
@@ -722,137 +753,141 @@ export function DevicesView({
 
             {!onAccounts && (
                 <>
-            {devices.some((device) => device.placeId === null) && (
-                <p className="text-xs text-muted-foreground">{t("devicesView.unplacedNote")}</p>
-            )}
+                    {devices.some((device) => device.placeId === null) && (
+                        <p className="text-xs text-muted-foreground">
+                            {t("devicesView.unplacedNote")}
+                        </p>
+                    )}
 
-            <GoneDevices
-                devices={gone}
-                canManage={canManage}
-                onSettle={async (device, choice) => {
-                    if (choice === "forget") setForgetting(device);
-                    else await settleGone(device, choice);
-                }}
-            />
-
-            {entries.length > 0 && (present.length > 1 || entries.length > 8) && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <SearchField
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder={t("devicesView.search")}
-                        aria-label={t("devicesView.search")}
-                        wrapperClassName="flex-1 sm:max-w-xs"
+                    <GoneDevices
+                        devices={gone}
+                        canManage={canManage}
+                        onSettle={async (device, choice) => {
+                            if (choice === "forget") setForgetting(device);
+                            else await settleGone(device, choice);
+                        }}
                     />
-                    {present.length > 1 && (
-                        <div
-                            role="group"
-                            aria-label={t("devicesView.typeFilter")}
-                            className="flex min-w-0 flex-wrap items-center gap-1.5"
-                        >
-                            <Button
-                                size="sm"
-                                variant={kindsShown.size === 0 ? "secondary" : "ghost"}
-                                aria-pressed={kindsShown.size === 0}
-                                onClick={() => setKindsShown(new Set())}
-                            >
-                                {t("devicesView.allTypes")}
-                            </Button>
-                            {present.map((label) => {
-                                const on = kindsShown.has(label);
-                                return (
+
+                    {entries.length > 0 && (present.length > 1 || entries.length > 8) && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <SearchField
+                                value={query}
+                                onChange={(event) => setQuery(event.target.value)}
+                                placeholder={t("devicesView.search")}
+                                aria-label={t("devicesView.search")}
+                                wrapperClassName="flex-1 sm:max-w-xs"
+                            />
+                            {present.length > 1 && (
+                                <div
+                                    role="group"
+                                    aria-label={t("devicesView.typeFilter")}
+                                    className="flex min-w-0 flex-wrap items-center gap-1.5"
+                                >
                                     <Button
-                                        key={label}
                                         size="sm"
-                                        variant={on ? "secondary" : "ghost"}
-                                        aria-pressed={on}
-                                        onClick={() =>
-                                            setKindsShown((current) => {
-                                                const next = new Set(current);
-                                                if (on) next.delete(label);
-                                                else next.add(label);
-                                                return next;
-                                            })
-                                        }
+                                        variant={kindsShown.size === 0 ? "secondary" : "ghost"}
+                                        aria-pressed={kindsShown.size === 0}
+                                        onClick={() => setKindsShown(new Set())}
                                     >
-                                        {label}
+                                        {t("devicesView.allTypes")}
                                     </Button>
-                                );
-                            })}
+                                    {present.map((label) => {
+                                        const on = kindsShown.has(label);
+                                        return (
+                                            <Button
+                                                key={label}
+                                                size="sm"
+                                                variant={on ? "secondary" : "ghost"}
+                                                aria-pressed={on}
+                                                onClick={() =>
+                                                    setKindsShown((current) => {
+                                                        const next = new Set(current);
+                                                        if (on) next.delete(label);
+                                                        else next.add(label);
+                                                        return next;
+                                                    })
+                                                }
+                                            >
+                                                {label}
+                                            </Button>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
                     )}
-                </div>
-            )}
 
-            {entries.length === 0 && gone.length > 0 ? null : entries.length === 0 ? (
-                <EmptyState
-                    title={t("devicesView.nothingTitle")}
-                    description={t("devicesView.nothingBody")}
-                />
-            ) : filtered.length === 0 ? (
-                <EmptyState
-                    title={t("devicesView.noMatchTitle")}
-                    description={t("devicesView.noMatchBody")}
-                />
-            ) : (
-                <div className="flex flex-col gap-6">
-                    {groups.map((group) => (
-                        <section key={group.label} className="flex flex-col gap-2">
-                            {groups.length > 1 && (
-                                <h2 className="text-xs font-medium text-muted-foreground">
-                                    {group.label}
-                                </h2>
+                    {entries.length === 0 && gone.length > 0 ? null : entries.length === 0 ? (
+                        <EmptyState
+                            title={t("devicesView.nothingTitle")}
+                            description={t("devicesView.nothingBody")}
+                        />
+                    ) : filtered.length === 0 ? (
+                        <EmptyState
+                            title={t("devicesView.noMatchTitle")}
+                            description={t("devicesView.noMatchBody")}
+                        />
+                    ) : (
+                        <div className="flex flex-col gap-6">
+                            {groups.map((group) => (
+                                <section key={group.label} className="flex flex-col gap-2">
+                                    {groups.length > 1 && (
+                                        <h2 className="text-xs font-medium text-muted-foreground">
+                                            {group.label}
+                                        </h2>
+                                    )}
+                                    <ul className="flex flex-col gap-2">
+                                        {group.entries.map((entry) =>
+                                            entry.type === "device" ? (
+                                                <DeviceRow
+                                                    key={entry.key}
+                                                    device={entry.device}
+                                                    canControl={canControl}
+                                                    canManage={canManage}
+                                                    placeId={placeId}
+                                                    rooms={rooms}
+                                                    busy={
+                                                        busy?.id === entry.device.id
+                                                            ? busy.action
+                                                            : null
+                                                    }
+                                                    onOpen={openDevice}
+                                                    onAct={actOnRow}
+                                                    onAssign={assign}
+                                                />
+                                            ) : (
+                                                <HardwareRow
+                                                    key={entry.key}
+                                                    entry={entry}
+                                                    canManage={canManage}
+                                                    placeId={placeId}
+                                                    rooms={rooms}
+                                                    roomName={
+                                                        entry.hardware.roomId
+                                                            ? roomNames.get(entry.hardware.roomId)
+                                                            : undefined
+                                                    }
+                                                    onAssign={assign}
+                                                />
+                                            )
+                                        )}
+                                    </ul>
+                                </section>
+                            ))}
+                            {filtered.length > limit && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="self-center"
+                                    onClick={() => setLimit((current) => current + PAGE)}
+                                >
+                                    {t("devicesView.showMore", {
+                                        count: Math.min(PAGE, filtered.length - limit)
+                                    })}
+                                </Button>
                             )}
-                            <ul className="flex flex-col gap-2">
-                                {group.entries.map((entry) =>
-                                    entry.type === "device" ? (
-                                        <DeviceRow
-                                            key={entry.key}
-                                            device={entry.device}
-                                            canControl={canControl}
-                                            canManage={canManage}
-                                            placeId={placeId}
-                                            rooms={rooms}
-                                            busy={
-                                                busy?.id === entry.device.id ? busy.action : null
-                                            }
-                                            onOpen={openDevice}
-                                            onAct={actOnRow}
-                                            onAssign={assign}
-                                        />
-                                    ) : (
-                                        <HardwareRow
-                                            key={entry.key}
-                                            entry={entry}
-                                            canManage={canManage}
-                                            placeId={placeId}
-                                            rooms={rooms}
-                                            roomName={
-                                                entry.hardware.roomId
-                                                    ? roomNames.get(entry.hardware.roomId)
-                                                    : undefined
-                                            }
-                                            onAssign={assign}
-                                        />
-                                    )
-                                )}
-                            </ul>
-                        </section>
-                    ))}
-                    {filtered.length > limit && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="self-center"
-                            onClick={() => setLimit((current) => current + PAGE)}
-                        >
-                            {t("devicesView.showMore", {
-                                count: Math.min(PAGE, filtered.length - limit)
-                            })}
-                        </Button>
+                        </div>
                     )}
-                </div>
-            )}
                 </>
             )}
             <DevicePanel
@@ -1137,9 +1172,7 @@ function RowMenuItems({ actions, parts }: { actions: RowActions; parts: MenuPart
             aria-checked={actions.roomId === id}
             onSelect={() => actions.assign(id)}
         >
-            <Check
-                className={cn("size-4 shrink-0", actions.roomId === id ? "" : "opacity-0")}
-            />
+            <Check className={cn("size-4 shrink-0", actions.roomId === id ? "" : "opacity-0")} />
             <span className="min-w-0 truncate" title={label}>
                 {label}
             </span>

@@ -12,6 +12,7 @@ import { Button } from "@polaris/ui";
 import { usePlacesT } from "../use-places-t";
 import type { DeviceView } from "../../lib/device-kinds";
 import type { DeviceAccountView } from "../../lib/device-accounts";
+import { accountName } from "../../lib/account-names";
 
 export function HandoverNotes({
     accounts,
@@ -33,7 +34,7 @@ export function HandoverNotes({
                 {t("devicesView.movedIn", {
                     count: move.count,
                     from: move.from,
-                    to: account.connectionLabel
+                    to: accountName(account, accounts)
                 })}
             </p>
         )),
@@ -45,13 +46,20 @@ export function HandoverNotes({
                   >
                       <p className="min-w-0 flex-[1_1_16rem] text-sm">
                           {t("devicesView.movedOut", {
-                              from: account.connectionLabel,
+                              from: accountName(account, accounts),
                               to: account.movedOut.to
                           })}
                       </p>
                       {canManage && (
-                          <Button className="ms-auto" size="sm" variant="outline" onClick={() => onRemove(account)}>
-                              {t("devicesView.removeEmpty", { name: account.label })}
+                          <Button
+                              className="ms-auto"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => onRemove(account)}
+                          >
+                              {t("devicesView.removeEmpty", {
+                                  name: accountName(account, accounts)
+                              })}
                           </Button>
                       )}
                   </div>
