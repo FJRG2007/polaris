@@ -7,9 +7,9 @@
  *    video: both say the call is encrypted with the conversation's own keys,
  *    each decodes the other's video, and the media server reports every track
  *    it relays as encrypted (GCM) - it only ever carries ciphertext;
- * b. Dan's phone joins mid-call: it gets the new key and decodes Cal's video;
- * c. Dan switches device: his computer leaves, the key changes again, and the
- *    phone carries on decoding Cal under it.
+ * b-c. Dan's phone joins mid-call and, one seat per account, takes his place
+ *    from the computer: it joins the conversation's group, the call moves to
+ *    the new epoch and key, and the phone and Cal decode each other under it.
  *
  * A frame that does not decrypt is dropped by the frame cryptor, so a video
  * whose decoded frame count keeps rising is a video whose key was right.
@@ -211,14 +211,10 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
             .poll(async () => [WORDS.boundHint, WORDS.onHint].includes((await lockOf(phone)).hint), { timeout: 30_000, interval: 500, message: "the phone's lock" })
             .toBe(true);
         console.log(`Phone: lock "${(await lockOf(phone)).hint === WORDS.boundHint ? "bound" : "on"}", announced epochs ${await announcedEpochs()}`);
+        // b-c. One seat per account: the phone joining takes Dan's place in the
+        // call from the computer (the switch), under the key drawn for it.
         await decodes(phone, "Dan's phone sees Cal");
-        await decodes(dan, "Dan's computer still sees Cal after the phone joined");
-        await tracksEncrypted(3);
-
-        // c. Dan switches device: the computer leaves.
-        await dan.getByRole("button", { name: WORDS.leave }).first().click();
-        await dan.waitForTimeout(3_000);
-        await decodes(phone, "Dan's phone sees Cal after the computer left");
+        await decodes(cal, "Cal sees Dan's phone");
         await tracksEncrypted(2);
     }, 900_000);
 });
