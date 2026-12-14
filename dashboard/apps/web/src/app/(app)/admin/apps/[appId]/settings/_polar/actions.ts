@@ -103,7 +103,8 @@ export async function setPolarOptionsAction(input: unknown): Promise<{ error?: s
             connectorHosts: saved.connectors.hosts.length,
             connectorPrivateNetwork: saved.connectors.privateNetwork,
             freeModels: saved.freeModels,
-            zenStandInEveryone: saved.zenStandInEveryone
+            zenStandInEveryone: saved.zenStandInEveryone,
+            maxPermissionMode: saved.maxPermissionMode
         }
     });
     revalidatePath(appSettingsPath("polar"));

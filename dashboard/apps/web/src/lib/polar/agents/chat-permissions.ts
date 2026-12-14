@@ -24,7 +24,9 @@ import { matchingRule, toolDisabled, type PermissionRuleset } from "@/lib/polar/
 
 type Verdict = "approved" | "user-approval";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each approval takes its own options
-type Approval = (input: unknown, options: any) => Verdict | Promise<Verdict>;
+type ApprovalFn = (input: unknown, options: any) => Verdict | Promise<Verdict>;
+/** A tool's approval as streamText takes it: a fixed answer or a function. */
+type Approval = Verdict | ApprovalFn;
 
 const RESOURCE_KEYS = [
     "url",
@@ -92,7 +94,7 @@ export function agentApproval(
             if (rule?.effect === "deny") return "approved";
             if (rule?.effect === "allow" && !askEveryTime.has(name)) return "approved";
             if (rule?.effect === "ask") return "user-approval";
-            if (own) return own(input, options);
+            if (own) return typeof own === "function" ? own(input, options) : own;
             return askEveryTime.has(name) ? "user-approval" : "approved";
         };
     }

@@ -135,6 +135,11 @@
                 "label": "Free stand-in for everyone",
                 "hint": "When every model refuses a turn, a free model answers it, also for people with keys of their own.",
                 "off": "Turn on free models with no account first."
+            },
+            "maxMode": {
+                "label": "Most Polar may do without asking",
+                "hint": "Nobody can pick a permission mode above this one.",
+                "modes": { "ask": "Ask", "auto": "Auto", "bypass": "Bypass" }
             }
         }
     },

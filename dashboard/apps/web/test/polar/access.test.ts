@@ -81,6 +81,7 @@ describe("Polar access", () => {
         expect(Object.keys(parsed).sort()).toEqual([
             "connectors",
             "freeModels",
+            "maxPermissionMode",
             "web",
             "zenStandInEveryone"
         ]);

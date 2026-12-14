@@ -198,9 +198,13 @@ import {
     noBrowserIn,
     browserStepOf,
     isBrowserTool,
-    ALWAYS_SITE_REASON
+    ALWAYS_SITE_REASON,
+    ALWAYS_SUBDOMAINS_REASON
 } from "@/lib/polar/browser-steps";
 import { GithubAppGapNotice, gapIdentity, gapsOf } from "@/components/github-app-gap";
+import { READ_TOOL } from "@/lib/polar/web-sources";
+import { SiteBatchConfirmation } from "@/components/polar/elements/site-batch-confirmation";
+import { approvalSiteOf, failureOf, siteBatchOf } from "@/lib/polar/approval-site";
 import { Queue, QueueItem, QueueSection } from "@/components/polar/elements/queue";
 import { learnPath, pathThrough, versionsOf, type VersionTree } from "@/lib/polar/versions";
 import { AttachmentList, type AttachmentData } from "@/components/polar/elements/attachments";
@@ -2659,6 +2663,7 @@ export function PolarChat({
                 onRemove={(index) => setPicks((list) => list.filter((_, at) => at !== index))}
             />
             <PolarComposer
+                permissionMode
                 kit={voiceKit}
                 notice={voiceNotice}
                 onNotice={setVoiceNotice}
@@ -3652,6 +3657,8 @@ function MessageView({
             ? stepTitle(lastTool.name, lastTool.tool.input, lastTool.tool.state)
             : null;
     const workIndex = message.parts.findIndex(folded);
+    // Two or more page reads waiting at once: one question for all of them.
+    const siteBatch = mine ? null : siteBatchOf(message.parts as never);
     // A call as one step of the shared action display, in the chat's own
     // words for it, timed from when this tab first saw it run.
     const actionOfPart = (
@@ -3783,6 +3790,21 @@ function MessageView({
                 }))}
             />
             {message.parts.map((part, index) => {
+                if (siteBatch?.indexes.includes(index)) {
+                    if (index !== siteBatch.first) return null;
+                    const answerAll = (approved: boolean, reason?: string) => {
+                        for (const id of siteBatch.approvals) onApprove(id, approved, reason);
+                    };
+                    return (
+                        <SiteBatchConfirmation
+                            key={`batch-${index}`}
+                            sites={siteBatch.sites}
+                            onAll={() => answerAll(true)}
+                            onAlways={() => answerAll(true, ALWAYS_SITE_REASON)}
+                            onDeny={() => answerAll(false)}
+                        />
+                    );
+                }
                 if (index === workIndex) {
                     return (
                         <Work
@@ -3962,7 +3984,9 @@ function MessageView({
                 if (found) {
                     const { tool, name } = found;
                     const described = tools[name];
-                    if (tool.approval) {
+                    // An approval the gate gave by itself (a grant, the mode, a trusted
+                    // site) is no question: the step reads as any other.
+                    if (tool.approval && !tool.approval.isAutomatic) {
                         return (
                             <Confirmation
                                 key={index}
@@ -3993,7 +4017,9 @@ function MessageView({
                                 }
                                 onApprove={() => tool.approval && onApprove(tool.approval.id, true)}
                                 onReject={() => tool.approval && onApprove(tool.approval.id, false)}
-                                site={browserStepOf(name, tool.input)?.site || undefined}
+                                site={approvalSiteOf(name, tool.input) || undefined}
+                                siteRead={name === READ_TOOL}
+                                failure={failureOf(tool)}
                                 command={commandCardOf(
                                     name,
                                     tool.input,
@@ -4010,6 +4036,10 @@ function MessageView({
                                 onAlwaysSite={() =>
                                     tool.approval &&
                                     onApprove(tool.approval.id, true, ALWAYS_SITE_REASON)
+                                }
+                                onAlwaysSubdomains={() =>
+                                    tool.approval &&
+                                    onApprove(tool.approval.id, true, ALWAYS_SUBDOMAINS_REASON)
                                 }
                             />
                         );

@@ -221,6 +221,11 @@ vi.mock("@/lib/polar/goal-store", () => ({
     },
     savePolarGoal: async () => false
 }));
+// Today's rules: the gate leaves every call to the tool's own approval.
+vi.mock("@/lib/polar/permission-store", () => ({
+    permissionState: vi.fn(async () => ({ mode: "ask", categories: [], rules: [] })),
+    saveDomainRule: vi.fn(async () => "invalid")
+}));
 vi.mock("@/lib/polar/titles", () => ({
     startPolarTitle: (...args: unknown[]) => void state.titled.push(args)
 }));

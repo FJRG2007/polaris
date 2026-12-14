@@ -410,7 +410,65 @@
         "serverCwd": "En {cwd}",
         "serverCommand": "El comando",
         "serverAlways": "Siempre en este chat",
-        "serverAlwaysHint": "Ejecutar en {server} sin preguntar hasta que acabe este chat"
+        "serverAlwaysHint": "Ejecutar en {server} sin preguntar hasta que acabe este chat",
+        "siteReadAsk": "Polar quiere leer {site}.",
+        "optionYes": "Sí",
+        "optionAlwaysSite": "Sí, y no volver a preguntar por {site}",
+        "optionAlwaysSubdomains": "Sí, y no volver a preguntar por {site} ni sus subdominios",
+        "optionNo": "No",
+        "optionsHint": "Pulsa 1-{count} para responder",
+        "acceptedAlways": "Aprobado: no volverá a preguntar por {site}",
+        "acceptedAlwaysSubdomains": "Aprobado: no volverá a preguntar por {site} ni sus subdominios",
+        "failedAfter": "Aprobado, pero falló: {reason}",
+        "batchQuestion": "{count, plural, one {¿Permitir leer este sitio?} other {¿Permitir leer estos # sitios?}}",
+        "batchAll": "Permitir todos",
+        "batchAlways": "Siempre en estos sitios",
+        "batchDeny": "Rechazar todos"
+    },
+    "permissionMode": {
+        "label": "Modo de permisos",
+        "switch": "Cambiar el modo de permisos (Mayús+Tab)",
+        "modes": {
+            "ask": "Preguntar",
+            "auto": "Auto",
+            "bypass": "Sin preguntar"
+        },
+        "hints": {
+            "ask": "Pregunta antes de cada cambio y de cada sitio nuevo.",
+            "auto": "Solo pregunta lo arriesgado: cambios, envíos, compras, comandos y sitios nuevos en tu navegador.",
+            "bypass": "Nunca pregunta. Polar actúa como tú sin consultarte."
+        },
+        "capped": "Tu administrador permite como mucho {mode}.",
+        "bypassTitle": "¿Quitar todas las preguntas?",
+        "bypassBody": "Polar enviará, cambiará, borrará y ejecutará comandos como tú sin preguntar. Los sitios bloqueados siguen bloqueados. Vuelve atrás cuando quieras con Mayús+Tab.",
+        "bypassConfirm": "Activar Sin preguntar",
+        "cancel": "Cancelar",
+        "failed": "No se pudo cambiar el modo. Inténtalo de nuevo.",
+        "settingsTitle": "Lo que Polar hace sin preguntar",
+        "categoriesTitle": "Permitir siempre",
+        "categoriesHint": "Esto se hace sin preguntar en Preguntar y en Auto.",
+        "categories": {
+            "read_web": "Leer páginas web",
+            "open_browser": "Abrir y leer sitios en tu navegador",
+            "file_read": "Leer archivos",
+            "file_write": "Cambiar archivos",
+            "run_commands": "Ejecutar comandos en servidores",
+            "send_messages": "Enviar mensajes y correo"
+        },
+        "sitesTitle": "Sitios",
+        "sitesHint": "Los sitios de confianza no preguntan; los bloqueados se rechazan. Un bloqueo siempre gana.",
+        "sitesEmpty": "Aún no hay sitios. Elige \"no volver a preguntar\" en una pregunta, o añade uno aquí.",
+        "sitePlaceholder": "ejemplo.com o *.ejemplo.com",
+        "siteAllow": "Confiar",
+        "siteDeny": "Bloquear",
+        "siteInvalid": "Escribe un sitio como ejemplo.com, o *.ejemplo.com para él y sus subdominios.",
+        "siteLimit": "Ya tienes todos los sitios que Polar guarda. Quita uno antes.",
+        "trusted": "De confianza",
+        "blocked": "Bloqueado",
+        "withSubdomains": "{site} y sus subdominios",
+        "remove": "Quitar",
+        "removeLabel": "Quitar la regla de {site}",
+        "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
     },
     "page": {
         "title": "Polar"

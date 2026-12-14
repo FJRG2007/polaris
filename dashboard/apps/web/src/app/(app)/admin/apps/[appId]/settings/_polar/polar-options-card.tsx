@@ -9,6 +9,7 @@
  * Roles and Users, not here.
  */
 
+import { PERMISSION_MODES, type PermissionMode } from "@/lib/polar/permission-mode";
 import { useState } from "react";
 import { runAction } from "@/lib/run-action";
 import { setPolarOptionsAction } from "./actions";
@@ -105,6 +106,26 @@ export function PolarOptionsCard({ options }: { options: PolarPolicy }) {
                             save((now) => ({ ...now, zenStandInEveryone }))
                         }
                         aria-label={t("agents.polarAccess.zenStandInEveryone.label")}
+                    />
+                </div>
+                <div className="space-y-2">
+                    <div className="min-w-0 space-y-1">
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("agents.polarAccess.maxMode.label")}
+                        </p>
+                        <p className={settingType.hint}>{t("agents.polarAccess.maxMode.hint")}</p>
+                    </div>
+                    <SegmentedControl<PermissionMode>
+                        size="sm"
+                        value={current.maxPermissionMode}
+                        options={PERMISSION_MODES.map((value) => ({
+                            value,
+                            label: t(`agents.polarAccess.maxMode.modes.${value}`)
+                        }))}
+                        aria-label={t("agents.polarAccess.maxMode.label")}
+                        onValueChange={(maxPermissionMode) =>
+                            save((now) => ({ ...now, maxPermissionMode }))
+                        }
                     />
                 </div>
                 <div className="space-y-2">

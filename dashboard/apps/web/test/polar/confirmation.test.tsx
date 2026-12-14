@@ -126,14 +126,37 @@ describe("the browser's site card", () => {
         return { onApprove, onAlwaysSite, onReject };
     }
 
-    it("asks for the site: allow once, always for it, or not", () => {
+    it("asks for the site in numbered options, answered by click or by key", () => {
         const { onApprove, onAlwaysSite, onReject } = siteCard();
         expect(screen.getByText("Polar wants to use x.com in your browser.")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Always for x.com" }));
+        fireEvent.click(screen.getByRole("button", { name: /^2\.\s*Yes, and don't ask again for x\.com$/ }));
         expect(onAlwaysSite).toHaveBeenCalledTimes(1);
-        fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
+        fireEvent.click(screen.getByRole("button", { name: /^1\.\s*Yes$/ }));
         expect(onApprove).toHaveBeenCalledTimes(1);
-        fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+        fireEvent.click(screen.getByRole("button", { name: /^3\.\s*No$/ }));
         expect(onReject).toHaveBeenCalledTimes(1);
+        fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "1" });
+        expect(onApprove).toHaveBeenCalledTimes(2);
+        fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "9" });
+        expect(onApprove).toHaveBeenCalledTimes(2);
+    });
+
+    it("says an approved call failed instead of only 'Approved'", () => {
+        render(
+            <MessagesWrapper>
+                <Confirmation
+                    state="output-available"
+                    approval={{ id: "a1", approved: true }}
+                    action="Stop a session"
+                    affects={[]}
+                    destructive={false}
+                    input={{}}
+                    failure="Name the parent session."
+                    onApprove={() => undefined}
+                    onReject={() => undefined}
+                />
+            </MessagesWrapper>
+        );
+        expect(screen.getByText("Approved, but it failed: Name the parent session.")).toBeTruthy();
     });
 });

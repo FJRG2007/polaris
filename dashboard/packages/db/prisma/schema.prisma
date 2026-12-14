@@ -53,6 +53,7 @@ model User {
     translateKeepList TranslateKeepList?
     devicePluginProfiles DevicePluginProfile[]
     polarToolGrants   PolarToolGrant[]
+    polarDomainRules  PolarDomainRule[]
     polarChatCalls    PolarChatCall[]
     polarCommentCalls PolarCommentCall[]
     polarCustomTools  PolarCustomTool[]
@@ -19011,6 +19012,22 @@ model PolarToolGrant {
     @@unique([ownerId, tool, target])
 }
 
+// A site one person told Polar to trust or block (`lib/polar/permission-mode.ts`):
+// `example.com` exactly, or `*.example.com` for it and every subdomain. A
+// deny always wins over an allow. Written from Polar's permission settings and
+// from "Always for this site" on an approval card, read on every chat turn.
+model PolarDomainRule {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    pattern   String
+    // "allow" or "deny".
+    effect    String   @default("allow")
+    createdAt DateTime @default(now())
+
+    @@unique([ownerId, pattern])
+}
+
 // A change Polar wants to make after an @polar mention in Chat, waiting on the
 // person who asked to approve it from the buttons under Polar's message
 // (`lib/chat/polar-calls.ts`). Nothing in a shared room changes anything in
@@ -19619,6 +19636,13 @@ model PolarPreference {
     // Most subagents this person may have running at once, 1-20. Null is the
     // default in code (AGENTS_AT_ONCE_DEFAULT).
     maxConcurrentAgents Int?
+    // How much Polar does without asking (`lib/polar/permission-mode.ts`):
+    // ask, auto or bypass. Null is auto. Held under the administrator's cap
+    // on every turn, whatever is stored here.
+    permissionMode String?
+    // The kinds of step that run without a card in any mode: read_web,
+    // open_browser, file_read, file_write, run_commands, send_messages.
+    autoApprove    String[] @default([])
     updatedAt      DateTime @updatedAt
 }
 
