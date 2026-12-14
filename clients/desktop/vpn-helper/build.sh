@@ -20,7 +20,10 @@ if [ "$RUNNER_OS" = Windows ]; then
     driver="$RUNNER_TEMP/wireguard-nt.zip"
     curl -fsSL -o "$driver" https://download.wireguard.com/wireguard-nt/wireguard-nt-1.1.zip
     echo "dceb30a9bc4be48cce0f74160fc88a585a2c2627366e8f846fc6658f9038dace  $driver" | sha256sum -c -
-    unzip -q "$driver" -d "$RUNNER_TEMP/wireguard-nt"
+    # Windows' own bsdtar reads zip archives; Git Bash on the hosted runner no
+    # longer ships unzip, and its GNU tar cannot read one.
+    mkdir -p "$RUNNER_TEMP/wireguard-nt"
+    "$SYSTEMROOT/System32/tar.exe" -xf "$(cygpath -w "$driver")" -C "$(cygpath -w "$RUNNER_TEMP/wireguard-nt")"
     node vpn-helper/stage.mjs "$TARGET" "$RUNNER_TEMP/wireguard-nt/wireguard-nt"
 else
     node vpn-helper/stage.mjs "$TARGET"
