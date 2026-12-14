@@ -215,12 +215,12 @@ function ColumnEditor({
                     </button>
                 ))}
             </div>
-            <div className="flex items-center gap-2">
-                <ColorPicker
-                    value={draft.color}
-                    label={t("board.columnColor")}
-                    onChange={(color) => setDraft({ ...draft, color })}
-                />
+            <ColorPicker
+                value={draft.color}
+                label={t("board.columnColor")}
+                onChange={(color) => setDraft({ ...draft, color })}
+            />
+            <div className="flex flex-wrap items-center gap-2">
                 <button
                     type="button"
                     // The column as it already is: nothing to save.

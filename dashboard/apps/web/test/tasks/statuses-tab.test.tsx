@@ -128,6 +128,17 @@ describe("reordering statuses", () => {
         expect(reorder).not.toHaveBeenCalled();
     });
 
+    it("ignores a drop that did not start from a status row", async () => {
+        draw();
+        const dataTransfer = { getData: (type: string) => (type === "text/plain" ? "2" : "") };
+        fireEvent.dragOver(row("Open"), { dataTransfer });
+        await act(async () => {
+            fireEvent.drop(row("Open"), { dataTransfer });
+        });
+        expect(reorder).not.toHaveBeenCalled();
+        expect(order()).toEqual(["Open", "In review", "Done"]);
+    });
+
     it("moves a status with the arrow keys on its handle", async () => {
         draw();
         await act(async () => {
@@ -208,20 +219,34 @@ describe("adding a status", () => {
     });
 
     it("keeps the dialog and what was typed when the server refuses it", async () => {
-        create.mockResolvedValueOnce({ error: "A status with that name already exists." });
+        create.mockResolvedValueOnce({ error: "Could not add the status." });
         draw();
         fireEvent.click(screen.getByRole("button", { name: "Add" }));
         const dialog = screen.getByRole("dialog");
         const name = within(dialog).getByRole("textbox", { name: /Status name/ });
-        fireEvent.change(name, { target: { value: "Open" } });
+        fireEvent.change(name, { target: { value: "Archived" } });
         await act(async () => {
             fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
         });
         expect(screen.getByRole("dialog")).toBeTruthy();
-        expect((name as HTMLInputElement).value).toBe("Open");
-        expect(within(dialog).getByRole("alert").textContent).toBe(
-            "A status with that name already exists."
-        );
+        expect((name as HTMLInputElement).value).toBe("Archived");
+        expect(within(dialog).getByRole("alert").textContent).toBe("Could not add the status.");
+    });
+
+    it("refuses a name already on the list as it is typed, and sends nothing", async () => {
+        draw();
+        fireEvent.click(screen.getByRole("button", { name: "Add" }));
+        const dialog = screen.getByRole("dialog");
+        fireEvent.change(within(dialog).getByRole("textbox", { name: /Status name/ }), {
+            target: { value: "  in REVIEW " }
+        });
+        const add = within(dialog).getByRole("button", { name: "Add" });
+        expect(add.getAttribute("aria-disabled")).toBe("true");
+        expect(within(dialog).getByRole("alert").textContent).toContain("In review");
+        await act(async () => {
+            fireEvent.click(add);
+        });
+        expect(create).not.toHaveBeenCalled();
     });
 
     it("sends nothing while the name is empty", async () => {

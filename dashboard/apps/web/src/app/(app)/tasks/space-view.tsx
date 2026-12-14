@@ -27,6 +27,13 @@ import type { AutomationView } from "@/lib/tasks/automation-service";
 import { TransferButton } from "@/components/transfer/transfer-button";
 import { GripVertical, Hash, Pencil, Plus, Search, Trash2, UserPlus } from "lucide-react";
 import { AccessDialog } from "./access-dialog";
+import { findListed } from "@/lib/list-entry";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed
+} from "@/components/already-listed";
 import {
     Button,
     Card,
@@ -45,6 +52,8 @@ import {
     cn
 } from "@polaris/ui";
 import type { CustomFieldView, ListSummary, StatusView, TagView } from "@/lib/tasks/space-service";
+
+const statusNameKey = (value: string) => value.trim().toLocaleLowerCase();
 
 const TABS = ["Overview", "Statuses", "Fields", "Tags", "People", "Automations", "Forms"] as const;
 type Tab = (typeof TABS)[number];
@@ -280,6 +289,8 @@ function StatusesTab({
     const [moved, setMoved] = useState<string[] | null>(null);
     // The row a drag is over, drawn as the place it would land.
     const [over, setOver] = useState<number | null>(null);
+    const [dragFrom, setDragFrom] = useState<number | null>(null);
+    const { reveal, onCloseAutoFocus } = useRevealListed();
 
     useEffect(() => setMoved(null), [statuses]);
 
@@ -380,11 +391,14 @@ function StatusesTab({
                                 key={status.id}
                                 className="flex flex-wrap items-center gap-2 px-3 py-2"
                             >
-                                <ColorPicker
-                                    value={draft.color}
-                                    label={t("space.statuses.color")}
-                                    onChange={(color) => setDraft({ ...draft, color })}
-                                />
+                                <div className="basis-full">
+                                    <ColorPicker
+                                        value={draft.color}
+                                        label={t("space.statuses.color")}
+                                        onChange={(color) => setDraft({ ...draft, color })}
+                                        className="max-w-sm"
+                                    />
+                                </div>
                                 <Input
                                     autoFocus
                                     value={draft.name}
@@ -435,27 +449,43 @@ function StatusesTab({
                         ) : (
                             <li
                                 key={status.id}
+                                id={listedRowId("task-status", status.id)}
+                                tabIndex={-1}
                                 draggable={reorderable}
-                                onDragStart={(event) =>
-                                    event.dataTransfer.setData("text/plain", String(index))
-                                }
+                                onDragStart={(event) => {
+                                    event.dataTransfer.effectAllowed = "move";
+                                    event.dataTransfer.setData("text/plain", status.name);
+                                    setDragFrom(index);
+                                }}
                                 onDragOver={(event) => {
-                                    if (!reorderable) return;
+                                    if (!reorderable || dragFrom === null) return;
                                     // Without this the drop never fires: the default
                                     // handling of a dragover is to refuse the drop.
                                     event.preventDefault();
                                     setOver(index);
                                 }}
-                                onDragLeave={() => setOver(null)}
-                                onDragEnd={() => setOver(null)}
+                                onDragLeave={(event) => {
+                                    if (
+                                        event.relatedTarget instanceof Node &&
+                                        event.currentTarget.contains(event.relatedTarget)
+                                    )
+                                        return;
+                                    setOver((current) => (current === index ? null : current));
+                                }}
+                                onDragEnd={() => {
+                                    setOver(null);
+                                    setDragFrom(null);
+                                }}
                                 onDrop={(event) => {
                                     event.preventDefault();
                                     setOver(null);
-                                    const from = Number(event.dataTransfer.getData("text/plain"));
-                                    if (Number.isInteger(from)) void move(from, index);
+                                    const from = dragFrom;
+                                    setDragFrom(null);
+                                    if (from !== null) void move(from, index);
                                 }}
                                 className={cn(
                                     "flex flex-wrap items-center gap-3 px-3 py-2",
+                                    LISTED_ROW_FOCUS,
                                     over === index && "bg-muted/40"
                                 )}
                             >
@@ -545,6 +575,12 @@ function StatusesTab({
                     open={adding}
                     onOpenChange={setAdding}
                     spaceId={spaceId}
+                    statuses={statuses}
+                    onShow={(status) => {
+                        setQuery("");
+                        reveal(listedRowId("task-status", status.id));
+                    }}
+                    onCloseAutoFocus={onCloseAutoFocus}
                     onError={onError}
                 />
             )}
@@ -595,11 +631,17 @@ function AddStatusDialog({
     open,
     onOpenChange,
     spaceId,
+    statuses,
+    onShow,
+    onCloseAutoFocus,
     onError
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     spaceId: string;
+    statuses: readonly StatusView[];
+    onShow: (status: StatusView) => void;
+    onCloseAutoFocus: (event: Event) => void;
     onError: (message: string) => void;
 }) {
     const t = useTranslations("tasks");
@@ -609,7 +651,8 @@ function AddStatusDialog({
     const [color, setColor] = useState("#64748b");
     const [problem, setProblem] = useState("");
     const [saving, setSaving] = useState(false);
-    const ready = name.trim().length > 0;
+    const listed = findListed(statuses, name, (status) => status.name, statusNameKey);
+    const ready = name.trim().length > 0 && !listed;
 
     // Opened again, it starts from nothing rather than from the last status.
     useEffect(() => {
@@ -635,28 +678,39 @@ function AddStatusDialog({
 
     return (
         <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-            <DialogContent className="max-w-md">
+            <DialogContent className="max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{t("space.statuses.addTitle")}</DialogTitle>
                     <DialogDescription>{optionLabel(t, "statusTypeHint", type)}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
-                    <div className="flex items-end gap-2">
-                        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-                            <span>
-                                {t("space.statuses.name")} <span aria-hidden>*</span>
-                            </span>
-                            <Input
-                                autoFocus
-                                required
-                                value={name}
-                                onChange={(event) => {
-                                    setName(event.target.value);
-                                    setProblem("");
-                                }}
-                                className="h-8 text-sm"
-                            />
-                        </label>
+                    <label className="flex min-w-0 flex-col gap-1 text-sm">
+                        <span>
+                            {t("space.statuses.name")} <span aria-hidden>*</span>
+                        </span>
+                        <Input
+                            autoFocus
+                            required
+                            value={name}
+                            aria-invalid={listed ? true : undefined}
+                            onChange={(event) => {
+                                setName(event.target.value);
+                                setProblem("");
+                            }}
+                            className="h-8 text-sm"
+                        />
+                    </label>
+                    {listed ? (
+                        <AlreadyListed
+                            name={listed.name}
+                            onShow={() => {
+                                onShow(listed);
+                                onOpenChange(false);
+                            }}
+                        />
+                    ) : null}
+                    <div className="flex flex-col gap-1 text-sm">
+                        <span>{t("space.statuses.color")}</span>
                         <ColorPicker
                             value={color}
                             label={t("space.statuses.color")}
@@ -869,11 +923,14 @@ function TagsTab({
                 {tags.map((tag) =>
                     editing?.id === tag.id && draft ? (
                         <li key={tag.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                            <ColorPicker
-                                value={draft.color}
-                                label={t("space.tags.color")}
-                                onChange={(color) => setDraft({ ...draft, color })}
-                            />
+                            <div className="basis-full">
+                                <ColorPicker
+                                    value={draft.color}
+                                    label={t("space.tags.color")}
+                                    onChange={(color) => setDraft({ ...draft, color })}
+                                    className="max-w-sm"
+                                />
+                            </div>
                             <Input
                                 autoFocus
                                 value={draft.name}
@@ -942,17 +999,18 @@ function TagsTab({
             </ul>
 
             {canManage && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex max-w-sm flex-col gap-2">
                     <Input
                         value={name}
                         placeholder={t("space.tags.name")}
                         aria-label={t("space.tags.name")}
                         onChange={(event) => setName(event.target.value)}
-                        className="h-8 w-44 text-sm"
+                        className="h-8 text-sm"
                     />
                     <ColorPicker value={color} label={t("space.tags.color")} onChange={setColor} />
                     <Button
                         size="sm"
+                        className="self-start"
                         disabled={!name.trim()}
                         onClick={async () => {
                             const result = await runAction(
