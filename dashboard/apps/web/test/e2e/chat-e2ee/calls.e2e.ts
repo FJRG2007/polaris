@@ -23,6 +23,7 @@ import { mkdirSync } from "node:fs";
 import * as server from "./support/server";
 import * as session from "./support/session";
 import { RoomServiceClient } from "livekit-server-sdk";
+import { CALL_KEY_ATTRIBUTE } from "../../../src/lib/chat/call-e2ee";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
@@ -115,6 +116,25 @@ async function tracksEncrypted(expectedParticipants: number): Promise<void> {
         .toBe("all encrypted");
 }
 
+/** Each participant's announced call key epoch, as the media server holds it: printed while the call binds. */
+async function announcedEpochs(): Promise<string> {
+    const rooms = new RoomServiceClient(CALL_SERVER.replace(/^ws/, "http"), CALL_KEY, CALL_SECRET);
+    const said: string[] = [];
+    for (const room of await rooms.listRooms().catch(() => [])) {
+        for (const person of await rooms.listParticipants(room.name).catch(() => [])) {
+            const announce = person.attributes?.[CALL_KEY_ATTRIBUTE];
+            let epoch = "none";
+            try {
+                epoch = String((JSON.parse(announce ?? "null") as { epoch?: string | null } | null)?.epoch ?? "null");
+            } catch {
+                epoch = "unreadable";
+            }
+            said.push(`${person.identity.slice(0, 8)}=${epoch}`);
+        }
+    }
+    return said.join(" ") || "nobody";
+}
+
 beforeAll(async () => {
     mkdirSync(ARTIFACTS, { recursive: true });
     browser = await chromium.launch({
@@ -163,8 +183,18 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
             [dan, "Dan"]
         ] as const) {
             // Bound once the leader has wrapped for everybody at one epoch, which may take an exchange.
+            let last = "";
             await expect
-                .poll(async () => (await lockOf(page)).hint, { timeout: 30_000, interval: 500, message: `${who}: the call bound to the conversation's own keys` })
+                .poll(
+                    async () => {
+                        const hint = (await lockOf(page)).hint;
+                        const epochs = await announcedEpochs();
+                        if (epochs !== last) console.log(`${who}: lock "${hint === WORDS.boundHint ? "bound" : hint === WORDS.onHint ? "on" : hint}", announced epochs ${epochs}`);
+                        last = epochs;
+                        return hint;
+                    },
+                    { timeout: 30_000, interval: 500, message: `${who}: the call bound to the conversation's own keys` }
+                )
                 .toBe(WORDS.boundHint);
         }
         await decodes(cal, "Cal sees Dan");
