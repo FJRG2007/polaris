@@ -66,6 +66,7 @@ import {
 } from "../pickers";
 import {
     Checkbox,
+    ColorPicker,
     ConfirmDeleteDialog,
     ContextMenu,
     ContextMenuContent,
@@ -215,12 +216,10 @@ function ColumnEditor({
                 ))}
             </div>
             <div className="flex items-center gap-2">
-                <input
-                    type="color"
+                <ColorPicker
                     value={draft.color}
-                    aria-label={t("board.columnColor")}
-                    onChange={(event) => setDraft({ ...draft, color: event.target.value })}
-                    className="size-8 cursor-pointer rounded border border-border bg-transparent"
+                    label={t("board.columnColor")}
+                    onChange={(color) => setDraft({ ...draft, color })}
                 />
                 <button
                     type="button"

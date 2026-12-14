@@ -21,17 +21,23 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ProgressBar, StatusDot } from "./pickers";
 import type { PersonRef } from "@/lib/tasks/facts";
 import type { FormView } from "@/lib/tasks/form-service";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AutomationsPanel, FormsPanel } from "./automations-panel";
 import type { AutomationView } from "@/lib/tasks/automation-service";
 import { TransferButton } from "@/components/transfer/transfer-button";
-import { ChevronDown, ChevronUp, Hash, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
+import { GripVertical, Hash, Pencil, Plus, Search, Trash2, UserPlus } from "lucide-react";
 import { AccessDialog } from "./access-dialog";
 import {
     Button,
     Card,
     CardBody,
+    ColorPicker,
     ConfirmDeleteDialog,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
     EmptyState,
     Input,
     isDirty,
@@ -254,9 +260,8 @@ function StatusesTab({
 }) {
     const t = useTranslations("tasks");
     const tc = useTranslations("common");
-    const [name, setName] = useState("");
-    const [type, setType] = useState<core.TaskStatusType>("open");
-    const [color, setColor] = useState("#64748b");
+    const [query, setQuery] = useState("");
+    const [adding, setAdding] = useState(false);
     const [removing, setRemoving] = useState<StatusView | null>(null);
     const [replacement, setReplacement] = useState("");
     // The status being reshaped, and the draft standing in for it until it is
@@ -273,6 +278,8 @@ function StatusesTab({
     // that follows brings the new order with it, and that is when this has done
     // its job - whether or not the write landed.
     const [moved, setMoved] = useState<string[] | null>(null);
+    // The row a drag is over, drawn as the place it would land.
+    const [over, setOver] = useState<number | null>(null);
 
     useEffect(() => setMoved(null), [statuses]);
 
@@ -287,18 +294,25 @@ function StatusesTab({
         );
     }, [statuses, moved]);
 
+    const needle = query.trim().toLocaleLowerCase();
+    const shown = needle
+        ? ordered.filter((status) => status.name.toLocaleLowerCase().includes(needle))
+        : ordered;
+    // A drop lands between two rows of the whole list; with part of it hidden
+    // there is no telling which, so the order changes with the search empty.
+    const reorderable = canManage && !needle;
+
     /**
-     * Move one status past its neighbor.
-     *
-     * The same write the board's drag makes, reachable from a keyboard and from
-     * a touch screen - which a drag on a column header is not.
+     * Put one status where another is: the same write the board's drag makes.
+     * A status dropped on itself changes nothing and sends nothing.
      */
-    const move = async (index: number, delta: number) => {
-        const target = index + delta;
-        if (target < 0 || target >= ordered.length) return;
+    const move = async (from: number, to: number) => {
+        if (from === to || from < 0 || to < 0) return;
+        if (from >= ordered.length || to >= ordered.length) return;
         const next = [...ordered];
-        [next[index], next[target]] = [next[target]!, next[index]!];
-        const ids = next.map((status) => status.id);
+        const [status] = next.splice(from, 1);
+        next.splice(to, 0, status!);
+        const ids = next.map((entry) => entry.id);
         setMoved(ids);
         const result = await runAction(() => actions.reorderStatusesAction(spaceId, ids), onError);
         if (result?.error) {
@@ -328,186 +342,212 @@ function StatusesTab({
         <section className="flex flex-col gap-3">
             <p className="text-xs text-muted-foreground">{t("space.statuses.hint")}</p>
 
-            <ul className="divide-y divide-border rounded-lg border border-border">
-                {ordered.map((status, index) =>
-                    editing?.id === status.id && draft ? (
-                        <li key={status.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                            <input
-                                type="color"
-                                value={draft.color}
-                                aria-label={t("space.statuses.color")}
-                                onChange={(event) =>
-                                    setDraft({ ...draft, color: event.target.value })
-                                }
-                                className="h-8 w-12 shrink-0 rounded border border-border bg-field"
-                            />
-                            <Input
-                                autoFocus
-                                value={draft.name}
-                                aria-label={t("space.statuses.name")}
-                                onChange={(event) =>
-                                    setDraft({ ...draft, name: event.target.value })
-                                }
-                                onKeyDown={(event) => {
-                                    if (event.key === "Escape") setEditing(null);
-                                    if (event.key === "Enter") void save();
-                                }}
-                                className="h-8 min-w-32 flex-1 text-sm"
-                            />
-                            <Select
-                                value={draft.type}
-                                onValueChange={(value) =>
-                                    setDraft({ ...draft, type: value as core.TaskStatusType })
-                                }
-                                options={core.TASK_STATUS_TYPES.map((entry) => ({
-                                    value: entry,
-                                    label: optionLabel(t, "statusType", entry)
-                                }))}
-                                aria-label={t("space.statuses.kind")}
-                                className="h-8 w-40 text-xs"
-                            />
-                            <Button
-                                size="sm"
-                                disabled={
-                                    !draft.name.trim() ||
-                                    saving ||
-                                    !isDirty(
-                                        {
-                                            name: status.name,
-                                            type: status.type,
-                                            color: status.color
-                                        },
-                                        draft
-                                    )
-                                }
-                                onClick={() => void save()}
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="relative min-w-0 flex-1 basis-48">
+                    <Search
+                        className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                        aria-hidden
+                    />
+                    <Input
+                        type="search"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder={t("space.statuses.search")}
+                        aria-label={t("space.statuses.search")}
+                        autoComplete="off"
+                        className="h-8 ps-8 text-sm"
+                    />
+                </span>
+                {canManage && (
+                    <Button size="sm" onClick={() => setAdding(true)}>
+                        <Plus className="size-3.5" /> {t("goals.add")}
+                    </Button>
+                )}
+            </div>
+
+            {shown.length === 0 ? (
+                <p className="rounded-lg border border-border px-3 py-6 text-center text-sm text-muted-foreground">
+                    {needle
+                        ? t("space.statuses.noMatch", { query: query.trim() })
+                        : t("space.statuses.empty")}
+                </p>
+            ) : (
+                <ul className="divide-y divide-border rounded-lg border border-border">
+                    {shown.map((status) => {
+                        const index = ordered.indexOf(status);
+                        return editing?.id === status.id && draft ? (
+                            <li
+                                key={status.id}
+                                className="flex flex-wrap items-center gap-2 px-3 py-2"
                             >
-                                {saving ? t("space.saving") : tc("actions.save")}
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
-                                {tc("actions.cancel")}
-                            </Button>
-                        </li>
-                    ) : (
-                        <li key={status.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                            <StatusDot color={status.color} />
-                            <span className="min-w-32 flex-1 truncate text-sm" title={status.name}>
-                                {status.name}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                                {optionLabel(t, "statusType", status.type)}
-                            </span>
-                            {canManage && (
-                                <>
-                                    <button
-                                        type="button"
-                                        disabled={index === 0}
-                                        aria-label={t("space.moveUpNamed", { name: status.name })}
-                                        title={t("space.moveUp")}
-                                        onClick={() => void move(index, -1)}
-                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
-                                    >
-                                        <ChevronUp className="size-3.5" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={index === ordered.length - 1}
-                                        aria-label={t("space.moveDownNamed", { name: status.name })}
-                                        title={t("space.moveDown")}
-                                        onClick={() => void move(index, 1)}
-                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
-                                    >
-                                        <ChevronDown className="size-3.5" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        aria-label={t("space.editNamed", { name: status.name })}
-                                        title={t("space.statuses.edit")}
-                                        onClick={() => {
-                                            setEditing(status);
-                                            setDraft({
+                                <ColorPicker
+                                    value={draft.color}
+                                    label={t("space.statuses.color")}
+                                    onChange={(color) => setDraft({ ...draft, color })}
+                                />
+                                <Input
+                                    autoFocus
+                                    value={draft.name}
+                                    aria-label={t("space.statuses.name")}
+                                    onChange={(event) =>
+                                        setDraft({ ...draft, name: event.target.value })
+                                    }
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Escape") setEditing(null);
+                                        if (event.key === "Enter") void save();
+                                    }}
+                                    className="h-8 min-w-32 flex-1 text-sm"
+                                />
+                                <Select
+                                    value={draft.type}
+                                    onValueChange={(value) =>
+                                        setDraft({ ...draft, type: value as core.TaskStatusType })
+                                    }
+                                    options={core.TASK_STATUS_TYPES.map((entry) => ({
+                                        value: entry,
+                                        label: optionLabel(t, "statusType", entry)
+                                    }))}
+                                    aria-label={t("space.statuses.kind")}
+                                    className="h-8 w-40 text-xs"
+                                />
+                                <Button
+                                    size="sm"
+                                    disabled={
+                                        !draft.name.trim() ||
+                                        saving ||
+                                        !isDirty(
+                                            {
                                                 name: status.name,
                                                 type: status.type,
                                                 color: status.color
-                                            });
-                                        }}
-                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                    >
-                                        <Pencil className="size-3.5" />
-                                    </button>
+                                            },
+                                            draft
+                                        )
+                                    }
+                                    onClick={() => void save()}
+                                >
+                                    {saving ? t("space.saving") : tc("actions.save")}
+                                </Button>
+                                <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                                    {tc("actions.cancel")}
+                                </Button>
+                            </li>
+                        ) : (
+                            <li
+                                key={status.id}
+                                draggable={reorderable}
+                                onDragStart={(event) =>
+                                    event.dataTransfer.setData("text/plain", String(index))
+                                }
+                                onDragOver={(event) => {
+                                    if (!reorderable) return;
+                                    // Without this the drop never fires: the default
+                                    // handling of a dragover is to refuse the drop.
+                                    event.preventDefault();
+                                    setOver(index);
+                                }}
+                                onDragLeave={() => setOver(null)}
+                                onDragEnd={() => setOver(null)}
+                                onDrop={(event) => {
+                                    event.preventDefault();
+                                    setOver(null);
+                                    const from = Number(event.dataTransfer.getData("text/plain"));
+                                    if (Number.isInteger(from)) void move(from, index);
+                                }}
+                                className={cn(
+                                    "flex flex-wrap items-center gap-3 px-3 py-2",
+                                    over === index && "bg-muted/40"
+                                )}
+                            >
+                                {canManage && (
                                     <button
                                         type="button"
-                                        aria-label={t("pickers.remove", { name: status.name })}
-                                        title={t("space.statuses.remove")}
-                                        onClick={() => {
-                                            setRemoving(status);
-                                            setReplacement(
-                                                statuses.find((entry) => entry.id !== status.id)
-                                                    ?.id ?? ""
+                                        disabled={!reorderable}
+                                        aria-label={t("space.statuses.dragNamed", {
+                                            name: status.name
+                                        })}
+                                        title={
+                                            reorderable
+                                                ? t("space.statuses.drag")
+                                                : t("space.statuses.dragWhileSearching")
+                                        }
+                                        onKeyDown={(event) => {
+                                            // The keyboard's way to the same move.
+                                            if (
+                                                event.key !== "ArrowUp" &&
+                                                event.key !== "ArrowDown"
+                                            )
+                                                return;
+                                            event.preventDefault();
+                                            void move(
+                                                index,
+                                                index + (event.key === "ArrowUp" ? -1 : 1)
                                             );
                                         }}
-                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                        className="tap-target -ms-1 cursor-grab rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-30"
                                     >
-                                        <Trash2 className="size-3.5" />
+                                        <GripVertical className="size-3.5" />
                                     </button>
-                                </>
-                            )}
-                        </li>
-                    )
-                )}
-            </ul>
-
-            {canManage && (
-                <div className="flex flex-wrap items-end gap-2">
-                    <Input
-                        value={name}
-                        placeholder={t("space.statuses.name")}
-                        aria-label={t("space.statuses.name")}
-                        onChange={(event) => setName(event.target.value)}
-                        className="h-8 w-44 text-sm"
-                    />
-                    <Select
-                        value={type}
-                        onValueChange={(value) => setType(value as core.TaskStatusType)}
-                        options={core.TASK_STATUS_TYPES.map((entry) => ({
-                            value: entry,
-                            label: optionLabel(t, "statusType", entry)
-                        }))}
-                        aria-label={t("space.statuses.kind")}
-                        className="h-8 w-40 text-xs"
-                    />
-                    <input
-                        type="color"
-                        value={color}
-                        aria-label={t("space.statuses.color")}
-                        onChange={(event) => setColor(event.target.value)}
-                        className="h-8 w-12 rounded border border-border bg-field"
-                    />
-                    <Button
-                        size="sm"
-                        disabled={!name.trim()}
-                        onClick={async () => {
-                            const result = await runAction(
-                                () =>
-                                    actions.createStatusAction(spaceId, {
-                                        name: name.trim(),
-                                        type,
-                                        color
-                                    }),
-                                onError
-                            );
-                            if (result?.error) onError(result.error);
-                            else setName("");
-                        }}
-                    >
-                        <Plus className="size-3.5" /> {t("goals.add")}
-                    </Button>
-                    <p className="w-full text-xs text-muted-foreground">
-                        {optionLabel(t, "statusTypeHint", type)}
-                    </p>
-                </div>
+                                )}
+                                <StatusDot color={status.color} />
+                                <span
+                                    className="min-w-32 flex-1 truncate text-sm"
+                                    title={status.name}
+                                >
+                                    {status.name}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                    {optionLabel(t, "statusType", status.type)}
+                                </span>
+                                {canManage && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            aria-label={t("space.editNamed", { name: status.name })}
+                                            title={t("space.statuses.edit")}
+                                            onClick={() => {
+                                                setEditing(status);
+                                                setDraft({
+                                                    name: status.name,
+                                                    type: status.type,
+                                                    color: status.color
+                                                });
+                                            }}
+                                            className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            <Pencil className="size-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label={t("pickers.remove", { name: status.name })}
+                                            title={t("space.statuses.remove")}
+                                            onClick={() => {
+                                                setRemoving(status);
+                                                setReplacement(
+                                                    statuses.find((entry) => entry.id !== status.id)
+                                                        ?.id ?? ""
+                                                );
+                                            }}
+                                            className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                        >
+                                            <Trash2 className="size-3.5" />
+                                        </button>
+                                    </>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
             )}
 
+            {canManage && (
+                <AddStatusDialog
+                    open={adding}
+                    onOpenChange={setAdding}
+                    spaceId={spaceId}
+                    onError={onError}
+                />
+            )}
             <ConfirmDeleteDialog
                 open={removing !== null}
                 onOpenChange={(open) => (open ? undefined : setRemoving(null))}
@@ -547,6 +587,123 @@ function StatusesTab({
     );
 }
 
+/**
+ * A new status: its name, its kind and its color, in a dialog over the list so
+ * the list stays the page. A failed write keeps the dialog and what was typed.
+ */
+function AddStatusDialog({
+    open,
+    onOpenChange,
+    spaceId,
+    onError
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    spaceId: string;
+    onError: (message: string) => void;
+}) {
+    const t = useTranslations("tasks");
+    const tc = useTranslations("common");
+    const [name, setName] = useState("");
+    const [type, setType] = useState<core.TaskStatusType>("open");
+    const [color, setColor] = useState("#64748b");
+    const [problem, setProblem] = useState("");
+    const [saving, setSaving] = useState(false);
+    const ready = name.trim().length > 0;
+
+    // Opened again, it starts from nothing rather than from the last status.
+    useEffect(() => {
+        if (!open) return;
+        setName("");
+        setType("open");
+        setColor("#64748b");
+        setProblem("");
+    }, [open]);
+
+    const submit = async (event: FormEvent) => {
+        event.preventDefault();
+        if (!ready || saving) return;
+        setSaving(true);
+        const result = await runAction(
+            () => actions.createStatusAction(spaceId, { name: name.trim(), type, color }),
+            onError
+        );
+        setSaving(false);
+        if (result?.error) setProblem(result.error);
+        else if (result) onOpenChange(false);
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{t("space.statuses.addTitle")}</DialogTitle>
+                    <DialogDescription>{optionLabel(t, "statusTypeHint", type)}</DialogDescription>
+                </DialogHeader>
+                <form className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
+                    <div className="flex items-end gap-2">
+                        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+                            <span>
+                                {t("space.statuses.name")} <span aria-hidden>*</span>
+                            </span>
+                            <Input
+                                autoFocus
+                                required
+                                value={name}
+                                onChange={(event) => {
+                                    setName(event.target.value);
+                                    setProblem("");
+                                }}
+                                className="h-8 text-sm"
+                            />
+                        </label>
+                        <ColorPicker
+                            value={color}
+                            label={t("space.statuses.color")}
+                            onChange={setColor}
+                        />
+                    </div>
+                    <label className="flex flex-col gap-1 text-sm">
+                        {t("space.statuses.kind")}
+                        <Select
+                            value={type}
+                            onValueChange={(value) => setType(value as core.TaskStatusType)}
+                            options={core.TASK_STATUS_TYPES.map((entry) => ({
+                                value: entry,
+                                label: optionLabel(t, "statusType", entry)
+                            }))}
+                            aria-label={t("space.statuses.kind")}
+                            className="h-8 text-xs"
+                        />
+                    </label>
+                    {problem ? (
+                        <p className="text-xs text-danger" role="alert">
+                            {problem}
+                        </p>
+                    ) : null}
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={saving}
+                            onClick={() => onOpenChange(false)}
+                        >
+                            {tc("actions.cancel")}
+                        </Button>
+                        <Button
+                            type="submit"
+                            aria-disabled={!ready}
+                            disabled={saving}
+                            aria-busy={saving}
+                        >
+                            <Plus className="size-3.5" /> {t("goals.add")}
+                        </Button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
 function FieldsTab({
     spaceId,
     fields,
@@ -712,14 +869,10 @@ function TagsTab({
                 {tags.map((tag) =>
                     editing?.id === tag.id && draft ? (
                         <li key={tag.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                            <input
-                                type="color"
+                            <ColorPicker
                                 value={draft.color}
-                                aria-label={t("space.tags.color")}
-                                onChange={(event) =>
-                                    setDraft({ ...draft, color: event.target.value })
-                                }
-                                className="h-8 w-12 shrink-0 rounded border border-border bg-field"
+                                label={t("space.tags.color")}
+                                onChange={(color) => setDraft({ ...draft, color })}
                             />
                             <Input
                                 autoFocus
@@ -797,13 +950,7 @@ function TagsTab({
                         onChange={(event) => setName(event.target.value)}
                         className="h-8 w-44 text-sm"
                     />
-                    <input
-                        type="color"
-                        value={color}
-                        aria-label={t("space.tags.color")}
-                        onChange={(event) => setColor(event.target.value)}
-                        className="h-8 w-12 rounded border border-border bg-field"
-                    />
+                    <ColorPicker value={color} label={t("space.tags.color")} onChange={setColor} />
                     <Button
                         size="sm"
                         disabled={!name.trim()}
