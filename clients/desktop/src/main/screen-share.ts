@@ -60,18 +60,71 @@ let iconsReadAt = 0;
 let generation = 0;
 /** Listings on their way, by what was asked, so a tab switch and a refresh
  *  that overlap share one capture instead of filming every window twice. */
-const inflight = new Map<string, Promise<DesktopCapturerSource[]>>();
+const inflight = new Map<string, Promise<DesktopCapturerSource[] | null>>();
+/** The capture before this one: captures run one after another, never side by
+ *  side. Two at once cost the main process both of them at the same moment
+ *  (element-hq/element-web#34956: overlapping `getSources` stall the app). */
+let queue: Promise<unknown> = Promise.resolve();
+/** What a capture answered and when, by what was asked: the names read when
+ *  the call mounts and those read when the picker opens a moment later are one
+ *  capture, not two. */
+const recent = new Map<string, { readonly at: number; readonly sources: DesktopCapturerSource[]; }>();
+/** How long a capture's answer is reused for the same question. */
+const RECENT_MS = 2_000;
+/** A picture round of the windows that held the main process this long marks
+ *  the machine as one where filming windows freezes the app (BUG-0397:
+ *  7-12 s a round on Windows with software compositing). */
+const SLOW_MS = 2_500;
+/** How long, after such a round, the windows are listed by name only. */
+const SLOW_COOLDOWN_MS = 5 * 60_000;
+/** Until when windows get no pictures or icons; 0 while capturing is quick. */
+let slowUntil = 0;
+/** How long a capture is waited for, from its turn, before the page is
+ *  answered with nothing: one that never ends (seen with window icons on
+ *  some Macs, nepriyatelev/tolki#135) cannot hold the picker open on it. */
+const ANSWER_MS = 8_000;
 /** How many sources are turned into pictures before the main process is let
  *  go for a turn: encoding forty at once held it for one long stretch. */
 const SHAPE_CHUNK = 8;
 
-function capture(options: Parameters<typeof desktopCapturer.getSources>[0]): Promise<DesktopCapturerSource[]> {
+/** One capture, in turn after any before it; the same question asked while it
+ *  waits or runs, or answered a moment ago, shares that answer. Null when it
+ *  has not answered within `ANSWER_MS` of its turn: the next capture is let go
+ *  then, so one that never ends does not hold every listing after it. */
+function capture(options: Parameters<typeof desktopCapturer.getSources>[0], now = Date.now()): Promise<DesktopCapturerSource[] | null> {
     const key = JSON.stringify(options);
     const pending = inflight.get(key);
     if (pending) return pending;
-    const started = desktopCapturer.getSources(options).finally(() => inflight.delete(key));
+    const answered = recent.get(key);
+    if (answered && now - answered.at < RECENT_MS) return Promise.resolve(answered.sources);
+    const started = queue
+        .then(async () => {
+            const began = Date.now();
+            const sources = await within(desktopCapturer.getSources(options), ANSWER_MS);
+            if (!sources) return null;
+            const took = Date.now() - began;
+            const windowPictures = options.types.includes("window") && options.thumbnailSize !== undefined && options.thumbnailSize.width > 0;
+            if (windowPictures && took >= SLOW_MS) slowUntil = Date.now() + SLOW_COOLDOWN_MS;
+            recent.set(key, { at: Date.now(), sources });
+            return sources;
+        })
+        .finally(() => inflight.delete(key));
+    queue = started.catch(() => undefined);
     inflight.set(key, started);
     return started;
+}
+
+/** `promise`, or null once `ms` passed without it. */
+function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)));
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+/** Whether windows are listed without pictures for now: an earlier picture
+ *  round of them held the main process (`SLOW_MS`). */
+export function windowPicturesPaused(now = Date.now()): boolean {
+    return now < slowUntil;
 }
 
 const yieldTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -117,11 +170,14 @@ function label(source: DesktopCapturerSource): string {
  *  Applications one, was most of the work - and on Windows each capture stalls
  *  the compositor, which is the pointer freezing while the picker is open. */
 export async function listShareSources(
-    { thumbnails = true, kind }: { readonly thumbnails?: boolean; readonly kind?: ShareSource["kind"]; } = {},
+    { thumbnails: wanted = true, kind }: { readonly thumbnails?: boolean; readonly kind?: ShareSource["kind"]; } = {},
     now = Date.now()
 ): Promise<ShareSources | null> {
     if (process.platform === "darwin") return null;
     const types: ("screen" | "window")[] = kind ? [kind] : ["screen", "window"];
+    // On a machine where filming the windows froze the app, they are listed by
+    // name for a while; the screens keep their pictures, which are cheap.
+    const thumbnails = wanted && !(kind !== "screen" && windowPicturesPaused(now));
     // The picker takes the pictures again every few seconds while it is open;
     // the icons are read only on the first of those and then once a minute.
     const icons = thumbnails && kind !== "screen" && now - iconsReadAt >= ICONS_MS;
@@ -129,8 +185,10 @@ export async function listShareSources(
     const sources = await capture(
         thumbnails
             ? { types, thumbnailSize: THUMBNAIL, ...(icons ? { fetchWindowIcons: true } : {}) }
-            : { types, thumbnailSize: { width: 0, height: 0 } }
+            : { types, thumbnailSize: { width: 0, height: 0 } },
+        now
     );
+    if (!sources) return null;
     if (icons) iconsReadAt = now;
     const screens = sources.filter((source) => source.id.startsWith("screen:"));
     const windows = sources

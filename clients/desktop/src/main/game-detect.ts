@@ -30,6 +30,7 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { KNOWN_GAMES, type KnownGame } from "./known-games";
+import { childCwd, freshEnvironment, reportDenied, reportWorking, spawnDenied } from "./spawn-guard";
 import { pluginProgramKey } from "@polaris/core/device-plugins";
 import { canonicalGameName, isGenericGameName, MOJANG_RUNTIME_FOLDERS } from "@polaris/core/generic-game-names";
 
@@ -442,15 +443,20 @@ export function withoutApplications(seen: readonly RunningProcess[], rules: Game
     });
 }
 
+/** Run `command` and answer its output. A start the system refuses
+ *  (`spawnDenied`) is tried once more from a sure folder with a fresh
+ *  environment, see `spawn-guard`. */
 export function run(command: string, args: readonly string[]): Promise<string> {
-    return new Promise((resolve, reject) => {
-        execFile(
-            command,
-            [...args],
-            { windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 10_000 },
-            (error, stdout) => (error ? reject(error) : resolve(stdout))
-        );
-    });
+    const once = (fresh: boolean) =>
+        new Promise<string>((resolve, reject) => {
+            execFile(
+                command,
+                [...args],
+                { windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 10_000, cwd: childCwd(), ...(fresh ? { env: freshEnvironment() } : {}) },
+                (error, stdout) => (error ? reject(error) : resolve(stdout))
+            );
+        });
+    return once(false).catch((error: unknown) => (spawnDenied(error) ? once(true) : Promise.reject(error)));
 }
 
 /** Every program in `/proc`, and any Minecraft: Java Edition client among them,
@@ -493,8 +499,9 @@ async function programsElsewhere(platform: NodeJS.Platform): Promise<Seen[]> {
     return [...names, ...minecraft];
 }
 
-/** What a `WindowsLister` starts: PowerShell reading commands from its input. */
-export type SpawnLister = () => ChildProcessWithoutNullStreams;
+/** What a `WindowsLister` starts: PowerShell reading commands from its input.
+ *  `fresh` asks for the second try after a refused start: a fresh environment. */
+export type SpawnLister = (fresh: boolean) => ChildProcessWithoutNullStreams;
 
 /** The line PowerShell writes after each list, so a reply is known to be whole. */
 const LIST_END = "<<polaris-list-end>>";
@@ -734,10 +741,16 @@ export class WindowsLister {
     /** The shell answers one question at a time: each waits for the one before it. */
     private turn: Promise<unknown> = Promise.resolve();
     private fresh = false;
+    /** The last start was refused by the system: the next is the fresh one. */
+    private refused = false;
 
     constructor(
-        private readonly start: SpawnLister = () =>
-            spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"], { windowsHide: true }),
+        private readonly start: SpawnLister = (fresh) =>
+            spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"], {
+                windowsHide: true,
+                cwd: childCwd(),
+                ...(fresh ? { env: freshEnvironment() } : {})
+            }),
         private readonly fallback: () => Promise<string[]> = async () => parseTasklist(await run("tasklist", ["/fo", "csv", "/nh"]))
     ) {}
 
@@ -803,10 +816,12 @@ export class WindowsLister {
 
     private shell(): ChildProcessWithoutNullStreams {
         if (this.child && this.child.exitCode === null && !this.child.killed) return this.child;
-        const child = this.start();
+        const child = this.start(this.refused);
         child.stdout.setEncoding("utf8");
         child.stderr.resume();
         child.on("error", () => undefined);
+        // Writes into a shell that never started fail as well; heard here, not thrown.
+        child.stdin.on("error", () => undefined);
         child.on("exit", () => {
             if (this.child === child) this.child = null;
         });
@@ -821,8 +836,36 @@ export class WindowsLister {
         return child;
     }
 
+    /**
+     * One question, in turn. A shell the system refused to start
+     * (`spawnDenied`) is started once more with a fresh environment; refused
+     * again, the refusal is said on screen (`reportDenied`) and the question
+     * fails as any other that got no answer. An answer clears it.
+     */
     private ask<T>(command: string, parse: (text: string) => T): Promise<T> {
-        const asked = this.turn.then(() => this.askNow(command, parse));
+        const once = () => this.askNow(command, parse);
+        const asked = this.turn.then(() =>
+            once()
+                .catch((error: unknown) => {
+                    if (!spawnDenied(error)) throw error;
+                    const second = !this.refused;
+                    this.refused = true;
+                    this.child = null;
+                    if (!second) {
+                        reportDenied("games");
+                        throw error;
+                    }
+                    return once().catch((again: unknown) => {
+                        if (spawnDenied(again)) reportDenied("games");
+                        throw again;
+                    });
+                })
+                .then((answer) => {
+                    this.refused = false;
+                    reportWorking("games");
+                    return answer;
+                })
+        );
         this.turn = asked.catch(() => undefined);
         return asked;
     }
@@ -840,6 +883,7 @@ export class WindowsLister {
                 clearTimeout(timer);
                 child.stdout.off("data", heard);
                 child.off("exit", gone);
+                child.off("error", failed);
                 if (error) reject(error);
                 else resolve(parse(list));
             };
@@ -857,6 +901,9 @@ export class WindowsLister {
                 if (size > MAX_LIST_CHARS) done(new Error("The process list was too long."));
             };
             const gone = () => done(new Error("The process list stopped."));
+            // A shell that could not be started at all (`spawn EPERM`) says so at once, not after the timeout.
+            const failed = (error: Error) => done(error);
+            child.once("error", failed);
             const timer = setTimeout(() => done(new Error("The process list did not answer.")), timeout);
             child.stdout.on("data", heard);
             child.once("exit", gone);

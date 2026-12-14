@@ -38,6 +38,7 @@ import { isSafeExternalUrl } from "./navigation";
 import { CHANNELS } from "@/shared/bridge";
 import { rememberLink } from "./tray";
 import * as browser from "./default-browser";
+import { spawnDenied } from "./spawn-guard";
 
 /** One way of handing a link to the system; rejects when it did not. */
 export interface OutsideRoute {
@@ -195,9 +196,17 @@ export interface LinkNotice {
     readonly body: string;
 }
 
-/** The words for a link no route opened. */
-export function linkNotice(url: string): LinkNotice {
-    const program = url.startsWith("mailto:") ? "Your mail app" : "Your browser";
+/** The words for a link no route opened. `denied` when the system refused to
+ *  start the program at all (`spawnDenied`), which no retry here gets past. */
+export function linkNotice(url: string, denied = false): LinkNotice {
+    const mail = url.startsWith("mailto:");
+    if (denied)
+        return {
+            url,
+            title: "Couldn't open the link",
+            body: `Windows didn't let Polaris start your ${mail ? "mail app" : "browser"}, often an antivirus. Copy the link and paste it there.`
+        };
+    const program = mail ? "Your mail app" : "Your browser";
     return { url, title: "Couldn't open the link", body: `${program} didn't open it. Copy it and paste it there.` };
 }
 
@@ -208,10 +217,10 @@ export function linkNotice(url: string): LinkNotice {
  * shown one; the tray's "Copy last link opened" covers a click with no window
  * left to tell.
  */
-function sayFailed(url: string): void {
+function sayFailed(url: string, denied: boolean): void {
     const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((each) => !each.isDestroyed() && each.isVisible());
     if (!window || window.isDestroyed()) return;
-    window.webContents.send(CHANNELS.linkNotice, linkNotice(url));
+    window.webContents.send(CHANNELS.linkNotice, linkNotice(url, denied));
 }
 
 const deps: OpenExternalDeps = {
@@ -257,7 +266,13 @@ export function openExternal(url: string, now: number = Date.now()): void {
         lastHanded = { address, at: now };
         rememberLink(address);
     }
-    void openOutsideOutcome(url, deps).then((outcome) => {
-        if (outcome === "failed" && address) sayFailed(address);
+    // Whether a route was refused by the system, for the words of the notice.
+    let denied = false;
+    const log = (message: string, error: unknown) => {
+        if (spawnDenied(error)) denied = true;
+        deps.log(message, error);
+    };
+    void openOutsideOutcome(url, { ...deps, log }).then((outcome) => {
+        if (outcome === "failed" && address) sayFailed(address, denied);
     });
 }
