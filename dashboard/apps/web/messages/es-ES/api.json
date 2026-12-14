@@ -186,6 +186,7 @@
             "cannotPreview": "Esta sesión no puede previsualizar un rol."
         },
         "aiKeys": {
+            "audienceUnknown": "Uno de los grupos, roles o equipos ya no existe o es de otro sitio. Vuelve a elegirlos.",
             "cloudForm": "Añade esta conexión desde su propio formulario de acceso, con el método y la región que necesita.",
             "catalogUnreachable": "No se pudo contactar con el catálogo.",
             "catalogEmpty": "El catálogo no incluía ningún modelo utilizable.",

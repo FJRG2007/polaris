@@ -158,13 +158,15 @@ export function groupConnections(
             });
     }
     // A maker with one way in is named and drawn as that way: "Cursor", not
-    // the company behind it.
+    // the company behind it. When the way is one of the maker's own products
+    // ("MiniMax Code" by MiniMax) it is still drawn so, but keeps the maker's name,
+    // the name it has once the maker's key row is listed beside it, so the
+    // entry does not change name while the catalog is still answering.
     for (const group of groups.values()) {
         const only = group.ways[0]?.option;
-        if (group.key.startsWith("vendor:") && group.ways.length === 1 && only) {
-            group.name = only.name;
-            group.logo = only.logo ?? only.slug;
-        }
+        if (!group.key.startsWith("vendor:") || group.ways.length !== 1 || !only) continue;
+        group.logo = only.logo ?? only.slug;
+        if (vendorKey(familyName(only.name)) !== vendorKey(only.vendor)) group.name = only.name;
     }
     const merged = mergeFamilies([...groups.values()]);
     for (const group of merged)
@@ -256,6 +258,28 @@ export function mergeFamilies(groups: readonly ConnectionGroup[]): ConnectionGro
                 ways.push(way);
         return { key: members[0]!.key, name: familyName(plain.name), logo: plain.logo, ways };
     });
+}
+
+/**
+ * The lines under an entry's name: the ways in that go by another name than
+ * the entry ("MiniMax Code" under MiniMax), so a search for one still shows it
+ * once it sits inside its maker's entry, then the note for a one-at-a-time way.
+ * Pure.
+ */
+export function entryLines(group: ConnectionGroup, singleNote: string): string[] | undefined {
+    const title = vendorKey(group.name);
+    const named = [
+        ...new Set(
+            group.ways
+                .map((one) => one.option.name.trim())
+                .filter((name) => name && vendorKey(name) !== title)
+        )
+    ];
+    const lines = [
+        ...(named.length > 0 ? [named.join(", ")] : []),
+        ...(group.ways.some((one) => one.option.single) ? [singleNote] : [])
+    ];
+    return lines.length > 0 ? lines : undefined;
 }
 
 /**
@@ -483,9 +507,7 @@ export function AddConnectionDialog({
                     />
                 ),
                 title: group.name,
-                lines: group.ways.some((one) => one.option.single)
-                    ? [t("modelKeys.connect.single")]
-                    : undefined,
+                lines: entryLines(group, t("modelKeys.connect.single")),
                 tags: [
                     ...new Set(
                         group.ways.map((one) => t(`modelKeys.connect.short.${one.option.method}`))

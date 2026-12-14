@@ -1719,7 +1719,62 @@
             }
         },
         "editHintCloud": "Cambia cómo se conecta, o deja un campo vacío para conservar lo guardado.",
-        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos."
+        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos.",
+        "audience": {
+            "action": "Disponible para",
+            "title": "Quién puede usar {name}",
+            "hint": "Todos los que pueden acceder a esta clave, o solo las personas que elijas.",
+            "everyone": "Todos",
+            "only": "Solo estos",
+            "kinds": {
+                "groups": "Grupos",
+                "roles": "Roles",
+                "teams": "Equipos",
+                "orgRoles": "Roles de miembro"
+            },
+            "placeholder": "Elige",
+            "search": "Buscar",
+            "empty": "Sin resultados",
+            "pickOne": "Elige al menos una opción arriba, o elige Todos.",
+            "restricted": "Limitada",
+            "restrictedHint": "Solo algunas personas pueden usar esta clave",
+            "unreadable": "No se pudo leer la lista guardada, así que nadie puede usar esta clave. Guarda una nueva.",
+            "failed": "No se pudo guardar quién puede usar esta clave. Inténtalo de nuevo."
+        },
+        "providersTable": {
+            "title": "Proveedores",
+            "hint": "Una fila por proveedor. Abre una fila para editar su primera clave.",
+            "search": "Buscar proveedores",
+            "sortBy": "Ordenar",
+            "columns": {
+                "provider": "Proveedor",
+                "keys": "Claves",
+                "enabled": "Activas",
+                "probe": "Estado",
+                "cooling": "En pausa hasta",
+                "lastUsed": "Último uso",
+                "spend": "Este mes",
+                "actions": "Acciones"
+            },
+            "probe": {
+                "ready": "listas",
+                "refused": "rechazadas",
+                "unknown": "sin comprobar"
+            },
+            "never": "Nunca",
+            "empty": "Aún no hay claves de proveedores.",
+            "noMatch": "Ningún proveedor coincide con la búsqueda.",
+            "failed": "No se pudieron cargar los proveedores.",
+            "retry": "Reintentar",
+            "open": "Editar las claves de {name}",
+            "editNamed": "Editar {name}",
+            "addNamed": "Añadir una clave de {name}",
+            "test": "Probar",
+            "testNamed": "Probar {name} en Polar",
+            "testUnavailable": "Activa una clave que no haya caducado para probar este proveedor.",
+            "testNotForYou": "Ninguna de estas claves está disponible para ti en Polar.",
+            "testFailed": "No se pudo abrir Polar para esta organización. Inténtalo de nuevo."
+        }
     },
     "signinDialog": {
         "title": "Iniciar sesión en {tool}",

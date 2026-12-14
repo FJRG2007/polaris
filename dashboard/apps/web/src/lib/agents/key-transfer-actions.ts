@@ -21,7 +21,6 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { stepUpGranted } from "@/lib/step-up-grant";
@@ -30,6 +29,7 @@ import { modelProviders } from "@/lib/agents/agent-providers";
 import { modelProviderName } from "@/lib/agents/model-key-providers";
 import { providerIsCheckable } from "@/lib/agents/provider-key-check";
 import { ensureProviderCatalog } from "@/lib/integrations/provider-catalog";
+import { auditKeyWrite } from "@/lib/agents/key-audit";
 import { addKey, type KeyScope } from "@/lib/agents/model-key-actions";
 import { setKeyStrategy } from "@/lib/agents/key-strategy";
 import { KEY_STRATEGIES } from "@/lib/polar/router/distribution";
@@ -104,9 +104,14 @@ async function words() {
 async function candidatesOf(text: string) {
     await ensureProviderCatalog();
     const parsed = parseEnv(text);
-    const providers = modelProviders().map((provider) => ({ slug: provider.slug, envVar: provider.envVar }));
+    const providers = modelProviders().map((provider) => ({
+        slug: provider.slug,
+        envVar: provider.envVar
+    }));
     const candidates = importCandidates(parsed, providers).map((candidate) =>
-        candidate.provider && !isStorableProvider(candidate.provider) ? { ...candidate, provider: null } : candidate
+        candidate.provider && !isStorableProvider(candidate.provider)
+            ? { ...candidate, provider: null }
+            : candidate
     );
     return { parsed, candidates };
 }
@@ -127,7 +132,11 @@ export async function previewImport(scope: KeyScope, input: unknown): Promise<Im
     const t = await words();
     const parsed = z.object({ text: textSchema }).safeParse(input);
     if (!parsed.success) return { error: t("gatewayKeys.errors.tooLong") };
-    const limited = await rateLimit(`model-key-import-preview:${scope.actorId}`, PREVIEWS_PER_MINUTE, MINUTE);
+    const limited = await rateLimit(
+        `model-key-import-preview:${scope.actorId}`,
+        PREVIEWS_PER_MINUTE,
+        MINUTE
+    );
     if (!limited.ok) return { error: t("gatewayKeys.errors.slowDown") };
     const { parsed: env, candidates } = await candidatesOf(parsed.data.text);
     const duplicates = await duplicatesOf(scope.owner, candidates);
@@ -172,10 +181,20 @@ export interface ImportResult {
 export async function importKeys(scope: KeyScope, input: unknown): Promise<ImportResult> {
     const t = await words();
     const parsed = z
-        .object({ text: textSchema, picks: z.array(z.number().int().min(0).max(IMPORT_KEYS_MOST)).min(1).max(IMPORT_KEYS_MOST) })
+        .object({
+            text: textSchema,
+            picks: z
+                .array(z.number().int().min(0).max(IMPORT_KEYS_MOST))
+                .min(1)
+                .max(IMPORT_KEYS_MOST)
+        })
         .safeParse(input);
     if (!parsed.success) return { error: t("gatewayKeys.errors.pickSome") };
-    const limited = await rateLimit(`model-key-import:${scope.actorId}`, IMPORTS_PER_WINDOW, 10 * MINUTE);
+    const limited = await rateLimit(
+        `model-key-import:${scope.actorId}`,
+        IMPORTS_PER_WINDOW,
+        10 * MINUTE
+    );
     if (!limited.ok) return { error: t("gatewayKeys.errors.slowDown") };
 
     const { candidates } = await candidatesOf(parsed.data.text);
@@ -184,7 +203,10 @@ export async function importKeys(scope: KeyScope, input: unknown): Promise<Impor
     const chosen = candidates.filter((candidate) => picks.has(candidate.index));
     const taken = await modelKeyNames(scope.owner);
     const outcomes: ImportOutcome[] = [];
-    const queue = chosen.map((candidate) => ({ candidate, name: candidate.provider ? importName(candidate.provider, taken) : "" }));
+    const queue = chosen.map((candidate) => ({
+        candidate,
+        name: candidate.provider ? importName(candidate.provider, taken) : ""
+    }));
     let next = 0;
     const lane = async () => {
         for (;;) {
@@ -192,15 +214,27 @@ export async function importKeys(scope: KeyScope, input: unknown): Promise<Impor
             if (!item) return;
             const { candidate, name } = item;
             if (!candidate.provider) {
-                outcomes.push({ index: candidate.index, state: "unknown", message: t("gatewayKeys.import.noProvider") });
+                outcomes.push({
+                    index: candidate.index,
+                    state: "unknown",
+                    message: t("gatewayKeys.import.noProvider")
+                });
                 continue;
             }
             if (duplicates.stored.has(candidate.index) || duplicates.paste.has(candidate.index)) {
-                outcomes.push({ index: candidate.index, state: "duplicate", message: t("gatewayKeys.import.duplicate") });
+                outcomes.push({
+                    index: candidate.index,
+                    state: "duplicate",
+                    message: t("gatewayKeys.import.duplicate")
+                });
                 continue;
             }
             try {
-                const result = await addKey(scope, { provider: candidate.provider, name, secret: candidate.secret });
+                const result = await addKey(scope, {
+                    provider: candidate.provider,
+                    name,
+                    secret: candidate.secret
+                });
                 outcomes.push(
                     result.error
                         ? { index: candidate.index, state: "refused", message: result.error }
@@ -209,19 +243,24 @@ export async function importKeys(scope: KeyScope, input: unknown): Promise<Impor
                           : { index: candidate.index, state: "added" }
                 );
             } catch {
-                outcomes.push({ index: candidate.index, state: "refused", message: t("gatewayKeys.errors.failed") });
+                outcomes.push({
+                    index: candidate.index,
+                    state: "refused",
+                    message: t("gatewayKeys.errors.failed")
+                });
             }
         }
     };
     await Promise.all(Array.from({ length: Math.min(IMPORT_PARALLEL, queue.length) }, lane));
     outcomes.sort((a, b) => a.index - b.index);
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.imported`,
         targetType: "modelKey",
         metadata: {
             picked: chosen.length,
-            added: outcomes.filter((outcome) => outcome.state === "added" || outcome.state === "warning").length
+            added: outcomes.filter(
+                (outcome) => outcome.state === "added" || outcome.state === "warning"
+            ).length
         }
     });
     revalidatePath(scope.path);
@@ -242,10 +281,18 @@ export interface ExportResult {
  */
 export async function exportKeys(scope: KeyScope, input: unknown): Promise<ExportResult> {
     const t = await words();
-    const parsed = z.object({ format: z.enum(EXPORT_FORMATS), secrets: z.boolean() }).safeParse(input);
+    const parsed = z
+        .object({ format: z.enum(EXPORT_FORMATS), secrets: z.boolean() })
+        .safeParse(input);
     if (!parsed.success) return { error: t("gatewayKeys.errors.failed") };
     const { format, secrets } = parsed.data;
-    if (secrets && !(scope.sessionId && (await stepUpGranted(scope.actorId, scope.sessionId, "model-key-export")))) {
+    if (
+        secrets &&
+        !(
+            scope.sessionId &&
+            (await stepUpGranted(scope.actorId, scope.sessionId, "model-key-export"))
+        )
+    ) {
         return { error: t("gatewayKeys.export.confirmFirst"), stepUp: true };
     }
     const limited = await rateLimit(
@@ -256,7 +303,9 @@ export async function exportKeys(scope: KeyScope, input: unknown): Promise<Expor
     if (!limited.ok) return { error: t("gatewayKeys.errors.slowDown") };
 
     await ensureProviderCatalog();
-    const envVars = new Map(modelProviders().map((provider) => [provider.slug, provider.envVar] as const));
+    const envVars = new Map(
+        modelProviders().map((provider) => [provider.slug, provider.envVar] as const)
+    );
     const limitsOf = (limits: Record<string, number | null | undefined>) =>
         Object.fromEntries(KEY_LIMIT_FIELDS.map((field) => [field, limits[field] ?? null]));
     let rows: ExportRow[];
@@ -282,8 +331,7 @@ export async function exportKeys(scope: KeyScope, input: unknown): Promise<Expor
             limits: limitsOf(row.limits)
         }));
     }
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.exported`,
         targetType: "modelKey",
         metadata: { format, secrets, count: rows.length }
@@ -296,14 +344,26 @@ export async function exportKeys(scope: KeyScope, input: unknown): Promise<Expor
 export async function chooseStrategy(scope: KeyScope, input: unknown): Promise<{ error?: string }> {
     const t = await words();
     const parsed = z
-        .object({ provider: z.string().trim().min(2).max(60).regex(/^[a-z0-9][a-z0-9-]*$/), strategy: z.enum(KEY_STRATEGIES) })
+        .object({
+            provider: z
+                .string()
+                .trim()
+                .min(2)
+                .max(60)
+                .regex(/^[a-z0-9][a-z0-9-]*$/),
+            strategy: z.enum(KEY_STRATEGIES)
+        })
         .safeParse(input);
-    if (!parsed.success || !isStorableProvider(parsed.data.provider)) return { error: t("gatewayKeys.errors.failed") };
-    const limited = await rateLimit(`model-key-strategy:${scope.actorId}`, STRATEGY_WRITES_PER_MINUTE, MINUTE);
+    if (!parsed.success || !isStorableProvider(parsed.data.provider))
+        return { error: t("gatewayKeys.errors.failed") };
+    const limited = await rateLimit(
+        `model-key-strategy:${scope.actorId}`,
+        STRATEGY_WRITES_PER_MINUTE,
+        MINUTE
+    );
     if (!limited.ok) return { error: t("gatewayKeys.errors.slowDown") };
     await setKeyStrategy(scope.owner, parsed.data.provider, parsed.data.strategy);
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.strategy`,
         targetType: "modelProvider",
         targetId: parsed.data.provider,

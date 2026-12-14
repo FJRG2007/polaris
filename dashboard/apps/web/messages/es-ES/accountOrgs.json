@@ -560,6 +560,12 @@
         "tokens": "Tokens de URL",
         "profiles": "Perfiles de cliente",
         "madeForHint": "Las crean los miembros mientras trabajan desde {org} en la cabecera. Dejan de funcionar para quien sale de la organización.",
-        "failed": "No se pudieron leer estos totales. Recarga la página para volver a intentarlo."
+        "failed": "No se pudieron leer estos totales. Recarga la página para volver a intentarlo.",
+        "providers": {
+            "title": "Claves de proveedores de {org}",
+            "hint": "Se usan para los miembros que trabajan desde esta organización, después de sus propias claves y antes de las del despliegue. Cada clave puede limitarse a algunos equipos o roles.",
+            "empty": "Aún no hay claves. Los miembros usan las suyas o las del despliegue.",
+            "adding": "La cuenta del proveedor a la que se factura a los miembros de {org}."
+        }
     }
 }

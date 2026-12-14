@@ -344,6 +344,7 @@
         "agentBudgetNone": "Polar will use no agents"
     },
     "picker": {
+        "tryUnavailable": "This provider has no key you can test here.",
         "automatic": "Automatic",
         "automaticHint": "Picks a fast or a reasoning model for each message",
         "answeredBy": "Answered by {model}",
@@ -371,7 +372,9 @@
         "moveDown": "Move {name} down",
         "zenFree": "Free, no account (OpenCode Zen)",
         "zenFreeNote": "These free models may keep your prompts to improve the model.",
-        "bedrockListUnreadable": "This key cannot list its models, so this list may include some your account cannot call. Allow bedrock:ListFoundationModels and bedrock:ListInferenceProfiles for it."
+        "bedrockListUnreadable": "This key cannot list its models, so this list may include some your account cannot call. Allow bedrock:ListFoundationModels and bedrock:ListInferenceProfiles for it.",
+        "onlyProvider": "Only {name}",
+        "showAll": "Show all"
     },
     "intelligence": {
         "fast": "Fast",

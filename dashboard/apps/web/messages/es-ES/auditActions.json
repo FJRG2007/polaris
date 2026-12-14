@@ -1,6 +1,7 @@
 {
     "*.ai-key.*": "Cambió una clave de proveedor de IA ({what})",
     "*.ai-key.added": "Añadió una clave de proveedor de IA",
+    "*.ai-key.audience": "Cambió quién puede usar una clave de proveedor de IA",
     "*.ai-key.deleted": "Eliminó una clave de proveedor de IA",
     "*.ai-key.disabled": "Desactivó una clave de proveedor de IA",
     "*.ai-key.enabled": "Activó una clave de proveedor de IA",

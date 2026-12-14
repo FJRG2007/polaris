@@ -139,12 +139,16 @@ caché. Pega la clave de API de la página My Information.
 ## Proveedores de IA
 
 Anthropic, OpenAI, Google Gemini, xAI, DeepSeek, Moonshot AI, Groq, Cerebras y
-OpenRouter tienen su propia lista. Cada persona añade sus claves en **Polar >
-Proveedores de IA**, y un administrador añade las del despliegue en **Gestión >
-Integraciones e IA > Proveedores de IA**. Las claves se prueban de arriba abajo; se
-usa la primera cuyo proveedor sirve el modelo. La misma página guarda las
-cuentas de agente, que inician sesión de un agente de programación en sus
-sesiones.
+OpenRouter tienen su propia tabla. Cada persona añade sus claves en **Polar >
+Proveedores de IA**, un administrador de organización añade las de la
+organización en **Cuenta > Organizaciones > [org] > Polar**, y un
+administrador añade las del despliegue en **Gestión > Integraciones e IA >
+Proveedores de IA**. Un chat prueba primero las claves propias, luego las de
+su organización y por último las del despliegue, y dentro de cada una la
+primera cuyo proveedor sirve el modelo; una clave de una organización o del
+despliegue puede limitarse a ciertos grupos, roles, equipos o roles de
+organización en vez de a todos. La misma página guarda las cuentas de agente,
+que inician sesión de un agente de programación en sus sesiones.
 
 ## Asistentes de IA
 
