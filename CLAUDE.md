@@ -562,6 +562,16 @@ idle sessions first (`makeRoom` in `apps/web/src/lib/agents/session-queue.ts`),
 and a session that still has to wait says why, where it stands, and offers
 Cancel.
 
+A session `makeRoom` stops this way is marked `retiredAt`, never a plain
+`stopped` - the one state a person's own Stop also lands on. The distinction
+matters because a session somebody stopped never starts again on its own: a
+webhook, a schedule, another session, or a tool call from Polar's chat all
+refuse a message into it (`deliverIntoSession` in `session-deliver.ts`,
+`DeliveryRefusal: "stopped"`), and only the person sending from a Polaris
+screen can revive it. A session Polaris retired to free a slot has no such
+person behind its stop, so the same automatic delivery is allowed to start it
+again - `retiredAt` is cleared the moment it does (`reopenSessionRecord`).
+
 ## Polar's two account-level locks
 
 Account > Security carries two switches an owner turns on for themselves -

@@ -62,7 +62,7 @@ vi.mock("@/lib/agents/session-runtime", () => ({
     promptSession: mocks.promptSession
 }));
 
-const { SESSION_TOOLS, fromSession } = await import("@/lib/mcp/tools/sessions");
+const { SESSION_TOOLS, fromSession, sessionEngineFor } = await import("@/lib/mcp/tools/sessions");
 const tool = (name: string) => SESSION_TOOLS.find((entry) => entry.name === name)!;
 
 const BACKEND = "11111111-1111-4111-8111-111111111111";
@@ -96,7 +96,13 @@ describe("agent_session_start from inside a session", () => {
     it("starts the new agent in the caller's own workspace, on the caller's server", async () => {
         mocks.getSession.mockResolvedValue(workspaceOnServer);
         await tool("agent_session_start").run(
-            { repo: "", title: "Tests", prompt: "Write the tests", agent: "claude", baseRef: "" } as never,
+            {
+                repo: "",
+                title: "Tests",
+                prompt: "Write the tests",
+                agent: "claude",
+                baseRef: ""
+            } as never,
             asSession(BACKEND) as never
         );
         const created = mocks.createSession.mock.calls[0][0];
@@ -122,7 +128,11 @@ describe("agent_session_start from inside a session", () => {
     });
 
     it("lands on the caller's repository, on a branch of its own, when it has one", async () => {
-        mocks.getSession.mockResolvedValue({ ...workspaceOnServer, repoId: "repo-9", place: "local" });
+        mocks.getSession.mockResolvedValue({
+            ...workspaceOnServer,
+            repoId: "repo-9",
+            place: "local"
+        });
         await tool("agent_session_start").run(
             { repo: "", title: "Api", prompt: "Go", agent: "claude", baseRef: "" } as never,
             asSession(BACKEND) as never
@@ -148,10 +158,41 @@ describe("agent_session_start from inside a session", () => {
     });
 });
 
+// BUG-0393: a Polar chat on one provider started a Claude Code session on its
+// own, under a standing "Always allow" for the whole tool.
+describe("agent_session_start from Polar's chat", () => {
+    const chat = { provider: "bedrock", model: "eu.example-model-v1" };
+
+    it("runs on the chat's own model, whatever agent the model wrote", () => {
+        expect(sessionEngineFor(undefined, { chatModel: chat })).toEqual({
+            agent: "polaris-native",
+            model: "bedrock/eu.example-model-v1"
+        });
+        expect(sessionEngineFor("claude", { chatModel: chat })).toEqual({
+            agent: "polaris-native",
+            model: "bedrock/eu.example-model-v1"
+        });
+    });
+
+    it("keeps the named agent, or Claude Code, for a key or a session", () => {
+        expect(sessionEngineFor("codex", {})).toEqual({ agent: "codex", model: "" });
+        expect(sessionEngineFor(undefined, { sessionId: "s", chatModel: chat })).toEqual({
+            agent: "claude",
+            model: ""
+        });
+    });
+
+    it("is asked every time, never under an Always allow", () => {
+        expect(tool("agent_session_start").askEveryTime).toBe(true);
+    });
+});
+
 describe("agent_session_prompt between sessions", () => {
     it("tells the receiving agent who wrote and how to answer", async () => {
         mocks.getSession.mockImplementation(async (id: string) =>
-            id === BACKEND ? workspaceOnServer : { ...workspaceOnServer, id: FRONTEND, title: "Frontend" }
+            id === BACKEND
+                ? workspaceOnServer
+                : { ...workspaceOnServer, id: FRONTEND, title: "Frontend" }
         );
         await tool("agent_session_prompt").run(
             { sessionId: FRONTEND, text: "Which port does the API use?" } as never,

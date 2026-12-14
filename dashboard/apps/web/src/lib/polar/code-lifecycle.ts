@@ -67,7 +67,9 @@ export async function codeSessionList(
 }
 
 /** The person's own tags, for the filters. */
-export async function codeTagList(user: SessionUser): Promise<{ tags: string[] } | { error: string }> {
+export async function codeTagList(
+    user: SessionUser
+): Promise<{ tags: string[] } | { error: string }> {
     const t = await getTranslations("polar");
     if (!(await may(user, "read"))) return { error: t("sessionLifecycle.errors.noAccess") };
     return { tags: await tags.listTags(user.id) };
@@ -83,7 +85,8 @@ export async function codeTagEdit(
     const edit = sessionTagEditSchema.safeParse(raw);
     if (!edit.success) return { error: t("sessionLifecycle.errors.tagInvalid") };
     const change = edit.data;
-    if (change.action === "rename") return { changed: await tags.renameTag(user.id, change.from, change.to) };
+    if (change.action === "rename")
+        return { changed: await tags.renameTag(user.id, change.from, change.to) };
     if (change.action === "delete") return { changed: await tags.deleteTag(user.id, change.tag) };
     const result = await tags.editSessionTags(
         user.id,
@@ -104,14 +107,23 @@ export async function codeTagEdit(
 
 /** Archive a finished session, or bring an archived one back. Only needs to
  *  read: it is the person's own list, as taking one out of the history is. */
-export async function codeArchive(user: SessionUser, raw: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function codeArchive(
+    user: SessionUser,
+    raw: unknown
+): Promise<{ ok: boolean; error?: string }> {
     const t = await getTranslations("polar");
-    if (!(await may(user, "read"))) return { ok: false, error: t("sessionLifecycle.errors.noAccess") };
+    if (!(await may(user, "read")))
+        return { ok: false, error: t("sessionLifecycle.errors.noAccess") };
     const parsed = sessionArchiveSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, error: t("sessionLifecycle.errors.invalid") };
     const archived = parsed.data.action === "archive";
     if (await lifecycle.setArchived(user.id, parsed.data.sessionId, archived)) return { ok: true };
-    return { ok: false, error: archived ? t("sessionLifecycle.errors.archiveLive") : t("sessionLifecycle.errors.gone") };
+    return {
+        ok: false,
+        error: archived
+            ? t("sessionLifecycle.errors.archiveLive")
+            : t("sessionLifecycle.errors.gone")
+    };
 }
 
 const sessionIdQuery = z.object({ sessionId: z.string().trim().uuid() }).strict();
@@ -125,17 +137,30 @@ export async function codeChildren(
     if (!(await may(user, "read"))) return { error: t("sessionLifecycle.errors.noAccess") };
     const parsed = sessionIdQuery.safeParse(raw);
     if (!parsed.success) return { error: t("sessionLifecycle.errors.invalid") };
-    const rows = await lifecycle.listChildSessions(user.id, parsed.data.sessionId, await stateLabel());
+    const rows = await lifecycle.listChildSessions(
+        user.id,
+        parsed.data.sessionId,
+        await stateLabel()
+    );
     return rows ? { rows } : { error: t("sessionLifecycle.errors.gone") };
 }
 
 /** Interrupt, stop or archive a child session. */
-export async function codeChildAction(user: SessionUser, raw: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function codeChildAction(
+    user: SessionUser,
+    raw: unknown
+): Promise<{ ok: boolean; error?: string }> {
     const t = await getTranslations("polar");
-    if (!(await may(user, "manage"))) return { ok: false, error: t("sessionLifecycle.errors.noAccess") };
+    if (!(await may(user, "manage")))
+        return { ok: false, error: t("sessionLifecycle.errors.noAccess") };
     const parsed = sessionChildActionSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, error: t("sessionLifecycle.errors.invalid") };
-    const result = await lifecycle.actOnChild(user.id, parsed.data.parentId, parsed.data.childId, parsed.data.action);
+    const result = await lifecycle.actOnChild(
+        user.id,
+        parsed.data.parentId,
+        parsed.data.childId,
+        parsed.data.action
+    );
     if ("ok" in result) return { ok: true };
     return { ok: false, error: t(`sessionLifecycle.errors.child.${result.refusal}`) };
 }
@@ -149,7 +174,13 @@ export async function codeSend(
     if (!(await may(user, "manage"))) return { error: t("sessionLifecycle.errors.noAccess") };
     const parsed = sessionSendSchema.safeParse(raw);
     if (!parsed.success) return { error: t("sessionLifecycle.errors.invalid") };
-    const result = await lifecycle.sendBetweenSessions(user.id, parsed.data.from, parsed.data.to, parsed.data.text);
+    const result = await lifecycle.sendBetweenSessions(
+        user.id,
+        parsed.data.from,
+        parsed.data.to,
+        parsed.data.text,
+        true
+    );
     if ("outcome" in result) return { outcome: result.outcome };
     return { error: t(`sessionLifecycle.errors.send.${result.refusal}`) };
 }
@@ -169,7 +200,11 @@ export async function codeWebhooks(
 
 const webhookEditSchema = z.discriminatedUnion("action", [
     z
-        .object({ action: z.literal("create"), sessionId: z.string().trim().uuid(), name: z.string().trim().max(80).default("") })
+        .object({
+            action: z.literal("create"),
+            sessionId: z.string().trim().uuid(),
+            name: z.string().trim().max(80).default("")
+        })
         .strict(),
     z.object({ action: z.literal("revoke"), id: z.string().trim().uuid() }).strict()
 ]);
@@ -187,12 +222,18 @@ export async function codeWebhookEdit(
         return (await webhooks.revokeSessionWebhook(user.id, parsed.data.id))
             ? { ok: true }
             : { error: t("sessionLifecycle.errors.gone") };
-    const made = await webhooks.createSessionWebhook(user.id, parsed.data.sessionId, parsed.data.name);
+    const made = await webhooks.createSessionWebhook(
+        user.id,
+        parsed.data.sessionId,
+        parsed.data.name
+    );
     if ("refusal" in made)
         return {
             error:
                 made.refusal === "tooMany"
-                    ? t("sessionLifecycle.errors.tooManyHooks", { max: webhooks.WEBHOOKS_PER_SESSION })
+                    ? t("sessionLifecycle.errors.tooManyHooks", {
+                          max: webhooks.WEBHOOKS_PER_SESSION
+                      })
                     : t("sessionLifecycle.errors.gone")
         };
     return { hook: made.hook, secret: made.secret };
@@ -201,7 +242,10 @@ export async function codeWebhookEdit(
 /** "My scheduled tasks", with the agents a fresh session may run. */
 export async function codeSchedules(
     user: SessionUser
-): Promise<{ schedules: PersonalScheduleView[]; agents: { id: string; label: string }[] } | { error: string }> {
+): Promise<
+    | { schedules: PersonalScheduleView[]; agents: { id: string; label: string }[] }
+    | { error: string }
+> {
     const t = await getTranslations("polar");
     if (!(await may(user, "manage"))) return { error: t("sessionLifecycle.errors.noAccess") };
     // The open workspace's tasks; an organization this person left lists none.
@@ -210,7 +254,10 @@ export async function codeSchedules(
         shelf ? schedules.listPersonalSchedules(user.id, shelf.orgId) : [],
         agentChoicesFor(user.id)
     ]);
-    return { schedules: rows, agents: choices.map((choice) => ({ id: choice.id, label: choice.label })) };
+    return {
+        schedules: rows,
+        agents: choices.map((choice) => ({ id: choice.id, label: choice.label }))
+    };
 }
 
 /** Save one of the person's tasks. */
@@ -226,7 +273,12 @@ export async function codeScheduleSave(
     // lets them start the organization's agent work.
     const shelf = await agentShelf.openAgentShelf(user);
     if (!shelf.member || !shelf.canManage) return { error: t("sessionLifecycle.errors.noAccess") };
-    const saved = await schedules.savePersonalSchedule(parsed.data, user.id, undefined, shelf.orgId);
+    const saved = await schedules.savePersonalSchedule(
+        parsed.data,
+        user.id,
+        undefined,
+        shelf.orgId
+    );
     if ("refusal" in saved)
         return {
             error:
@@ -252,11 +304,18 @@ export async function codeScheduleAction(
             ? { ok: true }
             : { error: t("sessionLifecycle.errors.schedule.notFound") };
     if (action.action === "enable") {
-        const result = await schedules.setPersonalScheduleEnabled(user.id, action.id, action.enabled);
-        return "ok" in result ? { ok: true } : { error: t(`sessionLifecycle.errors.schedule.${result.refusal}`) };
+        const result = await schedules.setPersonalScheduleEnabled(
+            user.id,
+            action.id,
+            action.enabled
+        );
+        return "ok" in result
+            ? { ok: true }
+            : { error: t(`sessionLifecycle.errors.schedule.${result.refusal}`) };
     }
     const fired = await schedules.firePersonalScheduleNow(user.id, action.id);
-    if ("refusal" in fired) return { error: t(`sessionLifecycle.errors.schedule.${fired.refusal}`) };
+    if ("refusal" in fired)
+        return { error: t(`sessionLifecycle.errors.schedule.${fired.refusal}`) };
     return { ok: true, status: fired.status };
 }
 
@@ -295,7 +354,10 @@ const OPTIONS_PAGE = 30;
 export async function codeSessionOptions(
     user: SessionUser,
     raw: unknown
-): Promise<{ items: { id: string; name: string; detail: string }[]; next: string | null } | { error: string }> {
+): Promise<
+    | { items: { id: string; name: string; detail: string }[]; next: string | null }
+    | { error: string }
+> {
     const t = await getTranslations("polar");
     if (!(await may(user, "read"))) return { error: t("sessionLifecycle.errors.noAccess") };
     const parsed = optionsQuery.safeParse(raw);
@@ -312,7 +374,14 @@ export async function codeSessionOptions(
             ...(ids ? { id: { in: ids } } : {}),
             ...(exclude ? { NOT: { id: exclude } } : {}),
             ...(query ? { title: { contains: query, mode: "insensitive" as const } } : {}),
-            ...(after ? { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] } : {})
+            ...(after
+                ? {
+                      OR: [
+                          { createdAt: { lt: after.at } },
+                          { createdAt: after.at, id: { lt: after.id } }
+                      ]
+                  }
+                : {})
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: OPTIONS_PAGE + 1,
@@ -321,7 +390,14 @@ export async function codeSessionOptions(
     const page = rows.slice(0, OPTIONS_PAGE);
     const last = page.at(-1);
     return {
-        items: page.map((row) => ({ id: row.id, name: row.title, detail: row.repo?.repoFullName ?? "" })),
-        next: rows.length > OPTIONS_PAGE && last ? sessionCursor({ id: last.id, createdAt: last.createdAt.toISOString() }) : null
+        items: page.map((row) => ({
+            id: row.id,
+            name: row.title,
+            detail: row.repo?.repoFullName ?? ""
+        })),
+        next:
+            rows.length > OPTIONS_PAGE && last
+                ? sessionCursor({ id: last.id, createdAt: last.createdAt.toISOString() })
+                : null
     };
 }

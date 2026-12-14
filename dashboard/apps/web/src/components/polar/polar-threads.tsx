@@ -743,9 +743,19 @@ function CodeList({
     if (rows === null) return <ListSkeleton />;
     const picked = selection.chosen.filter((id) => order.includes(id));
     const byId = new Map(rows.map((row) => [row.id, row]));
-    // Only a finished session can leave the history; a running one is kept and
-    // said so, the way its own menu says it.
-    const removable = picked.filter((id) => byId.get(id)?.live === false);
+    // A live one is stopped first, and the dialog says so. Stopping takes
+    // manage access, so without it a live one is left out.
+    const removable = picked.filter(
+        (id) => byId.has(id) && (code.canRename || byId.get(id)?.live !== true)
+    );
+    const stopsLive = removable.some((id) => byId.get(id)?.live === true);
+    const keptLive = picked.length - removable.length;
+    const deleteLabel =
+        removable.length === 0
+            ? t("code.bulkDeleteKeepsLive", { count: keptLive })
+            : stopsLive
+              ? t("code.deleteLive")
+              : t("history.delete");
     const removeChosen = () => {
         const ids = removable;
         setDeletingChosen(false);
@@ -776,10 +786,11 @@ function CodeList({
         if (!result) return;
         event.preventDefault();
         if (result.kind === "delete") {
-            if (picked.length > 0) setDeletingChosen(true);
-            else {
+            if (picked.length > 0) {
+                if (removable.length > 0) setDeletingChosen(true);
+            } else {
                 const row = focused ? byId.get(focused) : undefined;
-                if (row && !row.live) setDeleting(row);
+                if (row && (code.canRename || !row.live)) setDeleting(row);
             }
             return;
         }
@@ -849,12 +860,8 @@ function CodeList({
                             type="button"
                             onClick={() => setDeletingChosen(true)}
                             disabled={removable.length === 0}
-                            aria-label={
-                                removable.length === 0 ? t("code.deleteLive") : t("history.delete")
-                            }
-                            title={
-                                removable.length === 0 ? t("code.deleteLive") : t("history.delete")
-                            }
+                            aria-label={deleteLabel}
+                            title={deleteLabel}
                             className={cn(BAR_ACTION, "disabled:opacity-50")}
                         >
                             <Trash2 className="size-4" />
@@ -920,7 +927,9 @@ function CodeList({
                     requireTyping={false}
                     kind={t("code.session")}
                     title={t("code.deleteTitle")}
-                    question={t("code.deleteQuestion", { title: deleting.title })}
+                    question={t(deleting.live ? "code.deleteLiveQuestion" : "code.deleteQuestion", {
+                        title: deleting.title
+                    })}
                     confirmLabel={t("history.deleteConfirm")}
                     onConfirm={() => {
                         const id = deleting.id;
@@ -939,11 +948,13 @@ function CodeList({
                     requireTyping={false}
                     kind={t("code.session")}
                     title={t("code.bulkDeleteTitle", { count: removable.length })}
-                    question={
-                        removable.length < picked.length
-                            ? `${t("code.bulkDeleteQuestion", { count: removable.length })} ${t("code.bulkDeleteKeepsLive", { count: picked.length - removable.length })}`
-                            : t("code.bulkDeleteQuestion", { count: removable.length })
-                    }
+                    question={[
+                        t("code.bulkDeleteQuestion", { count: removable.length }),
+                        stopsLive ? t("code.bulkDeleteStopsLive") : null,
+                        keptLive > 0 ? t("code.bulkDeleteKeepsLive", { count: keptLive }) : null
+                    ]
+                        .filter(Boolean)
+                        .join(" ")}
                     confirmLabel={t("history.deleteConfirm")}
                     onConfirm={removeChosen}
                 />
@@ -1047,11 +1058,15 @@ function CodeItem({
                     </Item>
                 </>
             ) : null}
-            <Separator />
-            <Item variant="danger" disabled={row.live} onSelect={take(onDelete)}>
-                <Trash2 />
-                {row.live ? t("code.deleteLive") : t("history.delete")}
-            </Item>
+            {row.live && !canRename ? null : (
+                <>
+                    <Separator />
+                    <Item variant="danger" onSelect={take(onDelete)}>
+                        <Trash2 />
+                        {row.live ? t("code.deleteLive") : t("history.delete")}
+                    </Item>
+                </>
+            )}
         </>
     );
 

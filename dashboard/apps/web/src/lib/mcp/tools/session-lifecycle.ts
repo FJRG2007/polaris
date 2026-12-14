@@ -31,15 +31,25 @@ const label = (state: core.AgentSessionState) => core.AGENT_SESSION_STATE_LABELS
 // held to `sessionTagSchema` when the tool runs.
 const tagsInput = z.object({
     sessionId: z.string().uuid(),
-    add: z.array(z.string().max(64)).max(SESSION_TAGS_MAX).default([]).describe("Tags to put on it."),
-    remove: z.array(z.string().max(64)).max(SESSION_TAGS_MAX).default([]).describe("Tags to take off it.")
+    add: z
+        .array(z.string().max(64))
+        .max(SESSION_TAGS_MAX)
+        .default([])
+        .describe("Tags to put on it."),
+    remove: z
+        .array(z.string().max(64))
+        .max(SESSION_TAGS_MAX)
+        .default([])
+        .describe("Tags to take off it.")
 });
 
 function readTags(list: readonly string[]): string[] {
     return list.map((tag) => {
         const parsed = sessionTagSchema.safeParse(tag);
         if (!parsed.success)
-            throw new McpRefusal(`"${tag.slice(0, 40)}" is not a tag: up to 32 letters, digits, dashes, dots, slashes or colons.`);
+            throw new McpRefusal(
+                `"${tag.slice(0, 40)}" is not a tag: up to 32 letters, digits, dashes, dots, slashes or colons.`
+            );
         return parsed.data;
     });
 }
@@ -69,13 +79,18 @@ const tagsTool: McpTool<z.infer<typeof tagsInput>> = {
                       ? "The tags changed while this ran. Try again."
                       : "No session with that id that you started."
             );
-        return { text: result.tags.length ? `Tags: ${result.tags.join(", ")}` : "No tags.", structured: { tags: result.tags } };
+        return {
+            text: result.tags.length ? `Tags: ${result.tags.join(", ")}` : "No tags.",
+            structured: { tags: result.tags }
+        };
     }
 };
 
 const archiveInput = z.object({
     sessionId: z.string().uuid(),
-    archived: z.boolean().describe("true archives a finished session; false brings an archived one back.")
+    archived: z
+        .boolean()
+        .describe("true archives a finished session; false brings an archived one back.")
 });
 
 const archiveTool: McpTool<z.infer<typeof archiveInput>> = {
@@ -103,7 +118,12 @@ const archiveTool: McpTool<z.infer<typeof archiveInput>> = {
 
 const sendInput = z.object({
     sessionId: z.string().uuid().describe("The session to send it to."),
-    text: z.string().trim().min(1).max(SESSION_MESSAGE_MAX).describe("What to say. It reaches the agent as a message from you.")
+    text: z
+        .string()
+        .trim()
+        .min(1)
+        .max(SESSION_MESSAGE_MAX)
+        .describe("What to say. It reaches the agent as a message from you.")
 });
 
 const sendTool: McpTool<z.infer<typeof sendInput>> = {
@@ -112,14 +132,19 @@ const sendTool: McpTool<z.infer<typeof sendInput>> = {
     title: "Send a message to another agent session",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Send a message to another session the same person started. It waits behind a turn that is running and goes when the turn ends; a session that ended starts again with it. The receiver is told which session sent it, so it can reply the same way.",
+        "Send a message to another session the same person started. It waits behind a turn that is running and goes when the turn ends; a session that failed starts again with it, one somebody stopped stays stopped. The receiver is told which session sent it, so it can reply the same way.",
     input: sendInput,
     category: "development",
     scope: "agents.manage",
     readOnly: false,
     destructive: false,
     async run(input, caller) {
-        const result = await lifecycle.sendBetweenSessions(caller.userId, caller.sessionId ?? null, input.sessionId, input.text);
+        const result = await lifecycle.sendBetweenSessions(
+            caller.userId,
+            caller.sessionId ?? null,
+            input.sessionId,
+            input.text
+        );
         if ("outcome" in result)
             return {
                 text:
@@ -136,6 +161,7 @@ const sendTool: McpTool<z.infer<typeof sendInput>> = {
             gone: "No session with that id that the same person started.",
             kept: "That session's work is held in its container, so it cannot start again yet.",
             queueFull: "That session already has as many messages waiting as it holds.",
+            stopped: "That session was stopped, and only its person starts it again. Ask them to.",
             failed: "The session did not take the message."
         };
         throw new McpRefusal(refusals[result.refusal] ?? refusals.failed!);
@@ -143,7 +169,11 @@ const sendTool: McpTool<z.infer<typeof sendInput>> = {
 };
 
 const childrenInput = z.object({
-    sessionId: z.string().uuid().optional().describe("The parent. Omitted: the session calling this.")
+    sessionId: z
+        .string()
+        .uuid()
+        .optional()
+        .describe("The parent. Omitted: the session calling this.")
 });
 
 const childrenTool: McpTool<z.infer<typeof childrenInput>> = {
@@ -164,7 +194,12 @@ const childrenTool: McpTool<z.infer<typeof childrenInput>> = {
         if (!rows) throw new McpRefusal("No session with that id that you started.");
         if (rows.length === 0) return { text: "No child sessions.", structured: { sessions: [] } };
         return {
-            text: rows.map((row) => `${row.id}  ${row.title}  [${row.stateLabel}${row.failed ? ", failed" : ""}]`).join("\n"),
+            text: rows
+                .map(
+                    (row) =>
+                        `${row.id}  ${row.title}  [${row.stateLabel}${row.failed ? ", failed" : ""}]`
+                )
+                .join("\n"),
             structured: { sessions: rows }
         };
     }
@@ -173,7 +208,11 @@ const childrenTool: McpTool<z.infer<typeof childrenInput>> = {
 const childActionInput = z.object({
     childId: z.string().uuid(),
     action: z.enum(["interrupt", "stop", "archive"]),
-    parentId: z.string().uuid().optional().describe("The parent. Omitted: the session calling this.")
+    parentId: z
+        .string()
+        .uuid()
+        .optional()
+        .describe("The parent. Omitted: the session calling this.")
 });
 
 const childActionTool: McpTool<z.infer<typeof childActionInput>> = {
@@ -191,7 +230,12 @@ const childActionTool: McpTool<z.infer<typeof childActionInput>> = {
     async run(input, caller) {
         const parent = input.parentId ?? caller.sessionId;
         if (!parent) throw new McpRefusal("Name the parent session.");
-        const result = await lifecycle.actOnChild(caller.userId, parent, input.childId, input.action);
+        const result = await lifecycle.actOnChild(
+            caller.userId,
+            parent,
+            input.childId,
+            input.action
+        );
         if ("ok" in result) return { text: "Done." };
         const refusals: Record<string, string> = {
             notFound: "No child session with that id under that parent.",
@@ -216,13 +260,16 @@ const listSchedulesTool: McpTool<Record<string, never>> = {
     readOnly: true,
     async run(_input, caller) {
         const rows = await schedules.listPersonalSchedules(caller.userId);
-        if (rows.length === 0) return { text: "No scheduled tasks.", structured: { schedules: [] } };
+        if (rows.length === 0)
+            return { text: "No scheduled tasks.", structured: { schedules: [] } };
         return {
             text: rows
                 .map(
                     (row) =>
                         `${row.id}  ${row.name || row.prompt.slice(0, 60)}  [${row.enabled ? "on" : "off"}] ${
-                            row.kind === "once" ? `once at ${row.runOnceAt}` : `${row.scheduleText} (${row.timezone})`
+                            row.kind === "once"
+                                ? `once at ${row.runOnceAt}`
+                                : `${row.scheduleText} (${row.timezone})`
                         } next ${row.nextRunAt ?? "never"} last ${row.lastRun?.status ?? "never"}`
                 )
                 .join("\n"),
@@ -290,11 +337,17 @@ const scheduleActionTool: McpTool<z.infer<typeof scheduleActionInput>> = {
             const fired = await schedules.firePersonalScheduleNow(caller.userId, input.id);
             if ("refusal" in fired)
                 throw new McpRefusal(
-                    fired.refusal === "busy" ? "It ran moments ago. Wait a few seconds." : "No scheduled task with that id of yours."
+                    fired.refusal === "busy"
+                        ? "It ran moments ago. Wait a few seconds."
+                        : "No scheduled task with that id of yours."
                 );
             return { text: `Ran it: ${fired.status}.`, structured: { status: fired.status } };
         }
-        const result = await schedules.setPersonalScheduleEnabled(caller.userId, input.id, input.action === "enable");
+        const result = await schedules.setPersonalScheduleEnabled(
+            caller.userId,
+            input.id,
+            input.action === "enable"
+        );
         if ("refusal" in result)
             throw new McpRefusal(
                 result.refusal === "past"
