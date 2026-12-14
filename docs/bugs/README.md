@@ -380,3 +380,4 @@ row by hand when its status changes.
 | BUG-0390 | Deleted mail, or an emptied trash, comes back for a second and goes again | Mail | Fixed, watching | dashboard/apps/web/src/lib/mailbox/sync.ts | 2026-12-14 |
 | BUG-0391 | Ctrl/Cmd+J and the search's keys did nothing while connected to a remote desktop session | Remote desktops; Desktop | Fixed, watching | dashboard/apps/remote-desktops/src/screens/polaris-keys.ts | 2026-12-14 |
 | BUG-0396 | The same computer counts as a new device on every sign-in, so its sessions end after 7 days | Auth; Session risk | Fixed, watching | dashboard/apps/web/src/lib/session-risk/engine.ts | 2026-12-14 |
+| BUG-0395 | Menus stay open over a remote desktop session | Remote desktops; Shell | Fixed, watching | dashboard/apps/remote-desktops/src/screens/outside-press.ts | 2026-12-14 |
