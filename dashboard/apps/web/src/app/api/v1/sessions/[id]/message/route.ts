@@ -2,7 +2,8 @@
  * POST /api/v1/sessions/{id}/message - a message into a session the key's
  * owner started, optionally from another of theirs (`from`). Unlike `prompt`
  * it never types into a running turn: it waits behind it, and a session that
- * ended starts again with it.
+ * ended starts again with it - except one somebody stopped, which only its
+ * person starts again.
  */
 
 import { z } from "zod";
@@ -25,6 +26,8 @@ const REFUSALS: Record<string, [number, string]> = {
     kept: [409, "That session's work is held in its container, so it cannot start again yet."],
     // i18n-ignore: as above
     queueFull: [409, "That session's queue is full."],
+    // i18n-ignore: as above
+    stopped: [409, "That session was stopped; only its person can start it again."],
     // i18n-ignore: as above
     failed: [409, "The session did not take the message."]
 };

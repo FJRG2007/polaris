@@ -21,8 +21,17 @@ const state = {
     issue: null as unknown,
     skills: [] as { name: string; description: string; instructions: string }[],
     stopped: [] as string[],
-    full: false
+    full: false,
+    stop: null as ((sessionId: string) => Promise<{ error?: string }>) | null,
+    hidden: [] as string[],
+    over: false
 };
+const later = vi.hoisted(() => ({ tasks: [] as Promise<unknown>[] }));
+vi.mock("next/server", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("next/server")>()),
+    after: (task: Promise<unknown> | (() => Promise<unknown>)) =>
+        later.tasks.push(typeof task === "function" ? task() : task)
+}));
 
 const session = {
     id: SESSION,
@@ -45,7 +54,11 @@ vi.mock("@/lib/agents/session-permissions", () => ({
 }));
 vi.mock("@/lib/agents/session-service", () => ({
     getSession: async () => (state.owner ? session : null),
-    hideSessionFromPolar: async () => true,
+    hideSessionFromPolar: async (sessionId: string) => {
+        if (!state.over) return false;
+        state.hidden.push(sessionId);
+        return true;
+    },
     renameSession: async () => true
 }));
 vi.mock("@/lib/i18n/request", () => ({
@@ -74,7 +87,10 @@ vi.mock("@/lib/agents/model-catalog", () => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         // No turn read yet unless a test says one was: no context bar.
-        agentSession: { findUnique: async () => contextRow.value },
+        agentSession: {
+            findUnique: async () => contextRow.value,
+            findFirst: async () => ({ state: session.state })
+        },
         agentRepo: {
             findFirst: async ({ where }: { where: { id: string; ownerId: string } }) =>
                 where.id === "r1" && where.ownerId === "u1" ? { repoFullName: "acme/web" } : null
@@ -194,6 +210,8 @@ vi.mock("@/components/agents/sessions/actions", () => ({
     promptSessionAction: async () => ({}),
     stopSessionAction: async (sessionId: string) => {
         state.stopped.push(sessionId);
+        if (state.stop) return state.stop(sessionId);
+        state.over = true;
         return {};
     },
     sessionDetailAction: async () => {
@@ -222,6 +240,7 @@ const {
     polarCodeCancel,
     polarCodeChoices,
     polarCodeConnectRepo,
+    polarCodeEdit,
     polarCodeOverview,
     polarCodeQueue,
     polarCodeStart,
@@ -233,6 +252,60 @@ const {
 } = await import("@/lib/polar/code");
 
 const QUEUED = "00000000-0000-4000-8000-0000000000a1";
+
+describe("taking a session out of the Code history", () => {
+    const remove = () => polarCodeEdit(USER, { action: "delete", sessionId: SESSION });
+
+    it("stops a live one first, then takes it out", async () => {
+        state.held = new Set(["agents.read", "agents.manage"]);
+        expect(await remove()).toEqual({ ok: true });
+        expect(state.stopped).toEqual([SESSION]);
+        expect(state.hidden).toEqual([SESSION]);
+    });
+
+    it("leaves a live one alone without the right to manage", async () => {
+        state.held = new Set(["agents.read"]);
+        expect(await remove()).toEqual({ ok: false });
+        expect(state.stopped).toEqual([]);
+    });
+
+    it("answers once the stop is recorded, without waiting on the machine", async () => {
+        vi.useFakeTimers();
+        try {
+            state.held = new Set(["agents.read", "agents.manage"]);
+            let teardown = () => {};
+            state.stop = () => {
+                state.over = true;
+                return new Promise((resolve) => (teardown = () => resolve({})));
+            };
+            const answer = remove();
+            await vi.advanceTimersByTimeAsync(3_000);
+            expect(await answer).toEqual({ ok: true });
+            expect(state.hidden).toEqual([SESSION]);
+            teardown();
+            await Promise.all(later.tasks);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("still takes it out when the stop is recorded and the teardown then throws", async () => {
+        state.held = new Set(["agents.read", "agents.manage"]);
+        state.stop = async () => {
+            state.over = true;
+            throw new Error("push failed");
+        };
+        expect(await remove()).toEqual({ ok: true });
+        expect(state.hidden).toEqual([SESSION]);
+    });
+
+    it("keeps it when the stop was refused", async () => {
+        state.held = new Set(["agents.read", "agents.manage"]);
+        state.stop = async () => ({ error: "gone" });
+        expect(await remove()).toEqual({ ok: false });
+        expect(state.hidden).toEqual([]);
+    });
+});
 
 describe("the message queue", () => {
     beforeEach(() => {
@@ -323,6 +396,10 @@ beforeEach(() => {
     state.startedWith = null;
     state.stopped = [];
     state.full = false;
+    state.stop = null;
+    state.hidden = [];
+    state.over = false;
+    later.tasks = [];
     session.state = "working";
     state.issue = {
         number: 42,

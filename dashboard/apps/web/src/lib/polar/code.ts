@@ -1146,6 +1146,10 @@ export async function polarCodeSwitch(
     return answer.id ? { id: answer.id } : { error: answer.error };
 }
 
+/** How long taking a live session out waits on its stop before answering;
+ *  the machine's teardown carries on after the answer. */
+const STOP_ANSWER_MS = 3_000;
+
 /**
  * Take a session out of the person's Code history, or rename it. Taking a
  * finished one out needs only to be able to read it - it is their own list;
@@ -1168,8 +1172,17 @@ export async function polarCodeEdit(user: SessionUser, body: unknown): Promise<{
         if (!row) return { ok: false };
         if (!core.isSessionOver(row.state as core.AgentSessionState)) {
             if (access !== "manage") return { ok: false };
-            const stopped = await stopSessionAction(edit.sessionId);
-            if (stopped.error) return { ok: false };
+            const hide = () => hideSessionFromPolar(edit.sessionId, user.id);
+            const stopping = stopSessionAction(edit.sessionId).then(
+                (stopped) => (stopped.error ? false : hide()),
+                () => hide()
+            );
+            after(() => stopping);
+            const settled = await Promise.race([
+                stopping,
+                new Promise<null>((resolve) => setTimeout(() => resolve(null), STOP_ANSWER_MS))
+            ]);
+            if (settled !== null) return { ok: settled };
         }
         return { ok: await hideSessionFromPolar(edit.sessionId, user.id) };
     }
