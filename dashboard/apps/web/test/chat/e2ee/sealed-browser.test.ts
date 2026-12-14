@@ -213,4 +213,27 @@ describe.skipIf(!runnable)("sealed chat in headless Chromium", () => {
         const fourth = await send(bob, "me too");
         expect(await read(alice, [fourth])).toEqual({ [fourth]: "me too" });
     }, 120_000);
+
+    it("binds a call on a device that opened the conversation before anything in it was sealed", async () => {
+        const channelId = "55555555-5555-4555-8555-555555555555";
+        for (const userId of [ALICE, BOB]) state.members.add(`${userId}:${channelId}`);
+        const [aliceAccount, bobAccount] = await Promise.all([account(ALICE), account(BOB)]);
+        const alice = await open(aliceAccount, ALICE);
+        await alice.evaluate(
+            ([id, text]) => (globalThis as unknown as { sealed: Sealed }).sealed.sendSealedMessage({ channelId: id, clientKey: crypto.randomUUID(), body: text }),
+            [channelId, "sealed before the other device was in the group"] as const
+        );
+        // Bob's browser holds no group for the conversation: it was opened
+        // before the group existed. Answering a call must still bind to it.
+        const bob = await open(bobAccount, BOB);
+        const bind = (page: Page) =>
+            page.evaluate(async (id) => {
+                const said = await (globalThis as unknown as { sealed: Sealed }).sealed.callBinding(id, "room-1");
+                return said && { epoch: said.epoch, secret: [...said.secret].join(",") };
+            }, channelId);
+        const bobSaid = await bind(bob);
+        const aliceSaid = await bind(alice);
+        expect(bobSaid, "the device that joined late binds").not.toBeNull();
+        expect(aliceSaid).toEqual(bobSaid);
+    }, 120_000);
 });
