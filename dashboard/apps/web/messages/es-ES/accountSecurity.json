@@ -331,6 +331,50 @@
                 "rotate": "Rotar",
                 "revoke": "Revisar"
             }
+        },
+        "devices": {
+            "column": "Equipo",
+            "search": "Busca por dispositivo, sistema, navegador, dirección o país",
+            "which": "Equipo",
+            "browser": "Navegador",
+            "app": "App",
+            "country": "País",
+            "anyCountry": "Cualquier país",
+            "noMatch": "Ningún dispositivo coincide.",
+            "browsers": {
+                "all": "Cualquiera",
+                "chrome": "Chrome",
+                "edge": "Edge",
+                "firefox": "Firefox",
+                "safari": "Safari",
+                "brave": "Brave",
+                "opera": "Opera"
+            },
+            "apps": {
+                "all": "Cualquiera",
+                "browser": "Navegador",
+                "desktop": "Polaris Desktop",
+                "phone": "Polaris para móvil",
+                "extension": "Extensión de navegador",
+                "client": "App bóveda",
+                "cli": "Consola",
+                "terminal": "Terminal",
+                "streamdeck": "Stream Deck",
+                "tv": "TV"
+            },
+            "appVersion": "{app} {version}",
+            "reported": "Según sus apps: {facts}",
+            "provenBy": "Se sabe que es un solo dispositivo por {proofs}",
+            "proofs": {
+                "browser": "el mismo perfil de navegador",
+                "machine": "el mismo ordenador",
+                "key": "la misma clave de equipo",
+                "phone": "la misma clave de móvil"
+            },
+            "addresses": "{count, plural, one {# dirección} other {# direcciones}}",
+            "movedFrom": "llegó desde {address}",
+            "seenBetween": "Visto por primera vez {first}, por última vez {last}",
+            "olderAddresses": "{count, plural, one {# dirección anterior} other {# direcciones anteriores}} sin mostrar"
         }
     },
     "stepUp": {

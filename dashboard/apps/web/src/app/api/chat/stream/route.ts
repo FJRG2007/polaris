@@ -211,252 +211,266 @@ export async function GET(request: Request): Promise<Response> {
             }, SCOPE_REFRESH_MS);
             rescope.unref?.();
 
-            unsubscribe = subscribeChatChanges((change) => {
-                if (closed) return;
+            unsubscribe = subscribeChatChanges(
+                (change) => {
+                    if (closed) return;
 
-                // Chat's badge cleared from the app list on one of this person's
-                // screens: theirs alone, so the badge on the others counts again.
-                if (change.kind === "badge") {
-                    if (!change.audience?.includes(actor.id)) return;
-                    send({ kind: "badge" });
-                    return;
-                }
-                // A call declined on another of this person's devices: theirs
-                // alone, so every other screen of theirs stops ringing it.
-                if (change.kind === "call-settled") {
-                    if (!change.meetingId || !change.audience?.includes(actor.id)) return;
-                    send({ kind: "call-settled", meetingId: change.meetingId });
-                    return;
-                }
-                // An invitation to play: to the people invited and nobody else,
-                // with the session's id alone - the toast reads the invitation
-                // through the check that decides whether it is theirs.
-                if (change.kind === "game-invite") {
-                    if (!change.sessionId || !change.audience?.includes(actor.id)) return;
-                    send({ kind: "game-invite", sessionId: change.sessionId });
-                    return;
-                }
+                    // Chat's badge cleared from the app list on one of this person's
+                    // screens: theirs alone, so the badge on the others counts again.
+                    if (change.kind === "badge") {
+                        if (!change.audience?.includes(actor.id)) return;
+                        send({ kind: "badge" });
+                        return;
+                    }
+                    // A call declined on another of this person's devices: theirs
+                    // alone, so every other screen of theirs stops ringing it.
+                    if (change.kind === "call-settled") {
+                        if (!change.meetingId || !change.audience?.includes(actor.id)) return;
+                        send({ kind: "call-settled", meetingId: change.meetingId });
+                        return;
+                    }
+                    // An invitation to play: to the people invited and nobody else,
+                    // with the session's id alone - the toast reads the invitation
+                    // through the check that decides whether it is theirs.
+                    if (change.kind === "game-invite") {
+                        if (!change.sessionId || !change.audience?.includes(actor.id)) return;
+                        send({ kind: "game-invite", sessionId: change.sessionId });
+                        return;
+                    }
 
-                // Somebody's face changed. Sent on whether this reader shares
-                // a room with them, which is the same question as whether their
-                // face could be on this screen, and it carries the id alone -
-                // what they now look like is pulled by the browser through the
-                // endpoint that answers for every other face.
-                //
-                // Their own browser is skipped: it changed it, and it already
-                // redrew.
-                if (change.kind === "appearance") {
-                    if (change.actorId === actor.id) return;
-                    if (!change.channels?.some((id) => scope.reachable().has(id))) return;
-                    send({ kind: "appearance", actorId: change.actorId });
-                    return;
-                }
+                    // Somebody's face changed. Sent on whether this reader shares
+                    // a room with them, which is the same question as whether their
+                    // face could be on this screen, and it carries the id alone -
+                    // what they now look like is pulled by the browser through the
+                    // endpoint that answers for every other face.
+                    //
+                    // Their own browser is skipped: it changed it, and it already
+                    // redrew.
+                    if (change.kind === "appearance") {
+                        if (change.actorId === actor.id) return;
+                        if (!change.channels?.some((id) => scope.reachable().has(id))) return;
+                        send({ kind: "appearance", actorId: change.actorId });
+                        return;
+                    }
 
-                // What somebody is playing or listening to moved. The same
-                // fan-out as a face changing - the rooms they are in - and the
-                // same payload, the id alone: the browser asks the presence
-                // endpoint, which applies their privacy settings, and a reader
-                // their audience leaves out is told nothing there.
-                //
-                // Unlike a face, their own other screens are told too: the card
-                // on their own profile is how they see what is being shown, and
-                // it is not the tab that changed it - a desktop app or a music
-                // service did.
-                // A space's emoji changed. Every tab that reaches a room in it -
-                // the uploader's own other tabs included - asks for the list
-                // again; nothing about the emoji travels.
-                if (change.kind === "emoji") {
-                    if (!change.spaceId) return;
-                    const mine = change.actorId === actor.id;
-                    if (!mine && !change.channels?.some((id) => scope.reachable().has(id))) return;
-                    send({ kind: "emoji", spaceId: change.spaceId });
-                    return;
-                }
+                    // What somebody is playing or listening to moved. The same
+                    // fan-out as a face changing - the rooms they are in - and the
+                    // same payload, the id alone: the browser asks the presence
+                    // endpoint, which applies their privacy settings, and a reader
+                    // their audience leaves out is told nothing there.
+                    //
+                    // Unlike a face, their own other screens are told too: the card
+                    // on their own profile is how they see what is being shown, and
+                    // it is not the tab that changed it - a desktop app or a music
+                    // service did.
+                    // A space's emoji changed. Every tab that reaches a room in it -
+                    // the uploader's own other tabs included - asks for the list
+                    // again; nothing about the emoji travels.
+                    if (change.kind === "emoji") {
+                        if (!change.spaceId) return;
+                        const mine = change.actorId === actor.id;
+                        if (!mine && !change.channels?.some((id) => scope.reachable().has(id)))
+                            return;
+                        send({ kind: "emoji", spaceId: change.spaceId });
+                        return;
+                    }
 
-                if (change.kind === "activity") {
-                    const mine = change.actorId === actor.id;
-                    if (!mine && !change.channels?.some((id) => scope.reachable().has(id))) return;
-                    send({ kind: "activity", actorId: change.actorId });
-                    return;
-                }
+                    if (change.kind === "activity") {
+                        const mine = change.actorId === actor.id;
+                        if (!mine && !change.channels?.some((id) => scope.reachable().has(id)))
+                            return;
+                        send({ kind: "activity", actorId: change.actorId });
+                        return;
+                    }
 
-                // A change about who is in what is not about a channel this
-                // reader necessarily reaches yet - being added is exactly the
-                // case - so the audience decides, and the set is re-resolved.
-                if (change.kind === "channels") {
-                    const forThem = !change.audience || change.audience.includes(actor.id);
-                    // No channel means the change is about a whole space, and
-                    // those are always addressed: there is nothing to intersect.
+                    // A change about who is in what is not about a channel this
+                    // reader necessarily reaches yet - being added is exactly the
+                    // case - so the audience decides, and the set is re-resolved.
+                    if (change.kind === "channels") {
+                        const forThem = !change.audience || change.audience.includes(actor.id);
+                        // No channel means the change is about a whole space, and
+                        // those are always addressed: there is nothing to intersect.
+                        if (
+                            !forThem &&
+                            (!change.channelId || !scope.reachable().has(change.channelId))
+                        ) {
+                            return;
+                        }
+                        scope.invalidate(change);
+                        void scope.refresh().then(() => {
+                            if (!closed) send({ kind: "channels" });
+                        });
+                        return;
+                    }
+
+                    // The one frame that is also for the person who caused it. Two
+                    // screens act on somebody catching up and they are different
+                    // screens: their own other devices, which have a count to take
+                    // down, and the person they were reading, whose ticks under their
+                    // own messages have just moved. Never coalesced - it is two small
+                    // marks, not a page to go and fetch.
+                    //
+                    // Addressed, always: the publisher names the reader's own account
+                    // and, only where the ticks are theirs to see, the other people
+                    // in a one-to-one or a group. Anybody else is not told that
+                    // somebody read something, because the fact is on the wire
+                    // whether or not a screen draws it.
+                    if (change.kind === "read") {
+                        if (!change.channelId) return;
+                        if (change.audience && !change.audience.includes(actor.id)) return;
+                        if (change.actorId !== actor.id && !scope.reachable().has(change.channelId))
+                            return;
+                        send({
+                            kind: "read",
+                            channelId: change.channelId,
+                            userId: change.actorId,
+                            // Absent unless the mark went backwards, so a tab from
+                            // the build before this reads it as the catch-up it
+                            // always was.
+                            ...(change.unread ? { unread: true } : {})
+                        });
+                        return;
+                    }
+
+                    // Somebody's device picked up what arrived: the second tick
+                    // under the messages of the people they were sent by. Addressed
+                    // to those people by the publisher; never to the person's own
+                    // screens, and never to anybody who no longer reaches the
+                    // conversation. Not coalesced, for the reason `read` is not.
+                    // Sealed chat: a device of somebody here is waiting for the keys of earlier messages
+                    // (`wanted`), or this person was just given some. Only to the people it was addressed to:
+                    // keys given by one of this person's own devices reach the others (BUG-0259); their own
+                    // ask never comes back to them.
+                    if (change.kind === "keys") {
+                        if (!change.channelId || (change.actorId === actor.id && change.wanted))
+                            return;
+                        if (!change.audience?.includes(actor.id)) return;
+                        if (!scope.reachable().has(change.channelId)) return;
+                        send({
+                            kind: "keys",
+                            channelId: change.channelId,
+                            ...(change.wanted ? { wanted: true } : {})
+                        });
+                        return;
+                    }
+
+                    // A device of this same account asked for the account's end-to-end key, or a request
+                    // was answered: every screen of the account looks, including the one that asked.
+                    if (change.kind === "device-key") {
+                        if (!change.audience?.includes(actor.id)) return;
+                        send({ kind: "device-key" });
+                        return;
+                    }
+
+                    if (change.kind === "delivered") {
+                        if (!change.channelId || change.actorId === actor.id) return;
+                        if (!change.audience?.includes(actor.id)) return;
+                        if (!scope.reachable().has(change.channelId)) return;
+                        send({
+                            kind: "delivered",
+                            channelId: change.channelId,
+                            userId: change.actorId
+                        });
+                        return;
+                    }
+
+                    // Their own typing and their own call are theirs already. What
+                    // they posted is not: only the tab that sent a message settled
+                    // it, and a line the server wrote in their name - "you started a
+                    // call", "you added Ana", a scheduled message going out - was
+                    // settled nowhere, so it appeared for everybody except them until
+                    // they reloaded. Nor had their other devices seen it. The tab
+                    // that sent it asks for what is newer than what it holds, which
+                    // the send already brought, so it costs that tab one short read.
+                    // A pin is the same: the tab that pinned redrew, its other
+                    // devices did not. And a call they walked into is not theirs
+                    // already on every device: answering on the desk is what tells
+                    // the phone and the other tabs to stop ringing, so only their
+                    // own ring is kept from them.
+                    const ownRing = change.kind === "call" && change.call?.state === "ringing";
                     if (
-                        !forThem &&
-                        (!change.channelId || !scope.reachable().has(change.channelId))
+                        change.actorId === actor.id &&
+                        change.kind !== "posted" &&
+                        change.kind !== "pins" &&
+                        (change.kind !== "call" || ownRing)
                     ) {
                         return;
                     }
-                    scope.invalidate(change);
-                    void scope.refresh().then(() => {
-                        if (!closed) send({ kind: "channels" });
-                    });
-                    return;
-                }
 
-                // The one frame that is also for the person who caused it. Two
-                // screens act on somebody catching up and they are different
-                // screens: their own other devices, which have a count to take
-                // down, and the person they were reading, whose ticks under their
-                // own messages have just moved. Never coalesced - it is two small
-                // marks, not a page to go and fetch.
-                //
-                // Addressed, always: the publisher names the reader's own account
-                // and, only where the ticks are theirs to see, the other people
-                // in a one-to-one or a group. Anybody else is not told that
-                // somebody read something, because the fact is on the wire
-                // whether or not a screen draws it.
-                if (change.kind === "read") {
-                    if (!change.channelId) return;
-                    if (change.audience && !change.audience.includes(actor.id)) return;
-                    if (change.actorId !== actor.id && !scope.reachable().has(change.channelId))
-                        return;
-                    send({
-                        kind: "read",
-                        channelId: change.channelId,
-                        userId: change.actorId,
-                        // Absent unless the mark went backwards, so a tab from
-                        // the build before this reads it as the catch-up it
-                        // always was.
-                        ...(change.unread ? { unread: true } : {})
-                    });
-                    return;
-                }
+                    // Everything left is about one conversation and names it.
+                    const channelId = change.channelId;
+                    if (!channelId) return;
+                    // An ephemeral answer wakes only the screens of who it is for.
+                    if (!frameReaches(change, actor.id)) return;
 
-                // Somebody's device picked up what arrived: the second tick
-                // under the messages of the people they were sent by. Addressed
-                // to those people by the publisher; never to the person's own
-                // screens, and never to anybody who no longer reaches the
-                // conversation. Not coalesced, for the reason `read` is not.
-                // Sealed chat: a device of somebody here is waiting for the keys of earlier messages
-                // (`wanted`), or this person was just given some. Only to the people it was addressed to:
-                // keys given by one of this person's own devices reach the others (BUG-0259); their own
-                // ask never comes back to them.
-                if (change.kind === "keys") {
-                    if (!change.channelId || (change.actorId === actor.id && change.wanted)) return;
-                    if (!change.audience?.includes(actor.id)) return;
-                    if (!scope.reachable().has(change.channelId)) return;
-                    send({ kind: "keys", channelId: change.channelId, ...(change.wanted ? { wanted: true } : {}) });
-                    return;
-                }
-
-                // A device of this same account asked for the account's end-to-end key, or a request
-                // was answered: every screen of the account looks, including the one that asked.
-                if (change.kind === "device-key") {
-                    if (!change.audience?.includes(actor.id)) return;
-                    send({ kind: "device-key" });
-                    return;
-                }
-
-                if (change.kind === "delivered") {
-                    if (!change.channelId || change.actorId === actor.id) return;
-                    if (!change.audience?.includes(actor.id)) return;
-                    if (!scope.reachable().has(change.channelId)) return;
-                    send({ kind: "delivered", channelId: change.channelId, userId: change.actorId });
-                    return;
-                }
-
-                // Their own typing and their own call are theirs already. What
-                // they posted is not: only the tab that sent a message settled
-                // it, and a line the server wrote in their name - "you started a
-                // call", "you added Ana", a scheduled message going out - was
-                // settled nowhere, so it appeared for everybody except them until
-                // they reloaded. Nor had their other devices seen it. The tab
-                // that sent it asks for what is newer than what it holds, which
-                // the send already brought, so it costs that tab one short read.
-                // A pin is the same: the tab that pinned redrew, its other
-                // devices did not. And a call they walked into is not theirs
-                // already on every device: answering on the desk is what tells
-                // the phone and the other tabs to stop ringing, so only their
-                // own ring is kept from them.
-                const ownRing = change.kind === "call" && change.call?.state === "ringing";
-                if (
-                    change.actorId === actor.id &&
-                    change.kind !== "posted" &&
-                    change.kind !== "pins" &&
-                    (change.kind !== "call" || ownRing)
-                ) {
-                    return;
-                }
-
-                // Everything left is about one conversation and names it.
-                const channelId = change.channelId;
-                if (!channelId) return;
-                // An ephemeral answer wakes only the screens of who it is for.
-                if (!frameReaches(change, actor.id)) return;
-
-                if (scope.reachable().has(channelId)) {
-                    if (change.kind === "call") {
-                        // Never coalesced. A call frame is not "something
-                        // changed, go and look" - it is what makes a browser
-                        // ring, and a ring that arrives after the caller gave
-                        // up is worse than none.
-                        //
-                        // Addressed, when it is addressed: bringing one person
-                        // into a group call rings that person, not the nine who
-                        // are in the group and already decided not to join.
-                        if (change.audience && !change.audience.includes(actor.id)) return;
-                        if (change.call) {
-                            send({
-                                kind: "call",
+                    if (scope.reachable().has(channelId)) {
+                        if (change.kind === "call") {
+                            // Never coalesced. A call frame is not "something
+                            // changed, go and look" - it is what makes a browser
+                            // ring, and a ring that arrives after the caller gave
+                            // up is worse than none.
+                            //
+                            // Addressed, when it is addressed: bringing one person
+                            // into a group call rings that person, not the nine who
+                            // are in the group and already decided not to join.
+                            if (change.audience && !change.audience.includes(actor.id)) return;
+                            if (change.call) {
+                                send({
+                                    kind: "call",
+                                    channelId,
+                                    meetingId: change.call.meetingId,
+                                    state: change.call.state,
+                                    count: change.call.count,
+                                    userId: change.actorId,
+                                    name: change.actorName ?? "",
+                                    ...(change.movedTo ? { movedTo: change.movedTo } : {}),
+                                    ...(change.call.voice ? { voice: true } : {}),
+                                    ...(change.call.group ? { group: change.call.group } : {}),
+                                    ...(change.call.seated ? { seated: change.call.seated } : {})
+                                });
+                            }
+                            return;
+                        }
+                        if (change.kind === "pins") {
+                            send({ kind: "pins", channelId });
+                            return;
+                        }
+                        // Polar's answer as far as it has written it. Sent as it
+                        // comes, never gathered into a wake: it is the reading
+                        // itself, and one held back is a stutter.
+                        if (change.kind === "draft") {
+                            if (change.draft) send({ kind: "draft", channelId, ...change.draft });
+                            return;
+                        }
+                        if (change.kind === "typing") {
+                            const frame = {
+                                kind: "typing",
                                 channelId,
-                                meetingId: change.call.meetingId,
-                                state: change.call.state,
-                                count: change.call.count,
                                 userId: change.actorId,
                                 name: change.actorName ?? "",
-                                ...(change.movedTo ? { movedTo: change.movedTo } : {}),
-                                ...(change.call.voice ? { voice: true } : {}),
-                                ...(change.call.group ? { group: change.call.group } : {}),
-                                ...(change.call.seated ? { seated: change.call.seated } : {})
+                                activity: change.activity ?? "typing"
+                            } as const;
+                            // Only to a reader both sides' typing setting allows.
+                            void typingFor(channelId, change.actorId).then((allowed) => {
+                                if (allowed && !closed) send(frame);
                             });
+                        } else {
+                            // Every change of a conversation's rules writes a line
+                            // into it, so anything new there may be one: what was
+                            // remembered about its typing is asked again.
+                            for (const key of typingAnswers.keys()) {
+                                if (key.startsWith(`${channelId}:`)) typingAnswers.delete(key);
+                            }
+                            wake(channelId, change.messageIds);
                         }
                         return;
                     }
-                    if (change.kind === "pins") {
-                        send({ kind: "pins", channelId });
-                        return;
-                    }
-                    // Polar's answer as far as it has written it. Sent as it
-                    // comes, never gathered into a wake: it is the reading
-                    // itself, and one held back is a stutter.
-                    if (change.kind === "draft") {
-                        if (change.draft) send({ kind: "draft", channelId, ...change.draft });
-                        return;
-                    }
-                    if (change.kind === "typing") {
-                        const frame = {
-                            kind: "typing",
-                            channelId,
-                            userId: change.actorId,
-                            name: change.actorName ?? "",
-                            activity: change.activity ?? "typing"
-                        } as const;
-                        // Only to a reader both sides' typing setting allows.
-                        void typingFor(channelId, change.actorId).then((allowed) => {
-                            if (allowed && !closed) send(frame);
-                        });
-                    } else {
-                        // Every change of a conversation's rules writes a line
-                        // into it, so anything new there may be one: what was
-                        // remembered about its typing is asked again.
-                        for (const key of typingAnswers.keys()) {
-                            if (key.startsWith(`${channelId}:`)) typingAnswers.delete(key);
-                        }
-                        wake(channelId, change.messageIds);
-                    }
-                    return;
-                }
 
-                // Not a room this reader reaches as of the last answer: indexed
-                // under them only because the frame named their account too.
-            }, { userId: actor.id, channels: scope.reachable() });
+                    // Not a room this reader reaches as of the last answer: indexed
+                    // under them only because the frame named their account too.
+                },
+                { userId: actor.id, channels: scope.reachable() }
+            );
 
             // What landed before this subscription is not "arrived" above, and the
             // page load's own pass (`app-chrome`) ran before the browser even
@@ -466,7 +480,7 @@ export async function GET(request: Request): Promise<Response> {
             // the two - a reconnect after the network dropped is the same gap.
             void deliverEverywhere(actor.id);
 
-            untilShutdown(request.signal).addEventListener("abort", () => {
+            untilShutdown(request.signal, session.sessionId).addEventListener("abort", () => {
                 stop();
                 try {
                     controller.close();

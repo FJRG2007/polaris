@@ -15,6 +15,8 @@
  * exits, so adding a listener here does not hold the process up.
  */
 
+import { sessionCutOffSignal } from "@/lib/session-cutoff";
+
 let stopping: AbortController | null = null;
 
 /** Aborts once this process has been asked to stop. */
@@ -38,7 +40,11 @@ export function shuttingDown(): boolean {
 }
 
 /** A request's own signal that also aborts when this process is asked to stop,
- *  for a response that streams until somebody closes it. */
-export function untilShutdown(signal: AbortSignal): AbortSignal {
-    return AbortSignal.any([signal, shutdownSignal()]);
+ *  for a response that streams until somebody closes it - and, given the
+ *  session it streams to, when that session stops being served
+ *  (`session-cutoff`). */
+export function untilShutdown(signal: AbortSignal, sessionId?: string | null): AbortSignal {
+    const signals = [signal, shutdownSignal()];
+    if (sessionId) signals.push(sessionCutOffSignal(sessionId, signal));
+    return AbortSignal.any(signals);
 }

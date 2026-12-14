@@ -44,9 +44,16 @@ export async function GET(request: Request): Promise<Response> {
     const session = await backgroundUser();
     // A non-200 makes EventSource give up rather than reconnect every few seconds
     // against a session that is gone.
-    if (!session) return Response.json({ error: (await readerWords("api"))("errors.unauthorized") }, { status: 401 });
+    if (!session)
+        return Response.json(
+            { error: (await readerWords("api"))("errors.unauthorized") },
+            { status: 401 }
+        );
     if (!(await sessionCan(session, "tasks.read"))) {
-        return Response.json({ error: (await readerWords("api"))("errors.forbidden") }, { status: 403 });
+        return Response.json(
+            { error: (await readerWords("api"))("errors.forbidden") },
+            { status: 403 }
+        );
     }
 
     const actor: TaskActor = { id: session.id, isAdmin: session.isAdmin };
@@ -144,7 +151,7 @@ export async function GET(request: Request): Promise<Response> {
                 });
             });
 
-            untilShutdown(request.signal).addEventListener("abort", () => {
+            untilShutdown(request.signal, session.sessionId).addEventListener("abort", () => {
                 stop();
                 try {
                     controller.close();

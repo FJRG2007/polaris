@@ -112,3 +112,57 @@ export const TRUSTED_DEVICE_FILTER_ALL: TrustedDeviceFilter = {
     platform: "all",
     expiry: "all"
 };
+
+/** The browsers the sessions list can be cut by, as a device's rows name them. */
+export const DEVICE_BROWSERS = [
+    "all",
+    "chrome",
+    "edge",
+    "firefox",
+    "safari",
+    "brave",
+    "opera"
+] as const;
+/** The apps the sessions list can be cut by (`device-union` `DeviceApp`). */
+export const DEVICE_APPS = [
+    "all",
+    "browser",
+    "desktop",
+    "phone",
+    "extension",
+    "client",
+    "cli",
+    "terminal",
+    "streamdeck",
+    "tv"
+] as const;
+
+/** A country cut: "all", or a two-letter code as the device's addresses recorded it. */
+export const deviceCountrySchema = z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.string().regex(/^(?:all|[a-z]{2})$/));
+
+export const sessionDeviceListSchema = z.object({
+    query: searchSchema,
+    filter: z.object({
+        which: z.enum(WHICH_DEVICE),
+        seen: z.enum(SEEN_WITHIN),
+        platform: z.enum(PLATFORMS),
+        browser: z.enum(DEVICE_BROWSERS),
+        app: z.enum(DEVICE_APPS),
+        country: deviceCountrySchema
+    })
+});
+
+export type SessionDeviceListParams = z.input<typeof sessionDeviceListSchema>;
+export type SessionDeviceFilter = SessionDeviceListParams["filter"];
+export const SESSION_DEVICE_FILTER_ALL: SessionDeviceFilter = {
+    which: "all",
+    seen: "any",
+    platform: "all",
+    browser: "all",
+    app: "all",
+    country: "all"
+};

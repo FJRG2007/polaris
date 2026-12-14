@@ -31,7 +31,9 @@ import { BlockedDevicesCard } from "./blocked-devices-card";
 import type { DeviceGroup } from "@/lib/device-sessions/device-groups";
 import type { BlockedDeviceView } from "@/lib/device-sessions/device-block";
 import { signInParts, signInText } from "@/lib/sign-in-words";
-import { SessionsTable, sessionOrigin } from "@/components/sessions-table";
+import { sessionOrigin } from "@/components/sessions-table";
+import { DeviceList } from "./device-list";
+import type { SessionDeviceView } from "@/lib/account-lists/session-devices";
 import type { SessionView, TrustedDeviceRow } from "@/lib/session-directory";
 import {
     blockDeviceAction,
@@ -96,7 +98,9 @@ export function SessionsView({
     clients,
     deviceSessions,
     pinLength,
-    blockedDevices = NO_BLOCKED_DEVICES
+    blockedDevices = NO_BLOCKED_DEVICES,
+    devices,
+    countries = []
 }: {
     sessions: SessionView[];
     /** Browsers allowed to skip the second-factor challenge. Empty on an account
@@ -119,6 +123,11 @@ export function SessionsView({
     /** The devices this account blocked, listed with their Unblock. */
     /** The first page of the devices this account blocked. */
     blockedDevices?: Page<BlockedDeviceView>;
+    /** The first page of the signed-in devices, each with everything on it;
+     *  left out, the list asks for it after the first paint. */
+    devices?: Page<SessionDeviceView>;
+    /** The countries those devices were seen from, for the country cut. */
+    countries?: string[];
 }) {
     const router = useRouter();
     const t = useTranslations("accountSecurity");
@@ -392,24 +401,25 @@ export function SessionsView({
                         </div>
                     </div>
 
-                    <SessionsTable
-                        extensions={extensions}
-                        onDisconnect={disconnect}
-                        onPinExtension={(extension, pinned) => void pinExtension(extension, pinned)}
-                        sessions={active}
-                        clients={clients}
-                        busyId={busyId}
-                        emptyLabel={t("sessions.active.empty")}
-                        activityHref={(session) => `/account/activity?session=${session.id}`}
-                        onRevoke={(session) =>
-                            void (session.current ? signOutHere() : revoke(session))
-                        }
-                        onPin={(session, pinned) => void pin(session, pinned)}
-                        deviceSessions={deviceSessions}
-                        onSignOutDevice={(session) => void signOutDevice(session)}
-                        onPinDevice={(session, pinned) => void pinDevice(session, pinned)}
-                        onSignOutGroup={(group) => void signOutGroup(group)}
-                        onBlockGroup={(group) => void blockGroup(group)}
+                    {/* One device at a time, searched and paged by the server; each
+                        device's rows are drawn by the same table and presses as before. */}
+                    <DeviceList
+                        first={devices}
+                        countries={countries}
+                        rows={{
+                            onDisconnect: disconnect,
+                            onPinExtension: (extension, pinned) =>
+                                void pinExtension(extension, pinned),
+                            busyId,
+                            activityHref: (session) => `/account/activity?session=${session.id}`,
+                            onRevoke: (session) =>
+                                void (session.current ? signOutHere() : revoke(session)),
+                            onPin: (session, pinned) => void pin(session, pinned),
+                            onSignOutDevice: (session) => void signOutDevice(session),
+                            onPinDevice: (session, pinned) => void pinDevice(session, pinned),
+                            onSignOutGroup: (group) => void signOutGroup(group),
+                            onBlockGroup: (group) => void blockGroup(group)
+                        }}
                     />
 
                     {/* The table says nothing about apps until one is connected,

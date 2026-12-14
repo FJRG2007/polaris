@@ -331,6 +331,50 @@
                 "rotate": "Rotate",
                 "revoke": "Review"
             }
+        },
+        "devices": {
+            "column": "Device",
+            "search": "Search by device, system, browser, address or country",
+            "which": "Device",
+            "browser": "Browser",
+            "app": "App",
+            "country": "Country",
+            "anyCountry": "Any country",
+            "noMatch": "No device matches.",
+            "browsers": {
+                "all": "Any browser",
+                "chrome": "Chrome",
+                "edge": "Edge",
+                "firefox": "Firefox",
+                "safari": "Safari",
+                "brave": "Brave",
+                "opera": "Opera"
+            },
+            "apps": {
+                "all": "Any app",
+                "browser": "Browser",
+                "desktop": "Polaris Desktop",
+                "phone": "Polaris for phone",
+                "extension": "Browser extension",
+                "client": "Vault app",
+                "cli": "Command line",
+                "terminal": "Terminal",
+                "streamdeck": "Stream Deck",
+                "tv": "TV"
+            },
+            "appVersion": "{app} {version}",
+            "reported": "Reported by its apps: {facts}",
+            "provenBy": "Known to be one device by {proofs}",
+            "proofs": {
+                "browser": "the same browser profile",
+                "machine": "the same computer",
+                "key": "the same device key",
+                "phone": "the same phone key"
+            },
+            "addresses": "{count, plural, one {# address} other {# addresses}}",
+            "movedFrom": "moved here from {address}",
+            "seenBetween": "First seen {first}, last seen {last}",
+            "olderAddresses": "{count, plural, one {# older address} other {# older addresses}} not shown"
         }
     },
     "stepUp": {

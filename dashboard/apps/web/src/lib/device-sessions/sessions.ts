@@ -98,7 +98,8 @@ export function devicePinned(
 /** Every live device sign-in an account has, most recently used first. */
 export async function listDeviceSessions(
     userId: string,
-    now = new Date()
+    now = new Date(),
+    only?: { ids: readonly string[]; deviceKeys: readonly string[] }
 ): Promise<DeviceSessionView[]> {
     const [security, rows] = await Promise.all([
         prisma.userSecurity.findUnique({
@@ -106,7 +107,21 @@ export async function listDeviceSessions(
             select: { pinSessionsToAddress: true }
         }),
         prisma.apiKey.findMany({
-            where: liveWhere(userId, now),
+            where: {
+                ...liveWhere(userId, now),
+                ...(only
+                    ? {
+                          AND: [
+                              {
+                                  OR: [
+                                      { id: { in: [...only.ids] } },
+                                      { clientDeviceKey: { in: [...only.deviceKeys] } }
+                                  ]
+                              }
+                          ]
+                      }
+                    : {})
+            },
             orderBy: [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
             take: 200,
             select: {
