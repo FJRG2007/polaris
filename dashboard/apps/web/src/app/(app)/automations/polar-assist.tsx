@@ -1,8 +1,11 @@
 "use client";
 
 /**
- * "Build with Polar" where an automation or a node is added: the person says
- * what they want in words, and Polar builds it with the automations tools.
+ * "Build with Polar" where an automation or a node is added (`PolarAssist`):
+ * the person says what they want in words, and Polar builds it with the
+ * automations tools. "Ask Polar about this automation" on an existing one's
+ * editor (`PolarAutomationMenu`) sends a ready-made improve-or-fix request
+ * instead of free text.
  *
  * Nothing is built here. The words go to Polar's side panel with what it needs
  * to know - the automation, the connection a step goes on, the shelf - and are

@@ -26,7 +26,7 @@ press on the trigger of an open menu is left to that trigger.
 
 ## Verified
 
-- Regression test: `test/remote-desktops/outside-press.test.ts`.
+- Regression test: `test/remote-desktops/outside-press.test.tsx`.
 - Not checked against a live remote session in a rendered browser.
 
 ## If it happens again
