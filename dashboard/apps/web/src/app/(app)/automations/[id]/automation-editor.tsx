@@ -95,7 +95,7 @@ import { NodeFields, configValid, newNode } from "./node-fields";
 import { TestRunStarted } from "./webhook-fields";
 import { FailureFields, WhenFields } from "./flow-fields";
 import { isTriggerType, pickedNode } from "./node-catalog";
-import { AssistPrepare, PolarAssist } from "../polar-assist";
+import { AssistPrepare, PolarAssist, PolarAutomationMenu } from "../polar-assist";
 import { usePolarChanges } from "@/lib/polar/tool-changes";
 
 /** The list it belongs in: narrowed to the app and the thing of it that made it. */
@@ -522,6 +522,7 @@ function Loaded({
                                     <Play aria-hidden="true" />
                                     {t("editor.runNow")}
                                 </Button>
+                                <PolarAutomationMenu automationId={detail.id} disabled={pending} />
                                 <Button
                                     variant="ghost"
                                     size="icon"

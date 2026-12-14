@@ -1258,7 +1258,12 @@
         "shelfOrg": "the organization {name} ({id})",
         "draftCreate": "Create an automation in {shelf}, as a draft: {words}\n(Time zone: {zone})",
         "draftNodes": "Add steps to the automation {id}: {words}",
-        "draftNodesAt": "Add steps to the automation {id}, on the connection {from} ({port}) to {to}: {words}"
+        "draftNodesAt": "Add steps to the automation {id}, on the connection {from} ({port}) to {to}: {words}",
+        "menu": "Ask Polar about this automation",
+        "improve": "Improve it",
+        "fix": "Fix what went wrong",
+        "draftImprove": "Review the automation {id} and improve it as a draft: steps that can be simpler, missing handling for failures, triggers that fire more often than needed. I approve each change.",
+        "draftFix": "The automation {id} is failing or not doing what it should. Read its recent runs, find the cause and fix it as a draft. I approve each change."
     },
     "webhook": {
         "methods": "Methods",

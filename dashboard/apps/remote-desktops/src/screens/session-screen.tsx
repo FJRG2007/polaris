@@ -37,6 +37,7 @@ import { PhoneToolbar, TrackpadCursor, useCoarsePointer, useTouchControls } from
 import { SessionOptionsDialog } from "./session-options-dialog";
 import { useKeyboardCapture, type CapturedKey, type CaptureStatus } from "./keyboard-capture";
 import { usePolarisKeysOverSession } from "./polaris-keys";
+import { relayOutsidePress } from "./outside-press";
 import { loadSessionOptionsAction } from "../actions/session-options";
 import {
     DEFAULT_SESSION_OPTIONS,
@@ -453,6 +454,16 @@ export function SessionScreen({ computerId }: { computerId: string }) {
             pending.cancel();
         };
     }, [phase.kind]);
+
+    // An open menu closes on a press on the remote screen or its bar, which
+    // the remote screen would otherwise keep from the page (`outside-press.ts`).
+    useEffect(() => {
+        const root = frame.current;
+        if (!root) return;
+        const onPress = (event: PointerEvent) => relayOutsidePress(event);
+        root.addEventListener("pointerdown", onPress, { capture: true });
+        return () => root.removeEventListener("pointerdown", onPress, { capture: true });
+    }, []);
 
     useEffect(() => {
         const onChange = () => setFullscreen(document.fullscreenElement === frame.current);
