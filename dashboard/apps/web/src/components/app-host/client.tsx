@@ -41,6 +41,7 @@ import { IntegrationLogo } from "@/components/logos";
 import { TpLinkMark } from "@/components/brand-icons";
 import { CopyButton } from "@/components/copy-button";
 import { useConfirm } from "@/components/confirm-dialog";
+import { usePolarAllowed } from "@/components/polar/polar-allowed";
 import { RelativeTime } from "@/components/relative-time";
 import { subscribeSharedStream } from "@/lib/shared-stream";
 import { ToolbarSwitch } from "@/components/toolbar-switch";
@@ -232,16 +233,14 @@ const MetricsHistory = dynamic(
 ) as typeof import("@/components/metrics-history").MetricsHistory;
 
 /** A line of code painted by the dashboard's highlighter. */
-const CodeLine = dynamic(
-    () => import("@/components/json-view").then((module) => module.CodeLine),
-    { ssr: false }
-);
+const CodeLine = dynamic(() => import("@/components/json-view").then((module) => module.CodeLine), {
+    ssr: false
+});
 
 /** A read-only block of code painted by the same highlighter, with its copy button. */
-const CodeView = dynamic(
-    () => import("@/components/json-view").then((module) => module.CodeView),
-    { ssr: false }
-);
+const CodeView = dynamic(() => import("@/components/json-view").then((module) => module.CodeView), {
+    ssr: false
+});
 
 /** An editable block of code painted by the same highlighter. */
 const CodeEditor = dynamic(
@@ -351,6 +350,7 @@ export const clientHost = {
         discard: discardAppAction
     },
     pagedPicker: { PagedPicker },
+    polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
     appUrl: { useAppUrl },
     metricsHistory: { CONSUMPTION_METRICS, MetricsHistory, PLAYER_METRICS },
