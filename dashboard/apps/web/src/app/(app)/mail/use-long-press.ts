@@ -89,8 +89,7 @@ export function useLongPress(onLongPress: () => void): {
     const holding = useCallback(
         () =>
             timer.current !== null ||
-            (fired.current &&
-                (down.current || performance.now() - released.current < SETTLE_MS)),
+            (fired.current && (down.current || performance.now() - released.current < SETTLE_MS)),
         []
     );
 
