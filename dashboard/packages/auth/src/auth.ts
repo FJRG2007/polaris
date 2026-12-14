@@ -1658,8 +1658,9 @@ function browserCanRelate(headers: Pick<Headers, "get">): boolean {
 /**
  * The relying party a passkey ceremony on this request runs under.
  *
- * The main host's, when the address is one it lists, the browser said it can
- * use the list, and this ceremony did not ask to stay on the address (a passkey
+ * The main host's, when the address is the main host or a name under it (which
+ * WebAuthn allows without the list), or one it lists and the browser said it can
+ * use the list - and in either case this ceremony did not ask to stay on the address (a passkey
  * made there before: `PASSKEY_RP_HEADER: own`). The address's own otherwise -
  * what every ceremony used before, and what a browser that never set the cookie
  * still gets. The request only chooses between those two: the address has to be
@@ -1676,12 +1677,11 @@ export async function resolvePasskeyHere(
     const own = address ? passkeyRelyingPartyId(address) : null;
     if (!address || !own) return null;
     const { main, origins: listed } = relatedOriginsAmong(hosts);
-    const related =
-        main !== null &&
-        (own === main || own.endsWith(`.${main}`) || listed.includes(`https://${address}`));
+    const underMain = main !== null && (own === main || own.endsWith(`.${main}`));
+    const related = underMain || (main !== null && listed.includes(`https://${address}`));
     const relate =
         related &&
-        browserCanRelate(request.headers) &&
+        (underMain || browserCanRelate(request.headers)) &&
         request.headers.get(PASSKEY_RP_HEADER) !== "own";
     return { address, own, main, related, rpID: relate && main ? main : own };
 }

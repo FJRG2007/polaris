@@ -276,6 +276,17 @@ describe("which relying party a ceremony runs under", () => {
         ).toMatchObject({ rpID: RELATED });
     });
 
+    it("is the main host on a name under it, for a browser that cannot read the list", async () => {
+        live = [MAIN, `eu.${MAIN}`];
+        expect(await requestAuth().passkeyHere(from(`eu.${MAIN}`))).toMatchObject({
+            related: true,
+            rpID: MAIN
+        });
+        expect(
+            await requestAuth().passkeyHere(from(`eu.${MAIN}`, { stayHere: true }))
+        ).toMatchObject({ rpID: `eu.${MAIN}` });
+    });
+
     it("stays on a host the list cannot hold, cookie or not", async () => {
         expect(await requestAuth().passkeyHere(from(LAN, { relates: true }))).toMatchObject({
             related: false,
