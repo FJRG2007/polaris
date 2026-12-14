@@ -41,6 +41,7 @@ on:
     paths:
       - "dashboard/apps/web/src/lib/chat/**"
       - "dashboard/apps/web/src/app/(app)/chat/**"
+      - "dashboard/apps/web/src/app/(app)/account/security/**"
       - "dashboard/packages/chat-crypto/**"
       - "dashboard/packages/core-rs/src/mls-store.ts"
       - "crates/polaris-core/src/mls/**"
@@ -128,7 +129,7 @@ jobs:
     # The build takes about 20 minutes and the scenarios about 15; a slow runner
     # took the build past an hour once (run 46411518435), so the build has a
     # limit of its own and the job leaves the scenarios room after it.
-    timeout-minutes: 100
+    timeout-minutes: 130
     services:
       postgres:
         # The image docker/docker-compose.yml runs in production.
@@ -251,6 +252,36 @@ jobs:
 
       - name: Seed the accounts and conversations
         run: node apps/web/test/e2e/chat-e2ee/seed.mjs
+
+      # calls.e2e.ts: a real media server for an encrypted call between devices.
+      # The same version the stack ships (dashboard/docker/docker-compose.yml),
+      # checked against the release's own digest; dev mode's fixed keys only
+      # ever sign for this throwaway runner.
+      - name: Start the call server
+        working-directory: .
+        env:
+          LIVEKIT_VERSION: "1.14.0"
+          LIVEKIT_SHA256: 9e1e8fccab70d0b5c0c9a507e94d0935fa8aead7aeef9bb4140a1127a1af793b
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/livekit.tar.gz" "https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz"
+          echo "$LIVEKIT_SHA256  $RUNNER_TEMP/livekit.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/livekit.tar.gz" -C "$RUNNER_TEMP" livekit-server
+          nohup "$RUNNER_TEMP/livekit-server" --dev --bind 127.0.0.1 --node-ip 127.0.0.1 > "$E2E_ARTIFACTS_DIR/livekit.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:7880; then
+              {
+                echo "POLARIS_CALL_SERVER_URL=ws://127.0.0.1:7880"
+                echo "POLARIS_CALL_SERVER_API_KEY=devkey"
+                echo "POLARIS_CALL_SERVER_API_SECRET=secret"
+                echo "E2E_CALL_SERVER_URL=ws://127.0.0.1:7880"
+              } >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The call server did not answer:"
+          tail -30 "$E2E_ARTIFACTS_DIR/livekit.log"
+          exit 1
 
       - name: Start the dashboard
         working-directory: dashboard/apps/web
