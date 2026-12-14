@@ -77,3 +77,28 @@ describe("a maker with one way in that is not its own product", () => {
         expect(shown([CURSOR], [], "cursor")).toEqual([{ title: "Cursor", lines: [] }]);
     });
 });
+
+describe("a maker's single way in keeps its own logo", () => {
+    it("draws a maker's own product with the way's logo while keeping the maker's name", () => {
+        const [group] = groupConnections([{ ...MINIMAX_CODE, logo: "minimax-agent" }], []);
+        expect(group?.name).toBe("MiniMax");
+        expect(group?.logo).toBe("minimax-agent");
+    });
+
+    it("draws an agent named after its maker with the agent's logo, not the maker's key", () => {
+        const ohMyPi: ConnectionOption = {
+            method: "account",
+            slug: "oh-my-pi",
+            name: "Oh My Pi",
+            vendor: "Oh My Pi",
+            logo: "omp"
+        };
+        const [group] = groupConnections([ohMyPi], []);
+        expect(group?.name).toBe("Oh My Pi");
+        expect(group?.logo).toBe("omp");
+    });
+
+    it("falls back to the way's slug when it has no logo", () => {
+        expect(groupConnections([MINIMAX_CODE], [])[0]?.logo).toBe("minimax-code");
+    });
+});

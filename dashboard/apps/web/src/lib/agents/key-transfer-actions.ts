@@ -21,7 +21,6 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { stepUpGranted } from "@/lib/step-up-grant";
@@ -30,6 +29,7 @@ import { modelProviders } from "@/lib/agents/agent-providers";
 import { modelProviderName } from "@/lib/agents/model-key-providers";
 import { providerIsCheckable } from "@/lib/agents/provider-key-check";
 import { ensureProviderCatalog } from "@/lib/integrations/provider-catalog";
+import { auditKeyWrite } from "@/lib/agents/key-audit";
 import { addKey, type KeyScope } from "@/lib/agents/model-key-actions";
 import { setKeyStrategy } from "@/lib/agents/key-strategy";
 import { KEY_STRATEGIES } from "@/lib/polar/router/distribution";
@@ -215,8 +215,7 @@ export async function importKeys(scope: KeyScope, input: unknown): Promise<Impor
     };
     await Promise.all(Array.from({ length: Math.min(IMPORT_PARALLEL, queue.length) }, lane));
     outcomes.sort((a, b) => a.index - b.index);
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.imported`,
         targetType: "modelKey",
         metadata: {
@@ -282,8 +281,7 @@ export async function exportKeys(scope: KeyScope, input: unknown): Promise<Expor
             limits: limitsOf(row.limits)
         }));
     }
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.exported`,
         targetType: "modelKey",
         metadata: { format, secrets, count: rows.length }
@@ -302,8 +300,7 @@ export async function chooseStrategy(scope: KeyScope, input: unknown): Promise<{
     const limited = await rateLimit(`model-key-strategy:${scope.actorId}`, STRATEGY_WRITES_PER_MINUTE, MINUTE);
     if (!limited.ok) return { error: t("gatewayKeys.errors.slowDown") };
     await setKeyStrategy(scope.owner, parsed.data.provider, parsed.data.strategy);
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.strategy`,
         targetType: "modelProvider",
         targetId: parsed.data.provider,

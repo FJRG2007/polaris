@@ -158,21 +158,15 @@ export function groupConnections(
             });
     }
     // A maker with one way in is named and drawn as that way: "Cursor", not
-    // the company behind it. Not when the way is one of the maker's own
-    // products ("MiniMax Code" by MiniMax): that group keeps the maker's name,
+    // the company behind it. When the way is one of the maker's own products
+    // ("MiniMax Code" by MiniMax) it is still drawn so, but keeps the maker's name,
     // the name it has once the maker's key row is listed beside it, so the
     // entry does not change name while the catalog is still answering.
     for (const group of groups.values()) {
         const only = group.ways[0]?.option;
-        if (
-            group.key.startsWith("vendor:") &&
-            group.ways.length === 1 &&
-            only &&
-            vendorKey(familyName(only.name)) !== vendorKey(only.vendor)
-        ) {
-            group.name = only.name;
-            group.logo = only.logo ?? only.slug;
-        }
+        if (!group.key.startsWith("vendor:") || group.ways.length !== 1 || !only) continue;
+        group.logo = only.logo ?? only.slug;
+        if (vendorKey(familyName(only.name)) !== vendorKey(only.vendor)) group.name = only.name;
     }
     const merged = mergeFamilies([...groups.values()]);
     for (const group of merged)

@@ -15,7 +15,7 @@ import { machineLoginOf } from "@/lib/agents/machine-logins";
 import { markHomeSignin } from "@/lib/agents/home-signins";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { recordAudit } from "@/lib/audit-service";
+import { auditKeyWrite } from "@/lib/agents/key-audit";
 import { readGatewayConfig } from "@/lib/integrations/registry";
 import { checkProviderKey } from "@/lib/agents/provider-key-check";
 import { refreshEndpointModelsWithKey } from "@/lib/agents/endpoint-models";
@@ -213,8 +213,7 @@ export async function addKey(scope: KeyScope, input: unknown): Promise<KeyAction
 
     // The provider and the name are recorded, never the key or any part of it:
     // an audit row is read by more people than the credential ever should be.
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.added`,
         targetType: "modelProvider",
         targetId: parsed.data.provider,
@@ -313,8 +312,7 @@ export async function editKey(scope: KeyScope, input: unknown): Promise<KeyActio
     }
     if (!changed) return { error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
 
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.${parsed.data.secret === undefined ? "renamed" : "replaced"}`,
         targetType: "modelKey",
         targetId: parsed.data.id,
@@ -386,8 +384,7 @@ export async function editCloudKey(scope: KeyScope, input: unknown): Promise<Clo
         if (clash) return { error: clash === "secret" ? SECRET_TAKEN : NAME_TAKEN };
         throw caught;
     }
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.replaced`,
         targetType: "modelKey",
         targetId: id,
@@ -444,8 +441,7 @@ async function removeOne(scope: KeyScope, id: string): Promise<boolean> {
     // Off the list too, or the next read would write the row straight back. The
     // login on the machine stays until it is signed out, which the screen offers.
     if (machine && account) await markHomeSignin(account, machine, false).catch(() => undefined);
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.deleted`,
         targetType: "modelKey",
         targetId: id
@@ -494,8 +490,7 @@ export async function toggleKeys(scope: KeyScope, input: unknown): Promise<BulkK
 
 async function toggleOne(scope: KeyScope, id: string, enabled: boolean): Promise<boolean> {
     if (!(await setModelKeyEnabled(scope.owner, id, enabled))) return false;
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.${enabled ? "enabled" : "disabled"}`,
         targetType: "modelKey",
         targetId: id
@@ -523,8 +518,7 @@ export async function limitKey(scope: KeyScope, input: unknown): Promise<KeyActi
     if (!(await setModelKeyLimits(scope.owner, parsed.data.id, parsed.data.limits))) {
         return { error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
     }
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.limited`,
         targetType: "modelKey",
         targetId: parsed.data.id
@@ -566,8 +560,7 @@ export async function setKeyAudience(scope: KeyScope, input: unknown): Promise<K
     ) {
         return { error: t("refusals.aiKeys.keyGone") };
     }
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.audience`,
         targetType: "modelKey",
         targetId: parsed.data.id,

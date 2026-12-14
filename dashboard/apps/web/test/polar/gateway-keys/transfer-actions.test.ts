@@ -181,6 +181,14 @@ describe("choosing a strategy", () => {
         expect(state.audits[0]).toMatchObject({ action: "account.ai-key.strategy", targetId: "groq" });
     });
 
+    it("audits an organization's choice with the organization, an account's without one", async () => {
+        const orgId = "0190a000-0000-7000-8000-00000000000a";
+        await actions.chooseStrategy({ ...scope, owner: { orgId }, audit: "org" }, { provider: "groq", strategy: "round_robin" });
+        await actions.chooseStrategy(scope, { provider: "groq", strategy: "round_robin" });
+        expect(state.audits[0]).toMatchObject({ action: "org.ai-key.strategy", orgId });
+        expect(state.audits[1]).not.toHaveProperty("orgId");
+    });
+
     it("refuses an unknown provider or strategy, and is rate limited", async () => {
         expect((await actions.chooseStrategy(scope, { provider: "nope", strategy: "round_robin" })).error).toBeTruthy();
         expect((await actions.chooseStrategy(scope, { provider: "groq", strategy: "random" })).error).toBeTruthy();
