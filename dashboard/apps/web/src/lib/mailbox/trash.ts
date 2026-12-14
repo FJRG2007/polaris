@@ -249,16 +249,19 @@ export async function emptyFolderOfRole(
             // Every uid the server has, not only the ones held here: a message
             // that landed a moment ago may be on its way into a row in a pass
             // that is reading this folder now, and it is being destroyed too.
-            const listed = await client.search({ all: true }, { uid: true });
             // `all` is the server's own search, so this reaches every message in
-            // the folder and not only the ones cached here.
-            const emptied = await client.messageDelete({ all: true }, { uid: true });
+            // the folder and not only the ones cached here. Exactly those uids
+            // are destroyed, so a message moved in after the search is neither
+            // destroyed nor left unremembered.
+            const listed = (await client.search({ all: true }, { uid: true })) || [];
+            const emptied =
+                listed.length === 0 || (await client.messageDelete(listed, { uid: true }));
             if (emptied) {
                 const held = await prisma.mailMessage.findMany({
                     where: { folderId: folder.id },
                     select: { uid: true }
                 });
-                rememberRemoved(folder.id, [...(listed || []), ...held.map((row) => row.uid)]);
+                rememberRemoved(folder.id, [...listed, ...held.map((row) => row.uid)]);
             }
         } finally {
             lock.release();

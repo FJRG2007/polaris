@@ -962,7 +962,6 @@ async function storeMessages(
         // Asked again here, not only at the top: the page was filtered before
         // the previews were read, and a move or delete can have landed since.
         if (isRemoved(folder.id, message.uid)) continue;
-        stored += 1;
 
         const threadId = await threadFor(account.id, shape);
         const snippet = core.snippetFrom(snippets.get(message.uid) ?? "");
@@ -1052,6 +1051,7 @@ async function storeMessages(
             await prisma.mailMessage.deleteMany({ where: { id: row.id } });
             continue;
         }
+        stored += 1;
 
         // Only what is new gets the rules and the contact collection run over it:
         // a folder resynced from scratch must not re-file a year of mail or
