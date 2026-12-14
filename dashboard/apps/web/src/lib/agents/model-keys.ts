@@ -1098,9 +1098,10 @@ export interface ChatCredential {
 
 /**
  * The credential a chat with this person spends for one provider: their own key
- * first, then the deployment's when it shares them - the order every run uses.
- * `payer` narrows it to one of the two when the person picked who pays. Null
- * when nothing usable is stored, or the store could not be read.
+ * first, then the organization's they act for, then the deployment's when it
+ * shares them - the order every run uses. `payer` narrows it to their own and
+ * the organization's keys, or to the deployment's, when the person picked who
+ * pays. Null when nothing usable is stored, or the store could not be read.
  */
 export async function chatCredentialFor(
     userId: string,
