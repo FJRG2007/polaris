@@ -99,33 +99,39 @@ async function hostRouters(
 }
 
 async function inventory(ownerId: string, state: sites.SitesState | null): Promise<Inventory> {
-    const [hosts, equipment] = await Promise.all([
+    const [hosts, equipment, neighbors] = await Promise.all([
         hostRouters(ownerId),
-        storedEquipment().catch(() => [])
+        storedEquipment().catch(() => []),
+        readNeighbors().catch(() => [] as { address: string; mac: string }[])
     ]);
-    const routers: Omit<SiteRouter, "siteId">[] = [
-        ...hosts.map(({ router }) => router),
+    const macs = new Map(neighbors.map(({ address, mac }) => [address, mac.toLowerCase()]));
+    const macOf = (addresses: readonly string[]) =>
+        addresses.map((address) => macs.get(address)).find((mac) => mac !== undefined) ?? null;
+    const local = [
+        ...hosts.map(({ router, lanAddresses }) => {
+            const addresses = [router.address, ...lanAddresses];
+            return { router: { ...router, mac: macOf(addresses) }, addresses };
+        }),
         ...equipment
             // The controller Polaris runs for itself is a piece of the app, not a router.
             .filter((one) => !one.managed)
             .map((one) => ({
-                ref: sites.equipmentRef(one.id),
-                kind: one.kind === "routeros" ? ("routeros" as const) : ("unifi" as const),
-                name: one.name,
-                address: one.host,
-                targetId: one.id,
-                lastSeen: null,
-                seenBy: 0,
-                mac: null
+                router: {
+                    ref: sites.equipmentRef(one.id),
+                    kind: one.kind === "routeros" ? ("routeros" as const) : ("unifi" as const),
+                    name: one.name,
+                    address: one.host,
+                    targetId: one.id,
+                    lastSeen: null,
+                    seenBy: 0,
+                    mac: macOf([one.host])
+                },
+                addresses: [one.host]
             }))
     ];
-    // A gateway already known as one of the routers above is that router, not another.
-    const taken = new Set([
-        ...equipment.map((one) => one.host),
-        ...hosts.flatMap(({ router, lanAddresses }) => [router.address, ...lanAddresses])
-    ]);
+    const routers: Omit<SiteRouter, "siteId">[] = local.map(({ router }) => router);
     for (const gateway of state?.gateways ?? []) {
-        if (taken.has(gateway.address)) continue;
+        if (local.some((one) => isSameRouter(gateway, one.router.mac, one.addresses))) continue;
         routers.push({
             ref: sites.gatewayRef(gateway),
             kind: "gateway",
@@ -138,6 +144,49 @@ async function inventory(ownerId: string, state: sites.SitesState | null): Promi
         });
     }
     return { routers };
+}
+
+/**
+ * Whether a reported gateway is one of the routers already listed: by MAC when
+ * both have one, since 192.168.1.1 in another house is another router, and by
+ * address only when no MAC tells them apart.
+ */
+export function isSameRouter(
+    gateway: Pick<sites.DetectedGateway, "address" | "mac">,
+    mac: string | null,
+    addresses: readonly string[]
+): boolean {
+    if (gateway.mac !== null && mac !== null) return gateway.mac === mac;
+    return addresses.includes(gateway.address);
+}
+
+/**
+ * The members of a full map that still exist under any administrator: a
+ * machine with a plan, whoever owns it, or a piece of equipment. Read only
+ * when the map is full, the one time a member can be dropped.
+ */
+async function liveElsewhere(state: sites.SitesState | null): Promise<sites.RouterRef[]> {
+    if (state === null || !sites.membersFull(state)) return [];
+    const refs = Object.keys(state.members);
+    const hostIds = refs.filter((ref) => ref.startsWith("host:")).map((ref) => ref.slice(5));
+    const [hosts, plansSaved, equipment] = await Promise.all([
+        prisma.host.findMany({ where: { id: { in: hostIds } }, select: { id: true } }),
+        prisma.setting.findMany({
+            where: { key: { in: hostIds.map((id) => plans.routerPlanKey(id)) } },
+            select: { key: true }
+        }),
+        storedEquipment().catch(() => null)
+    ]);
+    const withPlan = new Set(plansSaved.map(({ key }) => key));
+    return [
+        ...hosts
+            .filter(({ id }) => withPlan.has(plans.routerPlanKey(id)))
+            .map(({ id }) => sites.hostRef(id)),
+        // Equipment that could not be read is kept: an unread list proves nothing gone.
+        ...(equipment === null
+            ? refs.filter((ref) => ref.startsWith("equipment:"))
+            : equipment.map((one) => sites.equipmentRef(one.id)))
+    ];
 }
 
 /**
@@ -154,11 +203,16 @@ async function update(
     for (let attempt = 0; attempt < SWAP_TRIES; attempt++) {
         const raw = await getSetting(sites.SITES_KEY);
         const reading = sites.readSites(raw);
-        const first = await inventory(ownerId, reading.kind === "ok" ? reading.state : null);
+        const stored = reading.kind === "ok" ? reading.state : null;
+        const [first, elsewhere] = await Promise.all([
+            inventory(ownerId, stored),
+            liveElsewhere(stored)
+        ]);
         const migrated = sites.migrateSites(
             reading,
             first.routers.map(({ ref }) => ref),
-            { siteId: randomUUID(), now: new Date().toISOString(), homeName }
+            { siteId: randomUUID(), now: new Date().toISOString(), homeName },
+            elsewhere
         );
         const changed = change(migrated.state);
         const next = changed ?? migrated.state;

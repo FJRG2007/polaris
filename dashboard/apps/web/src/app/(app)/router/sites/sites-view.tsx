@@ -15,6 +15,7 @@ import * as actions from "./actions";
 import * as routerActions from "../actions";
 import { useEffect, useState } from "react";
 import { ReadFailure } from "../read-failure";
+import { limitConcurrency } from "@/lib/router/limit";
 import { useConfirm } from "@/components/confirm-dialog";
 import { siteNameSchema, type Site } from "@/lib/router/sites";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -251,6 +252,9 @@ function RouterRow({
     );
 }
 
+/** Status reads at once: the rest wait, so a move or a rename never queues behind every router. */
+const statusReads = limitConcurrency(4);
+
 type Standing = { tone: "success" | "warning" | "danger" | "neutral"; label: string } | null;
 
 /** How one router stands now, read on its own so a slow one holds nothing else up. */
@@ -262,7 +266,7 @@ function RouterStatus({ router }: { router: SiteRouter }) {
         if (router.kind === "gateway" || !router.targetId) return;
         let live = true;
         const id = router.targetId;
-        const read =
+        const probe = (): Promise<Standing> =>
             router.kind === "host"
                 ? routerActions.readRouterAction({ hostId: id }).then((answer): Standing => {
                       if (answer.error !== undefined || answer.reading === null)
@@ -278,9 +282,9 @@ function RouterStatus({ router }: { router: SiteRouter }) {
                               ? { tone: "success", label: t("sites.status.answering") }
                               : { tone: "danger", label: t("sites.status.away") }
                       );
-        void read
+        void statusReads(() => (live ? probe() : Promise.resolve(null)))
             .catch((): Standing => ({ tone: "danger", label: t("sites.status.away") }))
-            .then((next) => live && setStanding(next));
+            .then((next) => live && next !== null && setStanding(next));
         return () => {
             live = false;
         };

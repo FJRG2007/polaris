@@ -56,7 +56,8 @@ vi.mock("@/lib/own-networks", () => ({
 }));
 vi.mock("@/lib/router/discovery/service", () => ({ readNeighbors: vi.fn(async () => []) }));
 
-const { readSitesView, reportGateway } = await import("@/lib/router/sites-service");
+const { readNeighbors } = await import("@/lib/router/discovery/service");
+const { isSameRouter, readSitesView, reportGateway } = await import("@/lib/router/sites-service");
 
 const PLAN = JSON.stringify({ wans: [], lans: [], forwards: [] });
 
@@ -111,5 +112,42 @@ describe("reportGateway", () => {
             siteId: view.sites[0]!.id,
             seenBy: 1
         });
+    });
+});
+
+describe("a gateway at a listed router's address", () => {
+    it("is listed when its MAC says it is another router", async () => {
+        vi.mocked(readNeighbors).mockResolvedValue([
+            { address: "10.0.0.1", mac: "02:00:5e:00:00:01" }
+        ]);
+        await readSitesView("owner-1", "Home");
+        await reportGateway({ address: "10.0.0.1", mac: "02:00:5e:00:00:99", by: HOST_ID });
+        await reportGateway({ address: "10.0.0.1", mac: "02:00:5e:00:00:01", by: HOST_ID });
+        const view = await readSitesView("owner-1", "Home");
+        vi.mocked(readNeighbors).mockResolvedValue([]);
+        expect(view.routers.filter(({ kind }) => kind === "gateway").map(({ mac }) => mac)).toEqual(
+            ["02:00:5e:00:00:99"]
+        );
+        expect(view.routers.find(({ kind }) => kind === "routeros")?.mac).toBe("02:00:5e:00:00:01");
+    });
+});
+
+describe("isSameRouter", () => {
+    const local = ["192.168.1.1", "192.0.2.5"];
+
+    it("tells the same address in another house apart by its MAC", () => {
+        const gateway = { address: "192.168.1.1", mac: "aa:bb:cc:00:11:22" };
+        expect(isSameRouter(gateway, "aa:bb:cc:00:11:99", local)).toBe(false);
+        expect(isSameRouter(gateway, "aa:bb:cc:00:11:22", ["10.9.9.9"])).toBe(true);
+    });
+
+    it("falls back to the address when either MAC is unknown", () => {
+        expect(
+            isSameRouter({ address: "192.168.1.1", mac: null }, "aa:bb:cc:00:11:22", local)
+        ).toBe(true);
+        expect(
+            isSameRouter({ address: "192.168.1.1", mac: "aa:bb:cc:00:11:22" }, null, local)
+        ).toBe(true);
+        expect(isSameRouter({ address: "192.168.7.1", mac: null }, null, local)).toBe(false);
     });
 });

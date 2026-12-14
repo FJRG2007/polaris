@@ -103,14 +103,17 @@ export function readSites(raw: string | null): SitesReading {
  * site. Membership of a machine or equipment that has gone is kept while
  * there is room: a router that comes back (a restored backup) returns to its
  * own site. A gateway's goes with the gateway, which `gateways` bounds, and
- * when the list is full the routers that have gone make room first.
+ * when the list is full the routers that have gone make room first. `routers`
+ * is one administrator's; `elsewhere` names the members that still exist under
+ * anyone else, so a full list never drops another administrator's router.
  *
  * `changed` says whether anything has to be written.
  */
 export function migrateSites(
     reading: SitesReading,
     routers: readonly RouterRef[],
-    ids: { siteId: string; now: string; homeName: string }
+    ids: { siteId: string; now: string; homeName: string },
+    elsewhere: readonly RouterRef[] = []
 ): { state: SitesState; changed: boolean } {
     const base: SitesState =
         reading.kind === "ok"
@@ -126,8 +129,8 @@ export function migrateSites(
     const members: Record<string, string> = {};
     let changed = reading.kind !== "ok";
     const gateways = new Set(base.gateways.map(gatewayRef));
-    const present = new Set(routers);
-    const full = Object.keys(base.members).length >= MAX_MEMBERS;
+    const present = new Set([...routers, ...elsewhere]);
+    const full = membersFull(base);
     for (const [ref, siteId] of Object.entries(base.members)) {
         const gone =
             (ref.startsWith("gateway:") && !gateways.has(ref)) || (full && !present.has(ref));
@@ -149,6 +152,11 @@ export function migrateSites(
         changed = true;
     }
     return { state: { ...base, members }, changed };
+}
+
+/** Whether the member map is at its bound, when routers that have gone make room. */
+export function membersFull(state: SitesState): boolean {
+    return Object.keys(state.members).length >= MAX_MEMBERS;
 }
 
 /** The site a router is on. */
