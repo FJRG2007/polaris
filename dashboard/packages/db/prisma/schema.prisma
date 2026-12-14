@@ -10427,6 +10427,11 @@ model AgentSession {
     // When the person who started it took it out of Polar's Code history. The
     // session stays, listed in Agents: it is a record of work that happened.
     polarHiddenAt DateTime?
+    // When Polaris stopped it on its own to free a slot for the account
+    // (`makeRoom`), rather than somebody stopping it. Null for a session a
+    // person stopped, and cleared when it starts again: only a session a person
+    // stopped refuses a message nobody typed.
+    retiredAt     DateTime?
     // The starter's own labels, lowercased, at most SESSION_TAGS_MAX of them
     // (lib/agents/session-tags.ts). Only the starter sees or changes them.
     tags          String[]  @default([])

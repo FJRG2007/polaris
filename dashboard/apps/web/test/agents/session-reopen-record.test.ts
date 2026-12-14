@@ -29,6 +29,7 @@ describe("reopenSessionRecord", () => {
             state: "queued",
             error: null,
             finishedAt: null,
+            retiredAt: null,
             containerId: null,
             lastEventAt: null,
             lastEventSeq: null,

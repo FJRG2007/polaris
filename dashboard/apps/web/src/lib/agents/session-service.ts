@@ -157,6 +157,8 @@ export interface SessionView {
     readonly turnFailed?: boolean;
     /** Taken out of the starter's Polar history (archived). */
     readonly archived?: boolean;
+    /** Stopped by Polaris to free a slot, not by a person. */
+    readonly retired?: boolean;
     /** What its transcript says it spent. Zero for an agent whose transcript
      *  reports nothing; `costUsd` null while no counted turn had a priced model. */
     readonly usage: SessionUsage;
@@ -251,6 +253,7 @@ const VIEW_SELECT = {
     tags: true,
     turnFailedAt: true,
     polarHiddenAt: true,
+    retiredAt: true,
     tokensIn: true,
     tokensOut: true,
     costUsd: true,
@@ -303,6 +306,7 @@ type SessionRecord = {
     tags?: string[];
     turnFailedAt?: Date | null;
     polarHiddenAt?: Date | null;
+    retiredAt?: Date | null;
     tokensIn: number;
     tokensOut: number;
     costUsd: number | null;
@@ -372,6 +376,7 @@ function toView(record: SessionRecord): SessionView {
         tags: record.tags ?? [],
         turnFailed: Boolean(record.turnFailedAt),
         archived: Boolean(record.polarHiddenAt),
+        retired: Boolean(record.retiredAt),
         usage: {
             tokensIn: record.tokensIn ?? 0,
             tokensOut: record.tokensOut ?? 0,
@@ -627,6 +632,7 @@ export async function reopenSessionRecord(sessionId: string): Promise<boolean> {
             error: null,
             detail: "",
             finishedAt: null,
+            retiredAt: null,
             containerId: null,
             // This run's own clock. `startedAt` is when it was asked to start,
             // which is its place in the queue (`queueKey`) and what the silence

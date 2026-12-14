@@ -8,7 +8,7 @@
  * queue while a turn runs or a question is open (`session-prompt-queue`, sent
  * when the turn ends - a webhook never answers a permission prompt), straight
  * in when the agent is at its prompt, and to a session that ended on its own
- * (failed) it starts it again on its own conversation, the way a reply to it
+ * (failed, or stopped by Polaris to free a slot) it starts it again on its own conversation, the way a reply to it
  * does. A session somebody stopped stays stopped: a webhook, a schedule or
  * another session never brings it back - only its person does. Only a session the
  * person started is reached: a webhook or a schedule is theirs, and so is the
@@ -91,7 +91,7 @@ export async function deliverIntoSession(
         if (!session) return { refusal: "gone" };
         if (core.isSessionOver(session.state)) {
             if (session.work?.state === "kept") return { refusal: "kept" };
-            if (session.state === "stopped" && !byPerson) return { refusal: "stopped" };
+            if (session.state === "stopped" && !session.retired && !byPerson) return { refusal: "stopped" };
             const admission = await ports.reopen(sessionId, ownerId, text);
             if (admission) {
                 if (admission.startError)

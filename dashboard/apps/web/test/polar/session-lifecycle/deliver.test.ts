@@ -100,6 +100,15 @@ describe("delivering into a session", () => {
         expect(typed.calls).toEqual(["reopen", "first"]);
     });
 
+    it("starts a session Polaris stopped to free a slot again, with the message", async () => {
+        const { ports: p, calls } = ports("stopped", {
+            session: async () => ({ id: "s", ownerId: "me", state: "stopped", retired: true, work: null })
+        });
+        expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ outcome: "reopened" });
+        await Promise.resolve();
+        expect(calls).toEqual(["reopen", "first"]);
+    });
+
     it("says it is queued when the reopened session waits for a slot", async () => {
         const { ports: p } = ports("failed", { reopen: async () => ({ session: {}, queuedAt: 3 }) });
         expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ outcome: "queued" });

@@ -214,7 +214,7 @@ export async function makeRoom(userId: string | null, wanted = 1, now = Date.now
         // a message since the read above is no longer idle and is left alone.
         const won = await prisma.agentSession.updateMany({
             where: { ...where, id: row.id },
-            data: { state: "stopped", finishedAt: new Date(now), tokenHash: null }
+            data: { state: "stopped", finishedAt: new Date(now), retiredAt: new Date(now), tokenHash: null }
         });
         if (won.count !== 1) continue;
         stopped += 1;

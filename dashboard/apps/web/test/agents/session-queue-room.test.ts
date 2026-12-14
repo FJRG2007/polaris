@@ -128,7 +128,7 @@ describe("makeRoom", () => {
         // read is not stopped.
         expect(mocks.updateMany).toHaveBeenCalledExactlyOnceWith({
             where: { ...where, id: "oldest" },
-            data: { state: "stopped", finishedAt: new Date(NOW), tokenHash: null }
+            data: { state: "stopped", finishedAt: new Date(NOW), retiredAt: new Date(NOW), tokenHash: null }
         });
     });
 
