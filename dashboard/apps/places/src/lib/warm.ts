@@ -16,6 +16,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { sweepRoutes } from "./route-manager";
 import { repairStillStreams } from "./still-streams";
 import {
     publishedStreams,
@@ -83,12 +84,13 @@ export async function sweepWarmCameras(): Promise<{
             power: true,
             vendor: true,
             reachVia: true,
+            activeRoute: true,
             subPath: true
         }
     });
     const byServer = new Map<string, typeof cameras>();
     for (const camera of cameras) {
-        const server = relayServerFor(camera.reachVia);
+        const server = relayServerFor(camera.reachVia, camera.activeRoute);
         byServer.set(server, [...(byServer.get(server) ?? []), camera]);
     }
 
@@ -117,5 +119,10 @@ export async function sweepWarmCameras(): Promise<{
         for (const name of plan.drop) if (await warmStream(endpoint, name, false)) released += 1;
         await repairStillStreams(endpoint, onServer, keepsWarm, repairUntil);
     }
+    // The routes of cameras that have more than one, at their own low cadence.
+    // A house where every camera has one route returns from this at once.
+    await sweepRoutes().catch((error) =>
+        console.warn("[places] the camera route pass failed", error)
+    );
     return { warmed, released, restarted };
 }

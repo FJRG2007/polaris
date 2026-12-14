@@ -169,7 +169,8 @@ export async function assignmentsFor(installedAppId: string): Promise<VisionAssi
             name: true,
             detector: true,
             detectionConfig: true,
-            reachVia: true
+            reachVia: true,
+            activeRoute: true
         }
     });
     if (cameras.length === 0) return [];
@@ -181,7 +182,7 @@ export async function assignmentsFor(installedAppId: string): Promise<VisionAssi
     const zones = await zonesByCamera(installedAppId);
     const assignments: VisionAssignment[] = [];
     for (const camera of cameras) {
-        const endpoint = await relayEndpoint(relayServerFor(camera.reachVia));
+        const endpoint = await relayEndpoint(relayServerFor(camera.reachVia, camera.activeRoute));
         // A camera whose relay is not up yet is not an assignment: the worker
         // would only fail to connect, on a loop.
         if (!endpoint) continue;

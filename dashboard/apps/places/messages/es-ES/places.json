@@ -3476,5 +3476,34 @@
         "nextDays": "Próximos",
         "pick": "Elegir ubicación",
         "settings": "Ajustes del tiempo"
+    },
+    "cameraRoutes": {
+        "title": "Rutas",
+        "hint": "Polaris usa la ruta más estable y cambia sola cuando una falla.",
+        "direct": "Directa",
+        "server": "A través de {name}",
+        "serverUnnamed": "Por un servidor de Polaris",
+        "cloud": {
+            "tapo": "Nube de TP-Link",
+            "other": "Nube de marca"
+        },
+        "preferred": "Preferida",
+        "switched": "Cambiado a {route}",
+        "latency": "{ms} ms",
+        "bitrate": "{kbps} kbps",
+        "dropped": "{percent} % perdido",
+        "resolution": "{height}p",
+        "states": {
+            "active": "En uso",
+            "standby": "Lista",
+            "down": "No llega",
+            "untested": "Sin medir",
+            "unavailable": "No disponible"
+        },
+        "unavailable": {
+            "noPermittedApi": "TP-Link no ofrece ninguna forma permitida de que otras apps emitan a través de su nube. Para verla desde cualquier sitio, conecta en Servidores un servidor de Polaris en la red de la cámara."
+        },
+        "failed": "No se pudieron leer las rutas. Se actualizan solas en unos segundos.",
+        "loading": "Midiendo rutas"
     }
 }

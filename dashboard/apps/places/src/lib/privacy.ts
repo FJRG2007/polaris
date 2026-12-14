@@ -31,6 +31,7 @@ const FIELDS = {
     vendor: true,
     address: true,
     reachVia: true,
+    activeRoute: true,
     power: true,
     enabled: true,
     privacy: true,
@@ -40,6 +41,7 @@ const FIELDS = {
 
 type Row = { id: string; name: string; vendor: string; address: string } & {
     reachVia: string;
+    activeRoute: string | null;
     power: string;
     enabled: boolean;
     privacy: boolean;
@@ -104,7 +106,9 @@ async function askCamera(
  *  viewer publishes the camera anyway. */
 async function followRelay(installedAppId: string, row: Row, isPrivate: boolean): Promise<void> {
     try {
-        const endpoint = await relay.relayEndpoint(relay.relayServerFor(row.reachVia));
+        const endpoint = await relay.relayEndpoint(
+            relay.relayServerFor(row.reachVia, row.activeRoute)
+        );
         if (!endpoint) return;
         if (isPrivate) {
             await relay.unpublishCamera(endpoint, row.id);

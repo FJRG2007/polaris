@@ -65,6 +65,7 @@ import {
 } from "../lib/player";
 import { playLive } from "../lib/live-player";
 import { useReconnect } from "./use-reconnect";
+import { reportStall, routeLabel, useCameraRoutes } from "./use-camera-routes";
 import { streamBox, streamShape, viewerFrame } from "../lib/viewer-shape";
 
 /**
@@ -239,9 +240,10 @@ export function CameraViewer({
     /** The next format, then nothing. Giving up on the stream is not giving up
      *  on the camera: the frames are on screen and keep coming. A stream that
      *  had started and then dropped is reconnected as it was instead. */
-    const failed = (started = false) => {
+    const failed = (started = false, stalled = started) => {
         setPlaying(false);
         setHeld(null);
+        if (stalled) reportStall(camera.id);
         if (reconnect.dropped(started)) return;
         const next = nextTransport(transport);
         if (!next) {
@@ -252,6 +254,34 @@ export function CameraViewer({
     };
     const failedRef = useRef(failed);
     failedRef.current = failed;
+    /** When the stream on screen last started playing. */
+    const startedAt = useRef(0);
+
+    /** The route carrying the camera, measured while this is open. When it
+     *  changes under a playing stream, the stream is reconnected onto it at
+     *  once rather than left on a route the camera has been moved off. */
+    const routes = useCameraRoutes(camera.id, {
+        enabled: true,
+        video: videoElement,
+        onSwitch: (_route, since) => {
+            // A stream that started since then was already opened on the new
+            // route (the failover happened in its own request), so it is left.
+            // Otherwise it is reconnected - not reported as a stall, since the
+            // route it is moving to did nothing wrong.
+            if (playing && startedAt.current < since) failedRef.current(true, false);
+        }
+    });
+    const activeRoute = routes.status?.routes.find((route) => route.id === routes.status?.active);
+    const routeLine = activeRoute
+        ? [
+              routeLabel(t, activeRoute),
+              activeRoute.quality.height
+                  ? t("cameraRoutes.resolution", { height: activeRoute.quality.height })
+                  : null
+          ]
+              .filter(Boolean)
+              .join(" - ")
+        : null;
 
     /** Anything the element does that proves the stream is alive, so the clock
      *  below runs against silence rather than against the picture. */
@@ -369,7 +399,6 @@ export function CameraViewer({
             failedRef.current(started)
         );
     }, [videoElement, camera.id, transport, trying, paused, reconnect.waiting]);
-
 
     useEffect(() => {
         const element = video.current;
@@ -557,6 +586,7 @@ export function CameraViewer({
                                 onPlaying={() => {
                                     setPlaying(true);
                                     setHeld(null);
+                                    startedAt.current = Date.now();
                                     reconnect.played();
                                 }}
                                 onError={() => failed(playing)}
@@ -636,8 +666,32 @@ export function CameraViewer({
                                     {camera.zone}
                                 </p>
                             ) : null}
+                            {routeLine ? (
+                                <p
+                                    className="truncate text-[0.6875rem] text-white/70"
+                                    title={routeLine}
+                                >
+                                    {routeLine}
+                                </p>
+                            ) : null}
                         </div>
                     </div>
+
+                    {/* Quiet, and only for a moment: the picture carried on,
+                        and this is the one sentence that says why it blinked. */}
+                    <span
+                        aria-live="polite"
+                        className={cn(
+                            "pointer-events-none absolute left-1/2 top-3 max-w-[calc(100%-7rem)] -translate-x-1/2 truncate rounded-full bg-black/70 px-2.5 py-1 text-[0.6875rem] text-white/80 transition-opacity",
+                            routes.switchedTo ? "opacity-100" : "opacity-0"
+                        )}
+                    >
+                        {routes.switchedTo
+                            ? t("cameraRoutes.switched", {
+                                  route: routeLabel(t, routes.switchedTo)
+                              })
+                            : null}
+                    </span>
 
                     {/* The controls a live picture has, in the corner a live
                         picture has them in. Icon-only and faded until somebody
@@ -709,10 +763,7 @@ export function CameraViewer({
                         >
                             <ZoomOut className="size-4 shrink-0" />
                         </Control>
-                        <Control
-                            label={t("viewer.zoomIn")}
-                            onClick={look.zoomIn}
-                        >
+                        <Control label={t("viewer.zoomIn")} onClick={look.zoomIn}>
                             <ZoomIn className="size-4 shrink-0" />
                         </Control>
                         {/* Said rather than left to be worked out: a picture that

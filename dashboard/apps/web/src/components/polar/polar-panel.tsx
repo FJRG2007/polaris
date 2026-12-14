@@ -247,7 +247,12 @@ import { choiceAfterAnswer } from "@/lib/polar/turn-fallback";
 import { titleWithBadge } from "@/lib/favicon-style";
 import { isUiPart, isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
 import { UiTreeView } from "@/components/polar/visuals/ui-tree-view";
-import { drewWeather, isWeatherResult, listTreeOf, weatherVisualOf } from "@/lib/polar/tool-results";
+import {
+    drewWeather,
+    isWeatherResult,
+    listTreeOf,
+    weatherVisualOf
+} from "@/lib/polar/tool-results";
 import { PolarVisualView, VisualDrawing } from "@/components/polar/visuals/visual-view";
 import { NO_VOICE, type VoiceAvailability } from "@/lib/polar/voice-call";
 import { PolarShareDialog } from "@/components/polar/polar-sharing";
@@ -269,6 +274,13 @@ import { useViewSubject } from "@/components/notifications/presence-reporter";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { PreviewPickContext } from "@/components/preview/use-preview-picker";
+import {
+    tryChoice,
+    tryKeyOwnerOf,
+    tryPayerOf,
+    tryProviderOf,
+    withoutTry
+} from "@/lib/polar/try-provider";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
 import {
     PolarContext,
@@ -697,6 +709,19 @@ export function PolarChat({
     const [collapsed, setCollapsed] = useState(false);
     const [drawer, setDrawer] = useState(false);
     const [modelOpen, setModelOpen] = useState(false);
+    // A providers table's Test (`try-provider.ts`): the provider the address
+    // asked for, read once, and the provider the picker is narrowed to.
+    const [tryAsked] = useState(() =>
+        fullPage && typeof window !== "undefined" ? tryProviderOf(window.location.search) : null
+    );
+    const [tryPayer] = useState(() =>
+        fullPage && typeof window !== "undefined" ? tryPayerOf(window.location.search) : null
+    );
+    const [tryKeyOwner] = useState(() =>
+        fullPage && typeof window !== "undefined" ? tryKeyOwnerOf(window.location.search) : null
+    );
+    const tryDone = useRef(false);
+    const [tryFocus, setTryFocus] = useState<string | null>(null);
     /** The microphone's needs, shared by Chat's composer and Code's. */
     const voiceKit = useMemo<PolarVoiceKit>(
         () => ({
@@ -1089,6 +1114,21 @@ export function PolarChat({
         const remembered = recallEffort(readEffortMemory(readStored(EFFORT_KEY)), next);
         setChoice(remembered ? { ...next, intelligence: remembered } : next);
     }, []);
+    // Test from a providers table: once the models are in, its first model is
+    // picked and the picker opens on that provider alone. The request leaves
+    // the address so a reload does not open the picker again.
+    useEffect(() => {
+        if (!providers || !tryAsked || tryDone.current) return;
+        tryDone.current = true;
+        const { pathname, search, hash } = window.location;
+        window.history.replaceState(window.history.state, "", withoutTry(pathname, search, hash));
+        const picked = tryChoice(providers, tryAsked, "balanced", tryPayer, tryKeyOwner);
+        if (picked) {
+            pickModel(picked);
+            setTryFocus(tryAsked);
+        } else toast.show({ title: t("picker.tryUnavailable") });
+        setModelOpen(true);
+    }, [providers, tryAsked, tryPayer, tryKeyOwner, pickModel, toast, t]);
     const pickEffort = useCallback(
         (level: Intelligence) => {
             if (!choice) return;
@@ -1106,7 +1146,7 @@ export function PolarChat({
         [choice]
     );
     useEffect(() => {
-        if (choice) writeStored(CHOICE_KEY, JSON.stringify(choice));
+        if (choice) writeStored(CHOICE_KEY, JSON.stringify(polarShared.withoutKeyOwner(choice)));
     }, [choice]);
 
     // A finished turn moves its conversation to the top of the list, or puts a
@@ -1227,7 +1267,7 @@ export function PolarChat({
         refine.current = options.refine ?? null;
         turnChoice.current = options.model
             ? {
-                  ...live.current.choice,
+                  ...polarShared.withoutKeyOwner(live.current.choice),
                   provider: options.model.provider,
                   model: options.model.model,
                   payer: null
@@ -1703,7 +1743,7 @@ export function PolarChat({
     const tryWith = (model: { provider: string; model: string }) => {
         if (!choice) return;
         const next: ModelChoice = {
-            ...choice,
+            ...polarShared.withoutKeyOwner(choice),
             provider: model.provider,
             model: model.model,
             payer: null
@@ -2715,7 +2755,12 @@ export function PolarChat({
                             choice={choice}
                             onChoice={pickModel}
                             open={modelOpen}
-                            onOpenChange={setModelOpen}
+                            onOpenChange={(open) => {
+                                setModelOpen(open);
+                                if (!open) setTryFocus(null);
+                            }}
+                            focus={tryFocus}
+                            onFocusClear={() => setTryFocus(null)}
                             effort={
                                 choice && effort.kind !== "none"
                                     ? {
@@ -3539,7 +3584,8 @@ function MessageView({
     // A view Polar drew is part of the answer, not of the work; one the model
     // got wrong is a failed step like any other and folds with them.
     const drawn = (part: UIMessage["parts"][number]) =>
-        (isVisualPart(part) || isUiPart(part)) && (part as unknown as ToolPart).state !== "output-error";
+        (isVisualPart(part) || isUiPart(part)) &&
+        (part as unknown as ToolPart).state !== "output-error";
     // A result the chat draws as it is (`tool-results.ts`): the forecast, or a
     // list of records. Drawn under its folded step; the model only adds a line.
     const weatherDrawn = drewWeather(message.parts as never);
@@ -3861,13 +3907,27 @@ function MessageView({
                     const tool = part as unknown as ToolPart;
                     if (isUiPart(part)) {
                         // Drawn as it streams: whatever of the tree is complete so far.
-                        const tree = <UiTreeView key={index} input={tool.input} onAction={busy ? undefined : onAsk} />;
-                        return tool.state === "input-streaming" && !tool.input ? <VisualDrawing key={index} /> : tree;
+                        const tree = (
+                            <UiTreeView
+                                key={index}
+                                input={tool.input}
+                                onAction={busy ? undefined : onAsk}
+                            />
+                        );
+                        return tool.state === "input-streaming" && !tool.input ? (
+                            <VisualDrawing key={index} />
+                        ) : (
+                            tree
+                        );
                     }
                     if (tool.state === "input-streaming") return <VisualDrawing key={index} />;
                     const visual = visualOf(tool.input);
                     return visual ? (
-                        <PolarVisualView key={index} visual={visual} onAsk={busy ? undefined : onAsk} />
+                        <PolarVisualView
+                            key={index}
+                            visual={visual}
+                            onAsk={busy ? undefined : onAsk}
+                        />
                     ) : null;
                 }
                 const found = toolOf(part);

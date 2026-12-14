@@ -57,6 +57,9 @@ export interface CameraView {
      *  arriving blank and looking like there is none. */
     readonly hasPassword: boolean;
     readonly reachVia: string;
+    /** The route carrying it now when the route manager moved it off the one
+     *  `reachVia` names, else null. */
+    readonly activeRoute: string | null;
     readonly detector: string;
     readonly detectorTargetId: string | null;
     readonly detection: DetectionSettings;
@@ -97,6 +100,7 @@ export interface CameraTarget {
     readonly username: string | null;
     readonly password: string | null;
     readonly reachVia: string;
+    readonly activeRoute: string | null;
     /** Full URL of the stream that gets watched and recorded. */
     readonly mainUrl: string;
     /** The small one detection reads. Falls back to the main stream when the
@@ -138,6 +142,7 @@ function toView(row: NonNullable<CameraRow>): CameraView {
         username: row.username ?? "",
         hasPassword: row.encryptedSecret !== null,
         reachVia: row.reachVia,
+        activeRoute: row.activeRoute,
         detector: row.detector,
         detectorTargetId: row.detectorTargetId,
         detection: parseDetection(row.detectionConfig),
@@ -399,6 +404,12 @@ export async function updateCamera(
             subPath: paths.subPath || null,
             username: input.username || null,
             reachVia: input.reachVia,
+            // A new preferred route, or a camera somewhere else, is the owner's
+            // word on how to reach it: whatever the route manager had moved it
+            // onto is dropped, and it fails over again from there if it must.
+            ...(moved || existing.reachVia !== input.reachVia
+                ? { activeRoute: null, routeChangedAt: null }
+                : {}),
             detector: input.detector,
             detectorTargetId: detectionRunsOn(input),
             detectionConfig: JSON.stringify(input.detection),
@@ -498,6 +509,7 @@ export async function cameraTarget(
         username: row.username,
         password,
         reachVia: row.reachVia,
+        activeRoute: row.activeRoute,
         mainUrl,
         subUrl: row.subPath ? rtspUrl(endpoint, row.subPath, auth) : mainUrl
     };
@@ -554,6 +566,7 @@ export async function cameraTargets(installedAppId: string): Promise<CameraTarge
                 username: row.username,
                 password,
                 reachVia: row.reachVia,
+                activeRoute: row.activeRoute,
                 mainUrl,
                 subUrl: row.subPath ? rtspUrl(endpoint, row.subPath, auth) : mainUrl
             };

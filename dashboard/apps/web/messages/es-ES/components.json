@@ -1719,7 +1719,62 @@
             }
         },
         "editHintCloud": "Cambia cómo se conecta, o deja un campo vacío para conservar lo guardado.",
-        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos."
+        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos.",
+        "audience": {
+            "action": "Disponible para",
+            "title": "Quién puede usar {name}",
+            "hint": "Todos los que pueden acceder a esta clave, o solo las personas que elijas.",
+            "everyone": "Todos",
+            "only": "Solo estos",
+            "kinds": {
+                "groups": "Grupos",
+                "roles": "Roles",
+                "teams": "Equipos",
+                "orgRoles": "Roles de miembro"
+            },
+            "placeholder": "Elige",
+            "search": "Buscar",
+            "empty": "Sin resultados",
+            "pickOne": "Elige al menos una opción arriba, o elige Todos.",
+            "restricted": "Limitada",
+            "restrictedHint": "Solo algunas personas pueden usar esta clave",
+            "unreadable": "No se pudo leer la lista guardada, así que nadie puede usar esta clave. Guarda una nueva.",
+            "failed": "No se pudo guardar quién puede usar esta clave. Inténtalo de nuevo."
+        },
+        "providersTable": {
+            "title": "Proveedores",
+            "hint": "Una fila por proveedor. Abre una fila para editar su primera clave.",
+            "search": "Buscar proveedores",
+            "sortBy": "Ordenar",
+            "columns": {
+                "provider": "Proveedor",
+                "keys": "Claves",
+                "enabled": "Activas",
+                "probe": "Estado",
+                "cooling": "En pausa hasta",
+                "lastUsed": "Último uso",
+                "spend": "Este mes",
+                "actions": "Acciones"
+            },
+            "probe": {
+                "ready": "listas",
+                "refused": "rechazadas",
+                "unknown": "sin comprobar"
+            },
+            "never": "Nunca",
+            "empty": "Aún no hay claves de proveedores.",
+            "noMatch": "Ningún proveedor coincide con la búsqueda.",
+            "failed": "No se pudieron cargar los proveedores.",
+            "retry": "Reintentar",
+            "open": "Editar las claves de {name}",
+            "editNamed": "Editar {name}",
+            "addNamed": "Añadir una clave de {name}",
+            "test": "Probar",
+            "testNamed": "Probar {name} en Polar",
+            "testUnavailable": "Activa una clave que no haya caducado para probar este proveedor.",
+            "testNotForYou": "Ninguna de estas claves está disponible para ti en Polar.",
+            "testFailed": "No se pudo abrir Polar para esta organización. Inténtalo de nuevo."
+        }
     },
     "signinDialog": {
         "title": "Iniciar sesión en {tool}",
@@ -2837,27 +2892,25 @@
             "reinforced": "Vuelves a entrar más a menudo, y los dispositivos recordados piden el código antes.",
             "maximum": "Inicio de sesión con llave de acceso o llave de seguridad, con los plazos más cortos.",
             "hardened": "Inicio de sesión con llave de acceso, y los dispositivos recordados vuelven a pedir el segundo paso a las pocas horas.",
-            "lockdown": "No se recuerda ningún dispositivo: segundo paso en cada inicio de sesión. Solo una llave de acceso abre un inicio de sesión nuevo.",
+            "lockdown": "Pide el segundo paso en cada inicio de sesión, y solo una llave de acceso lo abre, sin enlaces de inicio por email.",
             "custom": "Ajusta cada regla tú mismo, nunca más flexible de lo que permite esta instancia."
         },
         "rows": {
+            "newSignIns": "Inicios nuevos",
             "secondFactor": "Segundo paso al entrar",
             "trustedDevice": "Un dispositivo recordado se salta el segundo paso durante",
             "session": "Volver a entrar tras",
             "stepUp": "Las acciones delicadas vuelven a preguntar tras",
-            "reauth": "Contraseña pedida de nuevo tras",
-            "phishingResistant": "Entrar con llave de acceso o de seguridad",
-            "advancedProtection": "Protección avanzada"
+            "reauth": "Contraseña pedida de nuevo tras"
         },
         "hints": {
+            "newSignIns": "Qué puede abrir un inicio de sesión nuevo. \"Solo con llave\" es una llave de acceso o de seguridad en lugar de contraseña y código, así que una página de acceso falsa no consigue nada. El último nivel además deja de enviar enlaces de inicio de sesión por email y conserva al menos dos llaves de acceso, para que perder una nunca te deje fuera. Los dispositivos con la sesión ya iniciada la mantienen, y salir de él requiere entrar con una llave de acceso.",
             "secondFactor": "Después de la contraseña, Polaris pide un código del móvil o una llave de seguridad. Quien sepa tu contraseña sigue sin poder entrar.",
             "trustedDevice": "Si marcas \"Recordar este dispositivo\" al entrar, ese dispositivo se salta el segundo paso durante este tiempo. Los demás lo siguen pidiendo siempre.",
             "session": "Cuánto tiempo sigues con la sesión iniciada en un dispositivo antes de que Polaris te pida entrar de nuevo. Menos tiempo es entrar más a menudo, pero un dispositivo perdido queda abierto menos rato.",
             "stepUp": "Las acciones delicadas son cosas como cambiar tu contraseña, quitar una llave de acceso o hacer una transferencia. Tras confirmar que eres tú para una, Polaris no vuelve a preguntar durante este tiempo.",
             "reauth": "Algunas acciones te piden escribir de nuevo tu contraseña. Después, sirve durante este tiempo antes de que Polaris la vuelva a pedir.",
-            "phishingResistant": "Entras con una llave de acceso o de seguridad en lugar de un código. Una página de acceso falsa no puede copiarla, así que un enlace de phishing no consigue nada.",
-            "alwaysAsk": "Conviene donde los dispositivos se comparten o se pierden con facilidad: un dispositivo recordado deja que quien lo tenga se salte el segundo paso solo con la contraseña.",
-            "advancedProtection": "Decide qué puede abrir un inicio de sesión nuevo: solo una llave de acceso o de seguridad. No se envían enlaces de inicio de sesión por email, siempre conservas al menos dos llaves de acceso y los dispositivos con la sesión ya iniciada la mantienen. Desactivarla requiere entrar con una llave de acceso."
+            "alwaysAsk": "Conviene donde los dispositivos se comparten o se pierden con facilidad: un dispositivo recordado deja que quien lo tenga se salte el segundo paso solo con la contraseña."
         },
         "required": "Obligatoria",
         "notRequired": "No obligatoria",
@@ -2875,9 +2928,16 @@
             "title": "Tus reglas",
             "hint": "Elige cada regla. No se ofrece nada más flexible de lo que permite esta instancia.",
             "atMost": "Limitado a {value}. {reason}",
-            "advancedNeedsKey": "La protección avanzada entra con una llave de acceso, así que esto sigue activado.",
             "invalid": "Estas reglas no encajan entre sí. Revísalas e inténtalo de nuevo."
-        }
+        },
+        "newSignIns": {
+            "any": "Contraseña o llave",
+            "passkey": "Solo con llave",
+            "advanced": "Solo llave, sin enlaces ({count} llaves)"
+        },
+        "passkeyCovers": "Cubierto por la llave",
+        "passkeyCoversHint": "Entrar con llave de acceso cuenta como los dos pasos, así que siempre se cumple.",
+        "details": "Detalles"
     },
     "customProvider": {
         "title": "Añadir proveedor",

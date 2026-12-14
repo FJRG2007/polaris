@@ -15,7 +15,7 @@ import { machineLoginOf } from "@/lib/agents/machine-logins";
 import { markHomeSignin } from "@/lib/agents/home-signins";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { recordAudit } from "@/lib/audit-service";
+import { auditKeyWrite } from "@/lib/agents/key-audit";
 import { readGatewayConfig } from "@/lib/integrations/registry";
 import { checkProviderKey } from "@/lib/agents/provider-key-check";
 import { refreshEndpointModelsWithKey } from "@/lib/agents/endpoint-models";
@@ -43,10 +43,14 @@ import {
     reorderModelKeys,
     setModelKeyEnabled,
     setModelKeyLimits,
+    setModelKeyAudience,
     clearModelKeyCooling,
     updateModelKey,
     type KeyOwner
 } from "@/lib/agents/model-keys";
+import { isOrgOwner } from "@/lib/agents/key-owner";
+import { isEveryone, keyAudienceSchema, storeAudience } from "@/lib/agents/key-audience";
+import { audienceRefusal, searchAudience, type AudiencePage } from "@/lib/agents/key-audience-read";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { keyLimitsSchema } from "@/lib/agents/key-limits";
 import { agentSignins } from "@/lib/agents/agent-signins";
@@ -88,8 +92,8 @@ export interface KeyScope {
     actorId: string;
     /** The screen to revalidate once the list has changed. */
     path: string;
-    /** What the audit trail calls these writes: `account` or `instance`. */
-    audit: "account" | "instance";
+    /** What the audit trail calls these writes: `account`, `org` or `instance`. */
+    audit: "account" | "org" | "instance";
     /** The signed-in session, for the acts that need a fresh proof from it
      *  (an export with the keys in it). Absent, those acts are refused. */
     sessionId?: string;
@@ -125,7 +129,9 @@ async function endpointRefusal(
     scope: KeyScope,
     config: { baseUrl?: string } | undefined
 ): Promise<string | null> {
-    if (scope.audit !== "account" || !config?.baseUrl) return null;
+    // Only the deployment's own keys, saved by an administrator, may point at
+    // the local network: an organization's admins are not the deployment's.
+    if (scope.audit === "instance" || !config?.baseUrl) return null;
     const url = safeUrl(config.baseUrl, Number.POSITIVE_INFINITY);
     if (url && (await reachable(url.hostname))) return null;
     return (await readerWords("api"))("refusals.aiKeys.privateEndpoint");
@@ -146,8 +152,10 @@ export async function addKey(scope: KeyScope, input: unknown): Promise<KeyAction
         return { error: (await readerWords("api"))("refusals.aiKeys.notAProvider") };
     // A login kept in an account folder is stored by its sign-in, as the id of
     // the folder it made in this person's home: nothing typed can be one.
-    const folderLogin = agentSignins().find((signin) => signin.slug === parsed.data.provider && signin.folder);
-    if (folderLogin && (scope.owner === null || !isFolderId(parsed.data.secret)))
+    const folderLogin = agentSignins().find(
+        (signin) => signin.slug === parsed.data.provider && signin.folder
+    );
+    if (folderLogin && (typeof scope.owner !== "string" || !isFolderId(parsed.data.secret)))
         return { error: (await readerWords("api"))("refusals.aiKeys.signInHere") };
 
     if (await ownerHasModelKeyName(scope.owner, parsed.data.name)) return { error: NAME_TAKEN };
@@ -196,7 +204,8 @@ export async function addKey(scope: KeyScope, input: unknown): Promise<KeyAction
             expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null
         });
     } catch (caught) {
-        if (caught instanceof RawCloudSecretError) return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
+        if (caught instanceof RawCloudSecretError)
+            return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
         const clash = conflict(caught);
         if (clash) return { error: clash === "secret" ? SECRET_TAKEN : NAME_TAKEN };
         throw caught;
@@ -204,8 +213,7 @@ export async function addKey(scope: KeyScope, input: unknown): Promise<KeyAction
 
     // The provider and the name are recorded, never the key or any part of it:
     // an audit row is read by more people than the credential ever should be.
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.added`,
         targetType: "modelProvider",
         targetId: parsed.data.provider,
@@ -241,7 +249,7 @@ export async function editKey(scope: KeyScope, input: unknown): Promise<KeyActio
         return { error: NAME_TAKEN };
     // The machine's own login holds no key: only its name and end date change.
     const keyed = parsed.data.secret !== undefined || parsed.data.config !== undefined;
-    if (keyed && (await machineLoginOf(scope.owner, parsed.data.id)))
+    if (keyed && !isOrgOwner(scope.owner) && (await machineLoginOf(scope.owner, parsed.data.id)))
         return { error: (await readerWords("api"))("refusals.aiKeys.checkKey") };
 
     const refusedEndpoint = await endpointRefusal(scope, parsed.data.config);
@@ -296,15 +304,15 @@ export async function editKey(scope: KeyScope, input: unknown): Promise<KeyActio
             expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null
         });
     } catch (caught) {
-        if (caught instanceof RawCloudSecretError) return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
+        if (caught instanceof RawCloudSecretError)
+            return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
         const clash = conflict(caught);
         if (clash) return { error: clash === "secret" ? SECRET_TAKEN : NAME_TAKEN };
         throw caught;
     }
     if (!changed) return { error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
 
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.${parsed.data.secret === undefined ? "renamed" : "replaced"}`,
         targetType: "modelKey",
         targetId: parsed.data.id,
@@ -318,7 +326,8 @@ export async function editKey(scope: KeyScope, input: unknown): Promise<KeyActio
 
 /** What a cloud key's edit form opens with. A raw key (stored before the
  *  structured form, or unreadable here) opens on the method picker. */
-export type CloudEditRead = { state: "cloud"; view: CloudEditView } | { state: "raw" } | { state: "gone" };
+export type CloudEditRead =
+    { state: "cloud"; view: CloudEditView } | { state: "raw" } | { state: "gone" };
 
 export async function readCloudKey(scope: KeyScope, input: unknown): Promise<CloudEditRead> {
     const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
@@ -344,7 +353,8 @@ export async function editCloudKey(scope: KeyScope, input: unknown): Promise<Clo
         .object({ id: z.string().uuid(), credential: z.record(z.string(), z.unknown()) })
         .and(updateModelKeySchema.pick({ name: true, expiresAt: true }))
         .safeParse(input);
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? words("refusals.aiKeys.checkKey") };
+    if (!parsed.success)
+        return { error: parsed.error.issues[0]?.message ?? words("refusals.aiKeys.checkKey") };
     const { id, name, expiresAt } = parsed.data;
     if (await ownerHasModelKeyName(scope.owner, name, id)) return { error: NAME_TAKEN };
     const held = await heldCloudCredential(scope.owner, id);
@@ -352,7 +362,11 @@ export async function editCloudKey(scope: KeyScope, input: unknown): Promise<Clo
     if (!isCloudProvider(held.provider)) return { error: words("refusals.aiKeys.checkKey") };
 
     const draft = cloudCredentialSchema.safeParse(
-        mergeCloudDraft(held.provider, held.credential as Record<string, unknown> | null, parsed.data.credential)
+        mergeCloudDraft(
+            held.provider,
+            held.credential as Record<string, unknown> | null,
+            parsed.data.credential
+        )
     );
     if (!draft.success) return { reason: "invalid" };
     const checked = await checkCloudCredential(draft.data);
@@ -370,8 +384,7 @@ export async function editCloudKey(scope: KeyScope, input: unknown): Promise<Clo
         if (clash) return { error: clash === "secret" ? SECRET_TAKEN : NAME_TAKEN };
         throw caught;
     }
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.replaced`,
         targetType: "modelKey",
         targetId: id,
@@ -405,11 +418,13 @@ const bulkIds = z.array(z.string().uuid()).min(1).max(200);
  */
 export async function removeKeys(scope: KeyScope, input: unknown): Promise<BulkKeyResult> {
     const parsed = z.object({ ids: bulkIds }).safeParse(input);
-    if (!parsed.success) return { done: [], error: (await readerWords("api"))("refusals.aiKeys.pickKey") };
+    if (!parsed.success)
+        return { done: [], error: (await readerWords("api"))("refusals.aiKeys.pickKey") };
     const done: string[] = [];
     for (const id of new Set(parsed.data.ids)) if (await removeOne(scope, id)) done.push(id);
     revalidatePath(scope.path);
-    if (done.length === 0) return { done, error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
+    if (done.length === 0)
+        return { done, error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
     return { done };
 }
 
@@ -417,15 +432,16 @@ export async function removeKeys(scope: KeyScope, input: unknown): Promise<BulkK
 async function removeOne(scope: KeyScope, id: string): Promise<boolean> {
     // A login kept in an account folder: read which folder before the row goes,
     // so its sign-out - clearing that folder - can follow.
-    const folder = scope.owner ? await accountFolderOf(scope.owner, id) : null;
-    const machine = await machineLoginOf(scope.owner, id);
+    // Only an account has folders and a machine of its own.
+    const account = typeof scope.owner === "string" ? scope.owner : null;
+    const folder = account ? await accountFolderOf(account, id) : null;
+    const machine = isOrgOwner(scope.owner) ? null : await machineLoginOf(scope.owner, id);
     if (!(await deleteModelKey(scope.owner, id))) return false;
-    if (folder && scope.owner) void clearAccountFolder(scope.owner, folder.env, folder.id);
+    if (folder && account) void clearAccountFolder(account, folder.env, folder.id);
     // Off the list too, or the next read would write the row straight back. The
     // login on the machine stays until it is signed out, which the screen offers.
-    if (machine && scope.owner) await markHomeSignin(scope.owner, machine, false).catch(() => undefined);
-    await recordAudit({
-        actorId: scope.actorId,
+    if (machine && account) await markHomeSignin(account, machine, false).catch(() => undefined);
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.deleted`,
         targetType: "modelKey",
         targetId: id
@@ -435,9 +451,14 @@ async function removeOne(scope: KeyScope, id: string): Promise<boolean> {
 
 /** The account folder a stored row names (`account-folders.ts`), or null for
  *  any other row. */
-async function accountFolderOf(owner: string, id: string): Promise<{ env: string; id: string } | null> {
+async function accountFolderOf(
+    owner: string,
+    id: string
+): Promise<{ env: string; id: string } | null> {
     const provider = await providerOfModelKey(owner, id);
-    const signin = provider ? agentSignins().find((one) => one.slug === provider && one.folder) : undefined;
+    const signin = provider
+        ? agentSignins().find((one) => one.slug === provider && one.folder)
+        : undefined;
     if (!signin) return null;
     const held = await heldModelKey(owner, id);
     return held?.secret && isFolderId(held.secret) ? { env: signin.env, id: held.secret } : null;
@@ -456,19 +477,20 @@ export async function toggleKey(scope: KeyScope, input: unknown): Promise<KeyAct
 /** Switch several on or off, each through the owner-scoped write one switch uses. */
 export async function toggleKeys(scope: KeyScope, input: unknown): Promise<BulkKeyResult> {
     const parsed = z.object({ ids: bulkIds, enabled: z.boolean() }).safeParse(input);
-    if (!parsed.success) return { done: [], error: (await readerWords("api"))("refusals.aiKeys.pickKey") };
+    if (!parsed.success)
+        return { done: [], error: (await readerWords("api"))("refusals.aiKeys.pickKey") };
     const done: string[] = [];
     for (const id of new Set(parsed.data.ids))
         if (await toggleOne(scope, id, parsed.data.enabled)) done.push(id);
     revalidatePath(scope.path);
-    if (done.length === 0) return { done, error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
+    if (done.length === 0)
+        return { done, error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
     return { done };
 }
 
 async function toggleOne(scope: KeyScope, id: string, enabled: boolean): Promise<boolean> {
     if (!(await setModelKeyEnabled(scope.owner, id, enabled))) return false;
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.${enabled ? "enabled" : "disabled"}`,
         targetType: "modelKey",
         targetId: id
@@ -496,8 +518,7 @@ export async function limitKey(scope: KeyScope, input: unknown): Promise<KeyActi
     if (!(await setModelKeyLimits(scope.owner, parsed.data.id, parsed.data.limits))) {
         return { error: (await readerWords("api"))("refusals.aiKeys.keyGone") };
     }
-    await recordAudit({
-        actorId: scope.actorId,
+    await auditKeyWrite(scope, {
         action: `${scope.audit}.ai-key.limited`,
         targetType: "modelKey",
         targetId: parsed.data.id
@@ -516,4 +537,53 @@ export async function reviveKey(scope: KeyScope, input: unknown): Promise<KeyAct
     }
     revalidatePath(scope.path);
     return {};
+}
+
+/** Who may spend one of a deployment's or organization's keys ("Available
+ *  to"). Every id is checked against the owner before anything is written, so
+ *  a list forged from another organization never lands on a key. */
+export async function setKeyAudience(scope: KeyScope, input: unknown): Promise<KeyActionResult> {
+    const t = await readerWords("api");
+    const parsed = z
+        .object({ id: z.string().uuid(), audience: keyAudienceSchema })
+        .safeParse(input);
+    if (!parsed.success) return { error: t("refusals.aiKeys.pickKey") };
+    if (await audienceRefusal(scope.owner, parsed.data.audience)) {
+        return { error: t("refusals.aiKeys.audienceUnknown") };
+    }
+    if (
+        !(await setModelKeyAudience(
+            scope.owner,
+            parsed.data.id,
+            storeAudience(parsed.data.audience)
+        ))
+    ) {
+        return { error: t("refusals.aiKeys.keyGone") };
+    }
+    await auditKeyWrite(scope, {
+        action: `${scope.audit}.ai-key.audience`,
+        targetType: "modelKey",
+        targetId: parsed.data.id,
+        metadata: { everyone: isEveryone(parsed.data.audience) }
+    });
+    revalidatePath(scope.path);
+    return {};
+}
+
+const audienceSearchSchema = z.object({
+    kind: z.enum(["groups", "roles", "teams", "orgRoles"]),
+    query: z.string().trim().max(100).default(""),
+    cursor: z
+        .string()
+        .trim()
+        .regex(/^\d{1,6}$/)
+        .nullable()
+        .default(null)
+});
+
+/** One page of the choices the "Available to" picker offers this owner. */
+export async function searchKeyAudience(scope: KeyScope, input: unknown): Promise<AudiencePage> {
+    const parsed = audienceSearchSchema.safeParse(input);
+    if (!parsed.success) return { items: [], next: null };
+    return searchAudience(scope.owner, parsed.data.kind, parsed.data.query, parsed.data.cursor);
 }

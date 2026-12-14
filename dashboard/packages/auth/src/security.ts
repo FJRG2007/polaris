@@ -403,8 +403,7 @@ export async function sessionOpenedWithPasskey(sessionId: string): Promise<boole
     return state?.signInMethod === "passkey";
 }
 
-/** The passkeys an account enrolled in advanced protection must always keep. */
-export const ADVANCED_PROTECTION_MIN_PASSKEYS = 2;
+export { ADVANCED_PROTECTION_MIN_PASSKEYS } from "@polaris/core";
 
 /** What became of a passkey removal held to a floor. */
 export type FlooredPasskeyRemoval = "removed" | "floor" | "gone" | "retry";

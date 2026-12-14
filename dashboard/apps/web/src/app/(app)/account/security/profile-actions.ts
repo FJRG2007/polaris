@@ -10,13 +10,18 @@
  * session would do first, so that asks for a fresh proof; raising never does.
  *
  * Advanced protection is part of the profile: Lockdown turns it on, and Custom
- * has it as a rule. Turning it on asks for the fresh proof and two passkeys, as
- * enrolling always did; turning it off - a lower level, or unticking it - also
- * needs this session to have been opened with a passkey.
+ * carries it as the top level of "New sign-ins", the one rule merging the
+ * passkey requirement and advanced protection (`newSignInLevel`). Turning it on
+ * asks for the fresh proof and two passkeys, as enrolling always did; turning it
+ * off - a lower level, or a lower "New sign-ins" choice - also needs this
+ * session to have been opened with a passkey.
  *
- * "Always ask for the second step" travels with it and follows the same rule:
- * turning it off asks for the fresh proof, and while the instance has it on the
- * account's own switch is not the account's to change.
+ * "Always ask for the second step" has no switch on the account screen any
+ * more: an account that has it on reads as Custom with remembered devices set to
+ * "Never" (`accountProfileView`), and saving clears the flag while the rules
+ * carry the same effect. Clearing it only counts as lowering when the rules sent
+ * remember devices again. The flag is still read, so an older screen keeps
+ * working, and while the instance has it on the account's own is not changed.
  */
 
 import { prisma } from "@polaris/db";
@@ -29,6 +34,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { newDeviceRefusal } from "@/lib/device-grace";
 import { accountSecurityFloor } from "@/lib/security-profile-floor";
 import {
+    accountProfileView,
     accountSecurityProfileChoiceSchema,
     looserRuleKeys,
     NO_PROFILE_RULES,
@@ -67,17 +73,19 @@ export async function setOwnSecurityProfileAction(
     if (blocked) return localized({ error: blocked });
 
     const { level: choice, rules: custom } = parsed.data;
-    const [instance, own, effective, instanceAlwaysAsk, ownAlwaysAsk, optIn] = await Promise.all([
-        getInstanceSecurityProfile(),
-        readAccountSecurityProfile(user.id),
-        securityProfileOf(user.id),
-        getInstanceAlwaysAsk(),
-        readAccountAlwaysAsk(user.id),
-        prisma.userSecurity.findUnique({
-            where: { userId: user.id },
-            select: { advancedProtectionAt: true }
-        })
-    ]);
+    const [instance, own, effective, instanceAlwaysAsk, ownAlwaysAsk, optIn, floor] =
+        await Promise.all([
+            getInstanceSecurityProfile(),
+            readAccountSecurityProfile(user.id),
+            securityProfileOf(user.id),
+            getInstanceAlwaysAsk(),
+            readAccountAlwaysAsk(user.id),
+            prisma.userSecurity.findUnique({
+                where: { userId: user.id },
+                select: { advancedProtectionAt: true }
+            }),
+            accountSecurityFloor(user.isAdmin)
+        ]);
     // Left as stored when not sent, and while the instance decides it for everyone.
     const nextAlwaysAsk = instanceAlwaysAsk
         ? ownAlwaysAsk
@@ -85,23 +93,25 @@ export async function setOwnSecurityProfileAction(
     const alwaysAskChanged = nextAlwaysAsk !== ownAlwaysAsk;
 
     const enrolled = Boolean(optIn?.advancedProtectionAt);
-    const current = rulesOf(effective);
-    const legacyView =
-        enrolled && !current.advancedProtection
-            ? { ...current, phishingResistant: true, advancedProtection: true }
-            : null;
+    // What the account is held to now, as its screen shows it: advanced protection
+    // and its own "always ask" folded into the rules.
+    const current = accountProfileView({ profile: effective, floor, enrolled, ownAlwaysAsk }).rules;
+    // Saving exactly what an enrollment-only account shows keeps it as it is,
+    // unless that also clears an "always ask" the rules would then stop carrying.
     const keepsLegacy =
         choice === "custom" &&
-        legacyView !== null &&
-        looserRuleKeys(custom!, legacyView).length === 0 &&
-        looserRuleKeys(legacyView, custom!).length === 0;
+        enrolled &&
+        !rulesOf(effective).advancedProtection &&
+        !(ownAlwaysAsk && !nextAlwaysAsk) &&
+        looserRuleKeys(custom!, current).length === 0 &&
+        looserRuleKeys(current, custom!).length === 0;
 
     let stored: ActiveSecurityProfile | null;
     if (keepsLegacy) {
         stored = own;
     } else if (choice === "custom") {
         // Custom never goes under the instance: no rule looser than its profile's.
-        if (looserRuleKeys(custom!, await accountSecurityFloor(user.isAdmin)).length > 0) {
+        if (looserRuleKeys(custom!, floor).length > 0) {
             return { error: t("profile.customBelowInstance") };
         }
         stored = { level: "custom", since: new Date(), rules: custom! };
@@ -126,7 +136,9 @@ export async function setOwnSecurityProfileAction(
 
     // Advanced protection before and after: the account's own enrollment, or the
     // profile it is held to. Only the account's own choice writes the enrollment.
-    const next = keepsLegacy ? current : rulesOf(stored ?? instance);
+    const held = keepsLegacy ? current : rulesOf(stored ?? instance);
+    // What the account would be held to, its own "always ask" included.
+    const next = nextAlwaysAsk ? { ...held, trustedDeviceMs: 0 } : held;
     const advancedBefore = enrolled || current.advancedProtection;
     const advancedAfter = keepsLegacy || next.advancedProtection;
     const ownAdvanced =
@@ -140,10 +152,7 @@ export async function setOwnSecurityProfileAction(
     if (advancedBefore && !advancedAfter && !(await sessionOpenedWithPasskey(user.sessionId))) {
         return { error: t("profile.leaveAdvancedNeedsPasskey") };
     }
-    const lowering =
-        looserRuleKeys(next, current).length > 0 ||
-        (advancedBefore && !advancedAfter) ||
-        (ownAlwaysAsk && !nextAlwaysAsk);
+    const lowering = looserRuleKeys(next, current).length > 0 || (advancedBefore && !advancedAfter);
     if (lowering || (ownAdvanced && !enrolled)) {
         const unproved = await stepUpRefusal(user, "account-profile");
         if (unproved) return unproved;

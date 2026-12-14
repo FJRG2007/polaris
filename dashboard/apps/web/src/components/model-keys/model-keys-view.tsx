@@ -52,6 +52,11 @@ import { ProviderSelect, type ProviderReader } from "@/components/model-keys/pro
 import type { KeyHealthView, KeyLimits } from "@/lib/agents/key-limits";
 import { isCoolingState, revivedStatus } from "@/lib/agents/key-status";
 import { KeyLimitsDialog, KeyStanding } from "@/components/model-keys/key-standing";
+import {
+    KeyAudienceDialog,
+    type KeyAudienceActions
+} from "@/components/model-keys/key-audience-dialog";
+import { isEveryone, type KeyAudience } from "@/lib/agents/key-audience";
 import { AddConnectionDialog } from "@/components/model-keys/add-connection";
 import { useHubFlow, type ConnectionOption } from "@/components/model-keys/connection-hub";
 import {
@@ -66,6 +71,7 @@ import {
     ChevronDown,
     ChevronUp,
     Gauge,
+    UsersRound,
     GripVertical,
     LogIn,
     LogOut,
@@ -132,6 +138,9 @@ export interface ModelKeyActions {
     cloudSave?: (input: unknown) => Promise<CloudEditResult>;
     /** Putting a cooled key back in rotation now. */
     revive?: (input: unknown) => Promise<KeyActionResult>;
+    /** Who may spend a deployment or organization key ("Available to").
+     *  Absent on an account's own keys, which only it spends. */
+    audience?: (input: unknown) => Promise<KeyActionResult>;
 }
 
 /** The words that differ between the two owners. Everything else the table says
@@ -273,6 +282,7 @@ export function ModelKeysView({
     health,
     connectOptions,
     deployment,
+    audience,
     narrow = false
 }: {
     /** The providers the table names: the ones its keys belong to, or - with no
@@ -310,6 +320,9 @@ export function ModelKeysView({
      * the table where there are none.
      */
     deployment?: { rows: readonly DeploymentKey[]; note?: string };
+    /** The "Available to" pickers for a deployment or organization key; with
+     *  `actions.audience`, each row's menu offers it. */
+    audience?: KeyAudienceActions;
 }) {
     const router = useRouter();
     const columns = narrow ? NARROW_COLUMNS : WIDE_COLUMNS;
@@ -341,6 +354,8 @@ export function ModelKeysView({
         setStatuses(health);
     }
     const [limiting, setLimiting] = useState<ModelKeyView | null>(null);
+    const [audiencing, setAudiencing] = useState<ModelKeyView | null>(null);
+    const canRestrict = Boolean(audience && actions.audience && audience.kinds.length > 0);
     // A sign-in whose stored row was just removed, offered a sign-out of the
     // home too: removing the row stops Polaris handing it out, but the tool's
     // own login in the sessions' home is still there.
@@ -366,6 +381,15 @@ export function ModelKeysView({
     };
     const options = useMemo(() => connectOptions ?? [], [connectOptions]);
     const inHub = useHubFlow("key", openKey, []);
+    // The providers table opens a key's editor through the hub, by id.
+    useHubFlow(
+        "edit",
+        (id) => {
+            const row = rows.find((one) => one.id === id);
+            if (row) setEditing(row);
+        },
+        []
+    );
     useHubFlow(
         "account",
         openKey,
@@ -689,6 +713,26 @@ export function ModelKeysView({
             return result?.error ?? failure ?? t("modelKeys.limits.failed");
         }
         setLimiting(null);
+        router.refresh();
+        return null;
+    };
+
+    const saveAudience = async (key: ModelKeyView, next: KeyAudience): Promise<string | null> => {
+        if (!actions.audience) return null;
+        const previous = rows;
+        setRows(rows.map((row) => (row.id === key.id ? { ...row, audience: next } : row)));
+        let failure: string | null = null;
+        const result = await runAction(
+            () => actions.audience!({ id: key.id, audience: next }),
+            (message) => {
+                failure = message;
+            }
+        );
+        if (!result || result.error) {
+            setRows(previous);
+            return result?.error ?? failure ?? t("modelKeys.audience.failed");
+        }
+        setAudiencing(null);
         router.refresh();
         return null;
     };
@@ -1079,6 +1123,11 @@ export function ModelKeysView({
                                                     : null
                                             }
                                             onRevive={revive ? () => void revive(row) : null}
+                                            onAudience={
+                                                canRestrict && !env
+                                                    ? () => setAudiencing(row)
+                                                    : null
+                                            }
                                             machine={
                                                 signin
                                                     ? {
@@ -1186,6 +1235,15 @@ export function ModelKeysView({
                         setNotice(warning ?? null);
                         router.refresh();
                     }}
+                />
+            ) : null}
+            {audiencing && audience ? (
+                <KeyAudienceDialog
+                    key={audiencing.id}
+                    keyRow={audiencing}
+                    actions={audience}
+                    onClose={() => setAudiencing(null)}
+                    onSave={(next) => saveAudience(audiencing, next)}
                 />
             ) : null}
             {limiting ? (
@@ -1402,6 +1460,7 @@ function KeyRow({
     status,
     onLimits,
     onRevive,
+    onAudience = null,
     choose = null,
     machine = null
 }: {
@@ -1421,6 +1480,8 @@ function KeyRow({
     status?: KeyHealthView | null;
     onLimits?: (() => void) | null;
     onRevive?: (() => void) | null;
+    /** Opens "Available to", on a deployment or organization key. */
+    onAudience?: (() => void) | null;
     /** Where rows can be chosen: whether this one is, and its two ways of being pressed. */
     choose?: {
         chosen: boolean;
@@ -1523,6 +1584,13 @@ function KeyRow({
                         </Badge>
                     ) : null}
                     {row.enabled ? null : <Badge className="shrink-0">{t("modelKeys.off")}</Badge>}
+                    {onAudience &&
+                    row.audience !== undefined &&
+                    (row.audience === null || !isEveryone(row.audience)) ? (
+                        <Badge className="shrink-0" title={t("modelKeys.audience.restrictedHint")}>
+                            {t("modelKeys.audience.restricted")}
+                        </Badge>
+                    ) : null}
                     {provider?.lifecycle ? (
                         <LifecycleBadge lifecycle={provider.lifecycle} provider={label} t={t} />
                     ) : null}
@@ -1670,6 +1738,12 @@ function KeyRow({
                                 <DropdownMenuItem onSelect={onLimits}>
                                     <Gauge />
                                     {t("modelKeys.limits.action")}
+                                </DropdownMenuItem>
+                            ) : null}
+                            {onAudience ? (
+                                <DropdownMenuItem onSelect={onAudience}>
+                                    <UsersRound />
+                                    {t("modelKeys.audience.action")}
                                 </DropdownMenuItem>
                             ) : null}
                             <DropdownMenuSeparator />
