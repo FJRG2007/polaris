@@ -26,7 +26,11 @@ function viewJson(view: PermissionView) {
         mode: view.mode,
         cap: view.cap,
         categories: view.categories,
-        rules: view.rules.map((rule) => ({ id: rule.id, pattern: rule.pattern, effect: rule.effect }))
+        rules: view.rules.map((rule) => ({
+            id: rule.id,
+            pattern: rule.pattern,
+            effect: rule.effect
+        }))
     };
 }
 

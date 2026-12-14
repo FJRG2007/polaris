@@ -202,7 +202,9 @@ export function Confirmation({
                 <X className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
                 <span className="min-w-0 break-words">
                     {/* Denied by a message sent instead (`denyPending` in the panel). */}
-                    {approval.reason === t("queue.deniedReason") ? t("approval.rejectedForMessage") : t("approval.rejected")}
+                    {approval.reason === t("queue.deniedReason")
+                        ? t("approval.rejectedForMessage")
+                        : t("approval.rejected")}
                 </span>
             </p>
         );
@@ -381,7 +383,9 @@ export function Confirmation({
                         size="sm"
                         onClick={onApprove}
                     >
-                        {(site && onAlwaysSite) || command ? t("approval.siteOnce") : t("approval.run")}
+                        {(site && onAlwaysSite) || command
+                            ? t("approval.siteOnce")
+                            : t("approval.run")}
                     </Button>
                 </div>
             ) : null}

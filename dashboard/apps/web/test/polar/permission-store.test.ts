@@ -12,7 +12,12 @@ vi.mock("@/lib/polar/access", () => ({ readPolarPolicy: vi.fn(async () => policy
 import { permissionState, saveDomainRule, setPermissions } from "@/lib/polar/permission-store";
 
 const USER = "0193b3a2-0000-7000-8000-00000000aaaa";
-const row = (pattern: string, effect: string) => ({ id: "r1", pattern, effect, createdAt: new Date(0) });
+const row = (pattern: string, effect: string) => ({
+    id: "r1",
+    pattern,
+    effect,
+    createdAt: new Date(0)
+});
 
 describe("the administrator's cap, on the server", () => {
     beforeEach(() => {
@@ -28,7 +33,9 @@ describe("the administrator's cap, on the server", () => {
         ]);
         db.polarDomainRule.findUnique.mockResolvedValue(null);
         db.polarDomainRule.count.mockResolvedValue(0);
-        db.polarDomainRule.upsert.mockImplementation(async ({ create }) => row(create.pattern, create.effect));
+        db.polarDomainRule.upsert.mockImplementation(async ({ create }) =>
+            row(create.pattern, create.effect)
+        );
     });
 
     it("drops auto-approved kinds and trusted sites under a cap below Bypass", async () => {
@@ -47,16 +54,22 @@ describe("the administrator's cap, on the server", () => {
 
     it("refuses to save auto-approved kinds or trust under the cap, but always takes a block", async () => {
         policy.maxPermissionMode = "auto";
-        await expect(setPermissions(USER, { categories: ["run_commands"] })).resolves.toBe("above_cap");
+        await expect(setPermissions(USER, { categories: ["run_commands"] })).resolves.toBe(
+            "above_cap"
+        );
         await expect(saveDomainRule(USER, "trusted.example", "allow")).resolves.toBe("above_cap");
         await expect(saveDomainRule(USER, "trusted.example", "read")).resolves.toBe("above_cap");
-        await expect(saveDomainRule(USER, "blocked.example", "deny")).resolves.toMatchObject({ effect: "deny" });
+        await expect(saveDomainRule(USER, "blocked.example", "deny")).resolves.toMatchObject({
+            effect: "deny"
+        });
         expect(db.polarPreference.upsert).not.toHaveBeenCalled();
     });
 
     it("trust for reading never narrows a rule already there", async () => {
         db.polarDomainRule.findUnique.mockResolvedValue(row("trusted.example", "allow"));
-        await expect(saveDomainRule(USER, "trusted.example", "read")).resolves.toMatchObject({ effect: "allow" });
+        await expect(saveDomainRule(USER, "trusted.example", "read")).resolves.toMatchObject({
+            effect: "allow"
+        });
         expect(db.polarDomainRule.upsert).not.toHaveBeenCalled();
     });
 });

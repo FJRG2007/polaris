@@ -112,7 +112,10 @@ type Grant = "once" | "always" | "deny";
 
 /** The answer Polar already gave for a command's site: its card's, or once
  *  when its gate let the command through without one. */
-function hintOf(command: { grant?: "once" | "always"; approved?: true }): "once" | "always" | undefined {
+function hintOf(command: {
+    grant?: "once" | "always";
+    approved?: true;
+}): "once" | "always" | undefined {
     return command.grant ?? (command.approved ? "once" : undefined);
 }
 

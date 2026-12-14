@@ -305,7 +305,10 @@ export function PolarComposer({
                         />
                         {picker}
                         {permissionMode ? (
-                            <PermissionModeSwitch disabled={disabled} registerCycle={registerCycle} />
+                            <PermissionModeSwitch
+                                disabled={disabled}
+                                registerCycle={registerCycle}
+                            />
                         ) : null}
                     </PromptInputTools>
                     {meter}

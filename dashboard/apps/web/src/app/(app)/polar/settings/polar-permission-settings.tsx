@@ -36,7 +36,12 @@ const ROW_SCOPE = "polar-site";
 
 /** The rule `typed` repeats, compared as the stored pattern. */
 function listedRule(rules: readonly Rule[], typed: string): Rule | null {
-    return findListed(rules, typed, (rule) => rule.pattern, (value) => perm.normalizeDomainPattern(value) ?? "");
+    return findListed(
+        rules,
+        typed,
+        (rule) => rule.pattern,
+        (value) => perm.normalizeDomainPattern(value) ?? ""
+    );
 }
 
 interface View {
@@ -104,14 +109,21 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
         }).catch(() => null);
         if (!response?.ok) {
             setDraftError(
-                response?.status === 409 ? t("permissionMode.siteLimit") : t("permissionMode.saveFailed")
+                response?.status === 409
+                    ? t("permissionMode.siteLimit")
+                    : t("permissionMode.saveFailed")
             );
             return;
         }
         const saved = (await response.json()) as Rule;
         setDraft("");
         setView((now) =>
-            now ? { ...now, rules: [saved, ...now.rules.filter((rule) => rule.pattern !== saved.pattern)] } : now
+            now
+                ? {
+                      ...now,
+                      rules: [saved, ...now.rules.filter((rule) => rule.pattern !== saved.pattern)]
+                  }
+                : now
         );
     }
 
@@ -120,9 +132,9 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
         const before = view;
         setFailed(null);
         setView({ ...view, rules: view.rules.filter((entry) => entry.id !== rule.id) });
-        const response = await fetch(`/api/polar/permissions/domains/${rule.id}`, { method: "DELETE" }).catch(
-            () => null
-        );
+        const response = await fetch(`/api/polar/permissions/domains/${rule.id}`, {
+            method: "DELETE"
+        }).catch(() => null);
         if (response?.ok || response?.status === 404) return;
         setView(before);
         setFailed(t("permissionMode.saveFailed"));
@@ -132,7 +144,9 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
     const listed = view ? listedRule(view.rules, draft) : null;
 
     const siteName = (pattern: string) =>
-        pattern.startsWith("*.") ? t("permissionMode.withSubdomains", { site: pattern.slice(2) }) : pattern;
+        pattern.startsWith("*.")
+            ? t("permissionMode.withSubdomains", { site: pattern.slice(2) })
+            : pattern;
 
     return (
         <Card>
@@ -144,7 +158,10 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                 ) : null}
                 {!view && loadFailed ? (
                     <div className="flex flex-wrap items-center gap-3">
-                        <p role="alert" className={cn(settingType.error, "min-w-0 flex-[1_1_16rem]")}>
+                        <p
+                            role="alert"
+                            className={cn(settingType.error, "min-w-0 flex-[1_1_16rem]")}
+                        >
                             {t("permissionMode.loadFailed")}
                         </p>
                         <Button
@@ -164,7 +181,9 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                 ) : (
                     <>
                         <div className="flex flex-col gap-2">
-                            <p className={cn(settingType.body, "font-medium")}>{t("permissionMode.label")}</p>
+                            <p className={cn(settingType.body, "font-medium")}>
+                                {t("permissionMode.label")}
+                            </p>
                             <SegmentedControl<perm.PermissionMode>
                                 size="sm"
                                 value={view.mode}
@@ -176,14 +195,21 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                 aria-label={t("permissionMode.label")}
                                 onValueChange={(mode) => void patch({ mode })}
                             />
-                            <p className={cn(settingType.hint, view.mode === "bypass" && "text-warning-ink")}>
+                            <p
+                                className={cn(
+                                    settingType.hint,
+                                    view.mode === "bypass" && "text-warning-ink"
+                                )}
+                            >
                                 {view.mode === "bypass"
                                     ? t("permissionMode.bypassBody")
                                     : t(`permissionMode.hints.${view.mode}`)}
                             </p>
                             {view.cap !== "bypass" ? (
                                 <p className={settingType.hint}>
-                                    {t("permissionMode.capped", { mode: t(`permissionMode.modes.${view.cap}`) })}
+                                    {t("permissionMode.capped", {
+                                        mode: t(`permissionMode.modes.${view.cap}`)
+                                    })}
                                 </p>
                             ) : null}
                         </div>
@@ -193,7 +219,9 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                     {t("permissionMode.categoriesTitle")}
                                 </p>
                                 <p className={settingType.hint}>
-                                    {trust ? t("permissionMode.categoriesHint") : t("permissionMode.trustCapped")}
+                                    {trust
+                                        ? t("permissionMode.categoriesHint")
+                                        : t("permissionMode.trustCapped")}
                                 </p>
                             </div>
                             <ul className="grid gap-2 sm:grid-cols-2">
@@ -201,7 +229,12 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                     const on = view.categories.includes(category);
                                     return (
                                         <li key={category} className="min-w-0">
-                                            <label className={cn(settingType.body, "flex min-w-0 items-center gap-2")}>
+                                            <label
+                                                className={cn(
+                                                    settingType.body,
+                                                    "flex min-w-0 items-center gap-2"
+                                                )}
+                                            >
                                                 <Checkbox
                                                     checked={on && trust}
                                                     disabled={readOnly || !trust}
@@ -209,7 +242,9 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                                         void patch({
                                                             categories: event.target.checked
                                                                 ? [...view.categories, category]
-                                                                : view.categories.filter((entry) => entry !== category)
+                                                                : view.categories.filter(
+                                                                      (entry) => entry !== category
+                                                                  )
                                                         })
                                                     }
                                                 />
@@ -224,10 +259,14 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                         </div>
                         <div className="flex flex-col gap-2">
                             <div className="min-w-0">
-                                <p className={cn(settingType.body, "font-medium")}>{t("permissionMode.sitesTitle")}</p>
+                                <p className={cn(settingType.body, "font-medium")}>
+                                    {t("permissionMode.sitesTitle")}
+                                </p>
                                 <p className={settingType.hint}>{t("permissionMode.sitesHint")}</p>
                                 {trust ? null : (
-                                    <p className={settingType.hint}>{t("permissionMode.trustCapped")}</p>
+                                    <p className={settingType.hint}>
+                                        {t("permissionMode.trustCapped")}
+                                    </p>
                                 )}
                             </div>
                             {readOnly ? null : (
@@ -243,7 +282,8 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                                 if (draftError) setDraftError(null);
                                             }}
                                             onKeyDown={(event) => {
-                                                if (event.key === "Enter" && trust && !listed) void addRule("allow");
+                                                if (event.key === "Enter" && trust && !listed)
+                                                    void addRule("allow");
                                             }}
                                         />
                                     </div>
@@ -271,7 +311,9 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                 <AlreadyListed
                                     name={siteName(listed.pattern)}
                                     onShow={() => {
-                                        const row = document.getElementById(listedRowId(ROW_SCOPE, listed.id));
+                                        const row = document.getElementById(
+                                            listedRowId(ROW_SCOPE, listed.id)
+                                        );
                                         row?.scrollIntoView?.({ block: "nearest" });
                                         row?.focus();
                                     }}
@@ -292,15 +334,25 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                             key={rule.id}
                                             id={listedRowId(ROW_SCOPE, rule.id)}
                                             tabIndex={-1}
-                                            className={cn("flex flex-wrap items-center gap-3 py-2", LISTED_ROW_FOCUS)}
+                                            className={cn(
+                                                "flex flex-wrap items-center gap-3 py-2",
+                                                LISTED_ROW_FOCUS
+                                            )}
                                         >
                                             <p
-                                                className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] truncate font-medium")}
+                                                className={cn(
+                                                    settingType.body,
+                                                    "min-w-0 flex-[1_1_16rem] truncate font-medium"
+                                                )}
                                                 title={siteName(rule.pattern)}
                                             >
                                                 {siteName(rule.pattern)}
                                             </p>
-                                            <Badge variant={rule.effect === "deny" ? "danger" : "neutral"}>
+                                            <Badge
+                                                variant={
+                                                    rule.effect === "deny" ? "danger" : "neutral"
+                                                }
+                                            >
                                                 {rule.effect === "deny"
                                                     ? t("permissionMode.blocked")
                                                     : rule.effect === "read"

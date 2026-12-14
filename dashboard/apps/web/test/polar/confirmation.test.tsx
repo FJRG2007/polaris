@@ -129,7 +129,9 @@ describe("the browser's site card", () => {
     it("asks for the site in numbered options, answered by click or by key", () => {
         const { onApprove, onAlwaysSite, onReject } = siteCard();
         expect(screen.getByText("Polar wants to use x.com in your browser.")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: /^2\.\s*Yes, and don't ask again for x\.com$/ }));
+        fireEvent.click(
+            screen.getByRole("button", { name: /^2\.\s*Yes, and don't ask again for x\.com$/ })
+        );
         expect(onAlwaysSite).toHaveBeenCalledTimes(1);
         fireEvent.click(screen.getByRole("button", { name: /^1\.\s*Yes$/ }));
         expect(onApprove).toHaveBeenCalledTimes(1);

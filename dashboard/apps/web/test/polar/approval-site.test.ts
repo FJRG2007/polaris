@@ -10,17 +10,24 @@ const waiting = (id: string, url: string) => ({
 
 describe("approval cards", () => {
     it("names the site of a page read as well as of a browser call", () => {
-        expect(approvalSiteOf("read_page", { url: "https://docs.example.com/a" })).toBe("docs.example.com");
+        expect(approvalSiteOf("read_page", { url: "https://docs.example.com/a" })).toBe(
+            "docs.example.com"
+        );
         expect(approvalSiteOf("browser", { action: "read", site: "x.com" })).toBe("x.com");
         expect(approvalSiteOf("tasks_create", { name: "a" })).toBe("");
     });
 
     it("says why an approved call failed instead of only 'Approved'", () => {
-        expect(failureOf({ state: "output-available", output: { ok: false, text: "Name the parent session." } })).toBe(
-            "Name the parent session."
-        );
+        expect(
+            failureOf({
+                state: "output-available",
+                output: { ok: false, text: "Name the parent session." }
+            })
+        ).toBe("Name the parent session.");
         expect(failureOf({ state: "output-error", errorText: "boom" })).toBe("boom");
-        expect(failureOf({ state: "output-available", output: { ok: true, text: "Done." } })).toBeUndefined();
+        expect(
+            failureOf({ state: "output-available", output: { ok: true, text: "Done." } })
+        ).toBeUndefined();
         expect(failureOf({ state: "approval-requested" })).toBeUndefined();
     });
 
@@ -30,7 +37,11 @@ describe("approval cards", () => {
             waiting("a1", "https://one.example/"),
             waiting("a2", "https://two.example/x"),
             waiting("a3", "https://one.example/y"),
-            { type: "tool-read_page", state: "output-available", input: { url: "https://done.example/" } }
+            {
+                type: "tool-read_page",
+                state: "output-available",
+                input: { url: "https://done.example/" }
+            }
         ];
         expect(siteBatchOf(parts)).toEqual({
             first: 1,

@@ -14,7 +14,12 @@ vi.mock("@/lib/polar/permission-store", () => store);
 import { PATCH } from "@/app/api/polar/permissions/route";
 
 const patch = (body: unknown) =>
-    PATCH(new Request("http://x/api/polar/permissions", { method: "PATCH", body: JSON.stringify(body) }));
+    PATCH(
+        new Request("http://x/api/polar/permissions", {
+            method: "PATCH",
+            body: JSON.stringify(body)
+        })
+    );
 
 describe("PATCH /api/polar/permissions", () => {
     beforeEach(() => {
@@ -36,7 +41,12 @@ describe("PATCH /api/polar/permissions", () => {
     });
 
     it("answers the mode in force", async () => {
-        store.setPermissions.mockResolvedValue({ mode: "auto", cap: "auto", categories: ["read_web"], rules: [] });
+        store.setPermissions.mockResolvedValue({
+            mode: "auto",
+            cap: "auto",
+            categories: ["read_web"],
+            rules: []
+        });
         const response = await patch({ mode: "auto", categories: ["read_web"] });
         expect(response.status).toBe(200);
         await expect(response.json()).resolves.toEqual({

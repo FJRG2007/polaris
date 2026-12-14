@@ -18,7 +18,12 @@ const read = (host: string | null = "docs.example.com"): CallKind => ({
 });
 const write: CallKind = { category: null, risky: true, highRisk: false, host: null };
 const send: CallKind = { category: "send_messages", risky: true, highRisk: false, host: null };
-const browserOpen = (host: string): CallKind => ({ category: "open_browser", risky: true, highRisk: false, host });
+const browserOpen = (host: string): CallKind => ({
+    category: "open_browser",
+    risky: true,
+    highRisk: false,
+    host
+});
 const buy = (host: string): CallKind => ({ category: null, risky: true, highRisk: true, host });
 
 const state = (partial: Partial<PermissionState>): PermissionState => ({
@@ -30,7 +35,9 @@ const state = (partial: Partial<PermissionState>): PermissionState => ({
 
 describe("domain patterns", () => {
     it("stores one form, keeps *. only in front, and refuses the whole web", () => {
-        expect(normalizeDomainPattern(" HTTPS://Docs.Example.com:8443/a?b ")).toBe("docs.example.com");
+        expect(normalizeDomainPattern(" HTTPS://Docs.Example.com:8443/a?b ")).toBe(
+            "docs.example.com"
+        );
         expect(normalizeDomainPattern("*.example.com")).toBe("*.example.com");
         expect(normalizeDomainPattern("example.com.")).toBe("example.com");
         expect(normalizeDomainPattern("*")).toBeNull();
@@ -84,7 +91,12 @@ describe("modes and the cap", () => {
         expect(held.mode).toBe("ask");
         expect(held.categories).toEqual([]);
         expect(held.rules).toEqual([{ pattern: "blocked.example", effect: "deny" }]);
-        const command: CallKind = { category: "run_commands", risky: true, highRisk: false, host: null };
+        const command: CallKind = {
+            category: "run_commands",
+            risky: true,
+            highRisk: false,
+            host: null
+        };
         expect(gateVerdict(held, command)).toBe("own");
         expect(underCap(wide, "bypass")).toEqual(wide);
     });
@@ -94,9 +106,9 @@ describe("the gate", () => {
     it("Ask keeps the tool's own rule, except for trusted sites and allowed kinds", () => {
         expect(gateVerdict(state({}), read())).toBe("own");
         expect(gateVerdict(state({}), write)).toBe("own");
-        expect(gateVerdict(state({ rules: [{ pattern: "*.example.com", effect: "allow" }] }), read())).toBe(
-            "approved"
-        );
+        expect(
+            gateVerdict(state({ rules: [{ pattern: "*.example.com", effect: "allow" }] }), read())
+        ).toBe("approved");
         expect(gateVerdict(state({ categories: ["read_web"] }), read())).toBe("approved");
         expect(gateVerdict(state({ categories: ["send_messages"] }), send)).toBe("approved");
     });
@@ -109,21 +121,31 @@ describe("the gate", () => {
         expect(gateVerdict(auto, send)).toBe("own");
         expect(gateVerdict(auto, browserOpen("bank.example"))).toBe("own");
         expect(
-            gateVerdict({ ...auto, rules: [{ pattern: "bank.example", effect: "allow" }] }, browserOpen("bank.example"))
+            gateVerdict(
+                { ...auto, rules: [{ pattern: "bank.example", effect: "allow" }] },
+                browserOpen("bank.example")
+            )
         ).toBe("approved");
     });
 
     it("sending, buying or deleting in the browser asks in every mode but Bypass", () => {
         const rules = [{ pattern: "shop.example", effect: "allow" as const }];
         expect(gateVerdict(state({ mode: "auto", rules }), buy("shop.example"))).toBe("ask");
-        expect(gateVerdict(state({ rules, categories: ["open_browser"] }), buy("shop.example"))).toBe("ask");
+        expect(
+            gateVerdict(state({ rules, categories: ["open_browser"] }), buy("shop.example"))
+        ).toBe("ask");
         expect(gateVerdict(state({ mode: "bypass" }), buy("shop.example"))).toBe("approved");
     });
 
     it("Bypass runs everything but a blocked site", () => {
-        const bypass = state({ mode: "bypass", rules: [{ pattern: "*.blocked.example", effect: "deny" }] });
+        const bypass = state({
+            mode: "bypass",
+            rules: [{ pattern: "*.blocked.example", effect: "deny" }]
+        });
         expect(gateVerdict(bypass, write)).toBe("approved");
         expect(gateVerdict(bypass, read("x.blocked.example"))).toBe("deny");
-        expect(gateVerdict(state({ mode: "auto", rules: bypass.rules }), read("blocked.example"))).toBe("deny");
+        expect(
+            gateVerdict(state({ mode: "auto", rules: bypass.rules }), read("blocked.example"))
+        ).toBe("deny");
     });
 });

@@ -3803,7 +3803,9 @@ function MessageView({
                             key={`batch-${index}`}
                             sites={siteBatch.sites}
                             onAll={() => answerAll(true)}
-                            onAlways={trustAllowed ? () => answerAll(true, ALWAYS_SITE_REASON) : undefined}
+                            onAlways={
+                                trustAllowed ? () => answerAll(true, ALWAYS_SITE_REASON) : undefined
+                            }
                             onDeny={() => answerAll(false)}
                         />
                     );
@@ -4050,7 +4052,11 @@ function MessageView({
                                     normalizeDomainPattern(`*.${approvalSiteOf(name, tool.input)}`)
                                         ? () =>
                                               tool.approval &&
-                                              onApprove(tool.approval.id, true, ALWAYS_SUBDOMAINS_REASON)
+                                              onApprove(
+                                                  tool.approval.id,
+                                                  true,
+                                                  ALWAYS_SUBDOMAINS_REASON
+                                              )
                                         : undefined
                                 }
                             />

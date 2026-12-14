@@ -28,9 +28,12 @@ import { browserHighRisk } from "@polaris/core/browser-agent";
 import { SERVER_COMMAND_TOOL } from "@/lib/polar/server-command";
 import { readPageApproval } from "@/lib/polar/web";
 import { READ_TOOL, SEARCH_TOOLS } from "@/lib/polar/web-sources";
-import { ALWAYS_SITE_REASON, ALWAYS_SUBDOMAINS_REASON, isBrowserTool } from "@/lib/polar/browser-steps";
+import {
+    ALWAYS_SITE_REASON,
+    ALWAYS_SUBDOMAINS_REASON,
+    isBrowserTool
+} from "@/lib/polar/browser-steps";
 import { approvedKeysIn, commandOf, siteOfTab, type BrowserInput } from "@/lib/polar/browser-tools";
-
 
 type Verdict = "approved" | "user-approval";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each approval takes its own options
@@ -87,7 +90,8 @@ export function callHost(
     messages: readonly ModelMessageLike[] = []
 ): string | null {
     const fields = record(input);
-    if (name === READ_TOOL) return typeof fields.url === "string" ? perm.hostOfUrl(fields.url) : null;
+    if (name === READ_TOOL)
+        return typeof fields.url === "string" ? perm.hostOfUrl(fields.url) : null;
     if (!isBrowserTool(name)) return null;
     const opening = fields.action === "open" || name === "browser_open";
     if (opening) return typeof fields.url === "string" ? perm.hostOfUrl(fields.url) : null;
@@ -133,7 +137,8 @@ export function callKind(
     }
     if (name === SERVER_COMMAND_TOOL)
         return { category: "run_commands", risky: true, highRisk: false, host: null };
-    if (MEMORY_TOOLS.has(name)) return { category: null, risky: false, highRisk: false, host: null };
+    if (MEMORY_TOOLS.has(name))
+        return { category: null, risky: false, highRisk: false, host: null };
     if (!described) return { category: null, risky: true, highRisk: false, host: null };
     const files = described.category === "files";
     if (!described.writes)

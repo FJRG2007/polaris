@@ -62,7 +62,9 @@ describe("the permission mode switch", () => {
                 <PermissionModeSwitch />
             </MessagesWrapper>
         );
-        const trigger = await screen.findByRole("button", { name: "Change permission mode (Shift+Tab)" });
+        const trigger = await screen.findByRole("button", {
+            name: "Change permission mode (Shift+Tab)"
+        });
         expect(trigger.textContent).toContain("Ask");
 
         const user = userEvent.setup();
@@ -81,7 +83,9 @@ describe("the permission mode switch", () => {
                 <PermissionModeSwitch />
             </MessagesWrapper>
         );
-        const trigger = await screen.findByRole("button", { name: "Change permission mode (Shift+Tab)" });
+        const trigger = await screen.findByRole("button", {
+            name: "Change permission mode (Shift+Tab)"
+        });
         const user = userEvent.setup();
         await user.click(trigger);
         await user.click(await screen.findByRole("menuitem", { name: /^Bypass/ }));
@@ -96,9 +100,10 @@ describe("the permission mode switch", () => {
 
         await waitFor(() => expect(patches).toEqual([{ mode: "bypass" }]));
         await waitFor(() =>
-            expect(screen.getByRole("button", { name: "Change permission mode (Shift+Tab)" }).textContent).toContain(
-                "Bypass"
-            )
+            expect(
+                screen.getByRole("button", { name: "Change permission mode (Shift+Tab)" })
+                    .textContent
+            ).toContain("Bypass")
         );
     });
 
@@ -109,7 +114,9 @@ describe("the permission mode switch", () => {
                 <PermissionModeSwitch />
             </MessagesWrapper>
         );
-        const trigger = await screen.findByRole("button", { name: "Change permission mode (Shift+Tab)" });
+        const trigger = await screen.findByRole("button", {
+            name: "Change permission mode (Shift+Tab)"
+        });
         const user = userEvent.setup();
         await user.click(trigger);
 
@@ -120,6 +127,8 @@ describe("the permission mode switch", () => {
         await user.click(await screen.findByRole("menuitem", { name: /^Auto/ }));
 
         await waitFor(() => expect(trigger.textContent).toContain("Ask"));
-        expect((await screen.findByRole("alert")).textContent).toBe("Couldn't change the mode. Try again.");
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "Couldn't change the mode. Try again."
+        );
     });
 });

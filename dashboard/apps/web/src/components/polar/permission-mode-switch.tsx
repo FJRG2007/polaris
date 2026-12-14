@@ -181,7 +181,11 @@ export function PermissionModeSwitch({
                         </span>
                     </PromptInputButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" align="start" className="w-80 max-w-[calc(100vw-2rem)]">
+                <DropdownMenuContent
+                    side="top"
+                    align="start"
+                    className="w-80 max-w-[calc(100vw-2rem)]"
+                >
                     {perm.PERMISSION_MODES.map((mode) => {
                         const allowed = perm.modeAllowed(mode, state.cap);
                         const ModeIcon = ICONS[mode];
@@ -194,7 +198,9 @@ export function PermissionModeSwitch({
                             >
                                 <ModeIcon className="mt-0.5" />
                                 <span className="flex min-w-0 flex-1 flex-col">
-                                    <span className="min-w-0 truncate">{t(`permissionMode.modes.${mode}`)}</span>
+                                    <span className="min-w-0 truncate">
+                                        {t(`permissionMode.modes.${mode}`)}
+                                    </span>
                                     <span className="text-xs text-muted-foreground">
                                         {allowed
                                             ? t(`permissionMode.hints.${mode}`)

@@ -34,7 +34,9 @@ export function PolarOptionsCard({ options }: { options: PolarPolicy }) {
         options,
         async (next: PolarPolicy) => {
             setError(null);
-            return (await runAction(() => setPolarOptionsAction(next), setError)) ?? { error: true };
+            return (
+                (await runAction(() => setPolarOptionsAction(next), setError)) ?? { error: true }
+            );
         },
         { onRefused: setError }
     );
@@ -62,10 +64,10 @@ export function PolarOptionsCard({ options }: { options: PolarPolicy }) {
             <CardBody className="space-y-4">
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 space-y-1">
-                        <p className={cn(settingType.body, "font-medium")}>{t("agents.polarAccess.web.label")}</p>
-                        <p className={settingType.hint}>
-                            {t("agents.polarAccess.web.hint")}
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("agents.polarAccess.web.label")}
                         </p>
+                        <p className={settingType.hint}>{t("agents.polarAccess.web.hint")}</p>
                     </div>
                     <Switch
                         checked={current.web}
@@ -75,7 +77,9 @@ export function PolarOptionsCard({ options }: { options: PolarPolicy }) {
                 </div>
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 space-y-1">
-                        <p className={cn(settingType.body, "font-medium")}>{t("agents.polarAccess.freeModels.label")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("agents.polarAccess.freeModels.label")}
+                        </p>
                         <p className={settingType.hint}>
                             {t("agents.polarAccess.freeModels.hint")}
                         </p>

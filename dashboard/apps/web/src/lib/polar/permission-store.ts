@@ -37,8 +37,14 @@ function categoriesOf(stored: readonly string[]): perm.AutoCategory[] {
     return perm.AUTO_CATEGORIES.filter((category) => stored.includes(category));
 }
 
-function ruleOf(row: { id: string; pattern: string; effect: string; createdAt: Date }): StoredDomainRule {
-    const effect: perm.StoredEffect = row.effect === "deny" || row.effect === "read" ? row.effect : "allow";
+function ruleOf(row: {
+    id: string;
+    pattern: string;
+    effect: string;
+    createdAt: Date;
+}): StoredDomainRule {
+    const effect: perm.StoredEffect =
+        row.effect === "deny" || row.effect === "read" ? row.effect : "allow";
     return { id: row.id, pattern: row.pattern, effect, createdAt: row.createdAt };
 }
 
@@ -56,7 +62,9 @@ export async function permissionView(userId: string): Promise<PermissionView> {
             take: perm.DOMAIN_RULE_MOST
         })
     ]);
-    const stored = perm.permissionModeSchema.safeParse(preference?.permissionMode ?? perm.DEFAULT_PERMISSION_MODE);
+    const stored = perm.permissionModeSchema.safeParse(
+        preference?.permissionMode ?? perm.DEFAULT_PERMISSION_MODE
+    );
     return {
         mode: perm.clampMode(stored.success ? stored.data : perm.DEFAULT_PERMISSION_MODE, cap),
         cap,
@@ -68,7 +76,10 @@ export async function permissionView(userId: string): Promise<PermissionView> {
 /** What the chat's gate reads on one turn. */
 export async function permissionState(userId: string): Promise<perm.PermissionState> {
     const view = await permissionView(userId);
-    return perm.underCap({ mode: view.mode, categories: view.categories, rules: view.rules }, view.cap);
+    return perm.underCap(
+        { mode: view.mode, categories: view.categories, rules: view.rules },
+        view.cap
+    );
 }
 
 export type PermissionRefusal = "above_cap";

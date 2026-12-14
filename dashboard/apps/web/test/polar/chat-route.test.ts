@@ -1331,21 +1331,32 @@ describe("questions and forms put to the person", () => {
 // The fast path (`lib/polar/intents`): the reader's formats, the exchange
 // rates and the translation engines, without a database or the network.
 vi.mock("@/lib/display-prefs-service", () => ({
-    resolveDisplayPreferencesFor: async () => ({ language: "en-US", timeZone: "Europe/Madrid", temperature: "c" })
+    resolveDisplayPreferencesFor: async () => ({
+        language: "en-US",
+        timeZone: "Europe/Madrid",
+        temperature: "c"
+    })
 }));
 vi.mock("@/lib/search/currency-rates", () => ({
     currencyRates: async () => ({ base: "EUR", date: "2026-12-10", rates: { EUR: 1, USD: 1.08 } })
 }));
 vi.mock("@/lib/translate/server-engines", () => ({
     serverEngineStatus: async () => ({ polar: false, deepl: true, google: false }),
-    serverTranslate: async (_engine: string, _user: string, texts: string[], _from: string | null, to: string) => ({
+    serverTranslate: async (
+        _engine: string,
+        _user: string,
+        texts: string[],
+        _from: string | null,
+        to: string
+    ) => ({
         texts: texts.map((text) => `[${to}] ${text}`),
         detected: "en"
     })
 }));
 
 describe("questions a widget answers", () => {
-    const ask = (text: string) => body({ messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }] });
+    const ask = (text: string) =>
+        body({ messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }] });
 
     it.each([
         ["a sum", "what is 15% of 200?", "calculator"],
@@ -1396,8 +1407,16 @@ describe("questions a widget answers", () => {
         const answer = await post(
             body({
                 messages: [
-                    { id: "u0", role: "user", parts: [{ type: "text", text: "Convert my budget" }] },
-                    { id: "a0", role: "assistant", parts: [{ type: "text", text: "How much is it?" }] },
+                    {
+                        id: "u0",
+                        role: "user",
+                        parts: [{ type: "text", text: "Convert my budget" }]
+                    },
+                    {
+                        id: "a0",
+                        role: "assistant",
+                        parts: [{ type: "text", text: "How much is it?" }]
+                    },
                     { id: "u1", role: "user", parts: [{ type: "text", text: "100 usd in eur" }] }
                 ]
             })
