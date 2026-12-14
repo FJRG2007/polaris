@@ -109,7 +109,7 @@ interface PasskeyRow {
  *  never the list itself. */
 export interface LiveHosts {
     main: string | null;
-    hosts: string[];
+    hosts: readonly string[];
 }
 
 export async function liveHosts(): Promise<LiveHosts> {
