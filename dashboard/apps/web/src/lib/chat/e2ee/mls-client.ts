@@ -1402,7 +1402,25 @@ export class MlsDevice {
         return true;
     }
 
-    private async pull(channelId: string): Promise<void> {
+    /** The read of each conversation's log under way, so two never apply the same events. */
+    private readonly pulling = new Map<string, Promise<void>>();
+
+    /**
+     * Read the group's log from this device's cursor. One at a time per
+     * conversation: a second caller waits for the read under way and then reads
+     * on from where it left the cursor, never applying the same commit twice.
+     */
+    private pull(channelId: string): Promise<void> {
+        const before = this.pulling.get(channelId) ?? Promise.resolve();
+        const next = before.catch(() => undefined).then(() => this.pullOnce(channelId));
+        const tracked = next.finally(() => {
+            if (this.pulling.get(channelId) === tracked) this.pulling.delete(channelId);
+        });
+        this.pulling.set(channelId, tracked);
+        return next;
+    }
+
+    private async pullOnce(channelId: string): Promise<void> {
         const cursorKey = this.note(`cursor/${channelId}`);
         for (;;) {
             const after = this.options.notes.getItem(cursorKey) ?? "0";
@@ -1531,6 +1549,17 @@ export class MlsDevice {
      * member at that epoch derives the same bytes and the server never can.
      * Null without a group, or on a member that cannot export.
      */
+    /**
+     * The call secret once this device has read the group's log, so it is the
+     * epoch the others in the call are at and not the one it last stopped at.
+     * The log is only applied here: application messages stay for `sync`.
+     */
+    async currentCallSecret(channelId: string, room: string): Promise<{ epoch: string; secret: Uint8Array } | null> {
+        if (!this.hasGroup(channelId)) return null;
+        await this.pull(channelId).catch(() => undefined);
+        return this.callSecret(channelId, room);
+    }
+
     callSecret(channelId: string, room: string): { epoch: string; secret: Uint8Array } | null {
         try {
             const groupId = this.requireGroup(channelId);
