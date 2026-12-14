@@ -112,7 +112,7 @@ const sendTool: McpTool<z.infer<typeof sendInput>> = {
     title: "Send a message to another agent session",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Send a message to another session the same person started. It waits behind a turn that is running and goes when the turn ends; a session that ended starts again with it. The receiver is told which session sent it, so it can reply the same way.",
+        "Send a message to another session the same person started. It waits behind a turn that is running and goes when the turn ends; a session that failed starts again with it, one somebody stopped stays stopped. The receiver is told which session sent it, so it can reply the same way.",
     input: sendInput,
     category: "development",
     scope: "agents.manage",
@@ -136,6 +136,7 @@ const sendTool: McpTool<z.infer<typeof sendInput>> = {
             gone: "No session with that id that the same person started.",
             kept: "That session's work is held in its container, so it cannot start again yet.",
             queueFull: "That session already has as many messages waiting as it holds.",
+            stopped: "That session was stopped, and only its person starts it again. Ask them to.",
             failed: "The session did not take the message."
         };
         throw new McpRefusal(refusals[result.refusal] ?? refusals.failed!);

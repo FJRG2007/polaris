@@ -320,12 +320,20 @@ export async function POST(request: Request): Promise<Response> {
     // of the turn, so a page or file with hidden instructions has nowhere to
     // send what it read.
     const lockedDown = await polarLockdownOn(user.id);
+    // The model answering this turn, once it is planned below: a coding session
+    // a tool starts from here runs on it (`McpCaller.chatModel`).
+    const turnModel: { current: { provider: string; model: string } | null } = { current: null };
     const [toolset, connectorSet, customSet] = await Promise.all([
-        polarTools(user, body.data.code, {
-            tools: body.data.off,
-            servers: body.data.serversOff,
-            lockdown: lockedDown
-        }),
+        polarTools(
+            user,
+            body.data.code,
+            {
+                tools: body.data.off,
+                servers: body.data.serversOff,
+                lockdown: lockedDown
+            },
+            () => turnModel.current
+        ),
         polarConnectorTools(
             user,
             access,
@@ -443,6 +451,7 @@ export async function POST(request: Request): Promise<Response> {
     if (typeof planned === "string") return refuse(planned, 409);
     let { resolved } = planned;
     const { choice, fellBackFrom, keptToPick } = planned;
+    turnModel.current = { provider: resolved.option.provider, model: resolved.option.model };
 
     const owned = await ensurePolarThread(
         user.id,
@@ -453,7 +462,10 @@ export async function POST(request: Request): Promise<Response> {
         body.data.temporary,
         body.data.code ?? null,
         agent?.id ?? null,
-        org
+        org,
+        // A history with an answer in it belongs to a chat that was saved: one
+        // deleted since is not brought back by the next turn sent from it.
+        messages.some((message) => message.role === "assistant")
     );
     if (!owned) return refuse("not_found", 404);
     // The stored kind decides, whatever this request said.

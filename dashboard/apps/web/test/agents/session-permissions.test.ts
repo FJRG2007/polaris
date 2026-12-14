@@ -13,6 +13,7 @@ import {
     denialMessage,
     denyPendingFor,
     hookDecision,
+    openPermissionRequest,
     readPermissionRequest,
     settlesPermissions
 } from "@/lib/agents/session-permissions";
@@ -215,5 +216,30 @@ describe("vapidSubject", () => {
         expect(vapidSubject("https://polaris.example.test/")).toBe("https://polaris.example.test");
         expect(vapidSubject("http://192.168.1.10:3000")).toBe("https://192.168.1.10:3000");
         expect(vapidSubject("not a url")).toBe("https://localhost");
+    });
+});
+
+// BUG-0393: an agent asking for two tools at once had the first prompt
+// expired by the second, so that call fell back and asked again.
+describe("openPermissionRequest", () => {
+    it("leaves the session's other pending prompts open", async () => {
+        const expired: unknown[] = [];
+        db.prisma = {
+            agentPermissionRequest: {
+                updateMany: async (args: unknown) => {
+                    expired.push(args);
+                    return { count: 1 };
+                },
+                create: async () => ({ id: "second" })
+            }
+        };
+        expect(
+            await openPermissionRequest("s", {
+                tool: "Bash",
+                detail: "Bash: ls",
+                suggestions: null
+            })
+        ).toBe("second");
+        expect(expired).toEqual([]);
     });
 });

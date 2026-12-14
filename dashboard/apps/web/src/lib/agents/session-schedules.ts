@@ -367,11 +367,14 @@ async function fire(
                 (delivered.refusal === "queueFull"
                     ? // i18n-ignore stored with the firing, so written once in the default language
                       "The session's queue was full."
-                    : delivered.refusal === "kept"
+                    : delivered.refusal === "stopped"
                       ? // i18n-ignore stored with the firing, so written once in the default language
-                        "The session's work is held in its container, so it cannot start again yet."
-                      : // i18n-ignore stored with the firing, so written once in the default language
-                        "The session would not take the message.")
+                        "The session was stopped, so the task did not start it again."
+                      : delivered.refusal === "kept"
+                        ? // i18n-ignore stored with the firing, so written once in the default language
+                          "The session's work is held in its container, so it cannot start again yet."
+                        : // i18n-ignore stored with the firing, so written once in the default language
+                          "The session would not take the message.")
         );
     }
     if (row.lastSessionId) {

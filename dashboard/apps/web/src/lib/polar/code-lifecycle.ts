@@ -149,7 +149,7 @@ export async function codeSend(
     if (!(await may(user, "manage"))) return { error: t("sessionLifecycle.errors.noAccess") };
     const parsed = sessionSendSchema.safeParse(raw);
     if (!parsed.success) return { error: t("sessionLifecycle.errors.invalid") };
-    const result = await lifecycle.sendBetweenSessions(user.id, parsed.data.from, parsed.data.to, parsed.data.text);
+    const result = await lifecycle.sendBetweenSessions(user.id, parsed.data.from, parsed.data.to, parsed.data.text, true);
     if ("outcome" in result) return { outcome: result.outcome };
     return { error: t(`sessionLifecycle.errors.send.${result.refusal}`) };
 }

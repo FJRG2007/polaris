@@ -315,7 +315,12 @@ async function ownsProject(userId: string, projectId: string, org?: PolarOrg): P
 /** The thread, made if it is new - filed under `projectId` when that project is
  *  the person's, temporary when asked. Null when the id belongs to somebody
  *  else. An existing thread keeps the kind it was made with: a request cannot
- *  turn a saved chat temporary or the other way round. */
+ *  turn a saved chat temporary or the other way round.
+ *
+ *  `resumed` is a request that carries an earlier answer: its thread existed,
+ *  so a missing one was deleted - in another tab, on another device, or by the
+ *  temporary sweep - and is not made again from the history the client still
+ *  holds. Null then too. */
 export async function ensurePolarThread(
     userId: string,
     id: string,
@@ -327,7 +332,8 @@ export async function ensurePolarThread(
     /** The custom agent a new chat starts with, already read as this person's. */
     agentId: string | null = null,
     /** The open workspace's shelf: a new chat is filed only into a project on it. */
-    org?: PolarOrg
+    org?: PolarOrg,
+    resumed = false
 ): Promise<{ temporary: boolean; projectId: string | null } | null> {
     const existing = await prisma.polarThread.findUnique({
         where: { id },
@@ -351,6 +357,7 @@ export async function ensurePolarThread(
         // The project a chat is in decides which memory notes it sees.
         return { temporary: existing.temporary, projectId: existing.projectId ?? null };
     }
+    if (resumed) return null;
     const inProject =
         !temporary && projectId && (await ownsProject(userId, projectId, org)) ? projectId : null;
     await prisma.polarThread.create({

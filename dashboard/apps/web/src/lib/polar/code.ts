@@ -1147,10 +1147,12 @@ export async function polarCodeSwitch(
 }
 
 /**
- * Take a session out of the person's Code history, or rename it. Taking one
- * out needs only to be able to read it - it is their own list - and works only
- * once the session has finished; renaming changes the session for Agents too,
- * so it needs the right to manage. False when nothing changed.
+ * Take a session out of the person's Code history, or rename it. Taking a
+ * finished one out needs only to be able to read it - it is their own list;
+ * one still live (idle at its prompt counts) is stopped first, which needs the
+ * right to manage, and only for a session they started. Renaming changes the
+ * session for Agents too, so it needs the right to manage. False when nothing
+ * changed.
  */
 export async function polarCodeEdit(user: SessionUser, body: unknown): Promise<{ ok: boolean }> {
     const parsed = polarCodeEditSchema.safeParse(body);
@@ -1159,6 +1161,16 @@ export async function polarCodeEdit(user: SessionUser, body: unknown): Promise<{
     const edit = parsed.data;
     if (edit.action === "delete") {
         if (access === "none") return { ok: false };
+        const row = await prisma.agentSession.findFirst({
+            where: { id: edit.sessionId, startedById: user.id },
+            select: { state: true }
+        });
+        if (!row) return { ok: false };
+        if (!core.isSessionOver(row.state as core.AgentSessionState)) {
+            if (access !== "manage") return { ok: false };
+            const stopped = await stopSessionAction(edit.sessionId);
+            if (stopped.error) return { ok: false };
+        }
         return { ok: await hideSessionFromPolar(edit.sessionId, user.id) };
     }
     if (access !== "manage") return { ok: false };

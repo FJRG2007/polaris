@@ -69,6 +69,10 @@ export interface McpCaller {
      *  discovery tools. Absent for a key or a grant, which see every tool their
      *  scopes reach. */
     readonly hidden?: ReadonlySet<string> | null;
+    /** Set for Polar's own chat: the provider and model answering the turn
+     *  that made the call, so work it hands off (a coding session) runs on the
+     *  model the person picked rather than on a default of the tool's. */
+    readonly chatModel?: { readonly provider: string; readonly model: string } | null;
 }
 
 /** Whether a tool is offered to this caller at all: not one it switched off. */
@@ -161,6 +165,11 @@ export interface McpTool<Input = never> {
      *  caller may not see it. Polar shows the name on its approval card and
      *  scopes an "Always allow" for a destructive tool to this id. */
     target?(input: Input, caller: McpCaller): Promise<McpToolTarget | null>;
+    /** Every call is put to the person: no "Always allow" is offered, and a
+     *  grant stored before this was set covers nothing. For a tool whose each
+     *  call commits the person to something new (starting an agent on their
+     *  account), where a standing yes would let a model do it on its own. */
+    readonly askEveryTime?: boolean;
     run(input: Input, caller: McpCaller): Promise<McpToolResult>;
 }
 

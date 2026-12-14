@@ -207,13 +207,17 @@ export type SendRefusal = "notFound" | "self";
 /**
  * Send `text` to one of the person's sessions, from another of theirs (or
  * from them, with `fromId` null). Both must be sessions the person started.
- * Queued behind a running turn; a finished session starts again with it.
+ * Queued behind a running turn; a finished session starts again with it when
+ * the person sends it from a screen; a stopped one stays stopped for anything else.
  */
 export async function sendBetweenSessions(
     userId: string,
     fromId: string | null,
     toId: string,
-    text: string
+    text: string,
+    /** Typed by the person on a Polaris screen, which may start a stopped
+     *  session again. A key, a tool call or another session never does. */
+    byPerson = false
 ): Promise<DeliveryResult | { refusal: SendRefusal }> {
     if (fromId === toId) return { refusal: "self" };
     let sender: { id: string; title: string } | null = null;
@@ -225,5 +229,11 @@ export async function sendBetweenSessions(
         if (!sender) return { refusal: "notFound" };
     }
     if (!(await ownSession(userId, toId))) return { refusal: "notFound" };
-    return deliverIntoSession(toId, userId, messageFromSession(sender, text));
+    return deliverIntoSession(
+        toId,
+        userId,
+        messageFromSession(sender, text),
+        undefined,
+        byPerson && fromId === null
+    );
 }

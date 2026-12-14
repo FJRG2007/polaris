@@ -170,8 +170,10 @@ export function hookDecision(
     return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision } };
 }
 
-/** Record a new prompt. Any older pending one of the session is over: the agent
- *  shows one prompt at a time. */
+/** Record a new prompt. Other pending ones stay open: an agent that runs tools
+ *  in parallel asks for each at once, and expiring the earlier ones made each of
+ *  those calls fall back and ask again. Each still ends on its own - answered,
+ *  timed out in `awaitPermission`, or `expirePermissions` when the agent moves on. */
 export async function openPermissionRequest(
     sessionId: string,
     request: {
@@ -186,10 +188,6 @@ export async function openPermissionRequest(
         carriesReason?: boolean;
     }
 ): Promise<string> {
-    await prisma.agentPermissionRequest.updateMany({
-        where: { sessionId, status: "pending" },
-        data: { status: "expired" }
-    });
     const row = await prisma.agentPermissionRequest.create({
         data: {
             sessionId,

@@ -26,6 +26,11 @@ const CACHE_KEY = "polar.sidebar.v2";
 const PROJECT_LIST = "project:";
 
 /** The key of a project's list for `loadMore` and `hasMore`. */
+/** The rows, less the ones deleted from this tab. */
+function withoutGone(rows: PolarThreadRow[], gone: ReadonlySet<string>): PolarThreadRow[] {
+    return gone.size === 0 ? rows : rows.filter((row) => !gone.has(row.id));
+}
+
 export function projectList(id: string): string {
     return `${PROJECT_LIST}${id}`;
 }
@@ -104,6 +109,10 @@ export function usePolarSidebar({
         []
     );
 
+    /** Chats deleted from this tab: a list read before the delete landed must
+     *  not put them back. */
+    const gone = useRef(new Set<string>());
+
     /** Reads a project's first page; `track` false only merges its rows, for a
      *  refresh that keeps the pages already read. */
     const loadProject = useCallback(
@@ -113,7 +122,9 @@ export function usePolarSidebar({
                 .then((response) => (response.ok ? response.json() : null))
                 .then((data: { threads: PolarThreadRow[]; more?: boolean } | null) => {
                     if (!data) return;
-                    setRows((current) => mergeRows(current, data.threads));
+                    setRows((current) =>
+                        mergeRows(current, withoutGone(data.threads, gone.current))
+                    );
                     if (track) tookPage(projectList(id), data.threads, Boolean(data.more), true);
                 })
                 .catch(() => undefined);
@@ -130,7 +141,7 @@ export function usePolarSidebar({
                     const cached = window.sessionStorage.getItem(CACHE_KEY);
                     if (cached) {
                         const parsed = JSON.parse(cached) as SidebarCache;
-                        setRows(parsed.rows);
+                        setRows(withoutGone(parsed.rows, gone.current));
                         setProjects(parsed.projects);
                     }
                 } catch {
@@ -151,7 +162,7 @@ export function usePolarSidebar({
                     ) => {
                         if (!data) return;
                         const pinned = data.pinned ?? [];
-                        const fresh = [...pinned, ...data.threads];
+                        const fresh = withoutGone([...pinned, ...data.threads], gone.current);
                         setRows((current) => (keep ? mergeRows(current, fresh) : fresh));
                         setProjects(data.projects ?? []);
                         if (keep) return;
@@ -266,9 +277,11 @@ export function usePolarSidebar({
 
     const remove = async (id: string) => {
         const before = rowsRef.current?.find((row) => row.id === id);
+        gone.current.add(id);
         setRows((current) => current?.filter((row) => row.id !== id) ?? null);
         const response = await send(`/api/polar/threads/${id}`, "DELETE");
         if (!response?.ok) {
+            gone.current.delete(id);
             if (before) setRows((current) => mergeRows(current, [before]));
             toast.show({ title: t("history.deleteFailed") });
             return;
@@ -287,6 +300,7 @@ export function usePolarSidebar({
                 : action.action === "move"
                   ? { projectId: action.projectId }
                   : {};
+        if (action.action === "delete") for (const id of ids) gone.current.add(id);
         setRows((current) =>
             action.action === "delete"
                 ? (current?.filter((row) => !ids.has(row.id)) ?? null)
@@ -297,6 +311,7 @@ export function usePolarSidebar({
             if (action.action === "delete") for (const id of action.ids) onRemoved(id);
             return true;
         }
+        if (action.action === "delete") for (const id of ids) gone.current.delete(id);
         setRows((current) => mergeRows(current, before));
         toast.show({
             title: t(action.action === "delete" ? "history.deleteFailed" : "history.actionFailed")

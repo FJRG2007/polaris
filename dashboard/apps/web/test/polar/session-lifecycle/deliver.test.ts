@@ -77,15 +77,31 @@ describe("delivering into a session", () => {
         expect(calls).toEqual(["queue", "next"]);
     });
 
-    it("starts a session that ended again, with the message", async () => {
-        const { ports: p, calls } = ports("stopped");
+    it("starts a session that failed again, with the message", async () => {
+        const { ports: p, calls } = ports("failed");
         expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ outcome: "reopened" });
         await Promise.resolve();
         expect(calls).toEqual(["reopen", "first"]);
     });
 
+    // BUG-0393: a webhook, a schedule or another session brought a session
+    // somebody had stopped back to life.
+    it("leaves a session somebody stopped stopped, unless its person sends it", async () => {
+        const automatic = ports("stopped");
+        expect(await deliverIntoSession("s", "me", "hi", automatic.ports)).toEqual({
+            refusal: "stopped"
+        });
+        expect(automatic.calls).toEqual([]);
+        const typed = ports("stopped");
+        expect(await deliverIntoSession("s", "me", "hi", typed.ports, true)).toEqual({
+            outcome: "reopened"
+        });
+        await Promise.resolve();
+        expect(typed.calls).toEqual(["reopen", "first"]);
+    });
+
     it("says it is queued when the reopened session waits for a slot", async () => {
-        const { ports: p } = ports("stopped", { reopen: async () => ({ session: {}, queuedAt: 3 }) });
+        const { ports: p } = ports("failed", { reopen: async () => ({ session: {}, queuedAt: 3 }) });
         expect(await deliverIntoSession("s", "me", "hi", p)).toEqual({ outcome: "queued" });
     });
 

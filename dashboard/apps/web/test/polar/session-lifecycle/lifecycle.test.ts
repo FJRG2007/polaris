@@ -177,6 +177,17 @@ describe("a message between sessions", () => {
         expect(mocks.deliver.mock.calls[0]![2]).toBe("plain");
     });
 
+    it("may start a stopped session again only when the person typed it on a screen", async () => {
+        await lifecycle.sendBetweenSessions("me", null, "other", "a key or a tool call");
+        await lifecycle.sendBetweenSessions("me", "parent", "other", "another session", true);
+        await lifecycle.sendBetweenSessions("me", null, "other", "typed", true);
+        expect(mocks.deliver.mock.calls.slice(-3).map((call) => call[4])).toEqual([
+            false,
+            false,
+            true
+        ]);
+    });
+
     it("is refused to or from somebody else's session, and to itself", async () => {
         expect(await lifecycle.sendBetweenSessions("me", "parent", "theirs", "x")).toEqual({ refusal: "notFound" });
         expect(await lifecycle.sendBetweenSessions("me", "theirs", "parent", "x")).toEqual({ refusal: "notFound" });

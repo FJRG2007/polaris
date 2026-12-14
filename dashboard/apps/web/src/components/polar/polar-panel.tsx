@@ -456,6 +456,8 @@ type ToolDescription = {
     title: string;
     writes: boolean;
     destructive: boolean;
+    /** False for a tool asked on every call: no "Always allow" on its card. */
+    grantable?: boolean;
     connector?: string;
     /** The app it belongs to (`lib/mcp/scope-table.ts`). */
     category?: string;
@@ -3958,7 +3960,11 @@ function MessageView({
                                         !isBrowserTool(name))
                                 }
                                 input={tool.input}
-                                tool={described?.writes ? name : undefined}
+                                tool={
+                                    described?.writes && described.grantable !== false
+                                        ? name
+                                        : undefined
+                                }
                                 onApprove={() => tool.approval && onApprove(tool.approval.id, true)}
                                 onReject={() => tool.approval && onApprove(tool.approval.id, false)}
                                 site={browserStepOf(name, tool.input)?.site || undefined}

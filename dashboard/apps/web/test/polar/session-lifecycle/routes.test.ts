@@ -99,7 +99,7 @@ describe("the Polar lifecycle handlers", () => {
         expect(mocks.renameTag).toHaveBeenCalledWith("me", "a", "b");
         mocks.sendBetweenSessions.mockResolvedValue({ outcome: "queued" });
         expect(await handlers.codeSend(USER, { from: OTHER, to: ID, text: "hi" })).toEqual({ outcome: "queued" });
-        expect(mocks.sendBetweenSessions).toHaveBeenCalledWith("me", OTHER, ID, "hi");
+        expect(mocks.sendBetweenSessions).toHaveBeenCalledWith("me", OTHER, ID, "hi", true);
     });
 
     it("refuse what does not parse, and a body with extra fields", async () => {
