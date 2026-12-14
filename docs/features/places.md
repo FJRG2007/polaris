@@ -92,7 +92,9 @@ deletes their photographs from the recognizer too.
 **Connect a device** lists what Polaris can reach - plugs, switches, lights,
 locks, air conditioners, purifiers and more - and how: on your own network or
 from anywhere. What it finds arrives as devices you name and place in a room.
-The steps for each brand are in [Setting up integrations](../integrations-setup.md#places-devices).
+A camera make, such as Tapo, is listed there too, but opens its add form on the
+Cameras screen instead of connecting from here. The steps for each brand are in
+[Setting up integrations](../integrations-setup.md#places-devices).
 
 Each device shows its state and the controls to work it, and its panel shows
 its history, battery and firmware where the device reports them. A device from
