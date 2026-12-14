@@ -114,6 +114,8 @@ describe("server command approval", () => {
         expect(serverCommandInput.safeParse({ command: "ls\u0000" }).success).toBe(false);
         expect(serverCommandInput.safeParse({ command: "  " }).success).toBe(false);
         expect(serverCommandInput.safeParse({ command: "ls", cwd: "relative" }).success).toBe(false);
+        expect(serverCommandInput.safeParse({ command: "df -h", description: "Check disk space" }).success).toBe(true);
+        expect(serverCommandInput.safeParse({ command: "ls", description: "two\nlines" }).success).toBe(false);
     });
 });
 

@@ -2216,6 +2216,9 @@ export function PolarChat({
     }, [threadId, composerLayout, noKeys]);
     const lastMessage = chat.messages.at(-1);
     const canCompact = !busy && !compacting && !!lastMessage && !compactionOf(lastMessage);
+    // Counted once a render, for the ring, the bar and the dialog.
+    const contextNow = contextUsed(chat.messages);
+    const draftTokens = estimateTokens(input);
     const commandsFull = commands.commands.length >= polarShared.POLAR_COMMAND_MOST;
     const slashFound = slashMatches(input, commands.commands, commands.enigma.chat);
     const slashItems: SuggestionListItem[] = [
@@ -2749,8 +2752,8 @@ export function PolarChat({
                 }
                 meter={
                     <ContextRing
-                        used={contextUsed(chat.messages)}
-                        draft={estimateTokens(input)}
+                        used={contextNow}
+                        draft={draftTokens}
                         window={windowOf(providers, choice)}
                         threadId={temporary ? null : threadId}
                         canCompact={canCompact}
@@ -3090,8 +3093,8 @@ export function PolarChat({
                                 <>
                                     {queueView}
                                     <ContextBar
-                                        used={contextUsed(chat.messages)}
-                                        draft={estimateTokens(input)}
+                                        used={contextNow}
+                                        draft={draftTokens}
                                         window={windowOf(providers, choice)}
                                         canCompact={canCompact}
                                         onCompact={() => void compact(null, false)}
@@ -3300,7 +3303,7 @@ export function PolarChat({
             {showUsage ? <UsageDialog onClose={() => setShowUsage(false)} /> : null}
             {showContext ? (
                 <ContextDialog
-                    used={contextUsed(chat.messages)}
+                    used={contextNow}
                     window={windowOf(providers, choice)}
                     threadId={temporary ? null : threadId}
                     canCompact={canCompact}
@@ -3662,7 +3665,10 @@ function MessageView({
             output: tool.output,
             error: tool.errorText ?? null,
             state,
-            title: stepTitle(name, tool.input, tool.state),
+            // A described command is said by its description, beside the command.
+            title: serverCommand.serverCommandOf(name, tool.input)?.description
+                ? null
+                : stepTitle(name, tool.input, tool.state),
             verb: kind.verb,
             fields: kind.fields,
             startedAt: times.startedAt,
