@@ -375,7 +375,7 @@
             "movedFrom": "llegó desde {address}",
             "seenBetween": "Visto por primera vez {first}, por última vez {last}",
             "olderAddresses": "{count, plural, one {# dirección anterior} other {# direcciones anteriores}} sin mostrar",
-            "lookalike": "Su hardware se parece a {device} ({score}% de coincidencia). Solo una prueba une dispositivos, así que siguen separados.",
+            "lookalike": "Su hardware se parece a {device} ({score}% de coincidencia). Si ambos son tuyos, no hay nada que hacer; si no, desconecta este equipo.",
             "anotherDevice": "otro de tus dispositivos"
         }
     },

@@ -26,8 +26,14 @@ const calls = {
     deviceSessions: [] as unknown[],
     clients: [] as unknown[]
 };
+const DESK = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 let proofs: Row[] = [];
 let states: Row[] = [];
+let risks: Row[] = [];
+const others: Row[] = [
+    { id: DESK, os: "Windows", browsers: " chrome edge ", label: "DESK-01" },
+    { id: LAPTOP, os: "macOS", browsers: " firefox ", label: null }
+];
 
 function session(id: string): Row {
     return {
@@ -57,27 +63,52 @@ vi.mock("@polaris/db", () => ({
                 states.find((state) => state["sessionId"] === where["sessionId"]) ?? null
         },
         sessionDeviceProof: {
-            findMany: async () => proofs
+            findMany: async ({ where }: { where: Row }) =>
+                "kind" in where
+                    ? proofs.filter(
+                          (proof) =>
+                              where["userId"] === ADA &&
+                              (where["value"] as { in: string[] }).in.includes(
+                                  proof["value"] as string
+                              )
+                      )
+                    : proofs
         },
-        // No session here reads as another device's hardware.
         sessionRisk: {
-            findMany: async () => []
+            findMany: async ({ where }: { where: Row }) =>
+                risks.filter(
+                    (risk) =>
+                        where["userId"] === ADA &&
+                        (where["sessionId"] as { in: string[] }).in.includes(
+                            risk["sessionId"] as string
+                        ) &&
+                        risk["recognizedMark"] !== null &&
+                        (risk["recognitionScore"] as number) >=
+                            (where["recognitionScore"] as { gte: number }).gte
+                )
         },
         sessionDevice: {
-            findMany: async () => [
-                {
-                    id: LAPTOP,
-                    label: null,
-                    os: "macOS",
-                    osVersion: null,
-                    browsers: " firefox ",
-                    apps: " browser ",
-                    facts: {},
-                    firstSeenAt: SEEN,
-                    lastSeenAt: SEEN,
-                    proofs: [{ kind: "browser" }]
-                }
-            ]
+            findMany: async ({ where }: { where: Row }) =>
+                "id" in where && typeof where["id"] === "object" && "in" in (where["id"] as Row)
+                    ? others.filter(
+                          (device) =>
+                              where["userId"] === ADA &&
+                              (where["id"] as { in: string[] }).in.includes(device["id"] as string)
+                      )
+                    : [
+                          {
+                              id: LAPTOP,
+                              label: null,
+                              os: "macOS",
+                              osVersion: null,
+                              browsers: " firefox ",
+                              apps: " browser ",
+                              facts: {},
+                              firstSeenAt: SEEN,
+                              lastSeenAt: SEEN,
+                              proofs: [{ kind: "browser" }]
+                          }
+                      ]
         },
         sessionDeviceAddress: {
             findMany: async () => [],
@@ -135,6 +166,7 @@ beforeEach(() => {
     calls.deviceSessions = [];
     calls.clients = [];
     proofs = [{ kind: "browser", value: "mark-1", deviceId: LAPTOP }];
+    risks = [];
     states = [HERE, OTHER].map((sessionId) => ({
         sessionId,
         deviceId: null,
@@ -190,5 +222,50 @@ describe("sessionDevicesPage", () => {
         expect(calls.sync).toHaveLength(0);
         expect(calls.sessions).toEqual([[HERE, OTHER]]);
         expect(page.items[0]!.sessions.map((row) => row.deviceId)).toEqual([LAPTOP, LAPTOP]);
+    });
+});
+
+describe("sessionDevicesPage lookalikes", () => {
+    const risk = (
+        sessionId: string,
+        recognizedMark: string | null,
+        recognitionScore: number
+    ): Row => ({
+        sessionId,
+        recognizedMark,
+        recognitionScore
+    });
+
+    beforeEach(() => {
+        proofs.push({ kind: "browser", value: "mark-desk", deviceId: DESK });
+    });
+
+    it("names the other device a session's hardware reads as, with its best score", async () => {
+        risks = [risk(OTHER, "mark-desk", 96), risk(HERE, "mark-desk", 90)];
+        const page = await sessionDevicesPage(user, whole, null);
+        expect(page.items[0]!.lookalike).toEqual({
+            os: "Windows",
+            browsers: ["chrome", "edge"],
+            label: "DESK-01",
+            score: 96
+        });
+    });
+
+    it("leaves out a device recognized as itself", async () => {
+        risks = [risk(HERE, "mark-1", 99)];
+        const page = await sessionDevicesPage(user, whole, null);
+        expect(page.items[0]!.lookalike).toBeNull();
+    });
+
+    it("leaves out a score below recognition", async () => {
+        risks = [risk(HERE, "mark-desk", 84)];
+        const page = await sessionDevicesPage(user, whole, null);
+        expect(page.items[0]!.lookalike).toBeNull();
+    });
+
+    it("shows nothing for a mark no device of the account holds", async () => {
+        risks = [risk(HERE, "mark-elsewhere", 99)];
+        const page = await sessionDevicesPage(user, whole, null);
+        expect(page.items[0]!.lookalike).toBeNull();
     });
 });

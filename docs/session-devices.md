@@ -123,6 +123,20 @@ streaming against a seat it no longer holds.
   modified client. The confirm dialog says this and points to changing the
   password. The device in hand cannot be blocked from itself.
 
+## Hardware lookalikes
+
+- A device whose sessions' hardware reads as another device of the account
+  (`device-sessions/device-recognition`, score at or above `RECOGNIZED_AT`) says
+  so on its row, with the other device and the score. It never joins the two:
+  that takes proof (`device-union`).
+- The screen part is in device pixels with Chromium's page zoom taken out
+  (`chromiumZoom`), so a zoomed tab still reads as its machine.
+- Reach: a different font set or processor count caps a pair on purpose, and
+  engines that limit font detection to system fonts, cap the processor count or
+  answer generic values under fingerprinting protection report those
+  differently on one machine. Those pairs show nothing; Chromium-based browsers
+  among themselves, and private windows, are what it recognizes.
+
 ## Reaching past the account
 
 "Lost or compromised device" (Account > Sessions) also reaches beyond the

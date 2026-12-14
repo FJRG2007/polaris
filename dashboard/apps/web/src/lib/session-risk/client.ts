@@ -233,17 +233,20 @@ export async function collectFingerprint(): Promise<Partial<Record<FingerprintPa
  * no raw value leaves. Only parts that stay put across browsers on one
  * computer: no canvas, audio rendering, languages or zoom.
  */
-export async function collectRecognition(): Promise<Partial<Record<recognition.RecognitionPart, string>>> {
+export async function collectRecognition(): Promise<
+    Partial<Record<recognition.RecognitionPart, string>>
+> {
     const nav = navigator as Navigator & {
         deviceMemory?: number;
-        userAgentData?: { platform?: string; };
+        userAgentData?: { platform?: string };
     };
     const media = async () => {
         if (!navigator.mediaDevices?.enumerateDevices) return "";
         // Counts only, and only the inputs: without a permission no labels or
         // ids are given, and one browser hides the outputs.
         const devices = await navigator.mediaDevices.enumerateDevices();
-        const count = (kind: MediaDeviceKind) => devices.filter((device) => device.kind === kind).length;
+        const count = (kind: MediaDeviceKind) =>
+            devices.filter((device) => device.kind === kind).length;
         return `${count("audioinput")}:${count("videoinput")}`;
     };
     const read: Record<recognition.RecognitionPart, () => string | Promise<string>> = {
@@ -253,16 +256,22 @@ export async function collectRecognition(): Promise<Partial<Record<recognition.R
         },
         fonts: fontsPart,
         // The screen in device pixels, so a zoomed or scaled browser reads alike.
-        screen: () => {
-            const ratio = window.devicePixelRatio || 1;
-            const side = (value: number) => Math.round((value * ratio) / 8) * 8;
-            const [a, b] = [side(screen.width), side(screen.height)].sort((x, y) => y - x);
-            return `${a}x${b}x${screen.colorDepth}`;
-        },
+        // Only Chromium (the one with client hints) folds its zoom into the ratio.
+        screen: () =>
+            recognition.screenPart(
+                screen.width,
+                screen.height,
+                screen.colorDepth,
+                window.devicePixelRatio || 1,
+                nav.userAgentData
+                    ? recognition.chromiumZoom(window.outerWidth, window.innerWidth)
+                    : 1
+            ),
         cores: () => (navigator.hardwareConcurrency ? String(navigator.hardwareConcurrency) : ""),
         memory: () => (nav.deviceMemory ? String(nav.deviceMemory) : ""),
         timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "",
-        platform: () => recognition.platformFamily(nav.userAgentData?.platform ?? navigator.platform ?? ""),
+        platform: () =>
+            recognition.platformFamily(nav.userAgentData?.platform ?? navigator.platform ?? ""),
         touch: () => String(navigator.maxTouchPoints ?? 0),
         media
     };

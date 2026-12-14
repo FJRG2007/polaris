@@ -9,8 +9,10 @@ import {
     RECOGNITION_CAPPED,
     RECOGNIZED_AT,
     bestRecognition,
+    chromiumZoom,
     normalizeGpu,
     recognitionConfidence,
+    screenPart,
     type RecognitionVector
 } from "@/lib/device-sessions/device-recognition";
 
@@ -41,7 +43,10 @@ function fleet(size: number): RecognitionVector[] {
 
 /** The same device seen from another browser: canvas-level noise is not in
  *  the vector, but one browser may hide a part (memory, media). */
-function otherBrowser(vector: RecognitionVector, drop: (keyof RecognitionVector)[] = []): RecognitionVector {
+function otherBrowser(
+    vector: RecognitionVector,
+    drop: (keyof RecognitionVector)[] = []
+): RecognitionVector {
     const copy = { ...vector };
     for (const part of drop) delete copy[part];
     return copy;
@@ -51,16 +56,22 @@ describe("recognitionConfidence", () => {
     it("recognizes the same device from another browser, a private window or a VPN", () => {
         const [laptop] = fleet(1);
         expect(recognitionConfidence(laptop!, otherBrowser(laptop!))).toBe(100);
-        expect(recognitionConfidence(laptop!, otherBrowser(laptop!, ["memory", "media"]))).toBe(100);
-        expect(recognitionConfidence(laptop!, otherBrowser(laptop!))).toBeGreaterThanOrEqual(RECOGNIZED_AT);
+        expect(recognitionConfidence(laptop!, otherBrowser(laptop!, ["memory", "media"]))).toBe(
+            100
+        );
+        expect(recognitionConfidence(laptop!, otherBrowser(laptop!))).toBeGreaterThanOrEqual(
+            RECOGNIZED_AT
+        );
     });
 
     it("says nothing with too little in common, and caps a pair that disagrees on an anchor", () => {
         const [laptop] = fleet(1);
-        expect(recognitionConfidence(laptop!, { gpu: laptop!.gpu, screen: laptop!.screen })).toBe(0);
-        expect(recognitionConfidence(laptop!, { ...laptop!, gpu: "another-chip" })).toBeLessThanOrEqual(
-            RECOGNITION_CAPPED
+        expect(recognitionConfidence(laptop!, { gpu: laptop!.gpu, screen: laptop!.screen })).toBe(
+            0
         );
+        expect(
+            recognitionConfidence(laptop!, { ...laptop!, gpu: "another-chip" })
+        ).toBeLessThanOrEqual(RECOGNITION_CAPPED);
     });
 
     it("measures the false-match rate over a fixture fleet and holds it under one in a thousand", () => {
@@ -73,7 +84,8 @@ describe("recognitionConfidence", () => {
                 pairs += 1;
                 const same = JSON.stringify(devices[a]) === JSON.stringify(devices[b]);
                 if (same) identicalPairs += 1;
-                else if (recognitionConfidence(devices[a]!, devices[b]!) >= RECOGNIZED_AT) falseMatches += 1;
+                else if (recognitionConfidence(devices[a]!, devices[b]!) >= RECOGNIZED_AT)
+                    falseMatches += 1;
             }
         }
         // Only two machines that differ in nothing but one volatile part (a
@@ -87,7 +99,8 @@ describe("recognitionConfidence", () => {
 
     it("finds the right device among many from another browser, and never names a wrong one", () => {
         const devices = fleet(200).map((vector, index) => ({ id: `d${index}`, vector }));
-        const withoutMedia = (vector: RecognitionVector) => JSON.stringify(otherBrowser(vector, ["media"]));
+        const withoutMedia = (vector: RecognitionVector) =>
+            JSON.stringify(otherBrowser(vector, ["media"]));
         let found = 0;
         let wrong = 0;
         let distinguishable = 0;
@@ -113,8 +126,15 @@ describe("recognitionConfidence", () => {
     it("answers nothing when two different devices tie", () => {
         const [laptop] = fleet(1);
         const twin = { ...laptop!, media: "9:9" };
-        expect(bestRecognition(otherBrowser(laptop!, ["media"]), [{ vector: laptop! }, { vector: twin }])).toBeNull();
-        expect(bestRecognition(laptop!, [{ vector: laptop! }, { vector: twin }])?.confidence).toBe(100);
+        expect(
+            bestRecognition(otherBrowser(laptop!, ["media"]), [
+                { vector: laptop! },
+                { vector: twin }
+            ])
+        ).toBeNull();
+        expect(bestRecognition(laptop!, [{ vector: laptop! }, { vector: twin }])?.confidence).toBe(
+            100
+        );
     });
 });
 
@@ -126,8 +146,50 @@ describe("normalizeGpu", () => {
         const firefox = normalizeGpu("NVIDIA GeForce RTX 3060");
         expect(chrome).toBe("geforce rtx 3060");
         expect(firefox).toBe(chrome);
-        expect(normalizeGpu("ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)")).toBe(
-            normalizeGpu("Intel(R) UHD Graphics 620")
-        );
+        expect(
+            normalizeGpu("ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)")
+        ).toBe(normalizeGpu("Intel(R) UHD Graphics 620"));
+    });
+});
+
+describe("screenPart", () => {
+    // A 2560x1600 panel at 150% system scale: 1707x1067 screen pixels.
+    const unzoomed = screenPart(1707, 1067, 24, 1.5, 1);
+
+    it("reads the same screen from Chromium at any preset zoom", () => {
+        for (const zoom of [0.9, 1.1, 1.25, 1.5]) {
+            const inner = Math.round(1707 / zoom);
+            expect(screenPart(1707, 1067, 24, 1.5 * zoom, chromiumZoom(1707, inner))).toBe(
+                unzoomed
+            );
+        }
+    });
+
+    it("reads the same screen from a browser that scales the screen size with its zoom", () => {
+        expect(screenPart(1707 / 1.1, 1067 / 1.1, 24, 1.5 * 1.1, 1)).toBe(unzoomed);
+    });
+
+    it("tells another screen apart", () => {
+        expect(screenPart(1920, 1080, 24, 1, 1)).not.toBe(unzoomed);
+    });
+});
+
+describe("chromiumZoom", () => {
+    it("is one with no zoom", () => {
+        expect(chromiumZoom(1920, 1920)).toBe(1);
+    });
+
+    it("reads a preset zoom", () => {
+        expect(chromiumZoom(1920, Math.round(1920 / 1.1))).toBe(1.1);
+        expect(chromiumZoom(1920, Math.round(1920 / 0.8))).toBe(0.8);
+    });
+
+    it("does not read a side panel as a zoom", () => {
+        expect(chromiumZoom(1920, 1600)).toBe(1);
+    });
+
+    it("is one when a width is missing", () => {
+        expect(chromiumZoom(0, 1920)).toBe(1);
+        expect(chromiumZoom(1920, 0)).toBe(1);
     });
 });

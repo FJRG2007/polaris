@@ -375,7 +375,7 @@
             "movedFrom": "moved here from {address}",
             "seenBetween": "First seen {first}, last seen {last}",
             "olderAddresses": "{count, plural, one {# older address} other {# older addresses}} not shown",
-            "lookalike": "Its hardware looks like {device} ({score}% match). Only proof joins devices, so they stay apart.",
+            "lookalike": "Its hardware looks like {device} ({score}% match). If both are yours, nothing to do; if not, sign this device out.",
             "anotherDevice": "another of your devices"
         }
     },

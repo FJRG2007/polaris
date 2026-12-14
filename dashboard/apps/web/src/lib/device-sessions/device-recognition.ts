@@ -18,6 +18,15 @@
  * the server hashes the digest again under a key of its own, per account, so
  * the stored vector matches nothing outside the account it belongs to.
  *
+ * The reach is narrower than "any two browsers": a different font set or
+ * processor count caps a pair, on purpose (identical laptops differ in little
+ * else), and some engines report those two differently on one machine - one
+ * that only lets a page see the system's own fonts, or that rounds or caps the
+ * processor count, or a fingerprinting protection that answers generic values.
+ * Such a pair stays below `RECOGNIZED_AT` and is shown as nothing, never as a
+ * match; pairs from engines that report them alike (Chromium-based browsers
+ * among themselves, a private window of the same browser) are what it finds.
+ *
  * The score is a confidence, not a decision. It is spoofable by anyone who can
  * run script in a browser, so nothing may grant access or skip a check on it.
  */
@@ -54,7 +63,7 @@ export const RECOGNITION_WEIGHTS: Readonly<Record<RecognitionPart, number>> = {
 const ANCHORS: readonly RecognitionPart[] = ["gpu", "screen", "platform"];
 
 /** Parts that change on one machine without it becoming another: a camera or
- *  headset plugged in, the clock moved to where its owner travelled. One of
+ *  headset plugged in, the clock moved to where its owner traveled. One of
  *  them differing still lets a pair read as the same device. */
 const VOLATILE: ReadonlySet<RecognitionPart> = new Set(["media", "timezone"]);
 
@@ -116,7 +125,10 @@ export function bestRecognition<T extends { vector: RecognitionVector }>(
         if (!best || confidence > best.confidence) {
             best = { candidate, confidence };
             tied = false;
-        } else if (confidence === best.confidence && !sameVector(candidate.vector, best.candidate.vector)) {
+        } else if (
+            confidence === best.confidence &&
+            !sameVector(candidate.vector, best.candidate.vector)
+        ) {
             tied = true;
         }
     }
@@ -141,11 +153,58 @@ export function normalizeGpu(renderer: string): string {
         text = fields.length >= 2 ? fields[1]! : fields[0]!;
     }
     return text
-        .replace(/\b(direct3d\d*|d3d\d*|vs_\d_\d|ps_\d_\d|opengl( es)?( engine)?|metal|vulkan)\b.*$/g, "")
+        .replace(
+            /\b(direct3d\d*|d3d\d*|vs_\d_\d|ps_\d_\d|opengl( es)?( engine)?|metal|vulkan)\b.*$/g,
+            ""
+        )
         .replace(/\(0x[0-9a-f]+\)/g, "")
-        .replace(/\b(nvidia|amd|ati|intel|apple|qualcomm|arm|corporation|inc\.?|\(r\)|\(tm\)|graphics|series)\b/g, " ")
+        .replace(
+            /\b(nvidia|amd|ati|intel|apple|qualcomm|arm|corporation|inc\.?|\(r\)|\(tm\)|graphics|series)\b/g,
+            " "
+        )
         .replace(/[^a-z0-9]+/g, " ")
         .trim();
+}
+
+/** Chromium's preset page zoom levels, the only ones its zoom control steps through. */
+const CHROMIUM_ZOOMS = [
+    0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5
+];
+
+/**
+ * Chromium's page zoom, from a window's outer width (screen pixels, which zoom
+ * leaves alone) over its inner width (page pixels, which zoom scales), taken
+ * only when the ratio lands within 2% of a preset level (room for a window's
+ * frame) and one otherwise: a docked panel or a side bar narrows the page
+ * without zooming it. A panel whose width happens to land on a preset still
+ * reads as that zoom, which only costs that report its screen match.
+ */
+export function chromiumZoom(outerWidth: number, innerWidth: number): number {
+    if (!(outerWidth > 0) || !(innerWidth > 0)) return 1;
+    const ratio = outerWidth / innerWidth;
+    const level = CHROMIUM_ZOOMS.reduce((best, zoom) =>
+        Math.abs(zoom - ratio) < Math.abs(best - ratio) ? zoom : best
+    );
+    return Math.abs(level - ratio) / level <= 0.02 ? level : 1;
+}
+
+/**
+ * The screen in device pixels, longer side first, each side rounded to 8:
+ * `width` and `height` as the browser reports them, times the system's own
+ * scale - the device pixel ratio with the page zoom taken back out, since
+ * Chromium folds its zoom into that ratio and leaves the screen size alone.
+ */
+export function screenPart(
+    width: number,
+    height: number,
+    depth: number,
+    ratio: number,
+    zoom: number
+): string {
+    const scale = (ratio || 1) / (zoom || 1);
+    const side = (value: number) => Math.round((value * scale) / 8) * 8;
+    const [a, b] = [side(width), side(height)].sort((x, y) => y - x);
+    return `${a}x${b}x${depth}`;
 }
 
 /**
