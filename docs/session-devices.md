@@ -21,6 +21,7 @@ grouping is decided, what a block holds against, and what is not done yet.
 | Devices kept on record (outlive their sessions), with every address seen on each one       | Done - see "The device registry"            |
 | Search, filter and page the sessions list by device (name, system, browser, app, country)  | Done - account-lists/session-devices.ts     |
 | A device another one takes over is cut off, including streams it already holds open        | Done - see "Paused devices stop being served" |
+| A device's hardware is flagged when it looks like another of the account's, as a confidence only | Done - see "Hardware lookalikes"            |
 | Block a site/domain                                                                        | Not done - see below                        |
 | Locate device                                                                              | Not done - see below                        |
 
