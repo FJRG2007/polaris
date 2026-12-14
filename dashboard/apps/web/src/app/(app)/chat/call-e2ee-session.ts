@@ -110,6 +110,16 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
     async function rekey(): Promise<void> {
         const known = peers();
         if (e2ee.keyLeader([self, ...known.keys()]) !== self) return;
+        // Somebody announced another epoch of the conversation's group than the
+        // one read at joining: this group may have moved on since (a message
+        // opened meanwhile), so read it again before wrapping unbound for them.
+        if ([...known.values()].some((said) => said.epoch !== null && said.epoch !== bind?.epoch)) {
+            const fresh = await options.binding().catch(() => null);
+            if (fresh && fresh.epoch !== bind?.epoch) {
+                bind = fresh;
+                await announce();
+            }
+        }
         const current = new Set([...known].map(([identity, said]) => `${identity}|${said.pub}|${said.epoch ?? ""}`));
         if (keyed && !e2ee.membershipChanged(members, current)) return;
         generation += 1;

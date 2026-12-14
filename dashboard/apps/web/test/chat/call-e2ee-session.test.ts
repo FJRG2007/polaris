@@ -15,6 +15,8 @@ const lk = { RoomEvent } as unknown as typeof import("livekit-client");
 
 interface Seat {
     readonly identity: string;
+    /** The conversation's epoch this browser's group is at now; a test may move it on. */
+    epoch: string | null;
     readonly attributes: Record<string, string>;
     readonly room: EventEmitter & { localParticipant: unknown; remoteParticipants: Map<string, Seat> };
     /** Every key handed to this seat's cryptor, by slot. */
@@ -34,7 +36,7 @@ function network() {
 
     async function join(identity: string, epoch: string | null = null): Promise<Seat> {
         const room = Object.assign(new EventEmitter(), { remoteParticipants: new Map<string, Seat>(), localParticipant: {} });
-        const seat: Seat = { identity, attributes: {}, room, keys: new Map(), puts: [], locks: [] };
+        const seat: Seat = { identity, epoch, attributes: {}, room, keys: new Map(), puts: [], locks: [] };
         room.localParticipant = {
             identity,
             async setAttributes(next: Record<string, string>) {
@@ -52,7 +54,6 @@ function network() {
             other.room.emit(RoomEvent.ParticipantConnected, seat);
         }
         seats.set(identity, seat);
-        const binding = { epoch: epoch ?? "", secret: new Uint8Array(32).fill(5) };
         const keys = await session.startCallKeys({
             room: room as unknown as Room,
             lk,
@@ -63,7 +64,7 @@ function network() {
                 }
             },
             roomName: "room-1",
-            binding: async () => (epoch === null ? null : binding),
+            binding: async () => (seat.epoch === null ? null : { epoch: seat.epoch, secret: new Uint8Array(32).fill(5) }),
             onLock: (lock) => seat.locks.push(lock)
         });
         seat.stop = () => keys.stop();
@@ -146,6 +147,19 @@ describe("call key exchange", () => {
         expect(guest.locks.at(-1)).toBe("on");
         expect(a.locks.at(-1)).toBe("on");
         expect(current(guest)).toBe(current(a));
+        expect(current(b)).toBe(current(a));
+    });
+
+    it("binds the call when the leader's group moved on after it joined, rather than staying unbound", async () => {
+        const net = network();
+        // The leader read its epoch when it joined; its group has moved on since
+        // (a message it opened meanwhile), and the one who joins next is there already.
+        const a = await net.join("seat-a", "4");
+        a.epoch = "5";
+        const b = await net.join("seat-b", "5");
+        await net.settle();
+        expect(a.locks.at(-1)).toBe("bound");
+        expect(b.locks.at(-1)).toBe("bound");
         expect(current(b)).toBe(current(a));
     });
 
