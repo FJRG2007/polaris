@@ -1363,7 +1363,15 @@
             "deleteTooBig": "This folder holds too many items to delete at once. Delete some of what is inside first, then try again.",
             "uploadsFailed": "{failed, plural, one {# file} other {# files}} of {total, number} could not be uploaded.",
             "folderDropped": "Folders cannot be uploaded here. Create or open the folder, then drop the files inside it.",
-            "busy": "Wait for the current step to finish, then drop the files again."
+            "busy": "Wait for the current step to finish, then drop the files again.",
+            "zip": {
+                "tooBig": "This folder holds more than 2 GB. Download its files or smaller folders instead.",
+                "tooMany": "This folder holds more than 10,000 items. Download smaller folders instead.",
+                "tampered": "A file in this folder did not pass its integrity check, so the zip was not made.",
+                "locked": "A folder's key is not open on this device. Reload the page.",
+                "offline": "Polaris is not answering. Check your connection and try again.",
+                "failed": "The zip could not be made. Try again."
+            }
         },
         "refusals": {
             "unavailable": {
@@ -1400,6 +1408,9 @@
         "moveIntoItself": "A folder cannot go inside itself.",
         "moveSameFolder": "It is already in this folder.",
         "stop": "Stop",
-        "truncated": "Only the first {count, number} items in this folder are shown."
+        "truncated": "Only the first {count, number} items in this folder are shown.",
+        "downloadZip": "Download as zip",
+        "zipping": "Preparing {name}.zip...",
+        "zippingProgress": "Preparing {name}.zip: {done} of {total} files..."
     }
 }

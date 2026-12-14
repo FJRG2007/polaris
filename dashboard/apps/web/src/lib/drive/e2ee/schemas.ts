@@ -9,7 +9,11 @@ import { z } from "zod";
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
 /** base64url of exactly `bytes` bytes, unpadded. */
-const exactBytes = (bytes: number) => z.string().length(Math.ceil((bytes * 4) / 3)).regex(BASE64URL);
+const exactBytes = (bytes: number) =>
+    z
+        .string()
+        .length(Math.ceil((bytes * 4) / 3))
+        .regex(BASE64URL);
 
 /** Ed25519 public key. */
 const signPublicKey = exactBytes(32);
@@ -37,7 +41,11 @@ export const METADATA_MAX_BYTES = 4096;
 export const NODES_PAGE = 1000;
 /** A folder key or content key wrapped under the parent folder key: version, nonce, key, tag. */
 const wrappedKey = exactBytes(1 + 12 + 32 + 16);
-const metadata = z.string().min(Math.ceil(((1 + 12 + 64 + 16) * 4) / 3)).max(Math.ceil((METADATA_MAX_BYTES * 4) / 3)).regex(BASE64URL);
+const metadata = z
+    .string()
+    .min(Math.ceil(((1 + 12 + 64 + 16) * 4) / 3))
+    .max(Math.ceil((METADATA_MAX_BYTES * 4) / 3))
+    .regex(BASE64URL);
 const nameTag = exactBytes(32);
 const signature = exactBytes(64);
 const nodeId = lowerUuid;
@@ -45,8 +53,22 @@ const nodeId = lowerUuid;
 const parentId = z.union([z.literal("root"), lowerUuid]);
 /** The size of a sealed blob: at least its header and one sealed chunk, at most 1 TiB. */
 export const SEALED_MAX_BYTES = 2 ** 40;
-const sealedSize = z.number().int().min(1 + 32 + 16).max(SEALED_MAX_BYTES);
+const sealedSize = z
+    .number()
+    .int()
+    .min(1 + 32 + 16)
+    .max(SEALED_MAX_BYTES);
 const nodeFields = { parentId, keyVersion: version, wrappedKey, metadata, nameTag, signature };
+
+/** A sealed thumbnail: header, a padded WebP of at most 256 px and its tags. */
+export const THUMBNAIL_MAX_BYTES = 64 * 1024;
+/** Thumbnails one request may ask for: about one screen of rows. */
+export const THUMBNAILS_PAGE = 100;
+const thumbnail = z
+    .string()
+    .min(66)
+    .max(Math.ceil((THUMBNAIL_MAX_BYTES * 4) / 3))
+    .regex(BASE64URL);
 
 export const driveE2eeBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("state") }),
@@ -62,7 +84,12 @@ export const driveE2eeBody = z.discriminatedUnion("op", [
         rootSignature: signature.optional()
     }),
     z.object({ op: z.literal("sign-root"), dkVersion: version, rootSignature: signature }),
-    z.object({ op: z.literal("replace-root"), dkVersion: version, rootEnvelope: hybridKeyEnvelope, rootSignature: signature }),
+    z.object({
+        op: z.literal("replace-root"),
+        dkVersion: version,
+        rootEnvelope: hybridKeyEnvelope,
+        rootSignature: signature
+    }),
     z.object({ op: z.literal("turn-on") }),
     z.object({ op: z.literal("turn-off") }),
     z.object({ op: z.literal("set-padding"), padding: z.boolean() }),
@@ -73,9 +100,18 @@ export const driveE2eeBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("nodes"), parentId, after: nodeId.optional() }),
     z.object({ op: z.literal("node"), id: nodeId }),
     z.object({ op: z.literal("create-folder"), id: nodeId, ...nodeFields }),
-    z.object({ op: z.literal("create-file"), id: nodeId, versionId: nodeId, blobId: nodeId, sealedSize, ...nodeFields }),
+    z.object({
+        op: z.literal("create-file"),
+        id: nodeId,
+        versionId: nodeId,
+        blobId: nodeId,
+        sealedSize,
+        ...nodeFields
+    }),
     z.object({ op: z.literal("update-node"), id: nodeId, ...nodeFields }),
-    z.object({ op: z.literal("delete-node"), id: nodeId })
+    z.object({ op: z.literal("delete-node"), id: nodeId }),
+    z.object({ op: z.literal("set-thumbnail"), id: nodeId, thumbnail }),
+    z.object({ op: z.literal("thumbnails"), ids: z.array(nodeId).min(1).max(THUMBNAILS_PAGE) })
 ]);
 
 export type DriveE2eeBody = z.infer<typeof driveE2eeBody>;
