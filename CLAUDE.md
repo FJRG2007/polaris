@@ -194,8 +194,8 @@ sourced mark instead of a redrawn icon - see `docs/notes/brand-pickers.md`.
 Every "add" screen that keeps a list - hosts, servers, router equipment, VPN
 servers, email senders, mail-server domains, NAS shares, network-filter
 devices, external analytics sites, notification destinations, task statuses,
-and project and signed webhooks - shares one comparison instead of each
-writing its own:
+Polar's trusted and blocked sites, and project and signed webhooks - shares
+one comparison instead of each writing its own:
 `listEntryKey`/`emailEntryKey`/`findListed` in `apps/web/src/lib/list-entry.ts`.
 An address compares with its scheme, host case, a trailing dot or slash and the
 scheme's default port ignored (`https://x/`, `x` and `http://x:80` are one

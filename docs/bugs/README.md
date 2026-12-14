@@ -384,3 +384,5 @@ row by hand when its status changes.
 | BUG-0393 | A Polar chat started a Claude Code session on its own, and a stopped session came back | Polar; Code sessions | Fixed, watching | dashboard/apps/web/src/lib/mcp/tools/sessions.ts | 2026-12-14 |
 | BUG-0394 | Deleted Polar chats and Code sessions come back, and a Claude chat could not be deleted | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/threads.ts | 2026-12-14 |
 | BUG-0392 | A provider's sign-in page, shown during a round trip, had no way back | Desktop app | Fixed | clients/desktop/src/main/navigation.ts | 2026-12-14 |
+| BUG-0391 | Polar asks again and again for what was already approved | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/permission-gate.ts, dashboard/apps/web/src/lib/polar/permission-mode.ts, dashboard/apps/web/src/app/api/polar/chat/route.ts, dashboard/apps/web/src/components/polar/elements/confirmation.tsx, dashboard/apps/extension/src/lib/polar-browser.ts | 2026-12-14 |
+| BUG-0392 | Linking a Google account from Calendar traps Polaris desktop on Google's sign-in | Calendar; Desktop | Open | not yet located | 2026-12-14 |

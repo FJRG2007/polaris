@@ -36,9 +36,10 @@
 
 - Permission modes (Ask / Auto / Bypass) in the composer, switched with
   Shift+Tab. Auto is the default for every account, existing ones included.
-  The cap is held on the server; an administrator lowers it in Polar's settings,
-  or with a role or group policy denying `polar.permissions.bypass` or
-  `polar.permissions.auto`.
+  The cap is a single deployment-wide setting (`maxPermissionMode` in Polar's
+  policy), held on the server; an administrator lowers it from "Most Polar may
+  do without asking" in Admin > Apps > Polar > Settings, and nobody can pick a
+  mode above it.
 - Always-allowed kinds of step, and trusted or blocked sites with `*.` for
   subdomains, stored per person on the server. A block wins over a trust.
 - Page reads and browser calls ask in numbered options: once, always for the
@@ -62,4 +63,4 @@ Polar's answer. Not exercised against a running deployment.
 ## If it happens again
 
 The tool name and input of the repeated card, the permission mode shown in the
-composer, and the rules listed under Polar settings > Permissions.
+composer, and the rules listed under Polar settings > Permissions and connectors.
