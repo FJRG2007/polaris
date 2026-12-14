@@ -31,7 +31,13 @@ export function thumbnailable(mimeType: string | null | undefined): boolean {
 
 /** A WebP of the picture, at most 256 px on its longer side; null where this browser cannot draw it. */
 export async function makeThumbnail(file: Blob): Promise<Uint8Array | null> {
-    if (!thumbnailable(file.type) || file.size > SOURCE_MAX_BYTES || typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") return null;
+    if (
+        !thumbnailable(file.type) ||
+        file.size > SOURCE_MAX_BYTES ||
+        typeof createImageBitmap !== "function" ||
+        typeof OffscreenCanvas !== "function"
+    )
+        return null;
     let bitmap: ImageBitmap | null = null;
     try {
         bitmap = await createImageBitmap(file);
@@ -53,7 +59,11 @@ export async function makeThumbnail(file: Blob): Promise<Uint8Array | null> {
 }
 
 /** Seal a thumbnail under the key derived from the file's content key. */
-export async function sealThumbnail(contentKey: Uint8Array, binding: content.ContentBinding, picture: Uint8Array): Promise<Uint8Array> {
+export async function sealThumbnail(
+    contentKey: Uint8Array,
+    binding: content.ContentBinding,
+    picture: Uint8Array
+): Promise<Uint8Array> {
     const framed = new Uint8Array(4 + picture.length);
     new DataView(framed.buffer).setUint32(0, picture.length);
     framed.set(picture, 4);
@@ -66,10 +76,19 @@ export async function sealThumbnail(contentKey: Uint8Array, binding: content.Con
 }
 
 /** Open a sealed thumbnail with the content key; throws for one that does not open or is malformed. */
-export async function openThumbnail(contentKey: Uint8Array, binding: content.ContentBinding, sealed: Uint8Array): Promise<Uint8Array> {
+export async function openThumbnail(
+    contentKey: Uint8Array,
+    binding: content.ContentBinding,
+    sealed: Uint8Array
+): Promise<Uint8Array> {
     const thumbKey = await content.thumbnailKey(contentKey);
     try {
-        const opener = await content.createContentOpener(thumbKey, binding, sealed.subarray(0, content.CONTENT_HEADER_BYTES), sealed.length);
+        const opener = await content.createContentOpener(
+            thumbKey,
+            binding,
+            sealed.subarray(0, content.CONTENT_HEADER_BYTES),
+            sealed.length
+        );
         const padded = await opener.open(0, sealed.subarray(content.CONTENT_HEADER_BYTES));
         if (padded.length < 4) throw new content.ContentOpenError();
         const length = new DataView(padded.buffer, padded.byteOffset).getUint32(0);
@@ -83,15 +102,26 @@ export async function openThumbnail(contentKey: Uint8Array, binding: content.Con
 /** The thumbnail of a listed file, opened with its folder's key; null when it has none or it does not open. */
 export async function openEntryThumbnail(
     parentKey: Uint8Array,
-    entry: { id: string; node: { versionId: string | null; wrappedKey: string; keyVersion: number } },
+    entry: {
+        id: string;
+        node: { versionId: string | null; wrappedKey: string; keyVersion: number };
+    },
     sealedText: string
 ): Promise<Uint8Array | null> {
     const versionId = entry.node.versionId;
     if (!versionId) return null;
     let contentKey: Uint8Array | null = null;
     try {
-        contentKey = await driveKeys.unwrapContentKey(parentKey, fromText(entry.node.wrappedKey), { nodeId: entry.id, versionId, keyVersion: entry.node.keyVersion });
-        return await openThumbnail(contentKey, { nodeId: entry.id, versionId }, fromText(sealedText));
+        contentKey = await driveKeys.unwrapContentKey(parentKey, fromText(entry.node.wrappedKey), {
+            nodeId: entry.id,
+            versionId,
+            keyVersion: entry.node.keyVersion
+        });
+        return await openThumbnail(
+            contentKey,
+            { nodeId: entry.id, versionId },
+            fromText(sealedText)
+        );
     } catch {
         return null;
     } finally {

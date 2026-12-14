@@ -49,7 +49,8 @@ function matches(row: Record<string, unknown>, where: Record<string, unknown>): 
             const value = row[field] as string;
             if ("in" in rule) return (rule as { in: unknown[] }).in.includes(value);
             if ("gt" in rule) return value > (rule as { gt: string }).gt;
-            if ("not" in rule) return row[field] !== undefined && row[field] !== (rule as { not: unknown }).not;
+            if ("not" in rule)
+                return row[field] !== undefined && row[field] !== (rule as { not: unknown }).not;
             return false;
         }
         return row[field] === rule;
@@ -275,7 +276,12 @@ const worker = vi.hoisted(() => ({ on: false }));
 vi.stubGlobal("navigator", {
     get serviceWorker() {
         return {
-            controller: worker.on ? { postMessage: (_message: unknown, ports: MessagePort[]) => ports[0]!.postMessage("polaris:e2ee-pong") } : null,
+            controller: worker.on
+                ? {
+                      postMessage: (_message: unknown, ports: MessagePort[]) =>
+                          ports[0]!.postMessage("polaris:e2ee-pong")
+                  }
+                : null,
             addEventListener: () => undefined
         };
     }
@@ -773,7 +779,8 @@ describe("encrypted Drive tree", () => {
         const uploading = tree.uploadFile(session, "root", fileOf("big.bin", 9 * 1024 * 1024, 4));
         await held.reached;
         // Time enough for the sealer to have the next blocks ready.
-        for (let tick = 0; tick < 20; tick++) await new Promise((resolve) => setTimeout(resolve, 5));
+        for (let tick = 0; tick < 20; tick++)
+            await new Promise((resolve) => setTimeout(resolve, 5));
         expect(routes.blockPuts.filter((url) => url.includes("&block="))).toEqual([
             expect.stringContaining("&block=0")
         ]);
@@ -813,7 +820,9 @@ describe("encrypted Drive tree", () => {
         const [old] = await listed(after, folder.id);
         const opened = await tree.openFile(after, old!);
         if ("error" in opened) throw new Error(opened.error);
-        expect(Buffer.from(await opened.arrayBuffer()).equals(Buffer.from(await file.arrayBuffer()))).toBe(true);
+        expect(
+            Buffer.from(await opened.arrayBuffer()).equals(Buffer.from(await file.arrayBuffer()))
+        ).toBe(true);
 
         // A move re-signs with the current key, which an unaware session then verifies.
         const moved = await tree.moveNode(after, old!, "root");
@@ -897,16 +906,29 @@ describe("encrypted Drive tree", () => {
         });
         expect(result).toBe("created");
         expect(fake.blobs.get(nodes.blobPath(blobId))?.length).toBe(size);
-        expect([...fake.blobs.keys()].filter((path) => path.includes(".joining-") || path.includes("/parts/"))).toEqual([]);
+        expect(
+            [...fake.blobs.keys()].filter(
+                (path) => path.includes(".joining-") || path.includes("/parts/")
+            )
+        ).toEqual([]);
     });
 
     it("makes folders on the drive one at a time per account, however many blocks arrive at once", async () => {
         const size = 9 * 1024 * 1024;
-        const ids = ["0193b1d2-0000-7000-8000-0000000000b1", "0193b1d2-0000-7000-8000-0000000000b2"];
+        const ids = [
+            "0193b1d2-0000-7000-8000-0000000000b1",
+            "0193b1d2-0000-7000-8000-0000000000b2"
+        ];
         await Promise.all(
             ids.flatMap((id) =>
                 [0, 1, 2].map((block) =>
-                    nodes.writeBlock(USER, id, size, block, new Response(new Uint8Array(nodes.blockBytes(size, block)!)).body!)
+                    nodes.writeBlock(
+                        USER,
+                        id,
+                        size,
+                        block,
+                        new Response(new Uint8Array(nodes.blockBytes(size, block)!)).body!
+                    )
                 )
             )
         );
@@ -915,9 +937,15 @@ describe("encrypted Drive tree", () => {
 
     it("lowercases ids before anything uses them", async () => {
         const { driveE2eeBody } = await import("@/lib/drive/e2ee/schemas");
-        const parsed = driveE2eeBody.parse({ op: "node", id: "0193B1D2-0000-7000-8000-0000000000AB" });
+        const parsed = driveE2eeBody.parse({
+            op: "node",
+            id: "0193B1D2-0000-7000-8000-0000000000AB"
+        });
         expect(parsed).toEqual({ op: "node", id: "0193b1d2-0000-7000-8000-0000000000ab" });
-        const listing = driveE2eeBody.parse({ op: "nodes", parentId: "0193B1D2-0000-7000-8000-0000000000AB" });
+        const listing = driveE2eeBody.parse({
+            op: "nodes",
+            parentId: "0193B1D2-0000-7000-8000-0000000000AB"
+        });
         expect(listing).toMatchObject({ parentId: "0193b1d2-0000-7000-8000-0000000000ab" });
     });
 
@@ -967,23 +995,53 @@ describe("encrypted Drive tree", () => {
         await tree.uploadFile(session, "root", fileOf("b.bin", 10, 2));
         const [a, b] = await listed(session, "root");
         const picture = Uint8Array.from({ length: 900 }, (_, index) => index & 0xff);
-        const contentKey = await driveKeys.unwrapContentKey(session.folderKeys.get("root")!, Buffer.from(a!.node.wrappedKey, "base64url"), {
-            nodeId: a!.id,
-            versionId: a!.node.versionId!,
-            keyVersion: 1
-        });
-        const sealed = await thumbs.sealThumbnail(contentKey, { nodeId: a!.id, versionId: a!.node.versionId! }, picture);
+        const contentKey = await driveKeys.unwrapContentKey(
+            session.folderKeys.get("root")!,
+            Buffer.from(a!.node.wrappedKey, "base64url"),
+            {
+                nodeId: a!.id,
+                versionId: a!.node.versionId!,
+                keyVersion: 1
+            }
+        );
+        const sealed = await thumbs.sealThumbnail(
+            contentKey,
+            { nodeId: a!.id, versionId: a!.node.versionId! },
+            picture
+        );
         expect(Buffer.from(sealed).includes(Buffer.from(picture.slice(0, 32)))).toBe(false);
         const text = Buffer.from(sealed).toString("base64url");
-        const stored = await handleDriveE2ee(new Request("http://polaris.test/api/drive/e2ee", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "set-thumbnail", id: a!.id, thumbnail: text }) }));
+        const stored = await handleDriveE2ee(
+            new Request("http://polaris.test/api/drive/e2ee", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ op: "set-thumbnail", id: a!.id, thumbnail: text })
+            })
+        );
         expect(stored.status).toBe(200);
-        const asked = await handleDriveE2ee(new Request("http://polaris.test/api/drive/e2ee", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "thumbnails", ids: [a!.id, b!.id] }) }));
-        const answer = (await asked.json()) as { thumbnails: Record<string, string>; };
+        const asked = await handleDriveE2ee(
+            new Request("http://polaris.test/api/drive/e2ee", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ op: "thumbnails", ids: [a!.id, b!.id] })
+            })
+        );
+        const answer = (await asked.json()) as { thumbnails: Record<string, string> };
         expect(Object.keys(answer.thumbnails)).toEqual([a!.id]);
-        const opened = await thumbs.openEntryThumbnail(session.folderKeys.get("root")!, a!, answer.thumbnails[a!.id]!);
+        const opened = await thumbs.openEntryThumbnail(
+            session.folderKeys.get("root")!,
+            a!,
+            answer.thumbnails[a!.id]!
+        );
         expect(opened && Buffer.from(opened).equals(Buffer.from(picture))).toBe(true);
         // Presented as another file's thumbnail, it does not open.
-        expect(await thumbs.openEntryThumbnail(session.folderKeys.get("root")!, b!, answer.thumbnails[a!.id]!)).toBeNull();
+        expect(
+            await thumbs.openEntryThumbnail(
+                session.folderKeys.get("root")!,
+                b!,
+                answer.thumbnails[a!.id]!
+            )
+        ).toBeNull();
     });
 
     it("zips a folder with its subfolders from files it opened and verified", async () => {
@@ -1001,8 +1059,16 @@ describe("encrypted Drive tree", () => {
         if (!(zipped instanceof Blob)) throw new Error(zipped.error);
         const { default: JSZip } = await import("jszip");
         const archive = await JSZip.loadAsync(await zipped.arrayBuffer());
-        expect(Buffer.from(await archive.file("plan.txt")!.async("uint8array")).equals(Buffer.from(await one.arrayBuffer()))).toBe(true);
-        expect(Buffer.from(await archive.file("Day 1/map.bin")!.async("uint8array")).equals(Buffer.from(await two.arrayBuffer()))).toBe(true);
+        expect(
+            Buffer.from(await archive.file("plan.txt")!.async("uint8array")).equals(
+                Buffer.from(await one.arrayBuffer())
+            )
+        ).toBe(true);
+        expect(
+            Buffer.from(await archive.file("Day 1/map.bin")!.async("uint8array")).equals(
+                Buffer.from(await two.arrayBuffer())
+            )
+        ).toBe(true);
 
         const row = [...fake.nodes.values()].find((item) => item.parentId === inner.id)!;
         const path = nodes.blobPath(row.blobId as string);
@@ -1020,13 +1086,20 @@ describe("encrypted Drive tree", () => {
         await tree.uploadFile(session, top.id, fileOf("b.bin", 100, 2));
         const [folder] = await listed(session, "root");
         const stop = new AbortController();
-        const zipped = await zips.zipFolder(session, folder!, { signal: stop.signal, onFile: () => stop.abort() });
+        const zipped = await zips.zipFolder(session, folder!, {
+            signal: stop.signal,
+            onFile: () => stop.abort()
+        });
         expect(zipped).toEqual({ error: "stopped" });
     });
 
     it("forgets every stream a session opened once the session closes", async () => {
         const session = await newSession();
-        await tree.uploadFile(session, "root", new File([fileOf("song.mp3", 50_000, 3)], "song.mp3", { type: "audio/mpeg" }));
+        await tree.uploadFile(
+            session,
+            "root",
+            new File([fileOf("song.mp3", 50_000, 3)], "song.mp3", { type: "audio/mpeg" })
+        );
         const [entry] = await listed(session, "root");
         worker.on = true;
         const url = await streams.openStream(session, entry!);

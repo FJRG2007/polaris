@@ -517,7 +517,9 @@ export function EncryptedView({
                 signal: stop.signal,
                 onFile: (done, total) => {
                     if (!stop.signal.aborted)
-                        setBusy(t("encrypted.zippingProgress", { name: folder.name ?? "", done, total }));
+                        setBusy(
+                            t("encrypted.zippingProgress", { name: folder.name ?? "", done, total })
+                        );
                 }
             });
         } catch {
@@ -528,7 +530,12 @@ export function EncryptedView({
         }
         if (session.current !== open) return;
         if (!(zipped instanceof Blob)) {
-            if (zipped.error !== "stopped") setNotice(t(`encrypted.errors.zip.${zipped.error === "too-big" ? "tooBig" : zipped.error === "too-many" ? "tooMany" : zipped.error}`));
+            if (zipped.error !== "stopped")
+                setNotice(
+                    t(
+                        `encrypted.errors.zip.${zipped.error === "too-big" ? "tooBig" : zipped.error === "too-many" ? "tooMany" : zipped.error}`
+                    )
+                );
             return;
         }
         save(zipped, `${folder.name}.zip`);
@@ -1264,7 +1271,6 @@ function EntryRow({
         >
             {thumbnail ? (
                 // An object URL of bytes opened in this tab; never a server address.
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={thumbnail} alt="" className="size-8 shrink-0 rounded object-cover" />
             ) : (
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -1298,7 +1304,11 @@ function EntryRow({
                     <DropdownMenuContent align="end">
                         {readable ? (
                             <DropdownMenuItem onSelect={onDownload}>
-                                {t(entry.kind === "folder" ? "encrypted.downloadZip" : "encrypted.download")}
+                                {t(
+                                    entry.kind === "folder"
+                                        ? "encrypted.downloadZip"
+                                        : "encrypted.download"
+                                )}
                             </DropdownMenuItem>
                         ) : null}
                         {write && readable ? (

@@ -589,7 +589,11 @@ export async function uploadFile(
         await (async () => {
             const picture = await thumbs.makeThumbnail(file);
             if (!picture) return;
-            const sealedThumb = await thumbs.sealThumbnail(contentKey, { nodeId: id, versionId }, picture);
+            const sealedThumb = await thumbs.sealThumbnail(
+                contentKey,
+                { nodeId: id, versionId },
+                picture
+            );
             await post<{ id: string }>({ op: "set-thumbnail", id, thumbnail: toText(sealedThumb) });
         })().catch(() => undefined);
         return { id };
@@ -991,19 +995,34 @@ export async function openPath(
  * object URLs the caller revokes. Asked a screen at a time; a file without
  * one, or one that does not open, is left out.
  */
-export async function loadThumbnails(session: DriveSession, entries: ReadonlyArray<SealedEntry>): Promise<Map<string, string>> {
-    const wanted = entries.filter((entry) => entry.kind === "file" && thumbs.thumbnailable(entry.mimeType) && entry.node.versionId);
+export async function loadThumbnails(
+    session: DriveSession,
+    entries: ReadonlyArray<SealedEntry>
+): Promise<Map<string, string>> {
+    const wanted = entries.filter(
+        (entry) =>
+            entry.kind === "file" && thumbs.thumbnailable(entry.mimeType) && entry.node.versionId
+    );
     const urls = new Map<string, string>();
     for (let at = 0; at < wanted.length; at += 100) {
         const page = wanted.slice(at, at + 100);
-        const answer = await post<{ thumbnails: Record<string, string> }>({ op: "thumbnails", ids: page.map((entry) => entry.id) });
+        const answer = await post<{ thumbnails: Record<string, string> }>({
+            op: "thumbnails",
+            ids: page.map((entry) => entry.id)
+        });
         if (!answer.data) break;
         for (const entry of page) {
             const sealed = answer.data.thumbnails[entry.id];
             const parentKey = session.folderKeys.get(entry.parentId);
             if (!sealed || !parentKey) continue;
             const picture = await thumbs.openEntryThumbnail(parentKey, entry, sealed);
-            if (picture) urls.set(entry.id, URL.createObjectURL(new Blob([picture as Uint8Array<ArrayBuffer>], { type: "image/webp" })));
+            if (picture)
+                urls.set(
+                    entry.id,
+                    URL.createObjectURL(
+                        new Blob([picture as Uint8Array<ArrayBuffer>], { type: "image/webp" })
+                    )
+                );
         }
     }
     return urls;

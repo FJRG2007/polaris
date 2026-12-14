@@ -53,7 +53,10 @@ export interface StreamAnswer {
  * does not). Without one, a file opens whole.
  */
 export async function canStream(): Promise<boolean> {
-    const worker = typeof navigator !== "undefined" && "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
+    const worker =
+        typeof navigator !== "undefined" && "serviceWorker" in navigator
+            ? navigator.serviceWorker.controller
+            : null;
     if (!worker) return false;
     const channel = new MessageChannel();
     return new Promise<boolean>((resolve) => {
@@ -72,28 +75,63 @@ export async function canStream(): Promise<boolean> {
  * its manifest was kept in its metadata); "tampered" when its record or
  * header does not verify.
  */
-export async function openStream(session: DriveSession, entry: SealedEntry): Promise<string | null | "tampered"> {
+export async function openStream(
+    session: DriveSession,
+    entry: SealedEntry
+): Promise<string | null | "tampered"> {
     const parentKey = session.folderKeys.get(entry.parentId);
     const { versionId, sealedSize } = entry.node;
     const manifestText = entry.metadata?.manifest;
-    if (!parentKey || entry.kind !== "file" || !versionId || sealedSize === null || entry.size === null || typeof manifestText !== "string") return null;
+    if (
+        !parentKey ||
+        entry.kind !== "file" ||
+        !versionId ||
+        sealedSize === null ||
+        entry.size === null ||
+        typeof manifestText !== "string"
+    )
+        return null;
     if (!(await canStream())) return null;
     const wrapped = fromText(entry.node.wrappedKey);
     const record = [entry.id, versionId, entry.size, fromText(manifestText), wrapped];
-    if (!(await driveKeys.verifyDriveRecord(session.signPublicKey, fromText(entry.node.signature), "version", record))) return "tampered";
+    if (
+        !(await driveKeys.verifyDriveRecord(
+            session.signPublicKey,
+            fromText(entry.node.signature),
+            "version",
+            record
+        ))
+    )
+        return "tampered";
     let contentKey: Uint8Array;
     try {
-        contentKey = await driveKeys.unwrapContentKey(parentKey, wrapped, { nodeId: entry.id, versionId, keyVersion: entry.node.keyVersion });
+        contentKey = await driveKeys.unwrapContentKey(parentKey, wrapped, {
+            nodeId: entry.id,
+            versionId,
+            keyVersion: entry.node.keyVersion
+        });
     } catch {
         return "tampered";
     }
     try {
         const header = await sealedBytes(entry.id, 0, content.CONTENT_HEADER_BYTES, sealedSize);
         if (!header) return null;
-        const opener = await content.createContentOpener(contentKey, { nodeId: entry.id, versionId }, header, sealedSize);
+        const opener = await content.createContentOpener(
+            contentKey,
+            { nodeId: entry.id, versionId },
+            header,
+            sealedSize
+        );
         if (closedSessions.has(session)) return null;
         const token = crypto.randomUUID();
-        streams.set(token, { session, entry, size: entry.size, sealedSize, mimeType: entry.mimeType ?? "application/octet-stream", opener });
+        streams.set(token, {
+            session,
+            entry,
+            size: entry.size,
+            sealedSize,
+            mimeType: entry.mimeType ?? "application/octet-stream",
+            opener
+        });
         listen();
         return `${STREAM_PREFIX}${token}`;
     } catch (error) {
@@ -117,7 +155,12 @@ export function closeStreams(session: DriveSession): void {
 }
 
 /** Sealed bytes `[start, end)` of a file's blob; a source without ranged reads answers whole and is cut here. */
-async function sealedBytes(nodeId: string, start: number, end: number, sealedSize: number): Promise<Uint8Array | null> {
+async function sealedBytes(
+    nodeId: string,
+    start: number,
+    end: number,
+    sealedSize: number
+): Promise<Uint8Array | null> {
     const response = await fetch(`${BLOB_ROUTE}?node=${nodeId}`, {
         credentials: "same-origin",
         cache: "no-store",
@@ -130,7 +173,10 @@ async function sealedBytes(nodeId: string, start: number, end: number, sealedSiz
 }
 
 /** The clear range a Range header asks for, bounded to the file and to one answer. */
-export function clearRange(header: string | null, size: number): { start: number; end: number } | null {
+export function clearRange(
+    header: string | null,
+    size: number
+): { start: number; end: number } | null {
     if (size === 0) return null;
     const match = header ? RANGE.exec(header.trim()) : null;
     let start = 0;
@@ -149,16 +195,29 @@ export function clearRange(header: string | null, size: number): { start: number
 }
 
 /** Answer one range of a stream: 206 with the clear bytes, 416 outside the file, 404 for a stream this tab does not hold. */
-export async function answerRange(token: string, rangeHeader: string | null): Promise<StreamAnswer> {
+export async function answerRange(
+    token: string,
+    rangeHeader: string | null
+): Promise<StreamAnswer> {
     const stream = streams.get(token);
     if (!stream) return { status: 404, headers: {}, body: null };
     const range = clearRange(rangeHeader, stream.size);
-    if (!range) return { status: 416, headers: { "content-range": `bytes */${stream.size}` }, body: null };
+    if (!range)
+        return { status: 416, headers: { "content-range": `bytes */${stream.size}` }, body: null };
     try {
         const cipher = content.cipherRangeFor(range.start, range.end, stream.sealedSize);
-        const sealed = await sealedBytes(stream.entry.id, cipher.cipherStart, cipher.cipherEnd, stream.sealedSize);
+        const sealed = await sealedBytes(
+            stream.entry.id,
+            cipher.cipherStart,
+            cipher.cipherEnd,
+            stream.sealedSize
+        );
         if (!sealed) return { status: 502, headers: {}, body: null };
-        const clear = await content.openContentRange(stream.opener, { ...range, firstChunk: cipher.firstChunk }, sealed);
+        const clear = await content.openContentRange(
+            stream.opener,
+            { ...range, firstChunk: cipher.firstChunk },
+            sealed
+        );
         const body = clear.slice().buffer;
         return {
             status: 206,
@@ -184,8 +243,8 @@ function listen(): void {
         const data = event.data as { type?: unknown; token?: unknown; range?: unknown } | null;
         const port = event.ports[0];
         if (!port || data?.type !== "polaris:e2ee-range" || typeof data.token !== "string") return;
-        void answerRange(data.token, typeof data.range === "string" ? data.range : null).then((answer) =>
-            port.postMessage(answer, answer.body ? [answer.body] : [])
+        void answerRange(data.token, typeof data.range === "string" ? data.range : null).then(
+            (answer) => port.postMessage(answer, answer.body ? [answer.body] : [])
         );
     });
 }

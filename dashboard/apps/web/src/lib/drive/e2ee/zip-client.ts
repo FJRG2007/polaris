@@ -16,10 +16,14 @@ export const ZIP_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 /** Items one zip may walk, folders included. */
 export const ZIP_MAX_ITEMS = 10_000;
 
-export type ZipError = "too-big" | "too-many" | "tampered" | "locked" | "offline" | "failed" | "stopped";
+export type ZipError =
+    "too-big" | "too-many" | "tampered" | "locked" | "offline" | "failed" | "stopped";
 
 /** The folder's files with their paths inside it, opened folder by folder. */
-async function walk(session: tree.DriveSession, folder: tree.SealedEntry): Promise<{ files: { path: string; entry: tree.SealedEntry }[]; folders: string[] } | ZipError> {
+async function walk(
+    session: tree.DriveSession,
+    folder: tree.SealedEntry
+): Promise<{ files: { path: string; entry: tree.SealedEntry }[]; folders: string[] } | ZipError> {
     const files: { path: string; entry: tree.SealedEntry }[] = [];
     const folders: string[] = [];
     let bytes = 0;
@@ -29,7 +33,12 @@ async function walk(session: tree.DriveSession, folder: tree.SealedEntry): Promi
         const { entry, path } = queue.shift()!;
         if (!(await tree.openFolder(session, entry))) return "tampered";
         const listed = await tree.listFolder(session, entry.id);
-        if ("error" in listed) return listed.error === "offline" ? "offline" : listed.error === "locked" ? "locked" : "failed";
+        if ("error" in listed)
+            return listed.error === "offline"
+                ? "offline"
+                : listed.error === "locked"
+                  ? "locked"
+                  : "failed";
         for (const child of listed.entries) {
             if (++items > ZIP_MAX_ITEMS) return "too-many";
             if (!child.name) return "tampered";

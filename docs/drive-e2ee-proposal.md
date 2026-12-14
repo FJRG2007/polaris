@@ -13,21 +13,21 @@ administrator recovery** - a personal printable recovery kit is the way back.
 
 ## 1. What others did, and where they fall short
 
-| Product | Technique worth taking | Where it falls short |
-| --- | --- | --- |
-| SpiderOak One / CrossClave | "No knowledge": nested scoped keys per folder and file [1] | ShareRooms publish the room's keys, so sharing ends no-knowledge [2] |
-| Proton Drive | Node keys wrapped by the parent's; names under the parent key; 4 MB blocks with chained hashes signed by the uploader [3] | Drive searches names only; content search exists only in Mail, as a per-browser index [4][5]; 30 s-plus thumbnail loads reported [6] |
-| MEGA | Per-file keys, client-side thumbnails | Five attacks by a malicious server, four practical, up to full file recovery, from unauthenticated key wrapping [7] |
-| Cryptomator | Vault on any storage; names under AES-SIV bound to the parent directory; 32 KiB AES-GCM chunks numbered in the AAD [8] | Tree shape and sizes visible; no sharing, no search |
-| Filen | 1 MB AES-256-GCM chunks, metadata sealed under the master key [9] | Its own whitepaper is marked out of date [10] |
-| Internxt | - | Audits found access to decrypted files and broken name encryption [11] |
-| Sync.com, Tresorit, pCloud, Icedrive, Seafile | - | CCS 2024: serious flaws in four of five - folder injection, tampering, unauthenticated keys [12] |
-| Nextcloud E2EE | Per-folder metadata keys | Three severe attacks despite two audits [13]; encrypted folders absent from the web interface, no server search [14] |
-| Keybase KBFS | Folder keys rotated for future writes when a device is revoked [15] | Old content stays readable to the revoked device's past copies |
-| Peergos | Cryptree (from Wuala): one capability serves people and secret links; hides names, sizes, thumbnails, tree shape; no convergent encryption [16][17] | Heavier reads; post-quantum gap for shares [17] |
-| Skiff | Documents and live co-editing under a per-document session key [18] | Shut down; shows encrypted co-editing works |
-| Ente Photos | All ML on the device (faces, CLIP search); the indexes are encrypted before they sync [19] | No face recognition on the web client [19] |
-| Apple Advanced Data Protection | iCloud Drive end to end; needs a recovery key or contact first; Apple cannot help after [20] | Web access is off by default once enabled [20] |
+| Product                                       | Technique worth taking                                                                                                                              | Where it falls short                                                                                                                 |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| SpiderOak One / CrossClave                    | "No knowledge": nested scoped keys per folder and file [1]                                                                                          | ShareRooms publish the room's keys, so sharing ends no-knowledge [2]                                                                 |
+| Proton Drive                                  | Node keys wrapped by the parent's; names under the parent key; 4 MB blocks with chained hashes signed by the uploader [3]                           | Drive searches names only; content search exists only in Mail, as a per-browser index [4][5]; 30 s-plus thumbnail loads reported [6] |
+| MEGA                                          | Per-file keys, client-side thumbnails                                                                                                               | Five attacks by a malicious server, four practical, up to full file recovery, from unauthenticated key wrapping [7]                  |
+| Cryptomator                                   | Vault on any storage; names under AES-SIV bound to the parent directory; 32 KiB AES-GCM chunks numbered in the AAD [8]                              | Tree shape and sizes visible; no sharing, no search                                                                                  |
+| Filen                                         | 1 MB AES-256-GCM chunks, metadata sealed under the master key [9]                                                                                   | Its own whitepaper is marked out of date [10]                                                                                        |
+| Internxt                                      | -                                                                                                                                                   | Audits found access to decrypted files and broken name encryption [11]                                                               |
+| Sync.com, Tresorit, pCloud, Icedrive, Seafile | -                                                                                                                                                   | CCS 2024: serious flaws in four of five - folder injection, tampering, unauthenticated keys [12]                                     |
+| Nextcloud E2EE                                | Per-folder metadata keys                                                                                                                            | Three severe attacks despite two audits [13]; encrypted folders absent from the web interface, no server search [14]                 |
+| Keybase KBFS                                  | Folder keys rotated for future writes when a device is revoked [15]                                                                                 | Old content stays readable to the revoked device's past copies                                                                       |
+| Peergos                                       | Cryptree (from Wuala): one capability serves people and secret links; hides names, sizes, thumbnails, tree shape; no convergent encryption [16][17] | Heavier reads; post-quantum gap for shares [17]                                                                                      |
+| Skiff                                         | Documents and live co-editing under a per-document session key [18]                                                                                 | Shut down; shows encrypted co-editing works                                                                                          |
+| Ente Photos                                   | All ML on the device (faces, CLIP search); the indexes are encrypted before they sync [19]                                                          | No face recognition on the web client [19]                                                                                           |
+| Apple Advanced Data Protection                | iCloud Drive end to end; needs a recovery key or contact first; Apple cannot help after [20]                                                        | Web access is off by default once enabled [20]                                                                                       |
 
 Lessons: authenticate every key wrap and every piece of metadata, bind
 ciphertext to where it lives, sign what a server could inject, never let the
@@ -178,18 +178,18 @@ shelves that do not opt in stay plain and browsable, as today.
 
 ### 3.11 What the server can no longer do, and its replacement
 
-| Server feature | Replacement |
-| --- | --- |
-| Thumbnails, previews | Made and sealed on the device (3.5) |
-| Recursive name search | Device index and segments (3.6) |
-| Office import, export, PDF | Worker in the client (3.7) |
-| Selection as zip (`download-zip`) | Streaming zip written in the Service Worker |
-| Archive password detection | Reads the first opened chunk on the client |
-| VirusTotal or other scanning | Optional hash lookup from the client when opening a file somebody else shared; dangerous-type warning from the sealed metadata |
-| Google-linked office files | Cannot be zero knowledge (Google reads them); labeled as not end-to-end encrypted, or refused (decision 6) |
-| Polar and MCP `drive_*` tools | Run on a device that holds the keys, or a visible per-folder grant to a server-run member, as in chat (decision 6) |
-| Third-party WebDAV/rclone | Not possible without a Polaris client; the CLI and desktop client do the crypto |
-| Disk moves, quota, folder sizes | Unchanged: blobs are opaque and their sizes are known |
+| Server feature                    | Replacement                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Thumbnails, previews              | Made and sealed on the device (3.5)                                                                                            |
+| Recursive name search             | Device index and segments (3.6)                                                                                                |
+| Office import, export, PDF        | Worker in the client (3.7)                                                                                                     |
+| Selection as zip (`download-zip`) | Streaming zip written in the Service Worker                                                                                    |
+| Archive password detection        | Reads the first opened chunk on the client                                                                                     |
+| VirusTotal or other scanning      | Optional hash lookup from the client when opening a file somebody else shared; dangerous-type warning from the sealed metadata |
+| Google-linked office files        | Cannot be zero knowledge (Google reads them); labeled as not end-to-end encrypted, or refused (decision 6)                     |
+| Polar and MCP `drive_*` tools     | Run on a device that holds the keys, or a visible per-folder grant to a server-run member, as in chat (decision 6)             |
+| Third-party WebDAV/rclone         | Not possible without a Polaris client; the CLI and desktop client do the crypto                                                |
+| Disk moves, quota, folder sizes   | Unchanged: blobs are opaque and their sizes are known                                                                          |
 
 ### 3.12 Deduplication
 
@@ -210,15 +210,15 @@ before migration starts, as Apple does [20].
 
 ## 4. Performance budget
 
-| Path | Budget |
-| --- | --- |
-| Upload and download | Encryption under 5% of transfer time at 1 Gbit/s; tag overhead 0.024% (16 bytes per 64 KiB); a Worker per transfer, nothing on the main thread |
-| Folder listing (1,000 entries) | Names sealed in one manifest page per 1,000 entries: one decrypt, under 5 ms after the bytes arrive |
-| Thumbnail | 4-24 KiB sealed, under 1 ms to open; no extra round trip |
-| First frame, seek | Same round trips as today; header cached with the listing |
-| Search | First results from the device index under 50 ms; segments fetched once and cached |
-| Office keystroke to peer | Seal and relay under 2 ms over today |
-| Phone | Thumbnails and indexing only while charging or in the foreground, never blocking an upload |
+| Path                           | Budget                                                                                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Upload and download            | Encryption under 5% of transfer time at 1 Gbit/s; tag overhead 0.024% (16 bytes per 64 KiB); a Worker per transfer, nothing on the main thread |
+| Folder listing (1,000 entries) | Names sealed in one manifest page per 1,000 entries: one decrypt, under 5 ms after the bytes arrive                                            |
+| Thumbnail                      | 4-24 KiB sealed, under 1 ms to open; no extra round trip                                                                                       |
+| First frame, seek              | Same round trips as today; header cached with the listing                                                                                      |
+| Search                         | First results from the device index under 50 ms; segments fetched once and cached                                                              |
+| Office keystroke to peer       | Seal and relay under 2 ms over today                                                                                                           |
+| Phone                          | Thumbnails and indexing only while charging or in the foreground, never blocking an upload                                                     |
 
 Phase 0 measures AES-GCM throughput in WebCrypto and the Rust build on a
 low-end Android phone and desktop browsers; any path that misses its budget
@@ -246,18 +246,18 @@ blocks the phase that needs it.
 
 Agent wall-clock, behind a pilot flag and kill switch as chat did.
 
-| Phase | Scope | Effort |
-| --- | --- | --- |
-| 0 | Format, key hierarchy, Drive locks, recovery kit, test vectors, throughput measurements | 3 days |
-| 1 | Sealed upload, download, listing and names for new files in a pilot drive | 5 days |
-| 2 | Client thumbnails, viewers on decrypted streams, Service Worker seeking, zip | 4 days |
-| 3 | Sharing to people, links with the key in the fragment, drop points, revocation | 4 days |
-| 4 | Device index and shared segments | 3 days |
-| 5 | Office: sealed snapshots and updates, client import and export | 5 days |
-| 6 | Encrypted versions | 2 days |
-| 7 | Migration, holding area, purge | 4 days |
-| 8 | Org shelf opt-in, NAS and cloud backends, native clients | 4 days |
-| 9 | External cryptographic audit before general launch | outside |
+| Phase | Scope                                                                                   | Effort  |
+| ----- | --------------------------------------------------------------------------------------- | ------- |
+| 0     | Format, key hierarchy, Drive locks, recovery kit, test vectors, throughput measurements | 3 days  |
+| 1     | Sealed upload, download, listing and names for new files in a pilot drive               | 5 days  |
+| 2     | Client thumbnails, viewers on decrypted streams, Service Worker seeking, zip            | 4 days  |
+| 3     | Sharing to people, links with the key in the fragment, drop points, revocation          | 4 days  |
+| 4     | Device index and shared segments                                                        | 3 days  |
+| 5     | Office: sealed snapshots and updates, client import and export                          | 5 days  |
+| 6     | Encrypted versions                                                                      | 2 days  |
+| 7     | Migration, holding area, purge                                                          | 4 days  |
+| 8     | Org shelf opt-in, NAS and cloud backends, native clients                                | 4 days  |
+| 9     | External cryptographic audit before general launch                                      | outside |
 
 About 34 agent days, then the audit.
 
@@ -328,18 +328,18 @@ of a leaked old `DK` only once the tree layer re-keys the root's children.
 After a rotation the kit gate asks for a new kit, since the old one opens only
 the old `AK`.
 
-| Milestone | State |
-| --- | --- |
-| Crypto core: content format, key commitment, seekable chunks, Padme, key wraps, sealed names and tags, signed records, grant keys (`chat-crypto` `drive-content`, `drive-keys`) | Built, tested |
-| Key management: `DriveE2eeAccount`, the route `/api/drive/e2ee`, the browser half (`lib/drive/e2ee/key-client.ts`), the kit gate, turn on/off | Built, tested; screen in Drive settings (`drive/settings/drive-encryption.tsx`) |
-| Migration ledger (`DriveE2eeItem`) and purge rules (14 days, never while reverting) | Ledger and rules built; the sweep that seals and purges is not |
-| Agent grants (`DriveE2eeGrant`): request, approve from another session, expiry, key destruction | Built, tested; not wired into Polar or MCP tools yet |
-| Node tree (`DriveE2eeNode`): sealed names, wrapped folder and content keys, name tags, signed folder and version records | Built, tested (`lib/drive/e2ee/nodes.ts`, `tree-client.ts`) |
-| Upload, download, listing, new folder, rename, move, delete for new files | Built, tested end to end over a fake database and drive. The "Encrypted" location of the Drive explorer (`/drive?c=encrypted:drive`; `/drive/encrypted` redirects there), shown while the account's encryption is on. Uploads go in 4 MiB blocks, three in parallel, each retried on its own and skipped when already in; the commit joins them into one blob |
-| Thumbnails, viewers on decrypted streams, Service Worker seeking, zip | Built, tested over the fake database and drive: picture thumbnails made and sealed on the uploading device (`lib/drive/e2ee/thumbnails.ts`, column `DriveE2eeNode.thumbnail`); audio and video play and seek through the service worker (`stream-client.ts`, `public/sw.js`); a folder downloads as a zip built in the tab (`zip-client.ts`). Other files still open whole, verified, in the viewer. Not exercised in a real browser on this machine |
-| Sharing to people and by link, unshare rotation, "Re-encrypt now" | Not started |
-| Search index and segments, Office, versions | Not started |
-| Settings screen (switch, kit check, grant approvals) | Switch and kit check built; grant approvals not |
+| Milestone                                                                                                                                                                       | State                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Crypto core: content format, key commitment, seekable chunks, Padme, key wraps, sealed names and tags, signed records, grant keys (`chat-crypto` `drive-content`, `drive-keys`) | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Key management: `DriveE2eeAccount`, the route `/api/drive/e2ee`, the browser half (`lib/drive/e2ee/key-client.ts`), the kit gate, turn on/off                                   | Built, tested; screen in Drive settings (`drive/settings/drive-encryption.tsx`)                                                                                                                                                                                                                                                                                                                                                                      |
+| Migration ledger (`DriveE2eeItem`) and purge rules (14 days, never while reverting)                                                                                             | Ledger and rules built; the sweep that seals and purges is not                                                                                                                                                                                                                                                                                                                                                                                       |
+| Agent grants (`DriveE2eeGrant`): request, approve from another session, expiry, key destruction                                                                                 | Built, tested; not wired into Polar or MCP tools yet                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Node tree (`DriveE2eeNode`): sealed names, wrapped folder and content keys, name tags, signed folder and version records                                                        | Built, tested (`lib/drive/e2ee/nodes.ts`, `tree-client.ts`)                                                                                                                                                                                                                                                                                                                                                                                          |
+| Upload, download, listing, new folder, rename, move, delete for new files                                                                                                       | Built, tested end to end over a fake database and drive. The "Encrypted" location of the Drive explorer (`/drive?c=encrypted:drive`; `/drive/encrypted` redirects there), shown while the account's encryption is on. Uploads go in 4 MiB blocks, three in parallel, each retried on its own and skipped when already in; the commit joins them into one blob                                                                                        |
+| Thumbnails, viewers on decrypted streams, Service Worker seeking, zip                                                                                                           | Built, tested over the fake database and drive: picture thumbnails made and sealed on the uploading device (`lib/drive/e2ee/thumbnails.ts`, column `DriveE2eeNode.thumbnail`); audio and video play and seek through the service worker (`stream-client.ts`, `public/sw.js`); a folder downloads as a zip built in the tab (`zip-client.ts`). Other files still open whole, verified, in the viewer. Not exercised in a real browser on this machine |
+| Sharing to people and by link, unshare rotation, "Re-encrypt now"                                                                                                               | Not started                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Search index and segments, Office, versions                                                                                                                                     | Not started                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Settings screen (switch, kit check, grant approvals)                                                                                                                            | Switch and kit check built; grant approvals not                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ### Deviations from the design, and why
 
