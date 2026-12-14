@@ -147,9 +147,9 @@ export function describeOrigin(
 }
 
 /** Every live session a user holds, newest first, as stored. */
-async function liveSessionRows(userId: string) {
+async function liveSessionRows(userId: string, only?: readonly string[]) {
     return prisma.session.findMany({
-        where: { userId, expiresAt: { gt: new Date() } },
+        where: { userId, expiresAt: { gt: new Date() }, ...(only ? { id: { in: [...only] } } : {}) },
         orderBy: { createdAt: "desc" },
         select: {
             id: true,
@@ -269,6 +269,18 @@ function toSessionView(
  * reading somebody else's list passes their own and gets no match, which is
  * exactly right - none of those sessions is the one they are reading from.
  */
+/** Which of the sessions that let these rows in are still live, for a list read
+ *  only in part - where the rows alone cannot say. */
+async function liveAuthorizers(userId: string, rows: readonly SessionRow[]): Promise<ReadonlySet<string>> {
+    const ids = [...new Set(rows.flatMap((row) => row.state?.authorizedBySessionId ?? []))];
+    if (ids.length === 0) return new Set();
+    const live = await prisma.session.findMany({
+        where: { userId, id: { in: ids }, expiresAt: { gt: new Date() } },
+        select: { id: true }
+    });
+    return idsOf(live);
+}
+
 /** What the account's own rule says about addresses, defaulted for an account
  *  that has never opened Security. */
 async function addressPinScope(userId: string): Promise<AddressPinScope> {
@@ -281,11 +293,12 @@ async function addressPinScope(userId: string): Promise<AddressPinScope> {
 
 export async function listUserSessions(
     userId: string,
-    currentSessionId: string
+    currentSessionId: string,
+    only?: readonly string[]
 ): Promise<SessionView[]> {
-    const rows = await liveSessionRows(userId);
+    const rows = await liveSessionRows(userId, only);
     const publicIp = await pairedPublicIp(rows.map((row) => row.state?.ip ?? row.ipAddress));
-    const live = idsOf(rows);
+    const live = only ? await liveAuthorizers(userId, rows) : idsOf(rows);
     const pinScope = await addressPinScope(userId);
     return rows.map((row) => toSessionView(row, currentSessionId, publicIp, live, pinScope));
 }

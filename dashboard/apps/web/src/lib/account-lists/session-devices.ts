@@ -7,9 +7,10 @@
  * together - the cursor runs over devices, never over their rows. Which rows
  * share a device is proof alone (`device-sessions/device-union`).
  *
- * The first page also brings the devices on record in step with what is signed
- * in now (`syncAccountDevices`), which is what places sessions from before
- * devices were recorded; the pages after it only read.
+ * The first page with no search or cut also brings the devices on record in
+ * step with what is signed in now (`syncAccountDevices`), which is what places
+ * sessions from before devices were recorded. Every other read only reads, and
+ * loads just the rows on record against the devices it shows.
  */
 
 import type { z } from "zod";
@@ -29,7 +30,7 @@ import {
     type ProofKind
 } from "@/lib/device-sessions/device-union";
 import { like, usedWithinWhere } from "./list-query";
-import { PLATFORM_OS_NAME, type sessionDeviceListSchema } from "./filters";
+import { PLATFORM_OS_NAME, SESSION_DEVICE_FILTER_ALL, type sessionDeviceListSchema } from "./filters";
 
 /** Devices per page. Each carries its rows and addresses, so fewer than a plain list. */
 export const DEVICE_PAGE = 20;
@@ -73,6 +74,14 @@ export interface SessionDeviceView {
 
 const JOINING_PROOFS: ReadonlySet<ProofKind> = new Set(["browser", "machine", "key", "phone"]);
 
+/** Which rows to read, when not every row of the account. */
+interface RowScope {
+    sessions: string[];
+    extensions: { ids: string[]; deviceKeys: string[] };
+    deviceSessions: { ids: string[]; deviceKeys: string[] };
+    clients: string[];
+}
+
 interface Rows {
     sessions: SessionView[];
     extensions: ExtensionSessionView[];
@@ -81,13 +90,14 @@ interface Rows {
     facts: DeviceRowFacts[];
 }
 
-/** Everything signed in on the account, and each row as the device union reads it. */
-async function readRows(userId: string, currentSessionId: string): Promise<Rows> {
+/** What is signed in on the account (or only the rows in `scope`), and each row
+ *  as the device union reads it. */
+async function readRows(userId: string, currentSessionId: string, scope?: RowScope): Promise<Rows> {
     const [sessions, extensions, deviceSessions, allClients] = await Promise.all([
-        listUserSessions(userId, currentSessionId),
-        listExtensionSessions(userId),
-        listDeviceSessions(userId),
-        listVaultClients(userId).catch(() => [])
+        listUserSessions(userId, currentSessionId, scope?.sessions),
+        listExtensionSessions(userId, scope?.extensions),
+        listDeviceSessions(userId, undefined, scope?.deviceSessions),
+        listVaultClients(userId, scope?.clients).catch(() => [])
     ]);
     // A vault client let in under a live extension connection is that
     // connection's row, as the page has always listed it.
@@ -164,6 +174,68 @@ async function readRows(userId: string, currentSessionId: string): Promise<Rows>
     return { sessions: live, extensions, deviceSessions, clients, facts };
 }
 
+/** The rows the proofs on record put on these devices, so a page reads only its own. */
+async function rowsOnDevices(userId: string, deviceIds: readonly string[]): Promise<RowScope> {
+    if (deviceIds.length === 0) {
+        return { sessions: [], extensions: { ids: [], deviceKeys: [] }, deviceSessions: { ids: [], deviceKeys: [] }, clients: [] };
+    }
+    const proofs = await prisma.sessionDeviceProof.findMany({
+        where: { userId, deviceId: { in: [...deviceIds] } },
+        select: { kind: true, value: true }
+    });
+    const of = (kind: ProofKind) => proofs.filter((proof) => proof.kind === kind).map((proof) => proof.value);
+    const keys = of("key");
+    const states = await prisma.sessionState.findMany({
+        where: {
+            userId,
+            OR: [
+                { deviceId: { in: [...deviceIds] } },
+                { browserMark: { in: of("browser") } },
+                { machineMark: { in: of("machine") } },
+                { deviceKey: { in: keys } },
+                { mobileKeyId: { in: of("phone") } }
+            ]
+        },
+        select: { sessionId: true }
+    });
+    return {
+        sessions: [...new Set([...states.map((state) => state.sessionId), ...of("session")])],
+        extensions: { ids: of("extension"), deviceKeys: keys },
+        deviceSessions: { ids: of("cli"), deviceKeys: keys },
+        clients: of("client")
+    };
+}
+
+/** The device the reader's own session is on, as recorded. */
+async function currentDeviceOf(userId: string, sessionId: string): Promise<string | null> {
+    const state = await prisma.sessionState.findFirst({
+        where: { userId, sessionId },
+        select: { deviceId: true, browserMark: true, machineMark: true, deviceKey: true, mobileKeyId: true }
+    });
+    if (!state) return null;
+    if (state.deviceId) return state.deviceId;
+    const placed = await placeRows(userId, [
+        {
+            kind: "session",
+            id: sessionId,
+            browserMark: state.browserMark,
+            machineMark: state.machineMark,
+            deviceKey: state.deviceKey,
+            phoneKey: state.mobileKeyId,
+            app: "browser",
+            lastSeenAt: new Date()
+        }
+    ]);
+    return placed.get(sessionId) ?? null;
+}
+
+/** Whether a read is the whole list: no search and every cut at "all". */
+function unnarrowed(params: z.output<typeof sessionDeviceListSchema>): boolean {
+    const filter: Record<string, string> = params.filter;
+    const all: Record<string, string> = SESSION_DEVICE_FILTER_ALL;
+    return !params.query && Object.keys(all).every((key) => filter[key] === all[key]);
+}
+
 /** Where each row is on record, read only: its first proof that names a device. */
 async function placeRows(userId: string, facts: readonly DeviceRowFacts[]): Promise<Map<string, string>> {
     const proofs = facts.flatMap(rowProofs);
@@ -218,9 +290,10 @@ export async function sessionDevicesPage(
     limit?: number
 ): Promise<Page<SessionDeviceView>> {
     const size = pageSize(limit, DEVICE_PAGE);
-    const rows = await readRows(user.id, user.sessionId);
-    const placed = cursor ? await placeRows(user.id, rows.facts) : await syncAccountDevices(user.id, rows.facts);
-    const currentDevice = placed.get(user.sessionId) ?? null;
+    const sync = !cursor && unnarrowed(params);
+    const all = sync ? await readRows(user.id, user.sessionId) : null;
+    const synced = all ? await syncAccountDevices(user.id, all.facts) : null;
+    const currentDevice = synced ? (synced.get(user.sessionId) ?? null) : await currentDeviceOf(user.id, user.sessionId);
     const found = await prisma.sessionDevice.findMany({
         where: { ...deviceWhere(user.id, params, currentDevice), ...before("lastSeenAt", decodeCursor(cursor)) },
         orderBy: [{ lastSeenAt: "desc" }, { id: "desc" }],
@@ -240,6 +313,8 @@ export async function sessionDevicesPage(
     });
     const shown = found.slice(0, size);
     const ids = shown.map((device) => device.id);
+    const rows = all ?? (await readRows(user.id, user.sessionId, await rowsOnDevices(user.id, ids)));
+    const placed = synced ?? (await placeRows(user.id, rows.facts));
     const [addresses, counts] = await Promise.all([
         Promise.all(
             ids.map((deviceId) =>
@@ -280,7 +355,7 @@ export async function sessionDevicesPage(
                 lastSeenAt: address.lastSeenAt.toISOString()
             })),
             addressCount: countOf.get(device.id) ?? 0,
-            sessions: rows.sessions.filter(on(device.id)),
+            sessions: rows.sessions.filter(on(device.id)).map((session) => ({ ...session, deviceId: device.id })),
             extensions: rows.extensions.filter(on(device.id)),
             deviceSessions: rows.deviceSessions.filter(on(device.id)),
             clients: rows.clients.filter(on(device.id))
