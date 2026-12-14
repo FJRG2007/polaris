@@ -159,7 +159,7 @@ An account whose password was set over OPAQUE has no usable password hash any mo
 | The held password never reaches storage, is taken once, expires, is dropped on abandon | pinned by `held-password.test.ts` |
 | An unlock answering for another account is refused | test |
 | A lock that does not open is never overwritten with a new key | test |
-| Platform-sealed values are bound to the server origin (desktop: inside the ciphertext; Android/iOS: GCM associated data) | desktop test; Android/iOS by code review only |
+| Platform-sealed values are bound to the server origin (desktop: inside the ciphertext; Android/iOS: GCM associated data) | desktop test; Android/iOS now by `ChatKeyStoreTest.java`/`ChatKeyStoreTests.swift` on a real emulator/simulator too |
 | A platform store that is reset, locked, another, or throws reads as no device copy, never an error or another key | `platform-store.test.ts` |
 | An existing plain device record moves under the platform store on first read and stays readable when the store refuses | test |
 | Linux without a secret service is not trusted as a store | desktop test |
