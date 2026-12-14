@@ -205,8 +205,12 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
         const phone = await device("dan-phone", "dan", true);
         await session.openChat(phone, channel);
         await phone.getByRole("button", { name: WORDS.joinCall }).first().click();
-        const phoneLock = await lockOf(phone);
-        expect([WORDS.boundHint, WORDS.onHint], "the phone's lock").toContain(phoneLock.hint);
+        // Encrypted once its key arrives: bound when it joined the group on
+        // opening, exchanged between the people in the call otherwise.
+        await expect
+            .poll(async () => [WORDS.boundHint, WORDS.onHint].includes((await lockOf(phone)).hint), { timeout: 30_000, interval: 500, message: "the phone's lock" })
+            .toBe(true);
+        console.log(`Phone: lock "${(await lockOf(phone)).hint === WORDS.boundHint ? "bound" : "on"}", announced epochs ${await announcedEpochs()}`);
         await decodes(phone, "Dan's phone sees Cal");
         await decodes(dan, "Dan's computer still sees Cal after the phone joined");
         await tracksEncrypted(3);
