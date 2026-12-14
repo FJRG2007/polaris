@@ -31,7 +31,7 @@ app.whenReady().then(() => {
     check("opens it again for the same server", openKey(safeStorage, ORIGIN, sealed) === lock);
     check("opens nothing for another server", openKey(safeStorage, "https://elsewhere.example.test", sealed) === null);
     const changed = Buffer.from(sealed ?? "", "base64url");
-    changed[changed.length - 1] ^= 1;
+    changed[changed.length - 1]! ^= 1;
     check("refuses a changed byte", openKey(safeStorage, ORIGIN, changed.toString("base64url")) === null);
     const longest = "A".repeat(4096);
     const sealedLongest = sealKey(safeStorage, ORIGIN, longest);

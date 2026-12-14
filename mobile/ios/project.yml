@@ -89,6 +89,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.polaris.mobile.tests
         GENERATE_INFOPLIST_FILE: YES
+        # The simulators runners have are iOS 17 and later, where WebKit's Swift API is in WebKit itself: a test
+        # bundle built for 16 links libswiftWebKit.dylib, which those systems no longer ship, and fails to load.
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
 schemes:
   Polaris:
     build:
