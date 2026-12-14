@@ -6,24 +6,24 @@ grouping is decided, what a block holds against, and what is not done yet.
 
 ## Status
 
-| Item                                                                                       | State                                       |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| Group sessions by device (header row, count, last active, collapsible)                     | Done                                        |
-| Device id from Polaris Desktop (header on every request to its own server)                 | Done                                        |
-| Device id, system version and domain from the CLI and the Stream Deck plugin               | Done                                        |
-| Old clients keep working and show ungrouped                                                | Done (tested)                               |
-| Sign out every session of a device                                                         | Done                                        |
-| Block / unblock a device (sign-in, session refresh, API key use)                           | Done                                        |
-| Browser extension and browsers grouped under the desktop's device                          | Not done - see "Vouching"                   |
-| A lost device reaches the other accounts signed in on it, and the reporter's organizations | Done - see "Reaching past the account"      |
-| Mobile app and TV device id                                                                | Not done - native builds not available here |
-| Model / phone name from native apps                                                        | Partial - computer name and OS version only |
-| Devices kept on record (outlive their sessions), with every address seen on each one       | Done - see "The device registry"            |
-| Search, filter and page the sessions list by device (name, system, browser, app, country)  | Done - account-lists/session-devices.ts     |
-| A device another one takes over is cut off, including streams it already holds open        | Done - see "Paused devices stop being served" |
-| A device's hardware is flagged when it looks like another of the account's, as a confidence only | Done - see "Hardware lookalikes"            |
-| Block a site/domain                                                                        | Not done - see below                        |
-| Locate device                                                                              | Not done - see below                        |
+| Item                                                                                             | State                                         |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| Group sessions by device (header row, count, last active, collapsible)                           | Done                                          |
+| Device id from Polaris Desktop (header on every request to its own server)                       | Done                                          |
+| Device id, system version and domain from the CLI and the Stream Deck plugin                     | Done                                          |
+| Old clients keep working and show ungrouped                                                      | Done (tested)                                 |
+| Sign out every session of a device                                                               | Done                                          |
+| Block / unblock a device (sign-in, session refresh, API key use)                                 | Done                                          |
+| Browser extension and browsers grouped under the desktop's device                                | Not done - see "Vouching"                     |
+| A lost device reaches the other accounts signed in on it, and the reporter's organizations       | Done - see "Reaching past the account"        |
+| Mobile app and TV device id                                                                      | Not done - native builds not available here   |
+| Model / phone name from native apps                                                              | Partial - computer name and OS version only   |
+| Devices kept on record (outlive their sessions), with every address seen on each one             | Done - see "The device registry"              |
+| Search, filter and page the sessions list by device (name, system, browser, app, country)        | Done - account-lists/session-devices.ts       |
+| A device another one takes over is cut off, including streams it already holds open              | Done - see "Paused devices stop being served" |
+| A device's hardware is flagged when it looks like another of the account's, as a confidence only | Done - see "Hardware lookalikes"              |
+| Block a site/domain                                                                              | Not done - see below                          |
+| Locate device                                                                                    | Not done - see below                          |
 
 ## How a device is identified
 
@@ -103,7 +103,7 @@ streaming against a seat it no longer holds.
   this process; the browser's reconnect then meets the session guard again,
   which is where the refusal itself lives.
 - A long-lived response registers with it through `untilShutdown(signal,
-  sessionId)` (`lib/shutdown.ts`), which now also aborts when the session it
+sessionId)` (`lib/shutdown.ts`), which now also aborts when the session it
   streams to is cut off - wired into every SSE/stream route (chat, mail,
   notifications, tasks, deploy projects, office, the agent session live feed,
   Polar's code board).
