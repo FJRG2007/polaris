@@ -8,9 +8,9 @@
  *    the server keeps neither its device record nor its key packages;
  * c. the account key is rotated: new messages open on both sides, the history
  *    still opens, and the account's published key changed;
- * d. a member removed from a sealed group sees nothing sent after, on screen
+ * d. a member who left a sealed group sees nothing sent after, on screen
  *    or as a key: no history key of a later epoch is sealed to them;
- * e. a device away while the group moved on (a member removed, messages sent)
+ * e. a device away while the group moved on (a member left, messages sent)
  *    comes back and opens everything it missed.
  *
  * Across all of it, every request any of these browsers sent, the database and
@@ -234,6 +234,10 @@ describe("sealed chat at its edges", () => {
         // Retired at once: its device record and key packages are gone, so no group adds it again,
         // and the next send drops its leaf.
         const lost = lostDevices.map((row) => row.device);
+        // What the server held when it signed the lost one out, printed so a failure says which side kept it.
+        const held = await prisma.mlsDevice.findMany({ where: { userId: seed.users.wes }, select: { device: true, sessionId: true } });
+        const live = await prisma.session.findMany({ where: { userId: seed.users.wes }, select: { id: true } });
+        console.log(`wes after the sign-out: devices ${JSON.stringify(held)}; sessions ${JSON.stringify(live.map((row) => row.id))}`);
         await expect
             .poll(() => prisma.mlsDevice.count({ where: { userId: seed.users.wes, device: { in: lost } } }), {
                 timeout: 30_000,
@@ -282,7 +286,7 @@ describe("sealed chat at its edges", () => {
         await session.seen(phone, `${tag} answered after the rotation`, KEY_MS);
     }, 600_000);
 
-    it("d+e. a removed member sees nothing sent after, and a device away meanwhile opens everything it missed", async () => {
+    it("d+e. a member who left sees nothing sent after, and a device away meanwhile opens everything it missed", async () => {
         const channel = seed.channels.edgeGroup;
         const tag = session.tag("ed");
         const yan = await as("yan", "yan");
@@ -296,16 +300,13 @@ describe("sealed chat at its edges", () => {
         await laptop.close();
         pages.delete("zoe-laptop");
 
-        // Yan removes Ari from the group, from the members list.
+        // Ari leaves the group. A group has no removals (`removeChannelMember`): whoever
+        // goes, goes themselves, so this is the one way a member stops being one.
         const removedAt = new Date();
-        // A member's row is named by its content (avatar, name); its title says what pressing it does.
-        const ariTitles = [session.text("messageList.messageNamed"), session.text("messageList.viewProfile")].map((words) => words.replace("{name}", "Ari"));
-        const ariRow = yan.locator("aside").locator(ariTitles.map((title) => `button[title="${title}"]`).join(", "));
-        const roster = yan.getByRole("button", { name: session.text("channelHeader.whoIsInHere"), exact: true });
-        if ((await roster.first().getAttribute("aria-pressed")) !== "true") await roster.first().click();
-        await ariRow.first().waitFor({ state: "visible", timeout: 30_000 });
-        await ariRow.first().click({ button: "right" });
-        await yan.getByRole("menuitem", { name: session.text("memberMenu.removeFromTheGroup"), exact: true }).click();
+        await ari.getByRole("button", { name: session.text("channelHeader.moreForThisConversation"), exact: true }).first().click();
+        await ari.getByRole("menuitem", { name: session.text("channelHeader.leaveThisGroup"), exact: true }).click();
+        const leave = ari.getByRole("dialog", { name: session.text("leave.group.title") });
+        await leave.getByRole("button", { name: session.text("leave.group.confirm"), exact: true }).click();
         await expect
             .poll(() => prisma.chatChannelMember.count({ where: { channelId: channel, userId: seed.users.ari } }), {
                 timeout: 30_000,
@@ -320,10 +321,10 @@ describe("sealed chat at its edges", () => {
 
         // Ari: nothing on screen, not after a reload either.
         await ari.waitForTimeout(3_000);
-        for (const body of after) expect(await shown(ari, body), `"${body}" on the removed member's screen`).toBe(0);
+        for (const body of after) expect(await shown(ari, body), `"${body}" on the screen of the member who left`).toBe(0);
         await ari.goto(`/chat/c/${channel}`);
         await ari.waitForTimeout(5_000);
-        for (const body of after) expect(await shown(ari, body), `"${body}" on the removed member's screen after a reload`).toBe(0);
+        for (const body of after) expect(await shown(ari, body), `"${body}" on the screen of the member who left after a reload`).toBe(0);
 
         // Nor as a key: every message after is under an epoch no history key of Ari's opens.
         const sealedAfter = await prisma.chatMessage.findMany({
@@ -338,14 +339,14 @@ describe("sealed chat at its edges", () => {
         const epochs = [...new Set(sealedAfter.map((row) => row.e2eeEpoch).filter((epoch): epoch is bigint => epoch !== null))];
         expect(
             await prisma.chatHistoryKey.count({ where: { channelId: channel, epoch: { in: epochs }, recipient: seed.users.ari } }),
-            "history keys of the epochs after the removal sealed to the removed member"
+            "history keys of the epochs after the leave sealed to the member who left"
         ).toBe(0);
         const ariDevices = (await prisma.mlsDevice.findMany({ where: { userId: seed.users.ari }, select: { device: true } })).map(
             (row) => `${seed.users.ari}/${row.device}`
         );
         expect(
             await prisma.mlsGroupEvent.count({ where: { channelId: channel, createdAt: { gte: removedAt }, kind: "welcome", recipient: { in: ariDevices } } }),
-            "a welcome back into the group for the removed member"
+            "a welcome back into the group for the member who left"
         ).toBe(0);
 
         // Zoe's laptop comes back and opens everything it missed.

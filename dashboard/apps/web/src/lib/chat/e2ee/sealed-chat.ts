@@ -354,7 +354,7 @@ export async function callBinding(channelId: string, room: string): Promise<{ ep
     if (!sealedChatActive()) return null;
     const mls = await device().catch(() => null);
     if (!mls || !mls.hasGroup(channelId)) return null;
-    return mls.callSecret(channelId, room);
+    return mls.currentCallSecret(channelId, room);
 }
 
 /**
