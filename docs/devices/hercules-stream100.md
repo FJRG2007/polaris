@@ -181,10 +181,11 @@ both show the knobs.
 transport (WinUSB today, libusb on Linux and macOS) sends the same bytes.
 
 Sources: CataclysmX/New-Hera-lunx `docs/protocol/framing.md`, `commands.md`,
-`usb.md`, `live-tests.md` (read from the firmware's dispatcher and the
-official SDK, checked on a device); cont1nuity/hercules-stream-linux
-`docs/PROTOCOL.md`, `src/sm.py` (the sync packet and the brightness message,
-byte-matched against captures). Facts only; no code was copied.
+`usb.md`, `live-tests.md`, `docs/app/firmware-officiel.md` (read from the
+firmware's dispatcher and the official SDK, checked on a device);
+cont1nuity/hercules-stream-linux `docs/PROTOCOL.md`, `src/sm.py` (the sync
+packet and the brightness message, byte-matched against captures). Facts
+only; no code was copied.
 
 ### What is not known yet
 

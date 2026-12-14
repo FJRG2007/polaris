@@ -77,8 +77,9 @@ pub const SEPARATOR_COLUMNS: [usize; 3] = [120, 240, 360];
 
 /// [`CUSTOM_BACKGROUND`] with the action-zone color (bytes 12..16) set to
 /// `separator` (`0x00RRGGBB`, little-endian, with an opaque top byte as the
-/// official software sends it: `38 00 04 ffffffff ffffffff 04 ffffffff`). With [`CUSTOM_BACKGROUND`]'s zero the separators come
-/// out black over every page, the lock page included.
+/// official software sends it: `38 00 04 ffffffff ffffffff 04 ffffffff`).
+/// With [`CUSTOM_BACKGROUND`]'s zero the separators come out black over
+/// every page, the lock page included.
 pub fn screen_configuration(separator: (u8, u8, u8)) -> [u8; 16] {
     let (red, green, blue) = separator;
     let color = 0xff00_0000 | u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue);
