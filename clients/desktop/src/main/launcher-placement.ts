@@ -89,3 +89,22 @@ export function launcherBounds(input: PlacementInput): Rect | null {
 export function samePlace(actual: Rect, wanted: Rect): boolean {
     return Math.abs(actual.x - wanted.x) <= 1 && Math.abs(actual.y - wanted.y) <= 1 && Math.abs(actual.width - wanted.width) <= 1 && Math.abs(actual.height - wanted.height) <= 1;
 }
+
+/** The page's own size inside the window (`innerWidth`, `innerHeight`), in CSS pixels. */
+export interface Viewport {
+    width: number;
+    height: number;
+}
+
+/**
+ * Whether the page inside the window is another size than the bounds the
+ * window was given, once the page's zoom is undone. `getBounds` can report the
+ * asked bounds while Windows drew the window by another display's scale factor
+ * (electron/electron#10862), and the page then centers its panel in a window
+ * larger than the screen - off to the right and down. The page's own size is
+ * what it actually got. Two pixels of slack for rounding.
+ */
+export function viewportOff(viewport: Viewport, wanted: Rect, zoom: number): boolean {
+    const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+    return Math.abs(viewport.width * scale - wanted.width) > 2 || Math.abs(viewport.height * scale - wanted.height) > 2;
+}
