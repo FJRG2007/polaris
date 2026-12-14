@@ -8,6 +8,10 @@
  */
 
 import { claimUploadPath, replaceWithStaged } from "@/lib/upload-naming";
+import { cappedStream, TOO_LARGE } from "@/lib/stream-cap";
+import { refusesUpfront } from "@/lib/drive/limits";
+import { recordItemCreator } from "@/lib/drive-meta-service";
+import { uploadAllowanceFor } from "@/lib/drive/limits-service";
 import { gateShareRequest } from "@/lib/share-access";
 import { baseName, normalizeRelPath } from "@polaris/core";
 import { getDriverForConnection } from "@/lib/storage-service";
@@ -45,6 +49,16 @@ export async function PUT(
         return new Response("path_outside_share", { status: 400 });
     }
 
+    // Held to the share owner's Drive limits, as the bytes are counted for them
+    // (like a drop point's anonymous uploads): whoever has the link cannot fill
+    // the owner's storage past what the owner may hold.
+    const allowance = await uploadAllowanceFor(share.ownerId);
+    const declared = Number(request.headers.get("content-length") ?? "");
+    if (refusesUpfront(allowance, Number.isFinite(declared) && declared > 0 ? declared : null))
+        return new Response(TOO_LARGE, { status: 413 });
+    const body =
+        allowance.maxBytes === null ? request.body : cappedStream(request.body, allowance.maxBytes);
+
     const driver = await getDriverForConnection(share.connectionId);
     try {
         // A folder upload sends nested names (a/b/file.txt); ensure the parent dirs
@@ -68,7 +82,7 @@ export async function PUT(
         const destination = share.allowOverwrite ? target : staged;
         let stat;
         try {
-            stat = await driver.writeStream(staged, request.body);
+            stat = await driver.writeStream(staged, body);
         } catch (error) {
             // A failed transfer leaves no half-written file behind under a name that
             // reads as a complete document. The file it was going to replace is
@@ -77,6 +91,7 @@ export async function PUT(
             throw error;
         }
         await replaceWithStaged(driver, staged, destination);
+        await recordItemCreator(share.connectionId, destination, share.ownerId, stat.size);
         await invalidateFolderSizes(share.connectionId, destination);
         void logShareAccess({ shareId: share.id, action: "upload", ip, ipHash, userAgentHash });
         return Response.json({
@@ -86,6 +101,8 @@ export async function PUT(
             size: stat.size.toString()
         });
     } catch (error) {
+        if (error instanceof Error && error.message === TOO_LARGE)
+            return new Response(TOO_LARGE, { status: 413 });
         console.error("share: upload failed", error);
         return new Response("upload_failed", { status: 500 });
     } finally {

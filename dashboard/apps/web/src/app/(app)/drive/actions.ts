@@ -8,6 +8,7 @@
  * download paths are Route Handlers instead, because Server Actions buffer.
  */
 
+import { forgetItemSizes } from "@/lib/drive/limits-service";
 import { AddressRefused } from "@/lib/storage-whereabouts/follow";
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "@/lib/i18n/request";
@@ -560,6 +561,7 @@ export async function deleteEntryAction(
         const driver = await requireDriveDriver(user.id, connectionId, path, "delete");
         try {
             await deleteDriveEntry(driver, path);
+            await forgetItemSizes(connectionId, normalizeRelPath(path)).catch(() => undefined);
         } finally {
             await driver.dispose();
         }
@@ -786,6 +788,7 @@ export async function emptyFolderAction(
             if (permanent) {
                 for (const child of children) {
                     await driver.delete(child, { recursive: true });
+                    await forgetItemSizes(connectionId, child).catch(() => undefined);
                 }
             }
         } finally {

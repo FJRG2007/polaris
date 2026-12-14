@@ -1305,7 +1305,8 @@
             "generic": "Something went wrong. Try again.",
             "fileFailed": "{name} could not be uploaded: {reason}",
             "revokeFailed": "Could not delete it. Try again."
-        }
+        },
+        "limitFiles": "Up to {count} files per transfer."
     },
     "offline": {
         "title": "Changes waiting for Polaris",
@@ -1412,5 +1413,65 @@
         "downloadZip": "Download as zip",
         "zipping": "Preparing {name}.zip...",
         "zippingProgress": "Preparing {name}.zip: {done} of {total} files..."
+    },
+    "limits": {
+        "save": "Save",
+        "cancel": "Cancel",
+        "saveFailed": "Could not save. Try again.",
+        "modes": {
+            "inherit": "Inherit",
+            "unlimited": "Unlimited",
+            "limited": "Limited to"
+        },
+        "keys": {
+            "storageBytes": "Storage per user",
+            "maxFileBytes": "Largest file per upload",
+            "transferBytes": "Quick send per transfer"
+        },
+        "scopes": {
+            "user": "User",
+            "group": "Group",
+            "role": "Role",
+            "org": "Organization"
+        },
+        "usage": {
+            "title": "Storage",
+            "used": "{used} of {total} used",
+            "usedUnlimited": "{used} used, no limit",
+            "perFile": "Largest file: {size}",
+            "perTransfer": "Quick send: {size} per transfer"
+        },
+        "defaults": {
+            "title": "Drive limits",
+            "hint": "Apply to everyone without an override. Counts what people upload through Polaris."
+        },
+        "overrides": {
+            "title": "Overrides",
+            "hint": "A user's own override wins, then their groups, roles and organizations. Where several apply at one level, the most generous is used.",
+            "add": "Add override",
+            "edit": "Edit override",
+            "remove": "Remove override",
+            "kind": "override",
+            "dialogHint": "Inherit leaves a limit to the next level.",
+            "scope": "Applies to",
+            "search": "Search by name",
+            "searching": "Searching",
+            "noMatch": "Nothing matches",
+            "filter": "Filter overrides",
+            "empty": "No overrides yet",
+            "subject": "Applies to",
+            "more": "Show more"
+        },
+        "issues": {
+            "number": "Type a size.",
+            "whole": "Use a whole number of bytes.",
+            "tooSmall": "Use a size above zero, or choose Unlimited.",
+            "tooLarge": "That size is larger than any disk.",
+            "noSubject": "That user, group, role or organization no longer exists."
+        },
+        "refused": {
+            "fileTooLarge": "This file is larger than your upload limit.",
+            "storageFull": "Your Drive storage is full. Delete something or ask an administrator for more space."
+        }
     }
 }

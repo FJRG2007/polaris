@@ -60,7 +60,9 @@ export async function getMetaMap(
 export async function recordItemCreator(
     connectionId: string,
     path: string,
-    creatorId: string | null
+    creatorId: string | null,
+    /** The bytes written, counted against the creator's Drive storage. */
+    size?: bigint | number | null
 ): Promise<void> {
     if (!creatorId || !isUuid(connectionId)) return;
     const connection = await prisma.storageConnection.findUnique({
@@ -77,8 +79,14 @@ export async function recordItemCreator(
     if (!owner) return;
     await prisma.driveItemMeta.upsert({
         where: { connectionId_path: { connectionId, path } },
-        create: { ownerId: owner, connectionId, path, creatorId },
-        update: { creatorId }
+        create: {
+            ownerId: owner,
+            connectionId,
+            path,
+            creatorId,
+            ...(size !== undefined && size !== null ? { size: BigInt(size) } : {})
+        },
+        update: { creatorId, ...(size !== undefined && size !== null ? { size: BigInt(size) } : {}) }
     });
 }
 

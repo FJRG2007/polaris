@@ -1305,7 +1305,8 @@
             "generic": "Algo falló. Inténtalo de nuevo.",
             "fileFailed": "No se pudo subir {name}: {reason}",
             "revokeFailed": "No se pudo borrar. Reintenta."
-        }
+        },
+        "limitFiles": "Hasta {count} archivos por transferencia."
     },
     "offline": {
         "title": "Cambios pendientes",
@@ -1412,5 +1413,65 @@
         "downloadZip": "Descargar como zip",
         "zipping": "Preparando {name}.zip...",
         "zippingProgress": "Preparando {name}.zip: {done} de {total} archivos..."
+    },
+    "limits": {
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+        "modes": {
+            "inherit": "Heredar",
+            "unlimited": "Sin límite",
+            "limited": "Limitado a"
+        },
+        "keys": {
+            "storageBytes": "Almacenamiento por usuario",
+            "maxFileBytes": "Archivo más grande por subida",
+            "transferBytes": "Envío rápido por transferencia"
+        },
+        "scopes": {
+            "user": "Usuario",
+            "group": "Grupo",
+            "role": "Rol",
+            "org": "Organización"
+        },
+        "usage": {
+            "title": "Almacenamiento",
+            "used": "{used} de {total} usados",
+            "usedUnlimited": "{used} usados, sin límite",
+            "perFile": "Archivo más grande: {size}",
+            "perTransfer": "Envío rápido: {size} por transferencia"
+        },
+        "defaults": {
+            "title": "Límites de Drive",
+            "hint": "Se aplican a quien no tenga una excepción. Cuenta lo que se sube a través de Polaris."
+        },
+        "overrides": {
+            "title": "Excepciones",
+            "hint": "Gana la excepción del propio usuario, luego la de sus grupos, roles y organizaciones. Si hay varias en un mismo nivel, se usa la más generosa.",
+            "add": "Añadir excepción",
+            "edit": "Editar excepción",
+            "remove": "Quitar excepción",
+            "kind": "excepción",
+            "dialogHint": "Heredar deja ese límite al siguiente nivel.",
+            "scope": "Se aplica a",
+            "search": "Buscar por nombre",
+            "searching": "Buscando",
+            "noMatch": "No hay coincidencias",
+            "filter": "Filtrar excepciones",
+            "empty": "Todavía no hay excepciones",
+            "subject": "Se aplica a",
+            "more": "Mostrar más"
+        },
+        "issues": {
+            "number": "Escribe un tamaño.",
+            "whole": "Usa un número entero de bytes.",
+            "tooSmall": "Usa un tamaño mayor que cero o elige Sin límite.",
+            "tooLarge": "Ese tamaño es mayor que cualquier disco.",
+            "noSubject": "Ese usuario, grupo, rol u organización ya no existe."
+        },
+        "refused": {
+            "fileTooLarge": "Este archivo supera tu límite de subida.",
+            "storageFull": "Tu almacenamiento de Drive está lleno. Borra algo o pide más espacio a un administrador."
+        }
     }
 }

@@ -714,6 +714,11 @@ export function DriveExplorer({
             // No answer to read a reason from: the connection dropped, or every
             // byte went and the server never said what became of them. Said here
             // too, not only in the corner, because this is where the folder is.
+            // Over a Drive limit: said in words, with which limit it was.
+            if (sent.status === 413) {
+                setOpError(t(`limits.refused.${limitRefusal(sent.body)}`));
+                return true;
+            }
             if (sent.problem === "noAnswer")
                 setOpError(t("explorer.uploadNoAnswer", { name: step.relPath }));
             else if (sent.problem === "dropped")
@@ -2134,4 +2139,15 @@ function notConfirmedOf(raw: unknown, connectionId: string): ListingFailure["not
         ? said.admins.filter((name): name is string => typeof name === "string" && name.length > 0)
         : [];
     return { canConfirm: false, admins };
+}
+
+/** Which Drive limit an upload's 413 names. */
+function limitRefusal(body: string | null | undefined): "fileTooLarge" | "storageFull" {
+    try {
+        return (JSON.parse(body ?? "") as { error?: string }).error === "storageFull"
+            ? "storageFull"
+            : "fileTooLarge";
+    } catch {
+        return "fileTooLarge";
+    }
 }

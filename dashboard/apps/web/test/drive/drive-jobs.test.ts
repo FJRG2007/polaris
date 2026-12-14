@@ -10,6 +10,14 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// Drive limits are their own tests' subject (drive-limits*.test.ts); here
+// nothing is capped, which is what an install with no limits set does.
+vi.mock("@/lib/drive/limits-service", () => ({
+    uploadAllowanceFor: async () => ({ maxBytes: null, reason: null }),
+    transferCapFor: async () => 2 * 1024 ** 3,
+    forgetItemSizes: async () => undefined
+}));
+
 interface JobRow {
     id: string;
     ownerId: string;

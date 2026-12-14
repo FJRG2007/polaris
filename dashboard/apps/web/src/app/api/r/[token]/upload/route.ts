@@ -25,6 +25,8 @@ import { extensionOf } from "@/app/(app)/drive/file-categories";
 import { invalidateFolderSizes } from "@/lib/drive-folder-size";
 import { claimUploadPath, replaceWithStaged } from "@/lib/upload-naming";
 import { cappedStream } from "@/lib/stream-cap";
+import { refusesUpfront } from "@/lib/drive/limits";
+import { uploadAllowanceFor } from "@/lib/drive/limits-service";
 import { baseName, checkUploadCandidate, normalizeRelPath } from "@polaris/core";
 import { wordsFor } from "@/lib/notifications/notice-words";
 
@@ -130,6 +132,19 @@ export async function PUT(
         fileRequest.destinationPath ? `${fileRequest.destinationPath}/${safeName}` : safeName
     );
 
+    // Counted against whoever the file is recorded for below - the signed-in
+    // uploader, else the drop point's owner - and held to their Drive limits as
+    // well as to this drop point's own maximum, whichever is smaller.
+    const allowance = await uploadAllowanceFor(userId ?? fileRequest.ownerId);
+    if (refusesUpfront(allowance, Number.isFinite(declaredSize) && declaredSize > 0 ? declaredSize : null))
+        return new Response("too_large", { status: 413 });
+    const streamCap =
+        allowance.maxBytes === null
+            ? maxSizeBytes
+            : maxSizeBytes > 0
+              ? Math.min(maxSizeBytes, allowance.maxBytes)
+              : allowance.maxBytes;
+
     const driver = await getDriverForConnection(fileRequest.destinationConnectionId);
     // The bytes always land on a name of this request's own, never straight onto an
     // existing file, because both gates below reject by deleting what they were
@@ -141,7 +156,7 @@ export async function PUT(
     try {
         let stat;
         try {
-            stat = await driver.writeStream(staged, cappedStream(request.body, maxSizeBytes), {});
+            stat = await driver.writeStream(staged, cappedStream(request.body, streamCap), {});
         } catch (error) {
             // An aborted oversize write leaves a truncated file behind, under a name
             // that reads as a complete document. Take the claim back with it.
@@ -199,7 +214,8 @@ export async function PUT(
             await recordItemCreator(
                 fileRequest.destinationConnectionId,
                 place,
-                userId ?? fileRequest.ownerId
+                userId ?? fileRequest.ownerId,
+                stat.size
             );
             await invalidateFolderSizes(fileRequest.destinationConnectionId, place);
         }

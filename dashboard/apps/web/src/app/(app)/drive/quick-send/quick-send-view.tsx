@@ -43,7 +43,8 @@ export function QuickSendView({
 }: {
     initial: TransferView[];
     canSend: boolean;
-    maxBytes: number;
+    /** Null when no cap applies to this account. */
+    maxBytes: number | null;
 }) {
     const t = useTranslations("drive");
     const router = useRouter();
@@ -84,7 +85,7 @@ export function QuickSendView({
     }, [query]);
 
     const total = files.reduce((sum, file) => sum + file.size, 0);
-    const tooBig = total > maxBytes;
+    const tooBig = maxBytes !== null && total > maxBytes;
 
     function addFiles(list: FileList | readonly File[] | null) {
         if (!list) return;
@@ -204,7 +205,9 @@ export function QuickSendView({
                             {t("disposable.choose")}
                         </Button>
                         <p className="text-xs text-muted-foreground">
-                            {t("disposable.limit", { size: formatBytes(maxBytes), count: MAX_FILES })}
+                            {maxBytes === null
+                                ? t("disposable.limitFiles", { count: MAX_FILES })
+                                : t("disposable.limit", { size: formatBytes(maxBytes), count: MAX_FILES })}
                         </p>
                     </div>
 

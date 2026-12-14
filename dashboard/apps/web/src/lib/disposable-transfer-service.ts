@@ -22,6 +22,8 @@ import { sharingBaseUrl } from "@/lib/domain-service";
 import { getUserLocale } from "@/lib/i18n/locale-service";
 import { mayReceiveFrom } from "@/lib/drive-transfer-service";
 import { createNotification } from "@/lib/notification-service";
+import { DEFAULT_TRANSFER_BYTES } from "@/lib/drive/limits";
+import { transferCapFor } from "@/lib/drive/limits-service";
 import {
     driverForTarget,
     LOCAL_TARGET,
@@ -56,9 +58,10 @@ export const DEFAULT_EXPIRY: ExpiryChoice = "1d";
 export const DOWNLOAD_CHOICES = [1, 5, 10, 50, 0] as const;
 export const DEFAULT_DOWNLOADS = 1;
 
-/** The most one transfer may hold. A default in code, so an install that never
- *  set anything has a working limit. */
-export const MAX_TRANSFER_BYTES = 2 * 1024 * 1024 * 1024;
+/** The most one transfer may hold when Drive's limits say nothing else
+ *  (`transferBytes`, see lib/drive/limits). A default in code, so an install
+ *  that never set anything has a working limit. */
+export const MAX_TRANSFER_BYTES = DEFAULT_TRANSFER_BYTES;
 export const MAX_FILES_PER_TRANSFER = 50;
 /** Live transfers one account may have out at once. */
 export const MAX_ACTIVE_PER_USER = 25;
@@ -210,11 +213,12 @@ export async function addFile(input: {
         await removeBytes(placed.targetId, [path]);
         throw new TransferRefused("disposable.errors.notFound");
     }
+    const cap = await transferCapFor(input.ownerId);
     const claimed = await prisma.disposableTransfer.updateMany({
         where: {
             id: draft.id,
             readyAt: null,
-            totalSize: { lte: BigInt(MAX_TRANSFER_BYTES - placed.size) }
+            ...(cap === null ? {} : { totalSize: { lte: BigInt(Math.max(-1, cap - placed.size)) } })
         },
         data: { totalSize: { increment: BigInt(placed.size) } }
     });
@@ -243,7 +247,10 @@ export async function remainingBytes(ownerId: string, transferId: string): Promi
         select: { totalSize: true }
     });
     if (!row) throw new TransferRefused("disposable.errors.notFound");
-    return Math.max(0, MAX_TRANSFER_BYTES - Number(row.totalSize));
+    const cap = await transferCapFor(ownerId);
+    // No cap set for this account: nothing to count down from.
+    if (cap === null) return Number.POSITIVE_INFINITY;
+    return Math.max(0, cap - Number(row.totalSize));
 }
 
 /**

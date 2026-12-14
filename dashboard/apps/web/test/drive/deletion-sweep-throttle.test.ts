@@ -7,6 +7,14 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// Drive limits are their own tests' subject (drive-limits*.test.ts); here
+// nothing is capped, which is what an install with no limits set does.
+vi.mock("@/lib/drive/limits-service", () => ({
+    uploadAllowanceFor: async () => ({ maxBytes: null, reason: null }),
+    transferCapFor: async () => 2 * 1024 ** 3,
+    forgetItemSizes: async () => undefined
+}));
+
 // The throttle remembers connections for the life of the module, so each test uses
 // its own id and primes what it needs: one that leant on another's leftovers would
 // pass or fail on the order they happened to run in.

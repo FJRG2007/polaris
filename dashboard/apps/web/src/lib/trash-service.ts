@@ -7,6 +7,7 @@
  * changing these call sites.
  */
 
+import { forgetItemSizes } from "@/lib/drive/limits-service";
 import { prisma } from "@polaris/db";
 import { randomBytes } from "node:crypto";
 import { getDriver } from "@/lib/storage-service";
@@ -358,6 +359,7 @@ export async function deleteTrashItemsForever(
     const { outcome } = await eachTrashRow(ownerId, ids, async (driver, row) => {
         try {
             await driver.delete(row.trashPath, { recursive: true });
+            await forgetItemSizes(row.connectionId, row.originalPath).catch(() => undefined);
         } catch {
             // Already gone; drop the record regardless.
         }
@@ -394,6 +396,9 @@ export async function emptyTrash(ownerId: string): Promise<void> {
             for (const item of items) {
                 try {
                     await driver.delete(item.trashPath, { recursive: true });
+                    await forgetItemSizes(connectionId, item.originalPath).catch(
+                        () => undefined
+                    );
                 } catch {
                     // Best effort per item.
                 }

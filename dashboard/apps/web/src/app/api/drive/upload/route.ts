@@ -27,6 +27,9 @@ import { storageRefusal } from "@/lib/storage-refusal";
 import type { StorageDriver } from "@polaris/storage";
 import { getDriverForConnection } from "@/lib/storage-service";
 import { recordItemCreator } from "@/lib/drive-meta-service";
+import { cappedStream, TOO_LARGE } from "@/lib/stream-cap";
+import { refusesUpfront } from "@/lib/drive/limits";
+import { uploadAllowanceFor } from "@/lib/drive/limits-service";
 import { invalidateFolderSizes } from "@/lib/drive-folder-size";
 import { announceUpload } from "@/lib/automations/drive-events";
 import { hasTrash, trashWithDriver } from "@/lib/trash-service";
@@ -98,6 +101,22 @@ export async function PUT(request: Request): Promise<Response> {
         if (caught instanceof DriveAccessError) return new Response("Forbidden", { status: 403 });
         throw caught;
     }
+    // The uploader's Drive limits: the file's own cap and the room left in their
+    // storage. A resumed or chunked upload continues at `offset`, so what it
+    // already wrote counts towards the file's cap; a file being overwritten
+    // gives back what it counted for. Checked on the declared size first, then
+    // enforced on the bytes as they arrive, so nothing over the cap is stored.
+    // A continuation keeps the earlier parts, so it gives nothing back.
+    const allowance = await uploadAllowanceFor(user.id, {
+        ...((offset ?? 0) === 0 ? { connectionId, path: target } : {}),
+        writtenBefore: offset ?? 0
+    });
+    const declared = Number(request.headers.get("content-length") ?? "");
+    if (refusesUpfront(allowance, Number.isFinite(declared) && declared >= 0 ? declared : null))
+        return tooLarge(allowance.reason);
+    const body =
+        allowance.maxBytes === null ? request.body : cappedStream(request.body, allowance.maxBytes);
+
     let driver;
     try {
         driver = await getDriverForConnection(connectionId, { userId: user.id });
@@ -124,12 +143,12 @@ export async function PUT(request: Request): Promise<Response> {
             }
         }
         const written = writesInPlace
-            ? await driver.writeStream(target, request.body, { offset })
+            ? await driver.writeStream(target, body, { offset })
             : conflict === "replace"
-              ? await replaceUpload(driver, user.id, connectionId, target, request.body)
-              : await newUpload(driver, target, request.body, conflict);
+              ? await replaceUpload(driver, user.id, connectionId, target, body)
+              : await newUpload(driver, target, body, conflict);
         const landed = normalizeRelPath(written.path || target);
-        await recordItemCreator(connectionId, landed, user.id);
+        await recordItemCreator(connectionId, landed, user.id, written.size);
         await invalidateFolderSizes(connectionId, landed);
         await recordAudit({
             actorId: user.id,
@@ -154,6 +173,11 @@ export async function PUT(request: Request): Promise<Response> {
             size: written.size.toString()
         });
     } catch (error) {
+        if (error instanceof Error && error.message === TOO_LARGE) {
+            // An in-place write that went over has already put part of it
+            // there; the rest of the file is refused, never stored.
+            return tooLarge(allowance.reason);
+        }
         if (error instanceof NameConflictError) {
             return conflictAnswer(user.id, connectionId, base, error.clash);
         }
@@ -176,6 +200,11 @@ export async function PUT(request: Request): Promise<Response> {
  * "(n)" (`keepBoth`). The name is taken before the bytes start, and given back
  * if they do not all arrive, so a half-written file never stands under it.
  */
+/** The refusal for an upload over a Drive limit, naming which one. */
+function tooLarge(reason: string | null): Response {
+    return Response.json({ error: reason ?? "fileTooLarge" }, { status: 413 });
+}
+
 async function newUpload(
     driver: StorageDriver,
     target: string,
