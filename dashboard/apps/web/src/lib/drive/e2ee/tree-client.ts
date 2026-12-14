@@ -16,6 +16,7 @@ import type { DriveE2eeBody } from "./schemas";
 import { sendFile } from "@/components/transfers/move-file";
 import { beginTransfer } from "@/components/transfers/transfer-store";
 import * as thumbs from "./thumbnails";
+import * as streams from "./stream-client";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
 import * as driveKeys from "@polaris/chat-crypto/drive-keys";
 import * as content from "@polaris/chat-crypto/drive-content";
@@ -99,6 +100,7 @@ export async function openSession(): Promise<DriveSession | SessionRefusal> {
 /** Forget every key the session opened. */
 export function closeSession(session: DriveSession): void {
     closed.add(session);
+    streams.closeStreams(session);
     for (const key of session.folderKeys.values()) key.fill(0);
     session.folderKeys.clear();
 }
@@ -584,11 +586,12 @@ export async function uploadFile(
         transfer.done();
         // The preview is made here, while the clear file and its key are in
         // hand, and sealed before it leaves (3.5). A file without one still opens.
-        const picture = await thumbs.makeThumbnail(file);
-        if (picture) {
+        await (async () => {
+            const picture = await thumbs.makeThumbnail(file);
+            if (!picture) return;
             const sealedThumb = await thumbs.sealThumbnail(contentKey, { nodeId: id, versionId }, picture);
             await post<{ id: string }>({ op: "set-thumbnail", id, thumbnail: toText(sealedThumb) });
-        }
+        })().catch(() => undefined);
         return { id };
     } catch (error) {
         stop.abort();

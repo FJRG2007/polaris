@@ -1011,4 +1011,30 @@ describe("encrypted Drive tree", () => {
         fake.blobs.set(path, blob);
         expect(await zips.zipFolder(session, folder!)).toEqual({ error: "tampered" });
     });
+
+    it("stops a zip that was stopped, between files", async () => {
+        const session = await newSession();
+        const top = await tree.createFolder(session, "root", "Many");
+        if ("error" in top) throw new Error(top.error);
+        await tree.uploadFile(session, top.id, fileOf("a.bin", 100, 1));
+        await tree.uploadFile(session, top.id, fileOf("b.bin", 100, 2));
+        const [folder] = await listed(session, "root");
+        const stop = new AbortController();
+        const zipped = await zips.zipFolder(session, folder!, { signal: stop.signal, onFile: () => stop.abort() });
+        expect(zipped).toEqual({ error: "stopped" });
+    });
+
+    it("forgets every stream a session opened once the session closes", async () => {
+        const session = await newSession();
+        await tree.uploadFile(session, "root", new File([fileOf("song.mp3", 50_000, 3)], "song.mp3", { type: "audio/mpeg" }));
+        const [entry] = await listed(session, "root");
+        worker.on = true;
+        const url = await streams.openStream(session, entry!);
+        if (typeof url !== "string" || url === "tampered") throw new Error(String(url));
+        const token = url.slice(streams.STREAM_PREFIX.length);
+        expect((await streams.answerRange(token, "bytes=0-1")).status).toBe(206);
+        tree.closeSession(session);
+        expect((await streams.answerRange(token, "bytes=0-1")).status).toBe(404);
+        worker.on = false;
+    });
 });

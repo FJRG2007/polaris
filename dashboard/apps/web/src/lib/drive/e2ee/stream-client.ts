@@ -28,6 +28,7 @@ const RANGE = /^bytes=(\d*)-(\d*)$/;
 type Opener = Awaited<ReturnType<typeof content.createContentOpener>>;
 
 interface Stream {
+    readonly session: DriveSession;
     readonly entry: SealedEntry;
     readonly size: number;
     readonly sealedSize: number;
@@ -36,6 +37,7 @@ interface Stream {
 }
 
 const streams = new Map<string, Stream>();
+const closedSessions = new WeakSet<DriveSession>();
 let listening = false;
 
 /** What the worker turns into a Response. */
@@ -89,8 +91,9 @@ export async function openStream(session: DriveSession, entry: SealedEntry): Pro
         const header = await sealedBytes(entry.id, 0, content.CONTENT_HEADER_BYTES, sealedSize);
         if (!header) return null;
         const opener = await content.createContentOpener(contentKey, { nodeId: entry.id, versionId }, header, sealedSize);
+        if (closedSessions.has(session)) return null;
         const token = crypto.randomUUID();
-        streams.set(token, { entry, size: entry.size, sealedSize, mimeType: entry.mimeType ?? "application/octet-stream", opener });
+        streams.set(token, { session, entry, size: entry.size, sealedSize, mimeType: entry.mimeType ?? "application/octet-stream", opener });
         listen();
         return `${STREAM_PREFIX}${token}`;
     } catch (error) {
@@ -105,6 +108,12 @@ export async function openStream(session: DriveSession, entry: SealedEntry): Pro
 /** Forget a stream: its address answers 404 from now on. */
 export function closeStream(url: string): void {
     if (url.startsWith(STREAM_PREFIX)) streams.delete(url.slice(STREAM_PREFIX.length));
+}
+
+/** Forget every stream a session opened, with the keys they hold. */
+export function closeStreams(session: DriveSession): void {
+    closedSessions.add(session);
+    for (const [token, stream] of streams) if (stream.session === session) streams.delete(token);
 }
 
 /** Sealed bytes `[start, end)` of a file's blob; a source without ranged reads answers whole and is cut here. */

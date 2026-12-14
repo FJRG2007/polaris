@@ -227,26 +227,53 @@ export function EncryptedView({
     /** Thumbnails of the pictures listed, opened in this tab, by node id. */
     const [thumbnails, setThumbnails] = useState<ReadonlyMap<string, string>>(new Map());
 
+    /** Thumbnails opened in this tab by node and version; null while asked, or when there is none. */
+    const thumbCache = useRef(new Map<string, string | null>());
+    const shownEntries = useRef(entries);
+    shownEntries.current = entries;
+
     useEffect(() => {
         const open = session.current;
-        if (!open || !entries || entries.length === 0) return;
-        let gone = false;
-        void tree.loadThumbnails(open, entries).then((urls) => {
-            if (gone) {
-                for (const url of urls.values()) URL.revokeObjectURL(url);
-                return;
+        if (!open || !entries) return;
+        const cache = thumbCache.current;
+        const keyOf = (entry: tree.SealedEntry) => `${entry.id}:${entry.node.versionId ?? ""}`;
+        const publish = () => {
+            const listed = shownEntries.current ?? [];
+            const urls = new Map<string, string>();
+            for (const entry of listed) {
+                const url = cache.get(keyOf(entry));
+                if (url) urls.set(entry.id, url);
             }
-            // The previous folder's pictures are let go once the new ones are drawn, so no row flashes empty.
-            setThumbnails((before) => {
-                for (const url of before.values()) URL.revokeObjectURL(url);
-                return urls;
-            });
-        });
-        return () => {
-            gone = true;
+            setThumbnails(urls);
         };
+        const wanted = new Set(entries.map(keyOf));
+        for (const [key, url] of cache) {
+            if (wanted.has(key)) continue;
+            if (url) URL.revokeObjectURL(url);
+            cache.delete(key);
+        }
+        const missing = entries.filter((entry) => !cache.has(keyOf(entry)));
+        publish();
+        if (missing.length === 0) return;
+        for (const entry of missing) cache.set(keyOf(entry), null);
+        void tree.loadThumbnails(open, missing).then((urls) => {
+            for (const entry of missing) {
+                const url = urls.get(entry.id);
+                if (!url) continue;
+                const key = keyOf(entry);
+                if (session.current === open && cache.get(key) === null) cache.set(key, url);
+                else URL.revokeObjectURL(url);
+            }
+            if (session.current === open) publish();
+        });
     }, [entries]);
-    useEffect(() => () => setThumbnails((before) => (before.forEach((url) => URL.revokeObjectURL(url)), new Map())), []);
+    useEffect(
+        () => () => {
+            for (const url of thumbCache.current.values()) if (url) URL.revokeObjectURL(url);
+            thumbCache.current.clear();
+        },
+        []
+    );
     const [chooseFiles, chooser] = useChooseFiles();
     const here = trail[trail.length - 1]!;
     const latestPath = useRef(path);
@@ -258,6 +285,7 @@ export function EncryptedView({
     const trailNow = useRef(trail);
     trailNow.current = trail;
     const previewUrl = useRef<string | null>(null);
+    const streamUrl = useRef<string | null>(null);
     const idle = () => setBusy(uploadBusy.current);
     // Read through a ref so a language switch does not count as a new `load`
     // and close the session under a running upload.
@@ -374,6 +402,8 @@ export function EncryptedView({
         () => () => {
             if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
             previewUrl.current = null;
+            if (streamUrl.current) streams.closeStream(streamUrl.current);
+            streamUrl.current = null;
         },
         []
     );
@@ -478,11 +508,25 @@ export function EncryptedView({
         const open = session.current;
         if (!open || !folder.name) return;
         setNotice(null);
+        const stop = new AbortController();
+        setStopOpening(() => () => stop.abort());
         setBusy(t("encrypted.zipping", { name: folder.name }));
-        const zipped = await zips.zipFolder(open, folder, {
-            onFile: (done, total) => setBusy(t("encrypted.zippingProgress", { name: folder.name ?? "", done, total }))
-        });
-        setBusy(null);
+        let zipped: Awaited<ReturnType<typeof zips.zipFolder>>;
+        try {
+            zipped = await zips.zipFolder(open, folder, {
+                signal: stop.signal,
+                onFile: (done, total) => {
+                    if (!stop.signal.aborted)
+                        setBusy(t("encrypted.zippingProgress", { name: folder.name ?? "", done, total }));
+                }
+            });
+        } catch {
+            zipped = { error: stop.signal.aborted ? "stopped" : "failed" };
+        } finally {
+            setStopOpening(null);
+            idle();
+        }
+        if (session.current !== open) return;
         if (!(zipped instanceof Blob)) {
             if (zipped.error !== "stopped") setNotice(t(`encrypted.errors.zip.${zipped.error === "too-big" ? "tooBig" : zipped.error === "too-many" ? "tooMany" : zipped.error}`));
             return;
@@ -528,6 +572,8 @@ export function EncryptedView({
                 return;
             }
             if (streamed) {
+                if (streamUrl.current) streams.closeStream(streamUrl.current);
+                streamUrl.current = streamed;
                 setViewing({ url: streamed, target });
                 return;
             }
@@ -543,10 +589,9 @@ export function EncryptedView({
     };
 
     const closePreview = () => {
-        setViewing((current) => {
-            if (current?.url.startsWith(streams.STREAM_PREFIX)) streams.closeStream(current.url);
-            return null;
-        });
+        setViewing(null);
+        if (streamUrl.current) streams.closeStream(streamUrl.current);
+        streamUrl.current = null;
         if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
         previewUrl.current = null;
     };
@@ -999,6 +1044,7 @@ export function EncryptedView({
                 target={viewing?.target ?? null}
                 onOpenChange={(open) => (open ? undefined : closePreview())}
                 urlFor={() => viewing?.url ?? ""}
+                allowDownload={!viewing?.url.startsWith(streams.STREAM_PREFIX)}
                 readOnly
             />
             {confirmDialog}

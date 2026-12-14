@@ -55,6 +55,7 @@ export async function zipFolder(
 ): Promise<Blob | { error: ZipError }> {
     const found = await walk(session, folder);
     if (typeof found === "string") return { error: found };
+    if (options.signal?.aborted) return { error: "stopped" };
     const { default: JSZip } = await import("jszip");
     const zip = new JSZip();
     for (const path of found.folders) zip.folder(path);
@@ -66,5 +67,6 @@ export async function zipFolder(
         zip.file(path, opened, { date: entry.modifiedAt ? new Date(entry.modifiedAt) : undefined });
         options.onFile?.(++done, found.files.length);
     }
-    return zip.generateAsync({ type: "blob", compression: "STORE" });
+    const zipped = await zip.generateAsync({ type: "blob", compression: "STORE" });
+    return options.signal?.aborted ? { error: "stopped" } : zipped;
 }
