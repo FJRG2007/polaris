@@ -58,7 +58,9 @@ export async function planPolarTurn(
     ask?: RouteAsk
 ): Promise<TurnPlan | ModelRefusal> {
     const resolve = (next: ModelChoice) =>
-        ask ? resolvePolarModel(userId, next, signals, access, { ask }) : resolvePolarModel(userId, next, signals, access);
+        ask
+            ? resolvePolarModel(userId, next, signals, access, { ask })
+            : resolvePolarModel(userId, next, signals, access);
     if (picked.keyOwner !== undefined) {
         const resolved = await resolve(picked);
         if (typeof resolved === "string") return resolved;
@@ -103,7 +105,9 @@ export async function planPolarTurn(
         routing?.pinnedFallsBack ?? true
     );
     const others: ResolvedModel[] = [];
-    const twin = resolved.automatic ? null : await sameModelElsewhere(userId, resolved.option, access);
+    const twin = resolved.automatic
+        ? null
+        : await sameModelElsewhere(userId, resolved.option, access);
     if (twin) others.push(twin);
     for (const next of later) {
         const attempt = await resolve(next);

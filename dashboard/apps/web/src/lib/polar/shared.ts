@@ -70,7 +70,8 @@ export function isAutomatic(choice: Pick<ModelChoice, "provider" | "model"> | nu
     // routing profile they name (`routing.ts`).
     return (
         choice?.provider === AUTOMATIC.provider &&
-        (choice.model === AUTOMATIC.model || choice.model.toLowerCase().startsWith(`${AUTOMATIC.model}:`))
+        (choice.model === AUTOMATIC.model ||
+            choice.model.toLowerCase().startsWith(`${AUTOMATIC.model}:`))
     );
 }
 
@@ -224,7 +225,9 @@ export const queuedMessageSchema = z
         files: z.array(queuedFileSchema).max(6).optional(),
         choice: modelChoiceSchema.nullable().optional()
     })
-    .refine((entry) => entry.text.length > 0 || (entry.files?.length ?? 0) > 0, { message: "empty" });
+    .refine((entry) => entry.text.length > 0 || (entry.files?.length ?? 0) > 0, {
+        message: "empty"
+    });
 export type QueuedMessage = z.infer<typeof queuedMessageSchema>;
 
 /** The prompt a queued message sends: what was in front of it, then the body

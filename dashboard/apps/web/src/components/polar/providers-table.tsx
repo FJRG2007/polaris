@@ -236,8 +236,13 @@ export function ProvidersTable({
                                             {row.coolingUntil ? (
                                                 <>
                                                     {" - "}
-                                                    {t("modelKeys.providersTable.columns.cooling")}{" "}
-                                                    <RelativeTime iso={row.coolingUntil} tense="future" />
+                                                    {t(
+                                                        "modelKeys.providersTable.columns.cooling"
+                                                    )}{" "}
+                                                    <RelativeTime
+                                                        iso={row.coolingUntil}
+                                                        tense="future"
+                                                    />
                                                 </>
                                             ) : null}
                                         </span>
@@ -253,12 +258,7 @@ export function ProvidersTable({
                                     >
                                         {row.enabled}/{row.keys}
                                     </td>
-                                    <td
-                                        className={cn(
-                                            "px-3 py-2",
-                                            foldOf("probe")
-                                        )}
-                                    >
+                                    <td className={cn("px-3 py-2", foldOf("probe"))}>
                                         <ProbeCell probe={row.probe} />
                                     </td>
                                     <td

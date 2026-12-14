@@ -286,7 +286,10 @@ export async function getPolarThread(userId: string, id: string): Promise<PolarT
             parentId: row.parentId && loaded.has(row.parentId) ? row.parentId : null,
             role: row.role as UIMessage["role"],
             // An answer saved before its markup was cleaned reads cleaned.
-            parts: shownParts(row.role, (Array.isArray(row.parts) ? row.parts : []) as UIMessage["parts"]),
+            parts: shownParts(
+                row.role,
+                (Array.isArray(row.parts) ? row.parts : []) as UIMessage["parts"]
+            ),
             metadata: row.metadata ?? undefined
         }))
     };
