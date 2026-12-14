@@ -1134,7 +1134,7 @@
             "note": "Each appliance's controls come from what LG reports it can do. LG's ThinQ Connect API covers home appliances only: speakers, soundbars and the LG Sound Suite are not available through it, so they do not appear here.",
             "steps": {
                 "s0": "Open LG's token page and sign in with the account you use in the LG ThinQ app.",
-                "s1": "Tap Add new token, name it Polaris and tick all six permissions: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions, and Permission to inquiry device energy consumption. Then tap Create token.",
+                "s1": "Tap Add new token, name it Polaris and select all six permissions: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions, and Permission to inquiry device energy consumption. Then tap Create token.",
                 "s2": "Copy the token here and pick the country your LG account was made in."
             },
             "empty": "LG listed no appliances on this account. Check that they show in the LG ThinQ app under the same account, and that the token has all six permissions and the right country; if not, make a new one and reconnect.",
