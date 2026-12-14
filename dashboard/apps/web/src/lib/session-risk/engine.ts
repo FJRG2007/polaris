@@ -596,7 +596,11 @@ function storedVector(value: unknown): recognition.RecognitionVector {
  * a decision - anyone running script can make a browser report any parts. The
  * vector is kept on the device's own register so later sessions compare to it.
  */
-async function recognizeHardware(userId: string, sessionId: string, vector: recognition.RecognitionVector) {
+async function recognizeHardware(
+    userId: string,
+    sessionId: string,
+    vector: recognition.RecognitionVector
+) {
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
         select: { browserMark: true, machineMark: true }
@@ -666,10 +670,12 @@ export async function applyRiskReport(
         }
         const recognized =
             Object.keys(hardware).length > 0
-                ? await recognizeHardware(risk.userId, sessionId, hardware).catch((error: unknown) => {
-                      console.error("polaris: device recognition not recorded:", error);
-                      return {};
-                  })
+                ? await recognizeHardware(risk.userId, sessionId, hardware).catch(
+                      (error: unknown) => {
+                          console.error("polaris: device recognition not recorded:", error);
+                          return {};
+                      }
+                  )
                 : {};
         const reasons = storedReasons(risk.reasons).filter(
             (reason) => reason.code !== "extension-attested"

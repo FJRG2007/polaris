@@ -80,7 +80,12 @@ export interface SessionDeviceView {
      * and how sure (`device-recognition`). Shown, never acted on: only proof
      * joins devices.
      */
-    readonly lookalike: { os: string | null; browsers: string[]; label: string | null; score: number } | null;
+    readonly lookalike: {
+        os: string | null;
+        browsers: string[];
+        label: string | null;
+        score: number;
+    } | null;
 }
 
 const JOINING_PROOFS: ReadonlySet<ProofKind> = new Set(["browser", "machine", "key", "phone"]);
@@ -378,7 +383,12 @@ export async function sessionDevicesPage(
             : Promise.resolve([])
     ]);
     const countOf = new Map(counts.map((row) => [row.deviceId, row._count._all]));
-    const lookalikes = await lookalikesOf(user.id, shown.map((device) => device.id), rows.sessions, placed);
+    const lookalikes = await lookalikesOf(
+        user.id,
+        shown.map((device) => device.id),
+        rows.sessions,
+        placed
+    );
     const on = (deviceId: string) => (row: { id: string }) => placed.get(row.id) === deviceId;
     const words = (column: string) => column.trim().split(/\s+/).filter(Boolean);
     const items = shown.map((device, index): SessionDeviceView => {
@@ -433,10 +443,17 @@ async function lookalikesOf(
 ): Promise<Map<string, NonNullable<SessionDeviceView["lookalike"]>>> {
     const out = new Map<string, NonNullable<SessionDeviceView["lookalike"]>>();
     const wanted = new Set(deviceIds);
-    const ids = sessions.filter((session) => wanted.has(placed.get(session.id) ?? "")).map((session) => session.id);
+    const ids = sessions
+        .filter((session) => wanted.has(placed.get(session.id) ?? ""))
+        .map((session) => session.id);
     if (ids.length === 0) return out;
     const risks = await prisma.sessionRisk.findMany({
-        where: { userId, sessionId: { in: ids }, recognizedMark: { not: null }, recognitionScore: { gte: RECOGNIZED_AT } },
+        where: {
+            userId,
+            sessionId: { in: ids },
+            recognizedMark: { not: null },
+            recognitionScore: { gte: RECOGNIZED_AT }
+        },
         select: { sessionId: true, recognizedMark: true, recognitionScore: true }
     });
     if (risks.length === 0) return out;
