@@ -64,7 +64,10 @@ export const serverCommandInput = z.object({
     description: z
         .string()
         .transform((value) => {
-            const line = value.split(/\r?\n/)[0]!.replace(new RegExp(CONTROL.source, "g"), "").trim();
+            const line = value
+                .split(/\r?\n/)[0]!
+                .replace(new RegExp(CONTROL.source, "g"), "")
+                .trim();
             return line ? line.slice(0, 200) : undefined;
         })
         .optional()
@@ -99,7 +102,11 @@ export type ServerCommandOutput = z.infer<typeof serverCommandOutput>;
 export function commandFailed(output: unknown): boolean {
     const read = serverCommandOutput.safeParse(output);
     if (!read.success) return false;
-    return !read.data.ok || read.data.timedOut === true || (typeof read.data.exitCode === "number" && read.data.exitCode !== 0);
+    return (
+        !read.data.ok ||
+        read.data.timedOut === true ||
+        (typeof read.data.exitCode === "number" && read.data.exitCode !== 0)
+    );
 }
 
 /** Which server and account a call is for, with the chat's binding filled in. */
@@ -316,7 +323,9 @@ export function serverCommandApproved(
 ): boolean {
     if (cardApproved(toolCallId, messages)) return true;
     const call = resolveCall(input, binding);
-    return call !== null && serversAlwaysIn(messages, binding).has(scopeKey(call.serverId, call.root));
+    return (
+        call !== null && serversAlwaysIn(messages, binding).has(scopeKey(call.serverId, call.root))
+    );
 }
 
 /** A call as the chat's card shows it; null for any other tool. */

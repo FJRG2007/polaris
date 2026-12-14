@@ -145,7 +145,12 @@ import { Reasoning } from "@/components/polar/elements/reasoning";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { UsageDialog } from "@/components/polar/polar-usage";
 import { useConfirm } from "@/components/confirm-dialog";
-import { ContextBar, ContextRing, ContextDialog, CompactionDivider } from "@/components/polar/polar-context";
+import {
+    ContextBar,
+    ContextRing,
+    ContextDialog,
+    CompactionDivider
+} from "@/components/polar/polar-context";
 import {
     AnswerSpendLine,
     answerSpendOf,
@@ -3804,7 +3809,11 @@ function MessageView({
                                 .groupRuns(work, (entry) => {
                                     const found = toolOf(entry);
                                     return found && found.tool.state === "output-available"
-                                        ? chatStepGroup(found.name, found.tool.input, found.tool.output)
+                                        ? chatStepGroup(
+                                              found.name,
+                                              found.tool.input,
+                                              found.tool.output
+                                          )
                                         : null;
                                 })
                                 .map((run) => {

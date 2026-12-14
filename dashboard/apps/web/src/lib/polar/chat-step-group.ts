@@ -24,7 +24,14 @@ export function chatStepGroup(name: string, input: unknown, output?: unknown): s
         return exit === null || exit === 0 ? "command" : null;
     }
     const repo = repoStepOf(name, input);
-    if (repo) return repo.kind === "read" ? "read" : repo.kind === "search" ? "grep" : repo.kind === "list" ? "list" : `repo:${repo.kind}`;
+    if (repo)
+        return repo.kind === "read"
+            ? "read"
+            : repo.kind === "search"
+              ? "grep"
+              : repo.kind === "list"
+                ? "list"
+                : `repo:${repo.kind}`;
     const browser = browserStepOf(name, input);
     if (browser) return `browser:${browser.kind}`;
     const web = webStepOf(name, input);
@@ -42,7 +49,10 @@ export function chatStepGroup(name: string, input: unknown, output?: unknown): s
 export function chatStepKind(
     name: string,
     input: unknown
-): { verb: CodeStepVerb; fields: Partial<Pick<ActionStep, "command" | "path" | "query" | "url" | "pattern">> } {
+): {
+    verb: CodeStepVerb;
+    fields: Partial<Pick<ActionStep, "command" | "path" | "query" | "url" | "pattern">>;
+} {
     if (name === TASK_TOOL) return { verb: "task", fields: {} };
     const run = serverCommand.serverCommandOf(name, input);
     if (run) return { verb: "command", fields: { command: run.command } };
@@ -59,7 +69,10 @@ export function chatStepKind(
         const record = (input && typeof input === "object" ? input : {}) as { url?: unknown };
         return web.kind === "search"
             ? { verb: "webSearch", fields: web.detail ? { query: web.detail } : {} }
-            : { verb: "webFetch", fields: { url: typeof record.url === "string" ? record.url : web.detail } };
+            : {
+                  verb: "webFetch",
+                  fields: { url: typeof record.url === "string" ? record.url : web.detail }
+              };
     }
     return { verb: stepVerbOf(name), fields: {} };
 }

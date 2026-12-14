@@ -217,7 +217,11 @@ describe("the context bar", () => {
 
 describe("the context ring", () => {
     const THREAD = "11111111-1111-4111-8111-111111111111";
-    function ring(used: number, window: number | null, handlers = { onCompact: vi.fn(), onMonth: vi.fn() }) {
+    function ring(
+        used: number,
+        window: number | null,
+        handlers = { onCompact: vi.fn(), onMonth: vi.fn() }
+    ) {
         render(
             <MessagesWrapper>
                 <ContextRing
@@ -242,7 +246,9 @@ describe("the context ring", () => {
         fireEvent.click(button);
         expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("50");
         await waitFor(() =>
-            expect(document.querySelector("[data-polar-chat-spend]")?.textContent).toContain("$0.50")
+            expect(document.querySelector("[data-polar-chat-spend]")?.textContent).toContain(
+                "$0.50"
+            )
         );
         fireEvent.click(screen.getByRole("button", { name: /Compact now/ }));
         expect(onCompact).toHaveBeenCalledOnce();
@@ -258,7 +264,15 @@ describe("the context ring", () => {
     it("draws nothing before the chat has any context", () => {
         render(
             <MessagesWrapper>
-                <ContextRing used={0} draft={0} window={1000} threadId={null} canCompact={false} onCompact={vi.fn()} onMonth={vi.fn()} />
+                <ContextRing
+                    used={0}
+                    draft={0}
+                    window={1000}
+                    threadId={null}
+                    canCompact={false}
+                    onCompact={vi.fn()}
+                    onMonth={vi.fn()}
+                />
             </MessagesWrapper>
         );
         expect(document.querySelector("[data-polar-context-ring]")).toBeNull();

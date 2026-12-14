@@ -69,14 +69,31 @@ describe("CodeStepCard", () => {
         expect(button.textContent).toContain("1.3 s");
         expect(button.getAttribute("title")).toContain("1.3 s");
         cleanup();
-        card({ name: "Grep", kind: "search", input: "useSteps", output: "Found 2 files", state: "done", ms: 1300 }, "compact");
+        card(
+            {
+                name: "Grep",
+                kind: "search",
+                input: "useSteps",
+                output: "Found 2 files",
+                state: "done",
+                ms: 1300
+            },
+            "compact"
+        );
         const search = screen.getByRole("button", { expanded: false });
         expect(search.textContent).not.toContain("1.3 s");
         expect(search.getAttribute("title")).toContain("1.3 s");
     });
 
     it("says a finished search, its pattern and what it found", () => {
-        const grep: CodeToolStep = { name: "Grep", kind: "search", input: "useSteps", output: "Found 12 files\na.ts", state: "done", ms: 80 };
+        const grep: CodeToolStep = {
+            name: "Grep",
+            kind: "search",
+            input: "useSteps",
+            output: "Found 12 files\na.ts",
+            state: "done",
+            ms: 80
+        };
         card(grep, "compact");
         const line = screen.getByRole("button", { expanded: false }).textContent ?? "";
         expect(line).toContain("Searched the code");
@@ -85,13 +102,29 @@ describe("CodeStepCard", () => {
     });
 
     it("says a running search in the present", () => {
-        const web: CodeToolStep = { name: "WebSearch", kind: "web", input: "polaris distance", output: "", state: "running", ms: null };
+        const web: CodeToolStep = {
+            name: "WebSearch",
+            kind: "web",
+            input: "polaris distance",
+            output: "",
+            state: "running",
+            ms: null
+        };
         card(web, "compact");
-        expect(screen.getByRole("button", { expanded: false }).textContent).toContain("Searching the web");
+        expect(screen.getByRole("button", { expanded: false }).textContent).toContain(
+            "Searching the web"
+        );
     });
 
     it("never names a tool by its id", () => {
-        const mcp: CodeToolStep = { name: "mcp__github__create_issue", kind: "other", input: "{}", output: "", state: "done", ms: null };
+        const mcp: CodeToolStep = {
+            name: "mcp__github__create_issue",
+            kind: "other",
+            input: "{}",
+            output: "",
+            state: "done",
+            ms: null
+        };
         card(mcp, "compact");
         const line = screen.getByRole("button", { expanded: false }).textContent ?? "";
         expect(line).toContain("Create issue");
@@ -106,7 +139,14 @@ describe("CodeStepCard", () => {
     });
 
     it("puts a read file's name on the line and the whole path in the body", () => {
-        const read: CodeToolStep = { name: "Read", kind: "read", input: "src/lib/plan.ts", output: "x", state: "done", ms: null };
+        const read: CodeToolStep = {
+            name: "Read",
+            kind: "read",
+            input: "src/lib/plan.ts",
+            output: "x",
+            state: "done",
+            ms: null
+        };
         const view = card(read, "detailed");
         expect(screen.getByRole("button", { expanded: true }).textContent).toContain("plan.ts");
         expect(times(view.container.textContent ?? "", "src/lib/plan.ts")).toBe(1);

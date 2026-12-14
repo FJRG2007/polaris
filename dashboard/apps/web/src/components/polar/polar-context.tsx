@@ -117,7 +117,11 @@ export function ChatSpend({ threadId }: { threadId: string | null }) {
             ) : usage ? (
                 <p className="text-sm tabular-nums text-muted-foreground" data-polar-chat-spend>
                     {t("contextUsage.chatTotal", {
-                        tokens: formatTokens(usage.inputTokens + usage.outputTokens, locale, numberLocale),
+                        tokens: formatTokens(
+                            usage.inputTokens + usage.outputTokens,
+                            locale,
+                            numberLocale
+                        ),
                         answers: usage.answers
                     })}
                     {usage.answers > usage.unpriced
@@ -149,7 +153,9 @@ function ContextMeter({ fill }: { fill: { share: number; level: ContextLevel } }
                     style={{ width: `${Math.min(100, fill.share * 100)}%` }}
                 />
             </div>
-            <p className="text-xs text-muted-foreground">{t(`contextUsage.levels.${fill.level}`)}</p>
+            <p className="text-xs text-muted-foreground">
+                {t(`contextUsage.levels.${fill.level}`)}
+            </p>
         </div>
     );
 }
@@ -217,7 +223,14 @@ export function ContextRing({
                     className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-foreground-subtle hover:bg-card-hover hover:text-foreground [@media(pointer:coarse)]:size-11"
                 >
                     <svg viewBox="0 0 18 18" className="size-[18px] -rotate-90" aria-hidden>
-                        <circle cx="9" cy="9" r={RING_RADIUS} fill="none" strokeWidth="2.5" className="stroke-muted" />
+                        <circle
+                            cx="9"
+                            cy="9"
+                            r={RING_RADIUS}
+                            fill="none"
+                            strokeWidth="2.5"
+                            className="stroke-muted"
+                        />
                         {fill ? (
                             <circle
                                 cx="9"
@@ -241,8 +254,12 @@ export function ContextRing({
                 className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-4"
             >
                 <div className="flex min-w-0 flex-col gap-1">
-                    <h3 className="text-sm font-medium text-foreground">{t("contextUsage.title")}</h3>
-                    <p className="break-words text-sm tabular-nums text-muted-foreground">{words(total, window)}</p>
+                    <h3 className="text-sm font-medium text-foreground">
+                        {t("contextUsage.title")}
+                    </h3>
+                    <p className="break-words text-sm tabular-nums text-muted-foreground">
+                        {words(total, window)}
+                    </p>
                 </div>
                 {fill ? <ContextMeter fill={fill} /> : null}
                 <ChatSpend threadId={threadId} />
@@ -374,7 +391,10 @@ export function ContextBar({
                         style={{ width: `${Math.min(100, fill.share * 100)}%` }}
                     />
                 </div>
-                <span className="min-w-0 max-w-full shrink-0 truncate text-xs tabular-nums text-foreground-subtle" title={t("contextBar.short", { share })}>
+                <span
+                    className="min-w-0 max-w-full shrink-0 truncate text-xs tabular-nums text-foreground-subtle"
+                    title={t("contextBar.short", { share })}
+                >
                     {t("contextBar.short", { share })}
                 </span>
             </div>
@@ -385,7 +405,13 @@ export function ContextBar({
                 >
                     <span className="min-w-0 flex-[1_1_16rem]">{t("contextBar.over")}</span>
                     {onCompact ? (
-                        <Button className="ms-auto" size="xs" variant="outline" disabled={!canCompact} onClick={onCompact}>
+                        <Button
+                            className="ms-auto"
+                            size="xs"
+                            variant="outline"
+                            disabled={!canCompact}
+                            onClick={onCompact}
+                        >
                             <Minimize2 />
                             {t("compact.now")}
                         </Button>
