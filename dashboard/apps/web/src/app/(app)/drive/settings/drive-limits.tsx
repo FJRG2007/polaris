@@ -10,6 +10,13 @@ import * as actions from "./limits-actions";
 import { formatBytes } from "@polaris/core";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed,
+    useServerListed
+} from "@/components/already-listed";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
     DEFAULT_DRIVE_LIMITS,
@@ -191,7 +198,7 @@ function DefaultsCard({ initial }: { initial: DriveLimitLayer }) {
                     ))}
                 </div>
                 {error ? <p className={settingType.error}>{error}</p> : null}
-                <div className="flex justify-end">
+                <div className="flex flex-wrap justify-end">
                     <Button
                         size="sm"
                         disabled={!dirty || pending}
@@ -214,15 +221,21 @@ interface OverrideRow {
     readonly limits: DriveLimitLayer;
 }
 
+const LISTED_SCOPE = "drive-limit";
+
 /** Add or change one override. */
 function OverrideDialog({
     editing,
     onClose,
-    onSaved
+    onSaved,
+    onShowListed,
+    onCloseAutoFocus
 }: {
     editing: OverrideRow | null;
     onClose: () => void;
     onSaved: () => void;
+    onShowListed: (row: OverrideRow) => void;
+    onCloseAutoFocus: (event: Event) => void;
 }) {
     const t = useTranslations("drive");
     const [scope, setScope] = useState<DriveLimitScope>(editing?.scope ?? "user");
@@ -250,13 +263,29 @@ function OverrideDialog({
         };
     }, [scope, query, editing]);
 
-    const valid = subject !== null && driveLimitLayerSchema.safeParse(layer).success;
+    const listedRows = useRef(new Map<string, OverrideRow>());
+    const listed = useServerListed(
+        !editing && subject ? `${scope}:${subject.id}` : null,
+        async () => {
+            if (!subject) return null;
+            const row = await actions.driveOverrideListedAction(scope, subject.id);
+            if (!row) return null;
+            listedRows.current.set(row.id, row);
+            return { id: row.id, name: row.subjectName };
+        }
+    );
+    const listedRow = listed ? listedRows.current.get(listed.id) : undefined;
+    const valid =
+        subject !== null && listed === null && driveLimitLayerSchema.safeParse(layer).success;
     const save = () =>
         start(async () => {
             if (!subject) return;
             setError(null);
             const result = await actions
-                .saveDriveOverrideAction({ scope, subjectId: subject.id, limits: layer })
+                .saveDriveOverrideAction(
+                    { scope, subjectId: subject.id, limits: layer },
+                    editing === null
+                )
                 .catch(() => ({ error: "failed" }));
             if (result.error) setError(issueText(t, result.error));
             else onSaved();
@@ -264,7 +293,7 @@ function OverrideDialog({
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>
                         {editing ? t("limits.overrides.edit") : t("limits.overrides.add")}
@@ -325,6 +354,12 @@ function OverrideDialog({
                                     ))
                                 )}
                             </ul>
+                            {listed && listedRow ? (
+                                <AlreadyListed
+                                    name={listed.name}
+                                    onShow={() => onShowListed(listedRow)}
+                                />
+                            ) : null}
                         </>
                     )}
                     {DRIVE_LIMIT_KEYS.map((key) => (
@@ -371,7 +406,9 @@ function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: stri
     const [searched, setSearched] = useState("");
     const [editing, setEditing] = useState<OverrideRow | "new" | null>(null);
     const [removing, setRemoving] = useState<OverrideRow | null>(null);
+    const [removeError, setRemoveError] = useState<string | null>(null);
     const [pending, start] = useTransition();
+    const { reveal, onCloseAutoFocus } = useRevealListed();
     const asked = useRef("");
 
     const load = (query: string) => {
@@ -422,6 +459,7 @@ function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: stri
                     placeholder={t("limits.overrides.filter")}
                     aria-label={t("limits.overrides.filter")}
                 />
+                {removeError ? <p className={settingType.error}>{removeError}</p> : null}
                 {rows.length === 0 ? (
                     <EmptyState
                         title={
@@ -446,7 +484,12 @@ function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: stri
                             </thead>
                             <tbody>
                                 {rows.map((row) => (
-                                    <tr key={row.id} className="border-t border-border">
+                                    <tr
+                                        key={row.id}
+                                        id={listedRowId(LISTED_SCOPE, row.id)}
+                                        tabIndex={-1}
+                                        className={cn("border-t border-border", LISTED_ROW_FOCUS)}
+                                    >
                                         <td className="max-w-[14rem] py-2 pe-3">
                                             <button
                                                 type="button"
@@ -474,7 +517,7 @@ function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: stri
                                             </td>
                                         ))}
                                         <td className="py-2">
-                                            <div className="flex justify-end gap-1">
+                                            <div className="flex flex-nowrap justify-end gap-1">
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
@@ -513,6 +556,13 @@ function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: stri
                         setEditing(null);
                         reload();
                     }}
+                    onShowListed={(row) => {
+                        if (rows.some((one) => one.id === row.id)) {
+                            reveal(listedRowId(LISTED_SCOPE, row.id));
+                            setEditing(null);
+                        } else setEditing(row);
+                    }}
+                    onCloseAutoFocus={onCloseAutoFocus}
                 />
             ) : null}
             {removing ? (
@@ -525,11 +575,19 @@ function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: stri
                     onConfirm={() =>
                         start(async () => {
                             const before = rows;
+                            setRemoveError(null);
                             setRows((current) => current.filter((row) => row.id !== removing.id));
                             const result = await actions
                                 .deleteDriveOverrideAction(removing.id)
                                 .catch(() => ({ error: "failed" }));
-                            if (result.error) setRows(before);
+                            if (result.error) {
+                                setRows(before);
+                                setRemoveError(
+                                    t("limits.overrides.removeFailed", {
+                                        name: removing.subjectName
+                                    })
+                                );
+                            }
                             setRemoving(null);
                         })
                     }

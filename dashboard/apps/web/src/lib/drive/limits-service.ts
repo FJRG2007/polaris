@@ -318,7 +318,10 @@ export async function backfillItemSizes(): Promise<number> {
     const [defaults, capped] = await Promise.all([
         instanceDefaults(),
         prisma.driveLimitOverride.findFirst({
-            where: { limits: { contains: '"storageBytes":' } },
+            where: {
+                limits: { contains: '"storageBytes":' },
+                NOT: { limits: { contains: '"storageBytes":null' } }
+            },
             select: { id: true }
         })
     ]);
@@ -502,14 +505,47 @@ async function subjectExists(scope: limits.DriveLimitScope, id: string): Promise
 
 export class DriveLimitRefused extends Error {}
 
-export async function saveOverride(input: limits.DriveLimitOverrideInput): Promise<void> {
+/** The override one subject already has, as the admin table shows it. */
+export async function findOverride(
+    scope: limits.DriveLimitScope,
+    subjectId: string
+): Promise<OverrideView | null> {
+    const row = await prisma.driveLimitOverride.findUnique({
+        where: { scope_subjectId: { scope, subjectId } },
+        select: { id: true, scope: true, subjectId: true, limits: true }
+    });
+    if (!row) return null;
+    const subjectName = (await subjectNames([row])).get(`${row.scope}:${row.subjectId}`);
+    if (subjectName === undefined) return null;
+    return { id: row.id, scope, subjectId, subjectName, limits: limits.parseLayer(row.limits) };
+}
+
+/**
+ * Set a subject's override. `adding` is an add dialog's save, which never
+ * replaces an override the subject already has.
+ */
+export async function saveOverride(
+    input: limits.DriveLimitOverrideInput,
+    options: { readonly adding?: boolean } = {}
+): Promise<void> {
     const parsed = limits.driveLimitOverrideInputSchema.parse(input);
     if (!(await subjectExists(parsed.scope, parsed.subjectId)))
         throw new DriveLimitRefused("noSubject");
     const value = JSON.stringify(parsed.limits);
+    const subject = { scope: parsed.scope, subjectId: parsed.subjectId };
+    if (options.adding) {
+        try {
+            await prisma.driveLimitOverride.create({ data: { ...subject, limits: value } });
+        } catch (caught) {
+            if ((caught as { code?: string } | null)?.code === "P2002")
+                throw new DriveLimitRefused("listed");
+            throw caught;
+        }
+        return;
+    }
     await prisma.driveLimitOverride.upsert({
-        where: { scope_subjectId: { scope: parsed.scope, subjectId: parsed.subjectId } },
-        create: { scope: parsed.scope, subjectId: parsed.subjectId, limits: value },
+        where: { scope_subjectId: subject },
+        create: { ...subject, limits: value },
         update: { limits: value }
     });
 }

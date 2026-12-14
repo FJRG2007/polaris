@@ -1357,6 +1357,8 @@
             "held": "El cifrado está en pausa en este servidor. Ahora no se pueden añadir archivos.",
             "notOn": "El cifrado está desactivado en tu cuenta. Actívalo en los ajustes de Drive.",
             "tooBig": "Ese archivo supera lo que admite el almacenamiento.",
+            "fileTooLarge": "Este archivo supera tu límite de subida.",
+            "storageFull": "Tu almacenamiento de Drive está lleno. Borra archivos y vacía la papelera, o pide más espacio a un administrador.",
             "tooDeep": "Aquí no se pueden anidar más carpetas.",
             "listFailed": "No se pudo cargar esta carpeta.",
             "cycle": "Una carpeta no puede ir dentro de sí misma.",
@@ -1452,6 +1454,7 @@
             "edit": "Editar excepción",
             "remove": "Quitar excepción",
             "kind": "excepción",
+            "removeFailed": "No se pudo quitar la excepción de {name}. Reinténtalo.",
             "dialogHint": "Heredar deja ese límite al siguiente nivel.",
             "scope": "Se aplica a",
             "search": "Buscar por nombre",
@@ -1467,7 +1470,8 @@
             "whole": "Usa un número entero de bytes.",
             "tooSmall": "Usa un tamaño mayor que cero o elige Sin límite.",
             "tooLarge": "Ese tamaño es mayor que cualquier disco.",
-            "noSubject": "Ese usuario, grupo, rol u organización ya no existe."
+            "noSubject": "Ese usuario, grupo, rol u organización ya no existe.",
+            "listed": "Ya tiene una excepción. Edítala en su lugar."
         },
         "refused": {
             "fileTooLarge": "Este archivo supera tu límite de subida.",

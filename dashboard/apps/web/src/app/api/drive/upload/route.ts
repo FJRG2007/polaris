@@ -151,7 +151,9 @@ export async function PUT(request: Request): Promise<Response> {
             }
         }
         const written = writesInPlace
-            ? await driver.writeStream(target, body, { offset })
+            ? conflict === "overwrite" && (offset ?? 0) === 0 && reservation.maxBytes !== null
+                ? await stagedOverwrite(driver, target, body)
+                : await driver.writeStream(target, body, { offset })
             : conflict === "replace"
               ? await replaceUpload(driver, user.id, connectionId, target, body)
               : await newUpload(driver, target, body, conflict);
@@ -182,8 +184,6 @@ export async function PUT(request: Request): Promise<Response> {
         });
     } catch (error) {
         if (error instanceof Error && error.message === TOO_LARGE) {
-            // An in-place write that went over has already put part of it
-            // there; the rest of the file is refused, never stored.
             return tooLarge(reservation.reason);
         }
         if (error instanceof NameConflictError) {
@@ -256,6 +256,28 @@ async function replaceUpload(
                 ? (existingPath) => trashWithDriver(driver, userId, connectionId, existingPath)
                 : null
         });
+    } catch (error) {
+        await driver.delete(staged).catch(() => undefined);
+        throw error;
+    }
+    return { path: target, size };
+}
+
+/**
+ * An editor's save held to a Drive limit. The bytes land on a hidden name first
+ * and only a complete write takes the file's place, so a save refused partway
+ * leaves the file as it was.
+ */
+async function stagedOverwrite(
+    driver: StorageDriver,
+    target: string,
+    body: ReadableStream<Uint8Array>
+): Promise<{ path: string; size: bigint }> {
+    const staged = stagingPath(target);
+    let size: bigint;
+    try {
+        size = (await driver.writeStream(staged, body, {})).size;
+        await replaceWith(driver, staged, target, { trash: null });
     } catch (error) {
         await driver.delete(staged).catch(() => undefined);
         throw error;

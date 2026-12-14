@@ -23,6 +23,7 @@ let reservations: { id: string; bytes: bigint }[] = [];
 let lock: Promise<unknown> = Promise.resolve();
 const recorded: unknown[][] = [];
 const written: { path: string; bytes: number }[] = [];
+const touched: string[] = [];
 const opened = vi.fn();
 
 vi.mock("@polaris/db", () => {
@@ -88,9 +89,12 @@ vi.mock("@/lib/storage-service", () => ({
             stat: async (path: string) => {
                 throw new StorageError("not_found", path);
             },
-            delete: async () => undefined,
+            delete: async (path: string) => {
+                touched.push(path);
+            },
             // Reads the body to the end, as a real driver does.
             writeStream: async (path: string, body: ReadableStream<Uint8Array>) => {
+                touched.push(path);
                 let bytes = 0;
                 const reader = body.getReader();
                 for (;;) {
@@ -124,9 +128,15 @@ function streamOf(bytes: number): ReadableStream<Uint8Array> {
 
 function upload(
     bytes: number,
-    options: { declared?: boolean; offset?: number; body?: ReadableStream<Uint8Array> } = {}
+    options: {
+        declared?: boolean;
+        offset?: number;
+        overwrite?: boolean;
+        body?: ReadableStream<Uint8Array>;
+    } = {}
 ): Promise<Response> {
     const query = new URLSearchParams({ c: "conn-1", p: "", name: "file.bin" });
+    if (options.overwrite) query.set("conflict", "overwrite");
     if (options.offset !== undefined) {
         query.set("offset", String(options.offset));
         query.set("conflict", "overwrite");
@@ -149,6 +159,7 @@ beforeEach(() => {
     reservations = [];
     recorded.length = 0;
     written.length = 0;
+    touched.length = 0;
     opened.mockClear();
     forgetSettingReads();
 });
@@ -244,5 +255,15 @@ describe("a drive upload under Drive limits", () => {
         defaults = JSON.stringify({ storageBytes: 100 });
         expect((await upload(200, { declared: false })).status).toBe(413);
         expect(reservations).toHaveLength(0);
+    });
+
+    it("leaves the file an editor saves over untouched when the save goes past the cap", async () => {
+        defaults = JSON.stringify({ storageBytes: 10 });
+        const answer = await upload(64, { declared: false, overwrite: true });
+        expect(answer.status).toBe(413);
+        expect(touched).not.toContain("file.bin");
+        const staged = touched.find((path) => path.startsWith(".file.bin.polaris-upload-"));
+        expect(staged).toBeDefined();
+        expect(touched.filter((path) => path === staged)).toHaveLength(2);
     });
 });

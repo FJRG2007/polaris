@@ -1357,6 +1357,8 @@
             "held": "Encryption is paused on this server. New files cannot be added right now.",
             "notOn": "Encryption is off for your account. Turn it on in Drive settings.",
             "tooBig": "That file is larger than the storage accepts.",
+            "fileTooLarge": "This file is larger than your upload limit.",
+            "storageFull": "Your Drive storage is full. Delete files and empty the trash, or ask an administrator for more space.",
             "tooDeep": "Folders cannot be nested any deeper here.",
             "listFailed": "This folder could not be loaded.",
             "cycle": "A folder cannot go inside itself.",
@@ -1452,6 +1454,7 @@
             "edit": "Edit override",
             "remove": "Remove override",
             "kind": "override",
+            "removeFailed": "{name}'s override could not be removed. Try again.",
             "dialogHint": "Inherit leaves a limit to the next level.",
             "scope": "Applies to",
             "search": "Search by name",
@@ -1467,7 +1470,8 @@
             "whole": "Use a whole number of bytes.",
             "tooSmall": "Use a size above zero, or choose Unlimited.",
             "tooLarge": "That size is larger than any disk.",
-            "noSubject": "That user, group, role or organization no longer exists."
+            "noSubject": "That user, group, role or organization no longer exists.",
+            "listed": "That one already has an override. Edit it instead."
         },
         "refused": {
             "fileTooLarge": "This file is larger than your upload limit.",

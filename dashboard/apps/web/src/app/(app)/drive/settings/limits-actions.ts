@@ -55,19 +55,37 @@ export async function listDriveOverridesAction(
     return service.listOverrides(parsedCursor, parsedQuery);
 }
 
-export async function saveDriveOverrideAction(raw: unknown): Promise<{ error?: string }> {
+export async function saveDriveOverrideAction(
+    raw: unknown,
+    adding?: unknown
+): Promise<{ error?: string }> {
     await requireAdmin();
     const parsed = limits.driveLimitOverrideInputSchema.safeParse(raw);
     if (!parsed.success)
         return { error: parsed.error.issues[0]?.message ?? "limits.issues.number" };
     try {
-        await service.saveOverride(parsed.data);
+        await service.saveOverride(parsed.data, { adding: adding === true });
     } catch (caught) {
         if (caught instanceof service.DriveLimitRefused)
-            return { error: "limits.issues.noSubject" };
+            return {
+                error:
+                    caught.message === "listed" ? "limits.issues.listed" : "limits.issues.noSubject"
+            };
         throw caught;
     }
     return {};
+}
+
+/** The override a subject already has, for an add dialog to refuse a repeat. */
+export async function driveOverrideListedAction(
+    scope: unknown,
+    subjectId: unknown
+): Promise<service.OverrideView | null> {
+    await requireAdmin();
+    const parsedScope = z.enum(limits.DRIVE_LIMIT_SCOPES).safeParse(scope);
+    const parsedSubject = z.string().uuid().safeParse(subjectId);
+    if (!parsedScope.success || !parsedSubject.success) return null;
+    return service.findOverride(parsedScope.data, parsedSubject.data);
 }
 
 export async function deleteDriveOverrideAction(id: unknown): Promise<{ error?: string }> {
