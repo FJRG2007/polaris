@@ -242,3 +242,91 @@ export function runStoreHandover(from: MlsMemberClass, to: MlsMemberClass, suite
     expect(moved.process(groupId, update.commit).kind).toBe("commit");
     expect(bytes(moved.epochAuthenticator(groupId))).toEqual(bytes(bob.epochAuthenticator(groupId)));
 }
+
+/** A seeded generator, so a failing draw replays from its seed. */
+function draws(start: number) {
+    let state = start >>> 0;
+    const next = () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(state ^ (state >>> 15), state | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return { int: (max: number) => Math.floor(next() * max), bytes: (length: number) => Uint8Array.from({ length }, () => Math.floor(next() * 256)) };
+}
+
+/**
+ * Whatever reaches a member from the delivery service - random bytes, a real
+ * message cut, extended or with one bit flipped - is refused with an `Mls`
+ * code and leaves the group as it was: a member never panics, never opens a
+ * mutated message, and still opens the next real one.
+ */
+export function runJunk(Member: MlsMemberClass, suite: number, runs = 60) {
+    const groupId = text.encode(`junk-${suite}`);
+    const alice = new Member(text.encode("alice"), suite, seed());
+    const bob = new Member(text.encode("bob"), suite, seed());
+    alice.createGroup(groupId);
+    const added = alice.addMembers(groupId, [bob.keyPackage()]);
+    alice.mergePendingCommit(groupId);
+    bob.joinByWelcome(added.welcome as Uint8Array);
+    const gen = draws(0x5eed + suite);
+    for (let run = 0; run < runs; run++) {
+        const real = alice.encrypt(groupId, text.encode(`message ${run}`));
+        const choice = run % 4;
+        let junk: Uint8Array;
+        if (choice === 0) junk = gen.bytes(gen.int(600));
+        else if (choice === 1) junk = real.slice(0, gen.int(real.length));
+        else if (choice === 2) {
+            junk = new Uint8Array(real.length + 1 + gen.int(32));
+            junk.set(real);
+        } else {
+            junk = real.slice();
+            junk[gen.int(junk.length)] ^= 1 << gen.int(8);
+        }
+        expect(refusal(() => bob.process(groupId, junk)).code, `run ${run}`).toMatch(/^Mls/);
+        expect(refusal(() => bob.joinByWelcome(junk)).code, `welcome run ${run}`).toMatch(/^Mls/);
+        expect(refusal(() => bob.joinByExternalCommit(junk)).code, `group info run ${run}`).toMatch(/^Mls/);
+        expect(bytes(bob.process(groupId, real).plaintext), `the real message after junk, run ${run}`).toEqual(bytes(text.encode(`message ${run}`)));
+    }
+    expect(bob.epoch(groupId)).toBe(alice.epoch(groupId));
+}
+
+/**
+ * A device that was away while the group moved on many epochs - the others
+ * updating and someone joining and leaving - catches up by processing every
+ * commit it missed in order and reads what is sent after; a message from before
+ * the last `MAX_PAST_EPOCHS` epochs is refused rather than opened (forward
+ * secrecy), which is why history comes from the history keys, not MLS.
+ */
+export function runLongAbsence(Member: MlsMemberClass, suite: number, epochs = 40) {
+    const groupId = text.encode(`away-${suite}`);
+    const alice = new Member(text.encode("alice"), suite, seed());
+    const away = new Member(text.encode("away"), suite, seed());
+    alice.createGroup(groupId);
+    const added = alice.addMembers(groupId, [away.keyPackage()]);
+    alice.mergePendingCommit(groupId);
+    away.joinByWelcome(added.welcome as Uint8Array);
+    const old = alice.encrypt(groupId, text.encode("before leaving"));
+    const missed: Uint8Array[] = [];
+    for (let step = 0; step < epochs; step++) {
+        if (step % 10 === 5) {
+            const guest = new Member(text.encode(`guest-${step}`), suite, seed());
+            const joined = alice.addMembers(groupId, [guest.keyPackage()]);
+            alice.mergePendingCommit(groupId);
+            missed.push(joined.commit);
+            const leaf = alice.members(groupId).find((m) => new TextDecoder().decode(m.identity) === `guest-${step}`)?.leaf;
+            const left = alice.removeMembers(groupId, [leaf as number]);
+            alice.mergePendingCommit(groupId);
+            missed.push(left.commit);
+        } else {
+            missed.push(alice.selfUpdate(groupId).commit);
+            alice.mergePendingCommit(groupId);
+        }
+    }
+    for (const commit of missed) expect(away.process(groupId, commit).kind).toBe("commit");
+    expect(away.epoch(groupId)).toBe(alice.epoch(groupId));
+    expect(bytes(away.epochAuthenticator(groupId))).toEqual(bytes(alice.epochAuthenticator(groupId)));
+    const fresh = alice.encrypt(groupId, text.encode("welcome back"));
+    expect(bytes(away.process(groupId, fresh).plaintext)).toEqual(bytes(text.encode("welcome back")));
+    expect(refusal(() => away.process(groupId, old)).code).toMatch(/^Mls/);
+}
