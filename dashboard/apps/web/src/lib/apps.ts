@@ -67,6 +67,7 @@ import {
     MessagesSquare,
     MonitorSmartphone,
     Network,
+    MapPin,
     NotebookPen,
     PartyPopper,
     RefreshCw,
@@ -2839,6 +2840,13 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "routeros",
                 "unifi"
             ]
+        },
+        {
+            label: "Sites", // i18n-ignore
+            href: "/router/sites",
+            adminOnly: true,
+            icon: MapPin,
+            keywords: ["site", "location", "office", "house", "gateway", "routers"]
         }
     ],
     // Every tool that is built, beside the front page that lists them all; one

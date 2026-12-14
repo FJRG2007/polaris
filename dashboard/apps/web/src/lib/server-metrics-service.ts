@@ -18,6 +18,7 @@ import { execCommand } from "@polaris/ssh";
 import { borrowSsh } from "@/lib/connection-pool";
 import { getHostConnection } from "@/lib/host-service";
 import { parseProbe, PROBE, type ServerMetrics } from "@/lib/server-probe";
+import { reportGateway } from "@/lib/router/sites-service";
 
 /** Long enough that clicking between servers does not re-probe, short enough that
  *  what the panel shows is still what is happening. */
@@ -109,5 +110,8 @@ export async function getServerMetrics(
             data: { os: metrics.os, osProbedAt: new Date() }
         });
     }
+    // The server's way out is a router: it joins the Router app's sites with no setup.
+    if (metrics.gateway)
+        void reportGateway({ address: metrics.gateway, mac: metrics.gatewayMac ?? null, by: hostId });
     return metrics;
 }

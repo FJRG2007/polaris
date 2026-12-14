@@ -21,6 +21,10 @@ import { useVpnRead } from "../vpn/use-vpn-read";
 import { ReadFailure } from "./read-failure";
 import { HelpNote, whoIs } from "./router-field";
 import { ServerPicker } from "@/components/server-picker";
+import { useSearchParams } from "next/navigation";
+import { hostRef } from "@/lib/router/sites";
+import { SiteSwitcher } from "./sites/site-switcher";
+import { useRouterSites } from "./sites/use-router-site";
 import type { RouterView } from "@/lib/router/service";
 import type { RouterReading } from "@/lib/router/read";
 import { useDisplayFormat } from "@/components/display-format";
@@ -132,6 +136,8 @@ const PROBLEMS = [
 
 type Translate = ReturnType<typeof useTranslations>;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Making a machine a router needs root on it. */
 const ROOT_ONLY = { root: true } as const;
 
@@ -139,8 +145,30 @@ export function RouterSection() {
     const t = useTranslations("router");
     const list = useVpnRead("router:machines", actions.listMachinesAction, t("errors.generic"));
     const start = list.data ?? null;
-    const [hostId, setHostId] = useState("");
-    const chosen = hostId || start?.first?.id || "";
+    const sites = useRouterSites();
+    // Opened from the sites list on one machine: `?host=<id>`.
+    const asked = useSearchParams()?.get("host") ?? "";
+    const [hostId, setHostId] = useState(() => (UUID.test(asked) ? asked : ""));
+    // Choosing another site opens on that site's machine, not the one picked before.
+    const [shownSite, setShownSite] = useState(sites.selected);
+    if (shownSite !== sites.selected) {
+        setShownSite(sites.selected);
+        const held = sites.view?.routers.find((router) => router.ref === hostRef(hostId));
+        if (sites.siteId !== null && held && held.siteId !== sites.siteId) setHostId("");
+    }
+    // On a chosen site, the first machine routing there; else the first Polaris holds root on.
+    const onSite = sites.view?.routers.find(
+        (router) => router.kind === "host" && router.siteId === sites.siteId
+    );
+    const chosen = hostId || onSite?.targetId || start?.first?.id || "";
+    const chosenName =
+        sites.view?.routers.find((router) => router.ref === hostRef(chosen))?.name ??
+        (chosen === start?.first?.id ? start.first.name : undefined);
+    // A machine no site holds yet joins the chosen one once its plan is applied.
+    const placeOn =
+        sites.view && !sites.view.routers.some((router) => router.ref === hostRef(chosen))
+            ? sites.siteId
+            : null;
 
     return (
         <div className="flex flex-col gap-4">
@@ -155,9 +183,12 @@ export function RouterSection() {
                     </ul>
                 </HelpNote>
             </div>
+            <SiteSwitcher sites={sites} />
             <ReadFailure error={list.error} onRetry={list.reload} />
             {start === null ? (
-                list.error ? null : <ui.Skeleton className="h-8 w-64 max-w-full" />
+                list.error ? null : (
+                    <ui.Skeleton className="h-8 w-64 max-w-full" />
+                )
             ) : !start.hasMachines ? (
                 <ui.EmptyState
                     title={t("noMachines")}
@@ -176,9 +207,7 @@ export function RouterSection() {
                             className="w-64 max-w-full"
                             aria-label={t("machine")}
                             value={chosen || null}
-                            selectedLabel={
-                                chosen === start.first?.id ? start.first.name : undefined
-                            }
+                            selectedLabel={chosenName}
                             placeholder={t("pickMachine")}
                             filter={ROOT_ONLY}
                             onValueChange={setHostId}
@@ -191,6 +220,8 @@ export function RouterSection() {
                         <RouterEditor
                             key={chosen}
                             hostId={chosen}
+                            siteId={placeOn}
+                            onApplied={sites.reload}
                             privateNetworks={list.data?.privateNetworks ?? []}
                         />
                     ) : null}
@@ -205,9 +236,14 @@ type LineEdit = { at: number; wan: RouterWan; isNew: boolean };
 
 function RouterEditor({
     hostId,
+    siteId = null,
+    onApplied,
     privateNetworks
 }: {
     hostId: string;
+    /** The site a machine that is not a router yet goes on once it is one. */
+    siteId?: string | null;
+    onApplied?: () => void;
     privateNetworks: actions.MachinesAnswer["privateNetworks"];
 }) {
     const t = useTranslations("router");
@@ -717,10 +753,11 @@ function RouterEditor({
                             disabled={pending}
                             onClick={() =>
                                 run(
-                                    () => actions.applyRouterAction({ hostId, plan }),
+                                    () => actions.applyRouterAction({ hostId, plan, siteId }),
                                     () => {
                                         setDraft(null);
                                         setConfirming(false);
+                                        onApplied?.();
                                     }
                                 )
                             }

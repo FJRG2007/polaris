@@ -17,6 +17,9 @@ import * as native from "@/lib/router/equipment/inform/service";
 import { normalizeAddressInput } from "@/lib/router/equipment/inform/adopt-input";
 import type { WanPlan } from "@/lib/router/equipment/wan";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
+import * as discovery from "@/lib/router/discovery/service";
+import { placeNewRouter } from "@/lib/router/sites-service";
+import { equipmentRef } from "@/lib/router/sites";
 
 type Result<T = object> = { error: string } | ({ error?: undefined } & T);
 
@@ -54,12 +57,23 @@ export async function probeEquipmentAction(
     }
 }
 
+/** The site the screen had chosen, read apart from the equipment so neither schema bends. */
+const placeSchema = z.object({ siteId: z.string().uuid().nullable().optional() });
+
 export async function addEquipmentAction(
     input: unknown
 ): Promise<Result<{ item: EquipmentSummary }>> {
     const user = await requireAdmin();
     try {
         const item = await service.addEquipment(input);
+        const place = placeSchema.safeParse(input);
+        const t = await getTranslations("router");
+        await placeNewRouter(
+            user.id,
+            t("sites.home"),
+            equipmentRef(item.id),
+            place.success ? (place.data.siteId ?? null) : null
+        );
         await recordAudit({
             actorId: user.id,
             action: "router.equipment.add",
@@ -67,6 +81,31 @@ export async function addEquipmentAction(
             targetId: item.id
         });
         return { item };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+const discoverSchema = z.object({ fresh: z.boolean().default(false) });
+
+/** UniFi devices, controllers and the router on this server's network: nothing to type. */
+export async function discoverNetworkAction(
+    input: unknown
+): Promise<Result<{ result: discovery.DiscoveryResult }>> {
+    await requireAdmin();
+    try {
+        const { fresh } = discoverSchema.parse(input ?? {});
+        return { result: await discovery.discoverShared(fresh) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** The router this server reaches the internet through, read without a search. */
+export async function hostGatewayAction(): Promise<Result<{ gateway: string | null }>> {
+    await requireAdmin();
+    try {
+        return { gateway: await discovery.hostGateway() };
     } catch (error) {
         return failed(error);
     }

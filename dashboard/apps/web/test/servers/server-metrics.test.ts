@@ -91,6 +91,18 @@ describe("parseProbe", () => {
         expect(metrics.consumers).toEqual([]);
     });
 
+    it("reads the default gateway and its MAC, padding the macOS spelling", () => {
+        const metrics = parseProbe("gateway=192.168.1.1\ngateway_mac=0:1b:2c:d:e:f\n");
+        expect(metrics.gateway).toBe("192.168.1.1");
+        expect(metrics.gatewayMac).toBe("00:1b:2c:0d:0e:0f");
+    });
+
+    it("drops a gateway or MAC that is not one", () => {
+        const metrics = parseProbe("gateway=300.1.1.1\ngateway_mac=00:00:00:00:00:00\n");
+        expect(metrics.gateway).toBeNull();
+        expect(metrics.gatewayMac).toBeNull();
+    });
+
     it("ignores lines that are not a field", () => {
         const metrics = parseProbe("sh: 1: docker: not found\n=orphan\nos=Debian GNU/Linux 12 (bookworm)");
         expect(metrics.os).toBe("Debian GNU/Linux 12 (bookworm)");

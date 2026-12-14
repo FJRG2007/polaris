@@ -497,7 +497,81 @@
             },
             "adoptConfirmTitle": "Adopt this device?",
             "adoptConfirmBody": "{model} with MAC {mac}, reporting from {ip}. Check both against the label on the device or your router's client list: the device you adopt gets its own key and is managed from here."
+        },
+        "discovery": {
+            "title": "Found on this network",
+            "searching": "Searching...",
+            "again": "Search again",
+            "limited": "Polaris can't see which network this server is on, so it only asked the usual addresses. If yours isn't listed, type its address below.",
+            "controllers": "Controllers",
+            "devices": "UniFi devices",
+            "unknownModel": "UniFi device",
+            "adopted": "Adopted",
+            "notAdopted": "Not adopted",
+            "adoptionUnknown": "Adoption unknown",
+            "orphanBody": "{count, plural, one {This access point isn't adopted, and there's no controller on this network, so nothing manages it yet. Polaris can manage it for you, or run a controller.} other {These # access points aren't adopted, and there's no controller on this network, so nothing manages them yet. Polaris can manage them for you, or run a controller.}}",
+            "manageNatively": "Manage with Polaris",
+            "elsewhere": "These devices are adopted by a controller that isn't on this network, such as one in the cloud. Type its address below.",
+            "nothing": "No UniFi device or controller answered on this network. Check it's powered on and plugged into the same network as this server.",
+            "gateway": "This server's router:",
+            "gatewayHint": "This server's router is at",
+            "kinds": {
+                "console": "UniFi OS console",
+                "application": "UniFi Network application"
+            },
+            "listed": "Already added",
+            "use": "Use",
+            "useAddress": "Use {address}"
         }
     },
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "sites": {
+        "home": "Home",
+        "site": "Site",
+        "all": "All sites",
+        "manage": "Sites",
+        "intro": "Every place with routers, and how each one is doing. Servers add the router they go out through on their own.",
+        "add": "Add site",
+        "addTitle": "Add a site",
+        "renameTitle": "Rename site",
+        "addBody": "A house, an office or any other place with its own routers.",
+        "namePlaceholder": "Office",
+        "routerCount": "{count, plural, one {# router} other {# routers}}",
+        "chosen": "Shown",
+        "choose": "Show",
+        "rename": "Rename {name}",
+        "remove": "Remove {name}",
+        "lastSite": "There has to be at least one site.",
+        "empty": "No routers here yet. Move one here, or add one while this site is shown.",
+        "moveTo": "Site for {name}",
+        "removeTitle": "Remove {name}?",
+        "removeBody": "{count, plural, =0 {It has no routers.} one {Its router moves to the site you pick. Nothing on it changes.} other {Its # routers move to the site you pick. Nothing on them changes.}}",
+        "moveRoutersTo": "Move its routers to",
+        "kinds": {
+            "host": "Linux machine",
+            "routeros": "MikroTik router",
+            "unifi": "UniFi controller",
+            "gateway": "Found gateway"
+        },
+        "status": {
+            "routing": "Routing",
+            "notRouting": "Not routing",
+            "answering": "Answering",
+            "away": "Not answering",
+            "reported": "{count, plural, one {Seen by # server} other {Seen by # servers}}",
+            "unreported": "Not seen lately"
+        },
+        "problems": {
+            "required": "Give the site a name.",
+            "tooLong": "Keep the name under 48 characters.",
+            "badText": "The name has characters that can't be used."
+        },
+        "errors": {
+            "limit": "That's the most sites Polaris keeps. Remove one first.",
+            "missing": "That site is gone. Reload to see the current list.",
+            "lastSite": "There has to be at least one site.",
+            "duplicate": "There's already a site with that name.",
+            "invalid": "Check the name and try again."
+        }
+    }
 }
