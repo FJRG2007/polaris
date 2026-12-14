@@ -3349,7 +3349,7 @@
         "close": "Cerrar",
         "wrongPassword": "Esa contraseña no es correcta.",
         "wrongCode": "Ese código no coincide. Revísalo y prueba otra vez.",
-        "invalidCode": "Eso no es un código de recuperación. Revísalo.",
+        "invalidCode": "No es un código de recuperación completo. Tiene 32 letras y cifras.",
         "passkeyUnavailable": "Esta passkey no desbloquea tus chats aquí. Prueba otra vía.",
         "failed": "No se pudo desbloquear ahora. Prueba en unos minutos.",
         "lockBody": "Confirma tu contraseña para abrir tus chats cifrados en otros dispositivos.",
