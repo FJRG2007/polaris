@@ -333,16 +333,16 @@
             }
         },
         "devices": {
-            "column": "Dispositivo",
+            "column": "Equipo",
             "search": "Busca por dispositivo, sistema, navegador, dirección o país",
-            "which": "Dispositivo",
+            "which": "Equipo",
             "browser": "Navegador",
             "app": "App",
             "country": "País",
             "anyCountry": "Cualquier país",
             "noMatch": "Ningún dispositivo coincide.",
             "browsers": {
-                "all": "Cualquier navegador",
+                "all": "Cualquiera",
                 "chrome": "Chrome",
                 "edge": "Edge",
                 "firefox": "Firefox",
@@ -351,13 +351,13 @@
                 "opera": "Opera"
             },
             "apps": {
-                "all": "Cualquier app",
+                "all": "Cualquiera",
                 "browser": "Navegador",
                 "desktop": "Polaris Desktop",
                 "phone": "Polaris para móvil",
-                "extension": "Extensión del navegador",
-                "client": "App de la bóveda",
-                "cli": "Línea de comandos",
+                "extension": "Extensión de navegador",
+                "client": "App bóveda",
+                "cli": "Consola",
                 "terminal": "Terminal",
                 "streamdeck": "Stream Deck",
                 "tv": "TV"
@@ -368,8 +368,8 @@
             "proofs": {
                 "browser": "el mismo perfil de navegador",
                 "machine": "el mismo ordenador",
-                "key": "la misma clave de dispositivo",
-                "phone": "la misma clave del móvil"
+                "key": "la misma clave de equipo",
+                "phone": "la misma clave de móvil"
             },
             "addresses": "{count, plural, one {# dirección} other {# direcciones}}",
             "movedFrom": "llegó desde {address}",
