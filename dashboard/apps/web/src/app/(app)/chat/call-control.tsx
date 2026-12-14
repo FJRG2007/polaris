@@ -41,6 +41,8 @@ import { startControlSession, type ControlSession, type SupportTicket } from "@/
 const ROUTE = "/api/remote-desktops/call-control";
 /** How often a sharer's app is asked again whether its share can be controlled (a share can change screen or turn into a window). */
 const OFFER_CHECK_MS = 10_000;
+/** How long a seat that was declined waits before its next ask reaches the sharer. */
+const DECLINED_REST_MS = 30_000;
 const TILE_BUTTON =
     "rounded bg-background/80 p-1 text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-60";
 
@@ -127,6 +129,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
     const [controlledBy, setControlledBy] = useState<string | null>(null);
     const hosting = useRef<{ seat: string; id: string; sessionId: string; session: ControlSession } | null>(null);
     const offering = useRef(false);
+    const declinedAt = useRef(new Map<string, number>());
 
     useEffect(() => {
         const desktop = desktopBridge()?.remoteControl;
@@ -179,14 +182,20 @@ export function CallControlProvider({ call, children }: { call: CallState; child
     useEffect(() => {
         const desktop = desktopBridge()?.remoteControl;
         if (!desktop) return;
-        return desktop.onStopped(() => {
-            if (hosting.current) stopBeingControlled(t("control.youStopped"));
+        return desktop.onStopped((reason) => {
+            if (!hosting.current) return;
+            stopBeingControlled(
+                reason === "share-ended" ? t("control.endedShare") : reason === "helper-failed" ? t("control.helperFailed") : t("control.youStopped")
+            );
         });
     }, [stopBeingControlled, t]);
 
     const decline = useCallback(() => {
         const ask = deciding;
-        if (ask) sendControl?.(ask.seat, { kind: "control-deny", id: ask.id });
+        if (ask) {
+            declinedAt.current.set(ask.seat, Date.now());
+            sendControl?.(ask.seat, { kind: "control-deny", id: ask.id });
+        }
         nextAsk();
     }, [deciding, nextAsk, sendControl]);
 
@@ -210,7 +219,8 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 .catch(() => false);
             if (!started) {
                 void post({ op: "end", id: granted.code.sessionId }).catch(() => undefined);
-                return refuse(t("control.cannotHere"));
+                const shareable = await desktop.available().catch(() => false);
+                return refuse(shareable ? t("control.stopKeyTaken", { keys: "Ctrl+Alt+End" }) : t("control.cannotHere"));
             }
             const code = { rendezvous: granted.code.rendezvous, secret: newSupportSecret() };
             const session = startControlSession({
@@ -289,7 +299,9 @@ export function CallControlProvider({ call, children }: { call: CallState; child
             const message = wire.readControlMessage(raw);
             if (!message) return;
             if (message.kind === "control-ask") {
-                if (!offering.current || queue.current.length >= 8 || queue.current.some((each) => each.seat === from)) {
+                const declined = declinedAt.current.get(from);
+                const resting = declined !== undefined && Date.now() - declined < DECLINED_REST_MS;
+                if (!offering.current || resting || queue.current.length >= 8 || queue.current.some((each) => each.seat === from)) {
                     sendControl?.(from, { kind: "control-deny", id: message.id });
                     return;
                 }
@@ -311,8 +323,12 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 }
                 return;
             }
+            const unused = () => sendControl?.(from, { kind: "control-end", id: message.id });
             const asked = pending.current.get(from);
-            if (!asked || asked.id !== message.id) return;
+            if (!asked || asked.id !== message.id) {
+                if (message.kind !== "control-deny") unused();
+                return;
+            }
             window.clearTimeout(asked.timer);
             pending.current.delete(from);
             if (message.kind === "control-deny") {
@@ -320,11 +336,15 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 return;
             }
             void (async () => {
-                if (!me || !roomName) return;
+                if (!me || !roomName) return unused();
                 const code = await wire.openControlCode(message, asked.pair, { room: roomName, sharer: from, asker: me, id: message.id });
-                if (!code) return mark(from, "none");
+                if (!code) {
+                    unused();
+                    return mark(from, "none");
+                }
                 const redeemed = await post<{ session: { sessionId: string; ticket: SupportTicket } }>({ op: "redeem", rendezvous: code.rendezvous }).catch(() => null);
                 if (!redeemed?.ok) {
+                    unused();
                     mark(from, "none");
                     toast.show({ key: "call-control", title: redeemed && !redeemed.ok ? redeemed.error : t("control.failed") });
                     return;

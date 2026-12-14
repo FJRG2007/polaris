@@ -469,6 +469,7 @@
     "support": {
         "errors": {
             "off": "La asistencia remota está desactivada en este Polaris. Un administrador puede volver a activarla.",
+            "notUser": "Tu cuenta no puede usar escritorios remotos. Pide a un administrador el permiso Usar los equipos que se les dan.",
             "notHelper": "Tu cuenta no puede dar asistencia. Pide a un administrador el permiso Ayudar a otros en sus equipos.",
             "slowDown": "Demasiados intentos. Espera unos minutos y vuelve a probar.",
             "busy": "Ya tienes abiertas todas las sesiones de asistencia posibles. Cierra una y vuelve a probar.",

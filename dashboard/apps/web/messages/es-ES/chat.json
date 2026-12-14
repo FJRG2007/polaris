@@ -3447,6 +3447,8 @@
         "youStopped": "Has recuperado el control.",
         "theyStopped": "{name} ha recuperado el control.",
         "cannotHere": "Este equipo no se puede controlar ahora. Comparte una pantalla completa desde la app de escritorio de Polaris en Windows.",
+        "helperFailed": "El control se detuvo porque este equipo no pudo recibir la entrada.",
+        "stopKeyTaken": "No se pudo iniciar el control porque otra aplicación usa {keys}. Ciérrala y vuelve a intentarlo.",
         "failed": "No se pudo iniciar el control. Inténtalo de nuevo."
     }
 }

@@ -61,7 +61,7 @@ export async function GET(): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
     const user = await host.apiSession.apiUser();
     if (user instanceof Response) return user;
-    if (!(await may(user, "remote-desktops.use"))) return refusal(new RemoteRefusal("support.errors.notHelper"));
+    if (!(await may(user, "remote-desktops.use"))) return refusal(new RemoteRefusal("support.errors.notUser"));
     if (Number(request.headers.get("content-length") ?? 0) > BODY_MAX) return refusal(new RemoteRefusal("errors.checkInput"));
     const parsed = requestSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return refusal(new RemoteRefusal("errors.checkInput"));

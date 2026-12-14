@@ -2974,7 +2974,7 @@ function Tile({
         [TILE_CONTROLS]: "",
         ...controls.controlsProps,
         className: cn(
-            "absolute flex max-w-[calc(100%-0.5rem)] flex-wrap items-center justify-end gap-0.5 transition-opacity motion-reduce:transition-none",
+            "absolute z-20 flex max-w-[calc(100%-0.5rem)] flex-wrap items-center justify-end gap-0.5 transition-opacity motion-reduce:transition-none",
             corner,
             controls.shown
                 ? "opacity-100"

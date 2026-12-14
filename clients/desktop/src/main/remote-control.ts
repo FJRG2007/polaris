@@ -76,7 +76,7 @@ interface Control {
     readonly held: HeldInput;
     readonly helper: ReturnType<SpawnTracker>;
     readonly indicator: BrowserWindow | null;
-    readonly releaseKey: (() => void) | null;
+    readonly releaseKey: () => void;
     readonly detach: () => void;
 }
 
@@ -103,7 +103,7 @@ export function stopControl(reason: ControlStopReason): void {
     active = null;
     for (const up of control.held.release()) send(control, helperLine(up, control.screen));
     control.detach();
-    control.releaseKey?.();
+    control.releaseKey();
     control.helper.stdin.end();
     setTimeout(() => {
         if (control.helper.exitCode === null) control.helper.kill();
@@ -151,6 +151,8 @@ export function startControl(sender: WebContents, raw: unknown, spawn: SpawnTrac
     const shared = sharedScreen();
     if (!text || !shared || process.platform !== "win32") return false;
     if (active) stopControl("stopped");
+    const releaseKey = holdGlobalKey(STOP_ACCELERATOR, () => stopControl("hotkey"));
+    if (!releaseKey) return false;
     const helper = spawn(inputHelperScript());
     const lines = createInterface({ input: helper.stdout });
     lines.on("line", (line) => {
@@ -162,7 +164,6 @@ export function startControl(sender: WebContents, raw: unknown, spawn: SpawnTrac
     };
     helper.once("exit", ended);
     helper.once("error", ended);
-    const releaseKey = holdGlobalKey(STOP_ACCELERATOR, () => stopControl("hotkey"));
     const gone = () => stopControl("stopped");
     const navigated = (_event: unknown, _url: string, isInPlace: boolean, isMainFrame: boolean) => {
         if (isMainFrame && !isInPlace) stopControl("stopped");
@@ -175,7 +176,7 @@ export function startControl(sender: WebContents, raw: unknown, spawn: SpawnTrac
         screen: shared.rect,
         held: new HeldInput(),
         helper,
-        indicator: showIndicator(text, shared.dip, releaseKey ? STOP_KEYS : null),
+        indicator: showIndicator(text, shared.dip, STOP_KEYS),
         releaseKey,
         detach: () => {
             lines.close();

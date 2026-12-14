@@ -3447,6 +3447,8 @@
         "youStopped": "You took back control.",
         "theyStopped": "{name} took back control.",
         "cannotHere": "This computer cannot be controlled now. Share a whole screen from the Polaris desktop app on Windows.",
+        "helperFailed": "Control stopped because this computer could not take the input.",
+        "stopKeyTaken": "Control could not start because another app is using {keys}. Close it and try again.",
         "failed": "Control could not start. Try again."
     }
 }

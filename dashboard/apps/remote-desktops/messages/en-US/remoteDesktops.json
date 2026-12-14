@@ -470,6 +470,7 @@
         "errors": {
             "off": "Remote support is turned off on this Polaris. An administrator can turn it back on.",
             "notHelper": "Your account cannot give help. Ask an administrator for the Help people on their computers permission.",
+            "notUser": "Your account cannot use remote desktops. Ask an administrator for the Use the computers given to them permission.",
             "slowDown": "Too many tries. Wait a few minutes and try again.",
             "busy": "You already have as many support sessions open as you can. End one, then try again.",
             "codeInvalid": "That code does not work. Check the nine digits, or ask for a new code.",
