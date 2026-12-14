@@ -203,7 +203,8 @@
                 "address": "Dirección",
                 "domain": "Dominio",
                 "remembered": "Recordado",
-                "until": "Hasta"
+                "until": "Hasta",
+                "actions": "Acciones"
             },
             "empty": "No se recuerda nada. Todos los inicios de sesión responden al desafío.",
             "rememberedEarlier": "Recordado antes",
@@ -213,7 +214,21 @@
             "openThis": "Abrir este equipo",
             "forgetButton": "Pedir otra vez un código aquí",
             "stopNamed": "Dejar de recordar {device}",
-            "stopThis": "Dejar de recordar este dispositivo"
+            "stopThis": "Dejar de recordar este dispositivo",
+            "list": {
+                "search": "Buscar por equipo, dirección o dominio",
+                "which": "Equipo",
+                "whichOptions": {
+                    "all": "Todos",
+                    "current": "Este equipo",
+                    "other": "Otros equipos"
+                },
+                "expiry": "Caduca",
+                "expiryOptions": {
+                    "all": "Cualquiera",
+                    "soon": "En 7 días"
+                }
+            }
         },
         "sealed": {
             "title": "Dispositivos de chat cifrado",
@@ -262,7 +277,12 @@
             "unblockTitle": "¿Desbloquear {device}?",
             "unblockDescription": "Las apps de Polaris de {device} podrán volver a entrar en esta cuenta.",
             "unblockConfirm": "Permitir",
-            "blockedAt": "Bloqueado <time></time>"
+            "blockedAt": "Bloqueado <time></time>",
+            "search": "Buscar equipos bloqueados",
+            "columns": {
+                "device": "Equipo",
+                "actions": "Acciones"
+            }
         },
         "compromised": {
             "title": "Equipo perdido o comprometido",
@@ -432,7 +452,8 @@
             "address": "Dirección",
             "worksOn": "Funciona en",
             "added": "Añadida",
-            "lastUsed": "Último uso"
+            "lastUsed": "Último uso",
+            "actions": "Acciones"
         },
         "empty": "Todavía no hay llaves de acceso. Añade una para iniciar sesión con este dispositivo.",
         "browserOn": "{browser} en {os}",
@@ -466,6 +487,22 @@
             "useThis": "Usar {name}",
             "otherHost": "Esta llave de acceso solo funciona en {host}.",
             "unsupported": "{surface, select, app {Esta aplicación no puede usar llaves de acceso aquí.} other {Este navegador no puede usar llaves de acceso aquí.}}"
+        },
+        "list": {
+            "search": "Buscar por nombre, dirección o navegador",
+            "emptyBody": "Aquí aparecen las llaves de acceso y de seguridad que añadas.",
+            "kind": "Tipo",
+            "kinds": {
+                "all": "Todos",
+                "passkey": "Passkey",
+                "securityKey": "Llave física"
+            },
+            "state": "Estado",
+            "states": {
+                "all": "Todos",
+                "on": "Activas",
+                "off": "Inactivas"
+            }
         }
     },
     "emailLink": {

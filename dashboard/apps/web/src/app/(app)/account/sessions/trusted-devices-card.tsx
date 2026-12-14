@@ -25,6 +25,9 @@
  * reach - what it has signed in, what it holds a passkey for - is not something
  * a row has room for. The name opens that; the row keeps the one-click way to
  * end the pass, since that is the case this list exists for.
+ *
+ * Searched and cut on the server and read a page at a time, so the list stays
+ * one table however many browsers were remembered.
  */
 
 import { useState } from "react";
@@ -34,7 +37,28 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DeviceDialog } from "./device-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
-import { Badge, Button, Card, CardBody, cn, settingType } from "@polaris/ui";
+import { Badge, Button, Card, CardBody, cn, EmptyState, settingType } from "@polaris/ui";
+import type { Page } from "@/lib/pagination/cursor";
+import {
+    PASS_EXPIRY,
+    PLATFORMS,
+    SEEN_WITHIN,
+    TRUSTED_DEVICE_FILTER_ALL,
+    WHICH_DEVICE,
+    type TrustedDeviceFilter
+} from "@/lib/account-lists/filters";
+import {
+    ACTIONS_CELL,
+    ACTIONS_ROW,
+    PagedTable,
+    PagedTableFilter,
+    PagedTableToolbar,
+    usePagedTable
+} from "@/components/paged-list/paged-table";
+import { listTrustedDevicesPageAction } from "../list-actions";
+
+/** A row's height before it is measured: a name and the line folded under it. */
+const ROW_ESTIMATE = 53;
 import type { TrustedDeviceRow } from "@/lib/session-directory";
 import { addressLine, DeviceAddress } from "@/components/device-address";
 import { forgetTrustedDeviceAction, forgetTrustedDevicesAction } from "./actions";
@@ -53,10 +77,26 @@ function origin(
     );
 }
 
-export function TrustedDevicesCard({ devices }: { devices: TrustedDeviceRow[] }) {
+export function TrustedDevicesCard({
+    first,
+    total
+}: {
+    /** The first page, rendered with the screen. */
+    first: Page<TrustedDeviceRow>;
+    /** How many passes the account holds, for "forget all". */
+    total: number;
+}) {
     const router = useRouter();
     const t = useTranslations("accountSecurity");
     const tc = useTranslations("components");
+    const table = usePagedTable<TrustedDeviceRow, TrustedDeviceFilter>({
+        cacheKey: "account-trusted-devices",
+        load: listTrustedDevicesPageAction,
+        filter: TRUSTED_DEVICE_FILTER_ALL,
+        first
+    });
+    const cut = <K extends keyof TrustedDeviceFilter>(key: K, value: TrustedDeviceFilter[K]) =>
+        table.setFilter({ ...table.filter, [key]: value });
     const [confirm, confirmElement] = useConfirm();
     const [busyId, setBusyId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -81,7 +121,7 @@ export function TrustedDevicesCard({ devices }: { devices: TrustedDeviceRow[] })
     async function forgetAll() {
         const ok = await confirm({
             title: t("sessions.trusted.forgetAllTitle"),
-            description: t("sessions.trusted.forgetAllDescription", { count: devices.length }),
+            description: t("sessions.trusted.forgetAllDescription", { count: total }),
             confirmLabel: t("sessions.trusted.forgetAll"),
             danger: true
         });
@@ -101,7 +141,7 @@ export function TrustedDevicesCard({ devices }: { devices: TrustedDeviceRow[] })
                         <h2 className="text-sm font-medium">{t("sessions.trusted.title")}</h2>
                         <p className={settingType.hint}>{t("sessions.trusted.description")}</p>
                     </div>
-                    {devices.length > 1 ? (
+                    {total > 1 ? (
                         <Button
                             variant="outline"
                             size="sm"
@@ -116,187 +156,206 @@ export function TrustedDevicesCard({ devices }: { devices: TrustedDeviceRow[] })
 
                 {error ? <p className={settingType.error}>{error}</p> : null}
 
-                <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className={cn(settingType.body, "w-full")}>
-                        <thead
-                            className={cn(
-                                settingType.small,
-                                "bg-surface/60 text-start text-muted-foreground"
-                            )}
-                        >
-                            {/* Each column waits for the width that holds it, and nothing
-                                arrives at md: that is where the navigation rail appears, so
-                                the content area is narrower there than a breakpoint
-                                earlier. An early column scrolls the table sideways. */}
-                            <tr>
-                                {/* w-full max-w-0: the folded origin line under the name is
-                                    nowrap, and without the cap it sets a floor under this
-                                    column that spills the table sideways. */}
-                                <th className="w-full max-w-0 px-3 py-2 font-medium">
-                                    {t("sessions.trusted.columns.device")}
-                                </th>
-                                <th className="hidden px-3 py-2 font-medium lg:table-cell">
-                                    {t("sessions.trusted.columns.address")}
-                                </th>
-                                <th className="hidden px-3 py-2 font-medium xl:table-cell">
-                                    {t("sessions.trusted.columns.domain")}
-                                </th>
-                                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">
-                                    {t("sessions.trusted.columns.remembered")}
-                                </th>
-                                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">
-                                    {t("sessions.trusted.columns.until")}
-                                </th>
-                                <th className="px-3 py-2" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {devices.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={6}
-                                        className="px-3 py-8 text-center text-muted-foreground"
-                                    >
-                                        {t("sessions.trusted.empty")}
-                                    </td>
-                                </tr>
-                            ) : (
-                                devices.map((device) => {
-                                    const named = device.rememberedAt !== null;
-                                    return (
-                                        <tr
-                                            key={device.id}
-                                            className={cn(
-                                                "border-t border-border",
-                                                busyId === device.id && "opacity-60"
-                                            )}
+                <PagedTableToolbar
+                    query={table.query}
+                    setQuery={table.setQuery}
+                    searchLabel={t("sessions.trusted.list.search")}
+                >
+                    <PagedTableFilter
+                        label={t("sessions.trusted.list.which")}
+                        value={table.filter.which}
+                        onChange={(value) => cut("which", value)}
+                        options={WHICH_DEVICE.map((value) => ({
+                            value,
+                            label: t(`sessions.trusted.list.whichOptions.${value}`)
+                        }))}
+                    />
+                    <PagedTableFilter
+                        label={tc("accountLists.seen.label")}
+                        value={table.filter.seen}
+                        onChange={(value) => cut("seen", value)}
+                        options={SEEN_WITHIN.map((value) => ({
+                            value,
+                            label: tc(`accountLists.seen.${value}`)
+                        }))}
+                    />
+                    <PagedTableFilter
+                        label={tc("accountLists.platform.label")}
+                        value={table.filter.platform}
+                        onChange={(value) => cut("platform", value)}
+                        options={PLATFORMS.map((value) => ({
+                            value,
+                            label: tc(`accountLists.platform.${value}`)
+                        }))}
+                    />
+                    <PagedTableFilter
+                        label={t("sessions.trusted.list.expiry")}
+                        value={table.filter.expiry}
+                        onChange={(value) => cut("expiry", value)}
+                        options={PASS_EXPIRY.map((value) => ({
+                            value,
+                            label: t(`sessions.trusted.list.expiryOptions.${value}`)
+                        }))}
+                    />
+                </PagedTableToolbar>
+
+                {/* Each column waits for the width that holds it, and nothing arrives at
+                    md: that is where the navigation rail appears, so the content area is
+                    narrower there than a breakpoint earlier. The first column is capped
+                    (w-full max-w-0) because the folded origin line under the name is
+                    nowrap and would otherwise set a floor under it. */}
+                <PagedTable
+                    state={table}
+                    columns={[
+                        {
+                            label: t("sessions.trusted.columns.device"),
+                            className: "w-full max-w-0"
+                        },
+                        {
+                            label: t("sessions.trusted.columns.address"),
+                            className: "hidden lg:table-cell"
+                        },
+                        {
+                            label: t("sessions.trusted.columns.domain"),
+                            className: "hidden xl:table-cell"
+                        },
+                        {
+                            label: t("sessions.trusted.columns.remembered"),
+                            className: "hidden 2xl:table-cell"
+                        },
+                        {
+                            label: t("sessions.trusted.columns.until"),
+                            className: "hidden 2xl:table-cell"
+                        },
+                        { label: t("sessions.trusted.columns.actions"), className: "sr-only" }
+                    ]}
+                    estimate={ROW_ESTIMATE}
+                    getKey={(device) => device.id}
+                    noMatch={tc("accountLists.noMatch")}
+                    empty={<EmptyState bare title={t("sessions.trusted.empty")} />}
+                    renderRow={(device, row) => {
+                        const named = device.rememberedAt !== null;
+                        return (
+                            <tr
+                                key={device.id}
+                                {...row}
+                                className={cn(
+                                    "border-t border-border",
+                                    busyId === device.id && "opacity-60"
+                                )}
+                            >
+                                <td className="w-full max-w-0 px-3 py-2">
+                                    <div className="flex items-center gap-3">
+                                        {named ? (
+                                            <Smartphone className="size-4 shrink-0 text-muted-foreground" />
+                                        ) : (
+                                            <ShieldQuestion className="size-4 shrink-0 text-muted-foreground" />
+                                        )}
+                                        <div className="min-w-0">
+                                            <p className="flex flex-wrap items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    className="min-w-0 truncate text-start hover:underline"
+                                                    onClick={() => setOpened(device)}
+                                                >
+                                                    {named
+                                                        ? device.device
+                                                        : t("sessions.trusted.rememberedEarlier")}
+                                                </button>
+                                                {device.current ? (
+                                                    <Badge variant="primary">
+                                                        {t("sessions.trusted.thisDevice")}
+                                                    </Badge>
+                                                ) : null}
+                                            </p>
+                                            <p
+                                                className={cn(
+                                                    settingType.hint,
+                                                    "truncate lg:hidden"
+                                                )}
+                                            >
+                                                {origin(device, t, tc("deviceAddress.via"))}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td
+                                    className={cn(
+                                        settingType.hint,
+                                        "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                    )}
+                                >
+                                    <DeviceAddress address={device} />
+                                </td>
+                                <td
+                                    className={cn(
+                                        settingType.hint,
+                                        "hidden max-w-[12rem] px-3 py-2 xl:table-cell"
+                                    )}
+                                >
+                                    <span className="block truncate">
+                                        {device.host ?? t("passkeys.notRecorded")}
+                                    </span>
+                                </td>
+                                <td
+                                    className={cn(
+                                        settingType.hint,
+                                        "hidden whitespace-nowrap px-3 py-2 2xl:table-cell"
+                                    )}
+                                >
+                                    {device.rememberedAt ? (
+                                        <RelativeTime iso={device.rememberedAt} />
+                                    ) : (
+                                        t("passkeys.notRecorded")
+                                    )}
+                                </td>
+                                <td
+                                    className={cn(
+                                        settingType.hint,
+                                        "hidden whitespace-nowrap px-3 py-2 2xl:table-cell"
+                                    )}
+                                >
+                                    <RelativeTime iso={device.expiresAt} tense="future" />
+                                </td>
+                                <td className={ACTIONS_CELL}>
+                                    <div className={ACTIONS_ROW}>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            title={t("sessions.trusted.openTitle")}
+                                            aria-label={
+                                                named
+                                                    ? t("sessions.trusted.openNamed", {
+                                                          device: device.device
+                                                      })
+                                                    : t("sessions.trusted.openThis")
+                                            }
+                                            onClick={() => setOpened(device)}
                                         >
-                                            <td className="w-full max-w-0 px-3 py-2">
-                                                <div className="flex items-center gap-3">
-                                                    {named ? (
-                                                        <Smartphone className="size-4 shrink-0 text-muted-foreground" />
-                                                    ) : (
-                                                        <ShieldQuestion className="size-4 shrink-0 text-muted-foreground" />
-                                                    )}
-                                                    <div className="min-w-0">
-                                                        <p className="flex flex-wrap items-center gap-1.5">
-                                                            <button
-                                                                type="button"
-                                                                className="min-w-0 truncate text-start hover:underline"
-                                                                onClick={() => setOpened(device)}
-                                                            >
-                                                                {named
-                                                                    ? device.device
-                                                                    : t(
-                                                                          "sessions.trusted.rememberedEarlier"
-                                                                      )}
-                                                            </button>
-                                                            {device.current ? (
-                                                                <Badge variant="primary">
-                                                                    {t(
-                                                                        "sessions.trusted.thisDevice"
-                                                                    )}
-                                                                </Badge>
-                                                            ) : null}
-                                                        </p>
-                                                        <p
-                                                            className={cn(
-                                                                settingType.hint,
-                                                                "truncate lg:hidden"
-                                                            )}
-                                                        >
-                                                            {origin(
-                                                                device,
-                                                                t,
-                                                                tc("deviceAddress.via")
-                                                            )}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td
-                                                className={cn(
-                                                    settingType.hint,
-                                                    "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
-                                                )}
-                                            >
-                                                <DeviceAddress address={device} />
-                                            </td>
-                                            <td
-                                                className={cn(
-                                                    settingType.hint,
-                                                    "hidden max-w-[12rem] px-3 py-2 xl:table-cell"
-                                                )}
-                                            >
-                                                <span className="block truncate">
-                                                    {device.host ?? t("passkeys.notRecorded")}
-                                                </span>
-                                            </td>
-                                            <td
-                                                className={cn(
-                                                    settingType.hint,
-                                                    "hidden whitespace-nowrap px-3 py-2 2xl:table-cell"
-                                                )}
-                                            >
-                                                {device.rememberedAt ? (
-                                                    <RelativeTime iso={device.rememberedAt} />
-                                                ) : (
-                                                    t("passkeys.notRecorded")
-                                                )}
-                                            </td>
-                                            <td
-                                                className={cn(
-                                                    settingType.hint,
-                                                    "hidden whitespace-nowrap px-3 py-2 2xl:table-cell"
-                                                )}
-                                            >
-                                                <RelativeTime
-                                                    iso={device.expiresAt}
-                                                    tense="future"
-                                                />
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <div className="flex flex-nowrap justify-end gap-1">
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        title={t("sessions.trusted.openTitle")}
-                                                        aria-label={
-                                                            named
-                                                                ? t("sessions.trusted.openNamed", {
-                                                                      device: device.device
-                                                                  })
-                                                                : t("sessions.trusted.openThis")
-                                                        }
-                                                        onClick={() => setOpened(device)}
-                                                    >
-                                                        <PanelRightOpen className="size-4" />
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        title={t("sessions.trusted.forgetButton")}
-                                                        aria-label={
-                                                            named
-                                                                ? t("sessions.trusted.stopNamed", {
-                                                                      device: device.device
-                                                                  })
-                                                                : t("sessions.trusted.stopThis")
-                                                        }
-                                                        disabled={busyId !== null}
-                                                        onClick={() => void forget(device)}
-                                                    >
-                                                        <ShieldOff className="size-4" />
-                                                    </Button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })
-                            )}
-                        </tbody>
-                    </table>
-                </div>
+                                            <PanelRightOpen className="size-4" />
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            title={t("sessions.trusted.forgetButton")}
+                                            aria-label={
+                                                named
+                                                    ? t("sessions.trusted.stopNamed", {
+                                                          device: device.device
+                                                      })
+                                                    : t("sessions.trusted.stopThis")
+                                            }
+                                            disabled={busyId !== null}
+                                            onClick={() => void forget(device)}
+                                        >
+                                            <ShieldOff className="size-4" />
+                                        </Button>
+                                    </div>
+                                </td>
+                            </tr>
+                        );
+                    }}
+                />
             </CardBody>
 
             <DeviceDialog

@@ -11,16 +11,23 @@
  */
 
 import { cn, settingType } from "@polaris/ui";
-import { getUserSecurity } from "@polaris/auth";
+import { countTrustedDevices, getUserSecurity } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { SessionsView } from "./sessions-view";
 import { DeviceAccountsCard } from "@/components/device-accounts";
 import { listVaultClients } from "@/lib/vault/devices";
 import { listDeviceSessions } from "@/lib/device-sessions/sessions";
-import { listBlockedDevices } from "@/lib/device-sessions/device-block";
+import { blockedDevicesPage } from "@/lib/account-lists/blocked-devices";
+import {
+    BLOCKED_DEVICE_FILTER_ALL,
+    blockedDeviceListSchema,
+    TRUSTED_DEVICE_FILTER_ALL,
+    trustedDeviceListSchema
+} from "@/lib/account-lists/filters";
 import { listExtensionSessions } from "@/lib/extension/sessions";
-import { listTrustedDeviceRows, listUserSessions } from "@/lib/session-directory";
+import { describeHeldTrustedDevice, listUserSessions } from "@/lib/session-directory";
+import { trustedDevicesPage } from "@/lib/account-lists/trusted-devices";
 import { prisma } from "@polaris/db";
 import { SealedDevicesCard } from "./sealed-devices-card";
 import { CompromisedDeviceCard, type CompromiseCandidate } from "./compromised-device-card";
@@ -35,10 +42,27 @@ export default async function SessionsPage() {
     // The apps as well as the browsers. A client is a different credential from a
     // session and was listed only under the vault, so somebody who connected the
     // extension and came here to check found no trace of it.
-    const [sessions, trusted, extensions, clients, terminals, pinLength, blockedDevices, sealedDevices] =
-        await Promise.all([
+    const [
+        sessions,
+        trusted,
+        extensions,
+        clients,
+        terminals,
+        pinLength,
+        blockedDevices,
+        sealedDevices,
+        trustedTotal
+    ] = await Promise.all([
         listUserSessions(user.id, user.sessionId),
-        listTrustedDeviceRows(user.id),
+        // The remembered devices' first page, once this browser's own pass has
+        // been offered the description its request carries.
+        describeHeldTrustedDevice(user.id).then(() =>
+            trustedDevicesPage(
+                user.id,
+                trustedDeviceListSchema.parse({ query: "", filter: TRUSTED_DEVICE_FILTER_ALL }),
+                null
+            )
+        ),
         // The browser extensions, which are connections rather than vault
         // clients: they are listed and ended here like any other device.
         listExtensionSessions(user.id),
@@ -47,8 +71,13 @@ export default async function SessionsPage() {
         listDeviceSessions(user.id),
         // So approving a sign-in checks the PIN on its last digit.
         getUserSecurity(user.id).then((security) => security.pinLength),
-        // The devices this account refused, each with its Unblock.
-        listBlockedDevices(user.id),
+        // The devices this account refused, each with its Unblock: the first
+        // page, the card reads the rest as it is scrolled.
+        blockedDevicesPage(
+            user.id,
+            blockedDeviceListSchema.parse({ query: "", filter: BLOCKED_DEVICE_FILTER_ALL }),
+            null
+        ),
         // The devices in its encrypted chats, each with its Remove. Bounded: an
         // account with more than this has a problem the first page already shows.
         prisma.mlsDevice
@@ -67,7 +96,8 @@ export default async function SessionsPage() {
                 orderBy: { lastSeenAt: "desc" },
                 take: 100
             })
-            .catch(() => [])
+            .catch(() => []),
+        countTrustedDevices(user.id)
     ]);
 
     // One browser, one row. A vault client let in under a connection is that
@@ -78,7 +108,9 @@ export default async function SessionsPage() {
 
     // What "Lost or compromised device" can name: every device group but the one
     // in hand, then every other browser session no group holds.
-    const groups = groupByDevice(deviceMembers({ sessions, deviceSessions: terminals, extensions }));
+    const groups = groupByDevice(
+        deviceMembers({ sessions, deviceSessions: terminals, extensions })
+    );
     const grouped = new Set(groups.flatMap((group) => group.memberIds));
     const candidates: CompromiseCandidate[] = [
         ...groups
@@ -91,11 +123,16 @@ export default async function SessionsPage() {
                 lastSeenAt: group.lastSeenAt
             })),
         ...sessions
-            .filter((session) => !session.current && session.approval !== "pending" && !grouped.has(session.id))
+            .filter(
+                (session) =>
+                    !session.current && session.approval !== "pending" && !grouped.has(session.id)
+            )
             .map((session) => ({
                 id: `session:${session.id}`,
                 target: { sessionId: session.id },
-                label: [session.browser, session.os].filter(Boolean).join(" - ") || t("sessions.compromised.unnamed"),
+                label:
+                    [session.browser, session.os].filter(Boolean).join(" - ") ||
+                    t("sessions.compromised.unnamed"),
                 os: null,
                 lastSeenAt: session.lastSeenAt
             }))
@@ -113,7 +150,9 @@ export default async function SessionsPage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("sessions.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("sessions.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("sessions.page.intro")}
+                </p>
             </div>
             {/* First, because it answers the question somebody with two accounts
                 comes here with: which of them is this browser signed in to. */}
@@ -121,6 +160,7 @@ export default async function SessionsPage() {
             <SessionsView
                 sessions={sessions}
                 trusted={trusted}
+                trustedTotal={trustedTotal}
                 extensions={extensions}
                 clients={apps}
                 deviceSessions={terminals}

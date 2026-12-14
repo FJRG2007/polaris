@@ -26,6 +26,7 @@ import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { deviceSessionLabel } from "@/lib/device-sessions/kinds";
 import type { ExtensionSessionView } from "@/lib/extension/sessions";
 import { TrustedDevicesCard } from "./trusted-devices-card";
+import type { Page } from "@/lib/pagination/cursor";
 import { BlockedDevicesCard } from "./blocked-devices-card";
 import type { DeviceGroup } from "@/lib/device-sessions/device-groups";
 import type { BlockedDeviceView } from "@/lib/device-sessions/device-block";
@@ -85,19 +86,24 @@ function Origin({ session }: { session: SessionView }) {
     );
 }
 
+const NO_BLOCKED_DEVICES: Page<BlockedDeviceView> = { items: [], next: null };
+
 export function SessionsView({
     sessions,
     trusted,
+    trustedTotal = 0,
     extensions,
     clients,
     deviceSessions,
     pinLength,
-    blockedDevices = []
+    blockedDevices = NO_BLOCKED_DEVICES
 }: {
     sessions: SessionView[];
     /** Browsers allowed to skip the second-factor challenge. Empty on an account
      *  that has never armed one, which is when the card stays away. */
-    trusted: TrustedDeviceRow[];
+    /** The first page of the remembered devices, and how many there are. */
+    trusted: Page<TrustedDeviceRow>;
+    trustedTotal?: number;
     /** The browser extensions connected to this account, ended from here like
      *  any other device. */
     extensions: ExtensionSessionView[];
@@ -111,7 +117,8 @@ export function SessionsView({
     /** The PIN's length, null when unknown, so approving checks it on its last digit. */
     pinLength: number | null;
     /** The devices this account blocked, listed with their Unblock. */
-    blockedDevices?: readonly BlockedDeviceView[];
+    /** The first page of the devices this account blocked. */
+    blockedDevices?: Page<BlockedDeviceView>;
 }) {
     const router = useRouter();
     const t = useTranslations("accountSecurity");
@@ -430,9 +437,11 @@ export function SessionsView({
                 </CardBody>
             </Card>
 
-            {trusted.length > 0 ? <TrustedDevicesCard devices={trusted} /> : null}
+            {trusted.items.length > 0 ? (
+                <TrustedDevicesCard first={trusted} total={trustedTotal} />
+            ) : null}
 
-            {blockedDevices.length > 0 ? <BlockedDevicesCard devices={blockedDevices} /> : null}
+            {blockedDevices.items.length > 0 ? <BlockedDevicesCard first={blockedDevices} /> : null}
 
             <ApproveSignInDialog
                 pinLength={pinLength}

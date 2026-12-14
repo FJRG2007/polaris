@@ -37,14 +37,16 @@ vi.mock("../../src/app/(app)/account/sessions/actions", () => ({
     signOutTrustedDeviceAction: async () => ({ count: 0, endedCurrent: false }),
     trustedDeviceAction: async () => ({ detail: undefined })
 }));
+vi.mock("@/app/(app)/account/list-actions", () => ({
+    listTrustedDevicesPageAction: async () => ({ items: [], next: null })
+}));
 vi.mock("@/lib/auth-client", () => ({ signOut: async () => {} }));
 vi.mock("@/components/display-format", () => ({
     useDisplayFormat: () => ({ date: (iso: string) => iso })
 }));
 
-const { TrustedDevicesCard } = await import(
-    "../../src/app/(app)/account/sessions/trusted-devices-card"
-);
+const { TrustedDevicesCard } =
+    await import("../../src/app/(app)/account/sessions/trusted-devices-card");
 
 function device(overrides: Partial<TrustedDeviceRow> = {}): TrustedDeviceRow {
     return {
@@ -62,7 +64,11 @@ function device(overrides: Partial<TrustedDeviceRow> = {}): TrustedDeviceRow {
 }
 
 function render(devices: TrustedDeviceRow[]): string {
-    return renderToStaticMarkup(withMessages(<TrustedDevicesCard devices={devices} />));
+    return renderToStaticMarkup(
+        withMessages(
+            <TrustedDevicesCard first={{ items: devices, next: null }} total={devices.length} />
+        )
+    );
 }
 
 describe("the remembered-devices card", () => {

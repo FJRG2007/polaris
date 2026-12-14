@@ -212,12 +212,20 @@ there. An email compares trimmed and lowercased.
   `useServerListed` (same file) asks once typing pauses (350 ms), keyed by the
   typed value, and drops an answer that arrives for a value already changed.
   A failed ask reads as "not listed", since the save checks again regardless.
+  A passkey's name asks the same way for a different reason: the passkeys
+  table reads a page at a time from the server, so the dialog never holds
+  every name to compare against either - `passkeyNameTakenAction`
+  (`passkey-actions.ts`) answers it with `findPasskeyNamed`
+  (`lib/passkey-directory.ts`), which narrows by the name's longest word
+  before comparing whole (`passkeyNameKey`), bounded by the same
+  `LISTED_SCAN_LIMIT`, rather than going through `listEntryKey`/`findListed`.
 - **The server checks again on save**, because the dialog's list can be stale,
   and for notification destinations and both kinds of webhooks it is the only
   place a repeat can be caught at all - their URL is stored encrypted, so the
   page never holds it. A check the database cannot do itself (the value is
   encrypted, or the comparison is loose) reads the newest `LISTED_SCAN_LIMIT`
-  (500) rows instead of every one.
+  (500) rows instead of every one. A passkey's name is checked again by the
+  registration ceremony itself (`assertPasskeyNameFree`, `packages/auth/src/auth.ts`).
 - **Adding or renaming an external analytics site runs inside a transaction
   under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
   the hostname check inside that lock, so two requests racing at once cannot

@@ -61,7 +61,7 @@ function render(part: Part): string {
                 twoFactorEnabled
                 backupCodesRemaining={8}
                 questions={[]}
-                passkeys={[]}
+                passkeys={{ total: 0, enabled: 0, hosts: [] }}
                 twoFactorMethods={[]}
                 twoFactorPreferred="totp"
                 twoFactorPolicy={DEFAULT_POLICY}
