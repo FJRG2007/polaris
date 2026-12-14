@@ -176,9 +176,13 @@ jobs:
       - run: npm run db:generate
       - uses: ./.github/actions/workspace-packages
 
-      # Seconds, and a broken test file should not wait on a ten-minute build.
+      # Before the build, so a broken test file does not wait on a ten-minute one. The Drive
+      # tree races test imports the server module it drives, which brings much of the app
+      # into the check: more heap than the default.
       - name: Type-check the test
         run: npx tsc --noEmit -p apps/web/test/e2e/chat-e2ee/tsconfig.json
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
 
       # Keyed on the lockfile, which pins playwright: a new version downloads a new browser.
       - uses: actions/cache@v6
