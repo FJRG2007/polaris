@@ -71,15 +71,20 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
         // Handed over by another device of the account with nothing to press: said plainly, with the other ways second.
         if (request.kind === "asking" || request.kind === "kept" || (request.kind === "waiting" && request.mode === "convenient")) {
             const nobody = request.kind === "waiting" && request.otherSessions === 0;
+            const other = hasOtherWay(status);
+            // No other device of the account is signed in - the lost or only
+            // device - so waiting is not the way in: the recovery code or the
+            // password is, and it is offered first rather than as an aside.
+            const unlockNow = nobody && other;
             return (
                 <>
                     <NoticeBar
-                        text={nobody ? t("chatKeyNotice.noDeviceBody") : t("chatKeyNotice.waitingBody")}
+                        text={unlockNow ? t("chatKeyNotice.noDeviceUnlockBody") : nobody ? t("chatKeyNotice.noDeviceBody") : t("chatKeyNotice.waitingBody")}
                         busy={!nobody}
                         action={
-                            hasOtherWay(status) ? (
-                                <Button size="sm" variant="ghost" onClick={() => setUnlocking(true)}>
-                                    {t("chatKeyNotice.otherWay")}
+                            other ? (
+                                <Button size="sm" variant={unlockNow ? "outline" : "ghost"} onClick={() => setUnlocking(true)}>
+                                    {unlockNow ? t("chatKeyNotice.unlock") : t("chatKeyNotice.otherWay")}
                                 </Button>
                             ) : null
                         }

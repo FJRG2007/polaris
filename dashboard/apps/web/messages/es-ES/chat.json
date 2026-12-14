@@ -3338,6 +3338,7 @@
         "noLockBody": "Este dispositivo aún no puede abrirlos. Abre Polaris en otro de tus dispositivos donde se abran.",
         "waitingBody": "Los mensajes anteriores se abrirán aquí solos cuando otro de tus dispositivos esté abierto.",
         "noDeviceBody": "Los mensajes anteriores se abrirán aquí al iniciar sesión en otro de tus dispositivos.",
+        "noDeviceUnlockBody": "Ninguno de tus otros dispositivos tiene la sesión iniciada. Desbloquea aquí los mensajes anteriores.",
         "otherWay": "Usar otra forma",
         "usePasskey": "Usar una passkey",
         "passwordLabel": "Contraseña",
