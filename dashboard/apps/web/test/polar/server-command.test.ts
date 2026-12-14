@@ -115,7 +115,10 @@ describe("server command approval", () => {
         expect(serverCommandInput.safeParse({ command: "  " }).success).toBe(false);
         expect(serverCommandInput.safeParse({ command: "ls", cwd: "relative" }).success).toBe(false);
         expect(serverCommandInput.safeParse({ command: "df -h", description: "Check disk space" }).success).toBe(true);
-        expect(serverCommandInput.safeParse({ command: "ls", description: "two\nlines" }).success).toBe(false);
+        // A label never refuses the command: cut to its first line and 200 characters.
+        expect(serverCommandInput.parse({ command: "ls", description: "two\nlines" }).description).toBe("two");
+        expect(serverCommandInput.parse({ command: "ls", description: "x".repeat(300) }).description).toHaveLength(200);
+        expect(serverCommandInput.parse({ command: "ls", description: 42 }).description).toBeUndefined();
     });
 });
 

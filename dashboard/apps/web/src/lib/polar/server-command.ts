@@ -59,13 +59,16 @@ export const serverCommandInput = z.object({
         .refine((value) => !CONTROL.test(value), "control")
         .optional(),
     timeoutSeconds: z.number().int().min(1).max(TIMEOUT_MAX_S).optional(),
-    /** What the command does, in a few words, for the step's row. */
+    /** What the command does, in a few words, for the step's row. Only a
+     *  label: a long or odd one is cut to its first line, never refused. */
     description: z
         .string()
-        .trim()
-        .max(200)
-        .refine((value) => !CONTROL.test(value) && !value.includes("\n"), "control")
-        .optional(),
+        .transform((value) => {
+            const line = value.split(/\r?\n/)[0]!.replace(new RegExp(CONTROL.source, "g"), "").trim();
+            return line ? line.slice(0, 200) : undefined;
+        })
+        .optional()
+        .catch(undefined),
     /** Root only where the terminal Polar was asked from is a root shell. */
     account: z.enum(["login", "root"]).optional()
 });
