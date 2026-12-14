@@ -125,6 +125,9 @@ export interface SessionView {
      *  the computer's name it reported. Null for browsers and older apps. */
     deviceKey: string | null;
     deviceName: string | null;
+    /** The physical device this session was proven to be on
+     *  (`device-sessions/device-registry`), or null until it is placed. */
+    deviceId?: string | null;
     /** The risk engine's standing (lib/session-risk): level, the codes behind it,
      *  and the device's trust state. Null for a session it has not judged. */
     risk?: { level: string; score: number; reasons: string[]; deviceState: string | null } | null;
@@ -239,6 +242,7 @@ function toSessionView(
         pinToAddress: row.state?.pinToAddress ?? null,
         deviceKey: row.state?.deviceKey ?? null,
         deviceName: row.state?.deviceName ?? null,
+        deviceId: row.state?.deviceId ?? null,
         risk: row.state?.risk
             ? {
                   level: row.state.risk.level,

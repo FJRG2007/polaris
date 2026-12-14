@@ -181,7 +181,7 @@ export async function GET(request: Request): Promise<Response> {
                 });
             });
 
-            untilShutdown(request.signal).addEventListener("abort", () => {
+            untilShutdown(request.signal, session.sessionId).addEventListener("abort", () => {
                 stop();
                 try {
                     controller.close();

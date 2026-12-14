@@ -1,7 +1,8 @@
 /**
  * Grouping the rows of Account > Sessions under the computer they run on: by a
- * device key, by a reported computer name on the same system, and by the
- * extension's approving browser - never by an address.
+ * device key or the device on record, which are proof - never by a reported
+ * computer name, the browser that approved an extension, or an address, which
+ * only look alike.
  */
 
 import { describe, expect, it } from "vitest";
@@ -52,7 +53,7 @@ function extension(id: string, extra: Partial<NonNullable<DeviceRowLists["extens
 }
 
 describe("groupByDevice", () => {
-    it("puts the desktop app, an old terminal and an old deck on one computer by its name", () => {
+    it("never joins an old terminal or deck to the desktop app by its name alone", () => {
         const groups = groupByDevice(
             deviceMembers({
                 sessions: [session("desktop", { deviceKey: KEY, deviceName: "DRAGON", browser: "Polaris" })],
@@ -66,10 +67,24 @@ describe("groupByDevice", () => {
         expect(groups[0]).toMatchObject({
             key: KEY,
             name: "DRAGON",
-            memberIds: ["desktop", "cli", "deck"],
+            memberIds: ["desktop"],
             deviceKeys: [KEY],
             lastSeenAt: "2026-11-22T10:00:00.000Z"
         });
+    });
+
+    it("joins sessions the registry placed on one device, and nothing else", () => {
+        const groups = groupByDevice(
+            deviceMembers({
+                sessions: [
+                    session("tab-a", { deviceId: "device-1", current: true }),
+                    session("tab-b", { deviceId: "device-1", host: "lan" } as never),
+                    session("twin", { deviceId: "device-2" })
+                ]
+            })
+        );
+        expect(groups).toHaveLength(1);
+        expect(groups[0]).toMatchObject({ key: "row:tab-a", here: true, memberIds: ["tab-a", "tab-b"] });
     });
 
     it("joins rows that share a device key whatever they are named", () => {
@@ -82,22 +97,20 @@ describe("groupByDevice", () => {
         expect(groups.map((group) => group.memberIds)).toEqual([["desktop", "cli"]]);
     });
 
-    it("places the extension beside the browser that approved it, and that browser on the machine", () => {
+    it("does not take the browser that approved an extension for the extension's own", () => {
         const groups = groupByDevice(
             deviceMembers({
                 sessions: [session("brave", { current: true })],
                 extensions: [extension("ext", { approvedBySessionId: "brave" })]
             })
         );
-        expect(groups).toHaveLength(1);
-        expect(groups[0]).toMatchObject({
-            key: "row:brave",
-            name: null,
-            here: true,
-            memberIds: ["brave", "ext"],
-            deviceKeys: [],
-            lastSeenAt: "2026-11-22T11:00:00.000Z"
-        });
+        expect(groups).toEqual([]);
+    });
+
+    it("hands back a key a press can name", () => {
+        const groups = groupByDevice(
+            deviceMembers({ sessions: [session("a", { deviceId: "d" }), session("b", { deviceId: "d" })] })
+        );
         expect(DEVICE_GROUP_KEY_PATTERN.test(groups[0]!.key)).toBe(true);
     });
 
@@ -170,8 +183,10 @@ describe("groupByDevice", () => {
         const groups = groupByDevice(
             deviceMembers({
                 sessions: [
-                    session("desktop", { deviceKey: KEY, deviceName: "DRAGON", current: true }),
-                    session("desktop-old", { deviceKey: OTHER_KEY, deviceName: "DRAGON" })
+                    // Proven one machine by the registry (the same browser mark in
+                    // the desktop app's own window), not by the shared name.
+                    session("desktop", { deviceKey: KEY, deviceName: "DRAGON", deviceId: "d", current: true }),
+                    session("desktop-old", { deviceKey: OTHER_KEY, deviceName: "DRAGON", deviceId: "d" })
                 ]
             })
         );
@@ -226,13 +241,13 @@ describe("an extension paired with Polaris Desktop", () => {
         ]
     };
 
-    it("joins the desktop's device, and the browser that let it in comes along", () => {
+    it("joins the desktop's device; the browser that let it in only by its own proof", () => {
         const groups = groupByDevice(deviceMembers(lists));
         expect(groups).toHaveLength(1);
         expect(groups[0]!.key).toBe(KEY);
         expect(groups[0]!.name).toBe("DRAGON");
-        expect(groups[0]!.here).toBe(true);
-        expect([...groups[0]!.memberIds].sort()).toEqual(["brave", "desktop", "ext"]);
+        expect(groups[0]!.here).toBe(false);
+        expect([...groups[0]!.memberIds].sort()).toEqual(["desktop", "ext"]);
     });
 
     it("stays apart from the desktop while it is not paired", () => {

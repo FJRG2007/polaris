@@ -466,7 +466,7 @@ export async function GET(request: Request): Promise<Response> {
             // the two - a reconnect after the network dropped is the same gap.
             void deliverEverywhere(actor.id);
 
-            untilShutdown(request.signal).addEventListener("abort", () => {
+            untilShutdown(request.signal, session.sessionId).addEventListener("abort", () => {
                 stop();
                 try {
                     controller.close();
