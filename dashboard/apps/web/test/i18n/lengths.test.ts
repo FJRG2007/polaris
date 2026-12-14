@@ -23,6 +23,13 @@ const LONG = resolve(__dirname, "../../scripts/i18n-long.json");
 /** The longest source text that still counts as a label rather than prose. */
 const LABEL_MAX = 32;
 
+/**
+ * Namespaces of sentences rather than labels, however short some are: the audit
+ * trail's "what happened" lines are drawn in a table cell that truncates with
+ * the whole sentence in its title, never in a control sized to the English.
+ */
+const SENTENCE_NAMESPACES = new Set(["auditActions"]);
+
 /** How long a translation of a label of `length` characters may be. */
 export function budget(length: number): number {
     return length + Math.max(3, Math.ceil(length * 0.25));
@@ -35,7 +42,9 @@ function isLabel(text: string): boolean {
 }
 
 function load(root: string, locale: string, namespace: string): Map<string, string> {
-    return flattenCatalog(JSON.parse(readFileSync(join(root, locale, `${namespace}.json`), "utf8")) as Catalog);
+    return flattenCatalog(
+        JSON.parse(readFileSync(join(root, locale, `${namespace}.json`), "utf8")) as Catalog
+    );
 }
 
 /** `<app>/<namespace>:<key> (<locale>)` for every label over its budget. */
@@ -49,9 +58,14 @@ function overBudget(): string[] {
             .map((file) => file.slice(0, -".json".length))
             .sort();
         for (const namespace of namespaces) {
+            if (SENTENCE_NAMESPACES.has(namespace)) continue;
             const source = load(root, SOURCE_LOCALE, namespace);
             for (const locale of LOCALES) {
-                if (locale === SOURCE_LOCALE || !existsSync(join(root, locale, `${namespace}.json`))) continue;
+                if (
+                    locale === SOURCE_LOCALE ||
+                    !existsSync(join(root, locale, `${namespace}.json`))
+                )
+                    continue;
                 const translated = load(root, locale, namespace);
                 for (const [key, text] of source) {
                     const other = translated.get(key);

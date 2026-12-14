@@ -25,6 +25,10 @@ let rows: {
     hash: string | null;
 }[] = [];
 
+vi.mock("@polaris/config", () => ({
+    loadEnv: () => ({ POLARIS_AUTH_SECRET: "test-secret-test-secret-test-secret" })
+}));
+
 vi.mock("@polaris/db", () => ({
     prisma: {
         auditLog: {
@@ -152,7 +156,9 @@ describe("an export", () => {
                 at: new Date(1_757_000_000_000),
                 actorId: "u1",
                 action: "deploy.variable.set",
-                targetType: "application",
+                // Metadata that is not a document is dropped before it is
+                // written anywhere, so the formula rides on a column that is not.
+                targetType: '=HYPERLINK("https://evil.example","x")',
                 targetId: null,
                 metadata: '=HYPERLINK("https://evil.example","x")',
                 sessionId: null,
@@ -162,16 +168,25 @@ describe("an export", () => {
             }
         ];
         const csv = await drain(
-            streamAuditExport({ kind: "all" }, filter(), "csv", { scope: "all", total: 1, truncated: false })
+            streamAuditExport({ kind: "all" }, filter(), "csv", {
+                scope: "all",
+                total: 1,
+                truncated: false
+            })
         );
         const [header, line] = csv.trim().split("\r\n");
         expect(header?.startsWith("id,at,seq,actor_id,actor,action")).toBe(true);
-        expect(line).toContain("\"'=HYPERLINK(\"\"https://evil.example\"\",\"\"x\"\")\"");
+        expect(line).toContain('"\'=HYPERLINK(""https://evil.example"",""x"")"');
+        expect(line?.match(/HYPERLINK/g)).toHaveLength(1);
     });
 
     it("opens a JSON export with the chain head, the anchor worth keeping elsewhere", async () => {
         const json = await drain(
-            streamAuditExport({ kind: "all" }, filter(), "json", { scope: "all", total: 1, truncated: false })
+            streamAuditExport({ kind: "all" }, filter(), "json", {
+                scope: "all",
+                total: 1,
+                truncated: false
+            })
         );
         const parsed = JSON.parse(json) as { chain: { head: { seq: string } }; entries: unknown[] };
         expect(parsed.chain.head.seq).toBe("7");

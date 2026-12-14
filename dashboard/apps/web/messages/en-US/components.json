@@ -42,7 +42,11 @@
     "activityTable": {
         "when": "When",
         "action": "Action",
-        "details": "Details"
+        "details": "Details",
+        "technical": "Technical details",
+        "run": "x{count}, {from}-{to}",
+        "runToggle": "Show all {count} times",
+        "runMore": "and {count} more"
     },
     "appBundles": {
         "partFailed": "Part of this page did not load.",
