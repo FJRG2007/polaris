@@ -568,6 +568,7 @@
         },
         "errors": {
             "limit": "Es el máximo de sitios que guarda Polaris. Quita uno antes.",
+            "routerLimit": "Es el máximo de routers que Polaris guarda en sitios. Quita uno antes.",
             "missing": "Ese sitio ya no existe. Recarga para ver la lista actual.",
             "lastSite": "Tiene que haber al menos un sitio.",
             "duplicate": "Ya hay un sitio con ese nombre.",

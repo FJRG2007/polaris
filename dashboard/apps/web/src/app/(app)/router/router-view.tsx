@@ -160,7 +160,9 @@ export function RouterSection() {
     const onSite = sites.view?.routers.find(
         (router) => router.kind === "host" && router.siteId === sites.siteId
     );
-    const chosen = hostId || onSite?.targetId || start?.first?.id || "";
+    // A site with no machine routing there opens on none, never on another site's.
+    const chosen =
+        hostId || onSite?.targetId || (sites.siteId === null ? start?.first?.id : "") || "";
     const chosenName =
         sites.view?.routers.find((router) => router.ref === hostRef(chosen))?.name ??
         (chosen === start?.first?.id ? start.first.name : undefined);

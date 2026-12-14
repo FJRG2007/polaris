@@ -278,9 +278,12 @@ export function AddEquipmentDialog({
                             <div className="min-w-0 sm:col-span-2">
                                 <NetworkDiscovery
                                     isListed={(address, at) =>
-                                        existing.some(
-                                            (one) => one.host === address && one.port === at
-                                        )
+                                        findListed(
+                                            existing.filter((one) => one.port === at),
+                                            address,
+                                            (one) => one.host,
+                                            normalizeHost
+                                        ) !== null
                                     }
                                     onPick={(picked) => {
                                         edited(setHost)(picked.host);

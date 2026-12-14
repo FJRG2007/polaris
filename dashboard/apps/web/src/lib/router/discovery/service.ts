@@ -15,7 +15,8 @@
  * first, and only then the unauthenticated page that says what it is. Nothing
  * here signs in or sends a credential.
  *
- * Every step is bounded: at most `MAX_SWEEP` addresses, at most `MAX_PROBED`
+ * Every step is bounded: at most `MAX_SWEEP` addresses (plus the broadcasts,
+ * the router and the factory address), at most `MAX_PROBED`
  * hosts asked about controllers, each wait timed. Server-only.
  */
 
@@ -288,13 +289,20 @@ export async function discoverNetwork(
 ): Promise<DiscoveryResult> {
     const host = await source.hostNetworks();
     const sweep = sweepTargets(host.networks, host.hostAddresses);
+    // Neighbors off the swept networks (a second subnet the host routes to) are
+    // asked too, private ones only and within the same bound as the sweep.
+    const neighbors = host.neighbors
+        .map(({ address }) => address)
+        .filter((ip) => isIpv4(ip) && isPrivateIp(ip));
+    const unicast = [...new Set([...sweep, ...neighbors])].slice(0, MAX_SWEEP);
     const extra = [
         ...broadcastTargets(host.networks),
-        ...host.neighbors.map(({ address }) => address),
         ...(host.gateway ? [host.gateway] : []),
         FACTORY_ADDRESS
-    ].filter((ip) => !host.hostAddresses.includes(ip));
-    const targets = [...new Set([...sweep, ...extra])];
+    ];
+    const targets = [...new Set([...unicast, ...extra])].filter(
+        (ip) => !host.hostAddresses.includes(ip)
+    );
     const devices = await source.askUbnt(targets, LISTEN_MS);
 
     const candidates = [

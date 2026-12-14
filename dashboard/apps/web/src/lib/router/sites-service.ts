@@ -20,6 +20,8 @@ import { storedEquipment } from "./equipment/service";
 import { getSetting, setSetting, swapSetting } from "@/lib/setting-store";
 
 const MAX_PLANS = 64;
+/** Machines with root looked at for a plan: far more than a site has routers. */
+const MAX_ROOT_HOSTS = 500;
 const SWAP_TRIES = 5;
 
 export interface SiteRouter {
@@ -45,20 +47,28 @@ interface Inventory {
     readonly routers: Omit<SiteRouter, "siteId">[];
 }
 
-/** Every machine with a plan saved: bounded, the caller's own only. */
+/**
+ * Every machine of the caller's with a plan saved. Only machines Polaris holds
+ * root on can be routers, so those are listed first (bounded), and their plan
+ * keys read in one query: another admin's plans never take a place in the bound.
+ */
 async function hostRouters(
     ownerId: string
 ): Promise<{ router: Omit<SiteRouter, "siteId">; lanAddresses: string[] }[]> {
+    const hosts = await prisma.host.findMany({
+        where: { ownerId, OR: [{ sudo: true }, { username: "root" }] },
+        select: { id: true, name: true, address: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        take: MAX_ROOT_HOSTS
+    });
+    if (hosts.length === 0) return [];
     const rows = await prisma.setting.findMany({
-        where: { key: { startsWith: plans.routerPlanKey("") } },
-        select: { key: true, value: true },
-        orderBy: { key: "asc" },
-        take: MAX_PLANS
+        where: { key: { in: hosts.map(({ id }) => plans.routerPlanKey(id)) } },
+        select: { key: true, value: true }
     });
     const byHost = new Map<string, string[]>();
     for (const row of rows) {
         const hostId = row.key.slice(plans.routerPlanKey("").length);
-        if (!/^[0-9a-f-]{36}$/.test(hostId)) continue;
         let plan: plans.RouterPlan | null = null;
         try {
             plan = plans.readPlan(JSON.parse(row.value));
@@ -67,28 +77,25 @@ async function hostRouters(
         }
         byHost.set(hostId, plan?.lans.map((lan) => lan.address) ?? []);
     }
-    if (byHost.size === 0) return [];
-    const hosts = await prisma.host.findMany({
-        where: { ownerId, id: { in: [...byHost.keys()] } },
-        select: { id: true, name: true, address: true },
-        orderBy: [{ name: "asc" }, { id: "asc" }]
-    });
-    return hosts.map((host) => {
-        const lanAddresses = byHost.get(host.id) ?? [];
-        return {
-            router: {
-                ref: sites.hostRef(host.id),
-                kind: "host" as const,
-                name: host.name,
-                address: lanAddresses[0] ?? host.address,
-                targetId: host.id,
-                lastSeen: null,
-                seenBy: 0,
-                mac: null
-            },
-            lanAddresses
-        };
-    });
+    return hosts
+        .filter((host) => byHost.has(host.id))
+        .slice(0, MAX_PLANS)
+        .map((host) => {
+            const lanAddresses = byHost.get(host.id) ?? [];
+            return {
+                router: {
+                    ref: sites.hostRef(host.id),
+                    kind: "host" as const,
+                    name: host.name,
+                    address: lanAddresses[0] ?? host.address,
+                    targetId: host.id,
+                    lastSeen: null,
+                    seenBy: 0,
+                    mac: null
+                },
+                lanAddresses
+            };
+        });
 }
 
 async function inventory(ownerId: string, state: sites.SitesState | null): Promise<Inventory> {
@@ -249,11 +256,11 @@ export async function placeNewRouter(
  * a while (`GATEWAY_REFRESH_MS`), so a server polled every few seconds costs
  * nothing. Never throws: a report is not worth failing the read it rode on.
  */
-export async function reportGateway(seen: {
-    address: string;
-    mac: string | null;
-    by: string;
-}): Promise<void> {
+export async function reportGateway(
+    seen: { address: string; mac: string | null; by: string },
+    /** Asked only when something would be written: whether this report may count. */
+    eligible: () => Promise<boolean> = async () => true
+): Promise<void> {
     if (!isIpv4(seen.address) || !isPrivateIp(seen.address)) return;
     try {
         for (let attempt = 0; attempt < SWAP_TRIES; attempt++) {
@@ -267,6 +274,7 @@ export async function reportGateway(seen: {
                 now: new Date().toISOString()
             });
             if (next === null) return;
+            if (attempt === 0 && !(await eligible())) return;
             if (await swapSetting(sites.SITES_KEY, raw, JSON.stringify(next))) return;
         }
     } catch (error) {
@@ -285,4 +293,31 @@ async function thisServerGateway(): Promise<{
     if (!gateway) return null;
     const mac = neighbors.find(({ address }) => address === gateway)?.mac ?? null;
     return { address: gateway, mac, by: sites.THIS_SERVER };
+}
+
+/** Where a server lives that its gateway is nobody's router: a VPS's or a cloud network's. */
+const NOT_A_HOME = new Set(["vps", "cloud"]);
+
+/**
+ * A gateway a server's probe found, counted only for a server an administrator
+ * owns that is not a VPS or in a cloud: a cloud network's gateway is private
+ * too, and nobody manages it, and another user's server is not the Router
+ * app's to list. The checks run only when the report would change something.
+ */
+export async function reportServerGateway(
+    hostId: string,
+    seen: { address: string; mac: string | null }
+): Promise<void> {
+    await reportGateway({ ...seen, by: hostId }, async () => {
+        const host = await prisma.host.findUnique({
+            where: { id: hostId },
+            select: { environment: true, ownerId: true }
+        });
+        if (!host || NOT_A_HOME.has(host.environment)) return false;
+        const owner = await prisma.user.findUnique({
+            where: { id: host.ownerId },
+            select: { isAdmin: true }
+        });
+        return owner?.isAdmin === true;
+    });
 }

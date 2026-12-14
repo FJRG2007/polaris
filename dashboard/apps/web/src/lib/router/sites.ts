@@ -100,8 +100,10 @@ export function readSites(raw: string | null): SitesReading {
  * time, that is one site, "Home", holding every router there already is. After
  * that, a router no site holds yet goes to the first site - so a router added
  * by an older screen, or a gateway reported since, is never left out of every
- * site. Membership of a router that has gone is kept: it costs one line, and
- * a router that comes back (a restored backup) returns to its own site.
+ * site. Membership of a machine or equipment that has gone is kept while
+ * there is room: a router that comes back (a restored backup) returns to its
+ * own site. A gateway's goes with the gateway, which `gateways` bounds, and
+ * when the list is full the routers that have gone make room first.
  *
  * `changed` says whether anything has to be written.
  */
@@ -123,7 +125,16 @@ export function migrateSites(
     const known = new Set(base.sites.map(({ id }) => id));
     const members: Record<string, string> = {};
     let changed = reading.kind !== "ok";
+    const gateways = new Set(base.gateways.map(gatewayRef));
+    const present = new Set(routers);
+    const full = Object.keys(base.members).length >= MAX_MEMBERS;
     for (const [ref, siteId] of Object.entries(base.members)) {
+        const gone =
+            (ref.startsWith("gateway:") && !gateways.has(ref)) || (full && !present.has(ref));
+        if (gone) {
+            changed = true;
+            continue;
+        }
         // A member of a site that was deleted under it belongs to the first.
         if (known.has(siteId)) members[ref] = siteId;
         else {
@@ -146,7 +157,7 @@ export function siteOf(state: SitesState, ref: RouterRef): string {
 }
 
 export class SiteRefusal extends Error {
-    constructor(readonly code: "limit" | "missing" | "lastSite" | "duplicate") {
+    constructor(readonly code: "limit" | "routerLimit" | "missing" | "lastSite" | "duplicate") {
         super(code);
         this.name = "SiteRefusal";
     }
@@ -189,7 +200,7 @@ export function moveRouter(state: SitesState, ref: RouterRef, siteId: string): S
     if (!ROUTER_REF.test(ref)) throw new SiteRefusal("missing");
     if (!state.sites.some((site) => site.id === siteId)) throw new SiteRefusal("missing");
     if (state.members[ref] === undefined && Object.keys(state.members).length >= MAX_MEMBERS)
-        throw new SiteRefusal("limit");
+        throw new SiteRefusal("routerLimit");
     return { ...state, members: { ...state.members, [ref]: siteId } };
 }
 

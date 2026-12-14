@@ -568,6 +568,7 @@
         },
         "errors": {
             "limit": "That's the most sites Polaris keeps. Remove one first.",
+            "routerLimit": "That's the most routers Polaris keeps on sites. Remove one first.",
             "missing": "That site is gone. Reload to see the current list.",
             "lastSite": "There has to be at least one site.",
             "duplicate": "There's already a site with that name.",
