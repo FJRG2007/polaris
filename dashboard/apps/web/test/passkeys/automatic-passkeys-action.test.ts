@@ -63,7 +63,9 @@ describe("which passkeys the sign-in screen may ask for on its own", () => {
             { credentialID: ID, transports: "internal", rpId: "example.onpolaris.app" }
         ]);
         const allowed = await automaticPasskeys([ID]);
-        expect(allowed).toEqual([{ id: ID, transports: ["internal"], rpId: "example.onpolaris.app" }]);
+        expect(allowed).toEqual([
+            { id: ID, transports: ["internal"], rpId: "example.onpolaris.app" }
+        ]);
         expect(findMany.mock.calls[0]![0].where.OR).toEqual([
             { rpId: { in: ["polaris.example.test", "example.onpolaris.app"] } },
             { rpId: null }
@@ -89,7 +91,10 @@ describe("which passkeys the sign-in screen may ask for on its own", () => {
     });
 
     it("asks about twenty at most, each once", async () => {
-        const many = Array.from({ length: 30 }, (_, index) => `${ID}${String(index).padStart(2, "0")}`);
+        const many = Array.from(
+            { length: 30 },
+            (_, index) => `${ID}${String(index).padStart(2, "0")}`
+        );
         await automaticPasskeys([...many, ...many]);
         expect(findMany.mock.calls[0]![0].where.credentialID.in).toHaveLength(20);
     });

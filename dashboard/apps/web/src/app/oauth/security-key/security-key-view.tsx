@@ -89,14 +89,18 @@ export function SecurityKeyView({
             setError(proved.error);
             return;
         }
-        const result = await authClient.passkey.addPasskey({ name: trimmed, returnWebAuthnResponse: true });
+        const result = await authClient.passkey.addPasskey({
+            name: trimmed,
+            returnWebAuthnResponse: true
+        });
         setBusy(false);
         if (result?.error) {
             setError(passkeyProblem(ts, tv, result.error, t("securityKey.notCompleted")));
             return;
         }
-        const created = (result as { webauthn?: { response?: { id: string; authenticatorAttachment?: string } } })
-            .webauthn?.response;
+        const created = (
+            result as { webauthn?: { response?: { id: string; authenticatorAttachment?: string } } }
+        ).webauthn?.response;
         if (created) {
             rememberLocalPasskey(created);
             setAllow((current) => [...current, { id: created.id, transports: [] }]);
@@ -128,15 +132,25 @@ export function SecurityKeyView({
                         <p className="text-sm text-danger">{t("securityKey.unsupported")}</p>
                     ) : hasKey ? (
                         <>
-                            {added ? <p className="text-sm text-success">{t("securityKey.added")}</p> : null}
-                            <Button onClick={() => void signIn()} disabled={busy || supported !== true}>
+                            {added ? (
+                                <p className="text-sm text-success">{t("securityKey.added")}</p>
+                            ) : null}
+                            <Button
+                                onClick={() => void signIn()}
+                                disabled={busy || supported !== true}
+                            >
                                 <KeyRound className="size-4 shrink-0" />
                                 {busy ? t("securityKey.signingIn") : t("securityKey.signIn")}
                             </Button>
-                            <p className="text-xs text-muted-foreground">{t("securityKey.signInHint")}</p>
+                            <p className="text-xs text-muted-foreground">
+                                {t("securityKey.signInHint")}
+                            </p>
                         </>
                     ) : (
-                        <form onSubmit={(event) => void register(event)} className="flex flex-col gap-3">
+                        <form
+                            onSubmit={(event) => void register(event)}
+                            className="flex flex-col gap-3"
+                        >
                             <p className="text-sm">{t("securityKey.none")}</p>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("securityKey.name")}
@@ -150,7 +164,12 @@ export function SecurityKeyView({
                             </label>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("securityKey.password")}
-                                <Input name="password" type="password" required autoComplete="current-password" />
+                                <Input
+                                    name="password"
+                                    type="password"
+                                    required
+                                    autoComplete="current-password"
+                                />
                             </label>
                             <Button
                                 type="submit"
@@ -158,7 +177,10 @@ export function SecurityKeyView({
                                 aria-disabled={!trimmed || taken}
                             >
                                 {busy ? (
-                                    <SlowSubmitLabel busyLabel={t("securityKey.adding")} protecting={protecting} />
+                                    <SlowSubmitLabel
+                                        busyLabel={t("securityKey.adding")}
+                                        protecting={protecting}
+                                    />
                                 ) : (
                                     t("securityKey.add")
                                 )}

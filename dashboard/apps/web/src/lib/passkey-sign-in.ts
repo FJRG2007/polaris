@@ -51,7 +51,11 @@ export interface RequestOptionsJson {
  *  only when extensions were asked for, carries the browser's extension
  *  results - which stay in this tab and are never part of what is posted. */
 export type PasskeySignInResult =
-    | { error: null; credentialId?: string; extensionResults?: AuthenticationExtensionsClientOutputs }
+    | {
+          error: null;
+          credentialId?: string;
+          extensionResults?: AuthenticationExtensionsClientOutputs;
+      }
     | { error: { code?: string } };
 
 /** The browser's options for these JSON options, limited to `allow` when given. */
@@ -174,7 +178,8 @@ async function runCeremony(
     })) as { error?: { code?: string } | null };
     if (verified.error) {
         // Removed from the account: this browser must stop offering it on its own.
-        if (verified.error.code === "PASSKEY_NOT_FOUND") localPasskeys.forgetLocalPasskeys([key.id]);
+        if (verified.error.code === "PASSKEY_NOT_FOUND")
+            localPasskeys.forgetLocalPasskeys([key.id]);
         return { error: { code: verified.error.code } };
     }
     localPasskeys.rememberLocalPasskey(key);
