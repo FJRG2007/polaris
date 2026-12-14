@@ -59,7 +59,9 @@ export function QuickSendView({
     const [found, setFound] = useState<Person[]>([]);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [made, setMade] = useState<{ url: string; notified: number; refused: number } | null>(null);
+    const [made, setMade] = useState<{ url: string; notified: number; refused: number } | null>(
+        null
+    );
     const [dragging, setDragging] = useState(false);
     const [chooseFiles, chooser] = useChooseFiles();
 
@@ -132,7 +134,9 @@ export function QuickSendView({
                 }
             ).catch(() => null);
             if (!response?.ok) {
-                const said = (await response?.json().catch(() => null)) as { error?: string } | null;
+                const said = (await response?.json().catch(() => null)) as {
+                    error?: string;
+                } | null;
                 await revokeQuickSendAction(created.id).catch(() => undefined);
                 setBusy(null);
                 setError(
@@ -198,23 +202,36 @@ export function QuickSendView({
                     >
                         <FileUp className="size-6 text-muted-foreground" aria-hidden />
                         <p className="text-sm">{t("disposable.dropHint")}</p>
-                        <Button type="button" size="sm" variant="secondary" onClick={() =>
-                                void chooseFiles({ multiple: true, onFailed: setError }).then(addFiles)
-                            }>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                                void chooseFiles({ multiple: true, onFailed: setError }).then(
+                                    addFiles
+                                )
+                            }
+                        >
                             <Upload className="size-4" />
                             {t("disposable.choose")}
                         </Button>
                         <p className="text-xs text-muted-foreground">
                             {maxBytes === null
                                 ? t("disposable.limitFiles", { count: MAX_FILES })
-                                : t("disposable.limit", { size: formatBytes(maxBytes), count: MAX_FILES })}
+                                : t("disposable.limit", {
+                                      size: formatBytes(maxBytes),
+                                      count: MAX_FILES
+                                  })}
                         </p>
                     </div>
 
                     {files.length > 0 ? (
                         <ul className="flex min-w-0 flex-col gap-1">
                             {files.map((file, index) => (
-                                <li key={`${file.name}:${index}`} className="flex min-w-0 items-center gap-2 text-sm">
+                                <li
+                                    key={`${file.name}:${index}`}
+                                    className="flex min-w-0 items-center gap-2 text-sm"
+                                >
                                     <span className="min-w-0 flex-1 truncate" title={file.name}>
                                         {file.name}
                                     </span>
@@ -226,7 +243,11 @@ export function QuickSendView({
                                         className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted"
                                         aria-label={t("disposable.removeFile", { name: file.name })}
                                         title={t("disposable.removeFile", { name: file.name })}
-                                        onClick={() => setFiles((current) => current.filter((_, at) => at !== index))}
+                                        onClick={() =>
+                                            setFiles((current) =>
+                                                current.filter((_, at) => at !== index)
+                                            )
+                                        }
                                     >
                                         <X className="size-4" />
                                     </button>
@@ -245,7 +266,9 @@ export function QuickSendView({
                             {t("disposable.expiry")}
                             <Select
                                 value={expiry}
-                                onValueChange={(value) => setExpiry(value as (typeof EXPIRIES)[number])}
+                                onValueChange={(value) =>
+                                    setExpiry(value as (typeof EXPIRIES)[number])
+                                }
                                 options={EXPIRIES.map((value) => ({
                                     value,
                                     label: t(`disposable.expiries.${value}`)
@@ -285,8 +308,15 @@ export function QuickSendView({
                                     <li key={person.id}>
                                         <button
                                             type="button"
-                                            disabled={!person.allowed || people.some((p) => p.id === person.id)}
-                                            title={person.allowed ? undefined : t("disposable.notReceiving")}
+                                            disabled={
+                                                !person.allowed ||
+                                                people.some((p) => p.id === person.id)
+                                            }
+                                            title={
+                                                person.allowed
+                                                    ? undefined
+                                                    : t("disposable.notReceiving")
+                                            }
                                             onClick={() => {
                                                 setPeople((current) => [...current, person]);
                                                 setQuery("");
@@ -294,9 +324,17 @@ export function QuickSendView({
                                             className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted disabled:opacity-50"
                                         >
                                             <User className="size-4 shrink-0" aria-hidden />
-                                            <span className="min-w-0 flex-1 truncate" title={person.name}>{person.name}</span>
+                                            <span
+                                                className="min-w-0 flex-1 truncate"
+                                                title={person.name}
+                                            >
+                                                {person.name}
+                                            </span>
                                             {!person.allowed ? (
-                                                <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("disposable.notReceiving")}>
+                                                <span
+                                                    className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground"
+                                                    title={t("disposable.notReceiving")}
+                                                >
                                                     {t("disposable.notReceiving")}
                                                 </span>
                                             ) : null}
@@ -312,12 +350,18 @@ export function QuickSendView({
                                         key={person.id}
                                         className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
                                     >
-                                        <span className="truncate" title={person.name}>{person.name}</span>
+                                        <span className="truncate" title={person.name}>
+                                            {person.name}
+                                        </span>
                                         <button
                                             type="button"
-                                            aria-label={t("disposable.removePerson", { name: person.name })}
+                                            aria-label={t("disposable.removePerson", {
+                                                name: person.name
+                                            })}
                                             onClick={() =>
-                                                setPeople((current) => current.filter((p) => p.id !== person.id))
+                                                setPeople((current) =>
+                                                    current.filter((p) => p.id !== person.id)
+                                                )
                                             }
                                         >
                                             <X className="size-3" />
@@ -364,7 +408,8 @@ export function QuickSendView({
                             disabled={files.length === 0 || tooBig || busy !== null}
                         >
                             <Send className="size-4" />
-                            {busy ?? (people.length > 0 ? t("disposable.send") : t("disposable.create"))}
+                            {busy ??
+                                (people.length > 0 ? t("disposable.send") : t("disposable.create"))}
                         </Button>
                     </div>
                 </section>
@@ -377,7 +422,11 @@ export function QuickSendView({
                 ) : (
                     <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
                         {transfers.map((transfer) => (
-                            <TransferRow key={transfer.id} transfer={transfer} onRevoke={() => void revoke(transfer)} />
+                            <TransferRow
+                                key={transfer.id}
+                                transfer={transfer}
+                                onRevoke={() => void revoke(transfer)}
+                            />
                         ))}
                     </ul>
                 )}
@@ -390,13 +439,17 @@ function TransferRow({ transfer, onRevoke }: { transfer: TransferView; onRevoke:
     const t = useTranslations("drive");
     const first = transfer.files[0]?.name ?? "";
     const left = transfer.files.reduce<number | null>(
-        (sum, file) => (file.downloadsLeft === null || sum === null ? null : sum + file.downloadsLeft),
+        (sum, file) =>
+            file.downloadsLeft === null || sum === null ? null : sum + file.downloadsLeft,
         0
     );
     return (
         <li className="flex min-w-0 items-center gap-3 p-3">
             <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium" title={transfer.files.map((file) => file.name).join("\n")}>
+                <p
+                    className="truncate text-sm font-medium"
+                    title={transfer.files.map((file) => file.name).join("\n")}
+                >
                     {transfer.files.length > 1
                         ? t("disposable.manyFiles", { first, count: transfer.files.length - 1 })
                         : first}
@@ -409,7 +462,9 @@ function TransferRow({ transfer, onRevoke }: { transfer: TransferView; onRevoke:
                     </span>
                     <span className="inline-flex items-center gap-1">
                         <Download className="size-3" aria-hidden />
-                        {left === null ? t("disposable.unlimited") : t("disposable.downloadsLeft", { count: left })}
+                        {left === null
+                            ? t("disposable.unlimited")
+                            : t("disposable.downloadsLeft", { count: left })}
                     </span>
                 </p>
             </div>

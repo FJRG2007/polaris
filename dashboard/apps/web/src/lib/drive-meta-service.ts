@@ -86,7 +86,10 @@ export async function recordItemCreator(
             creatorId,
             ...(size !== undefined && size !== null ? { size: BigInt(size) } : {})
         },
-        update: { creatorId, ...(size !== undefined && size !== null ? { size: BigInt(size) } : {}) }
+        update: {
+            creatorId,
+            ...(size !== undefined && size !== null ? { size: BigInt(size) } : {})
+        }
     });
 }
 

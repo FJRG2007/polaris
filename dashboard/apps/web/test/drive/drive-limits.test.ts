@@ -23,7 +23,10 @@ describe("defaults", () => {
     });
 
     it("let an upload of any size through when nothing is set", () => {
-        const allowance = limits.uploadAllowance(limits.resolveDriveLimits({}, {}).limits, 10 ** 15);
+        const allowance = limits.uploadAllowance(
+            limits.resolveDriveLimits({}, {}).limits,
+            10 ** 15
+        );
         expect(allowance).toEqual({ maxBytes: null, reason: null });
         expect(limits.refusesUpfront(allowance, 10 ** 15)).toBe(false);
     });
@@ -53,9 +56,19 @@ describe("precedence", () => {
             org: [{ storageBytes: 4 * GB, maxFileBytes: 4 * GB, transferBytes: 4 * GB }]
         };
         const resolved = limits.resolveDriveLimits(defaults, levels);
-        expect(resolved.limits).toEqual({ storageBytes: 1 * GB, maxFileBytes: 2 * GB, transferBytes: 3 * GB });
-        expect(resolved.sources).toEqual({ storageBytes: "user", maxFileBytes: "group", transferBytes: "role" });
-        expect(limits.resolveDriveLimits(defaults, { org: levels.org }).sources.storageBytes).toBe("org");
+        expect(resolved.limits).toEqual({
+            storageBytes: 1 * GB,
+            maxFileBytes: 2 * GB,
+            transferBytes: 3 * GB
+        });
+        expect(resolved.sources).toEqual({
+            storageBytes: "user",
+            maxFileBytes: "group",
+            transferBytes: "role"
+        });
+        expect(limits.resolveDriveLimits(defaults, { org: levels.org }).sources.storageBytes).toBe(
+            "org"
+        );
     });
 
     it("treats Unlimited as a choice that wins its level, not as unset", () => {
@@ -76,10 +89,14 @@ describe("precedence", () => {
     });
 
     it("takes the most generous of several overrides at one level", () => {
-        expect(limits.mergeLevel([{ storageBytes: 1 * GB }, { storageBytes: 5 * GB }, {}])).toEqual({
-            storageBytes: 5 * GB
+        expect(limits.mergeLevel([{ storageBytes: 1 * GB }, { storageBytes: 5 * GB }, {}])).toEqual(
+            {
+                storageBytes: 5 * GB
+            }
+        );
+        expect(limits.mergeLevel([{ storageBytes: 1 * GB }, { storageBytes: null }])).toEqual({
+            storageBytes: null
         });
-        expect(limits.mergeLevel([{ storageBytes: 1 * GB }, { storageBytes: null }])).toEqual({ storageBytes: null });
         expect(limits.mergeLevel([{}, {}])).toEqual({});
     });
 });
@@ -97,14 +114,22 @@ describe("how much one upload may carry", () => {
     });
 
     it("counts what earlier parts of a resumed upload already wrote towards the file cap", () => {
-        expect(limits.uploadAllowance({ storageBytes: null, maxFileBytes: 10 }, 0, { writtenBefore: 7 })).toEqual({
+        expect(
+            limits.uploadAllowance({ storageBytes: null, maxFileBytes: 10 }, 0, {
+                writtenBefore: 7
+            })
+        ).toEqual({
             maxBytes: 3,
             reason: "fileTooLarge"
         });
     });
 
     it("gives back what a replaced file counted for", () => {
-        expect(limits.uploadAllowance({ storageBytes: 100, maxFileBytes: null }, 100, { replacing: 40 })).toEqual({
+        expect(
+            limits.uploadAllowance({ storageBytes: 100, maxFileBytes: null }, 100, {
+                replacing: 40
+            })
+        ).toEqual({
             maxBytes: 40,
             reason: "storageFull"
         });
@@ -121,14 +146,21 @@ describe("how much one upload may carry", () => {
 
 describe("validation", () => {
     it("takes bytes, null for unlimited, and absent for inherit", () => {
-        expect(limits.driveLimitLayerSchema.safeParse({ storageBytes: null, maxFileBytes: 5 }).success).toBe(true);
+        expect(
+            limits.driveLimitLayerSchema.safeParse({ storageBytes: null, maxFileBytes: 5 }).success
+        ).toBe(true);
         expect(limits.driveLimitLayerSchema.safeParse({}).success).toBe(true);
         expect(limits.driveLimitLayerSchema.safeParse({ storageBytes: 0 }).success).toBe(false);
         expect(limits.driveLimitLayerSchema.safeParse({ storageBytes: 1.5 }).success).toBe(false);
-        expect(limits.driveLimitLayerSchema.safeParse({ storageBytes: 2 ** 51 }).success).toBe(false);
+        expect(limits.driveLimitLayerSchema.safeParse({ storageBytes: 2 ** 51 }).success).toBe(
+            false
+        );
         expect(
-            limits.driveLimitOverrideInputSchema.safeParse({ scope: "team", subjectId: crypto.randomUUID(), limits: {} })
-                .success
+            limits.driveLimitOverrideInputSchema.safeParse({
+                scope: "team",
+                subjectId: crypto.randomUUID(),
+                limits: {}
+            }).success
         ).toBe(false);
     });
 });
