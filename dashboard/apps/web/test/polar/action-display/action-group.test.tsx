@@ -61,6 +61,26 @@ describe("a group's line", () => {
         expect(button.getAttribute("aria-expanded")).toBe("false");
     });
 
+    it("opens a fold of described commands to rows with the command, exit code and time", () => {
+        view(
+            <ActionGroupView
+                group={group(
+                    step("Bash", { command: "npm test", description: "Run the tests" }, { output: { stdout: "ok", exitCode: 0 }, ms: 1200 }),
+                    step("Bash", { command: "npm run lint", description: "Lint" }, { output: { stdout: "bad", exitCode: 2 }, ms: 300 })
+                )}
+                defaultOpen
+            />
+        );
+        expect(screen.getByRole("button", { name: /Ran 2 commands/ })).toBeTruthy();
+        const rows = screen.getAllByRole("listitem");
+        const first = rows.find((row) => row.textContent?.includes("Run the tests"))!;
+        expect(first.textContent).toContain("npm test");
+        expect(first.textContent).toContain("exit 0");
+        expect(first.textContent).toContain("1.2 s");
+        const second = rows.find((row) => row.textContent?.includes("Lint"))!;
+        expect(within(second).getByText("exit 2").className).toContain("text-danger-ink");
+    });
+
     it("opens on the keyboard like any button", () => {
         view(<ActionGroupView group={group(step("Bash", { command: "a" }))} defaultOpen={false} />);
         const button = screen.getByRole("button");

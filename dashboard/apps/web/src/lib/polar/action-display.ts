@@ -202,6 +202,12 @@ function exitCodeIn(output: string): number | null {
     return head ? Number(head[1]) : null;
 }
 
+/** A command's exit code from what it returned, when it says one. Pure. */
+export function commandExitOf(output: unknown): number | null {
+    const read = readOutput(output);
+    return read.exitCode ?? exitCodeIn(read.text);
+}
+
 function readTodos(source: Record<string, unknown> | null): TodoItem[] {
     const list = source ? (Array.isArray(source.todos) ? source.todos : Array.isArray(source.plan) ? source.plan : null) : null;
     if (!list) return [];

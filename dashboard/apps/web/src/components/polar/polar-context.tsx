@@ -18,6 +18,9 @@ import {
     DialogHeader,
     DialogContent,
     DialogDescription,
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
     Skeleton
 } from "@polaris/ui";
 import type { ThreadUsage } from "@/lib/polar/usage";
@@ -30,6 +33,12 @@ const LEVEL_BAR: Record<ContextLevel, string> = {
     ok: "bg-primary",
     warn: "bg-warning",
     over: "bg-danger"
+};
+
+const LEVEL_RING: Record<ContextLevel, string> = {
+    ok: "text-primary",
+    warn: "text-warning",
+    over: "text-danger"
 };
 
 /** The line a compaction leaves: earlier messages above stay readable, the
@@ -122,6 +131,149 @@ export function ChatSpend({ threadId }: { threadId: string | null }) {
     );
 }
 
+/** The bar and the words for how full the context is. */
+function ContextMeter({ fill }: { fill: { share: number; level: ContextLevel } }) {
+    const t = useTranslations("polar");
+    return (
+        <div className="flex flex-col gap-1.5">
+            <div
+                role="meter"
+                aria-label={t("contextUsage.title")}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(100, Math.round(fill.share * 100))}
+                className="h-2 w-full overflow-hidden rounded-full bg-muted"
+            >
+                <div
+                    className={cn("h-full rounded-full", LEVEL_BAR[fill.level])}
+                    style={{ width: `${Math.min(100, fill.share * 100)}%` }}
+                />
+            </div>
+            <p className="text-xs text-muted-foreground">{t(`contextUsage.levels.${fill.level}`)}</p>
+        </div>
+    );
+}
+
+/** "12k of 200k tokens (6%)", or the count alone when the window is not known. */
+function useContextWords(): (used: number, window: number | null) => string {
+    const numberLocale = useDisplayFormat().numberLocale;
+    const t = useTranslations("polar");
+    const locale = useLocale();
+    return (used, window) => {
+        const fill = contextFill(used, window);
+        return fill && window
+            ? t("contextUsage.used", {
+                  used: formatTokens(used, locale, numberLocale),
+                  window: formatTokens(window, locale, numberLocale),
+                  share: Math.round(fill.share * 100)
+              })
+            : t("contextUsage.unknown", { used: formatTokens(used, locale, numberLocale) });
+    };
+}
+
+const RING_RADIUS = 7;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
+/**
+ * A ring in the composer that fills as the chat uses the model's window, and
+ * opens to the figures: tokens against the limit, what the chat has cost,
+ * Compact, and the month's usage. With no known window the ring stays empty
+ * and the figures say so. Nothing before the chat has any context.
+ */
+export function ContextRing({
+    used,
+    draft,
+    window,
+    threadId,
+    canCompact,
+    onCompact,
+    onMonth
+}: {
+    used: number;
+    draft: number;
+    window: number | null;
+    /** The chat whose spend is shown; null when it is not saved. */
+    threadId: string | null;
+    canCompact: boolean;
+    onCompact: () => void;
+    onMonth: () => void;
+}) {
+    const t = useTranslations("polar");
+    const words = useContextWords();
+    const [open, setOpen] = useState(false);
+    const total = used + draft;
+    if (total <= 0) return null;
+    const fill = contextFill(total, window);
+    const share = fill ? Math.min(1, fill.share) : 0;
+    const label = `${t("contextUsage.title")}: ${words(total, window)}`;
+    return (
+        <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+                <button
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    data-polar-context-ring
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-foreground-subtle hover:bg-card-hover hover:text-foreground [@media(pointer:coarse)]:size-11"
+                >
+                    <svg viewBox="0 0 18 18" className="size-[18px] -rotate-90" aria-hidden>
+                        <circle cx="9" cy="9" r={RING_RADIUS} fill="none" strokeWidth="2.5" className="stroke-muted" />
+                        {fill ? (
+                            <circle
+                                cx="9"
+                                cy="9"
+                                r={RING_RADIUS}
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                                strokeDasharray={RING_LENGTH}
+                                strokeDashoffset={RING_LENGTH * (1 - share)}
+                                className={LEVEL_RING[fill.level]}
+                            />
+                        ) : null}
+                    </svg>
+                </button>
+            </PopoverTrigger>
+            <PopoverContent
+                align="end"
+                side="top"
+                className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-4"
+            >
+                <div className="flex min-w-0 flex-col gap-1">
+                    <h3 className="text-sm font-medium text-foreground">{t("contextUsage.title")}</h3>
+                    <p className="break-words text-sm tabular-nums text-muted-foreground">{words(total, window)}</p>
+                </div>
+                {fill ? <ContextMeter fill={fill} /> : null}
+                <ChatSpend threadId={threadId} />
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            setOpen(false);
+                            onMonth();
+                        }}
+                    >
+                        {t("contextUsage.month")}
+                    </Button>
+                    <Button
+                        size="sm"
+                        disabled={!canCompact}
+                        onClick={() => {
+                            setOpen(false);
+                            onCompact();
+                        }}
+                    >
+                        <Minimize2 />
+                        {t("compact.now")}
+                    </Button>
+                </div>
+            </PopoverContent>
+        </Popover>
+    );
+}
+
 /** How full the context is, as numbers and a bar, with Compact at hand. */
 export function ContextDialog({
     used,
@@ -143,45 +295,17 @@ export function ContextDialog({
     onClose: () => void;
     children?: React.ReactNode;
 }) {
-    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
-    const locale = useLocale();
+    const words = useContextWords();
     const fill = contextFill(used, window);
     return (
         <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
             <DialogContent className="flex max-w-md flex-col gap-4">
                 <DialogHeader>
                     <DialogTitle>{t("contextUsage.title")}</DialogTitle>
-                    <DialogDescription>
-                        {fill && window
-                            ? t("contextUsage.used", {
-                                  used: formatTokens(used, locale, numberLocale),
-                                  window: formatTokens(window, locale, numberLocale),
-                                  share: Math.round(fill.share * 100)
-                              })
-                            : t("contextUsage.unknown", { used: formatTokens(used, locale, numberLocale) })}
-                    </DialogDescription>
+                    <DialogDescription>{words(used, window)}</DialogDescription>
                 </DialogHeader>
-                {fill ? (
-                    <div className="flex flex-col gap-1.5">
-                        <div
-                            role="meter"
-                            aria-label={t("contextUsage.title")}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={Math.min(100, Math.round(fill.share * 100))}
-                            className="h-2 w-full overflow-hidden rounded-full bg-muted"
-                        >
-                            <div
-                                className={cn("h-full rounded-full", LEVEL_BAR[fill.level])}
-                                style={{ width: `${Math.min(100, fill.share * 100)}%` }}
-                            />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            {t(`contextUsage.levels.${fill.level}`)}
-                        </p>
-                    </div>
-                ) : null}
+                {fill ? <ContextMeter fill={fill} /> : null}
                 <ChatSpend threadId={threadId} />
                 {children}
                 <div className="flex flex-wrap justify-end gap-2">

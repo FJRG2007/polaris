@@ -3,8 +3,10 @@
  * of one kind read as one line ("Searched the web 3 times", "Read 2 files")
  * the way Polar Code's thread folds them (`code-steps.ts`). A web search, a
  * page read and a repository read, list or search fold by the shared verb;
- * a browser action folds with the same action; any other tool with itself. A
- * command run on a server never folds. Pure and client-safe.
+ * a browser action folds with the same action; any other tool with itself.
+ * Commands run on a server fold into "Ran 7 commands", each still a row of
+ * its own when opened; one that exited non-zero stands alone, so a failure is
+ * never hidden in a fold. Pure and client-safe.
  */
 
 import { browserStepOf } from "@/lib/polar/browser-steps";
@@ -12,11 +14,14 @@ import { repoStepOf } from "@/lib/polar/code-host";
 import { webStepOf } from "@/lib/polar/web-sources";
 import * as serverCommand from "@/lib/polar/server-command";
 import { stepVerbOf, type CodeStepVerb } from "@/lib/polar/code-steps";
-import type { ActionStep } from "@/lib/polar/action-display";
+import { commandExitOf, type ActionStep } from "@/lib/polar/action-display";
 import { TASK_TOOL } from "@/lib/polar/subagents/shared";
 
-export function chatStepGroup(name: string, input: unknown): string | null {
-    if (serverCommand.serverCommandOf(name, input)) return null;
+export function chatStepGroup(name: string, input: unknown, output?: unknown): string | null {
+    if (serverCommand.serverCommandOf(name, input)) {
+        const exit = commandExitOf(output);
+        return exit === null || exit === 0 ? "command" : null;
+    }
     const repo = repoStepOf(name, input);
     if (repo) return repo.kind === "read" ? "read" : repo.kind === "search" ? "grep" : repo.kind === "list" ? "list" : `repo:${repo.kind}`;
     const browser = browserStepOf(name, input);

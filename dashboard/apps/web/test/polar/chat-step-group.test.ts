@@ -19,6 +19,16 @@ describe("chatStepGroup", () => {
     });
 });
 
+describe("server commands", () => {
+    it("fold together, and one that exited non-zero stands alone", () => {
+        const input = { command: "ls", serverId: "srv-1" };
+        expect(chatStepGroup("server_run_command", input, { stdout: "a", exitCode: 0 })).toBe("command");
+        expect(chatStepGroup("server_run_command", input, "listing")).toBe("command");
+        expect(chatStepGroup("server_run_command", input, { stdout: "", exitCode: 1 })).toBeNull();
+        expect(chatStepGroup("server_run_command", input, "boom\nExit code 2")).toBeNull();
+    });
+});
+
 describe("groupRuns", () => {
     it("folds consecutive items with one key; a null key stands alone", () => {
         const runs = groupRuns(["a", "a", "b", "x", "a", "a"], (item) => (item === "x" ? null : item));

@@ -3576,6 +3576,7 @@
         },
         "command": {
             "exit": "Exit code {code}",
+            "exitShort": "exit {code}",
             "stderr": "Errors"
         },
         "output": {

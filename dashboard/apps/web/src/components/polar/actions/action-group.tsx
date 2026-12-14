@@ -166,7 +166,12 @@ function useJoin(): (parts: readonly string[]) => string {
  *  else the table's verb, target and result. */
 function rowWords(t: Translate, step: display.ActionStep): StepWords {
     if (step.title) return { label: step.title, target: null, result: null };
-    if (step.description && (step.family === "command" || step.family === "task")) {
+    // A described command keeps the command beside its description, so a
+    // fold of them reads as what each did and what it ran.
+    if (step.description && step.family === "command") {
+        return { label: step.description, target: stepWords(t, display.codeStepOf(step)).target, result: null };
+    }
+    if (step.description && step.family === "task") {
         return { label: step.description, target: null, result: null };
     }
     if (step.family === "mcp" || step.family === "todo") {
@@ -218,6 +223,24 @@ function StateMark({ state }: { state: display.ActionState }) {
     );
 }
 
+/** A finished command's exit code and how long it took, on its row. */
+function CommandFacts({ step }: { step: display.ActionStep }) {
+    const t = useTranslations("polar");
+    if (display.isLive(step)) return null;
+    const took = stepTime(t, step.ms);
+    if (step.exitCode === null && took === null) return null;
+    return (
+        <span className="inline-flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-foreground-subtle" data-command-facts>
+            {step.exitCode !== null ? (
+                <span className={cn(step.exitCode !== 0 && "text-danger-ink")}>
+                    {t("actionDisplay.command.exitShort", { code: step.exitCode })}
+                </span>
+            ) : null}
+            {took !== null ? <span className="max-sm:hidden">{took}</span> : null}
+        </span>
+    );
+}
+
 // ---------------------------------------------------------------------------
 // One step
 
@@ -263,6 +286,7 @@ export const ActionStepItem = memo(function ActionStepItem({
                     <span className={cn("min-w-0 truncate", shown.target === null ? "flex-1" : "max-w-[45%] shrink-0")}>{shown.label}</span>
                     {shown.target === null ? null : <TargetMark target={shown.target} />}
                     {shown.result ? <span className="shrink-0 text-[11px] tabular-nums text-foreground-subtle">{shown.result}</span> : null}
+                    {step.family === "command" ? <CommandFacts step={step} /> : null}
                     <StateMark state={step.state} />
                     <ChevronRight
                         className={cn(ICON, "text-foreground-subtle transition-transform duration-fast motion-reduce:transition-none", open && "rotate-90")}

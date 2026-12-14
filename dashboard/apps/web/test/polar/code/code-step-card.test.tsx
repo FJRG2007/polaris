@@ -63,11 +63,16 @@ describe("CodeStepCard", () => {
         expect(times(view.container.textContent ?? "", COMMAND)).toBe(1);
     });
 
-    it("keeps the time on the hover, not on the line", () => {
+    it("puts a command's time on its line, and keeps any other step's on the hover", () => {
         card(command, "compact");
         const button = screen.getByRole("button", { expanded: false });
-        expect(button.textContent).not.toContain("1.3 s");
+        expect(button.textContent).toContain("1.3 s");
         expect(button.getAttribute("title")).toContain("1.3 s");
+        cleanup();
+        card({ name: "Grep", kind: "search", input: "useSteps", output: "Found 2 files", state: "done", ms: 1300 }, "compact");
+        const search = screen.getByRole("button", { expanded: false });
+        expect(search.textContent).not.toContain("1.3 s");
+        expect(search.getAttribute("title")).toContain("1.3 s");
     });
 
     it("says a finished search, its pattern and what it found", () => {

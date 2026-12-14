@@ -145,7 +145,7 @@ import { Reasoning } from "@/components/polar/elements/reasoning";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { UsageDialog } from "@/components/polar/polar-usage";
 import { useConfirm } from "@/components/confirm-dialog";
-import { ContextBar, ContextDialog, CompactionDivider } from "@/components/polar/polar-context";
+import { ContextBar, ContextRing, ContextDialog, CompactionDivider } from "@/components/polar/polar-context";
 import {
     AnswerSpendLine,
     answerSpendOf,
@@ -2747,6 +2747,17 @@ export function PolarChat({
                         </>
                     ) : null
                 }
+                meter={
+                    <ContextRing
+                        used={contextUsed(chat.messages)}
+                        draft={estimateTokens(input)}
+                        window={windowOf(providers, choice)}
+                        threadId={temporary ? null : threadId}
+                        canCompact={canCompact}
+                        onCompact={() => void compact(null, false)}
+                        onMonth={() => setShowUsage(true)}
+                    />
+                }
                 picker={
                     <>
                         <ModelSelector
@@ -3787,7 +3798,7 @@ function MessageView({
                                 .groupRuns(work, (entry) => {
                                     const found = toolOf(entry);
                                     return found && found.tool.state === "output-available"
-                                        ? chatStepGroup(found.name, found.tool.input)
+                                        ? chatStepGroup(found.name, found.tool.input, found.tool.output)
                                         : null;
                                 })
                                 .map((run) => {

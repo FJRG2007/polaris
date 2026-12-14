@@ -89,6 +89,7 @@ export function PolarComposer({
     attachId,
     voiceMode,
     views,
+    meter,
     submit,
     streaming = false,
     hidden = false,
@@ -124,6 +125,8 @@ export function PolarComposer({
     voiceMode: ComposerVoiceMode;
     /** The session's panes the "+" menu opens, for a Code session. */
     views?: readonly PlusMenuView[];
+    /** Beside send: how full the context is (`ContextRing`). */
+    meter?: ReactNode;
     submit: {
         busy: boolean;
         disabled: boolean;
@@ -269,6 +272,7 @@ export function PolarComposer({
                         />
                         {picker}
                     </PromptInputTools>
+                    {meter}
                     {/* One button, as in ChatGPT: with nothing typed or attached
                         it starts a voice conversation, and it sends once there is
                         something to send. */}
