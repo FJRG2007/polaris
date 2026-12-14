@@ -30,16 +30,24 @@ vi.mock("@/components/i18n/i18n-provider", () => ({
     useTranslations: () => Object.assign((key: string) => key, { rich: (key: string) => key })
 }));
 vi.mock("@/components/i18n/use-nav-label", () => ({ useNavLabel: () => (label: string) => label }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }) }));
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined })
+}));
 vi.mock("next/link", () => ({ default: ({ children }: { children: unknown }) => children }));
 vi.mock("@/components/relative-time", () => ({ RelativeTime: () => null }));
 vi.mock("@/lib/auth-client", () => ({ signOut: async () => null }));
 vi.mock("@/app/(app)/app-lock/actions", () => ({
     unlockAppAction: ({ pin }: { pin: string }) => check(pin)
 }));
-vi.mock("@/app/oauth/lock/actions", () => ({ unlockSessionAction: (secret: string) => check(secret) }));
+vi.mock("@/app/oauth/lock/actions", () => ({
+    unlockSessionAction: (secret: string) => check(secret)
+}));
 vi.mock("@/app/(app)/account/scan/actions", () => ({
     decideQrSignInAction: ({ pin }: { pin: string }) => check(pin)
+}));
+vi.mock("@/app/(app)/account/list-actions", () => ({
+    listTrustedDevicesPageAction: async () => ({ items: [], next: null }),
+    listBlockedDevicesPageAction: async () => ({ items: [], next: null })
 }));
 vi.mock("@/app/(app)/account/sessions/actions", () => ({
     decideLoginApprovalAction: (_id: string, _approve: boolean, pin: string) => check(pin)
@@ -66,13 +74,17 @@ const PROMPTS: Prompt[] = [
         name: "a locked app",
         label: "lock.pin",
         button: "lock.unlock",
-        render: (length) => <AppUnlockView appId="chat" label="Chat" next="/chat" pinLength={length} />
+        render: (length) => (
+            <AppUnlockView appId="chat" label="Chat" next="/chat" pinLength={length} />
+        )
     },
     {
         name: "the lock screen",
         label: "lock.pin",
         button: "lock.unlock",
-        render: (length) => <LockView name="Ada" email="ada@example.test" hasPin pinLength={length} />
+        render: (length) => (
+            <LockView name="Ada" email="ada@example.test" hasPin pinLength={length} />
+        )
     },
     {
         name: "a QR sign-in",

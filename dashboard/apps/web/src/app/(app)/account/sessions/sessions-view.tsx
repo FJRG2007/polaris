@@ -26,11 +26,14 @@ import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { deviceSessionLabel } from "@/lib/device-sessions/kinds";
 import type { ExtensionSessionView } from "@/lib/extension/sessions";
 import { TrustedDevicesCard } from "./trusted-devices-card";
+import type { Page } from "@/lib/pagination/cursor";
 import { BlockedDevicesCard } from "./blocked-devices-card";
 import type { DeviceGroup } from "@/lib/device-sessions/device-groups";
 import type { BlockedDeviceView } from "@/lib/device-sessions/device-block";
 import { signInParts, signInText } from "@/lib/sign-in-words";
-import { SessionsTable, sessionOrigin } from "@/components/sessions-table";
+import { sessionOrigin } from "@/components/sessions-table";
+import { DeviceList } from "./device-list";
+import type { SessionDeviceView } from "@/lib/account-lists/session-devices";
 import type { SessionView, TrustedDeviceRow } from "@/lib/session-directory";
 import {
     blockDeviceAction,
@@ -85,19 +88,26 @@ function Origin({ session }: { session: SessionView }) {
     );
 }
 
+const NO_BLOCKED_DEVICES: Page<BlockedDeviceView> = { items: [], next: null };
+
 export function SessionsView({
     sessions,
     trusted,
+    trustedTotal = 0,
     extensions,
     clients,
     deviceSessions,
     pinLength,
-    blockedDevices = []
+    blockedDevices = NO_BLOCKED_DEVICES,
+    devices,
+    countries = []
 }: {
     sessions: SessionView[];
     /** Browsers allowed to skip the second-factor challenge. Empty on an account
      *  that has never armed one, which is when the card stays away. */
-    trusted: TrustedDeviceRow[];
+    /** The first page of the remembered devices, and how many there are. */
+    trusted: Page<TrustedDeviceRow>;
+    trustedTotal?: number;
     /** The browser extensions connected to this account, ended from here like
      *  any other device. */
     extensions: ExtensionSessionView[];
@@ -111,7 +121,13 @@ export function SessionsView({
     /** The PIN's length, null when unknown, so approving checks it on its last digit. */
     pinLength: number | null;
     /** The devices this account blocked, listed with their Unblock. */
-    blockedDevices?: readonly BlockedDeviceView[];
+    /** The first page of the devices this account blocked. */
+    blockedDevices?: Page<BlockedDeviceView>;
+    /** The first page of the signed-in devices, each with everything on it;
+     *  left out, the list asks for it after the first paint. */
+    devices?: Page<SessionDeviceView>;
+    /** The countries those devices were seen from, for the country cut. */
+    countries?: string[];
 }) {
     const router = useRouter();
     const t = useTranslations("accountSecurity");
@@ -385,24 +401,25 @@ export function SessionsView({
                         </div>
                     </div>
 
-                    <SessionsTable
-                        extensions={extensions}
-                        onDisconnect={disconnect}
-                        onPinExtension={(extension, pinned) => void pinExtension(extension, pinned)}
-                        sessions={active}
-                        clients={clients}
-                        busyId={busyId}
-                        emptyLabel={t("sessions.active.empty")}
-                        activityHref={(session) => `/account/activity?session=${session.id}`}
-                        onRevoke={(session) =>
-                            void (session.current ? signOutHere() : revoke(session))
-                        }
-                        onPin={(session, pinned) => void pin(session, pinned)}
-                        deviceSessions={deviceSessions}
-                        onSignOutDevice={(session) => void signOutDevice(session)}
-                        onPinDevice={(session, pinned) => void pinDevice(session, pinned)}
-                        onSignOutGroup={(group) => void signOutGroup(group)}
-                        onBlockGroup={(group) => void blockGroup(group)}
+                    {/* One device at a time, searched and paged by the server; each
+                        device's rows are drawn by the same table and presses as before. */}
+                    <DeviceList
+                        first={devices}
+                        countries={countries}
+                        rows={{
+                            onDisconnect: disconnect,
+                            onPinExtension: (extension, pinned) =>
+                                void pinExtension(extension, pinned),
+                            busyId,
+                            activityHref: (session) => `/account/activity?session=${session.id}`,
+                            onRevoke: (session) =>
+                                void (session.current ? signOutHere() : revoke(session)),
+                            onPin: (session, pinned) => void pin(session, pinned),
+                            onSignOutDevice: (session) => void signOutDevice(session),
+                            onPinDevice: (session, pinned) => void pinDevice(session, pinned),
+                            onSignOutGroup: (group) => void signOutGroup(group),
+                            onBlockGroup: (group) => void blockGroup(group)
+                        }}
                     />
 
                     {/* The table says nothing about apps until one is connected,
@@ -430,9 +447,11 @@ export function SessionsView({
                 </CardBody>
             </Card>
 
-            {trusted.length > 0 ? <TrustedDevicesCard devices={trusted} /> : null}
+            {trusted.items.length > 0 ? (
+                <TrustedDevicesCard first={trusted} total={trustedTotal} />
+            ) : null}
 
-            {blockedDevices.length > 0 ? <BlockedDevicesCard devices={blockedDevices} /> : null}
+            {blockedDevices.items.length > 0 ? <BlockedDevicesCard first={blockedDevices} /> : null}
 
             <ApproveSignInDialog
                 pinLength={pinLength}

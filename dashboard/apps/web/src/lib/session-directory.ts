@@ -125,6 +125,9 @@ export interface SessionView {
      *  the computer's name it reported. Null for browsers and older apps. */
     deviceKey: string | null;
     deviceName: string | null;
+    /** The physical device this session was proven to be on
+     *  (`device-sessions/device-registry`), or null until it is placed. */
+    deviceId?: string | null;
     /** The risk engine's standing (lib/session-risk): level, the codes behind it,
      *  and the device's trust state. Null for a session it has not judged. */
     risk?: { level: string; score: number; reasons: string[]; deviceState: string | null } | null;
@@ -144,9 +147,13 @@ export function describeOrigin(
 }
 
 /** Every live session a user holds, newest first, as stored. */
-async function liveSessionRows(userId: string) {
+async function liveSessionRows(userId: string, only?: readonly string[]) {
     return prisma.session.findMany({
-        where: { userId, expiresAt: { gt: new Date() } },
+        where: {
+            userId,
+            expiresAt: { gt: new Date() },
+            ...(only ? { id: { in: [...only] } } : {})
+        },
         orderBy: { createdAt: "desc" },
         select: {
             id: true,
@@ -239,6 +246,7 @@ function toSessionView(
         pinToAddress: row.state?.pinToAddress ?? null,
         deviceKey: row.state?.deviceKey ?? null,
         deviceName: row.state?.deviceName ?? null,
+        deviceId: row.state?.deviceId ?? null,
         risk: row.state?.risk
             ? {
                   level: row.state.risk.level,
@@ -265,6 +273,21 @@ function toSessionView(
  * reading somebody else's list passes their own and gets no match, which is
  * exactly right - none of those sessions is the one they are reading from.
  */
+/** Which of the sessions that let these rows in are still live, for a list read
+ *  only in part - where the rows alone cannot say. */
+async function liveAuthorizers(
+    userId: string,
+    rows: readonly SessionRow[]
+): Promise<ReadonlySet<string>> {
+    const ids = [...new Set(rows.flatMap((row) => row.state?.authorizedBySessionId ?? []))];
+    if (ids.length === 0) return new Set();
+    const live = await prisma.session.findMany({
+        where: { userId, id: { in: ids }, expiresAt: { gt: new Date() } },
+        select: { id: true }
+    });
+    return idsOf(live);
+}
+
 /** What the account's own rule says about addresses, defaulted for an account
  *  that has never opened Security. */
 async function addressPinScope(userId: string): Promise<AddressPinScope> {
@@ -277,11 +300,12 @@ async function addressPinScope(userId: string): Promise<AddressPinScope> {
 
 export async function listUserSessions(
     userId: string,
-    currentSessionId: string
+    currentSessionId: string,
+    only?: readonly string[]
 ): Promise<SessionView[]> {
-    const rows = await liveSessionRows(userId);
+    const rows = await liveSessionRows(userId, only);
     const publicIp = await pairedPublicIp(rows.map((row) => row.state?.ip ?? row.ipAddress));
-    const live = idsOf(rows);
+    const live = only ? await liveAuthorizers(userId, rows) : idsOf(rows);
     const pinScope = await addressPinScope(userId);
     return rows.map((row) => toSessionView(row, currentSessionId, publicIp, live, pinScope));
 }
@@ -366,18 +390,41 @@ export interface TrustedDeviceRow {
  * with.
  */
 export async function listTrustedDeviceRows(userId: string): Promise<TrustedDeviceRow[]> {
-    const devices = await trustedDeviceViews(userId);
+    return trustedDeviceRows(await trustedDeviceViews(userId));
+}
+
+/** Passes as the screen lists them: labeled, with a local address paired with
+ *  the network's public one. */
+export async function trustedDeviceRows(
+    devices: readonly TrustedDeviceView[]
+): Promise<TrustedDeviceRow[]> {
     const publicIp = await pairedPublicIp(devices.map((device) => device.ip));
     return devices.map((device) => toTrustedDeviceRow(device, publicIp));
+}
+
+/** The pass the browser asking holds for this account, read from its own cookie
+ *  - so it only ever means "the screen you are looking at". Reads, never writes. */
+export async function heldTrustedDevice(userId: string): Promise<string | null> {
+    const jar = await cookies();
+    const held = TRUST_DEVICE_COOKIE_NAMES.map((name) => jar.get(name)?.value).find(Boolean);
+    return currentTrustedDevice(held, userId);
 }
 
 /** The passes this account holds, with the one this browser is on resolved and
  *  described. Kept apart from the mapping above because the raw user-agent goes
  *  no further than this module, and matching a device needs it. */
 async function trustedDeviceViews(userId: string): Promise<TrustedDeviceView[]> {
-    const jar = await cookies();
-    const held = TRUST_DEVICE_COOKIE_NAMES.map((name) => jar.get(name)?.value).find(Boolean);
-    const current = currentTrustedDevice(held, userId);
+    return listTrustedDevices(userId, await describeHeldTrustedDevice(userId));
+}
+
+/**
+ * Offer this browser's own pass the description its request carries, so a pass
+ * granted before Polaris described them gets a name the moment its browser
+ * opens the list - the one write the list's first read does. Returns the pass
+ * it held, or null.
+ */
+export async function describeHeldTrustedDevice(userId: string): Promise<string | null> {
+    const current = await heldTrustedDevice(userId);
     if (current) {
         const [userAgent, userAgentBrands, userAgentPlatform, ip, host] = await Promise.all([
             clientUserAgent(),
@@ -394,7 +441,7 @@ async function trustedDeviceViews(userId: string): Promise<TrustedDeviceView[]> 
             host
         });
     }
-    return listTrustedDevices(userId, current);
+    return current;
 }
 
 function toTrustedDeviceRow(device: TrustedDeviceView, publicIp: string | null): TrustedDeviceRow {

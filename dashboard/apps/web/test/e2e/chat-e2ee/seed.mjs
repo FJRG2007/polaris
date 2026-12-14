@@ -20,6 +20,8 @@
  *   ivo/june  device-trust.e2e.ts: Ivo approves his phone from his computer (strict)
  *   kim/leo   device-trust.e2e.ts: Kim's phone waits for her closed computer (convenient)
  *   kai/lea   receipts.e2e.ts: Kai watches the ticks while Lea reads on her phone
+ *   mia/noa   lifecycle.e2e.ts: a timer, clearing and deleting a sealed one-to-one
+ *   oli/pia/rex  lifecycle.e2e.ts: three accounts in one sealed group
  *
  * Fixture data only. Reads POLARIS_* from the environment and E2E_PASSWORD for
  * every account; writes the ids to E2E_SEED_FILE.
@@ -55,7 +57,12 @@ const PEOPLE = [
     { key: "kim", name: "Kim", admin: false },
     { key: "leo", name: "Leo", admin: false },
     { key: "kai", name: "Kai", admin: false },
-    { key: "lea", name: "Lea", admin: false }
+    { key: "lea", name: "Lea", admin: false },
+    { key: "mia", name: "Mia", admin: false },
+    { key: "noa", name: "Noa", admin: false },
+    { key: "oli", name: "Oli", admin: false },
+    { key: "pia", name: "Pia", admin: false },
+    { key: "rex", name: "Rex", admin: false }
 ];
 
 const auth = createAuth();
@@ -134,7 +141,10 @@ const channels = {
     offline: await directMessage(ids.kim, ids.leo),
     // receipts.e2e.ts: the ticks of a sealed one-to-one, against a plain conversation of the same two.
     receiptsSealed: await directMessage(ids.kai, ids.lea),
-    receiptsPlain: await group("Receipts baseline", ids.kai, [ids.lea])
+    receiptsPlain: await group("Receipts baseline", ids.kai, [ids.lea]),
+    // lifecycle.e2e.ts: what happens to a sealed one-to-one over time, and a group of three accounts.
+    lifecycle: await directMessage(ids.mia, ids.noa),
+    trio: await group("Sealed trio", ids.oli, [ids.pia, ids.rex])
 };
 
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
@@ -151,7 +161,9 @@ const settings = {
         channels.convenient,
         channels.strict,
         channels.offline,
-        channels.receiptsSealed
+        channels.receiptsSealed,
+        channels.lifecycle,
+        channels.trio
     ]),
     // A fresh instance asks every account to arm a second factor before it can
     // use Polaris (INSTANCE_SECURITY_DEFAULTS), so a seeded account would stop at

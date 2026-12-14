@@ -134,6 +134,10 @@ export function usePagedList<T, P>({
         void ask({ cursor, replace: false, restart: false });
     }, [ask]);
 
+    useEffect(() => {
+        if (items.length === 0 && next && !loading && !error) loadMore();
+    }, [items.length, next, loading, error, loadMore]);
+
     const refresh = useCallback(async () => {
         generation.current += 1;
         const shown = Math.min(REFRESH_MAX, Math.max(latest.current.items.length, 1));

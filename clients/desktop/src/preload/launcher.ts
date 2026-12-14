@@ -30,3 +30,10 @@ const bridge: PolarisLauncher = {
 };
 
 contextBridge.exposeInMainWorld("polarisLauncher", bridge);
+
+// The page's real size after every show and resize, never exposed to the page:
+// main puts the window back when it came out another size than it was given.
+const reportViewport = () =>
+    void ipcRenderer.invoke(LAUNCHER_CHANNELS.viewport, { width: window.innerWidth, height: window.innerHeight }).catch(() => undefined);
+ipcRenderer.on(LAUNCHER_CHANNELS.opened, () => requestAnimationFrame(reportViewport));
+window.addEventListener("resize", reportViewport);

@@ -253,21 +253,167 @@ export async function listTrustedDevices(
     });
     const byIdentifier = new Map(described.map((row) => [row.identifier, row]));
 
-    return passes.map((pass) => {
-        const details = byIdentifier.get(pass.identifier);
-        return {
-            id: pass.identifier,
-            current: pass.identifier === currentIdentifier,
-            userAgent: details?.userAgent ?? null,
-            userAgentBrands: details?.userAgentBrands ?? null,
-            userAgentPlatform: details?.userAgentPlatform ?? null,
-            ip: details?.ip ?? null,
-            host: details?.host ?? null,
-            rememberedAt: details?.createdAt.toISOString() ?? null,
-            lastSeenAt: details?.lastSeenAt.toISOString() ?? null,
-            expiresAt: pass.expiresAt.toISOString()
-        };
+    return passes.map((pass) =>
+        trustedDeviceView(pass, byIdentifier.get(pass.identifier), currentIdentifier)
+    );
+}
+
+interface TrustPass {
+    identifier: string;
+    expiresAt: Date;
+}
+
+interface TrustDescription {
+    userAgent: string | null;
+    userAgentBrands: string | null;
+    userAgentPlatform: string | null;
+    ip: string | null;
+    host: string | null;
+    createdAt: Date;
+    lastSeenAt: Date;
+}
+
+/** One pass with whatever describes it, as every list shows it. */
+function trustedDeviceView(
+    pass: TrustPass,
+    details: TrustDescription | undefined,
+    currentIdentifier: string | null
+): TrustedDeviceView {
+    return {
+        id: pass.identifier,
+        current: pass.identifier === currentIdentifier,
+        userAgent: details?.userAgent ?? null,
+        userAgentBrands: details?.userAgentBrands ?? null,
+        userAgentPlatform: details?.userAgentPlatform ?? null,
+        ip: details?.ip ?? null,
+        host: details?.host ?? null,
+        rememberedAt: details?.createdAt.toISOString() ?? null,
+        lastSeenAt: details?.lastSeenAt.toISOString() ?? null,
+        expiresAt: pass.expiresAt.toISOString()
+    };
+}
+
+/** How many passes are read at a time while a narrowing on the descriptions
+ *  is looking for a page's worth of matches. */
+const TRUSTED_SCAN_BATCH = 200;
+
+/** The most batches one request reads before it hands back where it stopped,
+ *  so a narrowing that matches little costs the same per page however many
+ *  passes the account holds. */
+const TRUSTED_SCAN_MAX_BATCHES = 10;
+
+/** What a page of passes is narrowed by. Nothing here writes. */
+export interface TrustedDevicePageQuery {
+    /** The pass the caller's own browser holds, if any. */
+    currentIdentifier: string | null;
+    which: "all" | "current" | "other";
+    /** Conditions on the descriptions (a search, when last seen, the system);
+     *  empty for none. A pass nothing describes matches none of them. */
+    described: readonly Record<string, unknown>[];
+    /** Only passes that run out before this, or null for any. */
+    expiringBefore: Date | null;
+    /** The last pass of the page before, by when it was granted and its id. */
+    after: { at: Date; id: string } | null;
+    take: number;
+}
+
+type PageCursor = { at: Date; id: string } | null;
+
+/**
+ * A page of the passes this account holds, newest first, under a narrowing:
+ * the read `listTrustedDevices` does, a page at a time. Ordered on the pass's
+ * own `(value, createdAt, id)` index. A narrowing on the descriptions walks the
+ * live passes in that order, a batch at a time, and keeps the ones a matching
+ * description names - so only live passes are ever matched, and a stale
+ * description left behind by an expired pass can never crowd a live one out.
+ * It reads at most `TRUSTED_SCAN_MAX_BATCHES` batches; when it stops there
+ * short of a page, `resume` is the last pass it read, where the next request
+ * picks up, and is null otherwise.
+ */
+export async function trustedDevicesPage(
+    userId: string,
+    query: TrustedDevicePageQuery
+): Promise<{
+    rows: { view: TrustedDeviceView; at: Date; key: string }[];
+    resume: PageCursor;
+}> {
+    const now = new Date();
+    const base: Record<string, unknown>[] = [
+        trustFilter(userId),
+        { expiresAt: { gt: now, ...(query.expiringBefore ? { lte: query.expiringBefore } : {}) } }
+    ];
+    if (query.which === "current") base.push({ identifier: query.currentIdentifier ?? "" });
+    if (query.which === "other" && query.currentIdentifier)
+        base.push({ identifier: { not: query.currentIdentifier } });
+
+    const readPasses = (after: PageCursor, take: number) =>
+        prisma.verification.findMany({
+            where: {
+                AND: [
+                    ...base,
+                    ...(after
+                        ? [
+                              {
+                                  OR: [
+                                      { createdAt: { lt: after.at } },
+                                      { createdAt: after.at, id: { lt: after.id } }
+                                  ]
+                              }
+                          ]
+                        : [])
+                ]
+            },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            take,
+            select: { id: true, identifier: true, expiresAt: true, createdAt: true }
+        });
+
+    let passes: Awaited<ReturnType<typeof readPasses>>;
+    let resume: PageCursor = null;
+    if (query.described.length === 0) passes = await readPasses(query.after, query.take);
+    else {
+        passes = [];
+        let after = query.after;
+        for (let read = 0; passes.length < query.take; read++) {
+            if (read === TRUSTED_SCAN_MAX_BATCHES) {
+                resume = after;
+                break;
+            }
+            const batch = await readPasses(after, TRUSTED_SCAN_BATCH);
+            if (batch.length === 0) break;
+            const matches = await prisma.trustedDevice.findMany({
+                where: {
+                    userId,
+                    identifier: { in: batch.map((pass) => pass.identifier) },
+                    AND: [...query.described]
+                },
+                select: { identifier: true }
+            });
+            const matched = new Set(matches.map((match) => match.identifier));
+            passes.push(...batch.filter((pass) => matched.has(pass.identifier)));
+            if (batch.length < TRUSTED_SCAN_BATCH) break;
+            const last = batch[batch.length - 1]!;
+            after = { at: last.createdAt, id: last.id };
+        }
+        passes = passes.slice(0, query.take);
+    }
+    if (passes.length === 0) return { rows: [], resume };
+    const described = await prisma.trustedDevice.findMany({
+        where: { userId, identifier: { in: passes.map((pass) => pass.identifier) } }
     });
+    const byIdentifier = new Map(described.map((row) => [row.identifier, row]));
+    return {
+        rows: passes.map((pass) => ({
+            view: trustedDeviceView(
+                pass,
+                byIdentifier.get(pass.identifier),
+                query.currentIdentifier
+            ),
+            at: pass.createdAt,
+            key: pass.id
+        })),
+        resume
+    };
 }
 
 /**

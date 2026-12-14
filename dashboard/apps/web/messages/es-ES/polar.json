@@ -344,6 +344,7 @@
         "agentBudgetNone": "Polar no usará agentes"
     },
     "picker": {
+        "tryUnavailable": "Este proveedor no tiene ninguna clave que puedas probar aquí.",
         "automatic": "Automático",
         "automaticHint": "Elige un modelo rápido o uno que razona por mensaje",
         "answeredBy": "Respondió {model}",
@@ -371,7 +372,9 @@
         "moveDown": "Bajar {name}",
         "zenFree": "Gratis, sin cuenta (OpenCode Zen)",
         "zenFreeNote": "Estos modelos gratis pueden guardar tus mensajes para mejorar el modelo.",
-        "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles."
+        "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles.",
+        "onlyProvider": "Solo {name}",
+        "showAll": "Ver todos"
     },
     "intelligence": {
         "fast": "Rápido",

@@ -14,13 +14,15 @@
  * never going to be accepted.
  */
 
+import { passkeysPage } from "@/lib/account-lists/passkeys";
+import { passkeySummaryOf } from "@/lib/passkey-directory";
+import { PASSKEY_FILTER_ALL, passkeyListSchema } from "@/lib/account-lists/filters";
 import { cn, settingType } from "@polaris/ui";
 import { loadTwoFactorPolicy } from "@/lib/two-factor-policy-store";
 import { auth } from "@/lib/auth";
 import { prisma } from "@polaris/db";
 import { requireUser } from "@/lib/session";
 import { SecurityView, type SecurityPart } from "./security-view";
-import { listPasskeys } from "./passkey-actions";
 import { getAuthMailStatus } from "@/lib/auth-mail";
 import { getVault } from "@/lib/vault/account";
 import { getSuccessor } from "@/lib/successor-service";
@@ -44,13 +46,7 @@ import { RiskStatus } from "@/components/session-risk/risk-status";
 import { recentRiskDecisions, sessionRiskStatus } from "@/lib/session-risk/engine";
 import type { ConnectedSignIn } from "./connected-sign-in-card";
 import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
-import {
-    CONNECTION_PROVIDERS,
-    findConnectionProvider,
-    NO_PROFILE_RULES,
-    securityProfileRules,
-    type SecurityProfileRules
-} from "@polaris/core";
+import { CONNECTION_PROVIDERS, findConnectionProvider, accountProfileView } from "@polaris/core";
 import { passkeyFloor } from "@/lib/passkey-floor";
 import { connectionSignInAllowed, listConnections } from "@/lib/connections/store";
 import {
@@ -110,6 +106,8 @@ async function connectedSignIns(userId: string): Promise<ConnectedSignIn[]> {
         });
 }
 
+const PASSKEYS_UNNARROWED = { query: "", filter: PASSKEY_FILTER_ALL };
+
 /** Each page's heading, by the keys it reads in `accountSecurity`. */
 const HEADINGS = {
     "sign-in": { title: "page.title", intro: "page.intro" },
@@ -148,12 +146,13 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         floor,
         riskStatus,
         riskDecisions,
-        profileFloor
+        profileFloor,
+        passkeysFirst
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
         twoFactorEnabled(user.id),
-        listPasskeys(),
+        passkeySummaryOf(user.id),
         describeTwoFactorMethods(user.id),
         // Approving a sign-in is done from another open session, so the card says
         // how many there are rather than offering a gate with nothing behind it.
@@ -203,20 +202,23 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         sessionRiskStatus(user.sessionId),
         part === "sign-in" ? recentRiskDecisions(user.id).catch(() => []) : Promise.resolve([]),
         // The loosest the account's own profile may be, for Custom's locked rules.
-        accountSecurityFloor(user.isAdmin)
+        accountSecurityFloor(user.isAdmin),
+        // The passkeys table's first page, so it paints with the screen.
+        part === "passkeys"
+            ? passkeysPage(user.id, passkeyListSchema.parse(PASSKEYS_UNNARROWED), null)
+            : Promise.resolve(undefined)
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
-    const activeKeys = passkeys.filter((key) => !key.disabledAt).length;
-    // Advanced protection is part of the profile. An account that enrolled before
-    // it was reads as Custom: the rules it was held to, with advanced protection on.
-    const enrolled = Boolean(optIn?.advancedProtectionAt);
-    const heldRules = profile ? securityProfileRules(profile) : NO_PROFILE_RULES;
-    const effectiveRules: SecurityProfileRules =
-        enrolled && !heldRules.advancedProtection
-            ? { ...heldRules, phishingResistant: true, advancedProtection: true }
-            : heldRules;
-    const effectiveLevel =
-        enrolled && !heldRules.advancedProtection ? ("custom" as const) : (profile?.level ?? "off");
+    const activeKeys = passkeys.enabled;
+    // The card offers the levels and Custom only. An account with no profile, one
+    // that always asks for the second step, or one that enrolled in advanced
+    // protection on its own reads as Custom with the rules it is already held to.
+    const { level: effectiveLevel, rules: effectiveRules } = accountProfileView({
+        profile,
+        floor: profileFloor,
+        enrolled: Boolean(optIn?.advancedProtectionAt),
+        ownAlwaysAsk: optIn?.alwaysAskSecondStep === true
+    });
 
     return (
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
@@ -257,7 +259,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                             minPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS,
                             passkeySession,
                             instanceAlwaysAsk,
-                            ownAlwaysAsk: optIn?.alwaysAskSecondStep === true
+                            ownAlwaysAsk: optIn?.alwaysAskSecondStep === true,
+                            noProfile: profile === null
                         }}
                     />
                 ) : null}
@@ -285,6 +288,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                     questions={questions.map((entry) => entry.question)}
                     passkeys={passkeys}
                     passkeyFloor={floor.floor}
+                    passkeysFirst={passkeysFirst}
                     twoFactorMethods={methods}
                     trustedDevices={trustedDevices}
                     twoFactorPreferred={settings.twoFactorPreferred}
@@ -299,7 +303,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                         polarLockdown: optIn?.polarLockdown === true,
                         recommendations: securityRecommendations({
                             sessions,
-                            passkeys: passkeys.filter((key) => !key.disabledAt).length,
+                            passkeys: passkeys.enabled,
                             twoFactorEnabled: hasTwoFactor,
                             backupCodesRemaining: backupCodes ?? 0,
                             hasSuccessor: successor !== null,

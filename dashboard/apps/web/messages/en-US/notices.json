@@ -207,11 +207,12 @@
         "driveOffBody": "Somebody tried to open a file from Google Drive, but the Google Drive API is disabled in the Google Cloud project Polaris signs in with. Enable it in that project's Google Cloud console, then they can try again."
     },
     "modelKeys": {
-        "expiringTitle": "{whose, select, mine {Your} other {The deployment''s}} {provider} key \"{name}\" expires soon",
-        "expiredTitle": "{whose, select, mine {Your} other {The deployment''s}} {provider} key \"{name}\" expired",
+        "expiringTitle": "{whose, select, mine {Your} org {Your organization''s} other {The deployment''s}} {provider} key \"{name}\" expires soon",
+        "expiredTitle": "{whose, select, mine {Your} org {Your organization''s} other {The deployment''s}} {provider} key \"{name}\" expired",
         "expiringBody": "{count} day(s) left. Replace the key here and runs keep working; leave it and they stop on the day.",
         "expiredMine": "It is no longer used. Runs fall back to the next key in your list, or to the deployment's.",
-        "expiredDeployment": "It is no longer used. Runs fall back to the next key in the list, or to whatever each account brought itself."
+        "expiredDeployment": "It is no longer used. Runs fall back to the next key in the list, or to whatever each account brought itself.",
+        "expiredOrg": "It is no longer used. Calls for the organization fall back to its next key, or to the deployment's."
     },
     "appUpdate": {
         "readyTitle": "{name} {version} is available",

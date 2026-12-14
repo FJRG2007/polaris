@@ -46,6 +46,7 @@ import { SourceOrderList } from "@/components/polar/elements/source-order";
 import {
     automaticChoice,
     isAutomatic,
+    withoutKeyOwner,
     ZEN_FREE_SLUG,
     type ModelChoice,
     type Payer
@@ -413,7 +414,9 @@ export function ModelSelector({
     triggerClassName,
     triggerLabel,
     triggerContent,
-    effort = null
+    effort = null,
+    focus = null,
+    onFocusClear
 }: {
     providers: ModelSelectorProvider[];
     /** The routing aliases offered under Automatic (`auto:fast`, a profile). */
@@ -435,6 +438,10 @@ export function ModelSelector({
     triggerContent?: ReactNode;
     /** The picked model's effort steps; none for a model that does not reason. */
     effort?: ModelEffort | null;
+    /** Show only this provider's models (a providers table's Test), until
+     *  `onFocusClear`. Ignored when the list offers that provider nothing. */
+    focus?: string | null;
+    onFocusClear?: () => void;
 }) {
     const t = useTranslations("polar");
     const { prefs, setOrder } = usePickerPrefs();
@@ -466,9 +473,15 @@ export function ModelSelector({
         : undefined;
     const automaticLabel = route ? routeAliasLabel(route, t) : t("picker.automatic");
     const [query, setQuery] = useState("");
-    const index = useMemo(() => modelIndex(providers), [providers]);
+    const focusedEntry = focus ? providers.find((entry) => entry.provider === focus) : undefined;
+    const focused = useMemo(
+        () => (focusedEntry ? [focusedEntry] : providers),
+        [focusedEntry, providers]
+    );
+    const index = useMemo(() => modelIndex(focused), [focused]);
     const searching = query.trim().length > 0;
-    const found = useMemo(() => searchModels(providers, index, query), [providers, index, query]);
+    const narrowed = searching || focusedEntry !== undefined;
+    const found = useMemo(() => searchModels(focused, index, query), [focused, index, query]);
     const [limit, setLimit] = useState(MODELS_PAGE);
     // A new search starts again at the top of its results.
     useEffect(() => setLimit(MODELS_PAGE), [query]);
@@ -559,7 +572,26 @@ export function ModelSelector({
                         placeholder={t("picker.search")}
                     />
                 ) : null}
-                {!ordering && !searching && recent.length > 0 ? (
+                {!ordering && focusedEntry ? (
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+                        <span className="min-w-0 truncate" title={focusedEntry.name}>
+                            {t("picker.onlyProvider", { name: focusedEntry.name })}
+                        </span>
+                        {onFocusClear ? (
+                            <button
+                                type="button"
+                                className="shrink-0 rounded text-primary hover:underline"
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    onFocusClear();
+                                }}
+                            >
+                                {t("picker.showAll")}
+                            </button>
+                        ) : null}
+                    </div>
+                ) : null}
+                {!ordering && !narrowed && recent.length > 0 ? (
                     <>
                         <DropdownMenuLabel className="flex items-center gap-1.5">
                             <History className="size-3.5 shrink-0" aria-hidden />
@@ -602,7 +634,7 @@ export function ModelSelector({
                         {t("picker.noMatch")}
                     </p>
                 ) : null}
-                {!ordering && providers.length > 0 && !searching && !forCode ? (
+                {!ordering && providers.length > 0 && !narrowed && !forCode ? (
                     <>
                         <DropdownMenuItem
                             onSelect={() => onChoice(automaticChoice(choice?.intelligence))}
@@ -716,7 +748,7 @@ export function ModelSelector({
                             (payer) => (
                                 <DropdownMenuItem
                                     key={payer}
-                                    onSelect={() => onChoice({ ...choice, payer })}
+                                    onSelect={() => onChoice({ ...withoutKeyOwner(choice), payer })}
                                 >
                                     {t(`picker.${payer}`)}
                                     <Mark on={(choice.payer ?? provider?.payers[0]) === payer} />

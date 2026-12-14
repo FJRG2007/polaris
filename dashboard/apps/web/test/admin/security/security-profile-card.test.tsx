@@ -53,7 +53,8 @@ describe("the comparison", () => {
         expect(screen.getAllByText("Never").length).toBe(1);
         expect(screen.getByText("30 days")).toBeTruthy();
         expect(screen.getAllByText("12 hours").length).toBe(2);
-        expect(screen.getAllByText("Required").length).toBeGreaterThanOrEqual(4);
+        expect(screen.getAllByText("Covered by the passkey").length).toBe(3);
+        expect(screen.getAllByText("New sign-ins").length).toBe(5);
         expect(screen.getByText(/Nobody is signed out/)).toBeTruthy();
     });
 });
@@ -131,8 +132,8 @@ describe("always asking for the second step", () => {
 
     it("explains every line, and the switch, behind an info icon reachable by tap and keyboard", async () => {
         draw();
-        // Seven lines in each of the five cards, and the switch.
-        expect(screen.getAllByRole("button", { name: /^What ".+" means$/ }).length).toBe(36);
+        // Six lines in each of the five cards, and the switch.
+        expect(screen.getAllByRole("button", { name: /^What ".+" means$/ }).length).toBe(31);
         expect(screen.queryByRole("tooltip")).toBeNull();
         const session = screen.getAllByRole("button", {
             name: 'What "Sign in again after" means'

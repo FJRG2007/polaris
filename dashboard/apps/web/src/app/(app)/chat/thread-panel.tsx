@@ -190,7 +190,10 @@ export function ThreadPanel({
                 if (frame.kind === "posted" && frame.channels.includes(root.channelId)) void load();
             },
             [root.channelId, load, onDraftFrame]
-        )
+        ),
+        undefined,
+        // A reply posted before the stream reached this tab, or during a gap.
+        useCallback(() => void load(), [load])
     );
 
     return (

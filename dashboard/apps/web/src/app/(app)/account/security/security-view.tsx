@@ -19,13 +19,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import type { Page } from "@/lib/pagination/cursor";
 import { PasskeysCard } from "./passkeys-card";
 import { AutoPasskeyCard } from "./auto-passkey-card";
 import { EmailLinkCard } from "./email-link-card";
 import { UsernameSignInCard } from "./username-sign-in-card";
 import { ShieldAlert, Trash2 } from "lucide-react";
 import { BackupCodesCard } from "./backup-codes-card";
-import type { PasskeyView } from "@/lib/passkey-directory";
+import type { PasskeySummary, PasskeyView } from "@/lib/passkey-directory";
 import { Button, Card, CardBody, cn, Select, settingType } from "@polaris/ui";
 import { RemovePinDialog, SetPinDialog } from "./pin-dialogs";
 import { TwoFactorMethodsCard } from "./two-factor-methods-card";
@@ -65,6 +66,9 @@ import {
 type Translate = NamespaceTranslator<"accountSecurity">;
 
 /** The Security pages: /account/security and its three neighbors under it. */
+/** No page yet: the passkeys table asks for its own after the first paint. */
+const EMPTY_PAGE: Page<PasskeyView> = { items: [], next: null };
+
 export type SecurityPart = "sign-in" | "two-factor" | "passkeys" | "recovery";
 
 /** Human label for a minute count used by both limit dropdowns. */
@@ -105,6 +109,7 @@ export function SecurityView({
     questions,
     passkeys,
     passkeyFloor = 0,
+    passkeysFirst,
     twoFactorMethods,
     twoFactorPreferred,
     twoFactorPolicy,
@@ -154,9 +159,12 @@ export function SecurityView({
     /** Backup codes still unspent, or null when there is no readable set. */
     backupCodesRemaining: number | null;
     questions: string[];
-    passkeys: PasskeyView[];
+    /** The account's passkeys counted, never listed: the table pages its own. */
+    passkeys: PasskeySummary;
     /** How many passkeys must stay able to sign in (`lib/passkey-floor`). */
     passkeyFloor?: number;
+    /** The passkeys table's first page, read only for the passkeys page. */
+    passkeysFirst?: Page<PasskeyView>;
     twoFactorMethods: TwoFactorMethodStatus[];
     twoFactorPreferred: TwoFactorMethod;
     twoFactorPolicy: TwoFactorPolicy;
@@ -541,7 +549,12 @@ export function SecurityView({
 
             {part === "passkeys" ? (
                 <>
-                    <PasskeysCard passkeys={passkeys} lock={lock} floor={passkeyFloor} />
+                    <PasskeysCard
+                        summary={passkeys}
+                        first={passkeysFirst ?? EMPTY_PAGE}
+                        lock={lock}
+                        floor={passkeyFloor}
+                    />
                     <AutoPasskeyCard enabled={autoPasskey} lock={lock} />
                 </>
             ) : null}

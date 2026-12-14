@@ -560,6 +560,12 @@
         "tokens": "URL tokens",
         "profiles": "Client profiles",
         "madeForHint": "Made by members while working from {org} in the header. They stop working for anybody who leaves the organization.",
-        "failed": "These counts could not be read. Reload the page to try again."
+        "failed": "These counts could not be read. Reload the page to try again.",
+        "providers": {
+            "title": "{org}'s provider keys",
+            "hint": "Tried for members working from this organization after their own keys and before the deployment's. Each key can be limited to some teams or roles.",
+            "empty": "No keys yet. Members use their own keys or the deployment's.",
+            "adding": "The provider account {org}'s members bill to."
+        }
     }
 }

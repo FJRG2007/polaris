@@ -420,8 +420,8 @@ describe("in-use cap", () => {
                 limits.DEVICES_IN_USE_PATH,
                 limits.DEVICES_IN_USE_PATH
             ]);
-            // A poll from the waiting device is never refused or counted.
-            expect(await visit(guard, tv, false)).toBe("ok");
+            // A poll from the waiting device is turned away, and never counted.
+            expect(await visit(guard, tv, false)).toBe(limits.DEVICES_IN_USE_PATH);
             expect(await visit(guard, laptop)).toBe("ok");
             advance(2 * MINUTE);
         }
@@ -433,7 +433,7 @@ describe("in-use cap", () => {
         );
         expect(await twoTabs(guard, tv)).toEqual(["ok", "ok"]);
         expect(await visit(guard, laptop)).toBe(limits.DEVICES_IN_USE_PATH);
-        expect(await visit(guard, laptop, false)).toBe("ok");
+        expect(await visit(guard, laptop, false)).toBe(limits.DEVICES_IN_USE_PATH);
         expect(tables.ended).toEqual([]);
         expect(tables.sessions.size).toBe(2);
 
@@ -441,6 +441,71 @@ describe("in-use cap", () => {
         advance(16 * MINUTE);
         expect(await visit(guard, laptop)).toBe("ok");
         expect(await visit(guard, tv)).toBe(limits.DEVICES_IN_USE_PATH);
+    });
+
+    it("stops feeding a paused device's polls and open streams, and feeds them again once it takes its seat back", async () => {
+        setInstance({ maxActive: 1 });
+        const { guard, limits } = await load(false);
+        const cutoff = await import("@/lib/session-cutoff");
+        const stack = core.stackSessionLimits([
+            { source: "instance", limits: { ...core.EMPTY_SESSION_LIMIT_LAYER, maxActive: 1 } }
+        ]);
+        const laptop = signIn(browser("laptop"));
+        expect(await twoTabs(guard, laptop)).toEqual(["ok", "ok"]);
+        // Two tabs on the laptop, each with a stream open, and one on another
+        // account's session that nothing here may reach.
+        const tabs = [new AbortController(), new AbortController()];
+        const streams = tabs.map((tab) =>
+            cutoff.sessionCutOffSignal(laptop.session!.sessionId, tab.signal)
+        );
+        const bystander = cutoff.sessionCutOffSignal("someone-else", new AbortController().signal);
+        expect(await visit(guard, laptop, false)).toBe("ok");
+
+        const tv = signIn(browser("tv"));
+        expect(await visit(guard, tv)).toBe(limits.DEVICES_IN_USE_PATH);
+        await limits.takeOverSeat(
+            stateOf(tv) as unknown as Parameters<Limits["takeOverSeat"]>[0],
+            stack
+        );
+        expect(streams.every((signal) => signal.aborted)).toBe(true);
+        expect(bystander.aborted).toBe(false);
+
+        // Every poll and reconnect from the paused laptop is turned away, steadily,
+        // without signing it out or counting it - and the TV is untouched.
+        for (let step = 0; step < 4; step += 1) {
+            expect(await visit(guard, laptop, false)).toBe(limits.DEVICES_IN_USE_PATH);
+            expect(await visit(guard, tv, false)).toBe("ok");
+            expect(await visit(guard, tv)).toBe("ok");
+            advance(30 * SECOND);
+        }
+        expect(tables.ended).toEqual([]);
+        expect(tables.sessions.size).toBe(2);
+
+        // The laptop takes its seat back: its polls are served again, the TV's are not.
+        await limits.takeOverSeat(
+            stateOf(laptop) as unknown as Parameters<Limits["takeOverSeat"]>[0],
+            stack
+        );
+        expect(await twoTabs(guard, laptop)).toEqual(["ok", "ok"]);
+        expect(await visit(guard, laptop, false)).toBe("ok");
+        expect(await visit(guard, tv, false)).toBe(limits.DEVICES_IN_USE_PATH);
+        tabs.forEach((tab) => tab.abort());
+    });
+
+    it("leaves polls alone when no in-use cap is set, even on a session once paused", async () => {
+        setInstance({ maxActive: 1 });
+        const { guard, limits } = await load(false);
+        const laptop = signIn(browser("laptop"));
+        expect(await visit(guard, laptop)).toBe("ok");
+        const tv = signIn(browser("tv"));
+        expect(await visit(guard, tv)).toBe(limits.DEVICES_IN_USE_PATH);
+        expect(await visit(guard, tv, false)).toBe(limits.DEVICES_IN_USE_PATH);
+        // The cap is lifted: the waiting device is served at once, poll first.
+        setInstance({ maxActive: null });
+        advance(31 * SECOND);
+        expect(await visit(guard, tv, false)).toBe("ok");
+        expect(await visit(guard, tv)).toBe("ok");
+        expect(await visit(guard, laptop, false)).toBe("ok");
     });
 
     it("never counts a sign-in still waiting for approval as a device in use", async () => {

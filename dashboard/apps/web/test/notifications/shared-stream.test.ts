@@ -234,6 +234,57 @@ describe("coming back after a gap", () => {
     });
 });
 
+describe("reaching the stream at all", () => {
+    /** Subscribes in this tab and counts the openings it is told about. */
+    function opens(subscribe = subscribeSharedStream): { count: number } {
+        const seen = { count: 0 };
+        stops.push(
+            subscribe(PATH, "user-1", () => undefined, undefined, [], () => {
+                seen.count += 1;
+            })
+        );
+        return seen;
+    }
+
+    it("says so on the first opening too, which is when what was posted before it is missing", async () => {
+        const seen = opens();
+        await settle();
+        live()[0].open();
+        expect(seen.count).toBe(1);
+    });
+
+    it("says so again each time a dropped connection opens again", async () => {
+        const seen = opens();
+        await settle();
+        const source = live()[0];
+        source.open();
+        source.fail();
+        source.open();
+        expect(seen.count).toBe(2);
+    });
+
+    it("tells another tab whose holder reopened", async () => {
+        vi.resetModules();
+        const elsewhere = await import("@/lib/shared-stream");
+        opens();
+        const other = opens(elsewhere.subscribeSharedStream);
+        await settle();
+        const source = live()[0];
+        source.open();
+        source.fail();
+        source.open();
+        expect(other.count).toBe(1);
+    });
+
+    it("stops telling a subscriber that left", async () => {
+        const seen = opens();
+        await settle();
+        stops.shift()?.();
+        live()[0]?.open();
+        expect(seen.count).toBe(0);
+    });
+});
+
 describe("inside one tab", () => {
     it("shares one connection between everything that asks for the stream", async () => {
         // The bell and the administration waiting count both follow this stream.

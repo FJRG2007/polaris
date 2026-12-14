@@ -436,7 +436,10 @@ export const devicePairingSchema = deviceAccountSchema.extend({
     // A Philips sign-in token is longer than a scanned code; nothing in the
     // state is a secret either way (`drivers/contract.ts`).
     state: z.record(z.string().max(64), z.string().max(4000)).default({}),
-    accountId: z.string().trim().max(64).optional()
+    accountId: z.string().trim().max(64).optional(),
+    /** Answer as soon as the sign-in is accepted and stored, before the devices
+     *  are read, so the screen can say so; `finishDevicePairingAction` reads them. */
+    defer: z.boolean().optional()
 });
 
 /** What somebody can change about a device here. The rest belongs to the account

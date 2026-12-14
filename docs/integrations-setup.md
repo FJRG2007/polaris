@@ -133,12 +133,15 @@ the API key from the My Information page.
 ## AI providers
 
 Anthropic, OpenAI, Google Gemini, xAI, DeepSeek, Moonshot AI, Groq, Cerebras
-and OpenRouter have their own list. Each person adds keys under **Polar > AI
-providers**, and an administrator adds the deployment's under **Management
-
-> Polaris apps > Polar > Settings > AI providers**. Keys are tried from the top; the first
-> one whose provider serves the model is used. The same page holds agent
-> accounts, which sign a coding agent in for its sessions.
+and OpenRouter have their own table. Each person adds keys under **Polar > AI
+providers**, an organization admin adds the organization's under **Account >
+Organizations > [org] > Polar**, and an administrator adds the deployment's
+under **Management > Polaris apps > Polar > Settings > AI providers**. A chat
+tries the person's own keys first, then their organization's, then the
+deployment's, and within each the first one whose provider serves the model;
+an organization's or the deployment's key can be limited to chosen groups,
+roles, teams or organization roles instead of everyone. The same page holds
+agent accounts, which sign a coding agent in for its sessions.
 
 ## AI assistants
 
@@ -152,25 +155,25 @@ Devices are connected per place: open **Places > Devices** and choose **Connect
 a device**. Pick what you have; each option says whether it works on the same
 network or from anywhere, and lists its steps.
 
-| Option                           | Reach         | What you give it                                                                                                        |
-| -------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Smart Life / Tuya Smart app      | From anywhere | The User Code from the app (Me > gear > Account and Security), then scan the code Polaris shows with the same app       |
-| Tuya cloud project               | From anywhere | Access ID, Access Secret and data center of a Tuya IoT console project linked to your app account                       |
-| Tapo on your own network         | Same network  | The device's IP address and your Tapo app email and password, one connection per device                                 |
-| Kasa on your own network         | Same network  | The device's IP address; the TP-Link account only on newer firmware                                                     |
-| Shelly on your own network       | Same network  | The Shelly's IP address, and its password if you set one                                                                |
-| Hue Bridge                       | Same network  | The bridge's IP address; press its link button, then Connect within 30 seconds                                          |
-| DIRIGERA hub (IKEA)              | Same network  | The hub's IP address; select Connect, then press the hub's action button within a minute                                |
-| Gree+ (local network)            | Same network  | Nothing, or a unit's IP or MAC; units must be set up in the Gree+ app first                                             |
-| Philips Air+ (local network)     | Same network  | Nothing, or a unit's address; purifiers must be set up in the Philips Air+ app first                                    |
-| Philips account                  | From anywhere | A code Philips emails you; unofficial, as Philips publishes no API                                                      |
-| Philips Dynalite (Dynet gateway) | Same network  | The gateway's IP address and the area numbers to bring in                                                               |
-| Home Assistant                   | Same network  | The address you open it at and a long-lived access token from your profile page                                         |
-| LG ThinQ account                 | From anywhere | A Personal Access Token from LG's token page, with every permission ticked, and the country your LG account was made in |
-| SwitchBot account                | From anywhere | The token and secret key from Developer Options in the SwitchBot app                                                    |
-| Nuki Web account                 | From anywhere | An API token from Nuki Web that may see and operate your locks                                                          |
-| Nuki on your own network         | Same network  | The address and credentials of the MQTT broker you entered in the Nuki app                                              |
-| A broker on your own network     | Same network  | The address and credentials of an MQTT broker that devices announce themselves on                                       |
+| Option                           | Reach         | What you give it                                                                                                                                                                                                                                                      |
+| -------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Smart Life / Tuya Smart app      | From anywhere | The User Code from the app (Me > gear > Account and Security), then scan the code Polaris shows with the same app                                                                                                                                                     |
+| Tuya cloud project (advanced)    | From anywhere | Access ID, Access Secret and data center of a Tuya IoT console project linked to your app account. Its free IoT Core trial ends; when it does, the connection offers **Switch to Smart Life / Tuya Smart app**, which keeps every device's name, room and automations |
+| Tapo on your own network         | Same network  | The device's IP address and your Tapo app email and password, one connection per device                                                                                                                                                                               |
+| Kasa on your own network         | Same network  | The device's IP address; the TP-Link account only on newer firmware                                                                                                                                                                                                   |
+| Shelly on your own network       | Same network  | The Shelly's IP address, and its password if you set one                                                                                                                                                                                                              |
+| Hue Bridge                       | Same network  | The bridge's IP address; press its link button, then Connect within 30 seconds                                                                                                                                                                                        |
+| DIRIGERA hub (IKEA)              | Same network  | The hub's IP address; select Connect, then press the hub's action button within a minute                                                                                                                                                                              |
+| Gree+ (local network)            | Same network  | Nothing, or a unit's IP or MAC; units must be set up in the Gree+ app first                                                                                                                                                                                           |
+| Philips Air+ (local network)     | Same network  | Nothing, or a unit's address; purifiers must be set up in the Philips Air+ app first                                                                                                                                                                                  |
+| Philips account                  | From anywhere | A code Philips emails you; unofficial, as Philips publishes no API                                                                                                                                                                                                    |
+| Philips Dynalite (Dynet gateway) | Same network  | The gateway's IP address and the area numbers to bring in                                                                                                                                                                                                             |
+| Home Assistant                   | Same network  | The address you open it at and a long-lived access token from your profile page                                                                                                                                                                                       |
+| LG ThinQ account                 | From anywhere | A Personal Access Token from LG's token page, with every permission ticked, and the country your LG account was made in                                                                                                                                               |
+| SwitchBot account                | From anywhere | The token and secret key from Developer Options in the SwitchBot app                                                                                                                                                                                                  |
+| Nuki Web account                 | From anywhere | An API token from Nuki Web that may see and operate your locks                                                                                                                                                                                                        |
+| Nuki on your own network         | Same network  | The address and credentials of the MQTT broker you entered in the Nuki app                                                                                                                                                                                            |
+| A broker on your own network     | Same network  | The address and credentials of an MQTT broker that devices announce themselves on                                                                                                                                                                                     |
 
 Give a device a fixed address in your router where you can, so it keeps
 answering at the address you typed. Hue Bluetooth bulbs and Philips TVs are

@@ -26,6 +26,7 @@ import {
     POLAR_SEARCH_PAGE,
     POLAR_THREAD_PAGE,
     queueSchema,
+    withoutKeyOwner,
     type ModelChoice,
     type PolarProjectRow,
     type PolarThreadRow,
@@ -285,7 +286,10 @@ export async function getPolarThread(userId: string, id: string): Promise<PolarT
             parentId: row.parentId && loaded.has(row.parentId) ? row.parentId : null,
             role: row.role as UIMessage["role"],
             // An answer saved before its markup was cleaned reads cleaned.
-            parts: shownParts(row.role, (Array.isArray(row.parts) ? row.parts : []) as UIMessage["parts"]),
+            parts: shownParts(
+                row.role,
+                (Array.isArray(row.parts) ? row.parts : []) as UIMessage["parts"]
+            ),
             metadata: row.metadata ?? undefined
         }))
     };
@@ -337,7 +341,9 @@ export async function ensurePolarThread(
             await prisma.polarThread.update({
                 where: { id },
                 data: {
-                    ...(choice ? { choice: choice as unknown as Prisma.InputJsonValue } : {}),
+                    ...(choice
+                        ? { choice: withoutKeyOwner(choice) as unknown as Prisma.InputJsonValue }
+                        : {}),
                     ...(code ? { code: code as unknown as Prisma.InputJsonValue } : {})
                 }
             });
@@ -354,7 +360,9 @@ export async function ensurePolarThread(
             title: titleFrom(firstText),
             titleSource: "placeholder",
             projectId: inProject,
-            ...(choice ? { choice: choice as unknown as Prisma.InputJsonValue } : {}),
+            ...(choice
+                ? { choice: withoutKeyOwner(choice) as unknown as Prisma.InputJsonValue }
+                : {}),
             ...(code ? { code: code as unknown as Prisma.InputJsonValue } : {}),
             agentId,
             temporary

@@ -1,8 +1,8 @@
 "use server";
 
 /**
- * Listing and removing the passkeys on the signed-in account, and the password
- * confirmation that has to come before a new one is registered.
+ * Checking a new name against and removing the passkeys on the signed-in
+ * account, and the password confirmation that has to come before a new one is registered.
  *
  * Registering one is not here on purpose: the credential is created by the
  * browser through the passkey client, and routing it through a server action
@@ -29,20 +29,28 @@ import {
     type PasskeyRequestOptions
 } from "@polaris/auth";
 import { withPasswordOrProof } from "@/lib/chat/e2ee/opaque-password";
-import { listUserPasskeys, type PasskeyView } from "@/lib/passkey-directory";
+import { findPasskeyNamed } from "@/lib/passkey-directory";
+import { PASSKEY_NAME_MAX } from "@polaris/core";
+import type { ServerListed } from "@/components/already-listed";
 import { announceNewPasskey } from "@/lib/passkey-announce";
 import { passkeyFloor } from "@/lib/passkey-floor";
 import { passkeyStepUpChallenge } from "@/lib/passkey-step-up";
 import { anyStepUpProofSchema, proveStepUp } from "@/lib/step-up";
 
+/** A name the passkey dialog may not use, as it is typed. */
+const passkeyNameSchema = z.string().max(PASSKEY_NAME_MAX * 4);
+
 /**
- * The signed-in user's passkeys, oldest first. Resolves the session rather than
- * taking a user id: everything in a "use server" module is a callable endpoint,
- * so an id from the caller would be an invitation to read someone else's.
+ * The signed-in user's passkey a typed name repeats, or null. Resolves the
+ * session rather than taking a user id: everything in a "use server" module is
+ * a callable endpoint, so an id from the caller would be an invitation to read
+ * someone else's. The ceremony checks again (`assertPasskeyNameFree`).
  */
-export async function listPasskeys(): Promise<PasskeyView[]> {
+export async function passkeyNameTakenAction(name: unknown): Promise<ServerListed | null> {
     const user = await requireUser();
-    return listUserPasskeys(user.id);
+    const parsed = passkeyNameSchema.safeParse(name);
+    if (!parsed.success) return null;
+    return findPasskeyNamed(user.id, parsed.data);
 }
 
 /**

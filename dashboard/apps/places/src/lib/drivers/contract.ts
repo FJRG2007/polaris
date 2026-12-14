@@ -44,14 +44,25 @@ export type Credentials = Readonly<Record<string, string>>;
  * paid or trial plan the connection runs on has run out. Like a refused key it
  * stops every device on the account until somebody acts, but the fix is in the
  * maker's console, not a new credential typed here.
+ *
+ * `reached` is what a list still read another way while the account itself was
+ * refused - devices answering on this network when the maker's cloud is not -
+ * so they keep their state and keep being operated while the account says what
+ * is wrong with it.
  */
 export class DriverError extends Error {
     readonly kind: "unauthorized" | "lapsed" | "unreachable" | "refused";
+    readonly reached: readonly DeviceSnapshot[] | null;
 
-    constructor(message: string, kind: DriverError["kind"]) {
+    constructor(
+        message: string,
+        kind: DriverError["kind"],
+        reached: readonly DeviceSnapshot[] | null = null
+    ) {
         super(message);
         this.name = "DriverError";
         this.kind = kind;
+        this.reached = reached;
     }
 }
 
@@ -244,6 +255,15 @@ export interface DeviceDriver {
      * lives here, inside the driver, so the form stays a list of fields.
      */
     verify(credentials: Credentials): Promise<Credentials | void>;
+    /**
+     * Which account at the maker these credentials sign in to - a Tuya uid, a
+     * Philips user id - for a connection made by signing in to one. The same
+     * account connected again (a QR code scanned twice, a poll retried while the
+     * first answer was still being written) is then the connection already here,
+     * given the new sign-in, rather than a second one listing the same devices.
+     * Null where the credentials do not say.
+     */
+    identity?(credentials: Credentials): string | null;
     list(credentials: Credentials): Promise<DeviceSnapshot[]>;
     history?(credentials: Credentials, limit: number): Promise<DeviceHistoryEntry[]>;
     /**

@@ -110,9 +110,16 @@ under the operator's legitimate interest, not tracking. What it keeps, and how:
   which session, with the address stored hashed. Entries are sealed into a keyed hash
   chain, so an entry edited, removed or inserted after sealing breaks the chain. The
   chain is checked daily and on demand, and the last result is shown with its time.
-- **Export** of the trail as CSV or JSON, narrowed by person, area and time. The JSON
-  opens with the chain head - the value to keep outside Polaris, since removing the
-  newest entries is only caught against a copy of it. Every export is itself recorded.
+  Each entry reads as a sentence in the reader's language; the document behind it is
+  redacted of secrets, keys and host paths and shown, under Technical details, only to
+  an instance administrator - an organization's own history never carries it.
+  Consecutive entries that are the same event collapse into one row with a count and
+  a span on the screen; every one of them is still sealed into the chain and carried
+  in full by an export.
+- **Export** of the trail as CSV or JSON, narrowed by person, area and time, with the
+  sentence alongside each entry's raw fields. The JSON opens with the chain head - the
+  value to keep outside Polaris, since removing the newest entries is only caught
+  against a copy of it. Every export is itself recorded.
 - **Monitoring**: health checks on every service domain, and alarms on health, outages,
   resource spikes, full disks and network traffic (Watch > Alarms).
 

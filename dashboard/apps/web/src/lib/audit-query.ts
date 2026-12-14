@@ -24,7 +24,13 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import type { Prisma } from "@polaris/db";
+import { createHmac } from "node:crypto";
+import { loadEnv } from "@polaris/config";
+import { describeAudit } from "@/lib/audit-describe";
 import { auditChainStatus } from "@/lib/audit-chain";
+import { readerLocale } from "@/lib/i18n/reader-words";
+import { redactAuditMetadata } from "@/lib/audit-redact";
+import { foldInto, OCCURRENCES_KEPT, type AuditOccurrence } from "@/lib/audit-collapse";
 
 /** Whose entries a read is allowed to see. */
 export type AuditScope =
@@ -50,13 +56,28 @@ export interface AuditEntry {
     readonly action: string;
     readonly targetType: string | null;
     readonly targetId: string | null;
-    /** The raw metadata document, or "" when the entry carried none. */
+    /**
+     * The metadata document with every sensitive value removed (see
+     * audit-redact), or "" when the entry carried none or the reader is not
+     * shown it. An organization's history never carries it: the sentence says
+     * what happened, and the document behind it is the deployment's to read.
+     */
     readonly metadata: string;
+    /** What happened, as a sentence in the reader's language. */
+    readonly summary: string;
     readonly sessionId: string | null;
     readonly orgId: string | null;
     /** The entry's place in the tamper-evident chain, or null until it is sealed. */
     readonly seq: string | null;
     readonly hash: string | null;
+    /** Equal for entries that are the same event, so a row can stand for a run. */
+    readonly collapseKey: string;
+    /** How many consecutive entries this row stands for; 1 for one. */
+    readonly count: number;
+    /** The oldest time in the run; `at` is the newest. */
+    readonly firstAt: string;
+    /** Each time in the run, newest first, capped; empty for a single entry. */
+    readonly occurrences: readonly AuditOccurrence[];
 }
 
 /** What a narrowing can pick from, so the filters offer only what is there. */
@@ -86,7 +107,9 @@ export function auditWhere(scope: AuditScope, filter: core.AuditFilter): Prisma.
     }
     if (filter.resource) and.push({ targetType: filter.resource });
     if (filter.q) {
-        and.push({ OR: [{ action: { contains: filter.q } }, { metadata: { contains: filter.q } }] });
+        and.push({
+            OR: [{ action: { contains: filter.q } }, { metadata: { contains: filter.q } }]
+        });
     }
     if (filter.from) and.push({ at: { gte: filter.from } });
     if (filter.to) and.push({ at: { lte: filter.to } });
@@ -144,25 +167,68 @@ async function actorNames(ids: readonly (string | null)[]): Promise<Map<string, 
     );
 }
 
-function drawn(row: EntryRow, names: Map<string, string>): AuditEntry {
+/**
+ * What makes two entries the same event: the action, who, from which session,
+ * aimed at what, in which organization, carrying which details. Keyed with the
+ * deployment's secret so the key can travel to a reader who is not shown the
+ * details it was made from without letting them test guesses of those details
+ * against it.
+ */
+export function auditCollapseKey(row: Omit<EntryRow, "id" | "at" | "seq" | "hash">): string {
+    return createHmac("sha256", loadEnv().POLARIS_AUTH_SECRET)
+        .update("polaris.audit.collapse.v1\0")
+        .update(
+            JSON.stringify([
+                row.action,
+                row.actorId,
+                row.sessionId,
+                row.targetType,
+                row.targetId,
+                row.orgId,
+                row.metadata ?? ""
+            ])
+        )
+        .digest("hex")
+        .slice(0, 24);
+}
+
+/** How a reader is shown one entry. */
+interface View {
+    readonly locale: core.Locale;
+    /** Whether the redacted metadata document travels with the entry. */
+    readonly metadata: boolean;
+}
+
+async function viewFor(scope: AuditScope): Promise<View> {
+    return { locale: await readerLocale(), metadata: scope.kind !== "org" };
+}
+
+function drawn(row: EntryRow, names: Map<string, string>, view: View): AuditEntry {
+    const at = row.at.toISOString();
     return {
         id: row.id,
-        at: row.at.toISOString(),
+        at,
         actorId: row.actorId,
         actorName: row.actorId ? (names.get(row.actorId) ?? "a former member") : "Polaris",
         action: row.action,
         targetType: row.targetType,
         targetId: row.targetId,
-        metadata: row.metadata ?? "",
+        metadata: view.metadata ? redactAuditMetadata(row.metadata) : "",
+        summary: describeAudit(view.locale, row.action, row.metadata ?? ""),
         sessionId: row.sessionId,
         orgId: row.orgId,
         seq: row.seq?.toString() ?? null,
-        hash: row.hash
+        hash: row.hash,
+        collapseKey: auditCollapseKey(row),
+        count: 1,
+        firstAt: at,
+        occurrences: []
     };
 }
 
-/** One page of entries, newest first, and where the next one starts. */
-export async function queryAudit(
+/** One page of single entries, newest first, and where the next one starts: the
+ *  trail as stored, which is what an export carries. */
+async function queryAuditEntries(
     scope: AuditScope,
     filter: core.AuditFilter
 ): Promise<{ items: AuditEntry[]; nextCursor: string | null }> {
@@ -175,11 +241,111 @@ export async function queryAudit(
         select: ENTRY_COLUMNS
     });
     const page = rows.slice(0, filter.limit);
-    const names = await actorNames(page.map((row) => row.actorId));
+    const [names, view] = await Promise.all([
+        actorNames(page.map((row) => row.actorId)),
+        viewFor(scope)
+    ]);
     const last = page.at(-1);
     return {
-        items: page.map((row) => drawn(row, names)),
-        nextCursor: rows.length > filter.limit && last ? core.encodeAuditCursor(last.at, last.id) : null
+        items: page.map((row) => drawn(row, names, view)),
+        nextCursor:
+            rows.length > filter.limit && last ? core.encodeAuditCursor(last.at, last.id) : null
+    };
+}
+
+/** The most entries one page reads while folding runs together. A run longer
+ *  than this ends the page where the scan stopped; the next page carries on with
+ *  it and the screen joins the two (see audit-collapse). */
+export const AUDIT_SCAN_MAX = 2000;
+
+/** Entries read per round trip once the first read has been folded. */
+const READ_AHEAD = 200;
+
+interface Run {
+    readonly key: string;
+    /** The newest entry first, then up to `OCCURRENCES_KEPT` more. */
+    readonly rows: EntryRow[];
+    count: number;
+    /** The oldest entry consumed into the run, kept or not. */
+    oldest: EntryRow;
+}
+
+/**
+ * One page of rows, newest first, and where the next one starts.
+ *
+ * `limit` counts rows, and a run of the same event is one row however many
+ * entries it holds, so a page is read in batches until it has `limit` rows and
+ * has seen the entry that ends the last run - or until it has read
+ * `AUDIT_SCAN_MAX` entries, which bounds a page whatever is in the table. The
+ * cursor is the last entry consumed, so nothing is skipped or read twice.
+ */
+export async function queryAudit(
+    scope: AuditScope,
+    filter: core.AuditFilter
+): Promise<{ items: AuditEntry[]; nextCursor: string | null }> {
+    const runs: Run[] = [];
+    let cursor = filter.cursor;
+    let last: EntryRow | undefined;
+    let scanned = 0;
+    let more = false;
+
+    reading: for (;;) {
+        const take = Math.min(
+            runs.length === 0 ? filter.limit + 1 : READ_AHEAD,
+            AUDIT_SCAN_MAX - scanned
+        );
+        const batch: EntryRow[] = await prisma.auditLog.findMany({
+            where: auditWhere(scope, { ...filter, cursor }),
+            orderBy: [{ at: "desc" }, { id: "desc" }],
+            take,
+            select: ENTRY_COLUMNS
+        });
+        for (const row of batch) {
+            const key = auditCollapseKey(row);
+            const run = runs.at(-1);
+            if (run && run.key === key) {
+                run.count += 1;
+                run.oldest = row;
+                if (run.rows.length <= OCCURRENCES_KEPT) run.rows.push(row);
+            } else if (runs.length === filter.limit) {
+                // The page is full and this entry starts a run of its own: it is
+                // where the next page begins.
+                more = true;
+                break reading;
+            } else {
+                runs.push({ key, rows: [row], count: 1, oldest: row });
+            }
+            last = row;
+            scanned += 1;
+        }
+        if (batch.length < take) break;
+        if (scanned >= AUDIT_SCAN_MAX) {
+            more = true;
+            break;
+        }
+        if (last) cursor = core.encodeAuditCursor(last.at, last.id);
+    }
+
+    const [names, view] = await Promise.all([
+        actorNames(runs.map((run) => run.rows[0]!.actorId)),
+        viewFor(scope)
+    ]);
+    const items = runs.map((run) => {
+        const head = drawn(run.rows[0]!, names, view);
+        if (run.count === 1) return head;
+        const older = run.rows.slice(1);
+        return foldInto(head, {
+            id: older[0]!.id,
+            at: older[0]!.at.toISOString(),
+            collapseKey: run.key,
+            count: run.count - 1,
+            firstAt: run.oldest.at.toISOString(),
+            occurrences: older.map((row) => ({ id: row.id, at: row.at.toISOString() }))
+        });
+    });
+    return {
+        items,
+        nextCursor: more && last ? core.encodeAuditCursor(last.at, last.id) : null
     };
 }
 
@@ -247,28 +413,32 @@ const CSV_COLUMNS = [
     "org_id",
     "session_id",
     "metadata",
-    "hash"
+    "hash",
+    "summary"
 ] as const;
 
 function csvLine(entry: AuditEntry): string {
-    return [
-        entry.id,
-        entry.at,
-        entry.seq ?? "",
-        entry.actorId ?? "",
-        entry.actorName,
-        entry.action,
-        entry.targetType ?? "",
-        entry.targetId ?? "",
-        entry.orgId ?? "",
-        entry.sessionId ?? "",
-        entry.metadata,
-        entry.hash ?? ""
-    ]
-        // Guarded against formula injection: an action's metadata carries names
-        // people typed, and a cell starting with `=` is a formula to a spreadsheet.
-        .map(core.csvField)
-        .join(",");
+    return (
+        [
+            entry.id,
+            entry.at,
+            entry.seq ?? "",
+            entry.actorId ?? "",
+            entry.actorName,
+            entry.action,
+            entry.targetType ?? "",
+            entry.targetId ?? "",
+            entry.orgId ?? "",
+            entry.sessionId ?? "",
+            entry.metadata,
+            entry.hash ?? "",
+            entry.summary
+        ]
+            // Guarded against formula injection: an action's metadata carries names
+            // people typed, and a cell starting with `=` is a formula to a spreadsheet.
+            .map(core.csvField)
+            .join(",")
+    );
 }
 
 /** What an export says about itself, at the top of a JSON file. */
@@ -280,7 +450,10 @@ export interface AuditExportMeta {
 
 /** How many entries an export of this scope and narrowing would carry, so the
  *  response can say before the first byte whether it will be cut short. */
-export async function auditExportCount(scope: AuditScope, filter: core.AuditFilter): Promise<number> {
+export async function auditExportCount(
+    scope: AuditScope,
+    filter: core.AuditFilter
+): Promise<number> {
     return prisma.auditLog.count({ where: auditWhere(scope, { ...filter, cursor: undefined }) });
 }
 
@@ -337,7 +510,7 @@ export function streamAuditExport(
                 const remaining = AUDIT_EXPORT_MAX - sent;
                 const page =
                     remaining > 0
-                        ? await queryAudit(scope, {
+                        ? await queryAuditEntries(scope, {
                               ...filter,
                               cursor,
                               limit: Math.min(EXPORT_BATCH, remaining)
@@ -370,6 +543,10 @@ export function streamAuditExport(
 /** The name an export is saved under: what it is of, and when. */
 export function auditExportFilename(label: string, format: core.AuditExportFormat): string {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    const safe = label.replace(/[^a-z0-9-]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase() || "activity";
+    const safe =
+        label
+            .replace(/[^a-z0-9-]+/gi, "-")
+            .replace(/^-+|-+$/g, "")
+            .toLowerCase() || "activity";
     return `${safe}-audit-${stamp}.${format}`;
 }

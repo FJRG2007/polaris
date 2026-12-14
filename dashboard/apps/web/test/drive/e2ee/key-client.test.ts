@@ -110,6 +110,22 @@ describe("setting up the Drive key", () => {
         expect(await client.openDriveKeys()).toBeNull();
     });
 
+    it("opens the same Drive key on another device of the account, once that device holds the account key", async () => {
+        expect(await client.setUpDriveKey()).toBe("created");
+        const first = await client.openDriveKeys();
+        // Another browser: nothing of the first one's memory, only the account key a handover or the recovery kit gave it.
+        const accountKey = state.held!.accountKey.slice();
+        state.held = null;
+        expect(await client.openDriveKeys()).toBeNull();
+        state.held = { accountKey, akVersion: 1 };
+        const second = await client.openDriveKeys();
+        expect(second?.userId).toBe(USER);
+        expect(b64(second!.driveKey)).toBe(b64(first!.driveKey));
+        expect(b64(second!.rootKey)).toBe(b64(first!.rootKey));
+        // Opening it there made no second key.
+        expect(state.bodies.filter((body) => body.includes('"create-drive-key"'))).toHaveLength(1);
+    });
+
     it("does not open on a browser holding another account key", async () => {
         expect(await client.setUpDriveKey()).toBe("created");
         state.held = { accountKey: account.generateAccountKey(), akVersion: 1 };

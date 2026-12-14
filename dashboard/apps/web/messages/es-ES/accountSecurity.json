@@ -203,7 +203,8 @@
                 "address": "Dirección",
                 "domain": "Host",
                 "remembered": "Recordado",
-                "until": "Hasta"
+                "until": "Hasta",
+                "actions": "Acciones"
             },
             "empty": "No se recuerda nada. Todos los inicios de sesión responden al desafío.",
             "rememberedEarlier": "Recordado antes",
@@ -213,7 +214,21 @@
             "openThis": "Abrir este equipo",
             "forgetButton": "Pedir otra vez un código aquí",
             "stopNamed": "Dejar de recordar {device}",
-            "stopThis": "Dejar de recordar este dispositivo"
+            "stopThis": "Dejar de recordar este dispositivo",
+            "list": {
+                "search": "Buscar por equipo, dirección o dominio",
+                "which": "Equipo",
+                "whichOptions": {
+                    "all": "Todos",
+                    "current": "Este equipo",
+                    "other": "Otros equipos"
+                },
+                "expiry": "Caduca",
+                "expiryOptions": {
+                    "all": "Cualquiera",
+                    "soon": "En 7 días"
+                }
+            }
         },
         "sealed": {
             "title": "Dispositivos de chat cifrado",
@@ -262,7 +277,12 @@
             "unblockTitle": "¿Desbloquear {device}?",
             "unblockDescription": "Las apps de Polaris de {device} podrán volver a entrar en esta cuenta.",
             "unblockConfirm": "Permitir",
-            "blockedAt": "Bloqueado <time></time>"
+            "blockedAt": "Bloqueado <time></time>",
+            "search": "Buscar equipos bloqueados",
+            "columns": {
+                "device": "Equipo",
+                "actions": "Acciones"
+            }
         },
         "compromised": {
             "title": "Equipo perdido o comprometido",
@@ -311,6 +331,50 @@
                 "rotate": "Rotar",
                 "revoke": "Revisar"
             }
+        },
+        "devices": {
+            "column": "Equipo",
+            "search": "Busca por dispositivo, sistema, navegador, dirección o país",
+            "which": "Equipo",
+            "browser": "Navegador",
+            "app": "App",
+            "country": "País",
+            "anyCountry": "Cualquier país",
+            "noMatch": "Ningún dispositivo coincide.",
+            "browsers": {
+                "all": "Cualquiera",
+                "chrome": "Chrome",
+                "edge": "Edge",
+                "firefox": "Firefox",
+                "safari": "Safari",
+                "brave": "Brave",
+                "opera": "Opera"
+            },
+            "apps": {
+                "all": "Cualquiera",
+                "browser": "Navegador",
+                "desktop": "Polaris Desktop",
+                "phone": "Polaris para móvil",
+                "extension": "Extensión de navegador",
+                "client": "App bóveda",
+                "cli": "Consola",
+                "terminal": "Terminal",
+                "streamdeck": "Stream Deck",
+                "tv": "TV"
+            },
+            "appVersion": "{app} {version}",
+            "reported": "Según sus apps: {facts}",
+            "provenBy": "Se sabe que es un solo dispositivo por {proofs}",
+            "proofs": {
+                "browser": "el mismo perfil de navegador",
+                "machine": "el mismo ordenador",
+                "key": "la misma clave de equipo",
+                "phone": "la misma clave de móvil"
+            },
+            "addresses": "{count, plural, one {# dirección} other {# direcciones}}",
+            "movedFrom": "llegó desde {address}",
+            "seenBetween": "Visto por primera vez {first}, por última vez {last}",
+            "olderAddresses": "{count, plural, one {# dirección anterior} other {# direcciones anteriores}} sin mostrar"
         }
     },
     "stepUp": {
@@ -432,7 +496,8 @@
             "address": "Dirección",
             "worksOn": "Funciona en",
             "added": "Añadida",
-            "lastUsed": "Último uso"
+            "lastUsed": "Último uso",
+            "actions": "Acciones"
         },
         "empty": "Todavía no hay llaves de acceso. Añade una para iniciar sesión con este dispositivo.",
         "browserOn": "{browser} en {os}",
@@ -466,6 +531,22 @@
             "useThis": "Usar {name}",
             "otherHost": "Esta llave de acceso solo funciona en {host}.",
             "unsupported": "{surface, select, app {Esta aplicación no puede usar llaves de acceso aquí.} other {Este navegador no puede usar llaves de acceso aquí.}}"
+        },
+        "list": {
+            "search": "Buscar por nombre, dirección o navegador",
+            "emptyBody": "Aquí aparecen las llaves de acceso y de seguridad que añadas.",
+            "kind": "Tipo",
+            "kinds": {
+                "all": "Todos",
+                "passkey": "Passkey",
+                "securityKey": "Llave física"
+            },
+            "state": "Estado",
+            "states": {
+                "all": "Todos",
+                "on": "Activas",
+                "off": "Inactivas"
+            }
         }
     },
     "emailLink": {
@@ -865,7 +946,7 @@
     },
     "profile": {
         "title": "Perfil de seguridad",
-        "none": "Tu cuenta no tiene perfil. Elige uno para que entrar sea más seguro.",
+        "none": "Tu cuenta no tiene perfil, así que A medida muestra las reglas que sigue hoy. Elige un nivel para que entrar sea más seguro.",
         "heldByInstance": "Esta instancia pone tu cuenta en {level}.",
         "heldByYou": "Has puesto tu cuenta en {level}.",
         "nextSignIn": "Esta sesión empezó antes, así que sigue estas reglas desde tu próximo inicio de sesión. Sigues con la sesión abierta aquí.",
@@ -878,14 +959,11 @@
         "needsKey": "Añade antes una llave de acceso o de seguridad.",
         "belowInstance": "Esta instancia exige un perfil más estricto.",
         "saved": "Guardado. Se aplica desde tu próximo inicio de sesión.",
-        "alwaysAskHint": "Ningún dispositivo se recuerda: se te pide el segundo paso cada vez que entras. Los dispositivos ya recordados lo piden la próxima vez. Sigues con la sesión abierta aquí.",
-        "alwaysAskByInstance": "Esta instancia pide el segundo paso en cada inicio de sesión, así que sigue activado.",
-        "description": "Cada cuánto se te pide demostrar que eres tú, y qué puede abrir un inicio de sesión nuevo.",
+        "description": "Tu perfil decide cada cuánto demuestras que eres tú y qué puede abrir un inicio de sesión nuevo.",
         "policyFloor": "Lo exige la política de seguridad de esta instancia.",
         "customBelowInstance": "Algunas reglas son más flexibles de lo que permite esta instancia.",
-        "leaveAdvancedNeedsPasskey": "Para desactivar la protección avanzada, vuelve a iniciar sesión con una llave de acceso o de seguridad.",
-        "needsKeys": "Añade antes al menos {count} llaves de acceso, para que perder una nunca te deje fuera.",
-        "advancedOn": "La protección avanzada está activa: solo una llave de acceso o de seguridad abre un inicio de sesión nuevo, no se envían enlaces por email y conservas al menos {count} llaves de acceso."
+        "leaveAdvancedNeedsPasskey": "Para salir de \"Solo llave, sin enlaces\", vuelve a iniciar sesión con una llave de acceso o de seguridad.",
+        "needsKeys": "Añade antes al menos {count} llaves de acceso, para que perder una nunca te deje fuera."
     },
     "sessionRisk": {
         "open": "Seguridad de sesión",

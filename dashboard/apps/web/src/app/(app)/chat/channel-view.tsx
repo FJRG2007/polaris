@@ -1608,7 +1608,17 @@ export function ChannelView({
                 }
             },
             [channelId, askReceipts, catchUp, checkCall, freshenChanged, onDraftFrame]
-        )
+        ),
+        undefined,
+        // The stream reached this tab after the page read the conversation, or
+        // came back after a gap: a message posted in between was published to
+        // nobody here and only the server has it. The device that opened the
+        // conversation just as another device of the account sent its next
+        // message never showed that message (the second-computer scenario in
+        // device-trust.e2e.ts). Caught up once the newest read is in.
+        useCallback(() => {
+            void newestRead.current.then(() => catchUp());
+        }, [catchUp])
     );
 
     // Typists expire on their own rather than on a frame saying they stopped:

@@ -32,8 +32,11 @@ export function ActivityView() {
                     contextLabel={t("activity.feed.who")}
                     emptyLabel={t("activity.feed.empty")}
                     context={(entry) => entry.actorName}
+                    technical
                     detail={(entry) =>
-                        entry.targetType ? [entry.targetType, entry.targetId].filter(Boolean).join(" ") : ""
+                        entry.targetType
+                            ? [entry.targetType, entry.targetId].filter(Boolean).join(" ")
+                            : ""
                     }
                 />
             </div>

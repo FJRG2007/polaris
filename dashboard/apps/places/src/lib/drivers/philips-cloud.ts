@@ -901,6 +901,13 @@ export const philipsCloudDriver: DeviceDriver = {
         }
     },
 
+    /** The Philips account the emailed code signed in to: the address it was
+     *  sent to, which is the sign-in itself, so one account is one connection. */
+    identity(credentials) {
+        const email = credentials.email?.trim().toLowerCase();
+        return email ? `email:${email}` : null;
+    },
+
     /** Whether the sign-in works: each list the connection reads is what every
      *  read starts with. */
     async verify(credentials) {

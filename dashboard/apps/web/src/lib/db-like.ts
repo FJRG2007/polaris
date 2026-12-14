@@ -13,3 +13,13 @@ export function like(term: string) {
         ? { contains: term }
         : { contains: term, mode: "insensitive" as const };
 }
+
+/**
+ * A whole-value match that ignores case where the engine can be told to.
+ * SQLite rejects the mode, so there it compares as written.
+ */
+export function sameText(term: string) {
+    return loadEnv().POLARIS_DB_PROVIDER === "sqlite"
+        ? { equals: term }
+        : { equals: term, mode: "insensitive" as const };
+}

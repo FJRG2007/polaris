@@ -77,6 +77,14 @@ describe("a refusal from Places", () => {
         expect(placesRefusalText(es, "A lock cannot be told to turn on")).toContain(
             "una cerradura"
         );
+        expect(
+            placesRefusalText(
+                es,
+                "That sign-in is already connected here as Smart Life. Remove one of the two first."
+            )
+        ).toBe(
+            "Ese inicio de sesión ya está conectado aquí como Smart Life. Quita una de las dos primero."
+        );
     });
 
     it("keeps what a Philips sign-in saw, in Spanish around it", () => {

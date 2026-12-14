@@ -51,6 +51,7 @@ import * as push from "./device-push";
 import { devicesReadBy } from "./automation-kinds";
 import { prismaAutomationStore } from "./automation-store";
 import * as accounts from "./device-accounts";
+import * as handover from "./device-handover";
 import { deviceConnection } from "./device-connections";
 
 const SECOND = 1000;
@@ -370,7 +371,11 @@ async function tick(installedAppId: string, watch: Watch): Promise<void> {
     watch.running = true;
     let nextInMs = CLOUD_POLL_MS;
     try {
-        const list = await accounts.listAccounts(installedAppId);
+        // A connection replaced by another (`device-handover`) holds nothing
+        // and is neither read nor listened to.
+        const list = (await accounts.listAccounts(installedAppId)).filter(
+            (account) => account.status !== handover.REPLACED
+        );
         // The makes that push are heard between passes too (`device-push`). A
         // channel that cannot be kept never costs the timer its pass.
         try {

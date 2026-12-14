@@ -4,50 +4,34 @@
  * The security profiles side by side, each one a choice.
  *
  * Shared by Admin > Security, where it sets the instance's profile, and Account >
- * Security, where a person raises their own. The cards are the comparison: every
- * rule a profile sets is one line in each, read from the same table the server
- * enforces (`SECURITY_PROFILE_RULES`), so the screen cannot promise a window the
- * server does not keep. Every line carries an info icon saying, in plain words,
- * what it is and what it changes day to day.
+ * Security, where a person raises their own. Each card is one line saying what
+ * the level is for, with its rules behind "Details" so the levels can be scanned
+ * at a glance. The rules are read from the same table the server enforces
+ * (`SECURITY_PROFILE_RULES`), so the screen cannot promise a window the server
+ * does not keep, and every rule carries an info icon saying what it changes.
  *
  * With `custom` (the account screen only) there is one more card, Custom, and
- * choosing it opens the rules to set one by one.
+ * choosing it opens the rules to set one by one. "No profile" is offered only
+ * where `offerOff` says so (the instance's screen).
  *
  * With `alwaysAsk` it also carries the switch that stops remembered devices from
- * skipping the second step at all, and the cards show that as "Never".
+ * skipping the second step at all, and the cards show that as "Never";
+ * `neverRemember` shows the same without the switch.
  */
 
-import { useId } from "react";
 import { Check } from "lucide-react";
+import { useId, type ReactNode } from "react";
 import { InfoTip } from "@/components/info-tip";
 import { cn, settingType, Switch } from "@polaris/ui";
-import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { RuleLabel, ruleValue } from "@/components/security-profile-rule";
+import { DISPLAY_ROWS, RuleLabel, rowValue } from "@/components/security-profile-rule";
 import { CustomRulesEditor, type CustomRulesControl } from "@/components/security-profile-custom";
 import {
     SECURITY_PROFILE_RULES,
     SECURITY_PROFILES,
-    SECURITY_RULE_KEYS,
     type AccountSecurityProfileChoice,
-    type SecurityProfileRules,
-    type SecurityRuleKey
+    type SecurityProfileRules
 } from "@polaris/core";
-
-/** One line per rule, in the order the cards show them. */
-function ruleLines(
-    rules: SecurityProfileRules,
-    t: NamespaceTranslator<"components">,
-    alwaysAsk: boolean
-): { key: SecurityRuleKey; value: string }[] {
-    return SECURITY_RULE_KEYS.map((key) => ({
-        key,
-        value:
-            key === "trustedDeviceMs" && alwaysAsk
-                ? t("securityProfile.never")
-                : ruleValue(key, rules[key], t)
-    }));
-}
 
 /** The "always ask for the second step" switch, as the screen holding it wires it. */
 export interface AlwaysAskControl {
@@ -65,21 +49,32 @@ export function SecurityProfilePicker<Choice extends AccountSecurityProfileChoic
     unavailable,
     label,
     alwaysAsk,
-    custom
+    neverRemember = false,
+    offerOff = true,
+    custom,
+    note
 }: {
     value: Choice;
     onChange: (next: Choice) => void;
-    /** Why a choice cannot be picked right now, or null when it can. */
+    /** Why a choice cannot be picked right now, or null when it can. An empty
+     *  string holds it back without words, for a reason said once in `note`. */
     unavailable: (choice: Choice) => string | null;
     /** The radio group's accessible name. */
     label: string;
     alwaysAsk?: AlwaysAskControl;
+    /** Remembered devices never skip the second step, whatever the level says. */
+    neverRemember?: boolean;
+    /** Offers "No profile". */
+    offerOff?: boolean;
     /** Offers Custom, and sets its rules. The account screen only. */
     custom?: CustomRulesControl;
+    /** Said once under the levels, while no Custom rules are open. */
+    note?: ReactNode;
 }) {
     const t = useTranslations("components");
     const offReason = unavailable("off" as Choice);
     const alwaysAskId = useId();
+    const never = neverRemember || alwaysAsk?.value === true;
     const cards: { choice: Choice; rules: SecurityProfileRules }[] = [
         ...SECURITY_PROFILES.map((level) => ({
             choice: level as Choice,
@@ -87,13 +82,14 @@ export function SecurityProfilePicker<Choice extends AccountSecurityProfileChoic
         })),
         ...(custom ? [{ choice: "custom" as Choice, rules: custom.rules }] : [])
     ];
+    const customOpen = custom !== undefined && value === "custom";
 
     return (
         <div className="flex flex-col gap-3">
             <div
                 role="radiogroup"
                 aria-label={label}
-                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
             >
                 {cards.map(({ choice: level, rules }) => {
                     const reason = unavailable(level);
@@ -103,12 +99,12 @@ export function SecurityProfilePicker<Choice extends AccountSecurityProfileChoic
                     };
                     return (
                         // The card is the choice; the radio is its heading, so the
-                        // explanations under it can be buttons of their own.
+                        // details under it can be opened without picking it.
                         <div
                             key={level}
                             onClick={choose}
                             className={cn(
-                                "flex min-w-0 flex-col gap-2 rounded-lg border p-3 transition-colors",
+                                "flex min-w-0 flex-col gap-1.5 rounded-lg border p-3 transition-colors",
                                 chosen
                                     ? "border-primary bg-primary/5"
                                     : "border-border hover:bg-muted/50",
@@ -126,7 +122,7 @@ export function SecurityProfilePicker<Choice extends AccountSecurityProfileChoic
                                     event.stopPropagation();
                                     choose();
                                 }}
-                                className="flex min-w-0 flex-col gap-2 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex min-w-0 flex-col gap-1 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                                 <span className="flex w-full items-center justify-between gap-2">
                                     <span className="truncate text-sm font-medium">
@@ -145,29 +141,42 @@ export function SecurityProfilePicker<Choice extends AccountSecurityProfileChoic
                                     )}
                                 </span>
                             </button>
-                            <dl className="flex flex-col gap-1.5 border-t border-border pt-2">
-                                {ruleLines(rules, t, alwaysAsk?.value === true).map((line) => (
-                                    <div key={line.key} className="flex min-w-0 flex-col">
-                                        <dt
-                                            className={cn(
-                                                settingType.small,
-                                                "text-foreground-subtle"
-                                            )}
-                                        >
-                                            <RuleLabel rule={line.key} />
-                                        </dt>
-                                        <dd
-                                            className={cn(
-                                                settingType.small,
-                                                "font-medium text-foreground"
-                                            )}
-                                        >
-                                            {line.value}
-                                        </dd>
-                                    </div>
-                                ))}
-                            </dl>
-                            {reason !== null ? (
+                            <details
+                                className="group min-w-0"
+                                onClick={(event) => event.stopPropagation()}
+                            >
+                                <summary
+                                    className={cn(
+                                        settingType.small,
+                                        "w-fit cursor-pointer text-foreground-subtle hover:text-foreground"
+                                    )}
+                                >
+                                    {t("securityProfile.details")}
+                                </summary>
+                                <dl className="mt-2 flex flex-col gap-1.5 border-t border-border pt-2">
+                                    {DISPLAY_ROWS.map((row) => (
+                                        <div key={row} className="flex min-w-0 flex-col">
+                                            <dt
+                                                className={cn(
+                                                    settingType.small,
+                                                    "text-foreground-subtle"
+                                                )}
+                                            >
+                                                <RuleLabel rule={row} />
+                                            </dt>
+                                            <dd
+                                                className={cn(
+                                                    settingType.small,
+                                                    "font-medium text-foreground"
+                                                )}
+                                            >
+                                                {rowValue(row, rules, t, never)}
+                                            </dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </details>
+                            {reason ? (
                                 <span className={cn(settingType.small, "text-warning-ink")}>
                                     {reason}
                                 </span>
@@ -176,27 +185,30 @@ export function SecurityProfilePicker<Choice extends AccountSecurityProfileChoic
                     );
                 })}
             </div>
-            {custom && value === "custom" ? <CustomRulesEditor control={custom} /> : null}
-            <label
-                className={cn(
-                    "flex w-fit items-center gap-2",
-                    offReason !== null ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-                )}
-            >
-                <input
-                    type="radio"
-                    className="size-3.5 accent-primary"
-                    checked={value === "off"}
-                    disabled={offReason !== null}
-                    onChange={() => onChange("off" as Choice)}
-                />
-                <span className={settingType.body}>{t("securityProfile.levels.off")}</span>
-                {offReason !== null ? (
-                    <span className={cn(settingType.small, "text-foreground-subtle")}>
-                        {offReason}
-                    </span>
-                ) : null}
-            </label>
+            {!customOpen ? note : null}
+            {customOpen ? <CustomRulesEditor control={custom} /> : null}
+            {offerOff ? (
+                <label
+                    className={cn(
+                        "flex w-fit items-center gap-2",
+                        offReason !== null ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                    )}
+                >
+                    <input
+                        type="radio"
+                        className="size-3.5 accent-primary"
+                        checked={value === "off"}
+                        disabled={offReason !== null}
+                        onChange={() => onChange("off" as Choice)}
+                    />
+                    <span className={settingType.body}>{t("securityProfile.levels.off")}</span>
+                    {offReason ? (
+                        <span className={cn(settingType.small, "text-foreground-subtle")}>
+                            {offReason}
+                        </span>
+                    ) : null}
+                </label>
+            ) : null}
             {alwaysAsk ? (
                 <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-3">
                     <div className="min-w-0">

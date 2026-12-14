@@ -106,6 +106,7 @@ interface FileStep {
 interface PollAnswer {
     readonly error?: string;
     readonly waiting?: boolean;
+    readonly confirmed?: boolean;
     readonly next?: FileStep;
     readonly unsupported?: string[];
     readonly foundIn?: PairingFoundIn;
@@ -163,10 +164,12 @@ function brandWords(brand: string, t: PlacesTranslator): string {
 }
 
 /** What comes back once something is connected: everything the screen behind this
- *  has to redraw, so it never has to go and ask again. */
+ *  has to redraw, so it never has to go and ask again. Either can be missing -
+ *  the sign-in went through but reading its devices failed - and the next
+ *  background read fills in what is missing. */
 export interface Connected {
-    readonly devices: DeviceView[];
-    readonly accounts: DeviceAccountView[];
+    readonly devices?: DeviceView[];
+    readonly accounts?: DeviceAccountView[];
 }
 
 /** What a make brings in, as one line. Written once because the card shows it and
@@ -320,10 +323,14 @@ function Field({
 export function ConnectDialog({
     open,
     reconnect,
+    start = null,
     onClose,
     onConnected
 }: {
     open: boolean;
+    /** The way in to open on rather than the list of makes: the one a failing
+     *  account is being switched to. */
+    start?: string | null;
     /** The account being given a new credential, where that is what this is. Its
      *  connection cannot change: a token is replaced, a way in is not. */
     reconnect: DeviceAccountView | null;
@@ -365,6 +372,9 @@ export function ConnectDialog({
     /** The attempt being waited on, for a connection made by pairing. */
     const [pairing, setPairing] = useState<Pairing | null>(null);
     const [expired, setExpired] = useState(false);
+    /** Where a scanned code stands once the other side said yes: the sign-in
+     *  is stored and the devices are being read and taken over. */
+    const [confirming, setConfirming] = useState(false);
     /** The code typed for a pairing that is emailed one. */
     const [code, setCode] = useState("");
     /** The addresses a code was sent to while this dialog is open, so an
@@ -431,6 +441,16 @@ export function ConnectDialog({
         });
     }, [connection, fields, zone, t.locale]);
 
+    // Opened to switch a failing account over: straight to the way in it is
+    // being switched to, with the make still changeable.
+    useEffect(() => {
+        if (!open || reconnect || !start) return;
+        const way = registry.deviceConnection(start);
+        if (!way) return;
+        setBrand(way.brand);
+        setChosen(way.id);
+    }, [open, reconnect, start]);
+
     // A closed dialog is waiting for nothing.
     useEffect(() => {
         if (open) return;
@@ -439,6 +459,7 @@ export function ConnectDialog({
         setQuery("");
         setPairing(null);
         setExpired(false);
+        setConfirming(false);
         setCode("");
         setTriedEmails([]);
         setFinished(null);
@@ -469,7 +490,8 @@ export function ConnectDialog({
                         label: now.label,
                         fields: now.fields,
                         state: pairing.state,
-                        accountId: now.reconnect?.id
+                        accountId: now.reconnect?.id,
+                        defer: true
                     }),
                 setError
             );
@@ -477,6 +499,31 @@ export function ConnectDialog({
             // A poll that did not get through is asked again on the next tick;
             // the code on the screen is still good.
             if (!result) return;
+            if (!result.error && result.confirmed) {
+                // Accepted and stored: no more asking, and no running out while
+                // the devices are read and moved over.
+                if (stopped) return;
+                stopped = true;
+                window.clearInterval(timer);
+                window.clearTimeout(lapse);
+                setConfirming(true);
+                const finished = await runAction(
+                    () => actions.finishDevicePairingAction(),
+                    setError
+                );
+                setConfirming(false);
+                setPairing(null);
+                setExpired(false);
+                // The connection is made either way; devices a failed read
+                // missed come with the next background read.
+                setFields({});
+                setLabel("");
+                latest.current.onConnected({
+                    devices: finished?.devices,
+                    accounts: finished?.accounts
+                });
+                return;
+            }
             if (!result.error && !result.waiting) {
                 stopped = true;
                 setPairing(null);
@@ -891,6 +938,11 @@ export function ConnectDialog({
                                                                 {t("connect.recommended")}
                                                             </Badge>
                                                         )}
+                                                        {entry.advanced === true && (
+                                                            <Badge className="border-border bg-muted text-muted-foreground">
+                                                                {t("connect.advanced")}
+                                                            </Badge>
+                                                        )}
                                                     </>
                                                 }
                                                 summary={`${registry.connectionWords(t, entry).reach} - ${registry.connectionWords(t, entry).summary}`}
@@ -1216,7 +1268,15 @@ export function ConnectDialog({
                                                 {said.pairingPrompt}
                                             </p>
                                         )}
-                                        {expired ? (
+                                        {confirming ? (
+                                            <p
+                                                className="flex items-center gap-2 text-xs text-foreground-subtle"
+                                                aria-live="polite"
+                                            >
+                                                <Loader2 className="size-3.5 animate-spin" />
+                                                {t("connect.pair.confirming")}
+                                            </p>
+                                        ) : expired ? (
                                             <Button
                                                 size="sm"
                                                 variant="outline"

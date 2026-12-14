@@ -447,13 +447,27 @@ export async function readExtensionToken(
 }
 
 /** Every live connection this account has, most recently active first. */
-export async function listExtensionSessions(userId: string): Promise<ExtensionSessionView[]> {
+export async function listExtensionSessions(
+    userId: string,
+    only?: { ids: readonly string[]; deviceKeys: readonly string[] }
+): Promise<ExtensionSessionView[]> {
     const security = await prisma.userSecurity.findUnique({
         where: { userId },
         select: { pinSessionsToAddress: true }
     });
     const rows = await prisma.extensionSession.findMany({
-        where: { userId, revokedAt: null },
+        where: {
+            userId,
+            revokedAt: null,
+            ...(only
+                ? {
+                      OR: [
+                          { id: { in: [...only.ids] } },
+                          { deviceKey: { in: [...only.deviceKeys] } }
+                      ]
+                  }
+                : {})
+        },
         orderBy: { lastSeenAt: "desc" },
         select: {
             id: true,

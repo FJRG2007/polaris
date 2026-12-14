@@ -347,6 +347,7 @@ model User {
     twoFactors          TwoFactor[]
     sessionStates       SessionState[]
     riskDevices         RiskDevice[]
+    sessionDevices      SessionDevice[]
     extensionSessions    ExtensionSession[]
     trustedDevices      TrustedDevice[]
     agentRunners        AgentRunner[]
@@ -1274,6 +1275,8 @@ model TrustedDevice {
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
     @@index([userId])
+    // The remembered-devices list's search and cuts, matched within the account.
+    @@index([userId, lastSeenAt])
 }
 
 // Every browser this account has ever signed in from, and when it first did.
@@ -1367,6 +1370,9 @@ model Verification {
     updatedAt  DateTime @updatedAt
 
     @@index([identifier])
+    // An account's remembered-device passes (value is the user id), newest
+    // first, a page at a time.
+    @@index([value, createdAt, id])
 }
 
 // A WebAuthn credential: a passkey held by the user's device or password
@@ -1424,6 +1430,8 @@ model Passkey {
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
     @@index([userId])
+    // The passkeys table, oldest first, a page at a time.
+    @@index([userId, createdAt, id])
     @@index([credentialID])
 }
 
@@ -2314,6 +2322,11 @@ model SessionState {
     limitHeldAt   DateTime?
     displacedAt   DateTime?
     newDeviceRule String?
+    // The physical device this session runs on (SessionDevice), joined only by
+    // cryptographic proof - the same browser mark, machine mark, device key or
+    // phone key (lib/device-sessions/device-registry). Null until resolved,
+    // which the sessions screen reads as a device of its own.
+    deviceId      String?   @db.Uuid
     createdAt  DateTime  @default(now())
 
     session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -2332,6 +2345,81 @@ model SessionState {
     // A lost device reaching the other accounts signed in on it.
     @@index([browserMark])
     @@index([machineMark])
+    @@index([deviceId])
+}
+
+// A physical device an account has used, as Account > Sessions lists it: every
+// session, command-line sign-in, extension and app on it, and every address it
+// has had. Rows join one device only on cryptographic proof that they share it
+// (SessionDeviceProof), never on how alike they look - two laptops of the same
+// model behind one router stay two devices. Outlives its sessions, so a browser
+// signed in again next month continues the same history.
+//
+// label..search are what the list is searched and cut by, written from the
+// member rows each time the list is read (lib/device-sessions/device-registry);
+// `facts` is what the native clients on it reported about the computer itself
+// (system version, hostname, app versions).
+model SessionDevice {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    userId      String   @db.Uuid
+    // The computer's own name, where a native client read it. Never a guess.
+    label       String?
+    // The system family (Windows, macOS, ...) and, where a native client said, its version.
+    os          String?
+    osVersion   String?
+    // Space-separated, lowercased, with a leading and trailing space so a cut
+    // matches a whole word: " chrome firefox ", " browser desktop cli ".
+    browsers    String   @default(" ")
+    apps        String   @default(" ")
+    // Space-separated country codes it has been seen from, and the lowercased
+    // text a search matches: names, systems, browsers, addresses, countries.
+    countries   String   @default(" ")
+    search      String   @default("")
+    facts       Json     @default("{}")
+    // Whether it has anything signed in right now; only those are listed.
+    live        Boolean  @default(true)
+    firstSeenAt DateTime @default(now())
+    lastSeenAt  DateTime @default(now())
+
+    user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+    proofs    SessionDeviceProof[]
+    addresses SessionDeviceAddress[]
+
+    @@index([userId, live, lastSeenAt])
+}
+
+// What proves a row is on a device: kind is browser (the HMAC browser mark),
+// machine (the HMAC machine mark), key (the per-account device key), phone (a
+// phone app key that signed a challenge), or a row of its own - cli, extension,
+// client - for a row that carries none of them and so is a device by itself.
+// Every value is already a keyed hash or a row id, never a raw identifier.
+model SessionDeviceProof {
+    userId   String @db.Uuid
+    kind     String
+    value    String
+    deviceId String @db.Uuid
+
+    device SessionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+    @@id([userId, kind, value])
+    @@index([deviceId])
+}
+
+// Every address a device has been seen at, with when, where, and the address it
+// moved here from when a session on it changed networks mid-use.
+model SessionDeviceAddress {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    deviceId    String   @db.Uuid
+    ip          String
+    country     String?
+    movedFrom   String?
+    firstSeenAt DateTime @default(now())
+    lastSeenAt  DateTime @default(now())
+
+    device SessionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+    @@unique([deviceId, ip])
+    @@index([deviceId, lastSeenAt])
 }
 
 // What the session risk engine knows about one session (lib/session-risk and
@@ -7320,6 +7408,8 @@ model Organization {
     modelMarketPicks  ModelMarketPick[]
     polarGatewayProfiles PolarGatewayProfile[]
     polarGatewayTokens   PolarGatewayToken[]
+    modelKeys            UserModelKey[]
+    modelKeyStrategies   ModelKeyStrategy[]
     cloudAccounts     CloudAccount[]
     remoteNetworkPaths RemoteNetworkPath[]
     automations       Automation[]
@@ -9608,6 +9698,15 @@ model UserModelKey {
     id              String   @id @default(uuid(7)) @db.Uuid
     // Whose key it is, or null for the deployment's own.
     userId          String?  @db.Uuid
+    // The organization that owns it, when it is an organization's key; userId
+    // is then null. Null on every account and deployment key. An organization's
+    // keys are tried after a person's own and before the deployment's, and only
+    // for a call acting for that organization.
+    orgId           String?  @db.Uuid
+    // Who may spend a deployment or organization key, as stringified JSON
+    // (`lib/agents/key-audience.ts`): groups, roles, teams and organization
+    // roles. "" is everyone, which is what every key stored before this reads.
+    audience        String   @default("")
     // The provider's integration slug, e.g. `anthropic`, `groq`.
     provider        String
     // What its owner calls it. Unique across the whole account, not per provider:
@@ -9678,11 +9777,15 @@ model UserModelKey {
     updatedAt       DateTime @updatedAt
 
     user         User?                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+    org          Organization?          @relation(fields: [orgId], references: [id], onDelete: Cascade)
     budgetAlerts ModelKeyBudgetAlert[]
 
     @@unique([userId, name])
     @@unique([userId, provider, secretFingerprint])
     @@index([userId, priority])
+    // An organization's keys in order. Its names and credentials are kept
+    // single by partial unique indexes the migration adds.
+    @@index([orgId, priority])
     // Keys by provider, for the count shown before a custom provider is removed.
     @@index([provider])
     // The daily expiry sweep reads by date across every account.
@@ -9710,18 +9813,24 @@ model ModelKeyBudgetAlert {
 
 // How Polar spreads calls over one owner's keys for one provider: "failover"
 // (the first healthy key in order, the default when no row exists),
-// "round_robin" or "least_used". `userId` null is the deployment's own keys;
-// the migration adds the partial unique index that makes that row single.
+// "round_robin" or "least_used". `userId` and `orgId` both null is the
+// deployment's own keys; the migrations add the partial unique indexes that make
+// that row, and each organization's row, single.
 model ModelKeyStrategy {
     id        String   @id @default(uuid(7)) @db.Uuid
     userId    String?  @db.Uuid
+    // Set for an organization's keys (userId null); kept single per provider by
+    // a partial unique index the migration adds.
+    orgId     String?  @db.Uuid
     provider  String
     strategy  String   @default("failover")
     updatedAt DateTime @updatedAt
 
-    user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+    user User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+    org  Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
     @@unique([userId, provider])
+    @@index([orgId])
 }
 
 // One model a provider serves, as its public catalog describes it.
@@ -13925,6 +14034,13 @@ model Camera {
     /// reach: that machine holds the RTSP connection on its own LAN and the
     /// stream comes back over the channel Polaris already has to it.
     reachVia      String  @default("direct")
+    /// The route carrying the camera right now, chosen by the route manager
+    /// (`direct` or `server:<hostId>`). Null means the one `reachVia` names,
+    /// which is where every camera added before routes existed stays until
+    /// that route fails and another one is measured working.
+    activeRoute    String?
+    /// When `activeRoute` last changed; null for never.
+    routeChangedAt DateTime?
     /// The DeployTarget running the relay that holds this camera's connection.
     /// Null until the first viewer, which is what keeps an added-but-never-opened
     /// camera from costing anything.
@@ -14426,7 +14542,8 @@ model PlaceDeviceAccount {
     /// marks as not secret are ever shown again.
     secret String
 
-    /// ok | unauthorized | unreachable - how the last call went. A refused
+    /// ok | unauthorized | lapsed | unreachable | replaced - how the last call
+    /// went; replaced is a failing one whose devices all moved to another. A refused
     /// credential is still stored: taking it away on one bad answer would
     /// silently disconnect a house over a network blip, and this way the screen
     /// can say so and offer the one button that fixes it.
@@ -14434,12 +14551,18 @@ model PlaceDeviceAccount {
     /// Their own words for why, where there were any worth showing.
     statusNote   String?
     lastSyncedAt DateTime?
+    /// Which account at the maker this signed in to (a Tuya uid, a Philips
+    /// user), where the driver can say: the same one connected again - a QR
+    /// scanned twice, a poll retried - is this row, never a second. Null where
+    /// the connection has no such account or it is not known yet.
+    identityKey  String?
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
     devices PlaceDevice[]
 
+    @@unique([installedAppId, connection, identityKey])
     @@index([installedAppId])
 }
 
@@ -20561,6 +20684,8 @@ model BlockedDevice {
     createdAt DateTime @default(now())
 
     @@unique([userId, deviceKey])
+    // The blocked devices list, newest first, a page at a time.
+    @@index([userId, createdAt, id])
 }
 
 // Chat end-to-end encryption, phase 1 (docs/chat-e2ee-phase1.md). Behind the
@@ -22836,6 +22961,9 @@ model DriveE2eeNode {
     versionId  String?   @db.Uuid
     blobId     String?   @db.Uuid
     sealedSize BigInt?
+    // Files only: a small preview made on the uploading device, sealed under
+    // the thumbnail key derived from the content key. Opaque here.
+    thumbnail  Bytes?
     // The writer's Ed25519 signature over the folder or version record.
     signature  Bytes
     createdAt  DateTime  @default(now())
