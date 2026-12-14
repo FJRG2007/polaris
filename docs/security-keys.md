@@ -23,8 +23,11 @@ gaps that remain. Written from the code as of 2026-12-12.
 A passkey is bound to one relying party, and one Polaris answers on several
 hosts (its published address, configured domains, the tunnel subdomain, the
 tailnet name, the LAN name). The relying party is the instance's own published
-host - never a parent domain it does not serve - and the other hosts reach it
-through WebAuthn Related Origin Requests:
+host - never a parent domain it does not serve. A name under the published host
+(a subdomain) shares its passkeys there under plain WebAuthn, with no browser
+check needed: an authenticator always accepts a relying party that is the
+current host or one of its registrable superdomains. Every other host reaches
+it through WebAuthn Related Origin Requests instead:
 
 - `GET /.well-known/webauthn` (`apps/web/src/app/.well-known/webauthn/route.ts`)
   lists the live hosts as HTTPS origins, read from the same host list sign-in
@@ -45,9 +48,11 @@ through WebAuthn Related Origin Requests:
   when it is supported. With the cookie, a ceremony on a listed host runs under
   the published host (`resolvePasskeyHere`, `packages/auth/src/auth.ts`); without
   it, it stays on the host, which is what an older client, Firefox and any
-  browser that cannot say get. The request only chooses between those two: the
-  host has to be trusted first, the published host only counts when it lists
-  that host, and the origin is still pinned to the host.
+  browser that cannot say get. A name under the published host needs none of
+  this - it relates regardless of the cookie or the browser. The request only
+  chooses between those two: the host has to be trusted first, the published
+  host only counts when it is that host, a name under it, or lists that host,
+  and the origin is still pinned to the host.
 - Where the published host's passkeys cannot be used - a browser without the
   feature, or a host the list cannot hold - the sign-in, security key and
   Account > Security screens say so and link to the same page on the published
