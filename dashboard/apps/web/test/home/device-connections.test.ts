@@ -19,6 +19,13 @@ describe("the ways in", () => {
         // failing; one with no summary is a choice made blind.
         for (const connection of registry.DEVICE_CONNECTIONS) {
             expect(connection.summary.length).toBeGreaterThan(0);
+            // A camera is handed to the cameras screen's form, so it asks for
+            // nothing here and brings in no device kind.
+            if (connection.camera) {
+                expect(connection.fields, connection.id).toEqual([]);
+                expect(registry.fieldsComplete(connection, {})).toBe(false);
+                continue;
+            }
             expect(connection.kinds.length).toBeGreaterThan(0);
             // One listed only to say why it cannot be used asks for nothing,
             // and says why instead.

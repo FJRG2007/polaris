@@ -176,7 +176,8 @@ export interface Connected {
  *  carries the same words as its own title, and two of those drifting apart is a
  *  tooltip that says something the row does not. */
 function kindsOf(entry: registry.DeviceBrand, t: PlacesTranslator): string {
-    return entry.kinds.map((kind) => kinds.kindText(kind, t).toLowerCase()).join(", ");
+    const named = entry.kinds.map((kind) => kinds.kindText(kind, t).toLowerCase());
+    return [...named, ...(entry.cameras ? [t("connect.cameras")] : [])].join(", ");
 }
 
 /** The names a make is also sold under and the apps people set it up with, as
@@ -1012,8 +1013,17 @@ export function ConnectDialog({
                             {!pairing &&
                                 said?.link &&
                                 !said.steps[0]?.includes(said.link.label) && (
-                                    <Button asChild variant="outline" size="sm" className="self-start">
-                                        <Link href={said.link.href} target="_blank" rel="noreferrer">
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="self-start"
+                                    >
+                                        <Link
+                                            href={said.link.href}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
                                             {said.link.label}
                                             <ExternalLink className="size-3.5 shrink-0" />
                                         </Link>
@@ -1352,26 +1362,29 @@ export function ConnectDialog({
                                     />
                                 ))}
 
-                            {!pairing && !choosing && !connection?.unavailable && (
-                                <label className="flex flex-col gap-1.5">
-                                    <span className="text-xs text-muted-foreground">
-                                        {t("connect.label")}{" "}
-                                        <span className="text-foreground-subtle">
-                                            {t("deviceDialog.optional")}
+                            {!pairing &&
+                                !choosing &&
+                                !connection?.unavailable &&
+                                !connection?.camera && (
+                                    <label className="flex flex-col gap-1.5">
+                                        <span className="text-xs text-muted-foreground">
+                                            {t("connect.label")}{" "}
+                                            <span className="text-foreground-subtle">
+                                                {t("deviceDialog.optional")}
+                                            </span>
                                         </span>
-                                    </span>
-                                    <Input
-                                        value={label}
-                                        maxLength={60}
-                                        placeholder={
-                                            reconnect?.label ??
-                                            (connection ? brandWords(connection.brand, t) : "")
-                                        }
-                                        onChange={(event) => setLabel(event.target.value)}
-                                        aria-label={t("connect.label")}
-                                    />
-                                </label>
-                            )}
+                                        <Input
+                                            value={label}
+                                            maxLength={60}
+                                            placeholder={
+                                                reconnect?.label ??
+                                                (connection ? brandWords(connection.brand, t) : "")
+                                            }
+                                            onChange={(event) => setLabel(event.target.value)}
+                                            aria-label={t("connect.label")}
+                                        />
+                                    </label>
+                                )}
 
                             {error && (
                                 <p
@@ -1438,7 +1451,18 @@ export function ConnectDialog({
                                         </Button>
                                     )}
                                 </>
-                            ) : choosing || connection?.unavailable ? null : (
+                            ) : choosing || connection?.unavailable ? null : connection?.camera ? (
+                                // A camera is added on the cameras screen, whose
+                                // form this opens on the make's profile.
+                                <Button asChild>
+                                    <Link
+                                        href={`/places/cameras?add=${encodeURIComponent(connection.camera)}`}
+                                        onClick={onClose}
+                                    >
+                                        {t("connect.addCamera")}
+                                    </Link>
+                                </Button>
+                            ) : (
                                 <Button
                                     onClick={() =>
                                         void (connection?.pairing ? startPairing() : submit())
