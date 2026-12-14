@@ -24,10 +24,16 @@
 import * as core from "@polaris/core";
 import { matchShortcut } from "@polaris/ui";
 import { useEffect, type RefObject } from "react";
+import type { CapturedKey } from "./keyboard-capture";
 
 /** Polar's panel, as `polar-state.tsx` opens it: Ctrl or Cmd with J, nothing else held. */
 function isPolarToggle(event: KeyboardEvent): boolean {
-    return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "j";
+    return (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "j"
+    );
 }
 
 /** The shell's actions that answer anywhere, the session included. */
@@ -36,10 +42,38 @@ const GLOBAL_SHORTCUTS: readonly string[] = core
     .filter((definition) => definition.scope === "global")
     .map((definition) => definition.id);
 
-/** Whether a press is one of Polaris's own, against the keys in force. */
-export function isPolarisKey(event: KeyboardEvent, match: typeof matchShortcut = matchShortcut): boolean {
+/** The modifiers whose release the remote computer has to hear before the session lets go of the keyboard. */
+const MODIFIER_CODES: ReadonlySet<string> = new Set([
+    "ControlLeft",
+    "ControlRight",
+    "MetaLeft",
+    "MetaRight",
+    "AltLeft",
+    "AltRight",
+    "ShiftLeft",
+    "ShiftRight"
+]);
+
+/**
+ * Whether a press is one of Polaris's own, against the keys in force. Polar's
+ * toggle counts only for an account that may use Polar, as the shell's own
+ * listener does; for anybody else Ctrl/Cmd+J stays the remote computer's.
+ */
+export function isPolarisKey(
+    event: KeyboardEvent,
+    polar: boolean,
+    match: typeof matchShortcut = matchShortcut
+): boolean {
     if (event.isComposing) return false;
-    return isPolarToggle(event) || match(event, GLOBAL_SHORTCUTS) !== null;
+    return (polar && isPolarToggle(event)) || match(event, GLOBAL_SHORTCUTS) !== null;
+}
+
+export interface PolarisKeysOptions {
+    /** Whether this account may use Polar (`usePolarAllowed`). */
+    readonly polar: boolean;
+    /** Sends a key to the remote computer: used to release the modifiers it already heard pressed. */
+    readonly release: (key: CapturedKey) => void;
+    readonly match?: typeof matchShortcut;
 }
 
 /** The same press, to play again outside the session. */
@@ -63,16 +97,31 @@ function replay(event: KeyboardEvent): KeyboardEvent {
  * the session's only when it was pressed inside the frame; anywhere else on the
  * page it is left alone.
  */
-export function usePolarisKeysOverSession(frame: RefObject<HTMLElement | null>, match: typeof matchShortcut = matchShortcut): void {
+export function usePolarisKeysOverSession(
+    frame: RefObject<HTMLElement | null>,
+    options: PolarisKeysOptions
+): void {
+    const { polar, release, match = matchShortcut } = options;
     useEffect(() => {
         const replayed = new WeakSet<Event>();
+        const held = new Set<string>();
+        const inside = (event: KeyboardEvent, host: HTMLElement | null): host is HTMLElement =>
+            !!host && event.target instanceof Node && host.contains(event.target);
+        const onUp = (event: KeyboardEvent) => {
+            held.delete(event.code);
+        };
+        const onBlur = () => held.clear();
         const onKey = (event: KeyboardEvent) => {
             const host = frame.current;
-            if (replayed.has(event) || !host) return;
-            if (!(event.target instanceof Node) || !host.contains(event.target)) return;
-            if (!isPolarisKey(event, match)) return;
+            if (replayed.has(event) || !inside(event, host)) return;
+            if (!isPolarisKey(event, polar, match)) {
+                if (MODIFIER_CODES.has(event.code)) held.add(event.code);
+                return;
+            }
             event.stopPropagation();
             event.preventDefault();
+            for (const code of held) release({ code, down: false });
+            held.clear();
             const focused = document.activeElement;
             if (focused instanceof HTMLElement && host.contains(focused)) focused.blur();
             if (document.fullscreenElement && host.contains(document.fullscreenElement))
@@ -82,6 +131,12 @@ export function usePolarisKeysOverSession(frame: RefObject<HTMLElement | null>, 
             document.body.dispatchEvent(again);
         };
         window.addEventListener("keydown", onKey, true);
-        return () => window.removeEventListener("keydown", onKey, true);
-    }, [frame, match]);
+        window.addEventListener("keyup", onUp, true);
+        window.addEventListener("blur", onBlur);
+        return () => {
+            window.removeEventListener("keydown", onKey, true);
+            window.removeEventListener("keyup", onUp, true);
+            window.removeEventListener("blur", onBlur);
+        };
+    }, [frame, polar, release, match]);
 }

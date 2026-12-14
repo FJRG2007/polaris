@@ -41,6 +41,7 @@ import { IntegrationLogo } from "@/components/logos";
 import { TpLinkMark } from "@/components/brand-icons";
 import { CopyButton } from "@/components/copy-button";
 import { useConfirm } from "@/components/confirm-dialog";
+import { usePolarAllowed } from "@/components/polar/polar-allowed";
 import { RelativeTime } from "@/components/relative-time";
 import { subscribeSharedStream } from "@/lib/shared-stream";
 import { ToolbarSwitch } from "@/components/toolbar-switch";
@@ -351,6 +352,7 @@ export const clientHost = {
         discard: discardAppAction
     },
     pagedPicker: { PagedPicker },
+    polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
     appUrl: { useAppUrl },
     metricsHistory: { CONSUMPTION_METRICS, MetricsHistory, PLAYER_METRICS },

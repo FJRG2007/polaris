@@ -27,6 +27,7 @@
  */
 
 import Link from "next/link";
+import { hostUi } from "@polaris/app-host/client";
 import { ReachNote } from "./reach-note";
 import { RouteDialog } from "./route-dialog";
 import { remoteSize, resizeTarget, settle, type RemoteSize } from "./viewport-fit";
@@ -503,7 +504,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const live = phase.kind === "open";
     const send = useCallback((key: CapturedKey) => engine.current?.sendKey(key), []);
     const capture = useKeyboardCapture({ wanted: options.keyboardCapture, live, fullscreen, send });
-    usePolarisKeysOverSession(frame);
+    const polar = hostUi.polar.usePolarAllowed();
+    usePolarisKeysOverSession(frame, { polar, release: send });
     const coarse = useCoarsePointer();
     const touch = useTouchControls(viewport, engine, live && coarse);
 
