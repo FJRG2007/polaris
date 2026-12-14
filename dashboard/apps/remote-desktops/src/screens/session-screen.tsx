@@ -35,6 +35,7 @@ import { VirtualKeyboard } from "./virtual-keyboard";
 import { PhoneToolbar, TrackpadCursor, useCoarsePointer, useTouchControls } from "./phone-session";
 import { SessionOptionsDialog } from "./session-options-dialog";
 import { useKeyboardCapture, type CapturedKey, type CaptureStatus } from "./keyboard-capture";
+import { usePolarisKeysOverSession } from "./polaris-keys";
 import { loadSessionOptionsAction } from "../actions/session-options";
 import {
     DEFAULT_SESSION_OPTIONS,
@@ -502,6 +503,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const live = phase.kind === "open";
     const send = useCallback((key: CapturedKey) => engine.current?.sendKey(key), []);
     const capture = useKeyboardCapture({ wanted: options.keyboardCapture, live, fullscreen, send });
+    usePolarisKeysOverSession(frame);
     const coarse = useCoarsePointer();
     const touch = useTouchControls(viewport, engine, live && coarse);
 
