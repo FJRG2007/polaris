@@ -19,6 +19,10 @@ export const LONG_PRESS_MS = 450;
 /** How far a finger may drift and still be holding, in CSS pixels. */
 const DRIFT_PX = 10;
 
+/** How long after a picking hold lets go its own late context menu event is
+ *  still the same hold, in milliseconds. */
+const SETTLE_MS = 600;
+
 export function isTouch(pointerType: string): boolean {
     return pointerType === "touch" || pointerType === "pen";
 }
@@ -36,10 +40,14 @@ export function useLongPress(onLongPress: () => void): {
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const origin = useRef<{ x: number; y: number } | null>(null);
     const fired = useRef(false);
+    const down = useRef(false);
+    const released = useRef(0);
     const latest = useRef(onLongPress);
     latest.current = onLongPress;
 
     const end = useCallback(() => {
+        if (down.current) released.current = performance.now();
+        down.current = false;
         if (timer.current !== null) clearTimeout(timer.current);
         timer.current = null;
         origin.current = null;
@@ -52,6 +60,7 @@ export function useLongPress(onLongPress: () => void): {
             end();
             fired.current = false;
             if (!isTouch(event.pointerType)) return;
+            down.current = true;
             origin.current = { x: event.clientX, y: event.clientY };
             timer.current = setTimeout(() => {
                 timer.current = null;
@@ -77,7 +86,13 @@ export function useLongPress(onLongPress: () => void): {
         return was;
     }, []);
 
-    const holding = useCallback(() => timer.current !== null || fired.current, []);
+    const holding = useCallback(
+        () =>
+            timer.current !== null ||
+            (fired.current &&
+                (down.current || performance.now() - released.current < SETTLE_MS)),
+        []
+    );
 
     return { start, move, end, consumed, holding };
 }

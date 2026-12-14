@@ -1576,10 +1576,11 @@ export function MailView({
      * for a phone, which has no right click and whose held finger picks.
      */
     const moreFor = (from: HTMLElement) => {
-        const first = selected[0];
-        const row = first
-            ? document.querySelector(`[data-thread-row="${CSS.escape(first)}"]`)
-            : null;
+        let row: Element | null = null;
+        for (const id of selected) {
+            row = document.querySelector(`[data-thread-row="${CSS.escape(id)}"]`);
+            if (row) break;
+        }
         if (!row) return;
         const at = from.getBoundingClientRect();
         row.dispatchEvent(

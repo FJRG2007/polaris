@@ -241,6 +241,24 @@ describe("a held finger on a touch screen", () => {
         expect(navigation.pushed).toHaveLength(1);
     });
 
+    it("opens More on the row it just picked, with no tap in between", async () => {
+        vi.useFakeTimers();
+        show();
+        fireEvent.pointerDown(row(1), { pointerType: "touch", clientX: 10, clientY: 10 });
+        act(() => vi.advanceTimersByTime(500));
+        // The browser's own answer to the hold is the pick, not a menu.
+        fireEvent.contextMenu(row(1), { clientX: 10, clientY: 10 });
+        expect(screen.queryByRole("menu")).toBeNull();
+        // A long press on a phone often ends with no click at all.
+        fireEvent.pointerUp(row(1), { pointerType: "touch" });
+        act(() => vi.advanceTimersByTime(1000));
+        vi.useRealTimers();
+        expect(picked()).toEqual([true, false, false]);
+
+        fireEvent.click(screen.getAllByRole("button", { name: "More actions" })[1] as HTMLElement);
+        expect(await screen.findByRole("menu")).toBeTruthy();
+    });
+
     it("is a scroll, not a hold, once the finger moves", () => {
         vi.useFakeTimers();
         show();
