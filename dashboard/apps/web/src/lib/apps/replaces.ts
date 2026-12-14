@@ -100,7 +100,9 @@ const CORE_REPLACES: Readonly<Record<string, readonly ReplacedProduct[]>> = {
 /** The same for every app: an app under `dashboard/apps/` names them in its manifest (`store.replaces`). */
 export const APP_REPLACES: Readonly<Record<string, readonly ReplacedProduct[]>> = {
     ...CORE_REPLACES,
-    ...Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.store?.replaces ? [[app.id, app.store.replaces]] : [])))
+    ...Object.fromEntries(
+        BUNDLED_APPS.flatMap((app) => (app.store?.replaces ? [[app.id, app.store.replaces]] : []))
+    )
 };
 
 /** What `appId` replaces, in the order it is listed; empty for nothing. */
