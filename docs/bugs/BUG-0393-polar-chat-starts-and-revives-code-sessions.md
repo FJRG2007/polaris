@@ -6,7 +6,8 @@
 - Where: `dashboard/apps/web/src/lib/mcp/tools/sessions.ts` (`agent_session_start`, `sessionEngineFor`),
   `dashboard/apps/web/src/lib/polar/tool-grants.ts` (`grantScope`),
   `dashboard/apps/web/src/lib/agents/session-deliver.ts` (`deliverIntoSession`),
-  `dashboard/apps/web/src/lib/agents/session-permissions.ts` (`openPermissionRequest`)
+  `dashboard/apps/web/src/lib/agents/session-permissions.ts` (`openPermissionRequest`),
+  `dashboard/apps/web/src/lib/agents/session-queue.ts` (`makeRoom`)
 
 ## Seen
 
@@ -37,10 +38,15 @@
   refuses rather than switches when that model cannot start a session. Keys and
   sessions keep the agent they name, Claude Code when none.
 - New `askEveryTime` on an MCP tool: no "Always allow" is offered and a grant
-  stored before covers nothing. Set on `agent_session_start`.
+  stored before covers nothing. Set on `agent_session_start`; an agent's own
+  "allow" rule falls back to asking too (`chat-permissions.ts`), and its card
+  in Polar shows no grant toggle (`tools.ts`, `polar-panel.tsx`).
 - A stopped session stays stopped for every automatic delivery and for tool
-  calls; only the person sending from a Polaris screen starts it again. A
-  failed session still reopens. Schedules record why the message did not go.
+  calls (`/api/v1/sessions/[id]/message` answers `stopped`, 409); only the
+  person sending from a Polaris screen starts it again. A failed session still
+  reopens, and so does one Polaris itself stopped to free a slot rather than a
+  person (`retiredAt` on `AgentSession`, set by `makeRoom` and cleared on
+  reopen). Schedules record why the message did not go.
 - A new prompt no longer expires the other pending ones; each ends when it is
   answered, times out, or the agent moves on.
 
@@ -49,7 +55,8 @@
 - Regression tests: `test/agents/session-multi-agent.test.ts`,
   `test/polar/tool-grants.test.ts`, `test/polar/session-lifecycle/deliver.test.ts`,
   `test/polar/session-lifecycle/lifecycle.test.ts`,
-  `test/agents/session-permissions.test.ts`.
+  `test/agents/session-permissions.test.ts`,
+  `test/agents/session-queue-room.test.ts`, `test/agents/session-reopen-record.test.ts`.
 - Not exercised against a running container (no Docker on the development
   machine).
 

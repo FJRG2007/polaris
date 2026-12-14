@@ -32,14 +32,20 @@
 - A turn whose history already holds an answer no longer creates a missing
   thread; it is answered as not found.
 - The sidebar keeps the chats deleted from the tab out of every later read.
-- Deleting a live Code session stops it (its work is saved to its branch as
-  on Stop) and then takes it out of the list. The menu, the selection bar and
-  the confirmation say "Stop and delete".
+- Deleting a live Code session stops it and then takes it out of the list; its
+  work is kept, same as a plain Stop. The menu, the selection bar and the
+  confirmation say "Stop and delete". Stopping a live session needs the right
+  to manage: without it, a live row offers no delete, and a selection that
+  mixes live and finished rows deletes only the finished ones, with a message
+  naming how many still-running rows it left and why. The answer does not wait
+  on the whole teardown - it reads back once the stop is recorded (`polarCodeEdit`,
+  capped at `STOP_ANSWER_MS`) and takes the session out of the list then, while
+  the machine's own teardown finishes after.
 
 ## Verified
 
 - Regression tests: `test/polar/temporary.test.ts`,
-  `test/polar/code-list-selection.test.tsx`.
+  `test/polar/code-list-selection.test.tsx`, `test/polar/code-actions.test.ts`.
 - Not checked in a rendered browser across two tabs.
 
 ## If it happens again
