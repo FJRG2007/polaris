@@ -21,6 +21,7 @@ import * as ptz from "../lib/ptz";
 import * as live from "../lib/live";
 import { cookies } from "next/headers";
 import * as relay from "../lib/relay";
+import * as routing from "../lib/route-manager";
 import { revalidatePath } from "next/cache";
 import * as events from "../lib/events";
 import * as alerts from "../lib/alerts";
@@ -656,7 +657,7 @@ export async function testCameraStreamAction(
         const endpoint = await relay.ensureRelay(
             install.ownerId,
             user.id,
-            relay.relayServerFor(camera.reachVia)
+            relay.relayServerFor(camera.reachVia, camera.activeRoute)
         );
         await relay.publishCamera(endpoint, target, camera.vendor, {
             warm: relay.keepsWarm(camera)
@@ -768,7 +769,7 @@ export async function startCameraAction(id: string): Promise<{ error?: string }>
         const endpoint = await relay.ensureRelay(
             install.ownerId,
             user.id,
-            relay.relayServerFor(camera.reachVia)
+            relay.relayServerFor(camera.reachVia, camera.activeRoute)
         );
         if (camera.vendor === MATTER_VENDOR) {
             // Added to the bridge once, with the code the camera's app shared;
@@ -804,9 +805,10 @@ export async function deleteCameraAction(id: string): Promise<{ error?: string }
         if (!camera) throw new Error("Camera not found");
         // Told to stop serving it first: a relay that keeps a stream for a camera
         // nobody can open again holds a connection to it forever.
-        const serverId = relay.relayServerFor(camera.reachVia);
+        const serverId = relay.relayServerFor(camera.reachVia, camera.activeRoute);
         const endpoint = await relay.relayEndpoint(serverId);
         if (endpoint) await relay.unpublishCamera(endpoint, id);
+        await routing.releaseEverywhere(id);
         if (camera.vendor === MATTER_VENDOR && camera.mainPath.startsWith("/cameras/")) {
             // Off the fabric too, so the camera stops counting Polaris among the
             // apps it is shared with.
@@ -1426,7 +1428,9 @@ export async function switchCameraAction(
     const result = await guard(async () => {
         const camera = await cameras.switchCamera(install.id, String(id), parsed.data);
         if (parsed.data.enabled === false) {
-            const endpoint = await relay.relayEndpoint(relay.relayServerFor(camera.reachVia));
+            const endpoint = await relay.relayEndpoint(
+                relay.relayServerFor(camera.reachVia, camera.activeRoute)
+            );
             if (endpoint) await relay.unpublishCamera(endpoint, camera.id);
         }
         return camera;
