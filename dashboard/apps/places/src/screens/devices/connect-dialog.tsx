@@ -1005,6 +1005,21 @@ export function ConnectDialog({
                                 </ol>
                             )}
 
+                            {/* A link no step names (its label is not in the
+                                first step's words) is still offered, as a
+                                button under the steps: otherwise the page the
+                                steps send the person to is nowhere to be found. */}
+                            {!pairing &&
+                                said?.link &&
+                                !said.steps[0]?.includes(said.link.label) && (
+                                    <Button asChild variant="outline" size="sm" className="self-start">
+                                        <Link href={said.link.href} target="_blank" rel="noreferrer">
+                                            {said.link.label}
+                                            <ExternalLink className="size-3.5 shrink-0" />
+                                        </Link>
+                                    </Button>
+                                )}
+
                             {pairing && !fileStep && connection?.pairing?.kind === "code" && (
                                 <div className="flex flex-col gap-3">
                                     {said?.pairingPrompt && (
