@@ -19,6 +19,9 @@ const actions = vi.hoisted(() => ({
     passkeyToggleChallengeAction: vi.fn(),
     setPasskeyEnabledAction: vi.fn()
 }));
+vi.mock("@/app/oauth/passkey-place-actions", () => ({
+    passkeyPlace: async () => ({ main: null, onMain: false, related: false })
+}));
 vi.mock("@/app/(app)/account/security/passkey-actions", () => actions);
 const ceremony = vi.hoisted(() => ({
     assertWithPasskey: vi.fn(),
@@ -47,6 +50,8 @@ function passkey(id: string, name: string, overrides: Partial<PasskeyView> = {})
         id,
         name,
         host: "localhost",
+        hosts: ["localhost"],
+        relatedHosts: [],
         browser: "Chrome",
         os: "Windows",
         ip: null,

@@ -68,7 +68,7 @@ function render(devices: TrustedDeviceRow[]): string {
 describe("the remembered-devices card", () => {
     it("names every column a device is recognized by", () => {
         const markup = render([device()]);
-        for (const column of ["Device", "Address", "Domain", "Remembered", "Until"]) {
+        for (const column of ["Device", "Address", "Host", "Remembered", "Until"]) {
             expect(markup).toContain(`>${column}</th>`);
         }
     });

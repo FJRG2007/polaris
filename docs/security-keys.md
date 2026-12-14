@@ -15,7 +15,54 @@ gaps that remain. Written from the code as of 2026-12-12.
 | Removing a key | Account > Security. Refused for the last key when the instance requires keys of that account (see below). |
 | Turning a key off, without removing it | Yes. Account > Security > Passkeys, behind a fresh second step (`setPasskeyEnabledAction`, `passkey-actions.ts`). Held to the same floor as removing one - a turned-off key does not count toward what remains. It stays registered, cannot sign in or confirm a step-up while off (`refuseDisabledPasskey`, `packages/auth/src/auth.ts`), and can turn itself back on with its own fresh assertion. |
 | Step-up for sensitive actions | Yes. A passkey or security key that works on the current address is offered first (`packages/auth/src/passkey-step-up.ts`, `apps/web/src/lib/passkey-step-up.ts`); the authenticator, delivered codes and password follow. The challenge is bound to the open session and to one purpose and is single-use, so it never opens a new session the way the sign-in ceremony does. |
+| One passkey on every host | Yes, in Chrome, Edge and Safari. See "Passkeys across hosts" below. |
 | Vault unlock | `lib/vault/passkey-client.ts` asks for `userVerification: "required"` and works with any authenticator that supports the PRF extension; many security keys do not, and the Vault says so. A turned-off key cannot unlock it or enroll for it. |
+
+## Passkeys across hosts
+
+A passkey is bound to one relying party, and one Polaris answers on several
+hosts (its published address, configured domains, the tunnel subdomain, the
+tailnet name, the LAN name). The relying party is the instance's own published
+host - never a parent domain it does not serve - and the other hosts reach it
+through WebAuthn Related Origin Requests:
+
+- `GET /.well-known/webauthn` (`apps/web/src/app/.well-known/webauthn/route.ts`)
+  lists the live hosts as HTTPS origins, read from the same host list sign-in
+  trusts on every request, so adding or removing a domain changes it with no
+  restart. It is rendered by `passkeyRelatedOrigins` (`packages/core`), which
+  walks the hosts the way the specification's browser does and stops at five
+  registrable-domain labels (Chrome's limit); hosts under the published one need
+  no entry, and names the public suffix list cannot place (`.local`, a bare
+  machine name) or IPs are left out because browsers skip them. The published
+  host comes first, then configured domains, so the least likely names are the
+  ones dropped.
+- Only an HTTPS published address on the default port can share passkeys: the
+  browser fetches the list over HTTPS only. Otherwise every host keeps its own
+  passkeys, as before.
+- Each screen that raises a prompt checks the browser
+  (`PublicKeyCredential.getClientCapabilities().relatedOrigins`,
+  `lib/passkey-relying-party.ts`) and sets the `polaris-passkey-rp` cookie only
+  when it is supported. With the cookie, a ceremony on a listed host runs under
+  the published host (`resolvePasskeyHere`, `packages/auth/src/auth.ts`); without
+  it, it stays on the host, which is what an older client, Firefox and any
+  browser that cannot say get. The request only chooses between those two: the
+  host has to be trusted first, the published host only counts when it lists
+  that host, and the origin is still pinned to the host.
+- Where the published host's passkeys cannot be used - a browser without the
+  feature, or a host the list cannot hold - the sign-in, security key and
+  Account > Security screens say so and link to the same page on the published
+  host.
+- Passkeys made on a host before keep working there. Each row records the
+  relying party it was registered under (`Passkey.rpId`; rows from before that
+  column are the published host's, which is how they were issued), sign-in
+  hints carry it, and the ceremony stays on the host (`x-polaris-passkey-rp:
+  own`) when every credential of the typed account here is bound to it, or after
+  a prompt under the published host comes back empty and the host holds some of
+  its own. Step-ups accept either relying party and issue the challenge under
+  the first one the account's keys answer to. No migration was needed.
+- Account > Security > Passkeys lists the hosts each passkey works on: its own
+  relying party, the instance's hosts under it, and - in a browser that can use
+  them - the related hosts.
 
 ## Requiring passkeys or security keys
 

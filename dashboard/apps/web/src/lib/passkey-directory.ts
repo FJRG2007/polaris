@@ -15,13 +15,21 @@
 
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
-import { describeClient, passkeyRelyingPartyId } from "@polaris/core";
+import { relatedOrigins } from "@/lib/auth";
+import { describeClient, passkeyHosts, passkeyRelyingPartyId } from "@polaris/core";
 
 export interface PasskeyView {
     id: string;
     name: string;
-    /** The address it signs in on. WebAuthn binds a credential to exactly one. */
+    /** The relying party it was made under. WebAuthn binds a credential to one. */
     host: string;
+    /** The hosts any browser signs in with it on: `host`, and for one made under
+     *  the main host, the instance's names under it. */
+    hosts: string[];
+    /** The other hosts the main host lists for its passkeys, where it signs in
+     *  only in a browser with Related Origin Requests. Empty for a passkey made on
+     *  any other address. */
+    relatedHosts: string[];
     /** The browser that registered it, and the system that browser was on.
      *  "Unknown browser" and "Unknown OS" on a row registered before Polaris
      *  recorded any of it. */
@@ -69,12 +77,21 @@ export async function listUserPasskeys(userId: string, userAgent?: string): Prom
         }
     });
     const hostOf = passkeyHostReader();
+    // One read of the live host list for every row; a failure only costs the
+    // related hosts, never the list itself.
+    const live = await Promise.resolve()
+        .then(() => relatedOrigins())
+        .catch(() => ({ main: null, hosts: [] as string[] }));
     return rows.map((row) => {
         const client = describeClient(row.userAgent, row.userAgentBrands, row.userAgentPlatform);
+        const host = hostOf(row.rpId);
+        const works = passkeyHosts(host, live.main, live.hosts);
         return {
             id: row.id,
             name: row.name?.trim() || "Unnamed passkey",
-            host: hostOf(row.rpId),
+            host,
+            hosts: works.own,
+            relatedHosts: works.related,
             browser: client.browser,
             os: client.os,
             ip: row.ip,

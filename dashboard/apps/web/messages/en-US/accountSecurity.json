@@ -201,7 +201,7 @@
             "columns": {
                 "device": "Device",
                 "address": "Address",
-                "domain": "Domain",
+                "domain": "Host",
                 "remembered": "Remembered",
                 "until": "Until"
             },

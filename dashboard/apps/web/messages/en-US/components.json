@@ -1,4 +1,9 @@
 {
+    "passkeyElsewhere": {
+        "browser": "{surface, select, app {This app can't use passkeys from {host} on this address.} other {This browser can't use passkeys from {host} on this address.}}",
+        "host": "Passkeys from {host} don't work on this address.",
+        "continue": "Continue on {host}"
+    },
     "polarBot": {
         "badge": "AI",
         "badgeHint": "An assistant, not a person",
@@ -1431,7 +1436,7 @@
         "app": "App",
         "system": "System",
         "address": "Address",
-        "domain": "Domain",
+        "domain": "Host",
         "lastActive": "Last active",
         "locked": "Locked",
         "sessionLockedHint": "This session only works from the address it was opened at",

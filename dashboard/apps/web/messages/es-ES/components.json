@@ -1,4 +1,9 @@
 {
+    "passkeyElsewhere": {
+        "browser": "{surface, select, app {Esta app no puede usar en esta dirección las llaves de acceso de {host}.} other {Este navegador no puede usar en esta dirección las llaves de acceso de {host}.}}",
+        "host": "Las llaves de acceso de {host} no funcionan en esta dirección.",
+        "continue": "Continuar en {host}"
+    },
     "polarBot": {
         "badge": "IA",
         "badgeHint": "Un asistente, no una persona",
@@ -1431,7 +1436,7 @@
         "app": "App",
         "system": "Sistema",
         "address": "Dirección",
-        "domain": "Dominio",
+        "domain": "Host",
         "lastActive": "Última vez",
         "locked": "Bloqueada",
         "sessionLockedHint": "Esta sesión solo funciona desde la dirección en la que se abrió",
