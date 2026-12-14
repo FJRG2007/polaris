@@ -68,6 +68,22 @@ export function removedFrom(folderId: string, now: number = Date.now()): Readonl
     return new Set(kept.keys());
 }
 
+/**
+ * Whether one uid was taken out of this folder, asked at the moment a row is
+ * about to be written for it.
+ *
+ * `withoutRemoved` alone was not enough. It filters a page once, before the
+ * pass reads the previews and threads and writes each row - a round trip to
+ * the mail server and several to the database per message - and a delete that
+ * landed in between removed the row, after which the pass wrote it again. The
+ * screen dropped the conversation, drew it again when that pass announced
+ * itself, and dropped it once more when the next pass noticed it was gone.
+ */
+export function isRemoved(folderId: string, uid: number, now: number = Date.now()): boolean {
+    const until = removed().get(folderId)?.get(uid);
+    return until !== undefined && until > now;
+}
+
 /** What of a fetch may be stored: everything but the uids removed from here. */
 export function withoutRemoved<T extends { uid: number }>(
     folderId: string,

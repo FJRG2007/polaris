@@ -40,7 +40,7 @@ import { addressesFrom, asJson } from "./json";
 import { recordAccountAttempt, recordAccountState } from "./accounts";
 import { missingFromWindow, nextCursor } from "./folder-window";
 import { reconcileDeletions } from "./reconcile-deletions";
-import { forgetRemoved, removedFrom, withoutRemoved } from "./removed-uids";
+import { forgetRemoved, isRemoved, removedFrom, withoutRemoved } from "./removed-uids";
 import { readUntilLanded } from "./settle-landing";
 import { getSetting } from "@/lib/setting-store";
 import { recordCredentialRefusal } from "./refused";
@@ -836,7 +836,14 @@ function fetchSince(
     uidNext: bigint,
     extraHeaders: readonly string[]
 ): Promise<Fetched[]> {
-    return collect(client, `${uidNext}:*`, { uid: true }, extraHeaders);
+    // `N:*` always includes the newest message, even when N is past every uid
+    // the folder has (RFC 3501 6.4.8), so a pass with nothing new read the newest
+    // message again and wrote its row again - every pass, and the newest message
+    // is the one most often deleted. Only what is at or past the cursor arrived.
+    const since = Number(uidNext);
+    return collect(client, `${uidNext}:*`, { uid: true }, extraHeaders).then((fetched) =>
+        fetched.filter((message) => message.uid >= since)
+    );
 }
 
 /** The newest page of a folder nobody has read yet, by sequence number, because
@@ -952,6 +959,9 @@ async function storeMessages(
             unstored.set(folder.id, skipped);
             continue;
         }
+        // Asked again here, not only at the top: the page was filtered before
+        // the previews were read, and a move or delete can have landed since.
+        if (isRemoved(folder.id, message.uid)) continue;
         stored += 1;
 
         const threadId = await threadFor(account.id, shape);
@@ -1035,6 +1045,13 @@ async function storeMessages(
             },
             select: { id: true, createdAt: true, updatedAt: true }
         });
+        // And once more after the write, for a delete that removed the row while
+        // it was being written: that row is this pass putting it back, and it
+        // goes before anything is announced or any rule sees it.
+        if (isRemoved(folder.id, message.uid)) {
+            await prisma.mailMessage.deleteMany({ where: { id: row.id } });
+            continue;
+        }
 
         // Only what is new gets the rules and the contact collection run over it:
         // a folder resynced from scratch must not re-file a year of mail or

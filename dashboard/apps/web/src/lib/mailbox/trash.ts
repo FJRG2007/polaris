@@ -164,7 +164,10 @@ export async function restoreFromTrash(
                             refused.push(refusal.lastRefusal(client));
                             continue;
                         }
-                        rememberRemoved(sourceId, going.map((message) => message.uid));
+                        rememberRemoved(
+                            sourceId,
+                            going.map((message) => message.uid)
+                        );
                         // The row goes with the move: the destination decides the
                         // uid, and a guessed one points at somebody else's mail.
                         await prisma.mailMessage.deleteMany({
@@ -243,6 +246,10 @@ export async function emptyFolderOfRole(
     await withImap(account, async (client) => {
         const lock = await client.getMailboxLock(folder.path);
         try {
+            // Every uid the server has, not only the ones held here: a message
+            // that landed a moment ago may be on its way into a row in a pass
+            // that is reading this folder now, and it is being destroyed too.
+            const listed = await client.search({ all: true }, { uid: true });
             // `all` is the server's own search, so this reaches every message in
             // the folder and not only the ones cached here.
             const emptied = await client.messageDelete({ all: true }, { uid: true });
@@ -251,10 +258,7 @@ export async function emptyFolderOfRole(
                     where: { folderId: folder.id },
                     select: { uid: true }
                 });
-                rememberRemoved(
-                    folder.id,
-                    held.map((row) => row.uid)
-                );
+                rememberRemoved(folder.id, [...(listed || []), ...held.map((row) => row.uid)]);
             }
         } finally {
             lock.release();
@@ -290,9 +294,17 @@ export async function emptyEveryFolderOfRole(
     });
     if (mine.length === 0) throw new MailAccessError();
     let dropped = 0;
+    // Every mailbox is tried, and a refusal is still said once they have been:
+    // answered as done, the screen settled an empty list that the next answer
+    // contradicted, and the mail came back.
+    let refused: unknown = null;
     for (const account of mine) {
-        dropped += await emptyFolderOfRole(userId, account.id, role).catch(() => 0);
+        dropped += await emptyFolderOfRole(userId, account.id, role).catch((caught: unknown) => {
+            refused ??= caught;
+            return 0;
+        });
     }
+    if (refused !== null) throw refused;
     return dropped;
 }
 
