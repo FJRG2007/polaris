@@ -3351,7 +3351,7 @@
         "close": "Close",
         "wrongPassword": "That password is not right.",
         "wrongCode": "That code does not match. Check it and try again.",
-        "invalidCode": "That is not a recovery code. Check it and try again.",
+        "invalidCode": "That is not a full recovery code. It has 32 letters and digits.",
         "passkeyUnavailable": "This passkey cannot unlock your chats here. Use another way.",
         "failed": "Could not unlock right now. Try again in a few minutes.",
         "lockBody": "Confirm your password so your other devices can open encrypted chats.",
