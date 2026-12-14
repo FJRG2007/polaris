@@ -347,6 +347,7 @@ model User {
     twoFactors          TwoFactor[]
     sessionStates       SessionState[]
     riskDevices         RiskDevice[]
+    sessionDevices      SessionDevice[]
     extensionSessions    ExtensionSession[]
     trustedDevices      TrustedDevice[]
     agentRunners        AgentRunner[]
@@ -2321,6 +2322,11 @@ model SessionState {
     limitHeldAt   DateTime?
     displacedAt   DateTime?
     newDeviceRule String?
+    // The physical device this session runs on (SessionDevice), joined only by
+    // cryptographic proof - the same browser mark, machine mark, device key or
+    // phone key (lib/device-sessions/device-registry). Null until resolved,
+    // which the sessions screen reads as a device of its own.
+    deviceId      String?   @db.Uuid
     createdAt  DateTime  @default(now())
 
     session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -2339,6 +2345,81 @@ model SessionState {
     // A lost device reaching the other accounts signed in on it.
     @@index([browserMark])
     @@index([machineMark])
+    @@index([deviceId])
+}
+
+// A physical device an account has used, as Account > Sessions lists it: every
+// session, command-line sign-in, extension and app on it, and every address it
+// has had. Rows join one device only on cryptographic proof that they share it
+// (SessionDeviceProof), never on how alike they look - two laptops of the same
+// model behind one router stay two devices. Outlives its sessions, so a browser
+// signed in again next month continues the same history.
+//
+// label..search are what the list is searched and cut by, written from the
+// member rows each time the list is read (lib/device-sessions/device-registry);
+// `facts` is what the native clients on it reported about the computer itself
+// (system version, hostname, app versions).
+model SessionDevice {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    userId      String   @db.Uuid
+    // The computer's own name, where a native client read it. Never a guess.
+    label       String?
+    // The system family (Windows, macOS, ...) and, where a native client said, its version.
+    os          String?
+    osVersion   String?
+    // Space-separated, lowercased, with a leading and trailing space so a cut
+    // matches a whole word: " chrome firefox ", " browser desktop cli ".
+    browsers    String   @default(" ")
+    apps        String   @default(" ")
+    // Space-separated country codes it has been seen from, and the lowercased
+    // text a search matches: names, systems, browsers, addresses, countries.
+    countries   String   @default(" ")
+    search      String   @default("")
+    facts       Json     @default("{}")
+    // Whether it has anything signed in right now; only those are listed.
+    live        Boolean  @default(true)
+    firstSeenAt DateTime @default(now())
+    lastSeenAt  DateTime @default(now())
+
+    user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+    proofs    SessionDeviceProof[]
+    addresses SessionDeviceAddress[]
+
+    @@index([userId, live, lastSeenAt])
+}
+
+// What proves a row is on a device: kind is browser (the HMAC browser mark),
+// machine (the HMAC machine mark), key (the per-account device key), phone (a
+// phone app key that signed a challenge), or a row of its own - cli, extension,
+// client - for a row that carries none of them and so is a device by itself.
+// Every value is already a keyed hash or a row id, never a raw identifier.
+model SessionDeviceProof {
+    userId   String @db.Uuid
+    kind     String
+    value    String
+    deviceId String @db.Uuid
+
+    device SessionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+    @@id([userId, kind, value])
+    @@index([deviceId])
+}
+
+// Every address a device has been seen at, with when, where, and the address it
+// moved here from when a session on it changed networks mid-use.
+model SessionDeviceAddress {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    deviceId    String   @db.Uuid
+    ip          String
+    country     String?
+    movedFrom   String?
+    firstSeenAt DateTime @default(now())
+    lastSeenAt  DateTime @default(now())
+
+    device SessionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+    @@unique([deviceId, ip])
+    @@index([deviceId, lastSeenAt])
 }
 
 // What the session risk engine knows about one session (lib/session-risk and

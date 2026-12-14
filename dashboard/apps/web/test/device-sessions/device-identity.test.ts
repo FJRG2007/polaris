@@ -58,7 +58,7 @@ describe("readDeviceId / readDeviceName", () => {
 });
 
 describe("groupByDevice", () => {
-    it("groups rows that share a reported key or a reported computer name", () => {
+    it("groups rows that share a reported key, never a reported computer name", () => {
         const groups = groupByDevice([
             {
                 id: "desktop",
@@ -69,7 +69,7 @@ describe("groupByDevice", () => {
                 current: true
             },
             { id: "cli", deviceKey: KEY_A, name: "DRAGON", os: "Windows", lastSeenAt: "2026-11-21T11:00:00.000Z" },
-            // Same reported name, no key: a terminal from before the key. Joins.
+            // Same reported name, no key: a terminal from before the key. Stays apart.
             { id: "old-cli", deviceKey: null, name: "DRAGON", os: "Windows", lastSeenAt: "2026-11-21T12:00:00.000Z" },
             { id: "laptop", deviceKey: KEY_B, name: null, os: "Unknown OS", lastSeenAt: null }
         ]);
@@ -79,8 +79,8 @@ describe("groupByDevice", () => {
             name: "DRAGON",
             os: "Windows",
             here: true,
-            lastSeenAt: "2026-11-21T12:00:00.000Z",
-            memberIds: ["desktop", "cli", "old-cli"]
+            lastSeenAt: "2026-11-21T11:00:00.000Z",
+            memberIds: ["desktop", "cli"]
         });
         expect(groups[1]).toMatchObject({ key: KEY_B, name: null, os: null, here: false });
         expect(groups[1]!.memberIds).toEqual(["laptop"]);

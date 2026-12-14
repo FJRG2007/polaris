@@ -110,7 +110,7 @@ export async function GET(
             });
 
             heartbeat = setInterval(() => write(": ping\n\n"), HEARTBEAT_MS);
-            untilShutdown(request.signal).addEventListener("abort", stop);
+            untilShutdown(request.signal, session?.sessionId).addEventListener("abort", stop);
         },
         cancel() {
             stop();

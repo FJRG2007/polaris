@@ -20,6 +20,7 @@ import { cache } from "react";
 import * as core from "@polaris/core";
 import { Prisma, prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
+import { cutOffSessions } from "@/lib/session-cutoff";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { recordEndedSession, type EndedReason } from "@/lib/ended-sessions";
 
@@ -335,7 +336,11 @@ async function activeSeat(
         }
         return null;
     }
-    if (!input.touch) return null;
+    // A device another one took over is paused, and so is one still waiting
+    // for a seat: its tabs left open must stop being fed too. A poll or a stream
+    // never claims a seat and never writes here - it is only turned away until
+    // the device takes one back with a request somebody made.
+    if (!input.touch) return state.displacedAt ? DEVICES_IN_USE_PATH : null;
     const cutoff = input.now.getTime() - limits.activeWindowMinutes * 60_000;
     const holdsSeat =
         !input.firstSight && !state.displacedAt && state.lastSeenAt.getTime() >= cutoff;
@@ -402,6 +407,9 @@ export async function takeOverSeat(
             where: { userId: state.userId, sessionId: { in: ids } },
             data: { displacedAt: now }
         });
+        // The streams those devices already hold open end now; reconnecting
+        // meets the guard, which turns a paused device away.
+        cutOffSessions(ids);
     }
     await prisma.sessionState.updateMany({
         where: { sessionId: state.sessionId },

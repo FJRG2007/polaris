@@ -22,12 +22,15 @@ import { blockedDevicesPage } from "@/lib/account-lists/blocked-devices";
 import {
     BLOCKED_DEVICE_FILTER_ALL,
     blockedDeviceListSchema,
+    SESSION_DEVICE_FILTER_ALL,
+    sessionDeviceListSchema,
     TRUSTED_DEVICE_FILTER_ALL,
     trustedDeviceListSchema
 } from "@/lib/account-lists/filters";
 import { listExtensionSessions } from "@/lib/extension/sessions";
 import { describeHeldTrustedDevice, listUserSessions } from "@/lib/session-directory";
 import { trustedDevicesPage } from "@/lib/account-lists/trusted-devices";
+import { sessionDeviceCountries, sessionDevicesPage } from "@/lib/account-lists/session-devices";
 import { prisma } from "@polaris/db";
 import { SealedDevicesCard } from "./sealed-devices-card";
 import { CompromisedDeviceCard, type CompromiseCandidate } from "./compromised-device-card";
@@ -43,6 +46,7 @@ export default async function SessionsPage() {
     // session and was listed only under the vault, so somebody who connected the
     // extension and came here to check found no trace of it.
     const [
+        devices,
         sessions,
         trusted,
         extensions,
@@ -53,6 +57,17 @@ export default async function SessionsPage() {
         sealedDevices,
         trustedTotal
     ] = await Promise.all([
+        // The signed-in devices' first page, which also records the account's
+        // devices - placing sessions from before devices were recorded. A
+        // failure leaves the list to ask again after the first paint.
+        sessionDevicesPage(
+            user,
+            sessionDeviceListSchema.parse({ query: "", filter: SESSION_DEVICE_FILTER_ALL }),
+            null
+        ).catch((error: unknown) => {
+            console.error("polaris: sessions by device not read:", error);
+            return undefined;
+        }),
         listUserSessions(user.id, user.sessionId),
         // The remembered devices' first page, once this browser's own pass has
         // been offered the description its request carries.
@@ -99,6 +114,9 @@ export default async function SessionsPage() {
             .catch(() => []),
         countTrustedDevices(user.id)
     ]);
+
+    // Read after the first page, which is what records the devices it reads.
+    const countries = devices ? await sessionDeviceCountries(user.id).catch(() => []) : [];
 
     // One browser, one row. A vault client let in under a connection is that
     // connection's own row above - same browser, same address, same press to end
@@ -166,6 +184,8 @@ export default async function SessionsPage() {
                 deviceSessions={terminals}
                 pinLength={pinLength}
                 blockedDevices={blockedDevices}
+                devices={devices}
+                countries={countries}
             />
             <CompromisedDeviceCard userId={user.id} candidates={candidates} />
             {sealedDevices.length > 0 ? (
