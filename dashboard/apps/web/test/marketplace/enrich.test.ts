@@ -135,9 +135,9 @@ describe("factsPatch", () => {
         expect(
             factsPatch({ source: "openrouter", paramsB: 8.03, contextTokens: 32_768 }, facts)
         ).toEqual({});
-        expect(factsPatch({ source: "models.dev", paramsB: null, contextTokens: null }, facts)).toEqual(
-            { paramsB: 8.03, contextTokens: 131_072 }
-        );
+        expect(
+            factsPatch({ source: "models.dev", paramsB: null, contextTokens: null }, facts)
+        ).toEqual({ paramsB: 8.03, contextTokens: 131_072 });
     });
 
     it("writes nothing that was not published", () => {

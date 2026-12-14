@@ -147,7 +147,11 @@ export async function enrichMarketplace(
             weightsRepo: { not: "" },
             OR: [{ enrichedAt: null }, { enrichedAt: { lt: stale } }]
         },
-        orderBy: [{ enrichedAt: { sort: "asc", nulls: "first" } }, { downloads: "desc" }, { id: "asc" }],
+        orderBy: [
+            { enrichedAt: { sort: "asc", nulls: "first" } },
+            { downloads: "desc" },
+            { id: "asc" }
+        ],
         select: { weightsRepo: true },
         take: ENRICH_BATCH * 4
     });

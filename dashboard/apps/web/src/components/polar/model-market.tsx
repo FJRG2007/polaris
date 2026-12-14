@@ -456,7 +456,10 @@ export function MarketSection({
                 canDownload
                     ? (model) => {
                           setOpened(null);
-                          setDownloading({ repo: localRepoOf(model) ?? model.modelId, name: model.name });
+                          setDownloading({
+                              repo: localRepoOf(model) ?? model.modelId,
+                              name: model.name
+                          });
                       }
                     : undefined
             }
@@ -590,15 +593,19 @@ export function MarketSection({
                             localRepo: repo,
                             kind: model.kind,
                             canDownload,
-                            installed:
-                                installed.has(repoKey(model)) || started?.phase === "done",
+                            installed: installed.has(repoKey(model)) || started?.phase === "done",
                             installing:
-                                started && (started.phase === "starting" || started.phase === "running")
+                                started &&
+                                (started.phase === "starting" || started.phase === "running")
                                     ? { percent: started.percent }
                                     : null,
                             target:
                                 target?.kind && target.id
-                                    ? { kind: target.kind, id: target.id, reason: target.reason ?? null }
+                                    ? {
+                                          kind: target.kind,
+                                          id: target.id,
+                                          reason: target.reason ?? null
+                                      }
                                     : null,
                             pending: !facts || (!facts.facts && !facts.refusal),
                             fit: facts?.fit ?? null,
@@ -621,7 +628,9 @@ export function MarketSection({
                                             );
                                     }}
                                     onOpenInstalled={() =>
-                                        repo ? void installs.openInstalled(repo, openDialog) : undefined
+                                        repo
+                                            ? void installs.openInstalled(repo, openDialog)
+                                            : undefined
                                     }
                                     onUse={(entryId) => void openInChat({ id: entryId })}
                                 />

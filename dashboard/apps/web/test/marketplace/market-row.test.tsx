@@ -60,7 +60,9 @@ describe("SpeedCell", () => {
         wrap(
             <SpeedCell
                 model={MODEL}
-                local={facts({ fit: { ...FIT, verdict: "no", tokensPerSecond: 0, memoryFits: false } })}
+                local={facts({
+                    fit: { ...FIT, verdict: "no", tokensPerSecond: 0, memoryFits: false }
+                })}
             />
         );
         expect(screen.getByText("Won't run")).toBeTruthy();
@@ -69,7 +71,12 @@ describe("SpeedCell", () => {
     });
 
     it("shows a measured speed instead of the estimate, and says so", () => {
-        wrap(<SpeedCell model={MODEL} local={facts({ measured: { tokensPerSecond: 12.3, answers: 7 } })} />);
+        wrap(
+            <SpeedCell
+                model={MODEL}
+                local={facts({ measured: { tokensPerSecond: 12.3, answers: 7 } })}
+            />
+        );
         expect(screen.getByText("Usable")).toBeTruthy();
         expect(screen.getByText("12.3 tok/s measured")).toBeTruthy();
     });
@@ -98,7 +105,11 @@ describe("RowActionButtons", () => {
                 busy={false}
                 {...on}
                 actions={{
-                    local: { kind: "install", target: { kind: "computer", id: "pc" }, quant: "Q4_K_M" },
+                    local: {
+                        kind: "install",
+                        target: { kind: "computer", id: "pc" },
+                        quant: "Q4_K_M"
+                    },
                     online: { kind: "use", entryId: "openrouter:x", providerName: "OpenRouter" },
                     reason: null
                 }}
@@ -120,7 +131,9 @@ describe("RowActionButtons", () => {
                 actions={{ local: { kind: "installing", percent: 40 }, online: null, reason: null }}
             />
         );
-        expect(screen.getByRole("button", { name: "Installing 40%" }).hasAttribute("disabled")).toBe(true);
+        expect(
+            screen.getByRole("button", { name: "Installing 40%" }).hasAttribute("disabled")
+        ).toBe(true);
         rerender(
             <MessagesWrapper>
                 <RowActionButtons

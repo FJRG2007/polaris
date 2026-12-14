@@ -91,7 +91,9 @@ export function SpeedCell({ model, local }: { model: MarketItem; local: CardFact
             data-speed-rating={rated.rating}
         >
             <span className="inline-flex items-center gap-1.5">
-                <Badge variant={RATING_TONE[rated.rating]}>{t(`rating.word.${rated.rating}`)}</Badge>
+                <Badge variant={RATING_TONE[rated.rating]}>
+                    {t(`rating.word.${rated.rating}`)}
+                </Badge>
                 {figure ? <span className="tabular-nums">{figure}</span> : null}
             </span>
             {rated.place ? (
@@ -157,7 +159,14 @@ export function useRowInstalls(onInstalled: () => void, onError: (message: strin
             const startedAt = Date.now();
             setInstalls((previous) => ({
                 ...previous,
-                [repo]: { phase: "starting", percent: null, chatHref: null, target, quant, startedAt }
+                [repo]: {
+                    phase: "starting",
+                    percent: null,
+                    chatHref: null,
+                    target,
+                    quant,
+                    startedAt
+                }
             }));
             const code = await send(target, { kind: "download", repo, quant });
             if (code) {
@@ -174,7 +183,14 @@ export function useRowInstalls(onInstalled: () => void, onError: (message: strin
             }
             setInstalls((previous) => ({
                 ...previous,
-                [repo]: { phase: "running", percent: null, chatHref: null, target, quant, startedAt }
+                [repo]: {
+                    phase: "running",
+                    percent: null,
+                    chatHref: null,
+                    target,
+                    quant,
+                    startedAt
+                }
             }));
         },
         [onError, t]
@@ -263,7 +279,10 @@ export function RowActionButtons({
                     size="xs"
                     variant="secondary"
                     asChild
-                    title={t("row.addKeyTitle", { name: model.name, provider: online.providerName })}
+                    title={t("row.addKeyTitle", {
+                        name: model.name,
+                        provider: online.providerName
+                    })}
                 >
                     <Link href={addKeyHref(online.provider)}>{t("row.addKey")}</Link>
                 </Button>

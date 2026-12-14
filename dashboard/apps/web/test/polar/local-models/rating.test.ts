@@ -56,7 +56,10 @@ describe("rateFit", () => {
 
     it("prefers a measured speed and says so", () => {
         expect(
-            rateFit({ verdict: "fits", tokensPerSecond: 60, placement: "gpu", memoryFits: true }, 12.34)
+            rateFit(
+                { verdict: "fits", tokensPerSecond: 60, placement: "gpu", memoryFits: true },
+                12.34
+            )
         ).toEqual({ rating: "usable", place: "vram", tokensPerSecond: 12.3, measured: true });
         expect(rateFit(null, 30)).toEqual({
             rating: "fast",

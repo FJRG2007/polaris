@@ -29,14 +29,26 @@ export async function onlineChoices(
     const keys = [...new Set(cards.map((card) => modelKeyOf(card.modelId)).filter(Boolean))];
     const rows = await prisma.modelMarketEntry.findMany({
         where: { modelKey: { in: keys }, source: { in: [...PROVIDER_SOURCES] } },
-        select: { id: true, source: true, modelId: true, modelKey: true, priceIn: true, priceOut: true },
+        select: {
+            id: true,
+            source: true,
+            modelId: true,
+            modelKey: true,
+            priceIn: true,
+            priceOut: true
+        },
         orderBy: { id: "asc" },
         take: ROWS_MOST
     });
     const byKey = new Map<string, OnlineRow[]>();
     for (const row of rows) {
         const list = byKey.get(row.modelKey) ?? [];
-        list.push({ id: row.id, target: targetOf(row), priceIn: row.priceIn, priceOut: row.priceOut });
+        list.push({
+            id: row.id,
+            target: targetOf(row),
+            priceIn: row.priceIn,
+            priceOut: row.priceOut
+        });
         byKey.set(row.modelKey, list);
     }
     const hasKey = (provider: string) => sources.has(provider);
