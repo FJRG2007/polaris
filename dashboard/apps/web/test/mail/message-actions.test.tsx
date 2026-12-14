@@ -267,6 +267,8 @@ describe("reply to all", () => {
         });
         draw([received, mine]);
         // The top of the pane (icon) and the row under the conversation (words).
-        expect(screen.getAllByRole("button", { name: /^Reply to (everybody|all)$/ }).length).toBeGreaterThanOrEqual(2);
+        expect(
+            screen.getAllByRole("button", { name: /^Reply to (everybody|all)$/ }).length
+        ).toBeGreaterThanOrEqual(2);
     });
 });

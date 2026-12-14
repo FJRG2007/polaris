@@ -824,7 +824,11 @@ export function ThreadView({
                         <Reply className="size-4 shrink-0" aria-hidden />
                         {t("thread.reply")}
                     </Button>
-                    <Button variant="secondary" disabled={answering} onClick={() => answer("reply-all")}>
+                    <Button
+                        variant="secondary"
+                        disabled={answering}
+                        onClick={() => answer("reply-all")}
+                    >
                         <ReplyAll className="size-4 shrink-0" aria-hidden />
                         {t("view.replyAll")}
                     </Button>
