@@ -6,12 +6,16 @@
  * (`route-manager`), and answers with what is known now rather than waiting on
  * it. The player POSTs what it sees - frames dropped, the picture's size, a
  * stall - which is the quality of the active route as the viewer experiences it.
+ * Only a report from whoever manages the place is recorded against the route; a
+ * visitor's stall asks for a probe instead, so a borrowed view cannot move the
+ * camera for everyone.
  *
  * Server names are for whoever manages the place; a visitor lent the camera is
  * told the kind of route and nothing about the machines behind it.
  */
 
 import { z } from "zod";
+import { createHash } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { homeInstall } from "../../../../../../lib/access";
 import { mayWatchCamera } from "../../../../../../lib/sharing";
@@ -60,10 +64,27 @@ export async function GET(
     // and the answer below is what is known now. The next poll carries it.
     if (camera.enabled && !camera.privacy) void routing.probeIfDue(camera, true);
     const status = await routing.routeStatus(camera);
-    const routes = manages
-        ? status.routes
-        : status.routes.map((route) => ({ ...route, name: null }));
-    return Response.json({ ...status, routes }, { headers: NO_STORE });
+    if (manages) return Response.json(status, { headers: NO_STORE });
+    const opaque = (id: string | null) => (id === null ? null : visitorRouteId(camera.id, id));
+    return Response.json(
+        {
+            ...status,
+            active: opaque(status.active),
+            routes: status.routes.map((route) => ({ ...route, id: opaque(route.id), name: null }))
+        },
+        { headers: NO_STORE }
+    );
+}
+
+/**
+ * A route's id as a visitor sees it: a server route becomes a stable token that
+ * says nothing about the machine, so the viewer can still tell routes apart and
+ * notice a switch.
+ */
+function visitorRouteId(cameraId: string, routeId: string): string {
+    if (!routeId.startsWith("server:")) return routeId;
+    const token = createHash("sha256").update(`${cameraId}\n${routeId}`).digest("hex");
+    return `server:${token.slice(0, 16)}`;
 }
 
 export async function POST(
@@ -74,8 +95,13 @@ export async function POST(
     if (found instanceof Response) return found;
     const parsed = playbackReportSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return new Response("Bad request", { status: 400 });
-    const { camera } = found;
+    const { camera, manages } = found;
     const report = parsed.data;
+    if (!manages) {
+        if (report.stalled && camera.enabled && !camera.privacy)
+            void routing.probeIfDue(camera, true);
+        return new Response(null, { status: 204, headers: NO_STORE });
+    }
     const active = routing.activeOf(camera).id;
     routing.reportOutcome(
         camera.id,

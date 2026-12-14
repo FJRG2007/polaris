@@ -30,7 +30,7 @@ export function routeLabel(
         return route.name
             ? t("cameraRoutes.server", { name: route.name })
             : t("cameraRoutes.serverUnnamed");
-    return route.id === "cloud:tapo" ? t("cameraRoutes.cloud.tapo") : route.id;
+    return route.id === "cloud:tapo" ? t("cameraRoutes.cloud.tapo") : t("cameraRoutes.cloud.other");
 }
 
 /** Frames the player dropped since the last report, as a share, or null. */

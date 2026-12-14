@@ -83,7 +83,11 @@ export function CameraRoutes({ cameraId }: { cameraId: string }) {
             ) : failed ? (
                 <p className="text-[0.75rem] text-muted-foreground">{t("cameraRoutes.failed")}</p>
             ) : (
-                <div className="flex flex-col gap-1.5" aria-label={t("cameraRoutes.loading")}>
+                <div
+                    className="flex flex-col gap-1.5"
+                    aria-busy="true"
+                    aria-label={t("cameraRoutes.loading")}
+                >
                     <Skeleton className="h-12 w-full" />
                     <Skeleton className="h-12 w-full" />
                 </div>

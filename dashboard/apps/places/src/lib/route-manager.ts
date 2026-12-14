@@ -50,6 +50,12 @@ export const BACKGROUND_PROBE_MS = 10 * 60_000;
 const SERVERS_TTL_MS = 60_000;
 /** Bounded, so a deployment with many cameras cannot grow this without end. */
 const MOST_CAMERAS = 5_000;
+/** How long a route that just failed is skipped by a request that only tries it. */
+export const RETRY_AFTER_MS = VIEWING_PROBE_MS;
+/** Targets in one server command, so the command line stays well under a shell's limit. */
+const KNOCKS_PER_EXEC = 200;
+/** Sockets this machine opens at once in one probe round. */
+const LOCAL_KNOCKS_AT_ONCE = 100;
 
 /** A camera as the route manager needs it. */
 export interface RoutedCamera {
@@ -220,7 +226,10 @@ export async function switchRoute(
         where: { id: camera.id, activeRoute: camera.activeRoute },
         data: { activeRoute: to, routeChangedAt: new Date() }
     });
-    if (moved.count === 0) return false;
+    if (moved.count === 0) {
+        if (options.alreadyPublished) await releaseUnlessActive(camera.id, to);
+        return false;
+    }
     console.info(`[places] camera ${camera.id} route ${from} -> ${to} (${reason})`);
     await Promise.allSettled([
         options.alreadyPublished ? null : publishOn(camera, to),
@@ -249,6 +258,29 @@ async function releaseFrom(cameraId: string, from: plan.RouteId, to: plan.RouteI
     if (!before || before === plan.relayServerOf(to)) return;
     const endpoint = await relayEndpoint(before).catch(() => null);
     if (endpoint) await unpublishCamera(endpoint, cameraId);
+}
+
+/**
+ * Take a camera off a route's relay unless the route the camera is on now runs
+ * through that same relay: a route that was only tried must not keep a claim on
+ * the camera's one connection.
+ */
+async function releaseUnlessActive(cameraId: string, route: plan.RouteId): Promise<void> {
+    const server = plan.relayServerOf(route);
+    if (!server) return;
+    const now = await prisma.camera
+        .findFirst({ where: { id: cameraId }, select: { activeRoute: true, reachVia: true } })
+        .catch(() => null);
+    if (!now) return;
+    if (plan.relayServerOf(activeOf({ ...now, routeChangedAt: null }).id) === server) return;
+    const endpoint = await relayEndpoint(server).catch(() => null);
+    if (endpoint) await unpublishCamera(endpoint, cameraId).catch(() => undefined);
+}
+
+/** Whether a route failed so recently that a request should not try it again yet. */
+function failedRecently(health: plan.RouteHealth | undefined, now: number): boolean {
+    const last = health?.samples.at(-1);
+    return !!last && !last.ok && now - last.at < RETRY_AFTER_MS;
 }
 
 /** Decide, and switch if the decision says so. */
@@ -290,20 +322,23 @@ export async function onBestRoute<T>(
         const fallback = routes.find((route) => route.preferred);
         if (fallback) order.push(fallback);
     }
+    const health = healthOf(camera.id);
     for (const route of order) {
         const server = route.relayServer;
         if (!server || route.id === options.exclude) continue;
+        const tried = route.id !== active;
         const started = Date.now();
-        const endpoint =
-            route.id === active
-                ? await relayEndpoint(server).catch(() => null)
-                : // Not kept warm while it is only being tried: a second held
-                  // connection to a camera that allows one. Once it carries the
-                  // camera the warm pass keeps it, as for any other.
-                  await publishOn(camera, route.id, false).catch(() => null);
+        if (tried && failedRecently(health.get(route.id), started)) continue;
+        const endpoint = tried
+            ? // Not kept warm while it is only being tried: a second held
+              // connection to a camera that allows one. Once it carries the
+              // camera the warm pass keeps it, as for any other.
+              await publishOn(camera, route.id, false).catch(() => null)
+            : await relayEndpoint(server).catch(() => null);
         const value = endpoint ? await use(endpoint, route.id).catch(() => null) : null;
         if (value === null) {
             reportOutcome(camera.id, route.id, { ok: false, latencyMs: null });
+            if (tried && endpoint) await releaseUnlessActive(camera.id, route.id);
             continue;
         }
         reportOutcome(camera.id, route.id, { ok: true, latencyMs: Date.now() - started });
@@ -314,30 +349,84 @@ export async function onBestRoute<T>(
     return null;
 }
 
-async function knockAll(
-    camera: RoutedCamera,
-    routes: readonly plan.CameraRoute[]
-): Promise<Map<plan.RouteId, Knock>> {
-    const servers = await relayServers();
-    const port = knockPort(camera);
-    const knocks = new Map<plan.RouteId, Knock>();
-    await Promise.all(
-        routes.map(async (route) => {
-            if (!route.relayServer) return;
-            if (route.relayServer === "local") {
-                knocks.set(route.id, await knockLocal(camera.address, port));
-                return;
+/** One camera's routes, as a probe round knocks on them. */
+interface ProbeJob {
+    readonly camera: RoutedCamera;
+    readonly routes: readonly plan.CameraRoute[];
+}
+
+interface KnockTarget {
+    readonly cameraId: string;
+    readonly route: plan.RouteId;
+    readonly address: string;
+    readonly port: number;
+}
+
+async function inChunks<T>(
+    items: readonly T[],
+    size: number,
+    run: (chunk: readonly T[]) => Promise<void>
+): Promise<void> {
+    for (let index = 0; index < items.length; index += size)
+        await run(items.slice(index, index + size));
+}
+
+/**
+ * Knock on every route of every camera given: this machine's knocks a bounded
+ * number at a time, and one command per server carrying every camera that
+ * server is a route for, servers in parallel.
+ */
+async function knockAll(jobs: readonly ProbeJob[]): Promise<Map<string, Map<plan.RouteId, Knock>>> {
+    const servers = new Map((await relayServers()).map((server) => [server.serverId, server]));
+    const found = new Map<string, Map<plan.RouteId, Knock>>();
+    const local: KnockTarget[] = [];
+    const remote = new Map<string, KnockTarget[]>();
+    for (const { camera, routes } of jobs) {
+        const knocks = new Map<plan.RouteId, Knock>();
+        found.set(camera.id, knocks);
+        const port = knockPort(camera);
+        for (const route of routes) {
+            if (!route.relayServer) continue;
+            knocks.set(route.id, { ok: false, latencyMs: null });
+            const target = { cameraId: camera.id, route: route.id, address: camera.address, port };
+            if (route.relayServer === "local") local.push(target);
+            else if (servers.has(route.relayServer)) {
+                const onServer = remote.get(route.relayServer) ?? [];
+                onServer.push(target);
+                remote.set(route.relayServer, onServer);
             }
-            const server = servers.find((one) => one.serverId === route.relayServer);
-            const answer = server
-                ? await knockFromServer(server.serverId, server.ownerId, [
-                      { key: "0", address: camera.address, port }
-                  ]).catch(() => new Map<string, Knock>())
-                : new Map<string, Knock>();
-            knocks.set(route.id, answer.get("0") ?? { ok: false, latencyMs: null });
-        })
-    );
-    return knocks;
+        }
+    }
+    const record = (target: KnockTarget, knock: Knock) =>
+        found.get(target.cameraId)?.set(target.route, knock);
+    await Promise.all([
+        inChunks(local, LOCAL_KNOCKS_AT_ONCE, async (chunk) => {
+            await Promise.all(
+                chunk.map(async (target) =>
+                    record(target, await knockLocal(target.address, target.port))
+                )
+            );
+        }),
+        ...[...remote].map(([serverId, targets]) =>
+            inChunks(targets, KNOCKS_PER_EXEC, async (chunk) => {
+                const server = servers.get(serverId)!;
+                const answer = await knockFromServer(
+                    server.serverId,
+                    server.ownerId,
+                    chunk.map((target, index) => ({
+                        key: String(index),
+                        address: target.address,
+                        port: target.port
+                    }))
+                ).catch(() => new Map<string, Knock>());
+                chunk.forEach((target, index) => {
+                    const knock = answer.get(String(index));
+                    if (knock) record(target, knock);
+                });
+            })
+        )
+    ]);
+    return found;
 }
 
 /** What the relay on the active route received for this camera since the last
@@ -361,6 +450,37 @@ async function activeBitrate(
     return Math.round(((value - before.value) * 8) / (now - before.at));
 }
 
+/** Whether the route a camera is on is no longer one of its routes - its relay is gone. */
+function strandedOn(camera: RoutedCamera, routes: readonly plan.CameraRoute[]): boolean {
+    const active = activeOf(camera).id;
+    return !routes.some((route) => route.id === active);
+}
+
+/** The routes a probe round knocks on, or null when the camera needs none. */
+async function probeJob(camera: RoutedCamera, viewing: boolean): Promise<ProbeJob | null> {
+    const routes = (await routesFor(camera)).filter((route) => route.relayServer);
+    if (routes.length < 2 && !viewing && !strandedOn(camera, routes)) return null;
+    return { camera, routes };
+}
+
+/** Record what a probe round found for one camera, then decide. */
+async function settle(
+    job: ProbeJob,
+    knocks: ReadonlyMap<plan.RouteId, Knock>,
+    bitrate: number | null
+): Promise<void> {
+    const { camera, routes } = job;
+    const active = activeOf(camera).id;
+    for (const [route, knock] of knocks) {
+        reportOutcome(camera.id, route, {
+            ok: knock.ok,
+            latencyMs: knock.latencyMs,
+            ...(route === active && bitrate !== null ? { bitrateKbps: bitrate } : {})
+        });
+    }
+    if (routes.length > 1 || strandedOn(camera, routes)) await decide(camera);
+}
+
 /**
  * Measure every route of a camera if it is due, then decide.
  *
@@ -373,21 +493,14 @@ export async function probeIfDue(camera: RoutedCamera, viewing: boolean): Promis
     if (entry.probing) return entry.probing;
     if (Date.now() - entry.probedAt < due) return;
     entry.probing = (async () => {
-        const routes = (await routesFor(camera)).filter((route) => route.relayServer);
-        if (routes.length < 2 && !viewing) return;
+        const job = await probeJob(camera, viewing);
+        if (!job) return;
         const active = activeOf(camera).id;
         const [knocks, bitrate] = await Promise.all([
-            knockAll(camera, routes),
+            knockAll([job]),
             viewing ? activeBitrate(camera, entry, active) : Promise.resolve(null)
         ]);
-        for (const [route, knock] of knocks) {
-            reportOutcome(camera.id, route, {
-                ok: knock.ok,
-                latencyMs: knock.latencyMs,
-                ...(route === active && bitrate !== null ? { bitrateKbps: bitrate } : {})
-            });
-        }
-        if (routes.length > 1) await decide(camera);
+        await settle(job, knocks.get(camera.id) ?? new Map(), bitrate);
     })()
         .catch((error) => console.warn("[places] camera route probe failed", error))
         .finally(() => {
@@ -419,7 +532,12 @@ export async function sweepRoutes(): Promise<{ probed: number }> {
     // Only this machine runs a relay: every camera has the one route it has.
     if (servers.every((server) => server.serverId === "local")) {
         const remote = await prisma.camera.count({
-            where: { reachVia: { startsWith: "server:" } }
+            where: {
+                OR: [
+                    { reachVia: { startsWith: "server:" } },
+                    { activeRoute: { startsWith: "server:" } }
+                ]
+            }
         });
         if (remote === 0) return { probed: 0 };
     }
@@ -428,15 +546,36 @@ export async function sweepRoutes(): Promise<{ probed: number }> {
         select: ROUTED_CAMERA_SELECT,
         take: MOST_CAMERAS
     });
-    let probed = 0;
+    const jobs: ProbeJob[] = [];
     for (const camera of cameras) {
         if (!probesInBackground(camera)) continue;
         const entry = measuredOf(camera.id);
-        if (Date.now() - entry.probedAt < BACKGROUND_PROBE_MS) continue;
-        await probeIfDue(camera, false);
-        probed += 1;
+        if (entry.probing || Date.now() - entry.probedAt < BACKGROUND_PROBE_MS) continue;
+        const job = await probeJob(camera, false);
+        if (job) jobs.push(job);
+        else entry.probedAt = Date.now();
     }
-    return { probed };
+    if (jobs.length === 0) return { probed: 0 };
+    const round = (async () => {
+        const knocks = await knockAll(jobs);
+        for (const job of jobs) {
+            await settle(job, knocks.get(job.camera.id) ?? new Map(), null).catch((error) =>
+                console.warn("[places] camera route probe failed", error)
+            );
+        }
+    })().catch((error) => console.warn("[places] camera route pass failed", error));
+    const entries = jobs.map((job) => measuredOf(job.camera.id));
+    for (const entry of entries) entry.probing = round;
+    try {
+        await round;
+    } finally {
+        const now = Date.now();
+        for (const entry of entries) {
+            entry.probedAt = now;
+            if (entry.probing === round) entry.probing = null;
+        }
+    }
+    return { probed: jobs.length };
 }
 
 /** A camera's routes as the viewer and the settings show them. */

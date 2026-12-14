@@ -28,6 +28,9 @@ interface Row {
 }
 
 let row: Row;
+let others: Row[] = [];
+let localOnly = false;
+const serverExecs: number[] = [];
 /** What each relay does when asked for the stream: "ok", "drop" (sends a
  *  little, then the connection dies) or "down". */
 let relays: Record<string, "ok" | "drop" | "down">;
@@ -42,8 +45,13 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         camera: {
             findFirst: async () => ({ ...row }),
-            findMany: async () => [{ ...row }],
-            count: async () => 0,
+            findMany: async () => [{ ...row }, ...others],
+            count: async () =>
+                [row, ...others].filter(
+                    (one) =>
+                        one.reachVia.startsWith("server:") ||
+                        (one.activeRoute ?? "").startsWith("server:")
+                ).length,
             updateMany: async ({
                 where,
                 data
@@ -59,7 +67,7 @@ vi.mock("@polaris/db", () => ({
         installedApp: {
             findMany: async () => [
                 { ownerId: "owner-1", targetId: "target-local" },
-                { ownerId: "owner-1", targetId: "target-home" }
+                ...(localOnly ? [] : [{ ownerId: "owner-1", targetId: "target-home" }])
             ]
         },
         deployTarget: {
@@ -78,7 +86,10 @@ vi.mock("@polaris-app/places/src/lib/cameras", () => ({
 
 vi.mock("@polaris-app/places/src/lib/route-probe", () => ({
     knockLocal: async () => knocks.local,
-    knockFromServer: async () => new Map([["0", knocks.server]])
+    knockFromServer: async (_host: string, _owner: string, targets: { key: string }[]) => {
+        serverExecs.push(targets.length);
+        return new Map(targets.map((target) => [target.key, knocks.server]));
+    }
 }));
 
 function stream(kind: "ok" | "drop"): ReadableStream<Uint8Array> {
@@ -137,6 +148,9 @@ beforeEach(() => {
     routing.forgetRoutes();
     published.length = 0;
     released.length = 0;
+    serverExecs.length = 0;
+    others = [];
+    localOnly = false;
     row = {
         id: "cam-1",
         installedAppId: "install-1",
@@ -192,6 +206,41 @@ describe("camera route failover", () => {
             "The camera is not answering"
         );
         expect(row.activeRoute).toBeNull();
+        // The route that was only tried is taken off its relay again.
+        expect(published).toEqual(["srv-home"]);
+        expect(released).toEqual(["srv-home"]);
+
+        // A request right after does not hand the camera to it again.
+        await expect(live.cameraStream("install-1", "cam-1", "main")).rejects.toThrow();
+        expect(published).toEqual(["srv-home"]);
+
+        // Once the cool-down has passed it is tried again.
+        vi.setSystemTime(START + routing.RETRY_AFTER_MS);
+        await expect(live.cameraStream("install-1", "cam-1", "main")).rejects.toThrow();
+        expect(published).toEqual(["srv-home", "srv-home"]);
+    });
+
+    it("knocks on every due camera with one command per server", async () => {
+        others = [1, 2, 3].map((index) => ({
+            ...row,
+            id: `cam-${index + 1}`,
+            address: `192.0.2.${10 + index}`
+        }));
+        knocks.local = { ok: true, latencyMs: 5 };
+        expect(await routing.sweepRoutes()).toEqual({ probed: 4 });
+        expect(serverExecs).toEqual([4]);
+        expect(routing.healthOf("cam-3").get("server:srv-home")?.samples).toHaveLength(1);
+        // Not due again until the background cadence has passed.
+        expect(await routing.sweepRoutes()).toEqual({ probed: 0 });
+    });
+
+    it("moves a camera off a server whose relay is gone, even with one route left", async () => {
+        localOnly = true;
+        row = { ...row, activeRoute: "server:srv-gone", routeChangedAt: new Date(START) };
+        knocks.local = { ok: true, latencyMs: 5 };
+        expect(await routing.sweepRoutes()).toEqual({ probed: 1 });
+        expect(row.activeRoute).toBe("direct");
+        expect(relayServerFor(row.reachVia, row.activeRoute)).toBe("local");
     });
 
     it("switches back once the better route has been steady past the dwell time", async () => {

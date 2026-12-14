@@ -3482,9 +3482,10 @@
         "hint": "Polaris usa la ruta más estable y cambia sola cuando una falla.",
         "direct": "Directa",
         "server": "A través de {name}",
-        "serverUnnamed": "A través de un servidor de Polaris",
+        "serverUnnamed": "Por un servidor de Polaris",
         "cloud": {
-            "tapo": "Nube de TP-Link"
+            "tapo": "Nube de TP-Link",
+            "other": "Nube de marca"
         },
         "preferred": "Preferida",
         "switched": "Cambiado a {route}",
@@ -3494,7 +3495,7 @@
         "resolution": "{height}p",
         "states": {
             "active": "En uso",
-            "standby": "Disponible",
+            "standby": "Lista",
             "down": "No llega",
             "untested": "Sin medir",
             "unavailable": "No disponible"

@@ -3484,7 +3484,8 @@
         "server": "Through {name}",
         "serverUnnamed": "Through a Polaris server",
         "cloud": {
-            "tapo": "TP-Link cloud"
+            "tapo": "TP-Link cloud",
+            "other": "Maker's cloud"
         },
         "preferred": "Preferred",
         "switched": "Switched to {route}",

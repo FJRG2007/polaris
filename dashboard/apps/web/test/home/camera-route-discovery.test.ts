@@ -198,6 +198,31 @@ describe("the routes the viewer polls", () => {
             "server",
             "cloud"
         ]);
+        const ids = body.routes.map((route: { id: string }) => route.id);
+        expect(JSON.stringify(body)).not.toMatch(/host-cabin|host-gateway/);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(body.active).toBe(ids[0]);
+        expect(ids[1]).toBe("direct");
+        const again = await (await api.GET(new Request("http://polaris.invalid"), params)).json();
+        expect(again.routes.map((route: { id: string }) => route.id)).toEqual(ids);
+    });
+
+    it("does not count a visitor's stall against the route", async () => {
+        manages = false;
+        const response = await api.POST(
+            new Request("http://polaris.invalid", {
+                method: "POST",
+                body: JSON.stringify({
+                    droppedRatio: null,
+                    width: null,
+                    height: null,
+                    stalled: true
+                })
+            }),
+            { params: Promise.resolve({ id: "cam-1" }) }
+        );
+        expect(response.status).toBe(204);
+        expect(routing.healthOf("cam-1").get("server:host-cabin")?.failures ?? 0).toBe(0);
     });
 
     it("takes the player's report only in its own shape", async () => {
