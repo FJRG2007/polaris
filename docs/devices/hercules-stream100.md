@@ -199,8 +199,10 @@ only; no code was copied.
   zero Polaris used to send they were black lines over every page, the lock
   page too (BUG-0393). Polaris keeps style 0 and sends as the color what its
   pages are drawn on under those lines, averaged (`screen::separator_color`),
-  sent again with the palette when the look changes: on a plain background
-  they vanish, over a picture they take its tone. The styles 0-5 are passed to
+  or on the lock page that page's own median color under them
+  (`screen::page_separator_color`), sent again with the palette when the look
+  changes or the lock page comes or goes: on a plain background they vanish,
+  over a picture they take its tone. The styles 0-5 are passed to
   the firmware as they are; what each one draws has not been read.
 
 ### Other sources checked (2026-11-26)

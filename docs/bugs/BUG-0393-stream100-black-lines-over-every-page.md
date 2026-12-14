@@ -27,8 +27,12 @@ The configuration's action-zone color is now what Polaris' pages are drawn on
 under those lines, averaged (`screen::separator_color`, `display::screen_configuration`).
 On a plain background, and on the lock page with the Polaris mark, the lines are
 the background's own color and cannot be seen; over a background picture they
-take the picture's average tone instead of black. A new look sends the
-configuration again with its palette, on the first tile of its redraw.
+take the picture's average tone instead of black. While the lock page is up the
+color is read from that page instead (`screen::page_separator_color`): the
+color the mark sits on even when the look has a background picture, or the
+lock image's own tone, taking each channel's median since the line crosses the
+mark. A new look, and the lock page coming or going, sends the configuration
+again with its palette, on the first tile of its redraw.
 
 ## Not known
 
@@ -42,4 +46,7 @@ faintly in its average tone; a style without them would remove that.
   `the_firmware_separators_take_the_background_color_not_black`,
   `another_look_sends_its_separator_color_with_its_palette`, and the first-page
   set-up test, which now expects the colored configuration.
+- `crates/polaris-stream100/src/screen.rs`:
+  `the_polaris_lock_over_a_background_picture_takes_the_plain_color_for_its_lines`
+  and `a_lock_image_gives_its_own_tone_to_the_lines`.
 - Not run on a Stream 100.

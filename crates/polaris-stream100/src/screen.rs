@@ -999,13 +999,8 @@ fn base(theme: &Theme) -> &[(u8, u8, u8)] {
 /// they take its own tone instead of cutting it with black lines.
 pub fn separator_color(theme: &Theme) -> (u8, u8, u8) {
     let pixels = base(theme);
-    let row = display::SEPARATOR_ROW;
-    let across = (row - 1..=row + 1).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
-    let down = display::SEPARATOR_COLUMNS.iter().flat_map(|column| {
-        (column - 1..=column + 1).flat_map(|x| (row..HEIGHT).map(move |y| (x, y)))
-    });
     let (mut sum, mut count) = ([0u64; 3], 0u64);
-    for (x, y) in across.chain(down) {
+    for (x, y) in separator_pixels() {
         let (red, green, blue) = pixels[y * WIDTH + x];
         sum[0] += u64::from(red);
         sum[1] += u64::from(green);
@@ -1014,6 +1009,55 @@ pub fn separator_color(theme: &Theme) -> (u8, u8, u8) {
     }
     let mean = |total: u64| (total / count) as u8;
     (mean(sum[0]), mean(sum[1]), mean(sum[2]))
+}
+
+/// The separators' color for the page `screen` shows: [`separator_color`],
+/// or, while the lock page is up, what that page is drawn in under them. The
+/// row runs through the Polaris mark, so the lock page takes each channel's
+/// median rather than its average: the lines vanish on the color the mark
+/// sits on instead of tinting all of it, and a lock image still gives its tone.
+pub fn page_separator_color(screen: &Screen) -> (u8, u8, u8) {
+    let (true, Some(lock)) = (screen.shows_lock(), &screen.theme.lock) else {
+        return separator_color(&screen.theme);
+    };
+    let pixels = base(&screen.theme);
+    let mut counts = [[0u32; 256]; 3];
+    let mut total = 0u32;
+    for (x, y) in separator_pixels() {
+        let under = pixels[y * WIDTH + x];
+        let (red, green, blue) = if x < lock.width && y < lock.height {
+            let at = (y * lock.width + x) * 4;
+            let source = &lock.rgba[at..at + 4];
+            theme::mix(under, (source[0], source[1], source[2]), source[3])
+        } else {
+            under
+        };
+        counts[0][usize::from(red)] += 1;
+        counts[1][usize::from(green)] += 1;
+        counts[2][usize::from(blue)] += 1;
+        total += 1;
+    }
+    let median = |counts: &[u32; 256]| {
+        let mut seen = 0;
+        counts
+            .iter()
+            .position(|count| {
+                seen += count;
+                seen * 2 > total
+            })
+            .unwrap_or(0) as u8
+    };
+    (median(&counts[0]), median(&counts[1]), median(&counts[2]))
+}
+
+/// The pixels the separators ([`display::SEPARATOR_ROW`]) are drawn over.
+fn separator_pixels() -> impl Iterator<Item = (usize, usize)> {
+    let row = display::SEPARATOR_ROW;
+    let across = (row - 1..=row + 1).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+    let down = display::SEPARATOR_COLUMNS.iter().flat_map(move |column| {
+        (column - 1..=column + 1).flat_map(move |x| (row..HEIGHT).map(move |y| (x, y)))
+    });
+    across.chain(down)
 }
 
 /// The box `(x0, y0)..(x1, y1)` of `pixels` blurred: a box blur of
@@ -1587,7 +1631,7 @@ pub struct Painter {
     setup_due: bool,
     /// A new brightness rides on the next tile, or goes alone.
     brightness_due: bool,
-    /// The screen configuration the newest page wants ([`separator_color`]).
+    /// The screen configuration the newest page wants ([`page_separator_color`]).
     configuration: Option<[u8; 16]>,
     /// The screen configuration the panel has; a new look sends it again.
     configured: Option<[u8; 16]>,
@@ -1693,9 +1737,7 @@ impl Painter {
         }
         self.next_cache.set(None);
         self.held = None;
-        self.configuration = Some(display::screen_configuration(separator_color(
-            &screen.theme,
-        )));
+        self.configuration = Some(display::screen_configuration(page_separator_color(screen)));
         let Some(mut frame) = render(screen) else {
             if self.set_up || previous.is_none() {
                 self.queue.push_back([&SCREEN_OFF[..], &[END]].concat());
@@ -2274,6 +2316,58 @@ mod tests {
         let unlocked = render(&screen).expect("a page");
         screen.locked = true;
         assert_eq!(render(&screen).expect("the page").pixels, unlocked.pixels);
+    }
+
+    fn color(color: (u8, u8, u8)) -> [i32; 3] {
+        [i32::from(color.0), i32::from(color.1), i32::from(color.2)]
+    }
+
+    #[test]
+    fn the_polaris_lock_over_a_background_picture_takes_the_plain_color_for_its_lines() {
+        let theme = Arc::new(Theme::new(&Look {
+            background_color: "#203040".into(),
+            background_image: picture_url(|_, _| [200, 40, 40]),
+            ..Look::default()
+        }));
+        let mut screen = page(theme, [Some(40); 4]);
+        let unlocked = page_separator_color(&screen);
+        assert!(near(color(unlocked), [200, 40, 40]), "{unlocked:?}");
+        screen.locked = true;
+        let locked = page_separator_color(&screen);
+        assert_eq!(locked, (0x20, 0x30, 0x40));
+        let frame = render(&screen).expect("the lock page");
+        let shown = pixel_at(&frame, 4, display::SEPARATOR_ROW);
+        assert!(near(color(locked), shown), "{locked:?} over {shown:?}");
+    }
+
+    #[test]
+    fn a_lock_image_gives_its_own_tone_to_the_lines() {
+        let theme = Arc::new(Theme::new(&Look {
+            background_color: "#203040".into(),
+            lock_screen: crate::theme::LockScreen::Image,
+            lock_image: picture_url(|_, _| [10, 200, 90]),
+            ..Look::default()
+        }));
+        let mut screen = page(theme, [Some(40); 4]);
+        assert_eq!(page_separator_color(&screen), (0x20, 0x30, 0x40));
+        screen.locked = true;
+        let locked = page_separator_color(&screen);
+        assert!(near(color(locked), [10, 200, 90]), "{locked:?}");
+
+        let mut painter = Painter::default();
+        screen.locked = false;
+        painter.show(&screen);
+        let open = painter.configuration;
+        screen.locked = true;
+        painter.show(&screen);
+        assert_ne!(painter.configuration, open, "the lock page brings its own");
+        assert_eq!(
+            painter.configuration,
+            Some(display::screen_configuration(locked))
+        );
+        screen.locked = false;
+        painter.show(&screen);
+        assert_eq!(painter.configuration, open, "and leaving it puts it back");
     }
 
     #[test]
