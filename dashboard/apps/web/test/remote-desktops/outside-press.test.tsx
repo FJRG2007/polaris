@@ -19,7 +19,9 @@ function Frame() {
             <canvas
                 id="screen"
                 // What noVNC does with a press on the remote screen.
-                ref={(node) => node?.addEventListener("pointerdown", (event) => event.stopPropagation())}
+                ref={(node) =>
+                    node?.addEventListener("pointerdown", (event) => event.stopPropagation())
+                }
             />
         </div>
     );
@@ -34,7 +36,11 @@ function stage(menuOpen: boolean) {
     render(<Frame />);
     const heard: EventTarget[] = [];
     document.addEventListener("pointerdown", (event) => heard.push(event.target!));
-    return { screen: document.getElementById("screen")!, trigger: document.getElementById("trigger")!, heard };
+    return {
+        screen: document.getElementById("screen")!,
+        trigger: document.getElementById("trigger")!,
+        heard
+    };
 }
 
 const press = (target: Element) =>

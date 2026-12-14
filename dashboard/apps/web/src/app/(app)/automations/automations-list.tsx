@@ -148,10 +148,12 @@ export function AutomationsList({
         () =>
             origin
                 ? []
-                : [...new Set(rows.flatMap((row) => (row.origin ? [row.origin] : [])))].flatMap((app) => {
-                      const name = originName(app);
-                      return name ? [{ app, name }] : [];
-                  }),
+                : [...new Set(rows.flatMap((row) => (row.origin ? [row.origin] : [])))].flatMap(
+                      (app) => {
+                          const name = originName(app);
+                          return name ? [{ app, name }] : [];
+                      }
+                  ),
         [rows, origin]
     );
     // A filter on a folder or tag that no longer exists shows everything rather than nothing.
@@ -1031,7 +1033,10 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
                                     // An app's template wears the app's own icon, from its manifest.
                                     const own = appTemplates.get(template);
                                     const Icon =
-                                        (own ? findApp(own.app)?.icon : TEMPLATE_ICONS[template as core.BuiltInTemplate]) ?? Puzzle;
+                                        (own
+                                            ? findApp(own.app)?.icon
+                                            : TEMPLATE_ICONS[template as core.BuiltInTemplate]) ??
+                                        Puzzle;
                                     const words = templateWords(template);
                                     return (
                                         <StartOption
