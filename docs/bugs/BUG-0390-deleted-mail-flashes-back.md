@@ -66,7 +66,7 @@ The screen was drawing what the server said. The server's own rows came back.
   refused empty answers as done. With the change they pass.
 - `test/mail` passes (169 files).
 
-Not verified: the browser screen itself (the list is modelled with the real
+Not verified: the browser screen itself (the list is modeled with the real
 ledger, not rendered), real providers' timing, and a deployment.
 
 ## If it happens again
