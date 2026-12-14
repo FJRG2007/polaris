@@ -61,7 +61,8 @@ const CORE_REPLACES: Readonly<Record<string, readonly ReplacedProduct[]>> = {
     drive: [
         product("Google Drive", "google-drive"),
         product("Dropbox", "dropbox"),
-        product("Nextcloud", "nextcloud")
+        product("Nextcloud", "nextcloud"),
+        product("SpiderOak", "spideroak")
     ],
     vault: [
         product("Bitwarden", "bitwarden"),
