@@ -21,3 +21,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS "DriveLimitOverride_scope_subjectId_key" ON "D
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "DriveLimitOverride_scope_idx" ON "DriveLimitOverride"("scope");
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "DriveUploadReservation" (
+    "id" UUID NOT NULL,
+    "userId" UUID NOT NULL,
+    "bytes" BIGINT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "DriveUploadReservation_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "DriveUploadReservation_userId_expiresAt_idx" ON "DriveUploadReservation"("userId", "expiresAt");

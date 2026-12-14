@@ -1,8 +1,9 @@
 /**
  * Drive settings (/drive/settings): how Drive behaves for the account signed in.
  *
- * The reader's storage against their limit, whether moving something to the
- * bin asks first, and - for an administrator - Drive's limits for everybody.
+ * The reader's storage against their limit, and whether moving something to
+ * the bin asks first. Drive's limits for everybody are set on the Drive app's
+ * administrator settings.
  */
 
 import { PageHeader } from "@polaris/ui";
@@ -11,7 +12,7 @@ import { DriveEncryption } from "./drive-encryption";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { loadDrivePreferences } from "@/lib/drive-preferences";
-import { DriveLimitsAdmin, DriveUsage } from "./drive-limits";
+import { DriveUsage } from "./drive-limits";
 import * as driveLimits from "@/lib/drive/limits-service";
 
 export const dynamic = "force-dynamic";
@@ -19,14 +20,10 @@ export const dynamic = "force-dynamic";
 export default async function DriveSettingsPage() {
     const t = await getTranslations("drive");
     const user = await requirePermission("drive.read");
-    const [preferences, resolved, usage, admin] = await Promise.all([
+    const [preferences, resolved, usage] = await Promise.all([
         loadDrivePreferences(user.id),
         driveLimits.limitsForUser(user.id),
-        driveLimits.usageFor(user.id),
-        // The instance's limits are an administrator's; nobody else is sent them.
-        user.isAdmin
-            ? Promise.all([driveLimits.instanceDefaults(), driveLimits.listOverrides(null)])
-            : Promise.resolve(null)
+        driveLimits.usageFor(user.id)
     ]);
 
     return (
@@ -37,7 +34,6 @@ export default async function DriveSettingsPage() {
             />
             <DriveUsage initial={{ limits: resolved.limits, usage }} />
             <DriveSettings initial={preferences} />
-            {admin ? <DriveLimitsAdmin defaults={admin[0]} overrides={admin[1]} /> : null}
             <DriveEncryption />
         </div>
     );

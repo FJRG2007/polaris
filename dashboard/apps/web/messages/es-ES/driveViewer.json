@@ -161,6 +161,8 @@
             "denied": "No se pudo guardar; puede que no tengas permiso de escritura aquí.",
             "locked": "Este archivo está bloqueado.",
             "nameTaken": "Acaban de añadir aquí un archivo con ese nombre. Elige otro nombre.",
+            "fileTooLarge": "Este archivo supera tu límite de subida.",
+            "storageFull": "Tu almacenamiento de Drive está lleno. Borra archivos y vacía la papelera, o pide más espacio a un administrador.",
             "failed": "No se pudo guardar este archivo.",
             "prepareFailed": "No se pudo preparar este archivo.",
             "nameEmpty": "Pon un nombre",

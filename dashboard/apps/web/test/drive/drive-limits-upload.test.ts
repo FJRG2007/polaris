@@ -6,7 +6,8 @@
  * declared, and cut off as it arrives when it is not, so nothing over the cap
  * is kept. A resumed upload counts its earlier parts. A user's own override
  * beats their group's. With nothing set, the same upload goes through as it
- * always did and the size is recorded for the uploader.
+ * always did and the size is recorded for the uploader. Uploads running at
+ * once hold their room, so together they cannot go past the cap.
  */
 
 import { StorageError } from "@polaris/storage";
@@ -18,24 +19,51 @@ const GROUP = "00000000-0000-4000-8000-000000000002";
 let defaults: string | null = null;
 let overrides: { scope: string; subjectId: string; limits: string }[] = [];
 let usage = 0;
+let reservations: { id: string; bytes: bigint }[] = [];
+let lock: Promise<unknown> = Promise.resolve();
 const recorded: unknown[][] = [];
 const written: { path: string; bytes: number }[] = [];
 const opened = vi.fn();
 
-vi.mock("@polaris/db", () => ({
-    prisma: {
+vi.mock("@polaris/db", () => {
+    const prisma = {
         setting: { findUnique: async () => (defaults === null ? null : { value: defaults }) },
         userRole: { findMany: async () => [] },
         groupMember: { findMany: async () => [{ groupId: GROUP }] },
         organizationMember: { findMany: async () => [] },
-        driveLimitOverride: { findMany: async () => overrides },
+        driveLimitOverride: {
+            findFirst: async () => (overrides.length ? { id: "any" } : null),
+            findMany: async () => overrides
+        },
         driveItemMeta: {
             aggregate: async () => ({ _sum: { size: BigInt(usage) } }),
             findUnique: async () => null
         },
-        storageConnection: { findUnique: async () => null }
-    }
-}));
+        driveUploadReservation: {
+            deleteMany: async ({ where }: { where: { id?: string } }) => {
+                if (where.id) reservations = reservations.filter((row) => row.id !== where.id);
+                return { count: 0 };
+            },
+            aggregate: async () => ({
+                _sum: { bytes: reservations.reduce((sum, row) => sum + row.bytes, 0n) }
+            }),
+            create: async ({ data }: { data: { bytes: bigint } }) => {
+                const row = { id: `r${reservations.length + Math.random()}`, bytes: data.bytes };
+                reservations.push(row);
+                return { id: row.id };
+            }
+        },
+        storageConnection: { findUnique: async () => null },
+        $executeRaw: async () => 0,
+        // The advisory lock: one transaction at a time, as Postgres holds it.
+        $transaction: (run: (tx: unknown) => Promise<unknown>) => {
+            const turn = lock.then(() => run(prisma));
+            lock = turn.catch(() => undefined);
+            return turn;
+        }
+    };
+    return { prisma };
+});
 vi.mock("@/lib/api-session", () => ({ apiUser: async () => ({ id: USER, isAdmin: false }) }));
 vi.mock("@/lib/session", () => ({ sessionCan: async () => true }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
@@ -94,7 +122,10 @@ function streamOf(bytes: number): ReadableStream<Uint8Array> {
     });
 }
 
-function upload(bytes: number, options: { declared?: boolean; offset?: number } = {}): Promise<Response> {
+function upload(
+    bytes: number,
+    options: { declared?: boolean; offset?: number; body?: ReadableStream<Uint8Array> } = {}
+): Promise<Response> {
     const query = new URLSearchParams({ c: "conn-1", p: "", name: "file.bin" });
     if (options.offset !== undefined) {
         query.set("offset", String(options.offset));
@@ -104,7 +135,7 @@ function upload(bytes: number, options: { declared?: boolean; offset?: number } 
     return route.PUT(
         new Request(`https://polaris.invalid/api/drive/upload?${query}`, {
             method: "PUT",
-            body: streamOf(bytes),
+            body: options.body ?? streamOf(bytes),
             headers: declared ? { "content-length": String(bytes) } : {},
             duplex: "half"
         } as RequestInit)
@@ -115,6 +146,7 @@ beforeEach(() => {
     defaults = null;
     overrides = [];
     usage = 0;
+    reservations = [];
     recorded.length = 0;
     written.length = 0;
     opened.mockClear();
@@ -185,5 +217,32 @@ describe("a drive upload under Drive limits", () => {
             }
         ];
         expect((await upload(11)).status).toBe(413);
+    });
+
+    it("holds room for an upload in flight, so a second one at once cannot take it too", async () => {
+        defaults = JSON.stringify({ storageBytes: 100 });
+        usage = 90;
+        let finish: () => void = () => undefined;
+        const slow = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(new Uint8Array(6));
+                finish = () => controller.close();
+            }
+        });
+        const first = upload(6, { body: slow });
+        await vi.waitFor(() => expect(reservations).toHaveLength(1));
+        const second = await upload(6);
+        expect(second.status).toBe(413);
+        expect(await second.json()).toEqual({ error: "storageFull" });
+        finish();
+        expect((await first).status).toBe(200);
+        // Released once it landed.
+        expect(reservations).toHaveLength(0);
+    });
+
+    it("gives the room back when an upload is refused partway", async () => {
+        defaults = JSON.stringify({ storageBytes: 100 });
+        expect((await upload(200, { declared: false })).status).toBe(413);
+        expect(reservations).toHaveLength(0);
     });
 });

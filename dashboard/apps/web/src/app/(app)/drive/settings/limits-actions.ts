@@ -30,27 +30,41 @@ export async function myDriveLimitsAction(): Promise<MyDriveLimits> {
 export async function saveDriveDefaultsAction(raw: unknown): Promise<{ error?: string }> {
     await requireAdmin();
     const parsed = limits.driveLimitLayerSchema.safeParse(raw);
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "limits.issues.number" };
+    if (!parsed.success)
+        return { error: parsed.error.issues[0]?.message ?? "limits.issues.number" };
     await service.saveInstanceDefaults(parsed.data);
     return {};
 }
 
 export async function listDriveOverridesAction(
-    cursor: unknown
+    cursor: unknown,
+    query?: unknown
 ): Promise<Awaited<ReturnType<typeof service.listOverrides>>> {
     await requireAdmin();
-    const parsed = z.string().uuid().nullable().catch(null).parse(cursor ?? null);
-    return service.listOverrides(parsed);
+    const parsedCursor = z
+        .string()
+        .uuid()
+        .nullable()
+        .catch(null)
+        .parse(cursor ?? null);
+    const parsedQuery = z
+        .string()
+        .max(100)
+        .catch("")
+        .parse(query ?? "");
+    return service.listOverrides(parsedCursor, parsedQuery);
 }
 
 export async function saveDriveOverrideAction(raw: unknown): Promise<{ error?: string }> {
     await requireAdmin();
     const parsed = limits.driveLimitOverrideInputSchema.safeParse(raw);
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "limits.issues.number" };
+    if (!parsed.success)
+        return { error: parsed.error.issues[0]?.message ?? "limits.issues.number" };
     try {
         await service.saveOverride(parsed.data);
     } catch (caught) {
-        if (caught instanceof service.DriveLimitRefused) return { error: "limits.issues.noSubject" };
+        if (caught instanceof service.DriveLimitRefused)
+            return { error: "limits.issues.noSubject" };
         throw caught;
     }
     return {};
@@ -70,7 +84,10 @@ export async function searchDriveSubjectsAction(
 ): Promise<{ id: string; name: string }[]> {
     await requireAdmin();
     const parsedScope = z.enum(limits.DRIVE_LIMIT_SCOPES).safeParse(scope);
-    const parsedQuery = z.string().max(100).safeParse(query ?? "");
+    const parsedQuery = z
+        .string()
+        .max(100)
+        .safeParse(query ?? "");
     if (!parsedScope.success || !parsedQuery.success) return [];
     return service.searchSubjects(parsedScope.data, parsedQuery.data);
 }

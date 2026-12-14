@@ -1424,9 +1424,9 @@
             "limited": "Limitado a"
         },
         "keys": {
-            "storageBytes": "Almacenamiento por usuario",
+            "storageBytes": "Espacio por usuario",
             "maxFileBytes": "Archivo más grande por subida",
-            "transferBytes": "Envío rápido por transferencia"
+            "transferBytes": "Tope de envío rápido"
         },
         "scopes": {
             "user": "Usuario",
@@ -1435,20 +1435,20 @@
             "org": "Organización"
         },
         "usage": {
-            "title": "Almacenamiento",
+            "title": "Espacio",
             "used": "{used} de {total} usados",
             "usedUnlimited": "{used} usados, sin límite",
             "perFile": "Archivo más grande: {size}",
             "perTransfer": "Envío rápido: {size} por transferencia"
         },
         "defaults": {
-            "title": "Límites de Drive",
-            "hint": "Se aplican a quien no tenga una excepción. Cuenta lo que se sube a través de Polaris."
+            "title": "Cuotas de Drive",
+            "hint": "Se aplican a quien no tenga una excepción. Cuenta lo que se añade a Drive a través de Polaris, incluidas las copias y la papelera."
         },
         "overrides": {
             "title": "Excepciones",
             "hint": "Gana la excepción del propio usuario, luego la de sus grupos, roles y organizaciones. Si hay varias en un mismo nivel, se usa la más generosa.",
-            "add": "Añadir excepción",
+            "add": "Nueva excepción",
             "edit": "Editar excepción",
             "remove": "Quitar excepción",
             "kind": "excepción",
@@ -1456,9 +1456,9 @@
             "scope": "Se aplica a",
             "search": "Buscar por nombre",
             "searching": "Buscando",
-            "noMatch": "No hay coincidencias",
+            "noMatch": "Sin coincidencias",
             "filter": "Filtrar excepciones",
-            "empty": "Todavía no hay excepciones",
+            "empty": "Sin excepciones",
             "subject": "Se aplica a",
             "more": "Mostrar más"
         },
@@ -1471,7 +1471,7 @@
         },
         "refused": {
             "fileTooLarge": "Este archivo supera tu límite de subida.",
-            "storageFull": "Tu almacenamiento de Drive está lleno. Borra algo o pide más espacio a un administrador."
+            "storageFull": "Tu almacenamiento de Drive está lleno. Borra archivos y vacía la papelera, o pide más espacio a un administrador."
         }
     }
 }

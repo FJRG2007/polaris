@@ -2870,8 +2870,9 @@ model DriveItemMeta {
     // predate Polaris or were created out of band. Follows the item on move/rename.
     creatorId    String?  @db.Uuid
     // Bytes this item took when Polaris last wrote it, for the creator's Drive
-    // storage usage. Null for items written before it was recorded, for
-    // folders, and once Polaris deleted the item for good.
+    // storage usage. Null until measured (items written before it was recorded
+    // are measured in the background); 0 for folders and once Polaris deleted
+    // the item for good. Follows the item into the bin and back.
     size         BigInt?
     icon         String?
     iconColor    String?
@@ -23565,4 +23566,17 @@ model DriveLimitOverride {
 
     @@unique([scope, subjectId])
     @@index([scope])
+}
+
+// Room one Drive write holds against its user's storage cap while its bytes
+// arrive, so writes running at once cannot each see the same room left.
+// Deleted when the write lands; `expiresAt` frees one a crashed write left.
+model DriveUploadReservation {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    bytes     BigInt
+    expiresAt DateTime
+    createdAt DateTime @default(now())
+
+    @@index([userId, expiresAt])
 }

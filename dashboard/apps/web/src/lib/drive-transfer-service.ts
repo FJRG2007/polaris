@@ -26,6 +26,7 @@ import { pathExists } from "@/lib/upload-naming";
 import { allowedBy, colleaguesAmong } from "@/lib/privacy-service";
 import { ensurePersonalDrive } from "@/lib/personal-drive";
 import { recordItemCreator } from "@/lib/drive-meta-service";
+import { measureTree, reserveUpload, type UploadReservation } from "@/lib/drive/limits-service";
 import { getDriverForConnection } from "@/lib/storage-service";
 import { ensureOrganizationDrive } from "@/lib/organization-drive";
 import { requireDriveDriver, DriveAccessError } from "@/lib/drive-authz";
@@ -50,6 +51,9 @@ const PENDING_PER_PAIR = 20;
  *  is a storage failing and its message belongs in the log, not on a screen
  *  where it would name paths nobody asked to publish. */
 export class TransferRefused extends Error {}
+
+/** Accepting would take the recipient past their Drive storage. */
+class NoRoomForTransfer extends TransferRefused {}
 
 export type TransferMode = "copy" | "move";
 
@@ -537,6 +541,7 @@ async function landCopy(
 ): Promise<string> {
     let source;
     let target;
+    let reservation: UploadReservation | undefined;
     let started: string | null = null;
     try {
         // Read as the SENDER, because it is their file and their standing that
@@ -550,19 +555,43 @@ async function landCopy(
         // them - on a company shelf they are otherwise allowed to change, and
         // on their own Drive too.
         target = await requireDriveDriver(userId, driveId, folder, "write");
+        // What arrives is counted for the recipient, so it is held to their
+        // storage like an upload: measured on the sender's side only when a cap
+        // applies, and the room held until it has landed and been counted.
+        const sender = source;
+        reservation = await reserveUpload(userId, {
+            declared: () => measureTree(sender, row.path),
+            storageOnly: true
+        });
+        if (reservation.refused)
+            throw new NoRoomForTransfer("There is not enough room left in your Drive.");
         const name = await freeName(target, folder, row.name);
         const landing = folder ? `${folder}/${name}` : name;
         started = landing;
-        await copyAcross(source, target, row.path, landing, row.isFolder);
+        const copied = await copyAcross(source, target, row.path, landing, row.isFolder);
         started = null;
 
         await recordItemCreator(driveId, landing, userId).catch(() => undefined);
+        for (const file of copied) {
+            await recordItemCreator(driveId, file.path, userId, file.size).catch(() => undefined);
+        }
         await prisma.driveTransfer.update({
             where: { id: row.id },
             data: { status: "accepted", respondedAt: new Date(), landedPath: landing }
         });
         return landing;
     } catch (caught) {
+        if (caught instanceof NoRoomForTransfer) {
+            // Nothing was copied yet: the offer stands, to accept again once
+            // there is room.
+            await prisma.driveTransfer
+                .updateMany({
+                    where: { id: row.id, status: "accepting" },
+                    data: { status: "pending", respondedAt: null }
+                })
+                .catch(() => undefined);
+            throw caught;
+        }
         await prisma.driveTransfer
             .update({
                 where: { id: row.id },
@@ -597,6 +626,7 @@ async function landCopy(
                 : "That could not be copied across."
         );
     } finally {
+        await reservation?.release();
         await source?.dispose().catch(() => undefined);
         await target?.dispose().catch(() => undefined);
     }
@@ -608,11 +638,13 @@ async function copyAcross(
     target: Awaited<ReturnType<typeof getDriverForConnection>>,
     from: string,
     to: string,
-    isFolder: boolean
-): Promise<void> {
+    isFolder: boolean,
+    written: { path: string; size: bigint }[] = []
+): Promise<{ path: string; size: bigint }[]> {
     if (!isFolder) {
-        await target.writeStream(to, await source.readStream(from));
-        return;
+        const landed = await target.writeStream(to, await source.readStream(from));
+        written.push({ path: to, size: landed.size });
+        return written;
     }
     await target.mkdir(to);
     let cursor: string | undefined;
@@ -621,13 +653,15 @@ async function copyAcross(
         for (const entry of page.entries) {
             const next = `${to}/${entry.name}`;
             if (entry.kind === "dir") {
-                await copyAcross(source, target, entry.path, next, true);
+                await copyAcross(source, target, entry.path, next, true, written);
             } else if (entry.kind === "file") {
-                await target.writeStream(next, await source.readStream(entry.path));
+                const landed = await target.writeStream(next, await source.readStream(entry.path));
+                written.push({ path: next, size: landed.size });
             }
         }
         cursor = page.nextCursor;
     } while (cursor);
+    return written;
 }
 
 /** How long a claimed transfer may be copying before the sweep calls it dead. A

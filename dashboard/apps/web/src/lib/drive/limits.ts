@@ -91,7 +91,10 @@ function stripUndefined(layer: DriveLimitLayer): DriveLimitLayer {
 }
 
 /** The more generous of two values: unlimited beats any number. */
-function generous(left: LimitValue | undefined, right: LimitValue | undefined): LimitValue | undefined {
+function generous(
+    left: LimitValue | undefined,
+    right: LimitValue | undefined
+): LimitValue | undefined {
     if (left === undefined) return right;
     if (right === undefined) return left;
     if (left === null || right === null) return null;
@@ -134,7 +137,10 @@ export function resolveDriveLimits(
             limits[key] = found[1][key] as LimitValue;
             sources[key] = found[0];
         } else {
-            limits[key] = defaults[key] !== undefined ? (defaults[key] as LimitValue) : DEFAULT_DRIVE_LIMITS[key];
+            limits[key] =
+                defaults[key] !== undefined
+                    ? (defaults[key] as LimitValue)
+                    : DEFAULT_DRIVE_LIMITS[key];
             sources[key] = "default";
         }
     }
@@ -167,8 +173,22 @@ export function uploadAllowance(
 }
 
 /** Whether a declared size is already known not to fit. */
-export function refusesUpfront(allowance: { maxBytes: number | null }, declared: number | null): boolean {
+export function refusesUpfront(
+    allowance: { maxBytes: number | null },
+    declared: number | null
+): boolean {
     if (allowance.maxBytes === null) return false;
     if (allowance.maxBytes <= 0) return true;
     return declared !== null && declared > allowance.maxBytes;
+}
+
+/** Which Drive limit an upload's 413 answer names. */
+export function uploadRefusalOf(body: string | null | undefined): UploadRefusal {
+    try {
+        return (JSON.parse(body ?? "") as { error?: unknown }).error === "storageFull"
+            ? "storageFull"
+            : "fileTooLarge";
+    } catch {
+        return "fileTooLarge";
+    }
 }

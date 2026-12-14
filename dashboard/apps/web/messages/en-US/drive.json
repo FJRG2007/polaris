@@ -1443,7 +1443,7 @@
         },
         "defaults": {
             "title": "Drive limits",
-            "hint": "Apply to everyone without an override. Counts what people upload through Polaris."
+            "hint": "Apply to everyone without an override. Counts what people add to Drive through Polaris, including copies and the trash."
         },
         "overrides": {
             "title": "Overrides",
@@ -1471,7 +1471,7 @@
         },
         "refused": {
             "fileTooLarge": "This file is larger than your upload limit.",
-            "storageFull": "Your Drive storage is full. Delete something or ask an administrator for more space."
+            "storageFull": "Your Drive storage is full. Delete files and empty the trash, or ask an administrator for more space."
         }
     }
 }

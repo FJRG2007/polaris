@@ -1,28 +1,30 @@
 "use client";
 
 /**
- * Drive limits on the settings page: the reader's own usage against their
- * storage, and - for an administrator - the instance defaults and the
- * overrides for a user, group, role or organization.
+ * Drive limits: the reader's own usage against their storage, on Drive's
+ * settings page, and the instance defaults and the overrides for a user,
+ * group, role or organization, on the Drive app's administrator settings.
  */
 
 import * as actions from "./limits-actions";
 import { formatBytes } from "@polaris/core";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
+    DEFAULT_DRIVE_LIMITS,
     DRIVE_LIMIT_KEYS,
     DRIVE_LIMIT_SCOPES,
     MAX_LIMIT_BYTES,
     driveLimitLayerSchema,
-    type DriveLimitKey,
     type DriveLimitLayer,
     type DriveLimitScope
 } from "@/lib/drive/limits";
 import {
     Button,
     Card,
+    cn,
+    settingType,
     CardBody,
     ConfirmDeleteDialog,
     Dialog,
@@ -67,12 +69,18 @@ function LimitField({
     ];
     return (
         <div className="flex flex-col gap-1.5">
-            <span className="text-[0.8125rem] font-medium">{label}</span>
+            <span className={cn(settingType.body, "font-medium")}>{label}</span>
             <div className="flex flex-wrap items-center gap-2">
                 <Select
                     value={mode}
                     onValueChange={(next) =>
-                        onChange(next === "inherit" ? undefined : next === "unlimited" ? null : (value ?? 10 * GIB))
+                        onChange(
+                            next === "inherit"
+                                ? undefined
+                                : next === "unlimited"
+                                  ? null
+                                  : (value ?? 10 * GIB)
+                        )
                     }
                     options={options}
                     aria-label={label}
@@ -107,8 +115,10 @@ export function DriveUsage({ initial }: { initial: actions.MyDriveLimits }) {
         <Card>
             <CardBody className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-[0.875rem] font-medium">{t("limits.usage.title")}</span>
-                    <span className="text-[0.8125rem] text-muted-foreground">
+                    <span className={cn(settingType.title, "font-medium")}>
+                        {t("limits.usage.title")}
+                    </span>
+                    <span className={cn(settingType.body, "text-muted-foreground")}>
                         {limits.storageBytes === null
                             ? t("limits.usage.usedUnlimited", { used: formatBytes(usage) })
                             : t("limits.usage.used", {
@@ -118,9 +128,12 @@ export function DriveUsage({ initial }: { initial: actions.MyDriveLimits }) {
                     </span>
                 </div>
                 {share !== null ? (
-                    <ProgressBar value={share} tone={share >= 95 ? "danger" : share >= 80 ? "warning" : "primary"} />
+                    <ProgressBar
+                        value={share}
+                        tone={share >= 95 ? "danger" : share >= 80 ? "warning" : "primary"}
+                    />
                 ) : null}
-                <p className="text-[0.75rem] text-muted-foreground">
+                <p className={settingType.hint}>
                     {t("limits.usage.perFile", { size: describe(t, limits.maxFileBytes) })}
                     {" - "}
                     {t("limits.usage.perTransfer", { size: describe(t, limits.transferBytes) })}
@@ -145,8 +158,11 @@ function DefaultsCard({ initial }: { initial: DriveLimitLayer }) {
     const save = () =>
         start(async () => {
             setError(null);
-            const result = await actions.saveDriveDefaultsAction(draft).catch(() => ({ error: undefined }));
-            if ("error" in result && result.error !== undefined) setError(issueText(t, result.error));
+            const result = await actions
+                .saveDriveDefaultsAction(draft)
+                .catch(() => ({ error: undefined }));
+            if ("error" in result && result.error !== undefined)
+                setError(issueText(t, result.error));
             else if ("error" in result) setError(t("limits.saveFailed"));
             else setSaved(draft);
         });
@@ -154,34 +170,40 @@ function DefaultsCard({ initial }: { initial: DriveLimitLayer }) {
         <Card>
             <CardBody className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
-                    <span className="text-[0.875rem] font-medium">{t("limits.defaults.title")}</span>
-                    <span className="text-[0.75rem] text-muted-foreground">{t("limits.defaults.hint")}</span>
+                    <span className={cn(settingType.title, "font-medium")}>
+                        {t("limits.defaults.title")}
+                    </span>
+                    <span className={settingType.hint}>{t("limits.defaults.hint")}</span>
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     {DRIVE_LIMIT_KEYS.map((key) => (
                         <LimitField
                             key={key}
                             label={t(`limits.keys.${key}`)}
-                            value={draft[key] === undefined ? defaultFor(key) : draft[key]}
+                            value={
+                                draft[key] === undefined ? DEFAULT_DRIVE_LIMITS[key] : draft[key]
+                            }
                             inheritable={false}
-                            onChange={(value) => setDraft((current) => ({ ...current, [key]: value }))}
+                            onChange={(value) =>
+                                setDraft((current) => ({ ...current, [key]: value }))
+                            }
                         />
                     ))}
                 </div>
-                {error ? <p className="text-[0.75rem] text-danger">{error}</p> : null}
+                {error ? <p className={settingType.error}>{error}</p> : null}
                 <div className="flex justify-end">
-                    <Button size="sm" disabled={!dirty || pending} aria-disabled={!dirty || pending} onClick={save}>
+                    <Button
+                        size="sm"
+                        disabled={!dirty || pending}
+                        aria-disabled={!dirty || pending}
+                        onClick={save}
+                    >
                         {t("limits.save")}
                     </Button>
                 </div>
             </CardBody>
         </Card>
     );
-}
-
-/** What a key reads as before anybody set it. */
-function defaultFor(key: DriveLimitKey): number | null {
-    return key === "transferBytes" ? 2 * GIB : null;
 }
 
 interface OverrideRow {
@@ -244,12 +266,14 @@ function OverrideDialog({
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="max-w-lg">
                 <DialogHeader>
-                    <DialogTitle>{editing ? t("limits.overrides.edit") : t("limits.overrides.add")}</DialogTitle>
+                    <DialogTitle>
+                        {editing ? t("limits.overrides.edit") : t("limits.overrides.add")}
+                    </DialogTitle>
                     <DialogDescription>{t("limits.overrides.dialogHint")}</DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-4">
                     {editing ? (
-                        <p className="truncate text-[0.8125rem]" title={editing.subjectName}>
+                        <p className={cn(settingType.body, "truncate")} title={editing.subjectName}>
                             {t(`limits.scopes.${editing.scope}`)}: {editing.subjectName}
                         </p>
                     ) : (
@@ -261,7 +285,10 @@ function OverrideDialog({
                                     setSubject(null);
                                     setFound(null);
                                 }}
-                                options={DRIVE_LIMIT_SCOPES.map((one) => ({ value: one, label: t(`limits.scopes.${one}`) }))}
+                                options={DRIVE_LIMIT_SCOPES.map((one) => ({
+                                    value: one,
+                                    label: t(`limits.scopes.${one}`)
+                                }))}
                                 aria-label={t("limits.overrides.scope")}
                             />
                             <Input
@@ -272,15 +299,23 @@ function OverrideDialog({
                             />
                             <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
                                 {found === null ? (
-                                    <li className="text-[0.75rem] text-muted-foreground">{t("limits.overrides.searching")}</li>
+                                    <li className={settingType.hint}>
+                                        {t("limits.overrides.searching")}
+                                    </li>
                                 ) : found.length === 0 ? (
-                                    <li className="text-[0.75rem] text-muted-foreground">{t("limits.overrides.noMatch")}</li>
+                                    <li className={settingType.hint}>
+                                        {t("limits.overrides.noMatch")}
+                                    </li>
                                 ) : (
                                     found.map((one) => (
                                         <li key={one.id}>
                                             <button
                                                 type="button"
-                                                className={`w-full truncate rounded-md px-2 py-1 text-left text-[0.8125rem] hover:bg-muted ${subject?.id === one.id ? "bg-muted font-medium" : ""}`}
+                                                className={cn(
+                                                    settingType.body,
+                                                    "w-full truncate rounded-md px-2 py-1 text-start hover:bg-muted",
+                                                    subject?.id === one.id && "bg-muted font-medium"
+                                                )}
                                                 title={one.name}
                                                 onClick={() => setSubject(one)}
                                             >
@@ -308,13 +343,17 @@ function OverrideDialog({
                             }
                         />
                     ))}
-                    {error ? <p className="text-[0.75rem] text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                 </div>
                 <DialogFooter>
                     <Button variant="secondary" onClick={onClose}>
                         {t("limits.cancel")}
                     </Button>
-                    <Button disabled={!valid || pending} aria-disabled={!valid || pending} onClick={save}>
+                    <Button
+                        disabled={!valid || pending}
+                        aria-disabled={!valid || pending}
+                        onClick={save}
+                    >
                         {t("limits.save")}
                     </Button>
                 </DialogFooter>
@@ -323,40 +362,54 @@ function OverrideDialog({
     );
 }
 
-/** Every override, searchable, with add, edit and remove. */
+/** Every override, searched on the server, with add, edit and remove. */
 function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: string | null } }) {
     const t = useTranslations("drive");
     const [rows, setRows] = useState(initial.rows);
     const [next, setNext] = useState(initial.next);
     const [search, setSearch] = useState("");
+    const [searched, setSearched] = useState("");
     const [editing, setEditing] = useState<OverrideRow | "new" | null>(null);
     const [removing, setRemoving] = useState<OverrideRow | null>(null);
     const [pending, start] = useTransition();
+    const asked = useRef("");
 
-    const reload = () =>
+    const load = (query: string) => {
+        asked.current = query;
         start(async () => {
-            const page = await actions.listDriveOverridesAction(null);
+            const page = await actions.listDriveOverridesAction(null, query).catch(() => null);
+            if (!page || asked.current !== query) return;
             setRows(page.rows);
             setNext(page.next);
+            setSearched(query);
         });
+    };
+    useEffect(() => {
+        const query = search.trim();
+        if (query === asked.current) return;
+        const timer = setTimeout(() => load(query), 300);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [search]);
+    const reload = () => load(asked.current);
     const more = () =>
         start(async () => {
-            const page = await actions.listDriveOverridesAction(next);
+            const query = asked.current;
+            const page = await actions.listDriveOverridesAction(next, query).catch(() => null);
+            if (!page || asked.current !== query) return;
             setRows((current) => [...current, ...page.rows]);
             setNext(page.next);
         });
-    const shown = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        return q ? rows.filter((row) => row.subjectName.toLowerCase().includes(q)) : rows;
-    }, [rows, search]);
 
     return (
         <Card>
             <CardBody className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-col gap-1">
-                        <span className="text-[0.875rem] font-medium">{t("limits.overrides.title")}</span>
-                        <span className="text-[0.75rem] text-muted-foreground">{t("limits.overrides.hint")}</span>
+                        <span className={cn(settingType.title, "font-medium")}>
+                            {t("limits.overrides.title")}
+                        </span>
+                        <span className={settingType.hint}>{t("limits.overrides.hint")}</span>
                     </div>
                     <Button size="sm" onClick={() => setEditing("new")}>
                         <Plus className="size-4" />
@@ -369,16 +422,22 @@ function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: stri
                     placeholder={t("limits.overrides.filter")}
                     aria-label={t("limits.overrides.filter")}
                 />
-                {shown.length === 0 ? (
-                    <EmptyState title={rows.length === 0 ? t("limits.overrides.empty") : t("limits.overrides.noMatch")} />
+                {rows.length === 0 ? (
+                    <EmptyState
+                        title={
+                            searched ? t("limits.overrides.noMatch") : t("limits.overrides.empty")
+                        }
+                    />
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[36rem] text-left text-[0.8125rem]">
-                            <thead className="text-[0.75rem] text-muted-foreground">
+                        <table className={cn(settingType.body, "w-full min-w-[36rem] text-start")}>
+                            <thead className={cn(settingType.small, "text-muted-foreground")}>
                                 <tr>
-                                    <th className="py-1.5 pr-3 font-medium">{t("limits.overrides.subject")}</th>
+                                    <th className="py-1.5 pe-3 font-medium">
+                                        {t("limits.overrides.subject")}
+                                    </th>
                                     {DRIVE_LIMIT_KEYS.map((key) => (
-                                        <th key={key} className="py-1.5 pr-3 font-medium">
+                                        <th key={key} className="py-1.5 pe-3 font-medium">
                                             {t(`limits.keys.${key}`)}
                                         </th>
                                     ))}
@@ -386,32 +445,50 @@ function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: stri
                                 </tr>
                             </thead>
                             <tbody>
-                                {shown.map((row) => (
+                                {rows.map((row) => (
                                     <tr key={row.id} className="border-t border-border">
-                                        <td className="max-w-[14rem] py-2 pr-3">
+                                        <td className="max-w-[14rem] py-2 pe-3">
                                             <button
                                                 type="button"
-                                                className="block w-full truncate text-left hover:underline"
+                                                className="block w-full truncate text-start hover:underline"
                                                 title={row.subjectName}
                                                 onClick={() => setEditing(row)}
                                             >
                                                 {row.subjectName}
                                             </button>
-                                            <span className="text-[0.6875rem] text-muted-foreground">
+                                            <span
+                                                className={cn(
+                                                    settingType.small,
+                                                    "text-muted-foreground"
+                                                )}
+                                            >
                                                 {t(`limits.scopes.${row.scope}`)}
                                             </span>
                                         </td>
                                         {DRIVE_LIMIT_KEYS.map((key) => (
-                                            <td key={key} className="py-2 pr-3 text-muted-foreground">
+                                            <td
+                                                key={key}
+                                                className="py-2 pe-3 text-muted-foreground"
+                                            >
                                                 {describe(t, row.limits[key])}
                                             </td>
                                         ))}
                                         <td className="py-2">
                                             <div className="flex justify-end gap-1">
-                                                <Button size="sm" variant="ghost" aria-label={t("limits.overrides.edit")} onClick={() => setEditing(row)}>
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    aria-label={t("limits.overrides.edit")}
+                                                    onClick={() => setEditing(row)}
+                                                >
                                                     <Pencil className="size-4" />
                                                 </Button>
-                                                <Button size="sm" variant="ghost" aria-label={t("limits.overrides.remove")} onClick={() => setRemoving(row)}>
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    aria-label={t("limits.overrides.remove")}
+                                                    onClick={() => setRemoving(row)}
+                                                >
                                                     <Trash2 className="size-4" />
                                                 </Button>
                                             </div>
@@ -449,7 +526,9 @@ function OverridesCard({ initial }: { initial: { rows: OverrideRow[]; next: stri
                         start(async () => {
                             const before = rows;
                             setRows((current) => current.filter((row) => row.id !== removing.id));
-                            const result = await actions.deleteDriveOverrideAction(removing.id).catch(() => ({ error: "failed" }));
+                            const result = await actions
+                                .deleteDriveOverrideAction(removing.id)
+                                .catch(() => ({ error: "failed" }));
                             if (result.error) setRows(before);
                             setRemoving(null);
                         })
