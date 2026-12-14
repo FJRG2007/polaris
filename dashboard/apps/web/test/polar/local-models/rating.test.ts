@@ -1,5 +1,5 @@
 /**
- * The marketplace's speed judgement: the estimator's own bands as one word,
+ * The marketplace's speed judgment: the estimator's own bands as one word,
  * where the weights sit, and a measured figure preferred over an estimate.
  */
 

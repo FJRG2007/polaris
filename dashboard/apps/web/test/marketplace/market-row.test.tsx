@@ -4,7 +4,7 @@
  * A marketplace row's speed cell and actions as drawn: the rating word and
  * figure with where it runs and the assumptions on hover, a measured speed
  * said as measured, and the one-line actions - Install, Open in chat, Use,
- * Add key, or one disabled button with the reason.
+ * Add API key, or one disabled button with the reason.
  */
 
 import type { ReactNode } from "react";
@@ -148,7 +148,7 @@ describe("RowActionButtons", () => {
                 }}
             />
         );
-        expect(screen.getByRole("link", { name: "Add key" }).getAttribute("href")).toBe(
+        expect(screen.getByRole("link", { name: "Add API key" }).getAttribute("href")).toBe(
             "/polar/settings/providers?addKey=groq"
         );
     });

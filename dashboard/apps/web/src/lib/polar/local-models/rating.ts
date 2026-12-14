@@ -1,6 +1,6 @@
 /**
- * The judgement the marketplace puts beside a local model's speed: one word
- * and a colour (Fast, Usable, Slow, Won't run) and where its weights sit
+ * The judgment the marketplace puts beside a local model's speed: one word
+ * and a color (Fast, Usable, Slow, Won't run) and where its weights sit
  * (in graphics memory, partly on the processor, on the processor, too big).
  *
  * The bands are the estimator's own speed classes (`fit.ts`, `core.ModelSpeed`):
@@ -66,7 +66,7 @@ export interface Rating {
 }
 
 /**
- * The cell's judgement: a measured speed when there is one (the machine's own
+ * The cell's judgment: a measured speed when there is one (the machine's own
  * answers), else the estimate. "No" from the estimator is "won't run" whatever
  * the figure. Pure.
  */

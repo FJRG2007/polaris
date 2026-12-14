@@ -85,7 +85,7 @@ interface Column extends ColumnRoom {
 /** The added mark: the first to give way, since the row's button says it too. */
 export const ADDED_COLUMN: ColumnRoom = { id: "added", rem: 5.5, priority: 0 };
 /** The row's actions (install or open, use or add a key, add or remove), always drawn. */
-export const ACTIONS_COLUMN: ColumnRoom = { id: "actions", rem: 15 };
+export const ACTIONS_COLUMN: ColumnRoom = { id: "actions", rem: 19 };
 
 /**
  * The columns that fit `width` pixels: every one while they all fit, else the

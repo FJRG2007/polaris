@@ -293,8 +293,7 @@
             "actions": "Acciones"
         },
         "tokensPerSec": "{count}/s",
-        "download": "Descargar {name}",
-        "downloaded": "{name} ya está descargado. Descargar otra versión"
+        "download": "Descargar {name}"
     },
     "drawer": {
         "providers": "Proveedores",
@@ -321,20 +320,20 @@
             "fast": "Rápido",
             "usable": "Usable",
             "slow": "Lento",
-            "wont-run": "No funcionará"
+            "wont-run": "No funciona"
         },
         "estimated": "~{count} tok/s",
         "measured": "{count} tok/s medidos",
         "place": {
-            "vram": "Cabe en la memoria de la GPU",
+            "vram": "Cabe en memoria de GPU",
             "split": "Parte en la CPU",
             "cpu": "Solo en la CPU",
-            "too-big": "Demasiado grande"
+            "too-big": "Muy grande"
         },
         "none": "Sin estimación",
-        "checking": "Estimando la velocidad",
+        "checking": "Estimando velocidad",
         "hint": {
-            "estimate": "Estimado para {place} con {quant} y un contexto de {context}, a partir del ancho de banda de memoria: unos 250 GB/s en una tarjeta gráfica y 25 GB/s en la memoria del sistema. La velocidad real depende de la tarjeta, el motor y el prompt.",
+            "estimate": "Estimado para {place} con {quant} y un contexto de {context}. La velocidad real depende de la tarjeta, el motor y el prompt.",
             "build": "Estimado para {place} con una versión {quant} y un contexto de {context}: solo se publican los pesos completos, así que el tamaño se calcula a partir del número de parámetros. La velocidad real depende de la tarjeta, el motor y el prompt.",
             "measured": "Medido en {place}: la mediana de sus últimas {count} respuestas.",
             "wontRun": "Necesita más memoria de la que tiene {place}, o respondería a menos de 4 tokens por segundo.",
@@ -347,7 +346,7 @@
         "installing": "Instalando",
         "installingPercent": "Instalando {percent}%",
         "installedTitle": "{name} está instalado. Ábrelo en el chat",
-        "openChat": "Abrir en el chat",
+        "openChat": "Abrir en chat",
         "use": "Usar",
         "useTitle": "Abrir {name} en el chat a través de {provider}",
         "addKey": "Añadir clave",

@@ -293,8 +293,7 @@
             "actions": "Actions"
         },
         "tokensPerSec": "{count}/s",
-        "download": "Download {name}",
-        "downloaded": "{name} is downloaded. Download another build"
+        "download": "Download {name}"
     },
     "drawer": {
         "providers": "Providers",
@@ -334,7 +333,7 @@
         "none": "No estimate",
         "checking": "Estimating speed",
         "hint": {
-            "estimate": "Estimated for {place} with {quant} at a {context} context, from memory bandwidth: about 250 GB/s on a graphics card, 25 GB/s on system memory. Real speed depends on the card, the engine and the prompt.",
+            "estimate": "Estimated for {place} with {quant} at a {context} context. Real speed depends on the card, the engine and the prompt.",
             "build": "Estimated for {place} with a {quant} build at a {context} context: only full weights are published, so the size is worked out from the parameter count. Real speed depends on the card, the engine and the prompt.",
             "measured": "Measured on {place}: the median of its last {count} answers.",
             "wontRun": "Needs more memory than {place} has, or would answer under 4 tokens a second.",
@@ -350,7 +349,7 @@
         "openChat": "Open in chat",
         "use": "Use",
         "useTitle": "Open {name} in chat through {provider}",
-        "addKey": "Add key",
+        "addKey": "Add API key",
         "addKeyTitle": "Add a {provider} key to use {name}",
         "addTitle": "Add to the model picker",
         "removeTitle": "Remove from the model picker",

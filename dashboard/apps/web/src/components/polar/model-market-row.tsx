@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * A marketplace row's speed judgement and its actions.
+ * A marketplace row's speed judgment and its actions.
  *
- * The speed cell rates an open-weight model on the picked place: a coloured
+ * The speed cell rates an open-weight model on the picked place: a colored
  * word (Fast, Usable, Slow, Won't run), the tokens a second, and where its
  * weights sit, with the estimate's assumptions on hover. A speed the place
  * measured of its own answers replaces the estimate and says so.

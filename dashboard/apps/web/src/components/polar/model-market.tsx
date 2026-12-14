@@ -456,7 +456,7 @@ export function MarketSection({
                 canDownload
                     ? (model) => {
                           setOpened(null);
-                          setDownloading({ repo: model.modelId, name: model.name });
+                          setDownloading({ repo: localRepoOf(model) ?? model.modelId, name: model.name });
                       }
                     : undefined
             }

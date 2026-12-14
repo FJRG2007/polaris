@@ -24,6 +24,8 @@ import type { HfRefusal } from "@/lib/polar/local-models/hf-service";
 export const ENRICH_BATCH = 60;
 /** How long a repository's facts are trusted before they are read again. */
 export const ENRICH_EVERY_MS = 7 * 24 * 60 * 60_000;
+/** How long a repository that could not be read waits before it is asked again. */
+export const ENRICH_RETRY_MS = 6 * 60 * 60_000;
 /** Who the Hub reads are charged to: the job, not a person. */
 const CALLER = "system:market-enrich";
 /** Rows one repository may update: the same weights listed by many providers. */
@@ -84,9 +86,11 @@ export async function applyFacts(
 
 /**
  * Links each open-weight row a provider lists to the Hub row of the same model
- * (the same `modelKey`, the most downloaded when several share it), then copies
- * what that Hub row knows and the provider row does not: license, size and
- * context. Two bounded statements over indexed columns.
+ * published by the same owner (the same `modelKey`, and a repository owner equal
+ * to the owner in the provider's id or to its maker; the most downloaded when
+ * several qualify), then copies what that Hub row knows and the provider row
+ * does not: license, size and context. A re-upload under another owner is never
+ * linked. Two bounded statements over indexed columns.
  */
 export async function linkWeights(): Promise<void> {
     await prisma.$executeRaw`
@@ -94,6 +98,11 @@ export async function linkWeights(): Promise<void> {
         SET "weightsRepo" = (
             SELECT h."modelId" FROM "ModelMarketEntry" AS h
             WHERE h."source" = 'huggingface' AND h."modelKey" = e."modelKey"
+                AND lower(split_part(h."modelId", '/', 1)) IN (
+                    CASE WHEN position('/' IN e."modelId") > 0
+                        THEN lower(split_part(e."modelId", '/', 1)) END,
+                    NULLIF(lower(e."maker"), '')
+                )
             ORDER BY h."downloads" DESC, h."id" ASC
             LIMIT 1
         )
@@ -102,6 +111,11 @@ export async function linkWeights(): Promise<void> {
             AND EXISTS (
                 SELECT 1 FROM "ModelMarketEntry" AS h
                 WHERE h."source" = 'huggingface' AND h."modelKey" = e."modelKey"
+                    AND lower(split_part(h."modelId", '/', 1)) IN (
+                        CASE WHEN position('/' IN e."modelId") > 0
+                            THEN lower(split_part(e."modelId", '/', 1)) END,
+                        NULLIF(lower(e."maker"), '')
+                    )
             )`;
     await prisma.$executeRaw`
         UPDATE "ModelMarketEntry" AS e
@@ -141,13 +155,16 @@ export async function enrichMarketplace(
     if (repos.length === 0) return { repos: 0, changed: 0, failed: 0 };
     const reader = read ?? (await import("@/lib/polar/local-models/hf-service")).modelFacts;
     const answers = await reader(CALLER, repos);
+    const retryAt = new Date(now.getTime() - ENRICH_EVERY_MS + ENRICH_RETRY_MS);
     let changed = 0;
     let failed = 0;
     for (const repo of repos) {
         const value = answers.get(repo);
-        // Busy or down: tried again on the next run. Gone or private: nothing to read, marked read.
+        // Busy, down or unreadable: asked again after ENRICH_RETRY_MS, behind the unread ones.
+        // Gone or private: nothing to read, marked read.
         if (value === undefined || value === "rate-limited" || value === "unavailable") {
             failed++;
+            await applyFacts(repo, null, retryAt);
             continue;
         }
         changed += await applyFacts(repo, value === "not-found" ? null : value, now);
