@@ -91,7 +91,7 @@ const saveButton = () => screen.getByRole("button", { name: "Save" }) as HTMLBut
 const newSignIns = () =>
     screen.getByRole("combobox", { name: "New sign-ins" }) as HTMLSelectElement;
 const LEAVE =
-    'To leave "Passkey only, no email recovery", sign in again with a passkey or a security key.';
+    'To leave "Passkey only, no email links", sign in again with a passkey or a security key.';
 
 describe("the choices", () => {
     it("offers five levels and Custom, with no 'No profile' and no always-ask switch", () => {
@@ -108,7 +108,7 @@ describe("the choices", () => {
         expect(screen.getAllByText("New sign-ins").length).toBe(6);
         // Lockdown is the top level of new sign-ins, the presets under it a passkey or less.
         expect(
-            screen.getAllByText("Passkey only, no email recovery (2 passkeys kept)").length
+            screen.getAllByText("Passkey only, no email links (2 passkeys kept)").length
         ).toBe(1);
         expect(screen.getAllByText("Never").length).toBe(1);
     });
@@ -170,7 +170,7 @@ describe("Custom", () => {
         draw();
         fireEvent.click(option("Custom"));
         const top = screen.getByRole("option", {
-            name: "Passkey only, no email recovery (2 passkeys kept)"
+            name: "Passkey only, no email links (2 passkeys kept)"
         }) as HTMLOptionElement;
         expect(top.disabled).toBe(true);
     });
