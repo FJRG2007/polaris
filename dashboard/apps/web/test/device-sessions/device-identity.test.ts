@@ -68,9 +68,21 @@ describe("groupByDevice", () => {
                 lastSeenAt: "2026-11-21T10:00:00.000Z",
                 current: true
             },
-            { id: "cli", deviceKey: KEY_A, name: "DRAGON", os: "Windows", lastSeenAt: "2026-11-21T11:00:00.000Z" },
+            {
+                id: "cli",
+                deviceKey: KEY_A,
+                name: "DRAGON",
+                os: "Windows",
+                lastSeenAt: "2026-11-21T11:00:00.000Z"
+            },
             // Same reported name, no key: a terminal from before the key. Stays apart.
-            { id: "old-cli", deviceKey: null, name: "DRAGON", os: "Windows", lastSeenAt: "2026-11-21T12:00:00.000Z" },
+            {
+                id: "old-cli",
+                deviceKey: null,
+                name: "DRAGON",
+                os: "Windows",
+                lastSeenAt: "2026-11-21T12:00:00.000Z"
+            },
             { id: "laptop", deviceKey: KEY_B, name: null, os: "Unknown OS", lastSeenAt: null }
         ]);
         expect(groups).toHaveLength(2);
@@ -88,7 +100,9 @@ describe("groupByDevice", () => {
 
     it("leaves every row of an account with no reporting client ungrouped", () => {
         expect(
-            groupByDevice([{ id: "s", deviceKey: null, name: null, os: "Windows", lastSeenAt: null }])
+            groupByDevice([
+                { id: "s", deviceKey: null, name: null, os: "Windows", lastSeenAt: null }
+            ])
         ).toEqual([]);
     });
 });

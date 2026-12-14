@@ -17,7 +17,16 @@
 
 /** What proves a row is on a device. The row kinds name a row with no proof,
  *  which is a device by itself and joins nothing. */
-export const PROOF_KINDS = ["browser", "machine", "key", "phone", "session", "cli", "extension", "client"] as const;
+export const PROOF_KINDS = [
+    "browser",
+    "machine",
+    "key",
+    "phone",
+    "session",
+    "cli",
+    "extension",
+    "client"
+] as const;
 export type ProofKind = (typeof PROOF_KINDS)[number];
 
 /** The proofs that can join two rows; the rest only name one. */
@@ -29,7 +38,16 @@ export interface Proof {
 }
 
 /** Which app a row is, as the device's list of apps names it. */
-export type DeviceApp = "browser" | "desktop" | "phone" | "extension" | "client" | "cli" | "streamdeck" | "tv" | "terminal";
+export type DeviceApp =
+    | "browser"
+    | "desktop"
+    | "phone"
+    | "extension"
+    | "client"
+    | "cli"
+    | "streamdeck"
+    | "tv"
+    | "terminal";
 
 /** One signed-in row, as far as the device it is on is concerned. */
 export interface DeviceRowFacts {
@@ -120,7 +138,8 @@ export function unionDevices(
     });
     return [...byRoot.values()].map((members) => {
         const proofs = new Map<string, Proof>();
-        for (const at of members) for (const proof of proofsOf[at]!) proofs.set(proofKey(proof), proof);
+        for (const at of members)
+            for (const proof of proofsOf[at]!) proofs.set(proofKey(proof), proof);
         const devices = new Set<string>();
         for (const key of proofs.keys()) {
             const recorded = known.get(key);
@@ -163,10 +182,16 @@ export function familyOf(value: string | null | undefined): string | null {
  */
 export function summarizeDevice(rows: readonly DeviceRowFacts[]): DeviceSummary {
     const newest = [...rows].sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime());
-    const native = newest.filter((row) => row.app !== "browser" && row.app !== "extension" && row.app !== "client");
+    const native = newest.filter(
+        (row) => row.app !== "browser" && row.app !== "extension" && row.app !== "client"
+    );
     const pick = (read: (row: DeviceRowFacts) => string | null | undefined) =>
-        native.map(read).find((value) => value?.trim()) ?? newest.map(read).find((value) => value?.trim()) ?? null;
-    const unique = <T,>(values: (T | null | undefined)[]) => [...new Set(values.filter((value): value is T => !!value))];
+        native.map(read).find((value) => value?.trim()) ??
+        newest.map(read).find((value) => value?.trim()) ??
+        null;
+    const unique = <T>(values: (T | null | undefined)[]) => [
+        ...new Set(values.filter((value): value is T => !!value))
+    ];
     const versions = new Map<string, { app: DeviceApp; version: string }>();
     for (const row of newest) {
         const version = row.appVersion?.trim();
@@ -186,5 +211,8 @@ export function summarizeDevice(rows: readonly DeviceRowFacts[]): DeviceSummary 
 
 /** A set of words as stored for a whole-word cut: " a b ". */
 export function wordColumn(words: readonly string[]): string {
-    return ` ${words.map((word) => word.toLowerCase().replace(/\s+/g, "-")).join(" ")} `.replace(/\s+$/, " ");
+    return ` ${words.map((word) => word.toLowerCase().replace(/\s+/g, "-")).join(" ")} `.replace(
+        /\s+$/,
+        " "
+    );
 }

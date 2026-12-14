@@ -78,7 +78,9 @@ export async function GET(request: Request): Promise<Response> {
             };
             for (const id of ids) unsubscribes.push(subscribeSession(id, change));
             heartbeat = setInterval(() => send(": keep-alive\n\n"), HEARTBEAT_MS);
-            untilShutdown(request.signal, user.sessionId).addEventListener("abort", stop, { once: true });
+            untilShutdown(request.signal, user.sessionId).addEventListener("abort", stop, {
+                once: true
+            });
             send(`retry: 5000\nid: ${Date.now()}\n\n`);
             if (request.headers.has("last-event-id")) change();
         },

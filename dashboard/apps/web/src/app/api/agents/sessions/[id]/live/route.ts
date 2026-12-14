@@ -90,10 +90,13 @@ export async function GET(
             };
             unsubscribe = subscribeSession(id, change);
             // No id: a draft is not something a reconnect has to catch up on.
-            const draft = (frame: DraftFrame) => send(`event: draft\ndata: ${JSON.stringify(frame)}\n\n`);
+            const draft = (frame: DraftFrame) =>
+                send(`event: draft\ndata: ${JSON.stringify(frame)}\n\n`);
             unsubscribeDraft = subscribeDraft(id, draft);
             heartbeat = setInterval(() => send(": keep-alive\n\n"), HEARTBEAT_MS);
-            untilShutdown(request.signal, user.sessionId).addEventListener("abort", stop, { once: true });
+            untilShutdown(request.signal, user.sessionId).addEventListener("abort", stop, {
+                once: true
+            });
             // The id is set even by a frame without data, so a stream dropped
             // before its first change still comes back as a reconnect.
             send(`retry: 5000\nid: ${Date.now()}\n\n`);

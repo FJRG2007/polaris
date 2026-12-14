@@ -29,7 +29,10 @@ function session(id: string, extra: Partial<DeviceRowLists["sessions"][number]> 
     };
 }
 
-function app(id: string, extra: Partial<NonNullable<DeviceRowLists["deviceSessions"]>[number]> = {}) {
+function app(
+    id: string,
+    extra: Partial<NonNullable<DeviceRowLists["deviceSessions"]>[number]> = {}
+) {
     return {
         id,
         deviceKey: null,
@@ -41,7 +44,10 @@ function app(id: string, extra: Partial<NonNullable<DeviceRowLists["deviceSessio
     };
 }
 
-function extension(id: string, extra: Partial<NonNullable<DeviceRowLists["extensions"]>[number]> = {}) {
+function extension(
+    id: string,
+    extra: Partial<NonNullable<DeviceRowLists["extensions"]>[number]> = {}
+) {
     return {
         id,
         os: "Windows",
@@ -56,7 +62,9 @@ describe("groupByDevice", () => {
     it("never joins an old terminal or deck to the desktop app by its name alone", () => {
         const groups = groupByDevice(
             deviceMembers({
-                sessions: [session("desktop", { deviceKey: KEY, deviceName: "DRAGON", browser: "Polaris" })],
+                sessions: [
+                    session("desktop", { deviceKey: KEY, deviceName: "DRAGON", browser: "Polaris" })
+                ],
                 deviceSessions: [
                     app("cli", { hostname: "DRAGON", lastUsedAt: "2026-11-08T10:00:00.000Z" }),
                     app("deck", { hostname: "dragon", os: "Windows 10" })
@@ -84,7 +92,11 @@ describe("groupByDevice", () => {
             })
         );
         expect(groups).toHaveLength(1);
-        expect(groups[0]).toMatchObject({ key: "row:tab-a", here: true, memberIds: ["tab-a", "tab-b"] });
+        expect(groups[0]).toMatchObject({
+            key: "row:tab-a",
+            here: true,
+            memberIds: ["tab-a", "tab-b"]
+        });
     });
 
     it("joins rows that share a device key whatever they are named", () => {
@@ -109,7 +121,9 @@ describe("groupByDevice", () => {
 
     it("hands back a key a press can name", () => {
         const groups = groupByDevice(
-            deviceMembers({ sessions: [session("a", { deviceId: "d" }), session("b", { deviceId: "d" })] })
+            deviceMembers({
+                sessions: [session("a", { deviceId: "d" }), session("b", { deviceId: "d" })]
+            })
         );
         expect(DEVICE_GROUP_KEY_PATTERN.test(groups[0]!.key)).toBe(true);
     });
@@ -137,7 +151,10 @@ describe("groupByDevice", () => {
         const groups = groupByDevice(
             deviceMembers({
                 sessions: [session("mine"), session("theirs")],
-                deviceSessions: [app("cli-a", { hostname: "DRAGON" }), app("cli-b", { hostname: "WILLOW" })]
+                deviceSessions: [
+                    app("cli-a", { hostname: "DRAGON" }),
+                    app("cli-b", { hostname: "WILLOW" })
+                ]
             })
         );
         expect(groups).toEqual([]);
@@ -185,8 +202,17 @@ describe("groupByDevice", () => {
                 sessions: [
                     // Proven one machine by the registry (the same browser mark in
                     // the desktop app's own window), not by the shared name.
-                    session("desktop", { deviceKey: KEY, deviceName: "DRAGON", deviceId: "d", current: true }),
-                    session("desktop-old", { deviceKey: OTHER_KEY, deviceName: "DRAGON", deviceId: "d" })
+                    session("desktop", {
+                        deviceKey: KEY,
+                        deviceName: "DRAGON",
+                        deviceId: "d",
+                        current: true
+                    }),
+                    session("desktop-old", {
+                        deviceKey: OTHER_KEY,
+                        deviceName: "DRAGON",
+                        deviceId: "d"
+                    })
                 ]
             })
         );
@@ -199,7 +225,10 @@ describe("groupByDevice", () => {
         const groups = groupByDevice(
             deviceMembers({
                 sessions: [
-                    session("old", { deviceKey: OTHER_KEY, lastSeenAt: "2026-11-01T00:00:00.000Z" }),
+                    session("old", {
+                        deviceKey: OTHER_KEY,
+                        lastSeenAt: "2026-11-01T00:00:00.000Z"
+                    }),
                     session("new", { deviceKey: KEY, lastSeenAt: "2026-11-20T00:00:00.000Z" })
                 ]
             })
@@ -251,8 +280,13 @@ describe("an extension paired with Polaris Desktop", () => {
     });
 
     it("stays apart from the desktop while it is not paired", () => {
-        const unpaired = { ...lists, extensions: lists.extensions!.map((row) => ({ ...row, deviceKey: null })) };
-        const desktop = groupByDevice(deviceMembers(unpaired)).find((group) => group.memberIds.includes("desktop"))!;
+        const unpaired = {
+            ...lists,
+            extensions: lists.extensions!.map((row) => ({ ...row, deviceKey: null }))
+        };
+        const desktop = groupByDevice(deviceMembers(unpaired)).find((group) =>
+            group.memberIds.includes("desktop")
+        )!;
         expect(desktop.memberIds).not.toContain("ext");
         expect(desktop.memberIds).not.toContain("brave");
     });

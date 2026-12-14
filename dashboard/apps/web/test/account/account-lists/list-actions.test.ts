@@ -62,7 +62,10 @@ describe("the account list endpoints", () => {
             query: "",
             filter: filters.SESSION_DEVICE_FILTER_ALL
         });
-        expect(readers.sessionDevicesPage.mock.calls[0]?.[0]).toEqual({ id: ME, sessionId: "here" });
+        expect(readers.sessionDevicesPage.mock.calls[0]?.[0]).toEqual({
+            id: ME,
+            sessionId: "here"
+        });
     });
 
     it("hand the reader a normalized search", async () => {

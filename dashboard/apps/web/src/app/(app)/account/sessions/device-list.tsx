@@ -197,7 +197,9 @@ function DeviceBlock({ device, rows }: { device: SessionDeviceView; rows: RowPro
                 {proofs.length > 0 && rowCount > 1 ? (
                     <p className={cn(settingType.hint, "min-w-0 break-words")}>
                         {t("sessions.devices.provenBy", {
-                            proofs: proofs.map((kind) => t(`sessions.devices.proofs.${kind}`)).join(", ")
+                            proofs: proofs
+                                .map((kind) => t(`sessions.devices.proofs.${kind}`))
+                                .join(", ")
                         })}
                     </p>
                 ) : null}
@@ -211,7 +213,11 @@ function DeviceBlock({ device, rows }: { device: SessionDeviceView; rows: RowPro
                         aria-expanded={open}
                         onClick={() => setOpen((was) => !was)}
                     >
-                        {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                        {open ? (
+                            <ChevronDown className="size-3.5" />
+                        ) : (
+                            <ChevronRight className="size-3.5" />
+                        )}
                         <MapPin className="size-3.5" />
                         {t("sessions.devices.addresses", { count: device.addressCount })}
                     </button>
