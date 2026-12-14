@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -7,6 +8,7 @@ import { defineConfig } from "vitest/config";
  * .github/workflows/chat-e2ee-e2e.yml.
  */
 export default defineConfig({
+    resolve: { alias: { "@": join(import.meta.dirname, "../../../src") } },
     test: {
         root: import.meta.dirname,
         include: ["*.e2e.ts"],
