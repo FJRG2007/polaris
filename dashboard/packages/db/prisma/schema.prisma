@@ -9923,10 +9923,18 @@ model ModelMarketEntry {
     // The model id after its last "/", lower-cased: what the same model offered
     // by several providers has in common (lib/marketplace/providers.ts).
     modelKey     String    @default("")
+    // The Hugging Face repository holding the weights ("owner/name"): the row's own
+    // id for a Hub row, the source's link (OpenRouter's hugging_face_id) or the Hub
+    // row of the same model otherwise; "" when none is known.
+    weightsRepo  String    @default("")
+    // When the background job last read the weights' published facts; null when never.
+    enrichedAt   DateTime?
     seenAt       DateTime  @default(now())
     updatedAt    DateTime  @updatedAt
 
     @@index([modelKey])
+    @@index([weightsRepo])
+    @@index([enrichedAt])
     @@index([name, id])
     @@index([contextTokens, id])
     @@index([maxOutputTokens, id])

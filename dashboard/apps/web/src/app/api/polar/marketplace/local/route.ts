@@ -12,9 +12,10 @@
  *   somebody with at least one place to download to.
  * GET ?facts=<owner/name,...>&context=<tokens> - for up to one page of cards,
  *   each repository's published facts (parameters, trained context,
- *   quantizations and sizes) and how it fits on each place this person may
- *   download to. Facts are written back onto the catalog rows, so the next
- *   page load shows them without asking the Hub.
+ *   quantizations and sizes), how it fits on each place this person may
+ *   download to, and the speed a server measured of it where it has answered
+ *   there. Facts are written back onto the catalog rows, so the next page load
+ *   shows them without asking the Hub.
  * GET ?installed=1 - the repositories already downloaded somewhere this
  *   person may use, so the cards can say so, and whether they have anywhere
  *   to download to at all.
@@ -128,13 +129,23 @@ async function factsAnswer(
             facts: ModelFacts | null;
             refusal: string | null;
             fits: Record<string, ReturnType<typeof fitOn>>;
+            measured: Record<string, { tokensPerSecond: number; answers: number }>;
         }
     > = {};
+    const speeds = await measuredSpeeds(targets).catch(() => new Map<string, Speeds>());
+    const measuredOf = (id: string) => {
+        const out: Record<string, { tokensPerSecond: number; answers: number }> = {};
+        for (const [key, held] of speeds) {
+            const speed = held.get(id.toLowerCase());
+            if (speed) out[key] = speed;
+        }
+        return out;
+    };
     const known: ModelFacts[] = [];
     for (const id of ids) {
         const value = read.get(id) ?? "unavailable";
         if (typeof value === "string") {
-            models[id] = { facts: null, refusal: value, fits: {} };
+            models[id] = { facts: null, refusal: value, fits: {}, measured: measuredOf(id) };
             continue;
         }
         known.push(value);
@@ -143,7 +154,7 @@ async function factsAnswer(
             fits[`${target.kind}:${target.id}`] = target.hardware
                 ? fitOn(value, target.hardware, context, target.kvCacheType)
                 : null;
-        models[id] = { facts: value, refusal: null, fits };
+        models[id] = { facts: value, refusal: null, fits, measured: measuredOf(id) };
     }
     await backfillCatalog(known).catch(() => undefined);
     return NextResponse.json({ context, targets: targetsAnswer(targets), models });
@@ -160,31 +171,39 @@ function targetsAnswer(targets: Awaited<ReturnType<typeof listTargets>>) {
     }));
 }
 
-/** What this process already wrote per row, so a cached page does not write again. Bounded. */
+type Speeds = Map<string, { tokensPerSecond: number; answers: number }>;
+
+/** Per server target ("server:<id>"), what its engine measured of each repository. */
+async function measuredSpeeds(
+    targets: Awaited<ReturnType<typeof listTargets>>
+): Promise<Map<string, Speeds>> {
+    const servers = targets.filter((target) => target.kind === "server");
+    if (servers.length === 0) return new Map();
+    const [service, runtime] = await Promise.all([
+        import("@/lib/polar/server-models/service"),
+        import("@/lib/polar/local-models/runtime")
+    ]);
+    const engines = await service.listEngines();
+    const out = new Map<string, Speeds>();
+    for (const server of servers) {
+        const engine = engines.find((entry) => entry.serverId === server.id);
+        if (engine) out.set(`server:${server.id}`, runtime.repoSpeeds(engine.id));
+    }
+    return out;
+}
+
+/** What this process already wrote per repository, so a cached page does not write again. Bounded. */
 const backfilled = new Map<string, string>();
 
-/** Writes what the catalog row did not know (it reads size off the name, context never) onto it. */
+/** Writes what the catalog rows holding these weights did not know onto them (`enrich.ts`). */
 async function backfillCatalog(facts: readonly ModelFacts[]): Promise<void> {
-    const { prisma } = await import("@polaris/db");
+    const { applyFacts } = await import("@/lib/marketplace/enrich");
     for (const entry of facts) {
-        const id = `huggingface:${entry.id}`.slice(0, 300);
         const stamp = `${entry.contextLength}:${entry.paramsB}`;
-        if (backfilled.get(id) === stamp) continue;
-        backfilled.set(id, stamp);
+        if (backfilled.get(entry.id) === stamp) continue;
+        backfilled.set(entry.id, stamp);
         if (backfilled.size > 5000) backfilled.delete(backfilled.keys().next().value as string);
-        if (entry.contextLength !== null)
-            await prisma.modelMarketEntry.updateMany({
-                where: {
-                    id,
-                    OR: [{ contextTokens: null }, { contextTokens: { not: entry.contextLength } }]
-                },
-                data: { contextTokens: entry.contextLength }
-            });
-        if (entry.paramsB !== null)
-            await prisma.modelMarketEntry.updateMany({
-                where: { id, OR: [{ paramsB: null }, { paramsB: { not: entry.paramsB } }] },
-                data: { paramsB: entry.paramsB }
-            });
+        await applyFacts(entry.id, entry);
     }
 }
 

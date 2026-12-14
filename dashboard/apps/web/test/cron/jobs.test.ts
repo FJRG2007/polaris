@@ -258,6 +258,9 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would fetch the same three public catalogs and write
             // the same rows over each other.
             "model-marketplace",
+            // Two passes would read the same batch of repositories from the Hub
+            // and write the same facts over each other.
+            "model-marketplace-enrich",
             "object-replication",
             // Two passes would list the same machine and race to remove the same
             // superseded release containers.

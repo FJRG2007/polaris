@@ -151,6 +151,10 @@ export interface TargetFit {
     readonly build: boolean;
     readonly verdict: Verdict;
     readonly tokensPerSecond: number;
+    /** Where the weights sit: all on the card(s), split with the processor, or the processor only. */
+    readonly placement?: core.FitEstimate["placement"];
+    /** False when it does not fit in memory at all. */
+    readonly memoryFits?: boolean;
     readonly memoryBytes: number;
     readonly diskNeededBytes: number;
     readonly diskOk: boolean;
@@ -203,6 +207,8 @@ function pick(estimate: ReturnType<typeof estimateQuant>): Omit<TargetFit, "buil
         quant: estimate.quant,
         verdict: estimate.verdict,
         tokensPerSecond: estimate.tokensPerSecond,
+        placement: estimate.placement,
+        memoryFits: estimate.memoryFits,
         memoryBytes: estimate.memoryBytes,
         diskNeededBytes: estimate.diskNeededBytes,
         diskOk: estimate.diskOk,

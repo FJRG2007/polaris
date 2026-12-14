@@ -29,6 +29,7 @@ import type { CloudProvider } from "@/lib/agents/cloud-credentials";
 import type { CloudEditRead, CloudEditResult } from "@/lib/agents/model-key-actions";
 import { SigninDialog, type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
+import { ADD_KEY_PARAM, addKeyOf } from "@/lib/marketplace/add-key-link";
 import {
     useDeferredValue,
     useEffect,
@@ -366,6 +367,19 @@ export function ModelKeysView({
     };
     const options = useMemo(() => connectOptions ?? [], [connectOptions]);
     const inHub = useHubFlow("key", openKey, []);
+    // `?addKey=<provider>` (the model marketplace's "Add key") opens the key dialog
+    // on that provider once, and leaves the address as it was without it.
+    const openKeyOnce = useRef(openKey);
+    openKeyOnce.current = openKey;
+    useEffect(() => {
+        const address = new URL(window.location.href);
+        const slug = addKeyOf(address.search);
+        if (!slug) return;
+        address.searchParams.delete(ADD_KEY_PARAM);
+        const rest = `${address.pathname}${address.search}${address.hash}`;
+        window.history.replaceState(window.history.state, "", rest);
+        openKeyOnce.current(slug);
+    }, []);
     useHubFlow(
         "account",
         openKey,

@@ -315,5 +315,56 @@
         "hint": "Modelos escogidos a mano en el tamaño que le va a esta máquina. Instala uno para usarlo ahí; Modelos instalados guarda lo que tiene.",
         "empty": "Todos los modelos seleccionados ya están instalados aquí.",
         "unread": "No se pudo leer {place}. Puede que no esté en línea."
+    },
+    "rating": {
+        "word": {
+            "fast": "Rápido",
+            "usable": "Usable",
+            "slow": "Lento",
+            "wont-run": "No funcionará"
+        },
+        "estimated": "~{count} tok/s",
+        "measured": "{count} tok/s medidos",
+        "place": {
+            "vram": "Cabe en la memoria de la GPU",
+            "split": "Parte en la CPU",
+            "cpu": "Solo en la CPU",
+            "too-big": "Demasiado grande"
+        },
+        "none": "Sin estimación",
+        "checking": "Estimando la velocidad",
+        "hint": {
+            "estimate": "Estimado para {place} con {quant} y un contexto de {context}, a partir del ancho de banda de memoria: unos 250 GB/s en una tarjeta gráfica y 25 GB/s en la memoria del sistema. La velocidad real depende de la tarjeta, el motor y el prompt.",
+            "build": "Estimado para {place} con una versión {quant} y un contexto de {context}: solo se publican los pesos completos, así que el tamaño se calcula a partir del número de parámetros. La velocidad real depende de la tarjeta, el motor y el prompt.",
+            "measured": "Medido en {place}: la mediana de sus últimas {count} respuestas.",
+            "wontRun": "Necesita más memoria de la que tiene {place}, o respondería a menos de 4 tokens por segundo.",
+            "bands": "Rápido: {fast}+ tok/s. Usable: {usable}-{fast}. Lento: {slow}-{usable}. No funcionará: menos de {slow}, o no cabe."
+        }
+    },
+    "row": {
+        "install": "Instalar",
+        "installTitle": "Instalar {name} ({quant}) en el lugar elegido",
+        "installing": "Instalando",
+        "installingPercent": "Instalando {percent}%",
+        "installedTitle": "{name} está instalado. Ábrelo en el chat",
+        "openChat": "Abrir en el chat",
+        "use": "Usar",
+        "useTitle": "Abrir {name} en el chat a través de {provider}",
+        "addKey": "Añadir clave",
+        "addKeyTitle": "Añade una clave de {provider} para usar {name}",
+        "addTitle": "Añadir al selector de modelos",
+        "removeTitle": "Quitar del selector de modelos",
+        "unavailable": "No disponible",
+        "installFailed": "La descarga no empezó en el lugar elegido. Abre el modelo para probar otro archivo u otro lugar.",
+        "reason": {
+            "not-local": "No funciona en local.",
+            "no-place": "No hay dónde instalarlo. Conecta Polaris Desktop o activa un servidor de modelos.",
+            "place-busy": "El lugar elegido no puede aceptar una descarga ahora mismo.",
+            "checking": "Comprobando si cabe en el lugar elegido.",
+            "unsized": "Su tamaño no está publicado, así que no se puede comparar con el lugar elegido.",
+            "no-file": "Solo se publican los pesos completos. Ábrelo para buscar una versión lista para usar.",
+            "too-big": "Demasiado grande para el lugar elegido.",
+            "no-provider": "Ningún proveedor que puedas añadir lo ofrece, y no funciona en local."
+        }
     }
 }

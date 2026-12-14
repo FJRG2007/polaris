@@ -315,5 +315,56 @@
         "hint": "Hand-picked models in the size that suits this machine. Install one to run it there; Installed models keeps what it has.",
         "empty": "Every hand-picked model is already installed here.",
         "unread": "Could not read {place}. It may be offline."
+    },
+    "rating": {
+        "word": {
+            "fast": "Fast",
+            "usable": "Usable",
+            "slow": "Slow",
+            "wont-run": "Won't run"
+        },
+        "estimated": "~{count} tok/s",
+        "measured": "{count} tok/s measured",
+        "place": {
+            "vram": "Fits in GPU memory",
+            "split": "Partly on CPU",
+            "cpu": "On CPU only",
+            "too-big": "Too big"
+        },
+        "none": "No estimate",
+        "checking": "Estimating speed",
+        "hint": {
+            "estimate": "Estimated for {place} with {quant} at a {context} context, from memory bandwidth: about 250 GB/s on a graphics card, 25 GB/s on system memory. Real speed depends on the card, the engine and the prompt.",
+            "build": "Estimated for {place} with a {quant} build at a {context} context: only full weights are published, so the size is worked out from the parameter count. Real speed depends on the card, the engine and the prompt.",
+            "measured": "Measured on {place}: the median of its last {count} answers.",
+            "wontRun": "Needs more memory than {place} has, or would answer under 4 tokens a second.",
+            "bands": "Fast: {fast}+ tok/s. Usable: {usable}-{fast}. Slow: {slow}-{usable}. Won't run: under {slow}, or it does not fit."
+        }
+    },
+    "row": {
+        "install": "Install",
+        "installTitle": "Install {name} ({quant}) on the picked place",
+        "installing": "Installing",
+        "installingPercent": "Installing {percent}%",
+        "installedTitle": "{name} is installed. Open it in chat",
+        "openChat": "Open in chat",
+        "use": "Use",
+        "useTitle": "Open {name} in chat through {provider}",
+        "addKey": "Add key",
+        "addKeyTitle": "Add a {provider} key to use {name}",
+        "addTitle": "Add to the model picker",
+        "removeTitle": "Remove from the model picker",
+        "unavailable": "Unavailable",
+        "installFailed": "The download did not start on the picked place. Open the model to try another file or place.",
+        "reason": {
+            "not-local": "It does not run locally.",
+            "no-place": "There is nowhere to install it. Connect Polaris Desktop or turn on a model server.",
+            "place-busy": "The picked place cannot take a download right now.",
+            "checking": "Checking whether it fits the picked place.",
+            "unsized": "Its size is not published, so it cannot be matched to the picked place.",
+            "no-file": "Only full weights are published. Open it to find a ready-to-run build.",
+            "too-big": "Too big for the picked place.",
+            "no-provider": "No provider you can add serves it, and it does not run locally."
+        }
     }
 }

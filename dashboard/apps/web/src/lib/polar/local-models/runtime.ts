@@ -26,7 +26,7 @@ import * as params from "./params";
 import { profileFor } from "./profile";
 import { keepAlivePlan, readExpiry } from "./ttl";
 import { meterStream, SAMPLES_KEPT, summarize, type AnswerSample } from "./stats";
-import { isHfRef } from "./hf";
+import { isHfRef, readHfRef } from "./hf";
 import * as la from "./llama-args";
 import type * as llamaTypes from "./llama";
 
@@ -599,6 +599,29 @@ function recordSample(engineId: string, tag: string, sample: AnswerSample): void
     const state = registry();
     const list = [...(state.stats.get(key(engineId, tag)) ?? []), sample].slice(-SAMPLES_KEPT);
     state.stats.set(key(engineId, tag), list);
+}
+
+/**
+ * What each Hub repository on one engine measured, its answers' median tokens a
+ * second, keyed by the repository lower-cased: every quantization of it pooled,
+ * since the marketplace rates the repository. Only repositories with a speed.
+ */
+export function repoSpeeds(engineId: string): Map<string, { tokensPerSecond: number; answers: number }> {
+    const prefix = `${engineId}\n`;
+    const pooled = new Map<string, AnswerSample[]>();
+    for (const [held, samples] of registry().stats) {
+        if (!held.startsWith(prefix)) continue;
+        const ref = readHfRef(held.slice(prefix.length));
+        if (!ref) continue;
+        const repo = ref.repo.toLowerCase();
+        pooled.set(repo, [...(pooled.get(repo) ?? []), ...samples]);
+    }
+    const speeds = new Map<string, { tokensPerSecond: number; answers: number }>();
+    for (const [repo, samples] of pooled) {
+        const summary = summarize(samples);
+        if (summary.tokensPerSecond !== null) speeds.set(repo, { tokensPerSecond: summary.tokensPerSecond, answers: summary.answers });
+    }
+    return speeds;
 }
 
 // ---- the screen ---------------------------------------------------------------------------
