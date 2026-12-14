@@ -50,6 +50,7 @@ import {
     type SessionRiskSignal
 } from "@polaris/core";
 import { keyedHash } from "./keys";
+import * as recognition from "@/lib/device-sessions/device-recognition";
 import { recordAudit } from "@/lib/audit-service";
 import { securityProfileOf } from "@/lib/security-profile";
 import { requestFromTrustedDevice } from "@/lib/device-trust";
@@ -574,7 +575,59 @@ function orderReasons(reasons: string[], first: string | undefined): string[] {
 export interface RiskReport {
     readonly privateMode: boolean | null;
     readonly fingerprint: Partial<Record<FingerprintPart, string>>;
+    /** Hardware digests for recognizing the device (`device-recognition`). */
+    readonly recognition?: recognition.RecognitionVector;
     readonly extensionAttested: boolean;
+}
+
+function storedVector(value: unknown): recognition.RecognitionVector {
+    if (!value || typeof value !== "object") return {};
+    const out: recognition.RecognitionVector = {};
+    for (const part of recognition.RECOGNITION_PARTS) {
+        const entry = (value as Record<string, unknown>)[part];
+        if (typeof entry === "string") out[part] = entry;
+    }
+    return out;
+}
+
+/**
+ * How much this session's hardware looks like another device the account has
+ * used, and which: a confidence for the sessions screen and the risk view, never
+ * a decision - anyone running script can make a browser report any parts. The
+ * vector is kept on the device's own register so later sessions compare to it.
+ */
+async function recognizeHardware(userId: string, sessionId: string, vector: recognition.RecognitionVector) {
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { browserMark: true, machineMark: true }
+    });
+    const own = [state?.browserMark, state?.machineMark].filter((mark): mark is string => !!mark);
+    const others = await prisma.riskDevice.findMany({
+        where: {
+            userId,
+            recognition: { not: Prisma.DbNull },
+            ...(own.length > 0 ? { mark: { notIn: own } } : {})
+        },
+        orderBy: { lastSeenAt: "desc" },
+        take: 200,
+        select: { mark: true, recognition: true }
+    });
+    const best = recognition.bestRecognition(
+        vector,
+        others.map((row) => ({ mark: row.mark, vector: storedVector(row.recognition) }))
+    );
+    if (own.length > 0) {
+        await prisma.riskDevice.updateMany({
+            where: { userId, mark: { in: own } },
+            data: { recognition: vector as Prisma.InputJsonObject }
+        });
+    }
+    return {
+        recognition: vector as Prisma.InputJsonObject,
+        recognitionScore: best?.confidence ?? 0,
+        recognizedMark:
+            best && best.confidence >= recognition.RECOGNIZED_AT ? best.candidate.mark : null
+    };
 }
 
 /**
@@ -602,6 +655,22 @@ export async function applyRiskReport(
             Record<FingerprintPart, string>
         > | null;
         const moved = fingerprintDrift(issued, hashed);
+        const hardware: recognition.RecognitionVector = {};
+        for (const part of recognition.RECOGNITION_PARTS) {
+            const value = report.recognition?.[part];
+            if (value)
+                hardware[part] = keyedHash(
+                    "fingerprint",
+                    `${risk.userId}\u0000recognition\u0000${part}\u0000${value}`
+                );
+        }
+        const recognized =
+            Object.keys(hardware).length > 0
+                ? await recognizeHardware(risk.userId, sessionId, hardware).catch((error: unknown) => {
+                      console.error("polaris: device recognition not recorded:", error);
+                      return {};
+                  })
+                : {};
         const reasons = storedReasons(risk.reasons).filter(
             (reason) => reason.code !== "extension-attested"
         );
@@ -619,6 +688,7 @@ export async function applyRiskReport(
             where: { sessionId },
             data: {
                 ...columns,
+                ...recognized,
                 privateMode: report.privateMode === null ? risk.privateMode : privateMode,
                 ...(issued ? {} : Object.keys(hashed).length > 0 ? { fingerprint: hashed } : {}),
                 ...(report.extensionAttested ? { extensionAt: new Date() } : {})

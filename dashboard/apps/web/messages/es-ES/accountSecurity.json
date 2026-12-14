@@ -374,7 +374,9 @@
             "addresses": "{count, plural, one {# dirección} other {# direcciones}}",
             "movedFrom": "llegó desde {address}",
             "seenBetween": "Visto por primera vez {first}, por última vez {last}",
-            "olderAddresses": "{count, plural, one {# dirección anterior} other {# direcciones anteriores}} sin mostrar"
+            "olderAddresses": "{count, plural, one {# dirección anterior} other {# direcciones anteriores}} sin mostrar",
+            "lookalike": "Su hardware se parece a {device} ({score}% de coincidencia). Solo una prueba une dispositivos, así que siguen separados.",
+            "anotherDevice": "otro de tus dispositivos"
         }
     },
     "stepUp": {
@@ -1005,7 +1007,7 @@
             "profile": "Lo fija el perfil de seguridad.",
             "account-limit": "Lo fija tu propio límite de sesión."
         },
-        "localNote": "El bloqueador de anuncios se comprueba en este dispositivo y nunca se envía. Si es una ventana privada sí se envía, para fijar cuánto dura la sesión.",
+        "localNote": "El bloqueador de anuncios se comprueba en este dispositivo y nunca se envía. Si es una ventana privada sí se envía, para fijar cuánto dura la sesión. Para saber si un inicio de sesión se parece a uno de tus dispositivos desde otro navegador, también lee datos del hardware (chip gráfico, fuentes instaladas, pantalla, número de procesadores, zona horaria, número de cámaras y micrófonos); cada uno se cifra con un hash antes de enviarse y otra vez en este servidor, solo se compara con tus propios dispositivos y nunca se envía a ningún otro sitio.",
         "card": {
             "title": "Acceso y riesgo",
             "description": "Lo que Polaris notó en tus últimos inicios de sesión y lo que hizo al respecto.",

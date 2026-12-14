@@ -16,6 +16,7 @@
  *   itself (`polaris:attest`).
  */
 
+import * as recognition from "@/lib/device-sessions/device-recognition";
 import { reportedPrivateMode } from "./private-mode";
 import { FINGERPRINT_PARTS, type FingerprintPart } from "@polaris/core";
 
@@ -227,6 +228,57 @@ export async function collectFingerprint(): Promise<Partial<Record<FingerprintPa
 }
 
 /**
+ * The hardware parts this page can read for recognizing its device from
+ * another browser (`@polaris/core` device-recognition), each digested here so
+ * no raw value leaves. Only parts that stay put across browsers on one
+ * computer: no canvas, audio rendering, languages or zoom.
+ */
+export async function collectRecognition(): Promise<Partial<Record<recognition.RecognitionPart, string>>> {
+    const nav = navigator as Navigator & {
+        deviceMemory?: number;
+        userAgentData?: { platform?: string; };
+    };
+    const media = async () => {
+        if (!navigator.mediaDevices?.enumerateDevices) return "";
+        // Counts only, and only the inputs: without a permission no labels or
+        // ids are given, and one browser hides the outputs.
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const count = (kind: MediaDeviceKind) => devices.filter((device) => device.kind === kind).length;
+        return `${count("audioinput")}:${count("videoinput")}`;
+    };
+    const read: Record<recognition.RecognitionPart, () => string | Promise<string>> = {
+        gpu: () => {
+            const renderer = webglPart().split("|")[1] ?? "";
+            return renderer ? recognition.normalizeGpu(renderer) : "";
+        },
+        fonts: fontsPart,
+        // The screen in device pixels, so a zoomed or scaled browser reads alike.
+        screen: () => {
+            const ratio = window.devicePixelRatio || 1;
+            const side = (value: number) => Math.round((value * ratio) / 8) * 8;
+            const [a, b] = [side(screen.width), side(screen.height)].sort((x, y) => y - x);
+            return `${a}x${b}x${screen.colorDepth}`;
+        },
+        cores: () => (navigator.hardwareConcurrency ? String(navigator.hardwareConcurrency) : ""),
+        memory: () => (nav.deviceMemory ? String(nav.deviceMemory) : ""),
+        timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "",
+        platform: () => recognition.platformFamily(nav.userAgentData?.platform ?? navigator.platform ?? ""),
+        touch: () => String(navigator.maxTouchPoints ?? 0),
+        media
+    };
+    const out: Partial<Record<recognition.RecognitionPart, string>> = {};
+    for (const part of recognition.RECOGNITION_PARTS) {
+        try {
+            const value = await read[part]();
+            if (value) out[part] = await digest(value);
+        } catch {
+            // A part the browser will not give is simply not reported.
+        }
+    }
+    return out;
+}
+
+/**
  * Whether an ad blocker hid a bait element. Local only: shown in the status
  * popover, never sent to the server and never a risk input. Null when it could
  * not be told.
@@ -341,12 +393,22 @@ export async function proveSession(): Promise<ProofResult> {
             }
         }
     }
-    const [privateMode, fingerprint, extension] = await Promise.all([
+    const [privateMode, fingerprint, extension, hardware] = await Promise.all([
         reportedPrivateMode(),
         collectFingerprint(),
-        extensionStatement()
+        extensionStatement(),
+        collectRecognition().catch(() => ({}))
     ]);
-    const report = { challenge, proof, keyMissing, capable, privateMode, fingerprint, extension };
+    const report = {
+        challenge,
+        proof,
+        keyMissing,
+        capable,
+        privateMode,
+        fingerprint,
+        extension,
+        recognition: hardware
+    };
     let answer = await post(report);
     if (answer.status === 401) return { ended: await endedAsStolen(answer), status: null };
     if (!answer.ok) return { ended: false, status: null };

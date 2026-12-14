@@ -59,6 +59,10 @@ vi.mock("@polaris/db", () => ({
         sessionDeviceProof: {
             findMany: async () => proofs
         },
+        // No session here reads as another device's hardware.
+        sessionRisk: {
+            findMany: async () => []
+        },
         sessionDevice: {
             findMany: async () => [
                 {

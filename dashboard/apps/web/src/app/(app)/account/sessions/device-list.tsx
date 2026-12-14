@@ -43,6 +43,11 @@ type RowProps = Omit<
     "sessions" | "extensions" | "clients" | "deviceSessions" | "emptyLabel"
 >;
 
+/** A browser family as a name: "chrome" reads "Chrome". */
+function titleCase(word: string): string {
+    return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 /** The joining proofs, in the order they are said. */
 const PROOF_ORDER = ["browser", "machine", "key", "phone"] as const;
 
@@ -200,6 +205,19 @@ function DeviceBlock({ device, rows }: { device: SessionDeviceView; rows: RowPro
                             proofs: proofs
                                 .map((kind) => t(`sessions.devices.proofs.${kind}`))
                                 .join(", ")
+                        })}
+                    </p>
+                ) : null}
+                {device.lookalike ? (
+                    <p className={cn(settingType.hint, "min-w-0 break-words")}>
+                        {t("sessions.devices.lookalike", {
+                            device:
+                                device.lookalike.label ??
+                                ([device.lookalike.os, ...device.lookalike.browsers.map(titleCase)]
+                                    .filter(Boolean)
+                                    .join(" - ") ||
+                                    t("sessions.devices.anotherDevice")),
+                            score: device.lookalike.score
                         })}
                     </p>
                 ) : null}
