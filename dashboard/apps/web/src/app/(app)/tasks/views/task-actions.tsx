@@ -59,6 +59,7 @@ import {
 import {
     Button,
     cn,
+    ColorPicker,
     ContextMenu,
     ContextMenuContent,
     ContextMenuItem,
@@ -346,16 +347,14 @@ function CreateStatusDialog({
                         </p>
                     </div>
 
-                    <label className="flex items-center gap-2 text-sm">
+                    <div className="flex flex-col gap-1 text-sm">
                         {t("menu.colour")}
-                        <input
-                            type="color"
+                        <ColorPicker
                             value={color}
-                            aria-label={t("menu.statusColor")}
-                            onChange={(event) => setPicked(event.target.value)}
-                            className="size-8 cursor-pointer rounded border border-border bg-transparent"
+                            label={t("menu.statusColor")}
+                            onChange={setPicked}
                         />
-                    </label>
+                    </div>
 
                     <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="secondary" onClick={onClose}>

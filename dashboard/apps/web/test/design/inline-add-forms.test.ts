@@ -44,7 +44,7 @@ const KNOWN: Record<string, { count: number; why: string }> = {
     "web/src/app/(app)/automations/[id]/webhook-fields.tsx": { count: 1, why: "limit rows inside an automation step form" },
     "web/src/app/(app)/office/c/[id]/comparison-editor.tsx": { count: 2, why: "columns of a document being edited, not records" },
     "web/src/app/(app)/tasks/planning-view.tsx": { count: 2, why: "quick-add inside a task board, the task-app standard" },
-    "web/src/app/(app)/tasks/space-view.tsx": { count: 3, why: "quick-add inside a task board, the task-app standard" },
+    "web/src/app/(app)/tasks/space-view.tsx": { count: 2, why: "quick-add inside a task board, the task-app standard" },
     "web/src/app/(app)/tasks/task-subwork.tsx": { count: 1, why: "quick-add of sub-work inside one task, the task-app standard" },
     "web/src/components/agents/review-output-fields.tsx": { count: 1, why: "output rows inside an agent form" },
     "web/src/components/rule-list-input.tsx": { count: 1, why: "a multi-value form field" },
