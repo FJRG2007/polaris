@@ -319,7 +319,7 @@ export function Confirmation({
                                     type="button"
                                     autoFocus={index === 0}
                                     onClick={option.pick}
-                                    className="flex w-full min-w-0 items-start gap-2 rounded-md border border-border px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="flex w-full min-w-0 items-start gap-2 rounded-md border border-border px-2 py-1.5 text-start text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                     <span className="shrink-0 tabular-nums text-foreground-subtle">
                                         {index + 1}.

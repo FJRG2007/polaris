@@ -397,7 +397,7 @@ export function polarBrowserTools(userId: string): ToolSet {
                 // `grant` stays the card's own answer, as extensions from
                 // before `approved` read it as "the chat already judged this".
                 const grant = cardAnswerFor(options.toolCallId, options.messages as never);
-                const command = commandOf(input, grant, true);
+                const command = commandOf(input, grant ?? undefined, true);
                 if (!command.success)
                     return Promise.resolve({
                         ok: false as const,

@@ -16,7 +16,8 @@ export function SiteBatchConfirmation({
 }: {
     sites: readonly string[];
     onAll: () => void;
-    onAlways: () => void;
+    /** Absent when the administrator's cap keeps no trusted site. */
+    onAlways?: () => void;
     onDeny: () => void;
 }) {
     const t = useTranslations("polar");
@@ -40,9 +41,11 @@ export function SiteBatchConfirmation({
                 <Button type="button" variant="outline" size="sm" onClick={onDeny}>
                     {t("approval.batchDeny")}
                 </Button>
-                <Button type="button" variant="outline" size="sm" onClick={onAlways}>
-                    {t("approval.batchAlways")}
-                </Button>
+                {onAlways ? (
+                    <Button type="button" variant="outline" size="sm" onClick={onAlways}>
+                        {t("approval.batchAlways")}
+                    </Button>
+                ) : null}
                 <Button type="button" variant="primary" size="sm" autoFocus onClick={onAll}>
                     {t("approval.batchAll")}
                 </Button>

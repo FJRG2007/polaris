@@ -22,12 +22,21 @@ import {
     Skeleton
 } from "@polaris/ui";
 import * as perm from "@/lib/polar/permission-mode";
+import { findListed } from "@/lib/list-entry";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { AlreadyListed, LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
 
 interface Rule {
     id: string;
     pattern: string;
     effect: perm.StoredEffect;
+}
+
+const ROW_SCOPE = "polar-site";
+
+/** The rule `typed` repeats, compared as the stored pattern. */
+function listedRule(rules: readonly Rule[], typed: string): Rule | null {
+    return findListed(rules, typed, (rule) => rule.pattern, (value) => perm.normalizeDomainPattern(value) ?? "");
 }
 
 interface View {
@@ -86,6 +95,7 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
             setDraftError(t("permissionMode.siteInvalid"));
             return;
         }
+        if (listedRule(view.rules, pattern)) return;
         setDraftError(null);
         const response = await fetch("/api/polar/permissions/domains", {
             method: "POST",
@@ -119,6 +129,7 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
     }
 
     const trust = view ? perm.trustAllowed(view.cap) : true;
+    const listed = view ? listedRule(view.rules, draft) : null;
 
     const siteName = (pattern: string) =>
         pattern.startsWith("*.") ? t("permissionMode.withSubdomains", { site: pattern.slice(2) }) : pattern;
@@ -133,7 +144,7 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                 ) : null}
                 {!view && loadFailed ? (
                     <div className="flex flex-wrap items-center gap-3">
-                        <p role="alert" className={cn(settingType.error, "min-w-0 flex-1")}>
+                        <p role="alert" className={cn(settingType.error, "min-w-0 flex-[1_1_16rem]")}>
                             {t("permissionMode.loadFailed")}
                         </p>
                         <Button
@@ -226,13 +237,13 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                             value={draft}
                                             placeholder={t("permissionMode.sitePlaceholder")}
                                             aria-label={t("permissionMode.sitesTitle")}
-                                            aria-invalid={draftError ? true : undefined}
+                                            aria-invalid={draftError || listed ? true : undefined}
                                             onChange={(event) => {
                                                 setDraft(event.target.value);
                                                 if (draftError) setDraftError(null);
                                             }}
                                             onKeyDown={(event) => {
-                                                if (event.key === "Enter" && trust) void addRule("allow");
+                                                if (event.key === "Enter" && trust && !listed) void addRule("allow");
                                             }}
                                         />
                                     </div>
@@ -240,7 +251,7 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                         type="button"
                                         size="sm"
                                         variant="outline"
-                                        disabled={!draft.trim() || !trust}
+                                        disabled={!draft.trim() || !trust || listed !== null}
                                         onClick={() => void addRule("allow")}
                                     >
                                         {t("permissionMode.siteAllow")}
@@ -249,14 +260,23 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                         type="button"
                                         size="sm"
                                         variant="outline"
-                                        disabled={!draft.trim()}
+                                        disabled={!draft.trim() || listed !== null}
                                         onClick={() => void addRule("deny")}
                                     >
                                         {t("permissionMode.siteDeny")}
                                     </Button>
                                 </div>
                             )}
-                            {draftError ? (
+                            {listed ? (
+                                <AlreadyListed
+                                    name={siteName(listed.pattern)}
+                                    onShow={() => {
+                                        const row = document.getElementById(listedRowId(ROW_SCOPE, listed.id));
+                                        row?.scrollIntoView?.({ block: "nearest" });
+                                        row?.focus();
+                                    }}
+                                />
+                            ) : draftError ? (
                                 <p role="alert" className={settingType.error}>
                                     {draftError}
                                 </p>
@@ -268,9 +288,14 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                             ) : (
                                 <ul className="flex flex-col divide-y divide-border">
                                     {view.rules.map((rule) => (
-                                        <li key={rule.id} className="flex flex-wrap items-center gap-3 py-2">
+                                        <li
+                                            key={rule.id}
+                                            id={listedRowId(ROW_SCOPE, rule.id)}
+                                            tabIndex={-1}
+                                            className={cn("flex flex-wrap items-center gap-3 py-2", LISTED_ROW_FOCUS)}
+                                        >
                                             <p
-                                                className={cn(settingType.body, "min-w-0 flex-1 truncate font-medium")}
+                                                className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] truncate font-medium")}
                                                 title={siteName(rule.pattern)}
                                             >
                                                 {siteName(rule.pattern)}

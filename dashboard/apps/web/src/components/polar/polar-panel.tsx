@@ -204,6 +204,7 @@ import {
 import { GithubAppGapNotice, gapIdentity, gapsOf } from "@/components/github-app-gap";
 import { READ_TOOL } from "@/lib/polar/web-sources";
 import { SiteBatchConfirmation } from "@/components/polar/elements/site-batch-confirmation";
+import { useTrustAllowed } from "@/components/polar/permission-mode-switch";
 import { approvalSiteOf, failureOf, siteBatchOf } from "@/lib/polar/approval-site";
 import { normalizeDomainPattern } from "@/lib/polar/permission-mode";
 import { Queue, QueueItem, QueueSection } from "@/components/polar/elements/queue";
@@ -3505,6 +3506,7 @@ function MessageView({
     const t = useTranslations("polar");
     // The server the chat is bound to, for a command card to name it.
     const polarState = useContext(PolarContext);
+    const trustAllowed = useTrustAllowed();
     const mine = message.role === "user";
     const from = mine ? "user" : "assistant";
     const meta = (message.metadata ?? {}) as {
@@ -3801,7 +3803,7 @@ function MessageView({
                             key={`batch-${index}`}
                             sites={siteBatch.sites}
                             onAll={() => answerAll(true)}
-                            onAlways={() => answerAll(true, ALWAYS_SITE_REASON)}
+                            onAlways={trustAllowed ? () => answerAll(true, ALWAYS_SITE_REASON) : undefined}
                             onDeny={() => answerAll(false)}
                         />
                     );
@@ -4034,13 +4036,17 @@ function MessageView({
                                         serverCommand.ALWAYS_SERVER_REASON
                                     )
                                 }
-                                onAlwaysSite={() =>
-                                    tool.approval &&
-                                    onApprove(tool.approval.id, true, ALWAYS_SITE_REASON)
+                                onAlwaysSite={
+                                    trustAllowed
+                                        ? () =>
+                                              tool.approval &&
+                                              onApprove(tool.approval.id, true, ALWAYS_SITE_REASON)
+                                        : undefined
                                 }
                                 onAlwaysSubdomains={
                                     // Only where "*.site" is a pattern Polar can store
                                     // (not an address, not a single label).
+                                    trustAllowed &&
                                     normalizeDomainPattern(`*.${approvalSiteOf(name, tool.input)}`)
                                         ? () =>
                                               tool.approval &&

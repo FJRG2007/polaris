@@ -139,7 +139,7 @@
             "maxMode": {
                 "label": "Lo máximo que Polar hace sin preguntar",
                 "hint": "Nadie puede elegir un modo de permisos por encima de este.",
-                "modes": { "ask": "Preguntar", "auto": "Auto", "bypass": "Sin preguntar" }
+                "modes": { "ask": "Manual", "auto": "Auto", "bypass": "Sin pedir" }
             }
         }
     },

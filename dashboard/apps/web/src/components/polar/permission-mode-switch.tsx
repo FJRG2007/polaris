@@ -62,6 +62,44 @@ function remember(state: ModeState): void {
     }
 }
 
+const FRESH_MS = 30_000;
+let shared: { at: number; answer: Promise<ModeState | null> } | null = null;
+
+/** The mode and cap from the server, one request for every caller within a short window. */
+function loadModeState(): Promise<ModeState | null> {
+    if (shared && Date.now() - shared.at < FRESH_MS) return shared.answer;
+    const answer = fetch("/api/polar/permissions")
+        .then((response) => (response.ok ? (response.json() as Promise<unknown>) : null))
+        .then((found) => {
+            const next = modeStateOf(found);
+            if (next) remember(next);
+            return next;
+        })
+        .catch(() => null);
+    shared = { at: Date.now(), answer };
+    return answer;
+}
+
+/**
+ * Whether an "Always" answer can be stored under the administrator's cap: below
+ * Bypass a trusted site is never kept, so the card does not offer it. Unknown
+ * reads as no.
+ */
+export function useTrustAllowed(): boolean {
+    const [cap, setCap] = useState<perm.PermissionMode | null>(null);
+    useEffect(() => {
+        setCap(cached()?.cap ?? null);
+        let live = true;
+        void loadModeState().then((next) => {
+            if (live && next) setCap(next.cap);
+        });
+        return () => {
+            live = false;
+        };
+    }, []);
+    return cap !== null && perm.trustAllowed(cap);
+}
+
 const ICONS = { ask: ShieldCheck, auto: ShieldAlert, bypass: ShieldOff } as const;
 
 export function PermissionModeSwitch({
@@ -82,15 +120,10 @@ export function PermissionModeSwitch({
     useEffect(() => {
         setState(cached());
         let live = true;
-        fetch("/api/polar/permissions")
-            .then((response) => (response.ok ? (response.json() as Promise<unknown>) : null))
-            .then((found) => {
-                const next = modeStateOf(found);
-                if (!live || !next) return;
-                remember(next);
-                setState((now) => (now?.mode === next.mode && now.cap === next.cap ? now : next));
-            })
-            .catch(() => undefined);
+        void loadModeState().then((next) => {
+            if (!live || !next) return;
+            setState((now) => (now?.mode === next.mode && now.cap === next.cap ? now : next));
+        });
         return () => {
             live = false;
         };
@@ -113,6 +146,7 @@ export function PermissionModeSwitch({
             return;
         }
         remember(next);
+        shared = { at: Date.now(), answer: Promise.resolve(next) };
         setState(next);
     }, []);
 

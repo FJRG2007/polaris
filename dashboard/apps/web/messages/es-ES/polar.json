@@ -421,17 +421,17 @@
         "acceptedAlwaysSubdomains": "Aprobado: no volverá a preguntar por {site} ni sus subdominios",
         "failedAfter": "Aprobado, pero falló: {reason}",
         "batchQuestion": "{count, plural, one {¿Permitir leer este sitio?} other {¿Permitir leer estos # sitios?}}",
-        "batchAll": "Permitir todos",
+        "batchAll": "Sí a todos",
         "batchAlways": "Siempre en estos sitios",
-        "batchDeny": "Rechazar todos"
+        "batchDeny": "No a todos"
     },
     "permissionMode": {
         "label": "Modo de permisos",
         "switch": "Cambiar el modo de permisos (Mayús+Tab)",
         "modes": {
-            "ask": "Preguntar",
+            "ask": "Manual",
             "auto": "Auto",
-            "bypass": "Sin preguntar"
+            "bypass": "Sin pedir"
         },
         "hints": {
             "ask": "Pregunta antes de cada cambio y de cada sitio nuevo.",
@@ -441,18 +441,18 @@
         "capped": "Tu administrador permite como mucho {mode}.",
         "bypassTitle": "¿Quitar todas las preguntas?",
         "bypassBody": "Polar enviará, cambiará, borrará y ejecutará comandos como tú sin preguntar. Los sitios bloqueados siguen bloqueados. Vuelve atrás cuando quieras con Mayús+Tab.",
-        "bypassConfirm": "Activar Sin preguntar",
+        "bypassConfirm": "Activar Sin pedir",
         "cancel": "Cancelar",
         "failed": "No se pudo cambiar el modo. Inténtalo de nuevo.",
         "settingsTitle": "Lo que Polar hace sin preguntar",
-        "categoriesTitle": "Permitir siempre",
+        "categoriesTitle": "Autorizados",
         "categoriesHint": "Esto se hace sin preguntar en Preguntar y en Auto.",
         "categories": {
             "read_web": "Leer páginas web",
             "open_browser": "Abrir y leer sitios en tu navegador",
             "file_read": "Leer archivos",
-            "file_write": "Cambiar archivos",
-            "run_commands": "Ejecutar comandos en servidores",
+            "file_write": "Editar archivos",
+            "run_commands": "Lanzar comandos en servidores",
             "send_messages": "Enviar mensajes y correo"
         },
         "sitesTitle": "Sitios",
@@ -463,7 +463,7 @@
         "siteDeny": "Bloquear",
         "siteInvalid": "Escribe un sitio como ejemplo.com, o *.ejemplo.com para él y sus subdominios.",
         "siteLimit": "Ya tienes todos los sitios que Polar guarda. Quita uno antes.",
-        "trusted": "De confianza",
+        "trusted": "Confiable",
         "blocked": "Bloqueado",
         "withSubdomains": "{site} y sus subdominios",
         "remove": "Quitar",
@@ -472,7 +472,7 @@
         "trustCapped": "El límite de tu administrador desactiva esto: Polar pregunta según el modo.",
         "loadFailed": "No se pudieron cargar tus permisos.",
         "retry": "Reintentar",
-        "trustedRead": "De confianza para leer"
+        "trustedRead": "Confiable para leer"
     },
     "page": {
         "title": "Polar"

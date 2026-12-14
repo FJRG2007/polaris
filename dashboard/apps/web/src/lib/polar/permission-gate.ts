@@ -26,6 +26,7 @@ import type { ToolSet } from "ai";
 import * as perm from "@/lib/polar/permission-mode";
 import { browserHighRisk } from "@polaris/core/browser-agent";
 import { SERVER_COMMAND_TOOL } from "@/lib/polar/server-command";
+import { readPageApproval } from "@/lib/polar/web";
 import { READ_TOOL, SEARCH_TOOLS } from "@/lib/polar/web-sources";
 import { ALWAYS_SITE_REASON, ALWAYS_SUBDOMAINS_REASON, isBrowserTool } from "@/lib/polar/browser-steps";
 import { approvedKeysIn, commandOf, siteOfTab, type BrowserInput } from "@/lib/polar/browser-tools";
@@ -57,6 +58,7 @@ interface ContentPart {
 export interface GateTool {
     category?: string;
     writes?: boolean;
+    destructive?: boolean;
 }
 
 const MEMORY_TOOLS: ReadonlySet<string> = new Set(["polar_remember", "polar_update_memory"]);
@@ -105,7 +107,10 @@ export function callKind(
     messages: readonly ModelMessageLike[] = []
 ): perm.CallKind {
     const host = callHost(name, input, messages);
-    if (name === READ_TOOL) return { category: "read_web", risky: false, highRisk: false, host };
+    if (name === READ_TOOL) {
+        const composed = readPageApproval(input, messages) === "user-approval";
+        return { category: "read_web", risky: composed, highRisk: false, host };
+    }
     if (SEARCH_TOOLS.includes(name))
         return { category: "read_web", risky: false, highRisk: false, host: null };
     if (isBrowserTool(name)) {
@@ -137,7 +142,7 @@ export function callKind(
     return {
         category: files ? "file_write" : sends ? "send_messages" : null,
         risky: true,
-        highRisk: false,
+        highRisk: files && described.destructive === true,
         host: null
     };
 }
