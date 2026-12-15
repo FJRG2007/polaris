@@ -119,7 +119,12 @@ describe("dropping files anywhere over a conversation", () => {
         const reply = vi.fn();
         const file = new File(["fixture"], "fixture.pdf", { type: "application/pdf" });
         const { rerender } = render(
-            <Conversation boxes={[{ name: "main", onFiles: main }, { name: "reply", onFiles: reply }]} />
+            <Conversation
+                boxes={[
+                    { name: "main", onFiles: main },
+                    { name: "reply", onFiles: reply }
+                ]}
+            />
         );
         fireEvent.drop(screen.getByTestId("messages"), withFiles([file]));
         expect(reply).toHaveBeenCalledTimes(1);

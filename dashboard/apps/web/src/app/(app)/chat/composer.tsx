@@ -543,11 +543,17 @@ export function Composer({
     useEffect(() => setPreferPrivate(privateDictation()), []);
     const [micMenu, setMicMenu] = useState(false);
     // Never where apps are off (sealed, advanced chat privacy): dictation sends the audio away, as Improve sends the words.
-    const askPrivate = !inCall && !appsOff && recordable && (!browserSpeech || preferPrivate || micMenu);
+    const askPrivate =
+        !inCall && !appsOff && recordable && (!browserSpeech || preferPrivate || micMenu);
     const canPrivate = usePrivateDictation(askPrivate);
     const engine = inCall
         ? null
-        : dictationEngine({ browser: browserSpeech, private: canPrivate, preferPrivate, appsOff: Boolean(appsOff) });
+        : dictationEngine({
+              browser: browserSpeech,
+              private: canPrivate,
+              preferPrivate,
+              appsOff: Boolean(appsOff)
+          });
     /** The "Private dictation" switch is in the mic menu: there is a choice. */
     const privateSwitch = browserSpeech && canPrivate;
     const dictation = useDictation({
@@ -787,7 +793,10 @@ export function Composer({
         if (disabled) return;
         if (file.size > maxBytes) {
             setRefused(
-                [t("composer.refused.recordingTooBig", { limit: rules.maxAttachmentMib }), raiseNote]
+                [
+                    t("composer.refused.recordingTooBig", { limit: rules.maxAttachmentMib }),
+                    raiseNote
+                ]
                     .filter(Boolean)
                     .join(" "),
                 true
@@ -1113,7 +1122,15 @@ export function Composer({
                 ...(viewOnce.length > 0 ? { viewOnce } : {})
             });
         } else {
-            const outcome = await onSend(words, sending, undefined, hidden, staying, undefined, translation);
+            const outcome = await onSend(
+                words,
+                sending,
+                undefined,
+                hidden,
+                staying,
+                undefined,
+                translation
+            );
             // Refused (slow mode, a mute, a sealed send turned down): the words go back in the box with
             // why, never lost with the refusal - unless something new was typed there meanwhile.
             if (outcome && outcome.error !== undefined && !outcome.cancelled) {
@@ -1580,8 +1597,13 @@ export function Composer({
             )}
 
             {(refused || voice.error) && (
-                <div role="alert" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                    <span className="min-w-0 flex-[1_1_16rem] text-danger">{refused || voice.error}</span>
+                <div
+                    role="alert"
+                    className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                >
+                    <span className="min-w-0 flex-[1_1_16rem] text-danger">
+                        {refused || voice.error}
+                    </span>
                     {refused && refusal.oversize && raiseLimitHref && !fixedLimits ? (
                         <Link
                             href={raiseLimitHref}

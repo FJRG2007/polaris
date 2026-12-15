@@ -122,7 +122,11 @@ export function ThreadPanel({
     // Replies with files on their way are rows of the thread, under the replies
     // already stored - see `outgoingMessage`.
     // Polar's answers being written in this thread - see `polar-draft.ts`.
-    const { rows: drafting, onFrame: onDraftFrame } = usePolarDrafts(root.channelId, root.id, messages);
+    const { rows: drafting, onFrame: onDraftFrame } = usePolarDrafts(
+        root.channelId,
+        root.id,
+        messages
+    );
     // Edits, reactions and deletes kept on this device until the server takes them.
     const changes = outbox.useChatChanges(root.channelId);
     const shown = useMemo(() => {
@@ -227,180 +231,206 @@ export function ThreadPanel({
                 className="hidden md:block"
             />
             <FileDropSinkProvider value={fileDrop.register}>
-            <aside
-                ref={measure}
-                {...fileDrop.dropProps}
-                style={{ "--thread-pane": `${drawn}px` } as CSSProperties}
-                className="relative flex w-full shrink-0 flex-col border-s border-border md:w-[var(--thread-pane)]"
-            >
-                <div className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-                    <span className="text-sm font-semibold">{t("thread.thread")}</span>
-                    <button
-                        type="button"
-                        aria-label={t("thread.closeTheThread")}
-                        onClick={onClose}
-                        className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    >
-                        <X className="size-4" />
-                    </button>
-                </div>
-
-                <div
-                    ref={follow.scroller}
-                    onScroll={follow.onScroll}
-                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2"
+                <aside
+                    ref={measure}
+                    {...fileDrop.dropProps}
+                    style={{ "--thread-pane": `${drawn}px` } as CSSProperties}
+                    className="relative flex w-full shrink-0 flex-col border-s border-border md:w-[var(--thread-pane)]"
                 >
-                    {shown === null ? (
-                        <MessagesSkeleton turns={2} />
-                    ) : (
-                        <MessageList
-                            emoji={emoji}
-                            messages={drafting.length ? [...shown, ...drafting] : shown}
-                            outgoing={outgoing}
-                            liveTranslation={translation}
-                            viewerId={viewerId}
-                            canPost={canPost}
-                            canModerate={canModerate}
-                            highlightId={highlightId}
-                            // No onReply, onForward or onEdit: a thread is already the
-                            // reply, forwarding out of one is done from the channel,
-                            // and a message is rewritten in the channel's own
-                            // composer. Left off rather than passed as nothing, which
-                            // is what drew three controls in here that did nothing at
-                            // all when they were pressed.
-                            onStar={async (message) => {
-                                await runAction(() => actions.starAction(message.id), setError);
-                                await load();
-                            }}
-                            onReact={async (messageId, emoji) => {
-                                // Read as drawn, so an emoji in the reader's sealed set is taken back, not sent again.
-                                const mine = reactedByMe(
-                                    shown?.find((entry) => entry.id === messageId),
-                                    emoji
-                                );
-                                // Kept on this device when Polaris does not answer, drawn as pressed meanwhile.
-                                const result = await outbox.changeMessage(
-                                    { op: "react", channelId: root.channelId, messageId, emoji, on: !mine },
+                    <div className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+                        <span className="text-sm font-semibold">{t("thread.thread")}</span>
+                        <button
+                            type="button"
+                            aria-label={t("thread.closeTheThread")}
+                            onClick={onClose}
+                            className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                            <X className="size-4" />
+                        </button>
+                    </div>
+
+                    <div
+                        ref={follow.scroller}
+                        onScroll={follow.onScroll}
+                        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2"
+                    >
+                        {shown === null ? (
+                            <MessagesSkeleton turns={2} />
+                        ) : (
+                            <MessageList
+                                emoji={emoji}
+                                messages={drafting.length ? [...shown, ...drafting] : shown}
+                                outgoing={outgoing}
+                                liveTranslation={translation}
+                                viewerId={viewerId}
+                                canPost={canPost}
+                                canModerate={canModerate}
+                                highlightId={highlightId}
+                                // No onReply, onForward or onEdit: a thread is already the
+                                // reply, forwarding out of one is done from the channel,
+                                // and a message is rewritten in the channel's own
+                                // composer. Left off rather than passed as nothing, which
+                                // is what drew three controls in here that did nothing at
+                                // all when they were pressed.
+                                onStar={async (message) => {
+                                    await runAction(() => actions.starAction(message.id), setError);
+                                    await load();
+                                }}
+                                onReact={async (messageId, emoji) => {
+                                    // Read as drawn, so an emoji in the reader's sealed set is taken back, not sent again.
+                                    const mine = reactedByMe(
+                                        shown?.find((entry) => entry.id === messageId),
+                                        emoji
+                                    );
+                                    // Kept on this device when Polaris does not answer, drawn as pressed meanwhile.
+                                    const result = await outbox.changeMessage(
+                                        {
+                                            op: "react",
+                                            channelId: root.channelId,
+                                            messageId,
+                                            emoji,
+                                            on: !mine
+                                        },
+                                        setError
+                                    );
+                                    if (result && "error" in result)
+                                        setError(result.error || actionFailureText());
+                                    if (!result || !("queued" in result)) await load();
+                                }}
+                                onMention={(text) =>
+                                    setInserting((current) => ({
+                                        token: (current?.token ?? 0) + 1,
+                                        text
+                                    }))
+                                }
+                                onDelete={deleteMessage}
+                            />
+                        )}
+                    </div>
+
+                    {deleteDialog}
+                    {error && (
+                        <p role="alert" className="px-3 pb-1 text-xs text-danger">
+                            {error}
+                        </p>
+                    )}
+
+                    <Composer
+                        channelId={root.channelId}
+                        knownPeople={knownPeople}
+                        emoji={composerEmoji}
+                        outgoingInConversation
+                        onTyping={(kind) => signals.sendTyping(root.channelId, kind)}
+                        // Its own, under the message it answers: a half-written reply
+                        // to a thread belongs to that thread and not to the channel it
+                        // hangs off.
+                        draftKey={threadDraftKey(root.id)}
+                        roomMentions={roomMentions}
+                        rules={rules}
+                        insert={inserting}
+                        disabled={!canPost}
+                        attachable={may.attach}
+                        raiseLimitHref={may.settings ? CHAT_SETTINGS_HREF : null}
+                        placeholder={t("thread.replyInThisThread")}
+                        translateOutgoing={translation.outgoing}
+                        sealed={sealed}
+                        appsOff={appsOff}
+                        // A poll belongs in a thread as readily as anywhere else: a side
+                        // conversation is exactly where somebody asks the room to pick
+                        // between the two things being argued about.
+                        onPoll={async (draft: PollDraft) => {
+                            const result = await sendPoll(
+                                { channelId: root.channelId, ...draft, parentId: root.id },
+                                t("errors.pollNotSent")
+                            );
+                            if (result.error) return { error: result.error };
+                            await load();
+                            onChanged();
+                            return {};
+                        }}
+                        // Stored by the server in the clear, which a sealed conversation refuses.
+                        onMedia={
+                            sealed
+                                ? undefined
+                                : async (address) => {
+                                      await runAction(
+                                          () =>
+                                              actions.sendMediaAction(
+                                                  root.channelId,
+                                                  address,
+                                                  root.id
+                                              ),
+                                          setError
+                                      );
+                                      await load();
+                                      onChanged();
+                                  }
+                        }
+                        onSend={async (
+                            body,
+                            files,
+                            sounds,
+                            spoilers,
+                            kept,
+                            report,
+                            sent,
+                            viewOnce,
+                            track
+                        ) => {
+                            if (files.length > 0 || (kept?.length ?? 0) > 0) {
+                                // A reply with files takes the same route a message
+                                // does, each file on its own with a ring on it, and
+                                // the thread named on it. A refusal is kept in the
+                                // composer with a retry, rather than the files gone.
+                                const answered = await sendWithFiles({
+                                    channelId: root.channelId,
+                                    body,
+                                    files,
+                                    sounds,
+                                    spoilers,
+                                    fromDrive: kept,
+                                    viewOnce,
+                                    translation: sent,
+                                    report,
+                                    track,
+                                    fields: { parentId: root.id },
+                                    notUploaded: (failed, name) =>
+                                        notUploadedSaid(failed, {
+                                            noAnswer: t("channelView.fileNoAnswer", { name }),
+                                            dropped: t("channelView.fileDropped", { name }),
+                                            notSent: t("channelView.fileNotSent", { name })
+                                        }),
+                                    notSent: t("errors.notSent"),
+                                    cannotSeal: t("sealedHere.insecureNotSent")
+                                });
+                                if (answered !== "sent") return answered;
+                            } else {
+                                const result = await runAction(
+                                    () =>
+                                        outbox.sendNow({
+                                            channelId: root.channelId,
+                                            body,
+                                            parentId: root.id,
+                                            replyToId: null,
+                                            translation: sent
+                                        }),
                                     setError
                                 );
-                                if (result && "error" in result) setError(result.error || actionFailureText());
-                                if (!result || !("queued" in result)) await load();
-                            }}
-                            onMention={(text) =>
-                                setInserting((current) => ({
-                                    token: (current?.token ?? 0) + 1,
-                                    text
-                                }))
+                                // Refused: said here, never passed over as sent, and the words go back
+                                // in the box (`Composer`). A sealed refusal answers an empty sentence,
+                                // which is still one. One that threw was said by `runAction`.
+                                if (!result) return { error: "" };
+                                if (!result.id) {
+                                    setError(refusalWords(result.error || t("errors.notSent"), t));
+                                    return { error: "" };
+                                }
                             }
-                            onDelete={deleteMessage}
-                        />
-                    )}
-                </div>
-
-                {deleteDialog}
-                {error && (
-                    <p role="alert" className="px-3 pb-1 text-xs text-danger">
-                        {error}
-                    </p>
-                )}
-
-                <Composer
-                    channelId={root.channelId}
-                    knownPeople={knownPeople}
-                    emoji={composerEmoji}
-                    outgoingInConversation
-                    onTyping={(kind) => signals.sendTyping(root.channelId, kind)}
-                    // Its own, under the message it answers: a half-written reply
-                    // to a thread belongs to that thread and not to the channel it
-                    // hangs off.
-                    draftKey={threadDraftKey(root.id)}
-                    roomMentions={roomMentions}
-                    rules={rules}
-                    insert={inserting}
-                    disabled={!canPost}
-                    attachable={may.attach}
-                    raiseLimitHref={may.settings ? CHAT_SETTINGS_HREF : null}
-                    placeholder={t("thread.replyInThisThread")}
-                    translateOutgoing={translation.outgoing}
-                    sealed={sealed}
-                    appsOff={appsOff}
-                    // A poll belongs in a thread as readily as anywhere else: a side
-                    // conversation is exactly where somebody asks the room to pick
-                    // between the two things being argued about.
-                    onPoll={async (draft: PollDraft) => {
-                        const result = await sendPoll(
-                            { channelId: root.channelId, ...draft, parentId: root.id },
-                            t("errors.pollNotSent")
-                        );
-                        if (result.error) return { error: result.error };
-                        await load();
-                        onChanged();
-                        return {};
-                    }}
-                    // Stored by the server in the clear, which a sealed conversation refuses.
-                    onMedia={sealed ? undefined : async (address) => {
-                        await runAction(
-                            () => actions.sendMediaAction(root.channelId, address, root.id),
-                            setError
-                        );
-                        await load();
-                        onChanged();
-                    }}
-                    onSend={async (body, files, sounds, spoilers, kept, report, sent, viewOnce, track) => {
-                        if (files.length > 0 || (kept?.length ?? 0) > 0) {
-                            // A reply with files takes the same route a message
-                            // does, each file on its own with a ring on it, and
-                            // the thread named on it. A refusal is kept in the
-                            // composer with a retry, rather than the files gone.
-                            const answered = await sendWithFiles({
-                                channelId: root.channelId,
-                                body,
-                                files,
-                                sounds,
-                                spoilers,
-                                fromDrive: kept,
-                                viewOnce,
-                                translation: sent,
-                                report,
-                                track,
-                                fields: { parentId: root.id },
-                                notUploaded: (failed, name) =>
-                                    notUploadedSaid(failed, {
-                                        noAnswer: t("channelView.fileNoAnswer", { name }),
-                                        dropped: t("channelView.fileDropped", { name }),
-                                        notSent: t("channelView.fileNotSent", { name })
-                                    }),
-                                notSent: t("errors.notSent"),
-                                cannotSeal: t("sealedHere.insecureNotSent")
-                            });
-                            if (answered !== "sent") return answered;
-                        } else {
-                            const result = await runAction(
-                                () =>
-                                    outbox.sendNow({
-                                        channelId: root.channelId,
-                                        body,
-                                        parentId: root.id,
-                                        replyToId: null,
-                                        translation: sent
-                                    }),
-                                setError
-                            );
-                            // Refused: said here, never passed over as sent, and the words go back
-                            // in the box (`Composer`). A sealed refusal answers an empty sentence,
-                            // which is still one. One that threw was said by `runAction`.
-                            if (!result) return { error: "" };
-                            if (!result.id) {
-                                setError(refusalWords(result.error || t("errors.notSent"), t));
-                                return { error: "" };
-                            }
-                        }
-                        await load();
-                        onChanged();
-                    }}
-                />
-                <FileDropOverlay over={fileDrop.over} label={t("composer.dropToAttach")} />
-            </aside>
+                            await load();
+                            onChanged();
+                        }}
+                    />
+                    <FileDropOverlay over={fileDrop.over} label={t("composer.dropToAttach")} />
+                </aside>
             </FileDropSinkProvider>
         </PersonCardProvider>
     );
@@ -438,7 +468,8 @@ function useFollowEnd(ready: boolean) {
     const onScroll = useCallback(() => {
         const element = scroller.current;
         if (!element) return;
-        atEnd.current = element.scrollHeight - element.scrollTop - element.clientHeight <= AT_END_PX;
+        atEnd.current =
+            element.scrollHeight - element.scrollTop - element.clientHeight <= AT_END_PX;
     }, []);
     return { scroller, onScroll };
 }
