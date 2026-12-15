@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { wafChallengePage } from "@polaris/core";
 import { EDGE_PASS_COOKIE, EDGE_PASS_TTL_SECONDS } from "@polaris/core/waf";
+import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
 
 export interface ChallengeContext {
     readonly challenge: string;
@@ -33,15 +34,19 @@ export function sendChallenge(res: ServerResponse, ctx: ChallengeContext): void 
         res.writeHead(503, {
             "content-type": "text/plain; charset=utf-8",
             "cache-control": "no-store",
+            [GUARD_ANSWER_HEADER]: "challenge",
             "x-content-type-options": "nosniff"
         });
-        res.end("This site is asking visitors to open it in a browser for a moment. Try again from a browser.\n");
+        res.end(
+            "This site is asking visitors to open it in a browser for a moment. Try again from a browser.\n"
+        );
         return;
     }
     const nonce = randomBytes(16).toString("base64");
     res.writeHead(503, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
+        [GUARD_ANSWER_HEADER]: "challenge",
         "x-content-type-options": "nosniff",
         // The page's own script and nothing else. Written here rather than left to the
         // site's headers, which never reach a response the guard answers itself.

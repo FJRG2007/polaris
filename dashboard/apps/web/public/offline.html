@@ -140,7 +140,11 @@
                         .replace(/=+$/, "");
                 }
 
-                function isGatewayFailure(status) {
+                /* A page the edge guard wrote (its browser check, its block page) is an
+                   answer, never an outage: shown as it stands (BUG-0402). */
+                function isGatewayFailure(response) {
+                    if (response.headers.get("x-polaris-guard-answer")) return false;
+                    var status = response.status;
                     return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
                 }
 
@@ -173,7 +177,7 @@
                     } finally {
                         clearTimeout(timer);
                     }
-                    if (isGatewayFailure(response.status)) return "unreachable";
+                    if (isGatewayFailure(response)) return "unreachable";
                     try {
                         var answer = await response.json();
                         if (!response.ok || answer.id !== record.id || answer.nonce !== nonce) return "different";
@@ -276,7 +280,7 @@
                         if (document.visibilityState === "hidden") return retry();
                         fetch(location.href, { cache: "no-store", credentials: "same-origin" })
                             .then(function (response) {
-                                if (isGatewayFailure(response.status)) return retry();
+                                if (isGatewayFailure(response)) return retry();
                                 location.reload();
                             })
                             .catch(retry);

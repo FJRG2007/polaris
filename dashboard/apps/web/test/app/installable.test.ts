@@ -33,7 +33,14 @@ describe("the manifest", () => {
 
 describe("the service worker", () => {
     const ORIGIN = "https://polaris.test";
-    type Answer = { ok: boolean; status: number; redirected: boolean; type: string; headers: Headers; clone(): Answer };
+    type Answer = {
+        ok: boolean;
+        status: number;
+        redirected: boolean;
+        type: string;
+        headers: Headers;
+        clone(): Answer;
+    };
     const answer = (status: number, extra: Partial<Answer> = {}, type = "text/html"): Answer => {
         const made: Answer = {
             ok: status >= 200 && status < 300,
@@ -59,7 +66,8 @@ describe("the service worker", () => {
             const entries = stores.get(name)!;
             return {
                 match: async (key: string | { url: string }) => entries.get(keyOf(key)),
-                put: async (key: string | { url: string }, value: unknown) => void entries.set(keyOf(key), value),
+                put: async (key: string | { url: string }, value: unknown) =>
+                    void entries.set(keyOf(key), value),
                 add: async () => undefined,
                 keys: async () => [...entries.keys()].map((path) => ({ url: `${ORIGIN}${path}` })),
                 delete: async (key: { url: string }) => entries.delete(keyOf(key))
@@ -68,10 +76,12 @@ describe("the service worker", () => {
         runInNewContext(worker, {
             self: {
                 location: { origin: ORIGIN },
-                addEventListener: (name: string, handler: (event: unknown) => void) => listeners.set(name, handler)
+                addEventListener: (name: string, handler: (event: unknown) => void) =>
+                    listeners.set(name, handler)
             },
             caches: { match: async () => offline, open: async (name: string) => store(name) },
-            fetch: (request: string | { url: string }) => network(typeof request === "string" ? request : request.url),
+            fetch: (request: string | { url: string }) =>
+                network(typeof request === "string" ? request : request.url),
             Response,
             URL
         });
@@ -87,10 +97,14 @@ describe("the service worker", () => {
             return value;
         };
         const kept = () => [...(stores.get("polaris-shell-v1")?.keys() ?? [])];
-        const seed = (name: string, path: string, value: unknown) => void (stores.get(name) ?? stores.set(name, new Map()).get(name)!).set(path, value);
+        const seed = (name: string, path: string, value: unknown) =>
+            void (stores.get(name) ?? stores.set(name, new Map()).get(name)!).set(path, value);
         const message = async (data: unknown) => {
             let work: Promise<unknown> | undefined;
-            listeners.get("message")?.({ data, waitUntil: (done: Promise<unknown>) => (work = done) });
+            listeners.get("message")?.({
+                data,
+                waitUntil: (done: Promise<unknown>) => (work = done)
+            });
             await work;
         };
         return { request, kept, offline, seed, message };
@@ -103,6 +117,22 @@ describe("the service worker", () => {
                 isGatewayFailure(status)
             );
             expect(worker.kept(), `status ${status}`).toEqual([]);
+        }
+    });
+
+    it("shows the edge guard's own check or block page instead of the offline page (BUG-0402)", async () => {
+        for (const [status, kind] of [
+            [503, "challenge"],
+            [403, "blocked"]
+        ] as const) {
+            const page = answer(status, {
+                headers: new Headers({
+                    "content-type": "text/html",
+                    "x-polaris-guard-answer": kind
+                })
+            });
+            const worker = boot(async () => page);
+            expect(await worker.request("/login"), kind).toBe(page);
         }
     });
 
@@ -176,11 +206,25 @@ describe("the service worker", () => {
         loaded.length = 0;
         await worker.message({
             type: "keep-pages",
-            paths: ["/account/app/general", "/account/app/voice", "/account/app/hosts", "/account/plugins", "/account/plugins/x", "/notes", "/vault", "https://elsewhere.example/account/app/x", 4]
+            paths: [
+                "/account/app/general",
+                "/account/app/voice",
+                "/account/app/hosts",
+                "/account/plugins",
+                "/account/plugins/x",
+                "/notes",
+                "/vault",
+                "https://elsewhere.example/account/app/x",
+                4
+            ]
         });
         // Already kept, a redirect, or not one of those pages: never loaded or never kept.
         expect(loaded).toEqual(["/account/app/voice", "/account/app/hosts", "/account/plugins"]);
-        expect(worker.kept()).toEqual(["/account/app/general", "/account/app/voice", "/account/plugins"]);
+        expect(worker.kept()).toEqual([
+            "/account/app/general",
+            "/account/app/voice",
+            "/account/plugins"
+        ]);
         await worker.message({ type: "something-else", paths: ["/account/app/updates"] });
         await worker.message(null);
         expect(worker.kept()).toHaveLength(3);
@@ -190,7 +234,15 @@ describe("the service worker", () => {
 
     it("never keeps the Vault, the PIN screen or a page outside the app", async () => {
         const worker = boot(async () => answer(200));
-        for (const path of ["/vault", "/vault/items/1", "/app-lock", "/login", "/s/abc", "/f/xyz", "/"]) {
+        for (const path of [
+            "/vault",
+            "/vault/items/1",
+            "/app-lock",
+            "/login",
+            "/s/abc",
+            "/f/xyz",
+            "/"
+        ]) {
             await worker.request(path);
         }
         expect(worker.kept()).toEqual([]);
@@ -210,7 +262,9 @@ describe("the service worker", () => {
         online = false;
         expect(await worker.request("/hospitality-link")).toBe(page);
         // A receipt is a guest's page: never answered from the device's copy.
-        expect(await worker.request("/hospitality-link/r/abcdefghijklmnopqrstuvwxyz012345")).toBe(worker.offline);
+        expect(await worker.request("/hospitality-link/r/abcdefghijklmnopqrstuvwxyz012345")).toBe(
+            worker.offline
+        );
         // A gateway answering for a server that is down is the same as no answer.
         const gateway = boot(async () => answer(502));
         gateway.seed("polaris-shell-v1", "/hospitality-link", page);
@@ -223,7 +277,10 @@ describe("the service worker", () => {
             loaded.push(new URL(url).pathname);
             return answer(200);
         });
-        await worker.message({ type: "keep-pages", paths: ["/hospitality-link", "/hospitality-link/r/abc", "/hospitality"] });
+        await worker.message({
+            type: "keep-pages",
+            paths: ["/hospitality-link", "/hospitality-link/r/abc", "/hospitality"]
+        });
         expect(loaded).toEqual(["/hospitality-link"]);
         expect(worker.kept()).toEqual(["/hospitality-link"]);
     });
@@ -256,7 +313,11 @@ describe("the service worker", () => {
 
     it("never keeps a redirect, a refusal, an API answer or another origin's", async () => {
         const worker = boot(async (url) =>
-            url.includes("/api/") ? answer(200, {}, "application/json") : url.endsWith("/r") ? answer(200, { redirected: true }) : answer(401)
+            url.includes("/api/")
+                ? answer(200, {}, "application/json")
+                : url.endsWith("/r")
+                  ? answer(200, { redirected: true })
+                  : answer(401)
         );
         await worker.request("/chat/r");
         await worker.request("/chat");
@@ -285,7 +346,9 @@ describe("the service worker", () => {
         expect(await worker.request("/api/chat/attachments/a1", "no-cors")).toBe(live);
         online = false;
         expect(await worker.request("/api/chat/attachments/a1?download=1", "no-cors")).toBe(copy);
-        await expect(worker.request("/api/chat/attachments/a2", "no-cors")).rejects.toThrow("offline");
+        await expect(worker.request("/api/chat/attachments/a2", "no-cors")).rejects.toThrow(
+            "offline"
+        );
         expect(worker.kept()).toEqual([]);
     });
 });
