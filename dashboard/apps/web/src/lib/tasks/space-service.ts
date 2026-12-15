@@ -14,6 +14,7 @@ import type { SpaceAccess, TaskScope } from "./access";
 import { grantedSubjects } from "@/lib/access/grants";
 import { forgetSubject } from "@/lib/access/forget";
 import { TaskRefusal, folderMoveRefusal } from "./refusal";
+import { statusNameKey } from "./status-name";
 
 // ---------------------------------------------------------------------------
 // The sidebar tree
@@ -963,6 +964,25 @@ export async function listStatusesFor(
     return statuses;
 }
 
+/**
+ * Refuse a status name the space already uses.
+ *
+ * Two columns called "Done" and "done" are a board nobody can read, and the
+ * dialog's own check is only as good as the list it was drawn with - a second
+ * tab, or a call that never went through the dialog, gets past it. A space holds
+ * a handful of statuses, so they are read whole and compared here rather than
+ * in a query that could not trim.
+ */
+async function refuseTakenStatusName(spaceId: string, name: string, exceptId?: string): Promise<void> {
+    const wanted = statusNameKey(name);
+    const statuses = await prisma.taskStatus.findMany({
+        where: { spaceId },
+        select: { id: true, name: true }
+    });
+    const taken = statuses.find((status) => status.id !== exceptId && statusNameKey(status.name) === wanted);
+    if (taken) throw new TaskRefusal("refusals.statusNameTaken", { name: taken.name });
+}
+
 /** Add a status to a space, and say which one it is: a status created from a
  *  task's own menu is meant to be put on that task straight away. */
 export async function createStatus(
@@ -971,6 +991,7 @@ export async function createStatus(
     type: core.TaskStatusType,
     color: string
 ): Promise<string> {
+    await refuseTakenStatusName(spaceId, name);
     const last = await prisma.taskStatus.findFirst({
         where: { spaceId },
         orderBy: { order: "desc" },
@@ -1003,6 +1024,7 @@ export async function updateStatus(
     statusId: string,
     input: { name: string; type: core.TaskStatusType; color: string }
 ): Promise<void> {
+    await refuseTakenStatusName(spaceId, input.name, statusId);
     const { count } = await prisma.taskStatus.updateMany({
         where: { id: statusId, spaceId },
         data: input
