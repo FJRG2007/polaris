@@ -55,7 +55,9 @@ interface World {
 
 let world: World;
 const devicePair = generateKeyPairSync("ed25519");
-const signatureKey = new Uint8Array(Buffer.from(devicePair.publicKey.export({ format: "jwk" }).x!, "base64url"));
+const signatureKey = new Uint8Array(
+    Buffer.from(devicePair.publicKey.export({ format: "jwk" }).x!, "base64url")
+);
 
 function leaf(index: number, address: string): Leaf {
     return { leaf: index, identity: encoder.encode(address), signatureKey };
@@ -91,7 +93,8 @@ function memberClass() {
             return this.groupOf(groupId).leaves;
         }
         ownLeaf(groupId: Uint8Array) {
-            return this.groupOf(groupId).leaves.find((l) => hex(l.identity) === hex(this.identity))!.leaf;
+            return this.groupOf(groupId).leaves.find((l) => hex(l.identity) === hex(this.identity))!
+                .leaf;
         }
         removeMembers(groupId: Uint8Array, leaves: number[]) {
             this.groupOf(groupId);
@@ -136,12 +139,20 @@ async function respond(body: MlsBody): Promise<Record<string, unknown>> {
         case "my-groups": {
             const from = body.after ? world.mine.findIndex((id) => id > body.after!) : 0;
             const page = world.mine.slice(from, from + world.pageSize);
-            return { channelIds: page, next: from + world.pageSize < world.mine.length ? page[page.length - 1] : null };
+            return {
+                channelIds: page,
+                next: from + world.pageSize < world.mine.length ? page[page.length - 1] : null
+            };
         }
         case "events":
             return { events: [] };
         case "roster":
-            return { departed: world.departed.get(body.channelId) ?? [], joinable: [], retired: world.retired.get(body.channelId) ?? [], rekey: false };
+            return {
+                departed: world.departed.get(body.channelId) ?? [],
+                joinable: [],
+                retired: world.retired.get(body.channelId) ?? [],
+                rekey: false
+            };
         case "commit":
             if (world.refuse.has(body.channelId)) throw new MlsRequestError(500, "boom");
             return { ok: true };
@@ -162,27 +173,52 @@ async function openIn(channels: string[]) {
         userId: ME,
         device: "device-mine-01",
         MlsMember: memberClass() as never,
-        store: { load: async () => ({ keys: [], values: [], outbox: [] }), commit: async () => [], sent: async () => undefined },
-        notes: { getItem: (key) => notes.get(key) ?? null, setItem: (key, value) => void notes.set(key, value) },
+        store: {
+            load: async () => ({ keys: [], values: [], outbox: [] }),
+            commit: async () => [],
+            sent: async () => undefined
+        },
+        notes: {
+            getItem: (key) => notes.get(key) ?? null,
+            setItem: (key, value) => void notes.set(key, value)
+        },
         transport: respond,
         historyKeys: { get: async () => null, put: async () => undefined }
     });
     for (const [at, channelId] of channels.entries()) {
         const groupId = new Uint8Array(16).fill(at + 1);
-        world.groups.set(hex(groupId), { epoch: 4n, leaves: [leaf(0, MINE), leaf(1, BOB_PHONE), leaf(2, BOB_LOST)] });
+        world.groups.set(hex(groupId), {
+            epoch: 4n,
+            leaves: [leaf(0, MINE), leaf(1, BOB_PHONE), leaf(2, BOB_LOST)]
+        });
         world.channelOf.set(hex(groupId), channelId);
-        notes.set(`polaris-mls/device-mine-01/${toText(signatureKey).slice(0, 16)}/group/${channelId}`, toText(groupId));
+        notes.set(
+            `polaris-mls/device-mine-01/${toText(signatureKey).slice(0, 16)}/group/${channelId}`,
+            toText(groupId)
+        );
         (device as unknown as { member: { join(g: Uint8Array): void } }).member.join(groupId);
     }
     return device;
 }
 
 const epochOf = (index: number) => world.groups.get(hex(new Uint8Array(16).fill(index + 1)))!.epoch;
-const identities = (index: number) => world.groups.get(hex(new Uint8Array(16).fill(index + 1)))!.leaves.map((l) => new TextDecoder().decode(l.identity));
+const identities = (index: number) =>
+    world.groups
+        .get(hex(new Uint8Array(16).fill(index + 1)))!
+        .leaves.map((l) => new TextDecoder().decode(l.identity));
 const commits = () => world.sent.filter((body) => body.op === "commit");
 
 beforeEach(() => {
-    world = { groups: new Map(), channelOf: new Map(), mine: [ONE, TWO, THREE], pageSize: 500, retired: new Map(), departed: new Map(), sent: [], refuse: new Set() };
+    world = {
+        groups: new Map(),
+        channelOf: new Map(),
+        mine: [ONE, TWO, THREE],
+        pageSize: 500,
+        retired: new Map(),
+        departed: new Map(),
+        sent: [],
+        refuse: new Set()
+    };
 });
 
 describe("sweeping the groups for what should no longer be in them", () => {

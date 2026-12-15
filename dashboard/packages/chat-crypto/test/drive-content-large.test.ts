@@ -38,7 +38,9 @@ describe("a multi-GB encrypted Drive file", () => {
         expect(opener.chunks).toBe(Math.ceil(SIZE / drive.CONTENT_CHUNK_BYTES));
 
         // Chunks kept aside for the seek and tamper checks: around 2^31, around 2^32, and the last.
-        const marks = [2 ** 31, 2 ** 32, SIZE - 1].filter((offset) => offset < SIZE).map((offset) => Math.floor(offset / drive.CONTENT_CHUNK_BYTES));
+        const marks = [2 ** 31, 2 ** 32, SIZE - 1]
+            .filter((offset) => offset < SIZE)
+            .map((offset) => Math.floor(offset / drive.CONTENT_CHUNK_BYTES));
         const kept = new Map<number, Uint8Array>();
         const sealedIn = createHash("sha256");
         const openedOut = createHash("sha256");
@@ -62,7 +64,9 @@ describe("a multi-GB encrypted Drive file", () => {
         await take(await sealer.finish());
         expect(index, "chunks sealed").toBe(opener.chunks);
         expect(sealedBytes, "sealed size").toBe(sealedSize);
-        expect(openedOut.digest("hex"), "every byte opened equal to what was sealed").toBe(sealedIn.digest("hex"));
+        expect(openedOut.digest("hex"), "every byte opened equal to what was sealed").toBe(
+            sealedIn.digest("hex")
+        );
         // Bounded: far below the file, whatever the size.
         expect(peak, "resident memory while streaming").toBeLessThan(1.5 * GIB);
 
@@ -80,15 +84,29 @@ describe("a multi-GB encrypted Drive file", () => {
                 bytes.set(part, offset);
                 offset += part.length;
             }
-            const opened = await drive.openContentRange(opener, { start, end, firstChunk: range.firstChunk }, bytes);
-            expect(Buffer.from(opened).equals(Buffer.from(clear(start, end - start))), `range at ${start}`).toBe(true);
+            const opened = await drive.openContentRange(
+                opener,
+                { start, end, firstChunk: range.firstChunk },
+                bytes
+            );
+            expect(
+                Buffer.from(opened).equals(Buffer.from(clear(start, end - start))),
+                `range at ${start}`
+            ).toBe(true);
         }
 
         // A chunk served at another index, or the last chunk dropped (a full one served as the last), never opens.
         const [first] = marks;
-        await expect(opener.open(first + 1, kept.get(first)!)).rejects.toBeInstanceOf(drive.ContentOpenError);
+        await expect(opener.open(first + 1, kept.get(first)!)).rejects.toBeInstanceOf(
+            drive.ContentOpenError
+        );
         const last = opener.chunks - 1;
-        if (kept.has(last - 1)) await expect(opener.open(last, kept.get(last - 1)!)).rejects.toBeInstanceOf(drive.ContentOpenError);
-        await expect(opener.open(opener.chunks, kept.get(last)!)).rejects.toBeInstanceOf(drive.ContentOpenError);
+        if (kept.has(last - 1))
+            await expect(opener.open(last, kept.get(last - 1)!)).rejects.toBeInstanceOf(
+                drive.ContentOpenError
+            );
+        await expect(opener.open(opener.chunks, kept.get(last)!)).rejects.toBeInstanceOf(
+            drive.ContentOpenError
+        );
     }, 1_800_000);
 });

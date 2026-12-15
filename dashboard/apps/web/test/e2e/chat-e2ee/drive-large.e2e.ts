@@ -21,7 +21,19 @@ import { pipeline } from "node:stream/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
-import { closeSync, createReadStream, createWriteStream, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from "node:fs";
+import {
+    closeSync,
+    createReadStream,
+    createWriteStream,
+    mkdirSync,
+    mkdtempSync,
+    openSync,
+    readdirSync,
+    readFileSync,
+    readSync,
+    rmSync,
+    statSync
+} from "node:fs";
 
 const ARTIFACTS = process.env.E2E_ARTIFACTS_DIR ?? join(process.cwd(), "e2e-artifacts");
 const DATA_DIR = process.env.POLARIS_DATA_DIR ?? "";
@@ -33,7 +45,9 @@ const UPLOAD_MS = 20 * 60_000;
 const seed = session.readSeed();
 
 /** One en-US Drive string by its dotted key: the label the screen shows, so a renamed one fails here. */
-const DRIVE_WORDS = JSON.parse(readFileSync(new URL("../../../messages/en-US/drive.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const DRIVE_WORDS = JSON.parse(
+    readFileSync(new URL("../../../messages/en-US/drive.json", import.meta.url), "utf8")
+) as Record<string, unknown>;
 function drive(key: string): string {
     let node: unknown = DRIVE_WORDS;
     for (const part of key.split(".")) node = (node as Record<string, unknown> | undefined)?.[part];
@@ -100,62 +114,99 @@ afterAll(async () => {
 }, 120_000);
 
 describe.skipIf(!ON)("a multi-GB file in encrypted Drive, from a browser", () => {
-    it("a. 2.25 GiB uploaded through the picker and downloaded again: the same bytes, never on the server's disk in the clear", async () => {
-        const source = join(work, NAME);
-        const sourceHash = await makeFile(source, SIZE);
+    it(
+        "a. 2.25 GiB uploaded through the picker and downloaded again: the same bytes, never on the server's disk in the clear",
+        async () => {
+            const source = join(work, NAME);
+            const sourceHash = await makeFile(source, SIZE);
 
-        context = await chromium.launchPersistentContext(join(work, "profile"), {
-            headless: true,
-            baseURL: session.BASE_URL,
-            locale: "en-US",
-            viewport: { width: 1440, height: 900 },
-            acceptDownloads: true,
-            args: ["--mute-audio"]
-        });
-        await context.tracing.start({ screenshots: true, snapshots: false });
-        const page: Page = await session.signInOn(context.pages()[0] ?? (await context.newPage()), "tom");
+            context = await chromium.launchPersistentContext(join(work, "profile"), {
+                headless: true,
+                baseURL: session.BASE_URL,
+                locale: "en-US",
+                viewport: { width: 1440, height: 900 },
+                acceptDownloads: true,
+                args: ["--mute-audio"]
+            });
+            await context.tracing.start({ screenshots: true, snapshots: false });
+            const page: Page = await session.signInOn(
+                context.pages()[0] ?? (await context.newPage()),
+                "tom"
+            );
 
-        // Encryption on: the recovery kit first, then the Drive key, then the switch.
-        await keys.createRecoveryKit(page);
-        await page.goto("/drive/settings");
-        await page.getByRole("button", { name: drive("settings.encryption.setUp"), exact: true }).click();
-        const toggle = page.getByRole("switch", { name: drive("settings.encryption.title") });
-        await toggle.waitFor({ state: "visible", timeout: 60_000 });
-        await toggle.click();
-        await expect.poll(() => toggle.getAttribute("aria-checked"), { timeout: 30_000, message: "encryption switched on" }).toBe("true");
-        await page.getByRole("link", { name: drive("settings.encryption.openFiles") }).click();
+            // Encryption on: the recovery kit first, then the Drive key, then the switch.
+            await keys.createRecoveryKit(page);
+            await page.goto("/drive/settings");
+            await page
+                .getByRole("button", { name: drive("settings.encryption.setUp"), exact: true })
+                .click();
+            const toggle = page.getByRole("switch", { name: drive("settings.encryption.title") });
+            await toggle.waitFor({ state: "visible", timeout: 60_000 });
+            await toggle.click();
+            await expect
+                .poll(() => toggle.getAttribute("aria-checked"), {
+                    timeout: 30_000,
+                    message: "encryption switched on"
+                })
+                .toBe("true");
+            await page.getByRole("link", { name: drive("settings.encryption.openFiles") }).click();
 
-        // Upload through the picker, as a person does.
-        const upload = page.getByRole("button", { name: drive("encrypted.upload"), exact: true });
-        await expect.poll(() => upload.isEnabled(), { timeout: 60_000, message: "the encrypted location ready" }).toBe(true);
-        await upload.click();
-        await page.locator('[role="dialog"] input[type="file"]:not([data-picker-folder])').first().setInputFiles(source);
-        const started = Date.now();
-        const actions = page.getByRole("button", { name: drive("encrypted.actionsFor").replace("{name}", NAME) });
-        await actions.first().waitFor({ state: "visible", timeout: UPLOAD_MS });
-        const uploadSeconds = (Date.now() - started) / 1000;
-        await session.uxShot(page, "drive-encrypted-large-desktop");
+            // Upload through the picker, as a person does.
+            const upload = page.getByRole("button", {
+                name: drive("encrypted.upload"),
+                exact: true
+            });
+            await expect
+                .poll(() => upload.isEnabled(), {
+                    timeout: 60_000,
+                    message: "the encrypted location ready"
+                })
+                .toBe(true);
+            await upload.click();
+            await page
+                .locator('[role="dialog"] input[type="file"]:not([data-picker-folder])')
+                .first()
+                .setInputFiles(source);
+            const started = Date.now();
+            const actions = page.getByRole("button", {
+                name: drive("encrypted.actionsFor").replace("{name}", NAME)
+            });
+            await actions.first().waitFor({ state: "visible", timeout: UPLOAD_MS });
+            const uploadSeconds = (Date.now() - started) / 1000;
+            await session.uxShot(page, "drive-encrypted-large-desktop");
 
-        // On the server's disk: nothing that is the file, nothing that begins with it.
-        expect(DATA_DIR, "POLARIS_DATA_DIR").toBeTruthy();
-        const stored = largeFiles(DATA_DIR, SIZE);
-        expect(stored.length, "a sealed copy at least as large as the file on the server's disk").toBeGreaterThan(0);
-        const sourceHead = head(source, 4096);
-        for (const path of stored) {
-            expect(head(path, 64 * 1024).includes(sourceHead), `${path} holds the file's first bytes`).toBe(false);
-            expect(await sha256(path), `${path} is the file in the clear`).not.toBe(sourceHash);
-        }
+            // On the server's disk: nothing that is the file, nothing that begins with it.
+            expect(DATA_DIR, "POLARIS_DATA_DIR").toBeTruthy();
+            const stored = largeFiles(DATA_DIR, SIZE);
+            expect(
+                stored.length,
+                "a sealed copy at least as large as the file on the server's disk"
+            ).toBeGreaterThan(0);
+            const sourceHead = head(source, 4096);
+            for (const path of stored) {
+                expect(
+                    head(path, 64 * 1024).includes(sourceHead),
+                    `${path} holds the file's first bytes`
+                ).toBe(false);
+                expect(await sha256(path), `${path} is the file in the clear`).not.toBe(sourceHash);
+            }
 
-        // Download it again from the row's menu.
-        await actions.first().click();
-        const downloaded = page.waitForEvent("download", { timeout: UPLOAD_MS });
-        await page.getByRole("menuitem", { name: drive("encrypted.download"), exact: true }).click();
-        const download = await downloaded;
-        const back = join(work, "back.bin");
-        await download.saveAs(back);
-        const downloadSeconds = (Date.now() - started) / 1000 - uploadSeconds;
-        expect(statSync(back).size, "the size that came back").toBe(SIZE);
-        expect(await sha256(back), "the SHA-256 that came back").toBe(sourceHash);
-        console.log(`Drive: ${SIZE} bytes sealed and uploaded in ${uploadSeconds.toFixed(0)} s, downloaded and opened in ${downloadSeconds.toFixed(0)} s, SHA-256 equal; ${stored.length} sealed file(s) on disk, none in the clear (user ${seed.users.tom.slice(-6)}).`);
-    }, 45 * 60_000);
+            // Download it again from the row's menu.
+            await actions.first().click();
+            const downloaded = page.waitForEvent("download", { timeout: UPLOAD_MS });
+            await page
+                .getByRole("menuitem", { name: drive("encrypted.download"), exact: true })
+                .click();
+            const download = await downloaded;
+            const back = join(work, "back.bin");
+            await download.saveAs(back);
+            const downloadSeconds = (Date.now() - started) / 1000 - uploadSeconds;
+            expect(statSync(back).size, "the size that came back").toBe(SIZE);
+            expect(await sha256(back), "the SHA-256 that came back").toBe(sourceHash);
+            console.log(
+                `Drive: ${SIZE} bytes sealed and uploaded in ${uploadSeconds.toFixed(0)} s, downloaded and opened in ${downloadSeconds.toFixed(0)} s, SHA-256 equal; ${stored.length} sealed file(s) on disk, none in the clear (user ${seed.users.tom.slice(-6)}).`
+            );
+        },
+        45 * 60_000
+    );
 });

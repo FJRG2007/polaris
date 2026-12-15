@@ -341,7 +341,10 @@ export function setChatRelay(relay: ((change: ChatChange) => void) | null): void
 
 /** Listen until the returned function is called. With an interest, only the
  *  changes that can concern that account and those conversations arrive. */
-export function subscribeChatChanges(listener: Listener, interest?: ChatInterest): ChatSubscription {
+export function subscribeChatChanges(
+    listener: Listener,
+    interest?: ChatInterest
+): ChatSubscription {
     const state = registry();
     const entry: Entry = { listener, userId: interest?.userId ?? null, channels: new Set() };
     let open = true;

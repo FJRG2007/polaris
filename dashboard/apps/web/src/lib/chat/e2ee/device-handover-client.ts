@@ -41,7 +41,9 @@ interface ServedTrust {
 }
 
 /** The answer to one op: `data` only on success, `error` the reason of a refusal (409). */
-async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null; error: string | null }> {
+async function post<T>(
+    body: KeysBody
+): Promise<{ status: number; data: T | null; error: string | null }> {
     try {
         const response = await fetch(ROUTE, {
             method: "POST",
@@ -52,7 +54,11 @@ async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null
         const parsed = (await response.json().catch(() => null)) as unknown;
         if (response.ok) return { status: response.status, data: parsed as T, error: null };
         const reason = (parsed as { error?: unknown } | null)?.error;
-        return { status: response.status, data: null, error: typeof reason === "string" ? reason : null };
+        return {
+            status: response.status,
+            data: null,
+            error: typeof reason === "string" ? reason : null
+        };
     } catch {
         return { status: 0, data: null, error: null };
     }
@@ -60,8 +66,15 @@ async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null
 
 function remembered(userId: string): handover.RememberedTrust | null {
     try {
-        const value = JSON.parse(localStorage.getItem(REMEMBERED + userId) ?? "null") as handover.RememberedTrust | null;
-        if (value && handover.DEVICE_TRUST_MODES.includes(value.mode) && Number.isInteger(value.revision)) return value;
+        const value = JSON.parse(
+            localStorage.getItem(REMEMBERED + userId) ?? "null"
+        ) as handover.RememberedTrust | null;
+        if (
+            value &&
+            handover.DEVICE_TRUST_MODES.includes(value.mode) &&
+            Number.isInteger(value.revision)
+        )
+            return value;
     } catch {
         // Unreadable is the same as never seen.
     }
@@ -81,13 +94,21 @@ function remember(userId: string, trust: handover.RememberedTrust): void {
  * when the account's published signing key signed it; strict is believed from
  * anywhere, and the strictest newer revision this browser saw is kept.
  */
-export async function trustOf(userId: string, signPublicKey: string | null, served: ServedTrust | null): Promise<handover.RememberedTrust> {
+export async function trustOf(
+    userId: string,
+    signPublicKey: string | null,
+    served: ServedTrust | null
+): Promise<handover.RememberedTrust> {
     let checked: { mode: DeviceTrustMode; revision: number; verified: boolean } | null = null;
     if (served && handover.DEVICE_TRUST_MODES.includes(served.mode as DeviceTrustMode)) {
         const mode = served.mode as DeviceTrustMode;
         const verified =
             signPublicKey !== null &&
-            (await handover.verifyTrustStatement(fromText(signPublicKey), { userId, mode, revision: served.revision, akVersion: served.akVersion }, fromText(served.signature)));
+            (await handover.verifyTrustStatement(
+                fromText(signPublicKey),
+                { userId, mode, revision: served.revision, akVersion: served.akVersion },
+                fromText(served.signature)
+            ));
         checked = { mode, revision: served.revision, verified };
     }
     const effective = handover.effectiveTrust(checked, remembered(userId));
@@ -161,7 +182,11 @@ export async function requestKey(): Promise<OpenRequest | null> {
     }
     if (!(await lockStoreAnswers(state.userId))) return null;
     const offer = await offerOf(state.userId);
-    const answer = await post<{ requestId: string; otherSessions: number; trust: ServedTrust | null }>({
+    const answer = await post<{
+        requestId: string;
+        otherSessions: number;
+        trust: ServedTrust | null;
+    }>({
         op: "handover-request",
         newDeviceId: offer.newDeviceId,
         publicKey: toText(offer.publicKey)
@@ -169,15 +194,27 @@ export async function requestKey(): Promise<OpenRequest | null> {
     if (!answer.data) return null;
     const { requestId } = answer.data;
     const trust = await trustOf(state.userId, state.accountKey.signPublicKey, answer.data.trust);
-    const code = await handover.handoverCode(await qr.offerCommitment(requestId, offer.newDeviceId, offer.publicKey));
-    return { userId: state.userId, requestId, offer, code, mode: trust.mode, otherSessions: answer.data.otherSessions };
+    const code = await handover.handoverCode(
+        await qr.offerCommitment(requestId, offer.newDeviceId, offer.publicKey)
+    );
+    return {
+        userId: state.userId,
+        requestId,
+        offer,
+        code,
+        mode: trust.mode,
+        otherSessions: answer.data.otherSessions
+    };
 }
 
 export type CollectResult = "kept" | "waiting" | "denied" | "gone" | "failed";
 
 /** Read the answer to `request` and keep the key it carries once it checks out. */
 export async function collectKey(request: OpenRequest): Promise<CollectResult> {
-    const answer = await post<{ state: "answered" | "waiting" | "denied" | "unknown"; transfer?: Parameters<typeof qr.decodeQrApproval>[0] }>({
+    const answer = await post<{
+        state: "answered" | "waiting" | "denied" | "unknown";
+        transfer?: Parameters<typeof qr.decodeQrApproval>[0];
+    }>({
         op: "handover-delivery",
         requestId: request.requestId
     });
@@ -185,9 +222,15 @@ export async function collectKey(request: OpenRequest): Promise<CollectResult> {
     if (answer.data.state === "waiting") return "waiting";
     if (answer.data.state === "denied") return "denied";
     if (answer.data.state === "unknown" || !answer.data.transfer) return "gone";
-    const kept = await keys.acceptKeyDelivery(request.offer, { userId: request.userId, flowId: request.requestId, transfer: answer.data.transfer });
+    const kept = await keys.acceptKeyDelivery(request.offer, {
+        userId: request.userId,
+        flowId: request.requestId,
+        transfer: answer.data.transfer
+    });
     if (!kept) return "failed";
-    await deviceLock.forgetDeviceLock(keys.deviceStore(), handoverSlot(request.userId)).catch(() => undefined);
+    await deviceLock
+        .forgetDeviceLock(keys.deviceStore(), handoverSlot(request.userId))
+        .catch(() => undefined);
     return "kept";
 }
 
@@ -210,7 +253,11 @@ export interface AddedDevice {
 }
 
 /** The waiting requests, the devices added lately and the mode, on a browser that holds the account key; null anywhere else. */
-export async function pendingRequests(): Promise<{ mode: DeviceTrustMode; requests: PendingRequest[]; added: AddedDevice[] } | null> {
+export async function pendingRequests(): Promise<{
+    mode: DeviceTrustMode;
+    requests: PendingRequest[];
+    added: AddedDevice[];
+} | null> {
     const state = await keys.keyState();
     if (!state?.accountKey) return null;
     const held = await keys.publishedDeviceKey(state);
@@ -218,7 +265,13 @@ export async function pendingRequests(): Promise<{ mode: DeviceTrustMode; reques
     held.accountKey.fill(0);
     const answer = await post<{
         trust: ServedTrust | null;
-        requests: { requestId: string; newDeviceId: string; publicKey: string; origin: string; createdAt: string }[];
+        requests: {
+            requestId: string;
+            newDeviceId: string;
+            publicKey: string;
+            origin: string;
+            createdAt: string;
+        }[];
         added?: AddedDevice[];
     }>({ op: "handover-pending" });
     if (!answer.data) return null;
@@ -227,7 +280,9 @@ export async function pendingRequests(): Promise<{ mode: DeviceTrustMode; reques
     for (const entry of answer.data.requests) {
         try {
             const publicKey = fromText(entry.publicKey);
-            const code = await handover.handoverCode(await qr.offerCommitment(entry.requestId, entry.newDeviceId, publicKey));
+            const code = await handover.handoverCode(
+                await qr.offerCommitment(entry.requestId, entry.newDeviceId, publicKey)
+            );
             requests.push({ ...entry, publicKey, code });
         } catch {
             // A malformed key cannot be sealed to: left for the person to deny.
@@ -243,7 +298,11 @@ export type ApproveResult = "approved" | "answered" | "code" | "no-key" | "faile
  * person compared goes with it, and the server checks it against the key it
  * relayed.
  */
-export async function approve(request: PendingRequest, approverDeviceId: string, confirmedCode?: string): Promise<ApproveResult> {
+export async function approve(
+    request: PendingRequest,
+    approverDeviceId: string,
+    confirmedCode?: string
+): Promise<ApproveResult> {
     const state = await keys.keyState();
     if (!state?.accountKey) return "no-key";
     const held = await keys.publishedDeviceKey(state);
@@ -256,7 +315,14 @@ export async function approve(request: PendingRequest, approverDeviceId: string,
             flowId: request.requestId,
             approverDeviceId,
             offerPublicKey: request.publicKey,
-            scanned: { commitment: await qr.offerCommitment(request.requestId, request.newDeviceId, request.publicKey), newDeviceId: request.newDeviceId }
+            scanned: {
+                commitment: await qr.offerCommitment(
+                    request.requestId,
+                    request.newDeviceId,
+                    request.publicKey
+                ),
+                newDeviceId: request.newDeviceId
+            }
         });
         const answer = await post<{ ok: true } | { error: string }>({
             op: "handover-answer",
@@ -289,7 +355,11 @@ export async function remove(requestId: string): Promise<boolean> {
 }
 
 /** The account's mode as this browser acts on it; null when sealed chat is not served or the account has no key. */
-export async function currentTrust(): Promise<{ mode: DeviceTrustMode; revision: number; held: boolean } | null> {
+export async function currentTrust(): Promise<{
+    mode: DeviceTrustMode;
+    revision: number;
+    held: boolean;
+} | null> {
     const state = await keys.keyState();
     if (!state?.accountKey) return null;
     const answer = await post<{ trust: ServedTrust | null }>({ op: "device-trust" });
@@ -314,8 +384,18 @@ export async function setTrustMode(mode: DeviceTrustMode): Promise<SetTrustResul
     if (!held) return "no-key";
     try {
         const statement = { userId: state.userId, mode, revision, akVersion: held.akVersion };
-        const signature = await handover.signTrustStatement(held.accountKey, statement, fromText(state.accountKey.signPublicKey));
-        const answer = await post<{ ok: true }>({ op: "set-device-trust", mode, revision, akVersion: held.akVersion, signature: toText(signature) });
+        const signature = await handover.signTrustStatement(
+            held.accountKey,
+            statement,
+            fromText(state.accountKey.signPublicKey)
+        );
+        const answer = await post<{ ok: true }>({
+            op: "set-device-trust",
+            mode,
+            revision,
+            akVersion: held.akVersion,
+            signature: toText(signature)
+        });
         if (!answer.data) return "failed";
         remember(state.userId, { mode, revision });
         return "saved";

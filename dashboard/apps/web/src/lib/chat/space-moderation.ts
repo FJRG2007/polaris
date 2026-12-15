@@ -40,7 +40,10 @@ function readStored(raw: string | null): rules.SignedPolicy | null {
 }
 
 /** The space's record for one of its members; null when it has none. */
-export async function spaceModeration(actor: ChatActor, spaceId: string): Promise<ServedPolicy | null> {
+export async function spaceModeration(
+    actor: ChatActor,
+    spaceId: string
+): Promise<ServedPolicy | null> {
     await requireSpace(actor, spaceId);
     const stored = readStored(await getSetting(keyFor(spaceId)));
     if (!stored) return null;
@@ -48,11 +51,19 @@ export async function spaceModeration(actor: ChatActor, spaceId: string): Promis
         prisma.user.findUnique({ where: { id: stored.signerId }, select: { name: true } }),
         spaceAccess({ id: stored.signerId }, spaceId)
     ]);
-    return { ...stored, signerName: signer?.name ?? null, signerRunsSpace: standing === "owner" || standing === "admin" };
+    return {
+        ...stored,
+        signerName: signer?.name ?? null,
+        signerRunsSpace: standing === "owner" || standing === "admin"
+    };
 }
 
 /** Whether `signature` is the account's over `payload`, under its published key (Ed25519, or hybrid after a rotation). */
-export function verifySigned(signPublicKey: Uint8Array, payload: string, signature: string): Promise<boolean> {
+export function verifySigned(
+    signPublicKey: Uint8Array,
+    payload: string,
+    signature: string
+): Promise<boolean> {
     return rules.verifyPolicySignature(signPublicKey, payload, signature);
 }
 
@@ -61,7 +72,11 @@ export function verifySigned(signPublicKey: Uint8Array, payload: string, signatu
  * parse, is for another space, is not signed by the writer's published key,
  * or is not newer than the one held.
  */
-export async function setSpaceModeration(actor: ChatActor, spaceId: string, input: rules.SignedPolicy): Promise<void> {
+export async function setSpaceModeration(
+    actor: ChatActor,
+    spaceId: string,
+    input: rules.SignedPolicy
+): Promise<void> {
     await requireSpace(actor, spaceId, "admin");
     const signed = rules.signedPolicySchema.parse(input);
     const policy = rules.decodePolicy(signed.payload);
@@ -72,13 +87,18 @@ export async function setSpaceModeration(actor: ChatActor, spaceId: string, inpu
         where: { userId: actor.id },
         select: { akVersion: true, signPublicKey: true }
     });
-    if (!key || key.akVersion !== signed.akVersion || !(await verifySigned(new Uint8Array(key.signPublicKey), signed.payload, signed.signature))) {
+    if (
+        !key ||
+        key.akVersion !== signed.akVersion ||
+        !(await verifySigned(new Uint8Array(key.signPublicKey), signed.payload, signed.signature))
+    ) {
         throw new ChatAccessError({ key: "errors.moderationRulesUnsigned" });
     }
     const raw = await getSetting(keyFor(spaceId));
     const held = readStored(raw);
     const heldVersion = held ? (rules.decodePolicy(held.payload)?.version ?? 0) : 0;
-    if (policy.version <= heldVersion) throw new ChatAccessError({ key: "errors.moderationRulesStale" });
+    if (policy.version <= heldVersion)
+        throw new ChatAccessError({ key: "errors.moderationRulesStale" });
     if (!(await swapSetting(keyFor(spaceId), raw, JSON.stringify(signed)))) {
         throw new ChatAccessError({ key: "errors.moderationRulesStale" });
     }

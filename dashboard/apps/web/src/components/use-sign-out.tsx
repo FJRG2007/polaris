@@ -21,7 +21,11 @@ export function useSignOut(): [() => Promise<string | null>, ReactNode] {
     const [confirm, element] = useConfirm();
     const run = useCallback(async () => {
         const account = currentAccount();
-        const loses = account ? await import("@/lib/chat/e2ee/sign-out-risk").then((risk) => risk.signOutLosesHistory(account)).catch(() => false) : false;
+        const loses = account
+            ? await import("@/lib/chat/e2ee/sign-out-risk")
+                  .then((risk) => risk.signOutLosesHistory(account))
+                  .catch(() => false)
+            : false;
         if (loses) {
             const ok = await confirm({
                 title: t("signOutLosesHistory.title"),

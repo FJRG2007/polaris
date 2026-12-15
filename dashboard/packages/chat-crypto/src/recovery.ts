@@ -54,7 +54,11 @@ export interface SealedShare {
     readonly envelope: Uint8Array;
 }
 
-function shareInfo(binding: ShareBinding, custodianId: string, custodianAkVersion: number): Array<string | number> {
+function shareInfo(
+    binding: ShareBinding,
+    custodianId: string,
+    custodianAkVersion: number
+): Array<string | number> {
     return [binding.ownerId, binding.akVersion, binding.splitId, custodianId, custodianAkVersion];
 }
 
@@ -97,7 +101,12 @@ export function openShare(
     custodianId: string,
     custodianAkVersion: number
 ): Promise<Uint8Array> {
-    return openHybrid(custodianPrivateKey, envelope, SHARE_PURPOSE, shareInfo(binding, custodianId, custodianAkVersion));
+    return openHybrid(
+        custodianPrivateKey,
+        envelope,
+        SHARE_PURPOSE,
+        shareInfo(binding, custodianId, custodianAkVersion)
+    );
 }
 
 /** What a released share is bound to: the one request and the one account. */
@@ -112,10 +121,16 @@ function releaseInfo(binding: ReleaseBinding, custodianId: string): Array<string
 }
 
 /** The requester's one-off pair. The private half never leaves the tab. */
-export async function requesterKeyPair(): Promise<{ privateKey: CryptoKey; publicKey: Uint8Array }> {
+export async function requesterKeyPair(): Promise<{
+    privateKey: CryptoKey;
+    publicKey: Uint8Array;
+}> {
     const kem = new XWing();
     const pair = await kem.generateKeyPair();
-    return { privateKey: pair.privateKey, publicKey: new Uint8Array(await kem.serializePublicKey(pair.publicKey)) };
+    return {
+        privateKey: pair.privateKey,
+        publicKey: new Uint8Array(await kem.serializePublicKey(pair.publicKey))
+    };
 }
 
 /** A custodian seals their opened share to the requester's key. */
@@ -125,7 +140,12 @@ export function releaseShare(
     binding: ReleaseBinding,
     custodianId: string
 ): Promise<Uint8Array> {
-    return sealHybrid(requesterPublicKey, share, RELEASE_PURPOSE, releaseInfo(binding, custodianId));
+    return sealHybrid(
+        requesterPublicKey,
+        share,
+        RELEASE_PURPOSE,
+        releaseInfo(binding, custodianId)
+    );
 }
 
 /** The requester opens the released shares and combines them into `AK`. */
@@ -136,7 +156,12 @@ export async function recoverAccountKey(
 ): Promise<Uint8Array> {
     const shares = await Promise.all(
         released.map((item) =>
-            openHybrid(requesterPrivateKey, item.envelope, RELEASE_PURPOSE, releaseInfo(binding, item.custodianId))
+            openHybrid(
+                requesterPrivateKey,
+                item.envelope,
+                RELEASE_PURPOSE,
+                releaseInfo(binding, item.custodianId)
+            )
         )
     );
     try {
@@ -149,9 +174,15 @@ export async function recoverAccountKey(
 }
 
 /** 12 digits from the request and the requester's key, in three groups of four. */
-export async function requestCode(requestId: string, requesterPublicKey: Uint8Array): Promise<string> {
+export async function requestCode(
+    requestId: string,
+    requesterPublicKey: Uint8Array
+): Promise<string> {
     const digest = new Uint8Array(
-        await crypto.subtle.digest("SHA-256", owned(canonical(CODE_LABEL, requestId, requesterPublicKey)))
+        await crypto.subtle.digest(
+            "SHA-256",
+            owned(canonical(CODE_LABEL, requestId, requesterPublicKey))
+        )
     );
     const groups: string[] = [];
     for (let group = 0; group < 3; group++) {
@@ -171,12 +202,19 @@ const ORK_LABEL = "polaris/chat-e2ee/ork/v1/hpke-xwing";
  * account key yet (the legacy migration, design 8.4); an account's own key is
  * never sealed to it, for the reason at the top of this file.
  */
-export async function recoveryKeyPair(seed: Uint8Array): Promise<{ privateKey: CryptoKey; publicKey: Uint8Array }> {
+export async function recoveryKeyPair(
+    seed: Uint8Array
+): Promise<{ privateKey: CryptoKey; publicKey: Uint8Array }> {
     if (seed.length !== ACCOUNT_KEY_BYTES) throw new RangeError("A recovery key seed is 32 bytes");
     const base = await crypto.subtle.importKey("raw", owned(seed), "HKDF", false, ["deriveBits"]);
     const ikm = new Uint8Array(
         await crypto.subtle.deriveBits(
-            { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: owned(canonical(ORK_LABEL)) },
+            {
+                name: "HKDF",
+                hash: "SHA-256",
+                salt: new Uint8Array(32),
+                info: owned(canonical(ORK_LABEL))
+            },
             base,
             256
         )
@@ -184,7 +222,10 @@ export async function recoveryKeyPair(seed: Uint8Array): Promise<{ privateKey: C
     try {
         const kem = new XWing();
         const pair = await kem.deriveKeyPair(owned(ikm));
-        return { privateKey: pair.privateKey, publicKey: new Uint8Array(await kem.serializePublicKey(pair.publicKey)) };
+        return {
+            privateKey: pair.privateKey,
+            publicKey: new Uint8Array(await kem.serializePublicKey(pair.publicKey))
+        };
     } finally {
         ikm.fill(0);
     }
@@ -221,7 +262,10 @@ export async function openRecoveryKey(
         seed.fill(0);
         throw caught;
     });
-    if (pair.publicKey.length !== publicKey.length || !pair.publicKey.every((byte, index) => byte === publicKey[index])) {
+    if (
+        pair.publicKey.length !== publicKey.length ||
+        !pair.publicKey.every((byte, index) => byte === publicKey[index])
+    ) {
         seed.fill(0);
         throw new RangeError("The released shares do not rebuild this recovery key");
     }
@@ -242,7 +286,10 @@ export async function createRecoveryKey(
     const seed = crypto.getRandomValues(new Uint8Array(ACCOUNT_KEY_BYTES));
     try {
         const { publicKey } = await recoveryKeyPair(seed);
-        return { publicKey, shares: await splitAccountKey(seed, custodians, threshold, recoveryKeyBinding(keyId)) };
+        return {
+            publicKey,
+            shares: await splitAccountKey(seed, custodians, threshold, recoveryKeyBinding(keyId))
+        };
     } finally {
         seed.fill(0);
     }
@@ -258,7 +305,12 @@ const STATEMENT_LABEL = "polaris/chat-e2ee/recovery-key-statement/v1";
  * only under a valid statement from an account key the key log vouches for,
  * so a key the server made up is never sealed to.
  */
-export function recoveryKeyStatement(keyId: string, scope: string, publicKey: Uint8Array, threshold: number): Uint8Array {
+export function recoveryKeyStatement(
+    keyId: string,
+    scope: string,
+    publicKey: Uint8Array,
+    threshold: number
+): Uint8Array {
     return canonical(STATEMENT_LABEL, keyId, scope, publicKey, threshold);
 }
 
@@ -269,7 +321,13 @@ export async function signRecoveryKey(
     publicKey: Uint8Array,
     threshold: number
 ): Promise<Uint8Array> {
-    return new Uint8Array(await crypto.subtle.sign("Ed25519", signingKey, owned(recoveryKeyStatement(keyId, scope, publicKey, threshold))));
+    return new Uint8Array(
+        await crypto.subtle.sign(
+            "Ed25519",
+            signingKey,
+            owned(recoveryKeyStatement(keyId, scope, publicKey, threshold))
+        )
+    );
 }
 
 /** Whether `signature` is the statement of this key by the holder of `signPublicKey`; false on anything malformed. */
@@ -282,7 +340,11 @@ export async function verifyRecoveryKey(
     threshold: number
 ): Promise<boolean> {
     try {
-        return await verifyAsAccount(signPublicKey, recoveryKeyStatement(keyId, scope, publicKey, threshold), signature);
+        return await verifyAsAccount(
+            signPublicKey,
+            recoveryKeyStatement(keyId, scope, publicKey, threshold),
+            signature
+        );
     } catch {
         return false;
     }

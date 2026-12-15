@@ -704,7 +704,10 @@ export function AccountMenu({
                 person={{ id, name }}
                 email={email}
                 detail={automaticLine}
-                presence={PRESENCE_CHOICES.map((choice) => ({ choice, label: presenceLabel(choice, t) }))}
+                presence={PRESENCE_CHOICES.map((choice) => ({
+                    choice,
+                    label: presenceLabel(choice, t)
+                }))}
                 shownChoice={shownChoice}
                 onChoose={(choice) => void choose(choice)}
                 status={shownStatus}

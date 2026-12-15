@@ -152,8 +152,7 @@ function withTree<T>(userId: string, work: (tx: TreeClient) => Promise<T>): Prom
 async function folderExists(db: TreeClient, userId: string, parentId: string): Promise<boolean> {
     if (parentId === ROOT) return true;
     return (
-        (await db.driveE2eeNode.count({ where: { id: parentId, userId, kind: "folder" } })) ===
-        1
+        (await db.driveE2eeNode.count({ where: { id: parentId, userId, kind: "folder" } })) === 1
     );
 }
 
@@ -260,7 +259,8 @@ async function insertNode(
             }
             if (lockBlob) {
                 await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.drive.e2ee.blob:${lockBlob}`}))`;
-                if ((await tx.driveE2eeNode.count({ where: { blobId: lockBlob } })) > 0) return "blob-taken";
+                if ((await tx.driveE2eeNode.count({ where: { blobId: lockBlob } })) > 0)
+                    return "blob-taken";
             }
             await tx.driveE2eeNode.create({ data: { userId, ...input } });
             return "created";
@@ -289,7 +289,10 @@ export async function updateNode(userId: string, input: NodeInput): Promise<Upda
             });
             if (!node) return "not-found";
             if (input.parentId !== node.parentId) {
-                if (input.parentId === input.id || !(await folderExists(tx, userId, input.parentId)))
+                if (
+                    input.parentId === input.id ||
+                    !(await folderExists(tx, userId, input.parentId))
+                )
                     return "no-parent";
                 if (input.parentId !== ROOT) {
                     const chain = await ancestry(tx, userId, input.parentId);

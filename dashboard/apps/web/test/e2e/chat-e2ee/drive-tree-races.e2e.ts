@@ -44,7 +44,10 @@ async function reachesRoot(id: string): Promise<boolean> {
     while (at !== nodes.ROOT) {
         if (seen.has(at)) return false;
         seen.add(at);
-        const row = await prisma.driveE2eeNode.findFirst({ where: { id: at, userId: owner }, select: { parentId: true } });
+        const row = await prisma.driveE2eeNode.findFirst({
+            where: { id: at, userId: owner },
+            select: { parentId: true }
+        });
         if (!row) return false;
         at = row.parentId;
     }
@@ -68,8 +71,14 @@ describe("an encrypted Drive tree changed from two devices at once", () => {
                 nodes.updateNode(owner, { ...y, parentId: x.id })
             ]);
             expect([...answers].sort(), `round ${round}`).toEqual(["cycle", "updated"]);
-            expect(await reachesRoot(x.id), `round ${round}: the first folder reaches the root`).toBe(true);
-            expect(await reachesRoot(y.id), `round ${round}: the second folder reaches the root`).toBe(true);
+            expect(
+                await reachesRoot(x.id),
+                `round ${round}: the first folder reaches the root`
+            ).toBe(true);
+            expect(
+                await reachesRoot(y.id),
+                `round ${round}: the second folder reaches the root`
+            ).toBe(true);
         }
     });
 
@@ -78,10 +87,15 @@ describe("an encrypted Drive tree changed from two devices at once", () => {
             const parent = folder(nodes.ROOT, "parent");
             expect(await nodes.createFolder(owner, parent)).toBe("created");
             const child = folder(parent.id, "child");
-            const [created, removed] = await Promise.all([nodes.createFolder(owner, child), nodes.deleteNode(owner, parent.id)]);
+            const [created, removed] = await Promise.all([
+                nodes.createFolder(owner, child),
+                nodes.deleteNode(owner, parent.id)
+            ]);
             expect(removed, `round ${round}`).toBe("deleted");
             expect(["created", "no-parent"], `round ${round}`).toContain(created);
-            const left = await prisma.driveE2eeNode.count({ where: { userId: owner, id: { in: [parent.id, child.id] } } });
+            const left = await prisma.driveE2eeNode.count({
+                where: { userId: owner, id: { in: [parent.id, child.id] } }
+            });
             expect(left, `round ${round}: nothing of the deleted folder left`).toBe(0);
         }
     });

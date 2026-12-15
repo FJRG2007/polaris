@@ -19,7 +19,13 @@
  */
 
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
-import { accountPqSigningKeyPair, accountSigningKeyPair, ED25519_PUBLIC_BYTES, HYBRID_PUBLIC_BYTES, ML_DSA_PUBLIC_BYTES } from "./account-key";
+import {
+    accountPqSigningKeyPair,
+    accountSigningKeyPair,
+    ED25519_PUBLIC_BYTES,
+    HYBRID_PUBLIC_BYTES,
+    ML_DSA_PUBLIC_BYTES
+} from "./account-key";
 import { owned } from "./bytes";
 
 export const ED25519_SIGNATURE_BYTES = 64;
@@ -41,7 +47,11 @@ export function signingKeyFormat(publicKey: Uint8Array): "ed25519" | "hybrid" | 
  * for the key generation being signed under: a hybrid one gets a hybrid
  * signature, anything else (or none) the Ed25519 one it always had.
  */
-export async function signAsAccount(accountKey: Uint8Array, message: Uint8Array, published?: Uint8Array): Promise<Uint8Array> {
+export async function signAsAccount(
+    accountKey: Uint8Array,
+    message: Uint8Array,
+    published?: Uint8Array
+): Promise<Uint8Array> {
     const { privateKey } = await accountSigningKeyPair(accountKey);
     const ed = new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, owned(message)));
     if (!published || signingKeyFormat(published) !== "hybrid") return ed;
@@ -56,8 +66,14 @@ export async function signAsAccount(accountKey: Uint8Array, message: Uint8Array,
     }
 }
 
-async function verifyEd25519(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): Promise<boolean> {
-    const key = await crypto.subtle.importKey("raw", owned(publicKey), "Ed25519", false, ["verify"]);
+async function verifyEd25519(
+    publicKey: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array
+): Promise<boolean> {
+    const key = await crypto.subtle.importKey("raw", owned(publicKey), "Ed25519", false, [
+        "verify"
+    ]);
     return crypto.subtle.verify("Ed25519", key, owned(signature), owned(message));
 }
 
@@ -66,16 +82,32 @@ async function verifyEd25519(publicKey: Uint8Array, message: Uint8Array, signatu
  * in whichever format that key is. Never throws; a malformed or mismatched
  * length is false.
  */
-export async function verifyAsAccount(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): Promise<boolean> {
+export async function verifyAsAccount(
+    publicKey: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array
+): Promise<boolean> {
     try {
         const format = signingKeyFormat(publicKey);
-        if (format === "ed25519") return signature.length === ED25519_SIGNATURE_BYTES && (await verifyEd25519(publicKey, message, signature));
+        if (format === "ed25519")
+            return (
+                signature.length === ED25519_SIGNATURE_BYTES &&
+                (await verifyEd25519(publicKey, message, signature))
+            );
         if (format !== "hybrid" || signature.length !== HYBRID_SIGNATURE_BYTES) return false;
         const pq = publicKey.subarray(ED25519_PUBLIC_BYTES);
         if (pq.length !== ML_DSA_PUBLIC_BYTES) return false;
         const [classical, post] = await Promise.all([
-            verifyEd25519(publicKey.subarray(0, ED25519_PUBLIC_BYTES), message, signature.subarray(0, ED25519_SIGNATURE_BYTES)),
-            Promise.resolve(ml_dsa65.verify(signature.subarray(ED25519_SIGNATURE_BYTES), message, pq, { context: CONTEXT }))
+            verifyEd25519(
+                publicKey.subarray(0, ED25519_PUBLIC_BYTES),
+                message,
+                signature.subarray(0, ED25519_SIGNATURE_BYTES)
+            ),
+            Promise.resolve(
+                ml_dsa65.verify(signature.subarray(ED25519_SIGNATURE_BYTES), message, pq, {
+                    context: CONTEXT
+                })
+            )
         ]);
         return classical && post;
     } catch {

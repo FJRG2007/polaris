@@ -52,33 +52,71 @@ export interface RotationProposal {
 }
 
 export type StartResult = "started" | "no-key" | "stale" | "bad-signature" | "drive-stale";
-export type CommitResult = "committed" | "no-rotation" | "stale" | "bad-signature" | "password-needed" | "drive-stale";
+export type CommitResult =
+    "committed" | "no-rotation" | "stale" | "bad-signature" | "password-needed" | "drive-stale";
 
 /** Whether `signature` is `publicKey`'s over `message`: Ed25519 under an Ed25519 key, both halves under a hybrid one. */
-export async function verifiesAs(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): Promise<boolean> {
-    return verifyAsAccount(new Uint8Array(publicKey), new Uint8Array(message), new Uint8Array(signature));
+export async function verifiesAs(
+    publicKey: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array
+): Promise<boolean> {
+    return verifyAsAccount(
+        new Uint8Array(publicKey),
+        new Uint8Array(message),
+        new Uint8Array(signature)
+    );
 }
 
-const statementOf = (userId: string, proposal: { fromVersion: number; toVersion: number; signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }) =>
+const statementOf = (
+    userId: string,
+    proposal: {
+        fromVersion: number;
+        toVersion: number;
+        signPublicKey: Uint8Array;
+        hpkePublicKey: Uint8Array;
+    }
+) =>
     rotationStatement({
         userId,
         fromVersion: proposal.fromVersion,
         toVersion: proposal.toVersion,
-        next: { signPublicKey: new Uint8Array(proposal.signPublicKey), hpkePublicKey: new Uint8Array(proposal.hpkePublicKey) }
+        next: {
+            signPublicKey: new Uint8Array(proposal.signPublicKey),
+            hpkePublicKey: new Uint8Array(proposal.hpkePublicKey)
+        }
     });
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
 
 /** Keep a proposal for the next generation. */
-export async function startRotation(userId: string, proposal: RotationProposal): Promise<StartResult> {
-    const current = await prisma.chatAccountKey.findUnique({ where: { userId }, select: { akVersion: true, signPublicKey: true } });
+export async function startRotation(
+    userId: string,
+    proposal: RotationProposal
+): Promise<StartResult> {
+    const current = await prisma.chatAccountKey.findUnique({
+        where: { userId },
+        select: { akVersion: true, signPublicKey: true }
+    });
     if (!current) return "no-key";
-    if (proposal.fromVersion !== current.akVersion || proposal.toVersion !== current.akVersion + 1) return "stale";
-    if (!(await verifiesAs(current.signPublicKey, statementOf(userId, proposal), proposal.handoverSignature))) return "bad-signature";
+    if (proposal.fromVersion !== current.akVersion || proposal.toVersion !== current.akVersion + 1)
+        return "stale";
+    if (
+        !(await verifiesAs(
+            current.signPublicKey,
+            statementOf(userId, proposal),
+            proposal.handoverSignature
+        ))
+    )
+        return "bad-signature";
     const drive = proposal.drive;
-    const driveAccount = await prisma.driveE2eeAccount.findUnique({ where: { userId }, select: { dkVersion: true } });
+    const driveAccount = await prisma.driveE2eeAccount.findUnique({
+        where: { userId },
+        select: { dkVersion: true }
+    });
     // The Drive key is sealed under the account key: a rotation that left it behind would lock Drive out.
-    if (driveAccount ? !drive || drive.dkVersion !== driveAccount.dkVersion + 1 : drive) return "drive-stale";
+    if (driveAccount ? !drive || drive.dkVersion !== driveAccount.dkVersion + 1 : drive)
+        return "drive-stale";
     const fields = {
         fromVersion: proposal.fromVersion,
         toVersion: proposal.toVersion,
@@ -95,61 +133,128 @@ export async function startRotation(userId: string, proposal: RotationProposal):
         driveRootEnvelope: drive ? Buffer.from(drive.rootEnvelope) : null,
         driveSealedUnderNext: drive ? Buffer.from(drive.sealedUnderNext) : null
     };
-    const existing = await prisma.chatAccountKeyRotation.findUnique({ where: { userId }, select: { signPublicKey: true, hpkePublicKey: true, toVersion: true } });
+    const existing = await prisma.chatAccountKeyRotation.findUnique({
+        where: { userId },
+        select: { signPublicKey: true, hpkePublicKey: true, toVersion: true }
+    });
     // The same proposal again (a retried start) keeps the password lock already written for it.
-    if (existing && existing.toVersion === proposal.toVersion && sameBytes(existing.signPublicKey, proposal.signPublicKey) && sameBytes(existing.hpkePublicKey, proposal.hpkePublicKey)) {
+    if (
+        existing &&
+        existing.toVersion === proposal.toVersion &&
+        sameBytes(existing.signPublicKey, proposal.signPublicKey) &&
+        sameBytes(existing.hpkePublicKey, proposal.hpkePublicKey)
+    ) {
         const { passwordEnvelope: _kept, ...rest } = fields;
         await prisma.chatAccountKeyRotation.update({ where: { userId }, data: rest });
         return "started";
     }
-    await prisma.chatAccountKeyRotation.upsert({ where: { userId }, create: { userId, ...fields }, update: fields });
+    await prisma.chatAccountKeyRotation.upsert({
+        where: { userId },
+        create: { userId, ...fields },
+        update: fields
+    });
     return "started";
 }
 
 /** The rotation in progress, for the browser that resumes it. */
-export async function pendingRotation(userId: string): Promise<{ toVersion: number; signPublicKey: Uint8Array; hpkePublicKey: Uint8Array; hasPasswordLock: boolean } | null> {
+export async function pendingRotation(userId: string): Promise<{
+    toVersion: number;
+    signPublicKey: Uint8Array;
+    hpkePublicKey: Uint8Array;
+    hasPasswordLock: boolean;
+} | null> {
     const row = await prisma.chatAccountKeyRotation.findUnique({
         where: { userId },
-        select: { toVersion: true, signPublicKey: true, hpkePublicKey: true, passwordEnvelope: true }
+        select: {
+            toVersion: true,
+            signPublicKey: true,
+            hpkePublicKey: true,
+            passwordEnvelope: true
+        }
     });
-    return row ? { toVersion: row.toVersion, signPublicKey: row.signPublicKey, hpkePublicKey: row.hpkePublicKey, hasPasswordLock: row.passwordEnvelope !== null } : null;
+    return row
+        ? {
+              toVersion: row.toVersion,
+              signPublicKey: row.signPublicKey,
+              hpkePublicKey: row.hpkePublicKey,
+              hasPasswordLock: row.passwordEnvelope !== null
+          }
+        : null;
 }
 
 /** The password lock for the proposed generation; only the OPAQUE unlock finish calls this. */
-export async function putPendingPasswordLock(userId: string, akVersion: number, envelope: Uint8Array): Promise<boolean> {
-    const updated = await prisma.chatAccountKeyRotation.updateMany({ where: { userId, toVersion: akVersion }, data: { passwordEnvelope: Buffer.from(envelope) } });
+export async function putPendingPasswordLock(
+    userId: string,
+    akVersion: number,
+    envelope: Uint8Array
+): Promise<boolean> {
+    const updated = await prisma.chatAccountKeyRotation.updateMany({
+        where: { userId, toVersion: akVersion },
+        data: { passwordEnvelope: Buffer.from(envelope) }
+    });
     return updated.count > 0;
 }
 
 /** Move the account onto the proposed generation, given the new key's own signature. */
-export async function commitRotation(userId: string, input: { toVersion: number; confirmation: Uint8Array }): Promise<CommitResult> {
+export async function commitRotation(
+    userId: string,
+    input: { toVersion: number; confirmation: Uint8Array }
+): Promise<CommitResult> {
     const [current, pending, passwordLock] = await Promise.all([
-        prisma.chatAccountKey.findUnique({ where: { userId }, select: { akVersion: true, signPublicKey: true, hpkePublicKey: true } }),
+        prisma.chatAccountKey.findUnique({
+            where: { userId },
+            select: { akVersion: true, signPublicKey: true, hpkePublicKey: true }
+        }),
         prisma.chatAccountKeyRotation.findUnique({ where: { userId } }),
-        prisma.chatAccountKeyLock.findUnique({ where: { userId_kind_lockId: { userId, kind: "password", lockId: "password" } }, select: { akVersion: true } })
+        prisma.chatAccountKeyLock.findUnique({
+            where: { userId_kind_lockId: { userId, kind: "password", lockId: "password" } },
+            select: { akVersion: true }
+        })
     ]);
     if (!current) return "no-rotation";
     if (!pending) {
         // Already committed: the answer was lost, the account is on the version asked for.
         return current.akVersion === input.toVersion ? "committed" : "no-rotation";
     }
-    if (pending.toVersion !== input.toVersion || pending.fromVersion !== current.akVersion) return "stale";
-    if (!(await verifiesAs(pending.signPublicKey, statementOf(userId, pending), input.confirmation))) return "bad-signature";
+    if (pending.toVersion !== input.toVersion || pending.fromVersion !== current.akVersion)
+        return "stale";
+    if (
+        !(await verifiesAs(pending.signPublicKey, statementOf(userId, pending), input.confirmation))
+    )
+        return "bad-signature";
     // An account that opens with its password must be able to after the rotation too.
     if (passwordLock && !pending.passwordEnvelope) return "password-needed";
     const drive = await prisma.driveE2eeAccount.findUnique({
         where: { userId },
-        select: { dkVersion: true, signPublicKey: true, hpkePublicKey: true, rootEnvelope: true, rootSignature: true }
+        select: {
+            dkVersion: true,
+            signPublicKey: true,
+            hpkePublicKey: true,
+            rootEnvelope: true,
+            rootSignature: true
+        }
     });
-    const driveReady = pending.driveVersion !== null && pending.driveSignPublicKey && pending.driveHpkePublicKey && pending.driveEnvelope && pending.driveRootEnvelope && pending.driveSealedUnderNext;
+    const driveReady =
+        pending.driveVersion !== null &&
+        pending.driveSignPublicKey &&
+        pending.driveHpkePublicKey &&
+        pending.driveEnvelope &&
+        pending.driveRootEnvelope &&
+        pending.driveSealedUnderNext;
     // A Drive key made or rotated since the start would be left sealed under the old generation.
-    if (drive ? !driveReady || drive.dkVersion + 1 !== pending.driveVersion : driveReady) return "drive-stale";
+    if (drive ? !driveReady || drive.dkVersion + 1 !== pending.driveVersion : driveReady)
+        return "drive-stale";
     // One transaction, and the account key moves first: a concurrent commit that moved it already
     // leaves this one updating nothing, and the throw rolls every other write back with it.
     await prisma.$transaction(async (tx) => {
         const moved = await tx.chatAccountKey.updateMany({
             where: { userId, akVersion: current.akVersion },
-            data: { akVersion: pending.toVersion, signPublicKey: pending.signPublicKey, hpkePublicKey: pending.hpkePublicKey, rotateRequestedAt: null }
+            data: {
+                akVersion: pending.toVersion,
+                signPublicKey: pending.signPublicKey,
+                hpkePublicKey: pending.hpkePublicKey,
+                rotateRequestedAt: null
+            }
         });
         if (moved.count !== 1) throw new Error("the account key moved while it was being rotated");
         await tx.chatAccountKeyGeneration.upsert({
@@ -162,12 +267,21 @@ export async function commitRotation(userId: string, input: { toVersion: number;
                 sealedUnderNext: pending.sealedUnderNext,
                 handoverSignature: pending.handoverSignature
             },
-            update: { sealedUnderNext: pending.sealedUnderNext, handoverSignature: pending.handoverSignature }
+            update: {
+                sealedUnderNext: pending.sealedUnderNext,
+                handoverSignature: pending.handoverSignature
+            }
         });
         if (pending.passwordEnvelope)
             await tx.chatAccountKeyLock.upsert({
                 where: { userId_kind_lockId: { userId, kind: "password", lockId: "password" } },
-                create: { userId, kind: "password", lockId: "password", akVersion: pending.toVersion, envelope: pending.passwordEnvelope },
+                create: {
+                    userId,
+                    kind: "password",
+                    lockId: "password",
+                    akVersion: pending.toVersion,
+                    envelope: pending.passwordEnvelope
+                },
                 update: { akVersion: pending.toVersion, envelope: pending.passwordEnvelope }
             });
         if (drive && pending.driveVersion !== null) {
@@ -185,7 +299,8 @@ export async function commitRotation(userId: string, input: { toVersion: number;
                     rootSignature: null
                 }
             });
-            if (movedDrive.count !== 1) throw new Error("the Drive key moved while it was being rotated");
+            if (movedDrive.count !== 1)
+                throw new Error("the Drive key moved while it was being rotated");
             await tx.driveE2eeKeyGeneration.upsert({
                 where: { userId_dkVersion: { userId, dkVersion: drive.dkVersion } },
                 create: {
@@ -200,12 +315,24 @@ export async function commitRotation(userId: string, input: { toVersion: number;
                 update: { sealedUnderNext: pending.driveSealedUnderNext! }
             });
         }
-        await tx.chatAccountKeyRotation.deleteMany({ where: { userId, toVersion: pending.toVersion } });
+        await tx.chatAccountKeyRotation.deleteMany({
+            where: { userId, toVersion: pending.toVersion }
+        });
     });
     // Into the key log at once; a failure here is repaired by the first proof anybody asks for.
     await keyLog
-        .appendEntry({ userId, akVersion: pending.toVersion, signPublicKey: new Uint8Array(pending.signPublicKey), hpkePublicKey: new Uint8Array(pending.hpkePublicKey) })
-        .catch((caught: unknown) => console.error("polaris: a rotated account key could not be appended to the key log:", caught));
+        .appendEntry({
+            userId,
+            akVersion: pending.toVersion,
+            signPublicKey: new Uint8Array(pending.signPublicKey),
+            hpkePublicKey: new Uint8Array(pending.hpkePublicKey)
+        })
+        .catch((caught: unknown) =>
+            console.error(
+                "polaris: a rotated account key could not be appended to the key log:",
+                caught
+            )
+        );
     return "committed";
 }
 
@@ -216,13 +343,26 @@ export async function generations(userId: string) {
             where: { userId },
             orderBy: { akVersion: "desc" },
             take: MAX_GENERATIONS,
-            select: { akVersion: true, signPublicKey: true, hpkePublicKey: true, sealedUnderNext: true, handoverSignature: true }
+            select: {
+                akVersion: true,
+                signPublicKey: true,
+                hpkePublicKey: true,
+                sealedUnderNext: true,
+                handoverSignature: true
+            }
         }),
         prisma.driveE2eeKeyGeneration.findMany({
             where: { userId },
             orderBy: { dkVersion: "desc" },
             take: MAX_GENERATIONS,
-            select: { dkVersion: true, signPublicKey: true, hpkePublicKey: true, rootEnvelope: true, rootSignature: true, sealedUnderNext: true }
+            select: {
+                dkVersion: true,
+                signPublicKey: true,
+                hpkePublicKey: true,
+                rootEnvelope: true,
+                rootSignature: true,
+                sealedUnderNext: true
+            }
         })
     ]);
     return { account, drive };
@@ -230,10 +370,16 @@ export async function generations(userId: string) {
 
 /** "Lost or compromised device": ask the owner's next visit to Security for a rotation. */
 export async function requestRotation(userId: string): Promise<void> {
-    await prisma.chatAccountKey.updateMany({ where: { userId }, data: { rotateRequestedAt: new Date() } });
+    await prisma.chatAccountKey.updateMany({
+        where: { userId },
+        data: { rotateRequestedAt: new Date() }
+    });
 }
 
 export async function rotationRequested(userId: string): Promise<boolean> {
-    const row = await prisma.chatAccountKey.findUnique({ where: { userId }, select: { rotateRequestedAt: true } });
+    const row = await prisma.chatAccountKey.findUnique({
+        where: { userId },
+        select: { rotateRequestedAt: true }
+    });
     return Boolean(row?.rotateRequestedAt);
 }

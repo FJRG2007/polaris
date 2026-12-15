@@ -37,7 +37,12 @@ import { sealedAppOutdated } from "./client-version";
 import { mlsBody, type MlsBody } from "./schemas";
 import * as content from "@polaris/chat-crypto/message-content";
 import { LEGACY_EPOCH } from "./mls-history-keys";
-import { channelAccess, conversationAudience, conversationAudiencePage, type ChatAccessError } from "@/lib/chat/access";
+import {
+    channelAccess,
+    conversationAudience,
+    conversationAudiencePage,
+    type ChatAccessError
+} from "@/lib/chat/access";
 import { rateLimit } from "@/lib/rate-limit-service";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -86,10 +91,18 @@ const accountOf = (address: string) => address.slice(0, address.indexOf("/"));
  * server runs, or one who left) is asked of `channelAccess`, the rule every op follows -
  * at most a page of them per call, so naming made-up ids buys no more than any other op.
  */
-async function rosterOf(userId: string, channelId: string, accounts: readonly string[], devices: readonly string[], ciphersuite: number) {
+async function rosterOf(
+    userId: string,
+    channelId: string,
+    accounts: readonly string[],
+    devices: readonly string[],
+    ciphersuite: number
+) {
     const audience = new Set((await conversationAudience({ id: userId }, channelId)) ?? []);
     const named = new Set(accounts);
-    const others = [...named].filter((id) => id !== userId && !audience.has(id)).slice(0, JOINABLE_PAGE);
+    const others = [...named]
+        .filter((id) => id !== userId && !audience.has(id))
+        .slice(0, JOINABLE_PAGE);
     const reach = await Promise.all(others.map((id) => channelAccess({ id }, channelId)));
     const candidates = [...audience].filter((id) => id !== userId && !named.has(id));
     // Devices are answered only for the accounts named here or the caller's own, so the
@@ -105,8 +118,15 @@ async function rosterOf(userId: string, channelId: string, accounts: readonly st
     ]);
     // Somebody with no leaf who still holds the current epoch's key (sealed to them while they were in it) and no
     // longer reaches the conversation: removing a leaf would not move the epoch, so the caller moves it itself.
-    const holderReach = await Promise.all(holders.filter((id) => !named.has(id)).map((id) => channelAccess({ id }, channelId)));
-    return { departed: others.filter((_, i) => !reach[i]), joinable, retired, rekey: holderReach.some((reached) => !reached) };
+    const holderReach = await Promise.all(
+        holders.filter((id) => !named.has(id)).map((id) => channelAccess({ id }, channelId))
+    );
+    return {
+        departed: others.filter((_, i) => !reach[i]),
+        joinable,
+        retired,
+        rekey: holderReach.some((reached) => !reached)
+    };
 }
 
 /**
@@ -117,17 +137,39 @@ async function rosterOf(userId: string, channelId: string, accounts: readonly st
  * key at all (`historyKeyWriter`: no epoch ahead of the group, and a writer
  * that holds the key as far as the server can tell).
  */
-async function historyKeysTaken(userId: string, channelId: string, epoch: bigint, envelopes: readonly { recipient: string; envelope: string }[]): Promise<boolean> {
+async function historyKeysTaken(
+    userId: string,
+    channelId: string,
+    epoch: bigint,
+    envelopes: readonly { recipient: string; envelope: string }[]
+): Promise<boolean> {
     const signers = await Promise.all(
-        envelopes.map((e) => content.signedHistoryKeySigner(bytes(e.envelope), { recipient: e.recipient, conversationId: channelId, epoch }))
+        envelopes.map((e) =>
+            content.signedHistoryKeySigner(bytes(e.envelope), {
+                recipient: e.recipient,
+                conversationId: channelId,
+                epoch
+            })
+        )
     );
     const address = signers[0]?.address;
     if (!address || signers.some((signer) => signer?.address !== address)) return false;
     const slash = address.indexOf("/");
     if (slash <= 0 || address.slice(0, slash) !== userId) return false;
     const registered = await delivery.deviceSignatureKey(userId, address.slice(slash + 1));
-    if (!registered || signers.some((signer) => !signer || !Buffer.from(signer.signatureKey).equals(Buffer.from(registered)))) return false;
-    return delivery.historyKeyWriter(channelId, { userId, address }, epoch, envelopes.map((e) => e.recipient));
+    if (
+        !registered ||
+        signers.some(
+            (signer) => !signer || !Buffer.from(signer.signatureKey).equals(Buffer.from(registered))
+        )
+    )
+        return false;
+    return delivery.historyKeyWriter(
+        channelId,
+        { userId, address },
+        epoch,
+        envelopes.map((e) => e.recipient)
+    );
 }
 
 /** The device is the session's own and known; its use keeps it from counting as inactive. */
@@ -160,7 +202,8 @@ export async function handleMls(request: Request): Promise<Response> {
     // to update instead (owner decision 5: no plaintext copy for old clients).
     const outdated = sealedAppOutdated(request.headers.get("user-agent"));
     // i18n-ignore: a reason code the client reads, never shown as it is
-    if (outdated) return json({ error: "updateApp", app: outdated.app, minimum: outdated.minimum }, 426);
+    if (outdated)
+        return json({ error: "updateApp", app: outdated.app, minimum: outdated.minimum }, 426);
     const parsed = mlsBody.safeParse(await readBody(request));
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const limit = await rateLimit(`e2ee-mls:${user.id}`, PER_ACCOUNT, WINDOW_MS);
@@ -180,17 +223,31 @@ export async function handleMls(request: Request): Promise<Response> {
  * (`service-device.ts`), which have no session. Every per-account check the
  * route makes still holds - `channelAccess` answers a service account too.
  */
-export async function answerMls(userId: string, body: MlsBody, from: SentFrom = { phone: false }): Promise<Response> {
+export async function answerMls(
+    userId: string,
+    body: MlsBody,
+    from: SentFrom = { phone: false }
+): Promise<Response> {
     // i18n-ignore: a reason code the client reads, never shown as it is
     if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     try {
         return await run(userId, body, from);
     } catch (caught) {
-        if (caught instanceof delivery.MlsDeliveryRefusal || caught instanceof sealed.SealedRefusal || caught instanceof segments.SearchSegmentRefusal)
+        if (
+            caught instanceof delivery.MlsDeliveryRefusal ||
+            caught instanceof sealed.SealedRefusal ||
+            caught instanceof segments.SearchSegmentRefusal
+        )
             return json({ error: caught.reason }, 409);
         // A chat rule (an edit past its window, somebody else's message) is an answer the reader is shown, in their language.
-        if (caught instanceof Error && (caught.name === "ChatAccessError" || caught.name === "ChatRuleError"))
-            return json({ error: "refused", text: await readerText(caught as ChatAccessError) }, 409);
+        if (
+            caught instanceof Error &&
+            (caught.name === "ChatAccessError" || caught.name === "ChatRuleError")
+        )
+            return json(
+                { error: "refused", text: await readerText(caught as ChatAccessError) },
+                409
+            );
         console.error("polaris: an MLS delivery step failed:", caught);
         return json(REFUSED, 400);
     }
@@ -198,7 +255,9 @@ export async function answerMls(userId: string, body: MlsBody, from: SentFrom = 
 
 /** A chat refusal in the reader's language; English where no request names one (a member the server runs). */
 async function readerText(refusal: ChatAccessError): Promise<string> {
-    const locale = await import("@/lib/i18n/request").then((i18n) => i18n.getLocale()).catch(() => null);
+    const locale = await import("@/lib/i18n/request")
+        .then((i18n) => i18n.getLocale())
+        .catch(() => null);
     return locale ? refusal.textIn(locale) : refusal.message;
 }
 
@@ -213,11 +272,28 @@ interface SentFrom {
 
 async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Response> {
     if (body.op === "register-device") {
-        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion, body.holdsAccountKey, from.sessionId, from.client);
-        return json({ ok: true, heldKeyPackages: await delivery.heldKeyPackages(userId, body.device, body.ciphersuite) });
+        await delivery.registerDevice(
+            userId,
+            body.device,
+            bytes(body.signatureKey),
+            body.e2eeVersion,
+            body.holdsAccountKey,
+            from.sessionId,
+            from.client
+        );
+        return json({
+            ok: true,
+            heldKeyPackages: await delivery.heldKeyPackages(userId, body.device, body.ciphersuite)
+        });
     }
     if (body.op === "publish-key-packages") {
-        await delivery.publishKeyPackages(userId, body.device, body.ciphersuite, body.keyPackages.map(bytes), body.lastResort);
+        await delivery.publishKeyPackages(
+            userId,
+            body.device,
+            body.ciphersuite,
+            body.keyPackages.map(bytes),
+            body.lastResort
+        );
         return json({ ok: true });
     }
     if (body.op === "retire-device") {
@@ -227,19 +303,26 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
     if (body.op === "my-groups") return json(await delivery.memberGroups(userId, body.after));
     if (body.op === "sign-out-risk") return json(await delivery.signOutRisk(userId, body.device));
     if (body.op === "index-segments") {
-        const reaches = (channelId: string) => channelAccess({ id: userId }, channelId).then(Boolean);
+        const reaches = (channelId: string) =>
+            channelAccess({ id: userId }, channelId).then(Boolean);
         if (body.channelId && !(await reaches(body.channelId))) return json(REFUSED, 403);
         const listed = await segments.listIndexSegments(
             userId,
             {
                 ...(body.channelId ? { channelId: body.channelId } : {}),
-                ...(body.channelId && body.epoch !== undefined ? { epoch: BigInt(body.epoch) } : {}),
+                ...(body.channelId && body.epoch !== undefined
+                    ? { epoch: BigInt(body.epoch) }
+                    : {}),
                 ...(body.before ? { before: new Date(body.before) } : {})
             },
             reaches
         );
         return json({
-            segments: listed.segments.map((s) => ({ ...s, epoch: s.epoch.toString(), createdAt: s.createdAt.toISOString() })),
+            segments: listed.segments.map((s) => ({
+                ...s,
+                epoch: s.epoch.toString(),
+                createdAt: s.createdAt.toISOString()
+            })),
             next: listed.next?.toISOString() ?? null
         });
     }
@@ -249,11 +332,18 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
         case "claim-key-packages": {
             if (!(await allReach(body.channelId, body.userIds))) return json(REFUSED, 403);
             const claimed = await delivery.claimKeyPackages(body.userIds, body.ciphersuite);
-            return json({ keyPackages: claimed.map((c) => ({ address: c.address, keyPackage: text(c.keyPackage) })) });
+            return json({
+                keyPackages: claimed.map((c) => ({
+                    address: c.address,
+                    keyPackage: text(c.keyPackage)
+                }))
+            });
         }
         case "account-keys": {
             const distinct = [...new Set(body.userIds)];
-            const reach = await Promise.all(distinct.map((id) => channelAccess({ id }, body.channelId)));
+            const reach = await Promise.all(
+                distinct.map((id) => channelAccess({ id }, body.channelId))
+            );
             const keys = await delivery.accountPublicKeys(distinct.filter((_, i) => reach[i]));
             return json({
                 accountKeys: keys.map((k) => ({
@@ -270,10 +360,20 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
         case "member-account-keys": {
             // The people in the conversation (the same list @ offers), by id, after the cursor.
             // A keyset page read in the database, not the whole list sliced in memory.
-            const page = (await conversationAudiencePage({ id: userId }, body.channelId, body.after, MEMBER_PAGE)) ?? [];
+            const page =
+                (await conversationAudiencePage(
+                    { id: userId },
+                    body.channelId,
+                    body.after,
+                    MEMBER_PAGE
+                )) ?? [];
             const keys = await delivery.accountPublicKeys(page);
             return json({
-                accountKeys: keys.map((k) => ({ userId: k.userId, akVersion: k.akVersion, hpkePublicKey: text(k.hpkePublicKey) })),
+                accountKeys: keys.map((k) => ({
+                    userId: k.userId,
+                    akVersion: k.akVersion,
+                    hpkePublicKey: text(k.hpkePublicKey)
+                })),
                 next: page.length === MEMBER_PAGE ? page[page.length - 1] : null
             });
         }
@@ -281,15 +381,34 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             // Only a member who holds a key the server sealed and forgot can pass it on; anybody else learns nothing.
             // A page of such epochs, highest (the migration's) first, sharing one budget of gaps: an epoch the budget
             // cut short is answered again from `next`, by when the caller has sealed to the ones it was given.
-            const epochs = await delivery.serverSealedEpochs(body.channelId, userId, body.upTo === undefined ? undefined : BigInt(body.upTo));
+            const epochs = await delivery.serverSealedEpochs(
+                body.channelId,
+                userId,
+                body.upTo === undefined ? undefined : BigInt(body.upTo)
+            );
             if (!epochs.length) return json({ accountKeys: [], epochs: [], next: null });
-            const audience = ((await conversationAudience({ id: userId }, body.channelId)) ?? []).filter((id) => id !== userId).sort();
-            const answered: { epoch: string; accountKeys: { userId: string; hpkePublicKey: string }[] }[] = [];
+            const audience = ((await conversationAudience({ id: userId }, body.channelId)) ?? [])
+                .filter((id) => id !== userId)
+                .sort();
+            const answered: {
+                epoch: string;
+                accountKeys: { userId: string; hpkePublicKey: string }[];
+            }[] = [];
             let budget = delivery.MAX_CLAIM_USERS;
-            let next: string | null = epochs.length === delivery.GAP_EPOCHS && epochs[epochs.length - 1]! > 0n ? (epochs[epochs.length - 1]! - 1n).toString() : null;
+            let next: string | null =
+                epochs.length === delivery.GAP_EPOCHS && epochs[epochs.length - 1]! > 0n
+                    ? (epochs[epochs.length - 1]! - 1n).toString()
+                    : null;
             for (const epoch of epochs) {
                 const gaps = await delivery.legacyKeyGaps(body.channelId, epoch, audience, budget);
-                if (gaps.length) answered.push({ epoch: epoch.toString(), accountKeys: gaps.map((k) => ({ userId: k.userId, hpkePublicKey: text(k.hpkePublicKey) })) });
+                if (gaps.length)
+                    answered.push({
+                        epoch: epoch.toString(),
+                        accountKeys: gaps.map((k) => ({
+                            userId: k.userId,
+                            hpkePublicKey: text(k.hpkePublicKey)
+                        }))
+                    });
                 budget -= gaps.length;
                 if (budget <= 0) {
                     next = epoch.toString();
@@ -301,10 +420,22 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             return json({ accountKeys: legacy?.accountKeys ?? [], epochs: answered, next });
         }
         case "roster":
-            return json(await rosterOf(userId, body.channelId, body.accounts, body.devices, body.ciphersuite));
+            return json(
+                await rosterOf(
+                    userId,
+                    body.channelId,
+                    body.accounts,
+                    body.devices,
+                    body.ciphersuite
+                )
+            );
         case "group": {
-            const [group, mode] = await Promise.all([delivery.groupState(body.channelId), channelEncryptionMode(body.channelId)]);
-            const sealedNow = mode === "open" ? false : group ? true : await conversationSealed(body.channelId);
+            const [group, mode] = await Promise.all([
+                delivery.groupState(body.channelId),
+                channelEncryptionMode(body.channelId)
+            ]);
+            const sealedNow =
+                mode === "open" ? false : group ? true : await conversationSealed(body.channelId);
             return json({
                 // Sealed with no group yet (the migration cut it): a send into it is sealed, also while held.
                 // A public channel keeps its group for what it sealed before, but seals nothing new.
@@ -316,7 +447,13 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 // never sealed and then frozen (a newcomer past the tree would be left out of the group).
                 // In a pilot, a conversation nobody chose is not sealed and does not start to; held keeps the
                 // answer it always gave, since nothing new is started there anyway (`create-group` answers held).
-                seals: mode === "open" ? false : group ? true : (sealedNow || (await chatE2eeState()) !== "pilot") && (await fitsCap(body.channelId)),
+                seals:
+                    mode === "open"
+                        ? false
+                        : group
+                          ? true
+                          : (sealedNow || (await chatE2eeState()) !== "pilot") &&
+                            (await fitsCap(body.channelId)),
                 group: group && {
                     groupId: text(group.groupId),
                     ciphersuite: group.ciphersuite,
@@ -347,19 +484,36 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
         case "create-group":
             // Held (the kill switch): nothing new becomes sealed - only a conversation sealed already gets its group.
             // In a pilot, only a chosen conversation does (`sealingAllowed`).
-            if (!(await sealingAllowed(body.channelId)) && !(await conversationSealed(body.channelId))) return json({ error: "held" }, 409);
+            if (
+                !(await sealingAllowed(body.channelId)) &&
+                !(await conversationSealed(body.channelId))
+            )
+                return json({ error: "held" }, 409);
             // A public channel is not end-to-end encrypted (`encryption-policy.ts`): nobody makes it a group.
             // i18n-ignore: a reason code the client reads, never shown as it is
-            if ((await channelEncryptionMode(body.channelId)) === "open") return json({ error: "openChannel" }, 409);
+            if ((await channelEncryptionMode(body.channelId)) === "open")
+                return json({ error: "openChannel" }, 409);
             // i18n-ignore: a reason code the client reads, never shown as it is
-            if (!(await fitsCap(body.channelId))) return json({ error: "sealedGroupFull", cap: SEALED_MEMBER_CAP }, 409);
-            await delivery.createGroup(body.channelId, bytes(body.groupId), body.ciphersuite, bytes(body.groupInfo));
+            if (!(await fitsCap(body.channelId)))
+                return json({ error: "sealedGroupFull", cap: SEALED_MEMBER_CAP }, 409);
+            await delivery.createGroup(
+                body.channelId,
+                bytes(body.groupId),
+                body.ciphersuite,
+                bytes(body.groupInfo)
+            );
             // The moment the conversation is sealed: one line in it saying so, for everybody in it.
             await announceSealing(body.channelId, "on", userId);
             return json({ ok: true });
         case "commit": {
             if (!(await ownDevice(userId, body.device))) return json(REFUSED, 403);
-            if (!(await allReach(body.channelId, body.welcomes.map((w) => accountOf(w.recipient))))) return json(REFUSED, 403);
+            if (
+                !(await allReach(
+                    body.channelId,
+                    body.welcomes.map((w) => accountOf(w.recipient))
+                ))
+            )
+                return json(REFUSED, 403);
             const moved = await delivery.submitCommit(
                 body.channelId,
                 delivery.deviceAddress(userId, body.device),
@@ -373,13 +527,28 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
         }
         case "application":
             if (!(await ownDevice(userId, body.device))) return json(REFUSED, 403);
-            await delivery.sendApplication(body.channelId, delivery.deviceAddress(userId, body.device), BigInt(body.epoch), bytes(body.payload));
+            await delivery.sendApplication(
+                body.channelId,
+                delivery.deviceAddress(userId, body.device),
+                BigInt(body.epoch),
+                bytes(body.payload)
+            );
             return json({ ok: true });
         case "events": {
             if (!(await ownDevice(userId, body.device))) return json(REFUSED, 403);
-            const events = await delivery.readEvents(body.channelId, delivery.deviceAddress(userId, body.device), BigInt(body.after));
+            const events = await delivery.readEvents(
+                body.channelId,
+                delivery.deviceAddress(userId, body.device),
+                BigInt(body.after)
+            );
             return json({
-                events: events.map((e) => ({ seq: e.seq.toString(), epoch: e.epoch.toString(), kind: e.kind, sender: e.sender, payload: text(e.payload) }))
+                events: events.map((e) => ({
+                    seq: e.seq.toString(),
+                    epoch: e.epoch.toString(),
+                    kind: e.kind,
+                    sender: e.sender,
+                    payload: text(e.payload)
+                }))
             });
         }
         case "put-history-keys": {
@@ -390,38 +559,85 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             if (!envelopes.length) return json({ ok: true });
             const epoch = BigInt(body.epoch);
             // i18n-ignore: a reason code the client reads, never shown as it is
-            if (!(await historyKeysTaken(userId, body.channelId, epoch, envelopes))) return json({ error: "historyKeyRefused" }, 409);
-            const written = await delivery.putHistoryKeys(body.channelId, epoch, envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
+            if (!(await historyKeysTaken(userId, body.channelId, epoch, envelopes)))
+                return json({ error: "historyKeyRefused" }, 409);
+            const written = await delivery.putHistoryKeys(
+                body.channelId,
+                epoch,
+                envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) }))
+            );
             // A key somebody lacked reached them: their screens open what was waiting on it now, not at the next reload.
             // The writer's own account too: its other devices may be the ones waiting (BUG-0259).
             const given = [...new Set(accounts)];
-            if (written > 0 && given.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience: given });
+            if (written > 0 && given.length)
+                publishChatChange({
+                    channelId: body.channelId,
+                    kind: "keys",
+                    actorId: userId,
+                    audience: given
+                });
             return json({ ok: true });
         }
         case "history-key-gaps": {
             // Only to a member who holds the key: anybody else is answered nothing to seal.
-            const audience = ((await conversationAudience({ id: userId }, body.channelId)) ?? []).filter((id) => id !== userId);
+            const audience = (
+                (await conversationAudience({ id: userId }, body.channelId)) ?? []
+            ).filter((id) => id !== userId);
             const epochs = await delivery.epochKeyGaps(body.channelId, userId, audience);
-            return json({ epochs: epochs.map((entry) => ({ epoch: entry.epoch.toString(), accountKeys: entry.accountKeys.map((k) => ({ userId: k.userId, hpkePublicKey: text(k.hpkePublicKey) })) })) });
+            return json({
+                epochs: epochs.map((entry) => ({
+                    epoch: entry.epoch.toString(),
+                    accountKeys: entry.accountKeys.map((k) => ({
+                        userId: k.userId,
+                        hpkePublicKey: text(k.hpkePublicKey)
+                    }))
+                }))
+            });
         }
         case "request-history-keys": {
             // Asked only for epochs the caller has no envelope of: the people in it are told, and their devices
             // seal what they hold (`history-key-gaps` decides who may have it). Says nothing back either way.
-            const lacking = await Promise.all(body.epochs.map((e) => delivery.holdsHistoryKey(body.channelId, BigInt(e), userId).then((held) => !held)));
+            const lacking = await Promise.all(
+                body.epochs.map((e) =>
+                    delivery
+                        .holdsHistoryKey(body.channelId, BigInt(e), userId)
+                        .then((held) => !held)
+                )
+            );
             if (lacking.some(Boolean)) {
-                const audience = ((await conversationAudience({ id: userId }, body.channelId)) ?? []).filter((id) => id !== userId);
-                if (audience.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience, wanted: true });
+                const audience = (
+                    (await conversationAudience({ id: userId }, body.channelId)) ?? []
+                ).filter((id) => id !== userId);
+                if (audience.length)
+                    publishChatChange({
+                        channelId: body.channelId,
+                        kind: "keys",
+                        actorId: userId,
+                        audience,
+                        wanted: true
+                    });
             }
             return json({ ok: true });
         }
         case "report-stuck": {
             // Only the caller's own device is reported; the conversation was checked above.
-            delivery.noteStuckDevice(userId, body.device, body.channelId, body.rows, body.holdsAccountKey);
+            delivery.noteStuckDevice(
+                userId,
+                body.device,
+                body.channelId,
+                body.rows,
+                body.holdsAccountKey
+            );
             return json({ ok: true });
         }
         case "history-keys": {
             const keys = await delivery.historyKeys(body.channelId, userId, BigInt(body.from));
-            return json({ historyKeys: keys.map((k) => ({ epoch: k.epoch.toString(), envelope: text(k.envelope) })) });
+            return json({
+                historyKeys: keys.map((k) => ({
+                    epoch: k.epoch.toString(),
+                    envelope: text(k.envelope)
+                }))
+            });
         }
         case "send-sealed": {
             if (body.current) {
@@ -429,12 +645,25 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 // out, let in or retire - what the caller's catch-up and `roster` would have found.
                 const [current, roster] = await Promise.all([
                     delivery.groupEpoch(body.channelId),
-                    rosterOf(userId, body.channelId, body.current.accounts, body.current.devices, body.current.ciphersuite)
+                    rosterOf(
+                        userId,
+                        body.channelId,
+                        body.current.accounts,
+                        body.current.devices,
+                        body.current.ciphersuite
+                    )
                 ]);
                 // i18n-ignore: a reason code the client reads, never shown as it is
-                if (current === null || current !== BigInt(body.epoch)) return json({ error: "staleEpoch" }, 409);
+                if (current === null || current !== BigInt(body.epoch))
+                    return json({ error: "staleEpoch" }, 409);
                 // i18n-ignore: a reason code the client reads, never shown as it is
-                if (roster.departed.length || roster.joinable.length || roster.retired.length || roster.rekey) return json({ error: "rosterChanged" }, 409);
+                if (
+                    roster.departed.length ||
+                    roster.joinable.length ||
+                    roster.retired.length ||
+                    roster.rekey
+                )
+                    return json({ error: "rosterChanged" }, 409);
             }
             const id = await sealed.sendSealed(userId, {
                 channelId: body.channelId,
@@ -443,7 +672,9 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 parentId: body.parentId,
                 replyToId: body.replyToId,
                 ...(body.uploads ? { uploads: body.uploads } : {}),
-                ...(body.viewOnce?.length ? { viewOnce: body.viewOnce, fromPhone: from.phone } : {}),
+                ...(body.viewOnce?.length
+                    ? { viewOnce: body.viewOnce, fromPhone: from.phone }
+                    : {}),
                 ...(body.poll ? { poll: body.poll } : {}),
                 ...(body.forum ? { forum: body.forum } : {}),
                 epoch: BigInt(body.epoch),
@@ -504,11 +735,24 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
         }
         case "claim-index-build": {
             if (!(await ownDevice(userId, body.device))) return json(REFUSED, 403);
-            const lease = await segments.claimIndexBuild(userId, body.device, body.channelId, BigInt(body.epoch), body.seq);
+            const lease = await segments.claimIndexBuild(
+                userId,
+                body.device,
+                body.channelId,
+                BigInt(body.epoch),
+                body.seq
+            );
             return json({ granted: lease.granted, until: lease.until.toISOString() });
         }
         case "index-stretch":
-            return json(await segments.indexStretch(userId, body.channelId, BigInt(body.epoch), body.afterId));
+            return json(
+                await segments.indexStretch(
+                    userId,
+                    body.channelId,
+                    BigInt(body.epoch),
+                    body.afterId
+                )
+            );
         case "put-index-segment": {
             if (!(await ownDevice(userId, body.device))) return json(REFUSED, 403);
             await segments.putIndexSegment(userId, {
@@ -527,7 +771,13 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             return json({ ok: true });
         }
         case "index-segment": {
-            const found = await segments.readIndexSegment(userId, body.channelId, BigInt(body.epoch), body.seq, body.generation);
+            const found = await segments.readIndexSegment(
+                userId,
+                body.channelId,
+                BigInt(body.epoch),
+                body.seq,
+                body.generation
+            );
             if (!found) return json({ error: "gone" }, 404);
             return json({
                 ...found,

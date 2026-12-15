@@ -20,7 +20,10 @@ export interface RemovalDevice {
     removeAccounts(channelId: string, userIds: readonly string[]): Promise<readonly string[]>;
 }
 
-const request = z.object({ channelId: z.string().uuid(), userIds: z.array(z.string().uuid()).min(1).max(100) });
+const request = z.object({
+    channelId: z.string().uuid(),
+    userIds: z.array(z.string().uuid()).min(1).max(100)
+});
 
 /**
  * What came of it: `rotated` (the group moved to a new epoch without them),
@@ -29,7 +32,11 @@ const request = z.object({ channelId: z.string().uuid(), userIds: z.array(z.stri
  */
 export type Rotation = "rotated" | "later" | "skipped";
 
-export async function rotateAfterRemoval(channelId: string, userIds: readonly string[], device: RemovalDevice = appDevice()): Promise<Rotation> {
+export async function rotateAfterRemoval(
+    channelId: string,
+    userIds: readonly string[],
+    device: RemovalDevice = appDevice()
+): Promise<Rotation> {
     const parsed = request.safeParse({ channelId, userIds: [...new Set(userIds)] });
     if (!parsed.success) return "skipped";
     try {
@@ -37,7 +44,10 @@ export async function rotateAfterRemoval(channelId: string, userIds: readonly st
         const removed = await device.removeAccounts(parsed.data.channelId, parsed.data.userIds);
         return removed.length ? "rotated" : "later";
     } catch (caught) {
-        console.warn("polaris: the keys of a sealed group could not be rotated after a removal; the next send will:", caught);
+        console.warn(
+            "polaris: the keys of a sealed group could not be rotated after a removal; the next send will:",
+            caught
+        );
         return "later";
     }
 }
@@ -57,7 +67,8 @@ function appDevice(): RemovalDevice {
             const chat = await import("./sealed-chat");
             return chat.sealedChatActive() && (await chat.sealsSendsIn(channelId));
         },
-        removeAccounts: async (channelId, userIds) => (await import("./sealed-chat")).removeSealedAccounts(channelId, userIds)
+        removeAccounts: async (channelId, userIds) =>
+            (await import("./sealed-chat")).removeSealedAccounts(channelId, userIds)
     };
 }
 
@@ -66,7 +77,12 @@ function appDevice(): RemovalDevice {
  * a refusal is handed back untouched and rotates nothing. The rotation is not
  * waited on: the person is out of the list at once.
  */
-export async function thenRotate<T extends { error?: string } | null | undefined>(removal: Promise<T>, channelId: string, userIds: readonly string[], device?: RemovalDevice): Promise<T> {
+export async function thenRotate<T extends { error?: string } | null | undefined>(
+    removal: Promise<T>,
+    channelId: string,
+    userIds: readonly string[],
+    device?: RemovalDevice
+): Promise<T> {
     const result = await removal;
     if (result && !result.error) void rotateAfterRemoval(channelId, userIds, device);
     return result;

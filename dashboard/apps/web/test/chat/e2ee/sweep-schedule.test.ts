@@ -10,7 +10,11 @@ const USER = "0190f0a0-0000-7000-8000-0000000000a1";
 
 function notes() {
     const held = new Map<string, string>();
-    return { getItem: (key: string) => held.get(key) ?? null, setItem: (key: string, value: string) => void held.set(key, value), held };
+    return {
+        getItem: (key: string) => held.get(key) ?? null,
+        setItem: (key: string, value: string) => void held.set(key, value),
+        held
+    };
 }
 
 describe("when the background sweep runs", () => {
@@ -35,7 +39,13 @@ describe("when the background sweep runs", () => {
 describe("sweeps asked for while one runs", () => {
     it("fold into one that covers everything each asked for", () => {
         expect(mergeSweepAsks({ limit: 200 }, {})).toEqual({ only: undefined, limit: undefined });
-        expect(mergeSweepAsks({ only: ["a"], limit: 5 }, { only: ["b", "a"], limit: 9 })).toEqual({ only: ["a", "b"], limit: 9 });
-        expect(mergeSweepAsks({ only: ["a"] }, { limit: 200 })).toEqual({ only: undefined, limit: undefined });
+        expect(mergeSweepAsks({ only: ["a"], limit: 5 }, { only: ["b", "a"], limit: 9 })).toEqual({
+            only: ["a", "b"],
+            limit: 9
+        });
+        expect(mergeSweepAsks({ only: ["a"] }, { limit: 200 })).toEqual({
+            only: undefined,
+            limit: undefined
+        });
     });
 });

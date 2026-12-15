@@ -64,15 +64,24 @@ export interface HybridPsk {
 
 function pskOf(psk: HybridPsk | undefined) {
     if (!psk) return {};
-    if (psk.key.length < 32 || !psk.id) throw new RangeError("A pre-shared key is at least 32 bytes and has an id");
-    return { psk: { id: owned(new TextEncoder().encode(psk.id)).buffer, key: owned(psk.key).buffer } };
+    if (psk.key.length < 32 || !psk.id)
+        throw new RangeError("A pre-shared key is at least 32 bytes and has an id");
+    return {
+        psk: { id: owned(new TextEncoder().encode(psk.id)).buffer, key: owned(psk.key).buffer }
+    };
 }
 
 /** A fresh X-Wing pair: the private key stays a CryptoKey, the public key is serialized for sending. */
-export async function generateHybridKeyPair(): Promise<{ privateKey: CryptoKey; publicKey: Uint8Array }> {
+export async function generateHybridKeyPair(): Promise<{
+    privateKey: CryptoKey;
+    publicKey: Uint8Array;
+}> {
     const kem = new XWing();
     const pair = await kem.generateKeyPair();
-    return { privateKey: pair.privateKey, publicKey: new Uint8Array(await kem.serializePublicKey(pair.publicKey)) };
+    return {
+        privateKey: pair.privateKey,
+        publicKey: new Uint8Array(await kem.serializePublicKey(pair.publicKey))
+    };
 }
 
 /** Seal `plaintext` to an account's serialized X-Wing public key. */

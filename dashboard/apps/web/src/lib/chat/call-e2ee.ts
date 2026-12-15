@@ -35,7 +35,11 @@
  */
 
 import { z } from "zod";
-import { generateHybridKeyPair, openHybrid, sealHybrid } from "@polaris/chat-crypto/hybrid-envelope";
+import {
+    generateHybridKeyPair,
+    openHybrid,
+    sealHybrid
+} from "@polaris/chat-crypto/hybrid-envelope";
 
 /**
  * The version of call encryption a client speaks. A client that sends a lower
@@ -63,7 +67,10 @@ export function callEncrypted(stage: boolean): boolean {
  * ticket is signed, because the ticket is the only thing the media server
  * believes.
  */
-export function callE2eeRefusal(stage: boolean, clientVersion: number | undefined): "outdated" | null {
+export function callE2eeRefusal(
+    stage: boolean,
+    clientVersion: number | undefined
+): "outdated" | null {
     if (!callEncrypted(stage)) return null;
     return (clientVersion ?? 0) >= CALL_E2EE_VERSION ? null : "outdated";
 }
@@ -80,8 +87,14 @@ export function keySlot(generation: number): number {
     return generation % CALL_KEYRING_SIZE;
 }
 
-const b64 = z.string().max(4096).regex(/^[A-Za-z0-9+/=]*$/);
-const epoch = z.string().regex(/^\d{1,20}$/).nullable();
+const b64 = z
+    .string()
+    .max(4096)
+    .regex(/^[A-Za-z0-9+/=]*$/);
+const epoch = z
+    .string()
+    .regex(/^\d{1,20}$/)
+    .nullable();
 
 /** What a participant says about itself in `CALL_KEY_ATTRIBUTE`. */
 export const callKeyAnnounceSchema = z.object({ v: z.literal(2), pub: b64, epoch });
@@ -116,7 +129,9 @@ export function readAnnounce(value: string | undefined): CallKeyAnnounce | null 
 export function readKeyMessage(payload: Uint8Array): CallKeyMessage | null {
     if (payload.byteLength > 16_384) return null;
     try {
-        const parsed = callKeyMessageSchema.safeParse(JSON.parse(new TextDecoder().decode(payload)));
+        const parsed = callKeyMessageSchema.safeParse(
+            JSON.parse(new TextDecoder().decode(payload))
+        );
         return parsed.success ? parsed.data : null;
     } catch {
         return null;
@@ -165,10 +180,20 @@ const WRAP_PURPOSE = "call-key/v2";
 
 /** Everything the wrap is bound to, so a wrap cannot be replayed into another call, slot or recipient. */
 function wrapBinding(context: WrapContext, leaderPub: string): string[] {
-    return [context.room, String(context.gen), context.leader, leaderPub, context.to, context.bind?.epoch ?? "-"];
+    return [
+        context.room,
+        String(context.gen),
+        context.leader,
+        leaderPub,
+        context.to,
+        context.bind?.epoch ?? "-"
+    ];
 }
 
-const pskOf = (context: WrapContext) => (context.bind ? { id: `polaris/call/v1/${context.bind.epoch}`, key: context.bind.secret } : undefined);
+const pskOf = (context: WrapContext) =>
+    context.bind
+        ? { id: `polaris/call/v1/${context.bind.epoch}`, key: context.bind.secret }
+        : undefined;
 
 /** Wrap `key` for one recipient. Made by the leader. */
 export async function wrapCallKey(
@@ -177,7 +202,13 @@ export async function wrapCallKey(
     recipientPub: string,
     context: WrapContext
 ): Promise<CallKeyMessage> {
-    const wrapped = await sealHybrid(fromBase64(recipientPub), key, WRAP_PURPOSE, wrapBinding(context, leaderPub), pskOf(context));
+    const wrapped = await sealHybrid(
+        fromBase64(recipientPub),
+        key,
+        WRAP_PURPOSE,
+        wrapBinding(context, leaderPub),
+        pskOf(context)
+    );
     return {
         v: 2,
         gen: context.gen,
@@ -200,9 +231,21 @@ export async function unwrapCallKey(
 ): Promise<Uint8Array<ArrayBuffer> | null> {
     if (message.to !== context.self) return null;
     if ((message.epoch ?? null) !== (context.bind?.epoch ?? null)) return null;
-    const full: WrapContext = { room: context.room, gen: message.gen, leader: context.leader, to: context.self, bind: context.bind };
+    const full: WrapContext = {
+        room: context.room,
+        gen: message.gen,
+        leader: context.leader,
+        to: context.self,
+        bind: context.bind
+    };
     try {
-        const opened = await openHybrid(ownPair.privateKey, fromBase64(message.wrapped), WRAP_PURPOSE, wrapBinding(full, message.pub), pskOf(full));
+        const opened = await openHybrid(
+            ownPair.privateKey,
+            fromBase64(message.wrapped),
+            WRAP_PURPOSE,
+            wrapBinding(full, message.pub),
+            pskOf(full)
+        );
         return opened.byteLength === 32 ? new Uint8Array(opened) : null;
     } catch {
         return null;
@@ -213,7 +256,10 @@ export async function unwrapCallKey(
  * Whether the leader should draw a new key: the set of participants it can
  * hand one to changed since the last generation. Order does not matter.
  */
-export function membershipChanged(previous: ReadonlySet<string> | null, current: ReadonlySet<string>): boolean {
+export function membershipChanged(
+    previous: ReadonlySet<string> | null,
+    current: ReadonlySet<string>
+): boolean {
     if (!previous || previous.size !== current.size) return true;
     for (const identity of current) if (!previous.has(identity)) return true;
     return false;

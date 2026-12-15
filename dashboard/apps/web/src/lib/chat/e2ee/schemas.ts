@@ -32,7 +32,11 @@ const credentialId = z.string().min(16).max(1366).regex(BASE64URL);
 const passwordLock = z.object({ akVersion, envelope: lockEnvelope });
 
 /** base64url of exactly `bytes` bytes, unpadded. */
-const exactBytes = (bytes: number) => z.string().length(Math.ceil((bytes * 4) / 3)).regex(BASE64URL);
+const exactBytes = (bytes: number) =>
+    z
+        .string()
+        .length(Math.ceil((bytes * 4) / 3))
+        .regex(BASE64URL);
 /** An account signature: Ed25519 (64 bytes) or hybrid Ed25519 + ML-DSA-65 (64 + 3309), `hybrid-signature.ts`. */
 const accountSignature = z.union([exactBytes(64), exactBytes(3373)]);
 /** An account's published signing key: Ed25519 (32 bytes) or the hybrid key a rotation publishes (32 + 1952). */
@@ -81,7 +85,11 @@ const recoveryEnvelope = z.string().min(1500).max(2048).regex(BASE64URL);
 const newDeviceId = z.string().length(22).regex(BASE64URL);
 const requestId = z.string().uuid();
 /** A device id: what the device made for itself, never an address or a path. */
-export const deviceId = z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/);
+export const deviceId = z
+    .string()
+    .min(8)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/);
 /**
  * A hand-over's answer: the QR hand-over's transfer, except that the approver is
  * named by its sealed-chat device id (`browserDeviceId`), not by a session id as
@@ -98,7 +106,12 @@ export const keysBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("handover-request"), newDeviceId, publicKey: core.qrKeyOfferSchema }),
     z.object({ op: z.literal("handover-delivery"), requestId }),
     z.object({ op: z.literal("handover-pending") }),
-    z.object({ op: z.literal("handover-answer"), requestId, transfer: handoverTransfer, confirmedCode: handoverCode.optional() }),
+    z.object({
+        op: z.literal("handover-answer"),
+        requestId,
+        transfer: handoverTransfer,
+        confirmedCode: handoverCode.optional()
+    }),
     z.object({ op: z.literal("handover-deny"), requestId }),
     z.object({ op: z.literal("handover-remove"), requestId }),
     z.object({ op: z.literal("handover-keep"), requestId }),
@@ -116,7 +129,12 @@ export const keysBody = z.discriminatedUnion("op", [
         signPublicKey: z.string().length(43).regex(BASE64URL),
         hpkePublicKey: z.string().length(1622).regex(BASE64URL)
     }),
-    z.object({ op: z.literal("put-passkey-lock"), lockId: credentialId, akVersion, envelope: lockEnvelope }),
+    z.object({
+        op: z.literal("put-passkey-lock"),
+        lockId: credentialId,
+        akVersion,
+        envelope: lockEnvelope
+    }),
     // Account key rotation (account-key-rotation.ts).
     z.object({
         op: z.literal("rotate-start"),
@@ -128,7 +146,11 @@ export const keysBody = z.discriminatedUnion("op", [
         handoverSignature: accountSignature,
         drive: driveRotation.optional()
     }),
-    z.object({ op: z.literal("rotate-commit"), toVersion: akVersion, confirmation: accountSignature }),
+    z.object({
+        op: z.literal("rotate-commit"),
+        toVersion: akVersion,
+        confirmation: accountSignature
+    }),
     z.object({ op: z.literal("rotation-state") }),
     z.object({ op: z.literal("generations") }),
     z.object({ op: z.literal("delete-passkey-lock"), lockId: credentialId }),
@@ -164,14 +186,27 @@ export const keysBody = z.discriminatedUnion("op", [
         threshold: z.number().int().min(1).max(3),
         scope: z.string().regex(/^(instance|org:[0-9a-f-]{36})$/),
         shares: z
-            .array(z.object({ custodianId: z.string().uuid(), custodianAkVersion: akVersion, envelope: recoveryEnvelope }))
+            .array(
+                z.object({
+                    custodianId: z.string().uuid(),
+                    custodianAkVersion: akVersion,
+                    envelope: recoveryEnvelope
+                })
+            )
             .min(1)
             .max(3)
     }),
     z.object({ op: z.literal("recovery-own") }),
-    z.object({ op: z.literal("recovery-open"), requesterKey: z.string().length(1622).regex(BASE64URL) }),
+    z.object({
+        op: z.literal("recovery-open"),
+        requesterKey: z.string().length(1622).regex(BASE64URL)
+    }),
     z.object({ op: z.literal("recovery-inbox") }),
-    z.object({ op: z.literal("recovery-approve"), requestId: z.string().uuid(), envelope: recoveryEnvelope }),
+    z.object({
+        op: z.literal("recovery-approve"),
+        requestId: z.string().uuid(),
+        envelope: recoveryEnvelope
+    }),
     z.object({ op: z.literal("recovery-decline"), requestId: z.string().uuid() }),
     z.object({ op: z.literal("recovery-complete"), requestId: z.string().uuid() }),
     // The organization recovery key of each scope this account is a custodian
@@ -186,7 +221,13 @@ export const keysBody = z.discriminatedUnion("op", [
         // The creator's Ed25519 signature over the key's statement (64 bytes); older browsers send none.
         signature: accountSignature.optional(),
         shares: z
-            .array(z.object({ custodianId: z.string().uuid(), custodianAkVersion: akVersion, envelope: recoveryEnvelope }))
+            .array(
+                z.object({
+                    custodianId: z.string().uuid(),
+                    custodianAkVersion: akVersion,
+                    envelope: recoveryEnvelope
+                })
+            )
             .min(1)
             .max(3)
     }),
@@ -194,10 +235,22 @@ export const keysBody = z.discriminatedUnion("op", [
     // one, release or decline a seed share, then the opener's browser reads the
     // history sealed to it, seals it to the members missing it, splits the seed
     // again when the custodians changed, and closes the opening.
-    z.object({ op: z.literal("recovery-key-open"), keyId: z.string().uuid(), requesterKey: z.string().length(1622).regex(BASE64URL) }),
-    z.object({ op: z.literal("recovery-key-release"), openingId: z.string().uuid(), envelope: recoveryEnvelope }),
+    z.object({
+        op: z.literal("recovery-key-open"),
+        keyId: z.string().uuid(),
+        requesterKey: z.string().length(1622).regex(BASE64URL)
+    }),
+    z.object({
+        op: z.literal("recovery-key-release"),
+        openingId: z.string().uuid(),
+        envelope: recoveryEnvelope
+    }),
     z.object({ op: z.literal("recovery-key-decline"), openingId: z.string().uuid() }),
-    z.object({ op: z.literal("recovery-key-work"), openingId: z.string().uuid(), after: z.string().uuid().nullable() }),
+    z.object({
+        op: z.literal("recovery-key-work"),
+        openingId: z.string().uuid(),
+        after: z.string().uuid().nullable()
+    }),
     z.object({
         op: z.literal("recovery-key-seal"),
         openingId: z.string().uuid(),
@@ -218,7 +271,16 @@ export const keysBody = z.discriminatedUnion("op", [
         openingId: z.string().uuid(),
         splitId: z.string().uuid(),
         threshold: z.number().int().min(1).max(3),
-        shares: z.array(z.object({ custodianId: z.string().uuid(), custodianAkVersion: akVersion, envelope: recoveryEnvelope })).min(1).max(3)
+        shares: z
+            .array(
+                z.object({
+                    custodianId: z.string().uuid(),
+                    custodianAkVersion: akVersion,
+                    envelope: recoveryEnvelope
+                })
+            )
+            .min(1)
+            .max(3)
     }),
     z.object({ op: z.literal("recovery-key-complete"), openingId: z.string().uuid() })
 ]);
@@ -249,7 +311,10 @@ const channelId = z.string().uuid();
 /** A search segment's stretch number or generation. */
 const segmentSeq = z.number().int().min(0).max(0x7fffffff);
 /** `${userId}/${device}`, as the delivery service addresses a device. */
-const deviceAddressText = z.string().max(110).regex(/^[0-9a-f-]{36}\/[A-Za-z0-9_-]{8,64}$/);
+const deviceAddressText = z
+    .string()
+    .max(110)
+    .regex(/^[0-9a-f-]{36}\/[A-Za-z0-9_-]{8,64}$/);
 
 export const mlsBody = z.discriminatedUnion("op", [
     z.object({
@@ -269,11 +334,24 @@ export const mlsBody = z.discriminatedUnion("op", [
         keyPackages: z.array(mlsBytes).min(1).max(100),
         lastResort: z.boolean().default(false)
     }),
-    z.object({ op: z.literal("claim-key-packages"), channelId, userIds: z.array(z.string().uuid()).min(1).max(100), ciphersuite }),
+    z.object({
+        op: z.literal("claim-key-packages"),
+        channelId,
+        userIds: z.array(z.string().uuid()).min(1).max(100),
+        ciphersuite
+    }),
     // The public account keys of conversation members, to seal history keys to.
-    z.object({ op: z.literal("account-keys"), channelId, userIds: z.array(z.string().uuid()).min(1).max(100) }),
+    z.object({
+        op: z.literal("account-keys"),
+        channelId,
+        userIds: z.array(z.string().uuid()).min(1).max(100)
+    }),
     // Every member's public account key, a page at a time: the committer seals each epoch's history key to all of them.
-    z.object({ op: z.literal("member-account-keys"), channelId, after: z.string().uuid().optional() }),
+    z.object({
+        op: z.literal("member-account-keys"),
+        channelId,
+        after: z.string().uuid().optional()
+    }),
     // The signed organization recovery keys of the scopes the conversation's members belong to: the committer
     // seals each epoch's history key to them too (`ork:<id>`), after checking each statement and its signer.
     z.object({ op: z.literal("recovery-keys"), channelId }),
@@ -284,7 +362,11 @@ export const mlsBody = z.discriminatedUnion("op", [
     // asked by one who holds that key, so it seals the key to them (`shareEpochKeys`, BUG-0103).
     z.object({ op: z.literal("history-key-gaps"), channelId }),
     // The caller is waiting for the keys of these epochs: the members holding them are told at once.
-    z.object({ op: z.literal("request-history-keys"), channelId, epochs: z.array(epoch).min(1).max(20) }),
+    z.object({
+        op: z.literal("request-history-keys"),
+        channelId,
+        epochs: z.array(epoch).min(1).max(20)
+    }),
     // Sealed rows that waited on the caller's device past the bound and still did not open (BUG-0232): how many,
     // and whether the device holds the account key. Logged per account and conversation; never content or keys.
     z.object({
@@ -312,7 +394,13 @@ export const mlsBody = z.discriminatedUnion("op", [
     // (`signOutRisk`): how many other devices of the account are in use, and whether it is in any sealed conversation.
     z.object({ op: z.literal("sign-out-risk"), device: deviceId }),
     z.object({ op: z.literal("group"), channelId }),
-    z.object({ op: z.literal("create-group"), channelId, groupId: base64Url(16, 256), ciphersuite, groupInfo: mlsBytes }),
+    z.object({
+        op: z.literal("create-group"),
+        channelId,
+        groupId: base64Url(16, 256),
+        ciphersuite,
+        groupInfo: mlsBytes
+    }),
     z.object({
         op: z.literal("commit"),
         channelId,
@@ -320,7 +408,10 @@ export const mlsBody = z.discriminatedUnion("op", [
         epoch,
         commit: mlsBytes,
         groupInfo: mlsBytes,
-        welcomes: z.array(z.object({ recipient: deviceAddressText, welcome: mlsBytes })).max(100).default([]),
+        welcomes: z
+            .array(z.object({ recipient: deviceAddressText, welcome: mlsBytes }))
+            .max(100)
+            .default([]),
         // The new epoch's tree, left out of the GroupInfo and Welcomes, staged by this device in this many parts
         // (`put-tree-part`) before the commit. Older callers and small groups send none.
         treeParts: treeParts.optional()
@@ -332,19 +423,47 @@ export const mlsBody = z.discriminatedUnion("op", [
         channelId,
         device: deviceId,
         epoch,
-        part: z.number().int().min(0).max(MAX_TREE_PARTS - 1),
+        part: z
+            .number()
+            .int()
+            .min(0)
+            .max(MAX_TREE_PARTS - 1),
         parts: treeParts,
         bytes: base64Url(1, TREE_PART_BYTES)
     }),
     // One part of the tree kept for `epoch`: a Welcome's (its event's epoch) or the latest, for an external join.
-    z.object({ op: z.literal("ratchet-tree"), channelId, epoch, part: z.number().int().min(0).max(MAX_TREE_PARTS - 1).default(0) }),
-    z.object({ op: z.literal("application"), channelId, device: deviceId, epoch, payload: mlsBytes }),
+    z.object({
+        op: z.literal("ratchet-tree"),
+        channelId,
+        epoch,
+        part: z
+            .number()
+            .int()
+            .min(0)
+            .max(MAX_TREE_PARTS - 1)
+            .default(0)
+    }),
+    z.object({
+        op: z.literal("application"),
+        channelId,
+        device: deviceId,
+        epoch,
+        payload: mlsBytes
+    }),
     z.object({ op: z.literal("events"), channelId, device: deviceId, after: epoch.default("0") }),
     z.object({
         op: z.literal("put-history-keys"),
         channelId,
         epoch,
-        envelopes: z.array(z.object({ recipient: z.string().regex(/^(ork:)?[0-9a-f-]{36}$/), envelope: base64Url(64, 4096) })).min(1).max(100)
+        envelopes: z
+            .array(
+                z.object({
+                    recipient: z.string().regex(/^(ork:)?[0-9a-f-]{36}$/),
+                    envelope: base64Url(64, 4096)
+                })
+            )
+            .min(1)
+            .max(100)
     }),
     z.object({ op: z.literal("history-keys"), channelId, from: epoch.default("0") }),
     // A chat message sealed under the epoch's history key, signed by the device.
@@ -373,7 +492,10 @@ export const mlsBody = z.discriminatedUnion("op", [
             .strict()
             .optional(),
         // A new forum post whose title is in the seal: only its tags, which the forum's list filters on.
-        forum: z.object({ tagIds: core.chatForumPostFieldsSchema.shape.tagIds }).strict().optional(),
+        forum: z
+            .object({ tagIds: core.chatForumPostFieldsSchema.shape.tagIds })
+            .strict()
+            .optional(),
         epoch,
         senderLeaf: z.number().int().min(0).max(0xffffffff),
         ciphertext: base64Url(17, 256 * 1024),
@@ -429,10 +551,25 @@ export const mlsBody = z.discriminatedUnion("op", [
         ciphertext: base64Url(17, 256 * 1024),
         signature: base64Url(64, 64)
     }),
-    z.object({ op: z.literal("read-sealed"), channelId, messageIds: z.array(z.string().uuid()).min(1).max(100) }),
+    z.object({
+        op: z.literal("read-sealed"),
+        channelId,
+        messageIds: z.array(z.string().uuid()).min(1).max(100)
+    }),
     // Shared search segments (docs/chat-e2ee-mls.md, "Shared search segments").
-    z.object({ op: z.literal("claim-index-build"), channelId, device: deviceId, epoch, seq: segmentSeq }),
-    z.object({ op: z.literal("index-stretch"), channelId, epoch, afterId: z.string().uuid().nullable().default(null) }),
+    z.object({
+        op: z.literal("claim-index-build"),
+        channelId,
+        device: deviceId,
+        epoch,
+        seq: segmentSeq
+    }),
+    z.object({
+        op: z.literal("index-stretch"),
+        channelId,
+        epoch,
+        afterId: z.string().uuid().nullable().default(null)
+    }),
     z.object({
         op: z.literal("put-index-segment"),
         channelId,
@@ -455,7 +592,13 @@ export const mlsBody = z.discriminatedUnion("op", [
         epoch: epoch.optional(),
         before: z.string().datetime().optional()
     }),
-    z.object({ op: z.literal("index-segment"), channelId, epoch, seq: segmentSeq, generation: segmentSeq })
+    z.object({
+        op: z.literal("index-segment"),
+        channelId,
+        epoch,
+        seq: segmentSeq,
+        generation: segmentSeq
+    })
 ]);
 export type MlsBody = z.infer<typeof mlsBody>;
 

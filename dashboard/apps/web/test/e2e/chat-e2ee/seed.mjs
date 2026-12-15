@@ -40,7 +40,13 @@
 import { prisma } from "@polaris/db";
 import { writeFileSync } from "node:fs";
 import { dmKeyFor } from "@polaris/core";
-import { assignRole, createAuth, provisionUser, seedDefaultRoles, setUserAdmin } from "@polaris/auth";
+import {
+    assignRole,
+    createAuth,
+    provisionUser,
+    seedDefaultRoles,
+    setUserAdmin
+} from "@polaris/auth";
 
 const password = process.env.E2E_PASSWORD ?? "";
 const seedFile = process.env.E2E_SEED_FILE ?? "";
@@ -180,7 +186,14 @@ const channels = {
 
 // Cal and Dan are friends: a one-to-one call rings only someone whose "who can
 // call me" lets the caller in, and friends is what it allows when never changed.
-await prisma.friendship.create({ data: { requesterId: ids.cal, addresseeId: ids.dan, status: "accepted", respondedAt: new Date() } });
+await prisma.friendship.create({
+    data: {
+        requesterId: ids.cal,
+        addresseeId: ids.dan,
+        status: "accepted",
+        respondedAt: new Date()
+    }
+});
 
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
 const settings = {
@@ -223,7 +236,11 @@ const settings = {
     })
 };
 for (const [key, value] of Object.entries(settings)) {
-    await prisma.setting.upsert({ where: { key }, create: { key, value, scope: "global" }, update: { value } });
+    await prisma.setting.upsert({
+        where: { key },
+        create: { key, value, scope: "global" },
+        update: { value }
+    });
 }
 
 writeFileSync(seedFile, `${JSON.stringify({ users: ids, channels }, null, 4)}\n`);

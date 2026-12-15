@@ -68,7 +68,15 @@ export const deviceAddress = (userId: string, device: string) => `${userId}/${de
 
 export class MlsDeliveryRefusal extends Error {
     constructor(
-        readonly reason: "unknownDevice" | "tooManyKeyPackages" | "unknownGroup" | "groupExists" | "staleEpoch" | "treeMissing" | "malformedCommit" | "historyKeyRefused"
+        readonly reason:
+            | "unknownDevice"
+            | "tooManyKeyPackages"
+            | "unknownGroup"
+            | "groupExists"
+            | "staleEpoch"
+            | "treeMissing"
+            | "malformedCommit"
+            | "historyKeyRefused"
     ) {
         super(reason);
         this.name = "MlsDeliveryRefusal";
@@ -97,10 +105,20 @@ export async function registerDevice(
 ): Promise<void> {
     const now = new Date();
     // The session that registers it binds it: once that session ends, the device is retired (`retiredDevices`).
-    const bound = { ...(sessionId ? { sessionId } : {}), ...(client?.userAgent ? clientColumns(client) : {}) };
+    const bound = {
+        ...(sessionId ? { sessionId } : {}),
+        ...(client?.userAgent ? clientColumns(client) : {})
+    };
     await prisma.mlsDevice.upsert({
         where: { userId_device: { userId, device } },
-        create: { userId, device, signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now, ...bound },
+        create: {
+            userId,
+            device,
+            signatureKey: Buffer.from(signatureKey),
+            e2eeVersion,
+            lastSeenAt: now,
+            ...bound
+        },
         update: { signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now, ...bound }
     });
     // No notice of its own: the session's sign-in alert already told the account of
@@ -136,8 +154,13 @@ export function inactiveDaysFrom(stored: string | null | undefined): number {
  * belongs to set (as owner or member). An organization may only shorten it - a
  * value at or above the instance's changes nothing - so the strictest applies.
  */
-export function strictestDays(instance: number, orgDays: readonly (number | null | undefined)[]): number {
-    const tighter = orgDays.filter((days): days is number => typeof days === "number" && Number.isFinite(days)).map((days) => inactiveDaysFrom(String(days)));
+export function strictestDays(
+    instance: number,
+    orgDays: readonly (number | null | undefined)[]
+): number {
+    const tighter = orgDays
+        .filter((days): days is number => typeof days === "number" && Number.isFinite(days))
+        .map((days) => inactiveDaysFrom(String(days)));
     return Math.min(instance, ...tighter);
 }
 
@@ -147,14 +170,26 @@ export function strictestDays(instance: number, orgDays: readonly (number | null
  * memberships, then the organizations among those (or owned by them) that set a
  * limit.
  */
-export async function inactiveCutoffs(userIds: readonly string[], now = Date.now()): Promise<Map<string, Date>> {
+export async function inactiveCutoffs(
+    userIds: readonly string[],
+    now = Date.now()
+): Promise<Map<string, Date>> {
     const users = [...new Set(userIds)];
     const instance = await inactiveDeviceDays();
     const cutoffs = new Map(users.map((userId) => [userId, new Date(now - instance * 86_400_000)]));
     if (!users.length) return cutoffs;
-    const memberships = await prisma.organizationMember.findMany({ where: { userId: { in: users } }, select: { userId: true, orgId: true } });
+    const memberships = await prisma.organizationMember.findMany({
+        where: { userId: { in: users } },
+        select: { userId: true, orgId: true }
+    });
     const limited = await prisma.organization.findMany({
-        where: { sealedDeviceDays: { not: null }, OR: [{ id: { in: [...new Set(memberships.map((m) => m.orgId))] } }, { ownerId: { in: users } }] },
+        where: {
+            sealedDeviceDays: { not: null },
+            OR: [
+                { id: { in: [...new Set(memberships.map((m) => m.orgId))] } },
+                { ownerId: { in: users } }
+            ]
+        },
         select: { id: true, ownerId: true, sealedDeviceDays: true }
     });
     if (!limited.length) return cutoffs;
@@ -177,8 +212,15 @@ const SEEN_EVERY_MS = 60 * 60_000;
  * so a tab open for weeks never counts as inactive. False when the device is
  * unknown - never registered, or retired since.
  */
-export async function touchDevice(userId: string, device: string, now = new Date()): Promise<boolean> {
-    const row = await prisma.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { lastSeenAt: true } });
+export async function touchDevice(
+    userId: string,
+    device: string,
+    now = new Date()
+): Promise<boolean> {
+    const row = await prisma.mlsDevice.findUnique({
+        where: { userId_device: { userId, device } },
+        select: { lastSeenAt: true }
+    });
     if (!row) return false;
     if (now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS)
         await prisma.mlsDevice.updateMany({ where: { userId, device }, data: { lastSeenAt: now } });
@@ -217,9 +259,17 @@ export function announceDeviceRemoval(userId: string): void {
  * at all (`sealedGroups`; true when its first page of memberships has none but
  * more follow, since that is not known).
  */
-export async function signOutRisk(userId: string, device: string, now = Date.now()): Promise<{ otherDevices: number; sealedGroups: boolean }> {
+export async function signOutRisk(
+    userId: string,
+    device: string,
+    now = Date.now()
+): Promise<{ otherDevices: number; sealedGroups: boolean }> {
     const [rows, cutoffs, groups] = await Promise.all([
-        prisma.mlsDevice.findMany({ where: { userId, device: { not: device } }, select: { lastSeenAt: true, sessionId: true }, take: 100 }),
+        prisma.mlsDevice.findMany({
+            where: { userId, device: { not: device } },
+            select: { lastSeenAt: true, sessionId: true },
+            take: 100
+        }),
         inactiveCutoffs([userId], now),
         memberGroups(userId)
     ]);
@@ -240,7 +290,10 @@ export const MEMBER_GROUPS_PAGE = 500;
  * group. `next` is where to ask for the following page, null at the end. Two
  * indexed reads whatever the number of conversations.
  */
-export async function memberGroups(userId: string, after?: string): Promise<{ channelIds: string[]; next: string | null }> {
+export async function memberGroups(
+    userId: string,
+    after?: string
+): Promise<{ channelIds: string[]; next: string | null }> {
     const rows = await prisma.chatChannelMember.findMany({
         where: { userId, ...(after ? { channelId: { gt: after } } : {}) },
         orderBy: { channelId: "asc" },
@@ -248,7 +301,10 @@ export async function memberGroups(userId: string, after?: string): Promise<{ ch
         select: { channelId: true }
     });
     if (!rows.length) return { channelIds: [], next: null };
-    const groups = await prisma.mlsGroup.findMany({ where: { channelId: { in: rows.map((row) => row.channelId) } }, select: { channelId: true } });
+    const groups = await prisma.mlsGroup.findMany({
+        where: { channelId: { in: rows.map((row) => row.channelId) } },
+        select: { channelId: true }
+    });
     const next = rows.length === MEMBER_GROUPS_PAGE ? rows[rows.length - 1]!.channelId : null;
     return { channelIds: groups.map((group) => group.channelId), next };
 }
@@ -260,18 +316,37 @@ export async function memberGroups(userId: string, after?: string): Promise<{ ch
  * the server and registers each time it acts, so a quiet month says nothing
  * about a lost device.
  */
-export async function retiredDevices(addresses: readonly string[], now = Date.now()): Promise<string[]> {
+export async function retiredDevices(
+    addresses: readonly string[],
+    now = Date.now()
+): Promise<string[]> {
     const services = new Set(SERVICE_ACCOUNT_IDS);
-    const wanted = [...new Set(addresses)].filter((address) => !services.has(address.slice(0, address.indexOf("/"))));
+    const wanted = [...new Set(addresses)].filter(
+        (address) => !services.has(address.slice(0, address.indexOf("/")))
+    );
     if (!wanted.length) return [];
-    const parsed = wanted.map((address) => ({ address, userId: address.slice(0, address.indexOf("/")), device: address.slice(address.indexOf("/") + 1) }));
+    const parsed = wanted.map((address) => ({
+        address,
+        userId: address.slice(0, address.indexOf("/")),
+        device: address.slice(address.indexOf("/") + 1)
+    }));
     const rows = await prisma.mlsDevice.findMany({
-        where: { userId: { in: [...new Set(parsed.map((p) => p.userId))] }, device: { in: parsed.map((p) => p.device) } },
+        where: {
+            userId: { in: [...new Set(parsed.map((p) => p.userId))] },
+            device: { in: parsed.map((p) => p.device) }
+        },
         select: { userId: true, device: true, lastSeenAt: true, sessionId: true }
     });
-    const cutoffs = await inactiveCutoffs(parsed.map((p) => p.userId), now);
+    const cutoffs = await inactiveCutoffs(
+        parsed.map((p) => p.userId),
+        now
+    );
     const signedIn = await liveSessions(rows, now);
-    const live = new Set(rows.filter((r) => r.lastSeenAt >= cutoffs.get(r.userId)! && signedIn(r)).map((r) => deviceAddress(r.userId, r.device)));
+    const live = new Set(
+        rows
+            .filter((r) => r.lastSeenAt >= cutoffs.get(r.userId)! && signedIn(r))
+            .map((r) => deviceAddress(r.userId, r.device))
+    );
     return parsed.filter((p) => !live.has(p.address)).map((p) => p.address);
 }
 
@@ -282,16 +357,34 @@ export async function retiredDevices(addresses: readonly string[], now = Date.no
  * device registered before sessions were recorded is judged by inactivity
  * alone. One indexed read for any number of devices.
  */
-async function liveSessions(rows: readonly { sessionId: string | null }[], now: number): Promise<(row: { sessionId: string | null }) => boolean> {
-    const ids = [...new Set(rows.map((row) => row.sessionId).filter((id): id is string => Boolean(id)))];
+async function liveSessions(
+    rows: readonly { sessionId: string | null }[],
+    now: number
+): Promise<(row: { sessionId: string | null }) => boolean> {
+    const ids = [
+        ...new Set(rows.map((row) => row.sessionId).filter((id): id is string => Boolean(id)))
+    ];
     if (!ids.length) return () => true;
-    const open = new Set((await prisma.session.findMany({ where: { id: { in: ids }, expiresAt: { gt: new Date(now) } }, select: { id: true } })).map((row) => row.id));
+    const open = new Set(
+        (
+            await prisma.session.findMany({
+                where: { id: { in: ids }, expiresAt: { gt: new Date(now) } },
+                select: { id: true }
+            })
+        ).map((row) => row.id)
+    );
     return (row) => !row.sessionId || open.has(row.sessionId);
 }
 
 /** How many one-use key packages of this device are still unclaimed, so it tops them up only when low. */
-export async function heldKeyPackages(userId: string, device: string, ciphersuite: number): Promise<number> {
-    return prisma.mlsKeyPackage.count({ where: { userId, device, ciphersuite, lastResort: false } });
+export async function heldKeyPackages(
+    userId: string,
+    device: string,
+    ciphersuite: number
+): Promise<number> {
+    return prisma.mlsKeyPackage.count({
+        where: { userId, device, ciphersuite, lastResort: false }
+    });
 }
 
 /** Publish one-use key packages, or replace the device's last-resort one. */
@@ -303,15 +396,30 @@ export async function publishKeyPackages(
     lastResort: boolean
 ): Promise<void> {
     await prisma.$transaction(async (tx) => {
-        const known = await tx.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { userId: true } });
+        const known = await tx.mlsDevice.findUnique({
+            where: { userId_device: { userId, device } },
+            select: { userId: true }
+        });
         if (!known) throw new MlsDeliveryRefusal("unknownDevice");
-        if (lastResort) await tx.mlsKeyPackage.deleteMany({ where: { userId, device, ciphersuite, lastResort: true } });
+        if (lastResort)
+            await tx.mlsKeyPackage.deleteMany({
+                where: { userId, device, ciphersuite, lastResort: true }
+            });
         else {
-            const held = await tx.mlsKeyPackage.count({ where: { userId, device, lastResort: false } });
-            if (held + packages.length > MAX_KEY_PACKAGES_PER_DEVICE) throw new MlsDeliveryRefusal("tooManyKeyPackages");
+            const held = await tx.mlsKeyPackage.count({
+                where: { userId, device, lastResort: false }
+            });
+            if (held + packages.length > MAX_KEY_PACKAGES_PER_DEVICE)
+                throw new MlsDeliveryRefusal("tooManyKeyPackages");
         }
         await tx.mlsKeyPackage.createMany({
-            data: packages.map((keyPackage) => ({ userId, device, ciphersuite, keyPackage: Buffer.from(keyPackage), lastResort }))
+            data: packages.map((keyPackage) => ({
+                userId,
+                device,
+                ciphersuite,
+                keyPackage: Buffer.from(keyPackage),
+                lastResort
+            }))
         });
     });
 }
@@ -328,13 +436,18 @@ export async function claimKeyPackages(
 ): Promise<{ address: string; keyPackage: Uint8Array }[]> {
     const users = [...new Set(userIds)].slice(0, MAX_CLAIM_USERS);
     const cutoffs = await inactiveCutoffs(users);
-    const known = await prisma.mlsDevice.findMany({ where: { userId: { in: users } }, select: { userId: true, device: true, lastSeenAt: true, sessionId: true } });
+    const known = await prisma.mlsDevice.findMany({
+        where: { userId: { in: users } },
+        select: { userId: true, device: true, lastSeenAt: true, sessionId: true }
+    });
     // A device unseen past its account's limit, or whose session ended, is added to nothing new,
     // and its packages go (it publishes fresh ones when it is back).
     const signedIn = await liveSessions(known, Date.now());
-    const fresh = (d: { userId: string; lastSeenAt: Date; sessionId: string | null }) => d.lastSeenAt >= cutoffs.get(d.userId)! && signedIn(d);
+    const fresh = (d: { userId: string; lastSeenAt: Date; sessionId: string | null }) =>
+        d.lastSeenAt >= cutoffs.get(d.userId)! && signedIn(d);
     const stale = known.filter((d) => !fresh(d));
-    for (const { userId, device } of stale) await prisma.mlsKeyPackage.deleteMany({ where: { userId, device } });
+    for (const { userId, device } of stale)
+        await prisma.mlsKeyPackage.deleteMany({ where: { userId, device } });
     const devices = known.filter(fresh);
     const out: { address: string; keyPackage: Uint8Array }[] = [];
     for (const { userId, device } of devices) {
@@ -349,12 +462,19 @@ export async function claimKeyPackages(
                     where: { userId, device, ciphersuite, lastResort: true },
                     select: { keyPackage: true }
                 });
-                if (fallback) out.push({ address: deviceAddress(userId, device), keyPackage: new Uint8Array(fallback.keyPackage) });
+                if (fallback)
+                    out.push({
+                        address: deviceAddress(userId, device),
+                        keyPackage: new Uint8Array(fallback.keyPackage)
+                    });
                 break;
             }
             const taken = await prisma.mlsKeyPackage.deleteMany({ where: { id: row.id } });
             if (taken.count === 1) {
-                out.push({ address: deviceAddress(userId, device), keyPackage: new Uint8Array(row.keyPackage) });
+                out.push({
+                    address: deviceAddress(userId, device),
+                    keyPackage: new Uint8Array(row.keyPackage)
+                });
                 break;
             }
         }
@@ -363,12 +483,26 @@ export async function claimKeyPackages(
 }
 
 /** The conversation's group, made by the first device that sets it up. */
-export async function createGroup(channelId: string, groupId: Uint8Array, ciphersuite: number, groupInfo: Uint8Array): Promise<void> {
-    const existing = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { channelId: true } });
+export async function createGroup(
+    channelId: string,
+    groupId: Uint8Array,
+    ciphersuite: number,
+    groupInfo: Uint8Array
+): Promise<void> {
+    const existing = await prisma.mlsGroup.findUnique({
+        where: { channelId },
+        select: { channelId: true }
+    });
     if (existing) throw new MlsDeliveryRefusal("groupExists");
     try {
         await prisma.mlsGroup.create({
-            data: { channelId, groupId: Buffer.from(groupId), ciphersuite, epoch: 0n, groupInfo: Buffer.from(groupInfo) }
+            data: {
+                channelId,
+                groupId: Buffer.from(groupId),
+                ciphersuite,
+                epoch: 0n,
+                groupInfo: Buffer.from(groupInfo)
+            }
         });
     } catch {
         // The unique key lost a race with another device's create.
@@ -391,7 +525,10 @@ export async function groupEpoch(channelId: string): Promise<bigint | null> {
 
 /** How many parts the tree of the group's current epoch is kept in; null while it rides inside the GroupInfo. */
 export async function currentTreeParts(channelId: string, epoch: bigint): Promise<number | null> {
-    const row = await prisma.mlsTreePart.findFirst({ where: { channelId, epoch, part: 0, committed: true }, select: { parts: true } });
+    const row = await prisma.mlsTreePart.findFirst({
+        where: { channelId, epoch, part: 0, committed: true },
+        select: { parts: true }
+    });
     return row?.parts ?? null;
 }
 
@@ -407,7 +544,8 @@ class MlsReader {
     uint(width: 2 | 4 | 8): bigint {
         if (this.at + width > this.bytes.length) throw new RangeError("truncated");
         let value = 0n;
-        for (let index = 0; index < width; index++) value = (value << 8n) | BigInt(this.bytes[this.at + index]!);
+        for (let index = 0; index < width; index++)
+            value = (value << 8n) | BigInt(this.bytes[this.at + index]!);
         this.at += width;
         return value;
     }
@@ -417,9 +555,11 @@ class MlsReader {
         const first = this.bytes[this.at];
         if (first === undefined) throw new RangeError("truncated");
         const width = [1, 2, 4][first >> 6];
-        if (width === undefined || this.at + width > this.bytes.length) throw new RangeError("malformed length");
+        if (width === undefined || this.at + width > this.bytes.length)
+            throw new RangeError("malformed length");
         let length = first & 0x3f;
-        for (let index = 1; index < width; index++) length = length * 256 + this.bytes[this.at + index]!;
+        for (let index = 1; index < width; index++)
+            length = length * 256 + this.bytes[this.at + index]!;
         this.at += width;
         if (this.at + length > this.bytes.length) throw new RangeError("truncated");
         const out = this.bytes.subarray(this.at, this.at + length);
@@ -433,7 +573,8 @@ const WIRE_PUBLIC = 1n;
 const WIRE_PRIVATE = 2n;
 const WIRE_GROUP_INFO = 4n;
 
-const sameGroupId = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, index) => byte === b[index]);
+const sameGroupId = (a: Uint8Array, b: Uint8Array) =>
+    a.length === b.length && a.every((byte, index) => byte === b[index]);
 
 /**
  * The group id and epoch a handshake message names (an `MLSMessage` holding a
@@ -460,7 +601,9 @@ export function handshakeHeader(bytes: Uint8Array): { groupId: Uint8Array; epoch
  * after it. Null for bytes that are not one. The structure only: its signature
  * is checked by the devices that join from it.
  */
-export function groupInfoHeader(bytes: Uint8Array): { ciphersuite: number; groupId: Uint8Array; epoch: bigint } | null {
+export function groupInfoHeader(
+    bytes: Uint8Array
+): { ciphersuite: number; groupId: Uint8Array; epoch: bigint } | null {
     try {
         const reader = new MlsReader(bytes);
         if (reader.uint(2) !== MLS_10 || reader.uint(2) !== WIRE_GROUP_INFO) return null;
@@ -488,7 +631,12 @@ export function groupInfoHeader(bytes: Uint8Array): { ciphersuite: number; group
  * What the server can check without the group's secrets; a device checks the
  * rest when it applies the commit or joins from the GroupInfo.
  */
-export function commitFits(group: { groupId: Uint8Array; ciphersuite: number }, epoch: bigint, commit: Uint8Array, groupInfo: Uint8Array): boolean {
+export function commitFits(
+    group: { groupId: Uint8Array; ciphersuite: number },
+    epoch: bigint,
+    commit: Uint8Array,
+    groupInfo: Uint8Array
+): boolean {
     const handshake = handshakeHeader(commit);
     const info = groupInfoHeader(groupInfo);
     return (
@@ -519,32 +667,64 @@ export async function submitCommit(
     treeParts?: number
 ): Promise<{ epoch: bigint }> {
     return prisma.$transaction(async (tx) => {
-        const group = await tx.mlsGroup.findUnique({ where: { channelId }, select: { groupId: true, ciphersuite: true, epoch: true } });
+        const group = await tx.mlsGroup.findUnique({
+            where: { channelId },
+            select: { groupId: true, ciphersuite: true, epoch: true }
+        });
         if (!group) throw new MlsDeliveryRefusal("unknownGroup");
         if (group.epoch !== epoch) throw new MlsDeliveryRefusal("staleEpoch");
-        if (!commitFits({ groupId: new Uint8Array(group.groupId), ciphersuite: group.ciphersuite }, epoch, commit, groupInfo)) throw new MlsDeliveryRefusal("malformedCommit");
+        if (
+            !commitFits(
+                { groupId: new Uint8Array(group.groupId), ciphersuite: group.ciphersuite },
+                epoch,
+                commit,
+                groupInfo
+            )
+        )
+            throw new MlsDeliveryRefusal("malformedCommit");
         const moved = await tx.mlsGroup.updateMany({
             where: { channelId, epoch },
             data: { epoch: epoch + 1n, groupInfo: Buffer.from(groupInfo) }
         });
         if (moved.count !== 1) {
-            const known = await tx.mlsGroup.findUnique({ where: { channelId }, select: { channelId: true } });
+            const known = await tx.mlsGroup.findUnique({
+                where: { channelId },
+                select: { channelId: true }
+            });
             throw new MlsDeliveryRefusal(known ? "staleEpoch" : "unknownGroup");
         }
-        await tx.mlsGroupEvent.create({ data: { channelId, epoch, kind: "commit", sender, payload: Buffer.from(commit) } });
+        await tx.mlsGroupEvent.create({
+            data: { channelId, epoch, kind: "commit", sender, payload: Buffer.from(commit) }
+        });
         const next = epoch + 1n;
         if (treeParts) {
             // The tree this commit left out, every part staged by the committer for the epoch it moves into.
-            const staged = { channelId, epoch: next, sender, committed: false, parts: treeParts, part: { lt: treeParts } };
-            if ((await tx.mlsTreePart.count({ where: staged })) !== treeParts) throw new MlsDeliveryRefusal("treeMissing");
+            const staged = {
+                channelId,
+                epoch: next,
+                sender,
+                committed: false,
+                parts: treeParts,
+                part: { lt: treeParts }
+            };
+            if ((await tx.mlsTreePart.count({ where: staged })) !== treeParts)
+                throw new MlsDeliveryRefusal("treeMissing");
             await tx.mlsTreePart.updateMany({ where: staged, data: { committed: true } });
         }
         // Staged parts nobody can commit any more (a lost race, a resend), and trees older than a Welcome still waits for.
         await tx.mlsTreePart.deleteMany({
-            where: { channelId, OR: [{ committed: false, epoch: { lte: next } }, { epoch: { lte: next - TREE_EPOCHS } }] }
+            where: {
+                channelId,
+                OR: [
+                    { committed: false, epoch: { lte: next } },
+                    { epoch: { lte: next - TREE_EPOCHS } }
+                ]
+            }
         });
         if (next % PRUNE_EVERY_EPOCHS === 0n && next > RETAINED_EPOCHS)
-            await tx.mlsGroupEvent.deleteMany({ where: { channelId, epoch: { lt: next - RETAINED_EPOCHS } } });
+            await tx.mlsGroupEvent.deleteMany({
+                where: { channelId, epoch: { lt: next - RETAINED_EPOCHS } }
+            });
         if (welcomes.length)
             await tx.mlsGroupEvent.createMany({
                 data: welcomes.map(({ recipient, welcome }) => ({
@@ -566,9 +746,19 @@ export async function submitCommit(
  * earlier upload of that part, so a retry or a resend never piles up; the
  * commit promotes the parts and drops every other staged one.
  */
-export async function putTreePart(channelId: string, sender: string, epoch: bigint, part: number, parts: number, bytes: Uint8Array): Promise<void> {
+export async function putTreePart(
+    channelId: string,
+    sender: string,
+    epoch: bigint,
+    part: number,
+    parts: number,
+    bytes: Uint8Array
+): Promise<void> {
     if (part >= parts) throw new MlsDeliveryRefusal("treeMissing");
-    const group = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } });
+    const group = await prisma.mlsGroup.findUnique({
+        where: { channelId },
+        select: { epoch: true }
+    });
     if (!group) throw new MlsDeliveryRefusal("unknownGroup");
     if (epoch !== group.epoch + 1n) throw new MlsDeliveryRefusal("staleEpoch");
     const data = { parts, bytes: Buffer.from(bytes), committed: false, createdAt: new Date() };
@@ -580,23 +770,49 @@ export async function putTreePart(channelId: string, sender: string, epoch: bigi
 }
 
 /** One part of the tree kept for `epoch`, and how many there are; null when that epoch's tree is inline or gone. */
-export async function readTreePart(channelId: string, epoch: bigint, part: number): Promise<{ parts: number; bytes: Uint8Array } | null> {
-    const row = await prisma.mlsTreePart.findFirst({ where: { channelId, epoch, part, committed: true }, select: { parts: true, bytes: true } });
+export async function readTreePart(
+    channelId: string,
+    epoch: bigint,
+    part: number
+): Promise<{ parts: number; bytes: Uint8Array } | null> {
+    const row = await prisma.mlsTreePart.findFirst({
+        where: { channelId, epoch, part, committed: true },
+        select: { parts: true, bytes: true }
+    });
     return row && { parts: row.parts, bytes: new Uint8Array(row.bytes) };
 }
 
 /** An MLS application message (a history key, a control message) for the whole group. */
-export async function sendApplication(channelId: string, sender: string, epoch: bigint, payload: Uint8Array): Promise<void> {
-    const group = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } });
+export async function sendApplication(
+    channelId: string,
+    sender: string,
+    epoch: bigint,
+    payload: Uint8Array
+): Promise<void> {
+    const group = await prisma.mlsGroup.findUnique({
+        where: { channelId },
+        select: { epoch: true }
+    });
     if (!group) throw new MlsDeliveryRefusal("unknownGroup");
     if (epoch > group.epoch) throw new MlsDeliveryRefusal("staleEpoch");
-    await prisma.mlsGroupEvent.create({ data: { channelId, epoch, kind: "application", sender, payload: Buffer.from(payload) } });
+    await prisma.mlsGroupEvent.create({
+        data: { channelId, epoch, kind: "application", sender, payload: Buffer.from(payload) }
+    });
 }
 
 /** The group's log after `afterSeq` that this device may read, in order. */
-export async function readEvents(channelId: string, address: string, afterSeq: bigint, limit = MAX_EVENTS_PER_READ) {
+export async function readEvents(
+    channelId: string,
+    address: string,
+    afterSeq: bigint,
+    limit = MAX_EVENTS_PER_READ
+) {
     const rows = await prisma.mlsGroupEvent.findMany({
-        where: { channelId, seq: { gt: afterSeq }, OR: [{ recipient: null }, { recipient: address }] },
+        where: {
+            channelId,
+            seq: { gt: afterSeq },
+            OR: [{ recipient: null }, { recipient: address }]
+        },
         orderBy: { seq: "asc" },
         take: Math.min(Math.max(1, limit), MAX_EVENTS_PER_READ),
         select: { seq: true, epoch: true, kind: true, sender: true, payload: true }
@@ -610,7 +826,11 @@ export async function readEvents(channelId: string, address: string, afterSeq: b
  * bounded number of rows: an account not reached this time is reached once
  * the ones before it are in the group and no longer asked about.
  */
-export async function accountsWithKeyPackages(userIds: readonly string[], ciphersuite: number, limit: number): Promise<string[]> {
+export async function accountsWithKeyPackages(
+    userIds: readonly string[],
+    ciphersuite: number,
+    limit: number
+): Promise<string[]> {
     if (!userIds.length) return [];
     const rows = await prisma.mlsKeyPackage.findMany({
         where: { userId: { in: [...new Set(userIds)] }, ciphersuite },
@@ -629,8 +849,14 @@ export async function accountPublicKeys(userIds: readonly string[]) {
 }
 
 /** The signature key registered for one of `userId`'s devices; null when it has none (unknown, or retired). */
-export async function deviceSignatureKey(userId: string, device: string): Promise<Uint8Array | null> {
-    const row = await prisma.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { signatureKey: true } });
+export async function deviceSignatureKey(
+    userId: string,
+    device: string
+): Promise<Uint8Array | null> {
+    const row = await prisma.mlsDevice.findUnique({
+        where: { userId_device: { userId, device } },
+        select: { signatureKey: true }
+    });
     return row ? new Uint8Array(row.signatureKey) : null;
 }
 
@@ -649,20 +875,39 @@ export async function deviceSignatureKey(userId: string, device: string): Promis
  * A key the server sealed (`SWEEP_EPOCH_FLOOR` and up) is passed on only by an
  * account holding an envelope of it.
  */
-export async function historyKeyWriter(channelId: string, writer: { userId: string; address: string }, epoch: bigint, recipients: readonly string[]): Promise<boolean> {
-    const group = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } });
+export async function historyKeyWriter(
+    channelId: string,
+    writer: { userId: string; address: string },
+    epoch: bigint,
+    recipients: readonly string[]
+): Promise<boolean> {
+    const group = await prisma.mlsGroup.findUnique({
+        where: { channelId },
+        select: { epoch: true }
+    });
     if (!group) return false;
     const holds = () => holdsHistoryKey(channelId, epoch, writer.userId);
     if (epoch >= SWEEP_EPOCH_FLOOR) return holds();
     if (epoch < 0n || epoch > group.epoch) return false;
-    if (epoch === group.epoch && recipients.every((recipient) => recipient === writer.userId)) return true;
+    if (epoch === group.epoch && recipients.every((recipient) => recipient === writer.userId))
+        return true;
     if (await holds()) return true;
     const [event, sealed] = await Promise.all([
         prisma.mlsGroupEvent.findFirst({
-            where: { channelId, sender: writer.address, OR: [{ kind: "commit", epoch: epoch - 1n }, { kind: "application", epoch }] },
+            where: {
+                channelId,
+                sender: writer.address,
+                OR: [
+                    { kind: "commit", epoch: epoch - 1n },
+                    { kind: "application", epoch }
+                ]
+            },
             select: { seq: true }
         }),
-        prisma.chatMessage.findFirst({ where: { channelId, authorId: writer.userId, e2eeEpoch: epoch }, select: { id: true } })
+        prisma.chatMessage.findFirst({
+            where: { channelId, authorId: writer.userId, e2eeEpoch: epoch },
+            select: { id: true }
+        })
     ]);
     return event !== null || sealed !== null;
 }
@@ -674,7 +919,12 @@ export async function putHistoryKeys(
     envelopes: readonly { recipient: string; envelope: Uint8Array }[]
 ): Promise<number> {
     const written = await prisma.chatHistoryKey.createMany({
-        data: envelopes.map(({ recipient, envelope }) => ({ channelId, epoch, recipient, envelope: Buffer.from(envelope) })),
+        data: envelopes.map(({ recipient, envelope }) => ({
+            channelId,
+            epoch,
+            recipient,
+            envelope: Buffer.from(envelope)
+        })),
         skipDuplicates: true
     });
     // Envelopes written now, not already there: who was given a key they lacked.
@@ -686,20 +936,36 @@ export async function putHistoryKeys(
  * conversation's history key for the group's current epoch: who could still
  * open what is sealed next unless the epoch moves.
  */
-export async function currentKeyHolders(channelId: string, except: readonly string[], limit: number): Promise<string[]> {
-    const group = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } });
+export async function currentKeyHolders(
+    channelId: string,
+    except: readonly string[],
+    limit: number
+): Promise<string[]> {
+    const group = await prisma.mlsGroup.findUnique({
+        where: { channelId },
+        select: { epoch: true }
+    });
     if (!group) return [];
     const rows = await prisma.chatHistoryKey.findMany({
         where: { channelId, epoch: group.epoch, recipient: { notIn: [...new Set(except)] } },
         select: { recipient: true },
         take: Math.max(1, limit)
     });
-    return [...new Set(rows.map((row) => row.recipient))].filter((recipient) => !recipient.startsWith("ork:"));
+    return [...new Set(rows.map((row) => row.recipient))].filter(
+        (recipient) => !recipient.startsWith("ork:")
+    );
 }
 
 /** Whether `recipient` has an envelope of the conversation's history key for `epoch`. */
-export async function holdsHistoryKey(channelId: string, epoch: bigint, recipient: string): Promise<boolean> {
-    const row = await prisma.chatHistoryKey.findUnique({ where: { channelId_epoch_recipient: { channelId, epoch, recipient } }, select: { recipient: true } });
+export async function holdsHistoryKey(
+    channelId: string,
+    epoch: bigint,
+    recipient: string
+): Promise<boolean> {
+    const row = await prisma.chatHistoryKey.findUnique({
+        where: { channelId_epoch_recipient: { channelId, epoch, recipient } },
+        select: { recipient: true }
+    });
     return row !== null;
 }
 
@@ -713,9 +979,21 @@ export const GAP_EPOCHS = 8;
  * (`SWEEP_EPOCH_FLOOR` .. `SWEEP_EPOCH_TOP`, which sit right below it). Only a
  * holder can pass such a key on, since nobody else, the server included, has it.
  */
-export async function serverSealedEpochs(channelId: string, recipient: string, upTo?: bigint, limit = GAP_EPOCHS): Promise<bigint[]> {
+export async function serverSealedEpochs(
+    channelId: string,
+    recipient: string,
+    upTo?: bigint,
+    limit = GAP_EPOCHS
+): Promise<bigint[]> {
     const rows = await prisma.chatHistoryKey.findMany({
-        where: { channelId, recipient, epoch: upTo === undefined ? { gte: SWEEP_EPOCH_FLOOR } : { gte: SWEEP_EPOCH_FLOOR, lte: upTo } },
+        where: {
+            channelId,
+            recipient,
+            epoch:
+                upTo === undefined
+                    ? { gte: SWEEP_EPOCH_FLOOR }
+                    : { gte: SWEEP_EPOCH_FLOOR, lte: upTo }
+        },
         orderBy: { epoch: "desc" },
         select: { epoch: true },
         take: limit
@@ -732,11 +1010,19 @@ const GAP_SCAN = 500;
  * member holding that key still has to seal it to. Members with no account key
  * are not listed - there is nothing to seal to yet.
  */
-export async function legacyKeyGaps(channelId: string, epoch: bigint, audience: readonly string[], limit = MAX_CLAIM_USERS) {
+export async function legacyKeyGaps(
+    channelId: string,
+    epoch: bigint,
+    audience: readonly string[],
+    limit = MAX_CLAIM_USERS
+) {
     const found: { userId: string; akVersion: number; hpkePublicKey: Uint8Array }[] = [];
     for (let at = 0; at < audience.length && found.length < limit; at += GAP_SCAN) {
         const slice = audience.slice(at, at + GAP_SCAN);
-        const held = await prisma.chatHistoryKey.findMany({ where: { channelId, epoch, recipient: { in: slice } }, select: { recipient: true } });
+        const held = await prisma.chatHistoryKey.findMany({
+            where: { channelId, epoch, recipient: { in: slice } },
+            select: { recipient: true }
+        });
         const have = new Set(held.map((row) => row.recipient));
         const missing = slice.filter((id) => !have.has(id));
         for (let from = 0; from < missing.length && found.length < limit; from += MAX_CLAIM_USERS) {
@@ -744,7 +1030,13 @@ export async function legacyKeyGaps(channelId: string, epoch: bigint, audience: 
                 where: { userId: { in: missing.slice(from, from + MAX_CLAIM_USERS) } },
                 select: { userId: true, akVersion: true, hpkePublicKey: true }
             });
-            for (const key of keys) if (found.length < limit) found.push({ userId: key.userId, akVersion: key.akVersion, hpkePublicKey: new Uint8Array(key.hpkePublicKey) });
+            for (const key of keys)
+                if (found.length < limit)
+                    found.push({
+                        userId: key.userId,
+                        akVersion: key.akVersion,
+                        hpkePublicKey: new Uint8Array(key.hpkePublicKey)
+                    });
         }
     }
     return found;
@@ -766,13 +1058,21 @@ const MOST_STUCK_PAIRS = 10_000;
  * holds the account key, and how many reports this process counted for the
  * pair. Never what a message says, and no key. Answers that count.
  */
-export function noteStuckDevice(userId: string, device: string, channelId: string, rows: number, holdsAccountKey: boolean, now = Date.now()): number {
+export function noteStuckDevice(
+    userId: string,
+    device: string,
+    channelId: string,
+    rows: number,
+    holdsAccountKey: boolean,
+    now = Date.now()
+): number {
     const pair = `${userId}/${channelId}`;
     const entry = stuckReports.get(pair) ?? { count: 0, loggedAt: -Infinity };
     entry.count += 1;
     stuckReports.delete(pair);
     stuckReports.set(pair, entry);
-    while (stuckReports.size > MOST_STUCK_PAIRS) stuckReports.delete(stuckReports.keys().next().value!);
+    while (stuckReports.size > MOST_STUCK_PAIRS)
+        stuckReports.delete(stuckReports.keys().next().value!);
     if (now - entry.loggedAt >= STUCK_LOG_EVERY_MS) {
         entry.loggedAt = now;
         console.warn(
@@ -800,7 +1100,12 @@ export const EPOCH_GAP_EPOCHS = 16;
  * holds the key on the device, and is the only one that can pass it on.
  * Naming an epoch it does not hold costs nothing: that device seals nothing.
  */
-export async function epochKeyGaps(channelId: string, holder: string, audience: readonly string[], limit = MAX_CLAIM_USERS) {
+export async function epochKeyGaps(
+    channelId: string,
+    holder: string,
+    audience: readonly string[],
+    limit = MAX_CLAIM_USERS
+) {
     if (!audience.length) return [];
     const [enveloped, authored] = await Promise.all([
         prisma.chatHistoryKey.findMany({
@@ -828,11 +1133,18 @@ export async function epochKeyGaps(channelId: string, holder: string, audience: 
         where: { channelId, e2eeEpoch: { in: held.map((row) => row.epoch) }, deletedAt: null },
         _max: { createdAt: true }
     });
-    const lastSent = new Map(sent.flatMap((row) => (row.e2eeEpoch !== null && row._max.createdAt ? [[row.e2eeEpoch, row._max.createdAt] as const] : [])));
+    const lastSent = new Map(
+        sent.flatMap((row) =>
+            row.e2eeEpoch !== null && row._max.createdAt
+                ? [[row.e2eeEpoch, row._max.createdAt] as const]
+                : []
+        )
+    );
     // Who may read the epoch's newest message may hold its key: the rule a read is answered by (`historyFloorsOf`),
     // so history shown to a newcomer (the default) is history they can open, and history hidden stays shut.
     const floors = await historyFloorsOf(channelId, audience);
-    const out: { epoch: bigint; accountKeys: { userId: string; hpkePublicKey: Uint8Array }[] }[] = [];
+    const out: { epoch: bigint; accountKeys: { userId: string; hpkePublicKey: Uint8Array }[] }[] =
+        [];
     let budget = limit;
     for (const { epoch } of held) {
         const at = lastSent.get(epoch);
@@ -840,14 +1152,26 @@ export async function epochKeyGaps(channelId: string, holder: string, audience: 
         const eligible = audience.filter((id) => id !== holder && readsFrom(floors, id, at));
         if (!eligible.length) continue;
         const gaps = await legacyKeyGaps(channelId, epoch, eligible, budget);
-        if (gaps.length) out.push({ epoch, accountKeys: gaps.map((gap) => ({ userId: gap.userId, hpkePublicKey: gap.hpkePublicKey })) });
+        if (gaps.length)
+            out.push({
+                epoch,
+                accountKeys: gaps.map((gap) => ({
+                    userId: gap.userId,
+                    hpkePublicKey: gap.hpkePublicKey
+                }))
+            });
         budget -= gaps.length;
     }
     return out;
 }
 
 /** Every history-key envelope sealed to this recipient in the conversation, oldest epoch first. */
-export async function historyKeys(channelId: string, recipient: string, fromEpoch = 0n, limit = MAX_EVENTS_PER_READ) {
+export async function historyKeys(
+    channelId: string,
+    recipient: string,
+    fromEpoch = 0n,
+    limit = MAX_EVENTS_PER_READ
+) {
     const rows = await prisma.chatHistoryKey.findMany({
         where: { channelId, recipient, epoch: { gte: fromEpoch } },
         orderBy: { epoch: "asc" },

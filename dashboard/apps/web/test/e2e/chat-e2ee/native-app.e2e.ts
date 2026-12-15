@@ -15,7 +15,13 @@ import { mkdirSync } from "node:fs";
 import * as server from "./support/server";
 import * as session from "./support/session";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { _android, chromium, type AndroidDevice, type Browser, type BrowserContext } from "playwright";
+import {
+    _android,
+    chromium,
+    type AndroidDevice,
+    type Browser,
+    type BrowserContext
+} from "playwright";
 
 const ON = process.env.E2E_ANDROID === "1";
 const PACKAGE = "app.polaris.mobile";
@@ -33,7 +39,9 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-    await context?.tracing.stop({ path: join(ARTIFACTS, "trace-native-browser.zip") }).catch(() => {});
+    await context?.tracing
+        .stop({ path: join(ARTIFACTS, "trace-native-browser.zip") })
+        .catch(() => {});
     await context?.close().catch(() => {});
     if (device) {
         await device.screenshot({ path: join(ARTIFACTS, "native-app-last.png") }).catch(() => {});
@@ -51,7 +59,9 @@ describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
         expect(first, "an emulator on adb").toBeTruthy();
         device = first!;
         // Android 13+ asks for notifications on first start; answered here, so no system dialog sits over the page.
-        await device.shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`).catch(() => undefined);
+        await device
+            .shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`)
+            .catch(() => undefined);
         await device.shell(`am start -W -n ${PACKAGE}/.HomeActivity`);
         const webView = await device.webView({ pkg: PACKAGE }, { timeout: 120_000 });
         const abe = await webView.page();
@@ -59,7 +69,8 @@ describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
         // What the app's page says goes wrong, printed if the scenario fails.
         const said: string[] = [];
         abe.on("console", (message) => {
-            if (message.type() === "error" || message.type() === "warning") said.push(`${message.type()}: ${message.text().slice(0, 300)}`);
+            if (message.type() === "error" || message.type() === "warning")
+                said.push(`${message.type()}: ${message.text().slice(0, 300)}`);
         });
         abe.on("pageerror", (error) => said.push(`pageerror: ${error.message.slice(0, 300)}`));
         console.log(`Android: ${await abe.evaluate(() => navigator.userAgent)}`);
@@ -74,7 +85,9 @@ describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
         await session.signInOn(abe, "abe");
 
         const bridge = await abe.evaluate(() => {
-            const store = (window as unknown as { PolarisKeyStore?: { seal?: unknown; open?: unknown } }).PolarisKeyStore;
+            const store = (
+                window as unknown as { PolarisKeyStore?: { seal?: unknown; open?: unknown } }
+            ).PolarisKeyStore;
             return typeof store?.seal === "function" && typeof store?.open === "function";
         });
         expect(bridge, "the app's Keystore bridge on the page").toBe(true);
@@ -93,14 +106,27 @@ describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
             await session.seen(abe, `${tag} from a browser`, READ_MS);
         } catch (caught) {
             console.log(`Android page said:\n${said.slice(-40).join("\n") || "nothing"}`);
-            await abe.screenshot({ path: join(ARTIFACTS, "native-app-page.png"), fullPage: true }).catch(() => {});
+            await abe
+                .screenshot({ path: join(ARTIFACTS, "native-app-page.png"), fullPage: true })
+                .catch(() => {});
             throw caught;
         }
-        await device.screenshot({ path: join(ARTIFACTS, "ux", "native-app-sealed-chat.png") }).catch(() => {});
+        await device
+            .screenshot({ path: join(ARTIFACTS, "ux", "native-app-sealed-chat.png") })
+            .catch(() => {});
 
-        const stored = [...(await server.storedBy(channel, seed.users.abe, since)), ...(await server.storedBy(channel, seed.users.bea, since))];
+        const stored = [
+            ...(await server.storedBy(channel, seed.users.abe, since)),
+            ...(await server.storedBy(channel, seed.users.bea, since))
+        ];
         // The conversation's own notices are the server's and never sealed; none carries the words.
-        expect(stored.filter((row) => row.sealed).length, "sealed messages stored").toBeGreaterThanOrEqual(2);
-        expect(stored.filter((row) => row.plainBody.includes(tag)), "messages whose words the server holds").toEqual([]);
+        expect(
+            stored.filter((row) => row.sealed).length,
+            "sealed messages stored"
+        ).toBeGreaterThanOrEqual(2);
+        expect(
+            stored.filter((row) => row.plainBody.includes(tag)),
+            "messages whose words the server holds"
+        ).toEqual([]);
     }, 900_000);
 });

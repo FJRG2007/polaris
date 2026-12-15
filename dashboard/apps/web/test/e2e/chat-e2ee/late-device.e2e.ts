@@ -26,9 +26,15 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 
 const { STRINGS } = session;
 const WORDS = {
-    noKey: session.text("messageList.sealedNoKey", "Your chat key is not on this device, so this message cannot open here yet."),
+    noKey: session.text(
+        "messageList.sealedNoKey",
+        "Your chat key is not on this device, so this message cannot open here yet."
+    ),
     stuck: session.text("messageList.sealedStuck", "This message has not opened here"),
-    keyMissing: session.text("chatKeyNotice.missingBody", "Earlier messages are locked on this device.")
+    keyMissing: session.text(
+        "chatKeyNotice.missingBody",
+        "Earlier messages are locked on this device."
+    )
 };
 
 /** How long a device has to open what reached it. */
@@ -64,19 +70,27 @@ interface DeviceKind {
 }
 
 async function newContext(phone = false): Promise<BrowserContext> {
-    const context = phone ? await session.phoneContext(browser) : await session.personContext(browser);
+    const context = phone
+        ? await session.phoneContext(browser)
+        : await session.personContext(browser);
     await context.tracing.start({ screenshots: true, snapshots: true });
     contexts.push(context);
     return context;
 }
 
 /** A signed-in browser of one account: each is a device of its own, with its own storage and keys. */
-async function device(name: string, username: keyof typeof seed.users, kind: DeviceKind = {}): Promise<Page> {
+async function device(
+    name: string,
+    username: keyof typeof seed.users,
+    kind: DeviceKind = {}
+): Promise<Page> {
     const context = await newContext(kind.phone);
     // A device late to its key stays without it here: the account's other devices would hand it over
     // (device-trust.e2e.ts), and what these scenarios cover is a device none of them answers.
     if (kind.keyless) await session.refuseHandover(context);
-    const page = kind.keyless ? await session.signInWithoutChatKey(context, username) : await session.signIn(context, username);
+    const page = kind.keyless
+        ? await session.signInWithoutChatKey(context, username)
+        : await session.signIn(context, username);
     pages.set(name, page);
     return page;
 }
@@ -90,11 +104,18 @@ function report(line: string): void {
 const count = (page: Page, words: string) => session.rowWith(page, words).count();
 
 /** Each of `bodies` opens on `page` within `LIVE_BUDGET_MS` of `since`; reported either way. */
-async function seenLive(page: Page, label: string, bodies: readonly string[], since: number): Promise<void> {
+async function seenLive(
+    page: Page,
+    label: string,
+    bodies: readonly string[],
+    since: number
+): Promise<void> {
     for (const body of bodies) await session.seen(page, body, LATE_BUDGET_MS);
     const took = Date.now() - since;
     report(`${label}: ${bodies.length} message(s) open ${took} ms after what unblocks them.`);
-    expect(took, `${label}: how long the messages took to open (BUG-0259)`).toBeLessThan(LIVE_BUDGET_MS);
+    expect(took, `${label}: how long the messages took to open (BUG-0259)`).toBeLessThan(
+        LIVE_BUDGET_MS
+    );
 }
 
 /**
@@ -103,23 +124,51 @@ async function seenLive(page: Page, label: string, bodies: readonly string[], si
  * conversation says what is missing and how to get it.
  */
 async function expectKeyMissing(page: Page, bodies: readonly string[]): Promise<void> {
-    await expect.poll(() => count(page, WORDS.noKey), { timeout: LATE_BUDGET_MS, message: "rows saying the chat key is missing" }).toBeGreaterThanOrEqual(bodies.length);
-    expect(await count(page, STRINGS.waiting), `"${STRINGS.waiting}" on a device that can never get the key by waiting`).toBe(0);
-    for (const body of bodies) expect(await count(page, body), `"${body}" opened without the key`).toBe(0);
-    await page.getByText(WORDS.keyMissing, { exact: false }).first().waitFor({ state: "visible", timeout: 15_000 });
+    await expect
+        .poll(() => count(page, WORDS.noKey), {
+            timeout: LATE_BUDGET_MS,
+            message: "rows saying the chat key is missing"
+        })
+        .toBeGreaterThanOrEqual(bodies.length);
+    expect(
+        await count(page, STRINGS.waiting),
+        `"${STRINGS.waiting}" on a device that can never get the key by waiting`
+    ).toBe(0);
+    for (const body of bodies)
+        expect(await count(page, body), `"${body}" opened without the key`).toBe(0);
+    await page
+        .getByText(WORDS.keyMissing, { exact: false })
+        .first()
+        .waitFor({ state: "visible", timeout: 15_000 });
     await session.uxShot(page, "key-notice-missing");
 }
 
 /** The server's log names the account and conversation whose rows are stuck on a device, with no message in it. */
-async function expectStuckLogged(userId: string, channelId: string, holdsAccountKey: boolean, bodies: readonly string[]): Promise<void> {
+async function expectStuckLogged(
+    userId: string,
+    channelId: string,
+    holdsAccountKey: boolean,
+    bodies: readonly string[]
+): Promise<void> {
     if (server.serverLog() === null) {
-        report(`Stuck report for ${channelId}: the server log is not kept in this run, not checked.`);
+        report(
+            `Stuck report for ${channelId}: the server log is not kept in this run, not checked.`
+        );
         return;
     }
     const line = () =>
-        (server.serverLog() ?? "").split("\n").find((entry) => entry.includes("stuck on a device") && entry.includes(`account=${userId} conversation=${channelId}`)) ?? "";
-    await expect.poll(line, { timeout: STUCK_BUDGET_MS, message: "the server's line about stuck messages" }).toContain(`holdsAccountKey=${holdsAccountKey}`);
-    for (const body of bodies) expect(line(), "a message's words in the server log").not.toContain(body);
+        (server.serverLog() ?? "")
+            .split("\n")
+            .find(
+                (entry) =>
+                    entry.includes("stuck on a device") &&
+                    entry.includes(`account=${userId} conversation=${channelId}`)
+            ) ?? "";
+    await expect
+        .poll(line, { timeout: STUCK_BUDGET_MS, message: "the server's line about stuck messages" })
+        .toContain(`holdsAccountKey=${holdsAccountKey}`);
+    for (const body of bodies)
+        expect(line(), "a message's words in the server log").not.toContain(body);
 }
 
 beforeAll(async () => {
@@ -132,13 +181,17 @@ afterEach(async (context) => {
     const name = context.task.name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60);
     for (const [label, page] of pages) {
         if (page.isClosed()) continue;
-        await page.screenshot({ path: join(ARTIFACTS, `late-${name}-${label}.png`), fullPage: true }).catch(() => {});
+        await page
+            .screenshot({ path: join(ARTIFACTS, `late-${name}-${label}.png`), fullPage: true })
+            .catch(() => {});
     }
 });
 
 afterAll(async () => {
     for (const [index, context] of contexts.entries()) {
-        await context.tracing.stop({ path: join(ARTIFACTS, `trace-late-${index}.zip`) }).catch(() => {});
+        await context.tracing
+            .stop({ path: join(ARTIFACTS, `trace-late-${index}.zip`) })
+            .catch(() => {});
         await context.close().catch(() => {});
     }
     await browser?.close();
@@ -166,11 +219,17 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
             await session.send(adaDesk, body);
             await session.seen(adaDesk, body, 30_000);
         }
-        expect(await adaDesk.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on Ada's computer`).toBe(0);
+        expect(
+            await adaDesk.getByText(STRINGS.notSent).count(),
+            `"${STRINGS.notSent}" on Ada's computer`
+        ).toBe(0);
         // Closed only once they reached the server: her rows show at once, while the sends
         // still wait on the group her first one makes, and a closed page never sends them.
         await expect
-            .poll(() => server.messagesBy(channel, seed.users.ada), { timeout: 30_000, message: "Ada's messages stored on the server" })
+            .poll(() => server.messagesBy(channel, seed.users.ada), {
+                timeout: 30_000,
+                message: "Ada's messages stored on the server"
+            })
             .toBeGreaterThanOrEqual(history.length);
         await adaDesk.close();
         await allowKeys();
@@ -179,8 +238,16 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
         // only on her browser. The rows wait, and past the bound they say why instead.
         const benDesk = await device("ben-desk", "ben");
         await session.openChat(benDesk, channel);
-        await expect.poll(() => count(benDesk, WORDS.stuck), { timeout: STUCK_BUDGET_MS, message: "rows saying why they have not opened" }).toBe(history.length);
-        expect(await count(benDesk, STRINGS.waiting), "rows still promising a wait past the bound").toBe(0);
+        await expect
+            .poll(() => count(benDesk, WORDS.stuck), {
+                timeout: STUCK_BUDGET_MS,
+                message: "rows saying why they have not opened"
+            })
+            .toBe(history.length);
+        expect(
+            await count(benDesk, STRINGS.waiting),
+            "rows still promising a wait past the bound"
+        ).toBe(0);
         await expectStuckLogged(seed.users.ben, channel, true, history);
 
         // Ada's computer comes back with a build that makes keys and writes again: her key is
@@ -189,7 +256,12 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
         pages.set("ada-desk", adaDesk);
         await session.openChat(adaDesk, channel);
         const back = `${tag} back with a key`;
-        await seenLive(benDesk, "Ben's computer, once Ada's has the key", [...history, back], await session.send(adaDesk, back));
+        await seenLive(
+            benDesk,
+            "Ben's computer, once Ada's has the key",
+            [...history, back],
+            await session.send(adaDesk, back)
+        );
         expect(await count(benDesk, WORDS.stuck), "rows still stuck once the key arrived").toBe(0);
 
         // The phones open the chat now: they join it, and say the key is missing for what came before.
@@ -204,7 +276,12 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
             ["Ben's phone", benPhone],
             ["Ben's computer", benDesk]
         ] as const)
-            await seenLive(page, `${label}, a message sent after the phones joined`, [fresh], sentAt);
+            await seenLive(
+                page,
+                `${label}, a message sent after the phones joined`,
+                [fresh],
+                sentAt
+            );
         for (const phone of [adaPhone, benPhone]) await expectKeyMissing(phone, [...history, back]);
 
         // The key reaches each phone by its account's recovery code, made on the computer
@@ -217,9 +294,20 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
             await session.openChat(desk, channel);
             await keys.restoreWithCode(phone, channel, code);
             const restoredAt = Date.now();
-            await seenLive(phone, "A phone, once its recovery code brought the key", [...history, back, fresh], restoredAt);
-            expect(await count(phone, WORDS.noKey), "rows still missing the key once it arrived").toBe(0);
-            expect(await phone.getByText(WORDS.keyMissing, { exact: false }).count(), "the missing-key notice once the key arrived").toBe(0);
+            await seenLive(
+                phone,
+                "A phone, once its recovery code brought the key",
+                [...history, back, fresh],
+                restoredAt
+            );
+            expect(
+                await count(phone, WORDS.noKey),
+                "rows still missing the key once it arrived"
+            ).toBe(0);
+            expect(
+                await phone.getByText(WORDS.keyMissing, { exact: false }).count(),
+                "the missing-key notice once the key arrived"
+            ).toBe(0);
         }
     }, 900_000);
 
@@ -262,7 +350,12 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
         // not is added by whoever sends next (`MlsDevice.joinOnOpen`).
         const fayFirst = await device("fay-first", "fay");
         await session.openChat(fayFirst, channel);
-        await expect.poll(() => server.keyPackagesOf(seed.users.fay), { timeout: 30_000, message: "key packages of Fay's computer" }).toBeGreaterThan(0);
+        await expect
+            .poll(() => server.keyPackagesOf(seed.users.fay), {
+                timeout: 30_000,
+                message: "key packages of Fay's computer"
+            })
+            .toBeGreaterThan(0);
         const first = `${tag} first`;
         await session.send(eli, first);
         await session.seen(eli, first, 30_000);
@@ -270,14 +363,27 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
 
         const fayDesk = await device("fay-desk", "fay");
         const fayPhone = await device("fay-phone", "fay", { phone: true });
-        await Promise.all([session.openChat(fayDesk, channel), session.openChat(fayPhone, channel)]);
-        await expect.poll(async () => (await server.commitsBy(channel, seed.users.fay)).length, { timeout: LATE_BUDGET_MS, message: "joins by Fay's devices" }).toBe(2);
+        await Promise.all([
+            session.openChat(fayDesk, channel),
+            session.openChat(fayPhone, channel)
+        ]);
+        await expect
+            .poll(async () => (await server.commitsBy(channel, seed.users.fay)).length, {
+                timeout: LATE_BUDGET_MS,
+                message: "joins by Fay's devices"
+            })
+            .toBe(2);
         await fayDesk.waitForTimeout(SETTLE_MS);
         const commits = await server.commitsBy(channel, seed.users.fay);
-        report(`Fay's joins: ${commits.map((commit) => `${commit.sender.split("/")[1]} from epoch ${commit.epoch}`).join(", ")}`);
+        report(
+            `Fay's joins: ${commits.map((commit) => `${commit.sender.split("/")[1]} from epoch ${commit.epoch}`).join(", ")}`
+        );
         expect(commits, "commits by Fay's devices").toHaveLength(2);
         expect(new Set(commits.map((commit) => commit.sender)).size, "devices that joined").toBe(2);
-        expect(new Set(commits.map((commit) => commit.epoch.toString())).size, "epochs the joins made").toBe(2);
+        expect(
+            new Set(commits.map((commit) => commit.epoch.toString())).size,
+            "epochs the joins made"
+        ).toBe(2);
 
         const after = `${tag} after both joined`;
         await session.send(eli, after);
@@ -286,6 +392,9 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
         // Opening it again makes no new epoch.
         for (const page of [fayDesk, fayPhone]) await session.openChat(page, channel);
         await fayDesk.waitForTimeout(SETTLE_MS);
-        expect(await server.commitsBy(channel, seed.users.fay), "commits after opening it again").toHaveLength(2);
+        expect(
+            await server.commitsBy(channel, seed.users.fay),
+            "commits after opening it again"
+        ).toHaveLength(2);
     }, 600_000);
 });

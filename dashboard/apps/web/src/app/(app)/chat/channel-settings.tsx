@@ -362,7 +362,8 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
                 )}
             >
                 <header className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5 md:border-b-0 md:px-8 md:pt-6">
-                    <Link data-swipe-back
+                    <Link
+                        data-swipe-back
                         href={base}
                         aria-label={t("channelSettings.back")}
                         title={t("channelSettings.back")}
@@ -724,9 +725,11 @@ function Permissions({
         setMembers((current) => (current ?? []).filter((entry) => entry.userId !== member.userId));
         const result = await runAction(
             () =>
-                thenRotate(actions.removeChannelMemberAction(channel.id, member.userId), channel.id, [
-                    member.userId
-                ]),
+                thenRotate(
+                    actions.removeChannelMemberAction(channel.id, member.userId),
+                    channel.id,
+                    [member.userId]
+                ),
             setError
         );
         if (!result || result.error) {
@@ -777,7 +780,9 @@ function Permissions({
                             : t("channelSettings.publicNote")}
                     </p>
                     {PUBLIC_CHANNELS_OPEN && sealedChatActive() && (
-                        <p className="mt-1 text-xs text-muted-foreground">{t("channelSettings.privateSealedNote")}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            {t("channelSettings.privateSealedNote")}
+                        </p>
                     )}
                     {!channel.mayChangePrivacy && (
                         <p id="privacy-locked" className="mt-1 text-xs text-muted-foreground">

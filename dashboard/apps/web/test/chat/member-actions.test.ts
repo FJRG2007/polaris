@@ -16,7 +16,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { memberActions, type InvitableSpace, type MemberRoom } from "@/app/(app)/chat/member-actions";
+import {
+    memberActions,
+    type InvitableSpace,
+    type MemberRoom
+} from "@/app/(app)/chat/member-actions";
 
 const ME = "me";
 const THEM = "them";

@@ -41,14 +41,25 @@ export interface MlsMemberLike {
     process(groupId: Uint8Array, message: Uint8Array): Processed;
     epoch(groupId: Uint8Array): bigint;
     epochAuthenticator(groupId: Uint8Array): Uint8Array;
-    exportSecret(groupId: Uint8Array, label: string, context: Uint8Array, length: number): Uint8Array;
+    exportSecret(
+        groupId: Uint8Array,
+        label: string,
+        context: Uint8Array,
+        length: number
+    ): Uint8Array;
     ownLeaf(groupId: Uint8Array): number;
-    members(groupId: Uint8Array): { leaf: number; identity: Uint8Array; signatureKey: Uint8Array }[];
+    members(
+        groupId: Uint8Array
+    ): { leaf: number; identity: Uint8Array; signatureKey: Uint8Array }[];
     clearPendingCommit(groupId: Uint8Array): void;
     storeChanges(): { key: Uint8Array; value?: Uint8Array | null }[];
 }
 
-export type MlsMemberClass = (new (identity: Uint8Array, ciphersuite: number, seed: Uint8Array) => MlsMemberLike) & {
+export type MlsMemberClass = (new (
+    identity: Uint8Array,
+    ciphersuite: number,
+    seed: Uint8Array
+) => MlsMemberLike) & {
     restore(
         identity: Uint8Array,
         ciphersuite: number,
@@ -64,9 +75,11 @@ export type MlsMemberClass = (new (identity: Uint8Array, ciphersuite: number, se
  * class per member for the cross-target matrix (E3) - a group created on one
  * binding must take members, commits and messages from the other.
  */
-export type Cast = MlsMemberClass | { alice: MlsMemberClass; bob: MlsMemberClass; carol: MlsMemberClass };
+export type Cast =
+    MlsMemberClass | { alice: MlsMemberClass; bob: MlsMemberClass; carol: MlsMemberClass };
 
-const castOf = (cast: Cast) => (typeof cast === "function" ? { alice: cast, bob: cast, carol: cast } : cast);
+const castOf = (cast: Cast) =>
+    typeof cast === "function" ? { alice: cast, bob: cast, carol: cast } : cast;
 
 const text = new TextEncoder();
 const bytes = (value: Uint8Array | null | undefined) => Array.from(value ?? []);
@@ -98,7 +111,9 @@ export function runGroupLife(cast: Cast, suite: number) {
     expect(bytes(bob.joinByWelcome(added.welcome as Uint8Array))).toEqual(bytes(groupId));
     expect(alice.epoch(groupId)).toBe(1n);
     expect(bob.epoch(groupId)).toBe(1n);
-    expect(bytes(bob.epochAuthenticator(groupId))).toEqual(bytes(alice.epochAuthenticator(groupId)));
+    expect(bytes(bob.epochAuthenticator(groupId))).toEqual(
+        bytes(alice.epochAuthenticator(groupId))
+    );
 
     const sealed = alice.encrypt(groupId, text.encode("hello bob"));
     const opened = bob.process(groupId, sealed);
@@ -126,25 +141,32 @@ export function runGroupLife(cast: Cast, suite: number) {
     expect(external.kind).toBe("commit");
     expect(external.senderLeaf ?? null).toBeNull();
     bob.process(groupId, joined.commit);
-    expect(alice.members(groupId).map((m) => new TextDecoder().decode(m.identity)).sort()).toEqual([
-        "alice",
-        "bob",
-        "carol"
-    ]);
+    expect(
+        alice
+            .members(groupId)
+            .map((m) => new TextDecoder().decode(m.identity))
+            .sort()
+    ).toEqual(["alice", "bob", "carol"]);
 
     const removed = alice.removeMembers(groupId, [bob.ownLeaf(groupId)]);
     alice.mergePendingCommit(groupId);
     expect(bob.process(groupId, removed.commit).active).toBe(false);
     carol.process(groupId, removed.commit);
     const after = alice.encrypt(groupId, text.encode("bob is gone"));
-    expect(bytes(carol.process(groupId, after).plaintext)).toEqual(bytes(text.encode("bob is gone")));
+    expect(bytes(carol.process(groupId, after).plaintext)).toEqual(
+        bytes(text.encode("bob is gone"))
+    );
     expect(refusal(() => bob.process(groupId, after)).code).toMatch(/^Mls/);
     expect(alice.members(groupId)).toHaveLength(2);
 }
 
 export function runRefusals(Member: MlsMemberClass) {
-    expect(refusal(() => new Member(text.encode("x"), 0x9999, seed())).code).toBe("MlsUnsupportedCiphersuite");
-    expect(refusal(() => new Member(text.encode("x"), 0x004f, new Uint8Array(31))).code).toBe("MlsMalformed");
+    expect(refusal(() => new Member(text.encode("x"), 0x9999, seed())).code).toBe(
+        "MlsUnsupportedCiphersuite"
+    );
+    expect(refusal(() => new Member(text.encode("x"), 0x004f, new Uint8Array(31))).code).toBe(
+        "MlsMalformed"
+    );
     const member = new Member(text.encode("x"), 0x004f, seed());
     expect(refusal(() => member.epoch(text.encode("nope"))).code).toBe("MlsUnknownGroup");
     expect(refusal(() => member.joinByWelcome(new Uint8Array([1, 2, 3]))).code).toMatch(/^Mls/);
@@ -164,7 +186,14 @@ class Store {
     }
     restore(Member: MlsMemberClass, name: string, suite: number, signaturePublicKey: Uint8Array) {
         const rows = [...this.entries.values()];
-        return Member.restore(text.encode(name), suite, seed(), rows.map((r) => r[0]), rows.map((r) => r[1]), signaturePublicKey);
+        return Member.restore(
+            text.encode(name),
+            suite,
+            seed(),
+            rows.map((r) => r[0]),
+            rows.map((r) => r[1]),
+            signaturePublicKey
+        );
     }
 }
 
@@ -209,10 +238,18 @@ export function runRestarts(cast: Cast, suite: number) {
     bob = bobStore.restore(roles.bob, "bob", suite, bobPk);
     expect([alice.epoch(groupId), bob.epoch(groupId)]).toEqual([2n, 2n]);
     const sealed = alice.encrypt(groupId, text.encode("after restarts"));
-    expect(bytes(bob.process(groupId, sealed).plaintext)).toEqual(bytes(text.encode("after restarts")));
+    expect(bytes(bob.process(groupId, sealed).plaintext)).toEqual(
+        bytes(text.encode("after restarts"))
+    );
 
-    expect(refusal(() => roles.bob.restore(text.encode("bob"), suite, seed(), [new Uint8Array(1)], [], bobPk)).code).toBe("MlsMalformed");
-    expect(refusal(() => roles.bob.restore(text.encode("bob"), suite, seed(), [], [], bobPk)).code).toBe("MlsStorage");
+    expect(
+        refusal(() =>
+            roles.bob.restore(text.encode("bob"), suite, seed(), [new Uint8Array(1)], [], bobPk)
+        ).code
+    ).toBe("MlsMalformed");
+    expect(
+        refusal(() => roles.bob.restore(text.encode("bob"), suite, seed(), [], [], bobPk)).code
+    ).toBe("MlsStorage");
 }
 
 /**
@@ -236,11 +273,15 @@ export function runStoreHandover(from: MlsMemberClass, to: MlsMemberClass, suite
     expect(moved.epoch(groupId)).toBe(1n);
     expect(bytes(moved.signaturePublicKey())).toEqual(bytes(alicePk));
     const sealed = moved.encrypt(groupId, text.encode("same state, other target"));
-    expect(bytes(bob.process(groupId, sealed).plaintext)).toEqual(bytes(text.encode("same state, other target")));
+    expect(bytes(bob.process(groupId, sealed).plaintext)).toEqual(
+        bytes(text.encode("same state, other target"))
+    );
     const update = bob.selfUpdate(groupId);
     bob.mergePendingCommit(groupId);
     expect(moved.process(groupId, update.commit).kind).toBe("commit");
-    expect(bytes(moved.epochAuthenticator(groupId))).toEqual(bytes(bob.epochAuthenticator(groupId)));
+    expect(bytes(moved.epochAuthenticator(groupId))).toEqual(
+        bytes(bob.epochAuthenticator(groupId))
+    );
 }
 
 /** A seeded generator, so a failing draw replays from its seed. */
@@ -252,7 +293,10 @@ function draws(start: number) {
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-    return { int: (max: number) => Math.floor(next() * max), bytes: (length: number) => Uint8Array.from({ length }, () => Math.floor(next() * 256)) };
+    return {
+        int: (max: number) => Math.floor(next() * max),
+        bytes: (length: number) => Uint8Array.from({ length }, () => Math.floor(next() * 256))
+    };
 }
 
 /**
@@ -281,12 +325,18 @@ export function runJunk(Member: MlsMemberClass, suite: number, runs = 60) {
             junk.set(real);
         } else {
             junk = real.slice();
-            junk[gen.int(junk.length)] ^= 1 << gen.int(8);
+            const flip = gen.int(junk.length);
+            junk[flip] = (junk[flip] as number) ^ (1 << gen.int(8));
         }
         expect(refusal(() => bob.process(groupId, junk)).code, `run ${run}`).toMatch(/^Mls/);
         expect(refusal(() => bob.joinByWelcome(junk)).code, `welcome run ${run}`).toMatch(/^Mls/);
-        expect(refusal(() => bob.joinByExternalCommit(junk)).code, `group info run ${run}`).toMatch(/^Mls/);
-        expect(bytes(bob.process(groupId, real).plaintext), `the real message after junk, run ${run}`).toEqual(bytes(text.encode(`message ${run}`)));
+        expect(refusal(() => bob.joinByExternalCommit(junk)).code, `group info run ${run}`).toMatch(
+            /^Mls/
+        );
+        expect(
+            bytes(bob.process(groupId, real).plaintext),
+            `the real message after junk, run ${run}`
+        ).toEqual(bytes(text.encode(`message ${run}`)));
     }
     expect(bob.epoch(groupId)).toBe(alice.epoch(groupId));
 }
@@ -314,7 +364,9 @@ export function runLongAbsence(Member: MlsMemberClass, suite: number, epochs = 4
             const joined = alice.addMembers(groupId, [guest.keyPackage()]);
             alice.mergePendingCommit(groupId);
             missed.push(joined.commit);
-            const leaf = alice.members(groupId).find((m) => new TextDecoder().decode(m.identity) === `guest-${step}`)?.leaf;
+            const leaf = alice
+                .members(groupId)
+                .find((m) => new TextDecoder().decode(m.identity) === `guest-${step}`)?.leaf;
             const left = alice.removeMembers(groupId, [leaf as number]);
             alice.mergePendingCommit(groupId);
             missed.push(left.commit);
@@ -325,8 +377,12 @@ export function runLongAbsence(Member: MlsMemberClass, suite: number, epochs = 4
     }
     for (const commit of missed) expect(away.process(groupId, commit).kind).toBe("commit");
     expect(away.epoch(groupId)).toBe(alice.epoch(groupId));
-    expect(bytes(away.epochAuthenticator(groupId))).toEqual(bytes(alice.epochAuthenticator(groupId)));
+    expect(bytes(away.epochAuthenticator(groupId))).toEqual(
+        bytes(alice.epochAuthenticator(groupId))
+    );
     const fresh = alice.encrypt(groupId, text.encode("welcome back"));
-    expect(bytes(away.process(groupId, fresh).plaintext)).toEqual(bytes(text.encode("welcome back")));
+    expect(bytes(away.process(groupId, fresh).plaintext)).toEqual(
+        bytes(text.encode("welcome back"))
+    );
     expect(refusal(() => away.process(groupId, old)).code).toMatch(/^Mls/);
 }

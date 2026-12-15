@@ -45,10 +45,13 @@ const CODE_GROUPS = 3;
  * from the key the server handed it. Equal codes mean the same key.
  */
 export async function handoverCode(commitment: Uint8Array): Promise<string> {
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", owned(canonical(CODE_LABEL, commitment))));
+    const digest = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", owned(canonical(CODE_LABEL, commitment)))
+    );
     const view = new DataView(digest.buffer);
     const groups: string[] = [];
-    for (let index = 0; index < CODE_GROUPS; index++) groups.push(String(view.getUint32(index * 4) % 10_000).padStart(4, "0"));
+    for (let index = 0; index < CODE_GROUPS; index++)
+        groups.push(String(view.getUint32(index * 4) % 10_000).padStart(4, "0"));
     return groups.join(" ");
 }
 
@@ -62,7 +65,8 @@ export const OFFER_SEED_BYTES = 32;
  * of no other device being online when it asked.
  */
 export async function offerFromSeed(seed: Uint8Array, newDeviceId: string): Promise<QrOffer> {
-    if (seed.length !== OFFER_SEED_BYTES || !newDeviceId) throw new RangeError("An offer seed is 32 bytes and names its device");
+    if (seed.length !== OFFER_SEED_BYTES || !newDeviceId)
+        throw new RangeError("An offer seed is 32 bytes and names its device");
     const kem = new XWing();
     const pair = await kem.deriveKeyPair(owned(seed).buffer);
     const publicKey = new Uint8Array(await kem.serializePublicKey(pair.publicKey));
@@ -84,20 +88,35 @@ export interface TrustStatement {
 
 /** The bytes a trust statement's signature covers. */
 export function trustStatementBytes(statement: TrustStatement): Uint8Array {
-    if (!DEVICE_TRUST_MODES.includes(statement.mode)) throw new RangeError("Unknown device trust mode");
-    return canonical(TRUST_LABEL, statement.userId, statement.mode, statement.revision, statement.akVersion);
+    if (!DEVICE_TRUST_MODES.includes(statement.mode))
+        throw new RangeError("Unknown device trust mode");
+    return canonical(
+        TRUST_LABEL,
+        statement.userId,
+        statement.mode,
+        statement.revision,
+        statement.akVersion
+    );
 }
 
 /**
  * Sign a statement with the account key (on a device that holds it). `published`
  * is the signing key the account has published: a hybrid one gets a hybrid signature.
  */
-export async function signTrustStatement(accountKey: Uint8Array, statement: TrustStatement, published?: Uint8Array): Promise<Uint8Array> {
+export async function signTrustStatement(
+    accountKey: Uint8Array,
+    statement: TrustStatement,
+    published?: Uint8Array
+): Promise<Uint8Array> {
     return signAsAccount(accountKey, trustStatementBytes(statement), published);
 }
 
 /** Whether `signature` is the account signing key's over `statement`, Ed25519 or hybrid. Never throws. */
-export async function verifyTrustStatement(signPublicKey: Uint8Array, statement: TrustStatement, signature: Uint8Array): Promise<boolean> {
+export async function verifyTrustStatement(
+    signPublicKey: Uint8Array,
+    statement: TrustStatement,
+    signature: Uint8Array
+): Promise<boolean> {
     try {
         return await verifyAsAccount(signPublicKey, trustStatementBytes(statement), signature);
     } catch {
@@ -120,13 +139,18 @@ export interface RememberedTrust {
  * remembered, the account never chose: convenient.
  */
 export function effectiveTrust(
-    served: { readonly mode: DeviceTrustMode; readonly revision: number; readonly verified: boolean } | null,
+    served: {
+        readonly mode: DeviceTrustMode;
+        readonly revision: number;
+        readonly verified: boolean;
+    } | null,
     remembered: RememberedTrust | null
 ): RememberedTrust {
     if (served?.mode === "strict") {
         if (remembered && remembered.revision > served.revision) return remembered;
         return { mode: "strict", revision: served.revision };
     }
-    if (served && served.verified && (!remembered || served.revision >= remembered.revision)) return { mode: "convenient", revision: served.revision };
+    if (served && served.verified && (!remembered || served.revision >= remembered.revision))
+        return { mode: "convenient", revision: served.revision };
     return remembered ?? { mode: "convenient", revision: 0 };
 }

@@ -20,7 +20,10 @@ interface Seat {
     /** An older epoch the first read answers, as a device that has not read the group's log yet. */
     lagging?: string;
     readonly attributes: Record<string, string>;
-    readonly room: EventEmitter & { localParticipant: unknown; remoteParticipants: Map<string, Seat> };
+    readonly room: EventEmitter & {
+        localParticipant: unknown;
+        remoteParticipants: Map<string, Seat>;
+    };
     /** Every key handed to this seat's cryptor, by slot. */
     readonly keys: Map<number, string>;
     /** Every key handed to the cryptor, in order: the last is the one it encrypts with. */
@@ -36,18 +39,49 @@ function network() {
     const relayed: { payload: Uint8Array; from: Seat; to: string; topic: string }[] = [];
     const settle = () => new Promise((done) => setTimeout(done, 30));
 
-    async function join(identity: string, epoch: string | null = null, lagging?: string): Promise<Seat> {
-        const room = Object.assign(new EventEmitter(), { remoteParticipants: new Map<string, Seat>(), localParticipant: {} });
-        const seat: Seat = { identity, epoch, lagging, attributes: {}, room, keys: new Map(), puts: [], locks: [] };
+    async function join(
+        identity: string,
+        epoch: string | null = null,
+        lagging?: string
+    ): Promise<Seat> {
+        const room = Object.assign(new EventEmitter(), {
+            remoteParticipants: new Map<string, Seat>(),
+            localParticipant: {}
+        });
+        const seat: Seat = {
+            identity,
+            epoch,
+            lagging,
+            attributes: {},
+            room,
+            keys: new Map(),
+            puts: [],
+            locks: []
+        };
         room.localParticipant = {
             identity,
             async setAttributes(next: Record<string, string>) {
                 Object.assign(seat.attributes, next);
-                for (const other of seats.values()) if (other !== seat) other.room.emit(RoomEvent.ParticipantAttributesChanged, next, seat);
+                for (const other of seats.values())
+                    if (other !== seat)
+                        other.room.emit(RoomEvent.ParticipantAttributesChanged, next, seat);
             },
-            async publishData(payload: Uint8Array, options: { destinationIdentities: string[]; topic: string }) {
-                for (const to of options.destinationIdentities) relayed.push({ payload, from: seat, to, topic: options.topic });
-                for (const to of options.destinationIdentities) seats.get(to)?.room.emit(RoomEvent.DataReceived, payload, seat, undefined, options.topic);
+            async publishData(
+                payload: Uint8Array,
+                options: { destinationIdentities: string[]; topic: string }
+            ) {
+                for (const to of options.destinationIdentities)
+                    relayed.push({ payload, from: seat, to, topic: options.topic });
+                for (const to of options.destinationIdentities)
+                    seats
+                        .get(to)
+                        ?.room.emit(
+                            RoomEvent.DataReceived,
+                            payload,
+                            seat,
+                            undefined,
+                            options.topic
+                        );
             }
         };
         for (const other of seats.values()) {
@@ -92,7 +126,9 @@ function network() {
 
     /** The server sending a message it relayed before to its recipient again, as is or altered. */
     async function replay(entry: (typeof relayed)[number], payload: Uint8Array = entry.payload) {
-        seats.get(entry.to)?.room.emit(RoomEvent.DataReceived, payload, entry.from, undefined, entry.topic);
+        seats
+            .get(entry.to)
+            ?.room.emit(RoomEvent.DataReceived, payload, entry.from, undefined, entry.topic);
         await settle();
     }
 
@@ -252,7 +288,11 @@ describe("call key exchange", () => {
         expect(b.puts.at(-1)).not.toBe(Buffer.from(key).toString("hex"));
         // Then it arrives (here with the key pair that message was wrapped with).
         expect(said).toBeDefined();
-        entry.from.attributes[e2ee.CALL_KEY_ATTRIBUTE] = JSON.stringify({ v: 2, pub: pair.pub, epoch: null });
+        entry.from.attributes[e2ee.CALL_KEY_ATTRIBUTE] = JSON.stringify({
+            v: 2,
+            pub: pair.pub,
+            epoch: null
+        });
         b.room.emit("participantAttributesChanged", {}, entry.from);
         await net.settle();
         expect(b.puts.at(-1)).toBe(Buffer.from(key).toString("hex"));

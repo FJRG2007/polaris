@@ -10,7 +10,9 @@ import { rotateAfterRemoval, thenRotate, type RemovalDevice } from "@/lib/chat/e
 const CHANNEL = "0190f0a0-0000-7000-8000-0000000000c3";
 const BOB = "0190f0a0-0000-7000-8000-0000000000b2";
 
-function device(over: Partial<RemovalDevice> = {}): RemovalDevice & { removed: [string, readonly string[]][] } {
+function device(
+    over: Partial<RemovalDevice> = {}
+): RemovalDevice & { removed: [string, readonly string[]][] } {
     const removed: [string, readonly string[]][] = [];
     return {
         removed,
@@ -37,10 +39,16 @@ describe("rotating a sealed group after a removal", () => {
     });
 
     it("leaves it to the next send when this device holds no group, or cannot reach the server", async () => {
-        expect(await rotateAfterRemoval(CHANNEL, [BOB], device({ removeAccounts: async () => [] }))).toBe("later");
+        expect(
+            await rotateAfterRemoval(CHANNEL, [BOB], device({ removeAccounts: async () => [] }))
+        ).toBe("later");
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         expect(
-            await rotateAfterRemoval(CHANNEL, [BOB], device({ removeAccounts: async () => Promise.reject(new Error("offline")) }))
+            await rotateAfterRemoval(
+                CHANNEL,
+                [BOB],
+                device({ removeAccounts: async () => Promise.reject(new Error("offline")) })
+            )
         ).toBe("later");
     });
 
@@ -63,7 +71,9 @@ describe("a removal followed by its rotation", () => {
 
     it("rotates nothing when the server refused", async () => {
         const mine = device();
-        expect(await thenRotate(Promise.resolve({ error: "No" }), CHANNEL, [BOB], mine)).toEqual({ error: "No" });
+        expect(await thenRotate(Promise.resolve({ error: "No" }), CHANNEL, [BOB], mine)).toEqual({
+            error: "No"
+        });
         expect(await thenRotate(Promise.resolve(null), CHANNEL, [BOB], mine)).toBeNull();
         expect(mine.removed).toEqual([]);
     });

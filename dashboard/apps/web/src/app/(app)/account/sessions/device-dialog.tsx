@@ -200,7 +200,12 @@ export function DeviceDialog({
 
                     {device ? (
                         <div className="flex flex-col gap-4">
-                            <div className={cn(settingType.body, "rounded-lg border border-border px-3 py-1")}>
+                            <div
+                                className={cn(
+                                    settingType.body,
+                                    "rounded-lg border border-border px-3 py-1"
+                                )}
+                            >
                                 <Fact label={t("sessions.trusted.columns.address")}>
                                     <DeviceAddress address={device} />
                                 </Fact>
@@ -269,7 +274,12 @@ export function DeviceDialog({
                                             </p>
                                         </div>
                                         {detail.passkeys.length === 0 ? (
-                                            <p className={cn(settingType.body, "rounded-lg border border-border px-3 py-4 text-center text-muted-foreground")}>
+                                            <p
+                                                className={cn(
+                                                    settingType.body,
+                                                    "rounded-lg border border-border px-3 py-4 text-center text-muted-foreground"
+                                                )}
+                                            >
                                                 {t("sessions.device.noPasskeys")}
                                             </p>
                                         ) : (
@@ -281,16 +291,27 @@ export function DeviceDialog({
                                                     >
                                                         <div className="flex min-w-0 items-center gap-2">
                                                             <KeyRound className="size-4 shrink-0 text-muted-foreground" />
-                                                            <span className={cn(settingType.body, "truncate")}>
+                                                            <span
+                                                                className={cn(
+                                                                    settingType.body,
+                                                                    "truncate"
+                                                                )}
+                                                            >
                                                                 {passkey.name}
                                                             </span>
                                                             <code className="shrink-0 rounded bg-muted px-1 text-xs text-muted-foreground">
                                                                 {passkey.host}
                                                             </code>
                                                         </div>
-                                                        <span className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")} title={t("sessions.device.added", {
+                                                        <span
+                                                            className={cn(
+                                                                settingType.hint,
+                                                                "min-w-0 max-w-full shrink-0 truncate"
+                                                            )}
+                                                            title={t("sessions.device.added", {
                                                                 date: format.date(passkey.addedAt)
-                                                            })}>
+                                                            })}
+                                                        >
                                                             {t("sessions.device.added", {
                                                                 date: format.date(passkey.addedAt)
                                                             })}

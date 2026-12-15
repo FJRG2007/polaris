@@ -4,7 +4,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { losesHistory, signOutLosesHistory, type SignOutSources } from "@/lib/chat/e2ee/sign-out-risk";
+import {
+    losesHistory,
+    signOutLosesHistory,
+    type SignOutSources
+} from "@/lib/chat/e2ee/sign-out-risk";
 
 const USER = "0190f0a0-0000-7000-8000-0000000000a1";
 const alone = { holdsDevice: true, sealedHistory: true, otherDevices: 0, backup: false };
@@ -43,9 +47,19 @@ describe("asking before a sign-out", () => {
     });
 
     it("signs out without a word when another device holds it, a backup exists, or there is nothing sealed", async () => {
-        expect(await signOutLosesHistory(USER, sources({ risk: async () => ({ otherDevices: 2, sealedGroups: true }) }))).toBe(false);
+        expect(
+            await signOutLosesHistory(
+                USER,
+                sources({ risk: async () => ({ otherDevices: 2, sealedGroups: true }) })
+            )
+        ).toBe(false);
         expect(await signOutLosesHistory(USER, sources({ backup: async () => true }))).toBe(false);
-        expect(await signOutLosesHistory(USER, sources({ risk: async () => ({ otherDevices: 0, sealedGroups: false }) }))).toBe(false);
+        expect(
+            await signOutLosesHistory(
+                USER,
+                sources({ risk: async () => ({ otherDevices: 0, sealedGroups: false }) })
+            )
+        ).toBe(false);
     });
 
     it("never asks a browser with no device for the account, and does not even ask the server", async () => {
@@ -64,23 +78,34 @@ describe("asking before a sign-out", () => {
     it("asks when the server cannot be reached and no backup is known, but not when one is", async () => {
         const offline = { risk: async () => Promise.reject(new Error("offline")) };
         expect(await signOutLosesHistory(USER, sources(offline))).toBe(true);
-        expect(await signOutLosesHistory(USER, sources({ ...offline, backup: async () => true }))).toBe(false);
+        expect(
+            await signOutLosesHistory(USER, sources({ ...offline, backup: async () => true }))
+        ).toBe(false);
         expect(await signOutLosesHistory(USER, sources({ risk: async () => null }))).toBe(true);
     });
 
     it("counts an unreadable backup as none", async () => {
-        expect(await signOutLosesHistory(USER, sources({ backup: async () => Promise.reject(new Error("x")) }))).toBe(true);
+        expect(
+            await signOutLosesHistory(
+                USER,
+                sources({ backup: async () => Promise.reject(new Error("x")) })
+            )
+        ).toBe(true);
     });
 });
 
 describe("its words", () => {
     it("exist in both languages, as a title, a description and a button, of similar length", async () => {
-        const en = (await import("../../../messages/en-US/components.json")).default.signOutLosesHistory;
-        const es = (await import("../../../messages/es-ES/components.json")).default.signOutLosesHistory;
+        const en = (await import("../../../messages/en-US/components.json")).default
+            .signOutLosesHistory;
+        const es = (await import("../../../messages/es-ES/components.json")).default
+            .signOutLosesHistory;
         for (const key of ["title", "description", "confirm"] as const) {
             expect(en[key].length).toBeGreaterThan(0);
             expect(es[key].length).toBeGreaterThan(0);
-            expect(Math.max(en[key].length, es[key].length) / Math.min(en[key].length, es[key].length)).toBeLessThan(1.5);
+            expect(
+                Math.max(en[key].length, es[key].length) / Math.min(en[key].length, es[key].length)
+            ).toBeLessThan(1.5);
         }
     });
 });

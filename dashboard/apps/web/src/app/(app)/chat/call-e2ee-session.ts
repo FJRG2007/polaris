@@ -37,12 +37,19 @@ export interface CallKeyProvider {
  * leaves a frame encrypted a moment earlier undecryptable; a slot per generation
  * lets the cryptor open either while the change goes round.
  */
-export function makeKeyProvider(lk: LiveKit): InstanceType<LiveKit["BaseKeyProvider"]> & CallKeyProvider {
+export function makeKeyProvider(
+    lk: LiveKit
+): InstanceType<LiveKit["BaseKeyProvider"]> & CallKeyProvider {
     class SlotKeyProvider extends lk.BaseKeyProvider {
         constructor() {
             // A wrong key is never "invalid": it is a frame from a generation
             // this browser has not been handed yet, and the next one opens.
-            super({ sharedKey: true, ratchetWindowSize: 0, failureTolerance: -1, keyringSize: e2ee.CALL_KEYRING_SIZE });
+            super({
+                sharedKey: true,
+                ratchetWindowSize: 0,
+                failureTolerance: -1,
+                keyringSize: e2ee.CALL_KEYRING_SIZE
+            });
         }
         async put(key: Uint8Array<ArrayBuffer>, slot: number): Promise<void> {
             const material = await lk.createKeyMaterialFromBuffer(key.buffer);
@@ -94,7 +101,9 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
 
     const announce = () =>
         room.localParticipant
-            .setAttributes({ [e2ee.CALL_KEY_ATTRIBUTE]: JSON.stringify({ v: 2, pub, epoch: bind?.epoch ?? null }) })
+            .setAttributes({
+                [e2ee.CALL_KEY_ATTRIBUTE]: JSON.stringify({ v: 2, pub, epoch: bind?.epoch ?? null })
+            })
             .catch(() => undefined);
 
     function peers(): Map<string, e2ee.CallKeyAnnounce> {
@@ -120,7 +129,9 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
                 await announce();
             }
         }
-        const current = new Set([...known].map(([identity, said]) => `${identity}|${said.pub}|${said.epoch ?? ""}`));
+        const current = new Set(
+            [...known].map(([identity, said]) => `${identity}|${said.pub}|${said.epoch ?? ""}`)
+        );
         if (keyed && !e2ee.membershipChanged(members, current)) return;
         generation += 1;
         const gen = generation;
@@ -134,7 +145,13 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
             [...known].map(async ([identity, said]) => {
                 const shared = bind && said.epoch === bind.epoch ? bind : null;
                 if (!shared) allBound = false;
-                const message = await e2ee.wrapCallKey(key, pub, said.pub, { room: roomName, gen, leader: self, to: identity, bind: shared });
+                const message = await e2ee.wrapCallKey(key, pub, said.pub, {
+                    room: roomName,
+                    gen,
+                    leader: self,
+                    to: identity,
+                    bind: shared
+                });
                 await room.localParticipant
                     .publishData(encoder.encode(JSON.stringify(message)), {
                         reliable: true,
@@ -147,7 +164,11 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
         if (!stopped && generation === gen) options.onLock(allBound ? "bound" : "on");
     }
 
-    async function opened(payload: Uint8Array, from: Participant | undefined, topic: string | undefined): Promise<void> {
+    async function opened(
+        payload: Uint8Array,
+        from: Participant | undefined,
+        topic: string | undefined
+    ): Promise<void> {
         if (topic !== e2ee.CALL_KEY_TOPIC || !from) return;
         const message = e2ee.readKeyMessage(payload);
         if (!message || message.to !== self) return;

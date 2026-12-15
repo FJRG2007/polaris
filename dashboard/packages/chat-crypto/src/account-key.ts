@@ -97,7 +97,9 @@ export interface AccountPublicKeys {
 }
 
 /** The account's ML-DSA-65 pair, derived from the account key like the Ed25519 one. Secret key is the caller's to wipe. */
-export async function accountPqSigningKeyPair(accountKey: Uint8Array): Promise<{ secretKey: Uint8Array; publicKey: Uint8Array }> {
+export async function accountPqSigningKeyPair(
+    accountKey: Uint8Array
+): Promise<{ secretKey: Uint8Array; publicKey: Uint8Array }> {
     const seed = await derive(accountKey, PQ_SIGN_LABEL);
     try {
         return ml_dsa65.keygen(seed);
@@ -108,7 +110,10 @@ export async function accountPqSigningKeyPair(accountKey: Uint8Array): Promise<{
 
 /** The key a rotation publishes: Ed25519 and ML-DSA-65 public keys, joined. */
 export async function accountHybridSignPublicKey(accountKey: Uint8Array): Promise<Uint8Array> {
-    const [{ publicKey: ed }, { publicKey: pq, secretKey }] = await Promise.all([accountSigningKeyPair(accountKey), accountPqSigningKeyPair(accountKey)]);
+    const [{ publicKey: ed }, { publicKey: pq, secretKey }] = await Promise.all([
+        accountSigningKeyPair(accountKey),
+        accountPqSigningKeyPair(accountKey)
+    ]);
     secretKey.fill(0);
     const joined = new Uint8Array(HYBRID_PUBLIC_BYTES);
     joined.set(ed);
@@ -128,7 +133,8 @@ export async function accountPublicKeys(accountKey: Uint8Array): Promise<Account
 
 /** The keys as a rotation publishes them: the signing key is the hybrid one. */
 export function hybridPublished(keys: AccountPublicKeys): AccountPublicKeys {
-    if (!keys.hybridSignPublicKey) throw new RangeError("These public keys carry no hybrid signing key");
+    if (!keys.hybridSignPublicKey)
+        throw new RangeError("These public keys carry no hybrid signing key");
     return { signPublicKey: keys.hybridSignPublicKey, hpkePublicKey: keys.hpkePublicKey };
 }
 
@@ -153,10 +159,15 @@ export interface AccountKeyVerifier {
  * values: no secret is compared.
  */
 export function samePublicKeys(a: AccountPublicKeys, b: AccountPublicKeys): boolean {
-    const equal = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((byte, index) => byte === y[index]);
+    const equal = (x: Uint8Array, y: Uint8Array) =>
+        x.length === y.length && x.every((byte, index) => byte === y[index]);
     const signing =
         equal(a.signPublicKey, b.signPublicKey) ||
-        (b.signPublicKey.length === HYBRID_PUBLIC_BYTES && a.hybridSignPublicKey !== undefined && equal(a.hybridSignPublicKey, b.signPublicKey)) ||
-        (a.signPublicKey.length === HYBRID_PUBLIC_BYTES && b.hybridSignPublicKey !== undefined && equal(b.hybridSignPublicKey, a.signPublicKey));
+        (b.signPublicKey.length === HYBRID_PUBLIC_BYTES &&
+            a.hybridSignPublicKey !== undefined &&
+            equal(a.hybridSignPublicKey, b.signPublicKey)) ||
+        (a.signPublicKey.length === HYBRID_PUBLIC_BYTES &&
+            b.hybridSignPublicKey !== undefined &&
+            equal(b.hybridSignPublicKey, a.signPublicKey));
     return signing && equal(a.hpkePublicKey, b.hpkePublicKey);
 }

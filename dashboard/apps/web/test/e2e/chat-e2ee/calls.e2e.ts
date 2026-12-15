@@ -49,8 +49,14 @@ let browser: Browser;
 const contexts: BrowserContext[] = [];
 const pages = new Map<string, Page>();
 
-async function device(label: string, username: keyof typeof seed.users, phone = false): Promise<Page> {
-    const context = phone ? await session.phoneContext(browser) : await session.personContext(browser);
+async function device(
+    label: string,
+    username: keyof typeof seed.users,
+    phone = false
+): Promise<Page> {
+    const context = phone
+        ? await session.phoneContext(browser)
+        : await session.personContext(browser);
     await context.grantPermissions(["camera", "microphone"]);
     await context.tracing.start({ screenshots: true, snapshots: true });
     contexts.push(context);
@@ -63,14 +69,23 @@ async function device(label: string, username: keyof typeof seed.users, phone = 
 async function lockOf(page: Page): Promise<{ words: string; hint: string }> {
     const status = page.getByRole("status").filter({ hasText: WORDS.encrypted }).first();
     await status.waitFor({ state: "visible", timeout: JOIN_MS });
-    return { words: (await status.innerText()).trim(), hint: (await status.getAttribute("title")) ?? "" };
+    return {
+        words: (await status.innerText()).trim(),
+        hint: (await status.getAttribute("title")) ?? ""
+    };
 }
 
 /** Decoded frames of every video playing a remote track on `page` (local previews are mirrored and muted). */
 async function remoteFrames(page: Page): Promise<number[]> {
     return page.evaluate(() =>
         [...document.querySelectorAll("video")]
-            .filter((video) => video.srcObject instanceof MediaStream && !video.srcObject.getTracks().some((track) => track.label.toLowerCase().includes("fake")))
+            .filter(
+                (video) =>
+                    video.srcObject instanceof MediaStream &&
+                    !video.srcObject
+                        .getTracks()
+                        .some((track) => track.label.toLowerCase().includes("fake"))
+            )
             .map((video) => video.getVideoPlaybackQuality().totalVideoFrames)
     );
 }
@@ -108,7 +123,12 @@ async function tracksEncrypted(expectedParticipants: number): Promise<void> {
                     if (people.length !== expectedParticipants) continue;
                     const tracks = people.flatMap((person) => person.tracks);
                     if (!tracks.length) continue;
-                    return tracks.every((track) => track.encryption === 1) ? "all encrypted" : `clear: ${tracks.filter((t) => t.encryption !== 1).map((t) => t.sid).join(",")}`;
+                    return tracks.every((track) => track.encryption === 1)
+                        ? "all encrypted"
+                        : `clear: ${tracks
+                              .filter((t) => t.encryption !== 1)
+                              .map((t) => t.sid)
+                              .join(",")}`;
                 }
                 return "no room with that many people yet";
             },
@@ -126,7 +146,10 @@ async function announcedEpochs(): Promise<string> {
             const announce = person.attributes?.[CALL_KEY_ATTRIBUTE];
             let epoch = "none";
             try {
-                epoch = String((JSON.parse(announce ?? "null") as { epoch?: string | null } | null)?.epoch ?? "null");
+                epoch = String(
+                    (JSON.parse(announce ?? "null") as { epoch?: string | null } | null)?.epoch ??
+                        "null"
+                );
             } catch {
                 epoch = "unreadable";
             }
@@ -140,7 +163,12 @@ beforeAll(async () => {
     mkdirSync(ARTIFACTS, { recursive: true });
     browser = await chromium.launch({
         headless: true,
-        args: ["--mute-audio", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
+        args: [
+            "--mute-audio",
+            "--use-fake-ui-for-media-stream",
+            "--use-fake-device-for-media-stream",
+            "--autoplay-policy=no-user-gesture-required"
+        ]
     });
 }, 120_000);
 
@@ -149,13 +177,17 @@ afterEach(async (context) => {
     const name = context.task.name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60);
     for (const [label, page] of pages) {
         if (page.isClosed()) continue;
-        await page.screenshot({ path: join(ARTIFACTS, `call-${name}-${label}.png`), fullPage: true }).catch(() => {});
+        await page
+            .screenshot({ path: join(ARTIFACTS, `call-${name}-${label}.png`), fullPage: true })
+            .catch(() => {});
     }
 });
 
 afterAll(async () => {
     for (const [index, context] of contexts.entries()) {
-        await context.tracing.stop({ path: join(ARTIFACTS, `trace-call-${index}.zip`) }).catch(() => {});
+        await context.tracing
+            .stop({ path: join(ARTIFACTS, `trace-call-${index}.zip`) })
+            .catch(() => {});
         await context.close().catch(() => {});
     }
     await browser?.close();
@@ -190,11 +222,18 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
                     async () => {
                         const hint = (await lockOf(page)).hint;
                         const epochs = await announcedEpochs();
-                        if (epochs !== last) console.log(`${who}: lock "${hint === WORDS.boundHint ? "bound" : hint === WORDS.onHint ? "on" : hint}", announced epochs ${epochs}`);
+                        if (epochs !== last)
+                            console.log(
+                                `${who}: lock "${hint === WORDS.boundHint ? "bound" : hint === WORDS.onHint ? "on" : hint}", announced epochs ${epochs}`
+                            );
                         last = epochs;
                         return hint;
                     },
-                    { timeout: 30_000, interval: 500, message: `${who}: the call bound to the conversation's own keys` }
+                    {
+                        timeout: 30_000,
+                        interval: 500,
+                        message: `${who}: the call bound to the conversation's own keys`
+                    }
                 )
                 .toBe(WORDS.boundHint);
         }
@@ -210,9 +249,14 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
         // Encrypted once its key arrives: bound when it joined the group on
         // opening, exchanged between the people in the call otherwise.
         await expect
-            .poll(async () => [WORDS.boundHint, WORDS.onHint].includes((await lockOf(phone)).hint), { timeout: 30_000, interval: 500, message: "the phone's lock" })
+            .poll(
+                async () => [WORDS.boundHint, WORDS.onHint].includes((await lockOf(phone)).hint),
+                { timeout: 30_000, interval: 500, message: "the phone's lock" }
+            )
             .toBe(true);
-        console.log(`Phone: lock "${(await lockOf(phone)).hint === WORDS.boundHint ? "bound" : "on"}", announced epochs ${await announcedEpochs()}`);
+        console.log(
+            `Phone: lock "${(await lockOf(phone)).hint === WORDS.boundHint ? "bound" : "on"}", announced epochs ${await announcedEpochs()}`
+        );
         // Joining a running call opens no camera (channel-header.tsx): the
         // phone turns its own on, so there is a picture of it for Cal to decode.
         await phone.getByRole("button", { name: WORDS.cameraOn, exact: true }).first().click();

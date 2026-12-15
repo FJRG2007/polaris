@@ -44,12 +44,23 @@ export interface SignOutSources {
  * yes, because asking the reader once is cheaper than erasing their history
  * unasked; a backup that cannot be read counts as none for the same reason.
  */
-export async function signOutLosesHistory(userId: string, sources: SignOutSources = pageSources()): Promise<boolean> {
+export async function signOutLosesHistory(
+    userId: string,
+    sources: SignOutSources = pageSources()
+): Promise<boolean> {
     const device = sources.deviceHere(userId);
     if (!device) return false;
-    const [risk, backup] = await Promise.all([sources.risk(device).catch(() => null), sources.backup().catch(() => false)]);
+    const [risk, backup] = await Promise.all([
+        sources.risk(device).catch(() => null),
+        sources.backup().catch(() => false)
+    ]);
     if (!risk) return !backup;
-    return losesHistory({ holdsDevice: true, sealedHistory: risk.sealedGroups, otherDevices: risk.otherDevices, backup });
+    return losesHistory({
+        holdsDevice: true,
+        sealedHistory: risk.sealedGroups,
+        otherDevices: risk.otherDevices,
+        backup
+    });
 }
 
 function pageSources(): SignOutSources {
@@ -71,7 +82,10 @@ function pageSources(): SignOutSources {
         backup: async () => {
             const { kitStatus } = await import("./recovery-kit-client");
             const status = await kitStatus();
-            return status.kind !== "none" && (status.saved || status.locks.password || status.locks.passkey);
+            return (
+                status.kind !== "none" &&
+                (status.saved || status.locks.password || status.locks.passkey)
+            );
         }
     };
 }

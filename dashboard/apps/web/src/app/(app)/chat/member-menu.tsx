@@ -203,7 +203,10 @@ const PRESS = {
 
 /** What the menu reads from the chat state: who is blocked or a friend, and the
  *  spaces somebody could be invited to. */
-export type MemberMenuPeople = Pick<ReturnType<typeof useChat>, "spaces" | "blocked" | "friends" | "refresh">;
+export type MemberMenuPeople = Pick<
+    ReturnType<typeof useChat>,
+    "spaces" | "blocked" | "friends" | "refresh"
+>;
 
 type MemberMenuProps = {
     member: MenuPerson;

@@ -55,7 +55,9 @@ function secret(words: string): string {
 
 /** A device of its own: its own storage and keys, with every request body kept. */
 async function device(label: string, phone = false): Promise<BrowserContext> {
-    const context = phone ? await session.phoneContext(browser) : await session.personContext(browser);
+    const context = phone
+        ? await session.phoneContext(browser)
+        : await session.personContext(browser);
     await context.tracing.start({ screenshots: true, snapshots: true });
     context.on("request", (request) => {
         const body = request.postDataBuffer();
@@ -103,13 +105,17 @@ afterEach(async (context) => {
     const name = context.task.name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60);
     for (const [label, page] of pages) {
         if (page.isClosed()) continue;
-        await page.screenshot({ path: join(ARTIFACTS, `edge-${name}-${label}.png`), fullPage: true }).catch(() => {});
+        await page
+            .screenshot({ path: join(ARTIFACTS, `edge-${name}-${label}.png`), fullPage: true })
+            .catch(() => {});
     }
 });
 
 afterAll(async () => {
     for (const [index, context] of contexts.entries()) {
-        await context.tracing.stop({ path: join(ARTIFACTS, `trace-edge-${index}.zip`) }).catch(() => {});
+        await context.tracing
+            .stop({ path: join(ARTIFACTS, `trace-edge-${index}.zip`) })
+            .catch(() => {});
         await context.close().catch(() => {});
     }
     await browser?.close();
@@ -132,7 +138,10 @@ describe("sealed chat at its edges", () => {
         await una.context().setOffline(true);
         await session.send(una, offline);
         await una.waitForTimeout(3_000);
-        expect(await server.messagesBy(channel, seed.users.una), "a message stored while the browser was offline").toBe(before);
+        expect(
+            await server.messagesBy(channel, seed.users.una),
+            "a message stored while the browser was offline"
+        ).toBe(before);
         await una.context().setOffline(false);
         await expect
             .poll(
@@ -140,13 +149,21 @@ describe("sealed chat at its edges", () => {
                     await retryIfAsked(una, offline);
                     return server.messagesBy(channel, seed.users.una);
                 },
-                { timeout: 60_000, message: "the offline message stored once the connection is back" }
+                {
+                    timeout: 60_000,
+                    message: "the offline message stored once the connection is back"
+                }
             )
             .toBeGreaterThan(before);
         await session.seen(vic, offline, DELIVERY_MS);
         await vic.waitForTimeout(3_000);
-        expect(await server.messagesBy(channel, seed.users.una), "the offline message stored once, not twice").toBe(before + 1);
-        expect(await shown(vic, offline), "the offline message shown once on the other side").toBe(1);
+        expect(
+            await server.messagesBy(channel, seed.users.una),
+            "the offline message stored once, not twice"
+        ).toBe(before + 1);
+        expect(await shown(vic, offline), "the offline message shown once on the other side").toBe(
+            1
+        );
         await session.openChat(vic, channel);
         await session.seen(vic, offline, DELIVERY_MS);
         expect(await shown(vic, offline), "the offline message once after a reload").toBe(1);
@@ -196,10 +213,16 @@ describe("sealed chat at its edges", () => {
         for (const body of history) await exchange(desk, [xia], body);
         lostHistory = history;
         await expect
-            .poll(() => server.messagesBy(channel, seed.users.wes), { timeout: DELIVERY_MS, message: "the history stored" })
+            .poll(() => server.messagesBy(channel, seed.users.wes), {
+                timeout: DELIVERY_MS,
+                message: "the history stored"
+            })
             .toBeGreaterThanOrEqual(history.length);
         const code = await keys.createRecoveryKit(desk);
-        const lostDevices = await prisma.mlsDevice.findMany({ where: { userId: seed.users.wes }, select: { device: true } });
+        const lostDevices = await prisma.mlsDevice.findMany({
+            where: { userId: seed.users.wes },
+            select: { device: true }
+        });
         expect(lostDevices.length, "the lost computer's device record").toBeGreaterThan(0);
 
         // Lost: the browser is gone with everything in it, and nothing of it stays open.
@@ -220,36 +243,75 @@ describe("sealed chat at its edges", () => {
         // with no question: only the rows not marked "This device" are pressed.
         const others = phone
             .locator("tr")
-            .filter({ hasNot: phone.getByText(session.componentText("sessionsTable.thisDevice"), { exact: true }) })
+            .filter({
+                hasNot: phone.getByText(session.componentText("sessionsTable.thisDevice"), {
+                    exact: true
+                })
+            })
             .getByRole("button", { name: /^Sign .* out$/ });
         await others.first().waitFor({ state: "visible", timeout: 30_000 });
         const before = await others.count();
         await others.first().click();
-        const ask = phone.getByRole("dialog", { name: session.securityText("sessions.revoke.title") });
+        const ask = phone.getByRole("dialog", {
+            name: session.securityText("sessions.revoke.title")
+        });
         await ask.waitFor({ state: "visible", timeout: 30_000 });
-        await ask.getByRole("button", { name: session.securityText("sessions.revoke.confirm"), exact: true }).click();
+        await ask
+            .getByRole("button", {
+                name: session.securityText("sessions.revoke.confirm"),
+                exact: true
+            })
+            .click();
         await session.confirmItIsYou(phone, ask);
-        await expect.poll(() => others.count(), { timeout: 30_000, message: "the lost browser's session listed" }).toBeLessThan(before);
+        await expect
+            .poll(() => others.count(), {
+                timeout: 30_000,
+                message: "the lost browser's session listed"
+            })
+            .toBeLessThan(before);
 
         // Retired at once: its device record and key packages are gone, so no group adds it again,
         // and the next send drops its leaf.
         const lost = lostDevices.map((row) => row.device);
         // What the server held when it signed the lost one out, printed so a failure says which side kept it.
-        const held = await prisma.mlsDevice.findMany({ where: { userId: seed.users.wes }, select: { device: true, sessionId: true } });
-        const live = await prisma.session.findMany({ where: { userId: seed.users.wes }, select: { id: true } });
-        console.log(`wes after the sign-out: devices ${JSON.stringify(held)}; sessions ${JSON.stringify(live.map((row) => row.id))}`);
+        const held = await prisma.mlsDevice.findMany({
+            where: { userId: seed.users.wes },
+            select: { device: true, sessionId: true }
+        });
+        const live = await prisma.session.findMany({
+            where: { userId: seed.users.wes },
+            select: { id: true }
+        });
+        console.log(
+            `wes after the sign-out: devices ${JSON.stringify(held)}; sessions ${JSON.stringify(live.map((row) => row.id))}`
+        );
         await expect
-            .poll(() => prisma.mlsDevice.count({ where: { userId: seed.users.wes, device: { in: lost } } }), {
-                timeout: 30_000,
-                message: "the lost browser's device record"
-            })
+            .poll(
+                () =>
+                    prisma.mlsDevice.count({
+                        where: { userId: seed.users.wes, device: { in: lost } }
+                    }),
+                {
+                    timeout: 30_000,
+                    message: "the lost browser's device record"
+                }
+            )
             .toBe(0);
-        expect(await prisma.mlsKeyPackage.count({ where: { userId: seed.users.wes, device: { in: lost } } }), "the lost browser's key packages").toBe(0);
+        expect(
+            await prisma.mlsKeyPackage.count({
+                where: { userId: seed.users.wes, device: { in: lost } }
+            }),
+            "the lost browser's key packages"
+        ).toBe(0);
         const cutAt = new Date();
         await session.openChat(phone, channel);
         await exchange(xia, [phone], `${tag} after the lost one was signed out`);
         const welcomed = await prisma.mlsGroupEvent.count({
-            where: { channelId: channel, createdAt: { gte: cutAt }, recipient: { in: lost.map((name) => `${seed.users.wes}/${name}`) } }
+            where: {
+                channelId: channel,
+                createdAt: { gte: cutAt },
+                recipient: { in: lost.map((name) => `${seed.users.wes}/${name}`) }
+            }
         });
         expect(welcomed, "anything addressed to the lost browser after it was signed out").toBe(0);
     }, 600_000);
@@ -259,24 +321,48 @@ describe("sealed chat at its edges", () => {
         const tag = session.tag("ec");
         const phone = pages.get("wes-phone") ?? (await as("wes-phone", "wes", true));
         const xia = await as("xia", "xia");
-        const before = await prisma.chatAccountKey.findUnique({ where: { userId: seed.users.wes }, select: { akVersion: true, hpkePublicKey: true } });
+        const before = await prisma.chatAccountKey.findUnique({
+            where: { userId: seed.users.wes },
+            select: { akVersion: true, hpkePublicKey: true }
+        });
         expect(before, "Wes's account key").toBeTruthy();
 
         await phone.goto("/account/security#rotate-keys");
-        await phone.getByRole("button", { name: session.securityText("keyRotation.rotate"), exact: true }).first().click();
-        const dialog = phone.getByRole("dialog", { name: session.securityText("keyRotation.dialogTitle") });
+        await phone
+            .getByRole("button", { name: session.securityText("keyRotation.rotate"), exact: true })
+            .first()
+            .click();
+        const dialog = phone.getByRole("dialog", {
+            name: session.securityText("keyRotation.dialogTitle")
+        });
         await dialog.waitFor({ state: "visible", timeout: 30_000 });
         const password = dialog.locator('input[type="password"]');
         if (await password.count()) await password.fill(process.env.E2E_PASSWORD ?? "");
-        await dialog.getByRole("button", { name: session.securityText("keyRotation.confirm"), exact: true }).click();
-        await session.confirmItIsYou(phone, dialog.getByRole("button", { name: session.securityText("keyRotation.confirm"), exact: true }));
-        await dialog.getByText(session.securityText("keyRotation.done")).waitFor({ state: "visible", timeout: KEY_MS });
+        await dialog
+            .getByRole("button", { name: session.securityText("keyRotation.confirm"), exact: true })
+            .click();
+        await session.confirmItIsYou(
+            phone,
+            dialog.getByRole("button", {
+                name: session.securityText("keyRotation.confirm"),
+                exact: true
+            })
+        );
+        await dialog
+            .getByText(session.securityText("keyRotation.done"))
+            .waitFor({ state: "visible", timeout: KEY_MS });
         await phone.keyboard.press("Escape");
         await dialog.waitFor({ state: "hidden", timeout: 30_000 });
 
-        const after = await prisma.chatAccountKey.findUnique({ where: { userId: seed.users.wes }, select: { akVersion: true, hpkePublicKey: true } });
+        const after = await prisma.chatAccountKey.findUnique({
+            where: { userId: seed.users.wes },
+            select: { akVersion: true, hpkePublicKey: true }
+        });
         expect(after?.akVersion, "the account key's version").toBe((before?.akVersion ?? 0) + 1);
-        expect(Buffer.from(after!.hpkePublicKey).equals(Buffer.from(before!.hpkePublicKey)), "the published key changed").toBe(false);
+        expect(
+            Buffer.from(after!.hpkePublicKey).equals(Buffer.from(before!.hpkePublicKey)),
+            "the published key changed"
+        ).toBe(false);
 
         await session.openChat(phone, channel);
         for (const body of lostHistory) await session.seen(phone, body, KEY_MS);
@@ -304,15 +390,34 @@ describe("sealed chat at its edges", () => {
         // Ari leaves the group. A group has no removals (`removeChannelMember`): whoever
         // goes, goes themselves, so this is the one way a member stops being one.
         const removedAt = new Date();
-        await ari.getByRole("button", { name: session.text("channelHeader.moreForThisConversation"), exact: true }).first().click();
-        await ari.getByRole("menuitem", { name: session.text("channelHeader.leaveThisGroup"), exact: true }).click();
-        const leave = ari.getByRole("dialog", { name: session.text("leave.group.title") });
-        await leave.getByRole("button", { name: session.text("leave.group.confirm"), exact: true }).click();
-        await expect
-            .poll(() => prisma.chatChannelMember.count({ where: { channelId: channel, userId: seed.users.ari } }), {
-                timeout: 30_000,
-                message: "Ari's membership"
+        await ari
+            .getByRole("button", {
+                name: session.text("channelHeader.moreForThisConversation"),
+                exact: true
             })
+            .first()
+            .click();
+        await ari
+            .getByRole("menuitem", {
+                name: session.text("channelHeader.leaveThisGroup"),
+                exact: true
+            })
+            .click();
+        const leave = ari.getByRole("dialog", { name: session.text("leave.group.title") });
+        await leave
+            .getByRole("button", { name: session.text("leave.group.confirm"), exact: true })
+            .click();
+        await expect
+            .poll(
+                () =>
+                    prisma.chatChannelMember.count({
+                        where: { channelId: channel, userId: seed.users.ari }
+                    }),
+                {
+                    timeout: 30_000,
+                    message: "Ari's membership"
+                }
+            )
             .toBe(0);
 
         const after = [`${tag} after Ari left 1`, `${tag} after Ari left 2`];
@@ -322,10 +427,17 @@ describe("sealed chat at its edges", () => {
 
         // Ari: nothing on screen, not after a reload either.
         await ari.waitForTimeout(3_000);
-        for (const body of after) expect(await shown(ari, body), `"${body}" on the screen of the member who left`).toBe(0);
+        for (const body of after)
+            expect(await shown(ari, body), `"${body}" on the screen of the member who left`).toBe(
+                0
+            );
         await ari.goto(`/chat/c/${channel}`);
         await ari.waitForTimeout(5_000);
-        for (const body of after) expect(await shown(ari, body), `"${body}" on the screen of the member who left after a reload`).toBe(0);
+        for (const body of after)
+            expect(
+                await shown(ari, body),
+                `"${body}" on the screen of the member who left after a reload`
+            ).toBe(0);
 
         // Nor as a key: every message after is under an epoch no history key of Ari's opens.
         // The group's own notices (who left) are the server's and never sealed;
@@ -335,23 +447,47 @@ describe("sealed chat at its edges", () => {
             select: { kind: true, e2eeEpoch: true, body: true, e2eeCiphertext: true }
         });
         const notices = sentAfter.filter((row) => row.kind === "system");
-        for (const row of notices) for (const body of after) expect(row.body, "a notice of the group").not.toContain(body);
+        for (const row of notices)
+            for (const body of after) expect(row.body, "a notice of the group").not.toContain(body);
         const sealedAfter = sentAfter.filter((row) => row.kind !== "system");
-        expect(sealedAfter.length, "the messages sent after the removal").toBeGreaterThanOrEqual(after.length);
+        expect(sealedAfter.length, "the messages sent after the removal").toBeGreaterThanOrEqual(
+            after.length
+        );
         for (const row of sealedAfter) {
-            expect(row.e2eeCiphertext?.length, "a message after the removal is sealed").toBeGreaterThan(0);
+            expect(
+                row.e2eeCiphertext?.length,
+                "a message after the removal is sealed"
+            ).toBeGreaterThan(0);
             expect(row.body, "a message after the removal holds no words").toBe("");
         }
-        const epochs = [...new Set(sealedAfter.map((row) => row.e2eeEpoch).filter((epoch): epoch is bigint => epoch !== null))];
+        const epochs = [
+            ...new Set(
+                sealedAfter
+                    .map((row) => row.e2eeEpoch)
+                    .filter((epoch): epoch is bigint => epoch !== null)
+            )
+        ];
         expect(
-            await prisma.chatHistoryKey.count({ where: { channelId: channel, epoch: { in: epochs }, recipient: seed.users.ari } }),
+            await prisma.chatHistoryKey.count({
+                where: { channelId: channel, epoch: { in: epochs }, recipient: seed.users.ari }
+            }),
             "history keys of the epochs after the leave sealed to the member who left"
         ).toBe(0);
-        const ariDevices = (await prisma.mlsDevice.findMany({ where: { userId: seed.users.ari }, select: { device: true } })).map(
-            (row) => `${seed.users.ari}/${row.device}`
-        );
+        const ariDevices = (
+            await prisma.mlsDevice.findMany({
+                where: { userId: seed.users.ari },
+                select: { device: true }
+            })
+        ).map((row) => `${seed.users.ari}/${row.device}`);
         expect(
-            await prisma.mlsGroupEvent.count({ where: { channelId: channel, createdAt: { gte: removedAt }, kind: "welcome", recipient: { in: ariDevices } } }),
+            await prisma.mlsGroupEvent.count({
+                where: {
+                    channelId: channel,
+                    createdAt: { gte: removedAt },
+                    kind: "welcome",
+                    recipient: { in: ariDevices }
+                }
+            }),
             "a welcome back into the group for the member who left"
         ).toBe(0);
 
@@ -360,7 +496,10 @@ describe("sealed chat at its edges", () => {
         pages.set("zoe-laptop", back);
         await session.openChat(back, channel);
         for (const body of [`${tag} all four`, ...after]) await session.seen(back, body, KEY_MS);
-        expect(await back.getByText(STRINGS.waiting).count(), "rows still waiting on the returning laptop").toBe(0);
+        expect(
+            await back.getByText(STRINGS.waiting).count(),
+            "rows still waiting on the returning laptop"
+        ).toBe(0);
         await exchange(back, [yan, zoe], `${tag} the laptop is back`);
     }, 600_000);
 
@@ -386,7 +525,11 @@ describe("sealed chat at its edges", () => {
             await row.click({ button: "right" });
             // A menu on a computer, a sheet of buttons on a phone.
             const edit = new RegExp(`^${session.text("messageMenu.edit")}`);
-            await page.getByRole("menuitem", { name: edit }).or(page.getByRole("dialog").getByRole("button", { name: edit })).first().click();
+            await page
+                .getByRole("menuitem", { name: edit })
+                .or(page.getByRole("dialog").getByRole("button", { name: edit }))
+                .first()
+                .click();
             const editor = session.composer(page);
             await expect.poll(() => editor.innerText(), { timeout: 10_000 }).toContain(original);
             await editor.click();
@@ -400,7 +543,11 @@ describe("sealed chat at its edges", () => {
             const desk = await shown(page, fromDesk);
             const phone = await shown(page, fromPhone);
             const first = await shown(page, original);
-            return desk + phone === 1 && first === 0 ? (desk ? "desk" : "phone") : `desk ${desk}, phone ${phone}, original ${first}`;
+            return desk + phone === 1 && first === 0
+                ? desk
+                    ? "desk"
+                    : "phone"
+                : `desk ${desk}, phone ${phone}, original ${first}`;
         };
         let winner = "";
         await expect
@@ -408,7 +555,9 @@ describe("sealed chat at its edges", () => {
                 async () => {
                     const seen = await Promise.all([desk, phone, hal].map(shownOn));
                     winner = seen[0]!;
-                    return seen.every((entry) => entry === seen[0] && (entry === "desk" || entry === "phone"));
+                    return seen.every(
+                        (entry) => entry === seen[0] && (entry === "desk" || entry === "phone")
+                    );
                 },
                 { timeout: 60_000, interval: 1_000 }
             )
@@ -425,12 +574,18 @@ describe("sealed chat at its edges", () => {
         expect(secrets.length, "words sealed in this file").toBeGreaterThan(10);
         expect(sentBodies.length, "request bodies recorded").toBeGreaterThan(50);
         for (const body of sentBodies) {
-            for (const words of secrets) expect(body.includes(Buffer.from(words)), `"${words}" in a request body`).toBe(false);
-            for (const bytes of secretBytes) expect(body.includes(bytes), "a sealed file's bytes in a request body").toBe(false);
+            for (const words of secrets)
+                expect(body.includes(Buffer.from(words)), `"${words}" in a request body`).toBe(
+                    false
+                );
+            for (const bytes of secretBytes)
+                expect(body.includes(bytes), "a sealed file's bytes in a request body").toBe(false);
         }
 
         // Every text and byte column of every table, searched in the database itself.
-        const columns = await prisma.$queryRaw<{ table_name: string; column_name: string; data_type: string }[]>`
+        const columns = await prisma.$queryRaw<
+            { table_name: string; column_name: string; data_type: string }[]
+        >`
             SELECT table_name, column_name, data_type FROM information_schema.columns
             WHERE table_schema = 'public' AND data_type IN ('text', 'character varying', 'bytea', 'jsonb', 'json')`;
         expect(columns.length, "columns searched").toBeGreaterThan(100);
@@ -439,19 +594,25 @@ describe("sealed chat at its edges", () => {
         const found: string[] = [];
         for (const column of columns) {
             const target = `${quote(column.table_name)}.${quote(column.column_name)}`;
-            const asBytes = column.data_type === "bytea" ? quote(column.column_name) : `convert_to(${quote(column.column_name)}::text, 'UTF8')`;
+            const asBytes =
+                column.data_type === "bytea"
+                    ? quote(column.column_name)
+                    : `convert_to(${quote(column.column_name)}::text, 'UTF8')`;
             for (const needle of needles) {
                 // Identifiers come from information_schema and are quoted; the needle is a bound parameter.
                 const rows = await prisma.$queryRawUnsafe<{ hit: number }[]>(
                     `SELECT 1 AS hit FROM ${quote(column.table_name)} WHERE position($1::bytea in ${asBytes}) > 0 LIMIT 1`,
                     needle
                 );
-                if (rows.length) found.push(`${target} holds ${needle.toString("utf8").slice(0, 40)}`);
+                if (rows.length)
+                    found.push(`${target} holds ${needle.toString("utf8").slice(0, 40)}`);
             }
         }
         expect(found, "sealed words or file bytes stored in the clear").toEqual([]);
 
         const log = server.serverLog();
-        if (log !== null) for (const words of secrets) expect(log.includes(words), `"${words}" in the dashboard's log`).toBe(false);
+        if (log !== null)
+            for (const words of secrets)
+                expect(log.includes(words), `"${words}" in the dashboard's log`).toBe(false);
     }, 900_000);
 });

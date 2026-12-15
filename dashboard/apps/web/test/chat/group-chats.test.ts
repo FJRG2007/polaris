@@ -45,7 +45,9 @@ vi.mock("@/lib/chat/attachments", () => ({
         written.filesDiscarded = [...(written.filesDiscarded ?? []), ...ids];
     }
 }));
-vi.mock("@/lib/chat/e2ee/sealed-conversation", () => ({ conversationSealed: async () => sealedNow }));
+vi.mock("@/lib/chat/e2ee/sealed-conversation", () => ({
+    conversationSealed: async () => sealedNow
+}));
 vi.mock("@/lib/avatar-service", () => ({ discardAvatars: async () => undefined }));
 vi.mock("@/lib/access/grants", () => ({ dropGrantsFor: async () => undefined }));
 
@@ -324,9 +326,13 @@ describe("leaving", () => {
     it("is refused to anybody but the owner of a sealed group, and to the owner of one that is not sealed", async () => {
         sealedNow = true;
         const grace = { id: "grace" };
-        await expect(chat.removeChannelMember(grace, "channel-1", "ada")).rejects.toThrow(/Only the person leaving/);
+        await expect(chat.removeChannelMember(grace, "channel-1", "ada")).rejects.toThrow(
+            /Only the person leaving/
+        );
         sealedNow = false;
-        await expect(chat.removeChannelMember(ada, "channel-1", "grace")).rejects.toThrow(/Only the person leaving/);
+        await expect(chat.removeChannelMember(ada, "channel-1", "grace")).rejects.toThrow(
+            /Only the person leaving/
+        );
         expect(written.removed).toBeUndefined();
     });
 
