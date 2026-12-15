@@ -22,6 +22,7 @@
  *   kai/lea   receipts.e2e.ts: Kai watches the ticks while Lea reads on her phone
  *   mia/noa   lifecycle.e2e.ts: a timer, clearing and deleting a sealed one-to-one
  *   oli/pia/rex  lifecycle.e2e.ts: three accounts in one sealed group
+ *   una/vic/wes  calls.e2e.ts: a one-to-one call answered, and a third joining a group call
  *
  * Fixture data only. Reads POLARIS_* from the environment and E2E_PASSWORD for
  * every account; writes the ids to E2E_SEED_FILE.
@@ -62,7 +63,10 @@ const PEOPLE = [
     { key: "noa", name: "Noa", admin: false },
     { key: "oli", name: "Oli", admin: false },
     { key: "pia", name: "Pia", admin: false },
-    { key: "rex", name: "Rex", admin: false }
+    { key: "rex", name: "Rex", admin: false },
+    { key: "una", name: "Una", admin: false },
+    { key: "vic", name: "Vic", admin: false },
+    { key: "wes", name: "Wes", admin: false }
 ];
 
 const auth = createAuth();
@@ -144,7 +148,9 @@ const channels = {
     receiptsPlain: await group("Receipts baseline", ids.kai, [ids.lea]),
     // lifecycle.e2e.ts: what happens to a sealed one-to-one over time, and a group of three accounts.
     lifecycle: await directMessage(ids.mia, ids.noa),
-    trio: await group("Sealed trio", ids.oli, [ids.pia, ids.rex])
+    trio: await group("Sealed trio", ids.oli, [ids.pia, ids.rex]),
+    callDirect: await directMessage(ids.una, ids.vic),
+    callGroup: await group("Call group", ids.una, [ids.vic, ids.wes])
 };
 
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).

@@ -6,8 +6,8 @@
  * frame, so reads overlap: joining alone fires one before the seat is taken
  * and another once it is. Answered out of order, the older read - a room with
  * nobody else in it yet - lands last and stays, and the people already in the
- * call only appear once something else makes the roster be read again. So only
- * the newest read is ever applied.
+ * call only appear once something else makes the roster be read again. So a
+ * read older than one already applied is dropped.
  *
  * And the call server can know about somebody the roster does not list yet: a
  * seat swept while its browser kept its connection, or a read answered just
@@ -17,19 +17,34 @@
  * Pure, so the rules can be checked without a call.
  */
 
-/** Hands out a number per read; only the last one handed out may be applied. */
+/**
+ * Hands out a number per read and lets a read land only when it is newer than
+ * the last one that landed.
+ *
+ * Newer than the last one applied, not the last one started: a newer read that
+ * never answers - a timeout, a dropped connection - must not throw away the
+ * older one that did. Held to "the last one started", a failed read after a
+ * good one left the roster empty and the people in the call without a tile
+ * until somebody else joined or left.
+ */
 export interface ReadGate {
     /** Start a read and get its ticket. */
     readonly next: () => number;
-    /** Whether a read with this ticket is still the newest one started. */
-    readonly current: (ticket: number) => boolean;
+    /** Whether a read with this ticket may be applied, marking it applied when
+     *  it may. False for a read older than one already applied. */
+    readonly land: (ticket: number) => boolean;
 }
 
 export function readGate(): ReadGate {
-    let latest = 0;
+    let started = 0;
+    let landed = 0;
     return {
-        next: () => ++latest,
-        current: (ticket) => ticket === latest
+        next: () => ++started,
+        land: (ticket) => {
+            if (ticket <= landed) return false;
+            landed = ticket;
+            return true;
+        }
     };
 }
 

@@ -47,7 +47,7 @@ import { MessageList } from "./message-list";
 import { useComposerEmoji, useSpaceEmojiScope } from "./space-emoji";
 import { actionFailureText, runAction } from "@/lib/run-action";
 import { useMessageDelete } from "./delete-message";
-import { useCallHold } from "./call-session";
+import { useCallHold, type CallSession } from "./call-session";
 import { readActivityCard } from "./activity-card-actions";
 import { requestActivityJoin } from "./activity-join";
 import { useCallHidden } from "./call-hidden";
@@ -133,6 +133,7 @@ import { forgetUnlockProof, unlockProofFor } from "./lock-session";
 import type { SharedKind } from "./conversation-info";
 import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
+import { expectedFrom, takeAnswered } from "./call-expected";
 import { fetchLiveCall } from "./chat-polls";
 import { liveWithoutDeparted, useDepartures } from "./call-departures";
 import { usePolarContext } from "@/components/polar/polar-state";
@@ -422,6 +423,21 @@ export function ChannelView({
     // their camera opened for them.
     const { call, session, enter, leave: leaveCall, withVideo } = useCallHold();
     const inCall = session?.channelId === channelId ? session.meetingId : null;
+    // The room as last listed, read by the answer that arrives with the address
+    // without making that effect run again each time the list changes.
+    const liveRef = useRef(live);
+    liveRef.current = live;
+    const heldSession = useRef(session);
+    heldSession.current = session;
+    /** Let go of a room drawn ahead of its seat when the seat was refused. Only
+     *  that one: a call entered since is somebody else's press. */
+    const abandon = useCallback(
+        (ahead: CallSession) => {
+            const now = heldSession.current;
+            if (now?.pending && now.meetingId === ahead.meetingId) leaveCall();
+        },
+        [leaveCall]
+    );
     // Whether the call here is ringing at this reader, for the stage over the
     // messages - see `call-stage`.
     const ringingHere = useRingingHere(channelId, viewerId, inCall);
@@ -1305,17 +1321,33 @@ export function ChannelView({
         if (answered.current === answering) return;
         answered.current = answering;
         router.replace(`/chat/c/${channelId}`, { scroll: false });
+        // Drawn now - the reader and whoever rang - and joined once the seat
+        // exists, so answering never shows an empty room - see `call-expected`.
+        const caller = takeAnswered(answering);
+        const expected = expectedFrom(liveRef.current, caller);
+        // Only from no call at all: a call somewhere else is kept until this one
+        // has its seat, so a refused answer does not cost the reader that one.
+        const ahead = heldSession.current
+            ? null
+            : { meetingId: answering, channelId, title: callTitle, pending: true, expected };
+        if (ahead) enter(ahead, false);
         void runAction(() => callRequests.startCall(channelId), setError).then((result) => {
             if (result?.error) setError(result.error);
             if (result?.meetingId) {
                 enter(
-                    { meetingId: result.meetingId, channelId, title: callTitle, ...placed(result) },
+                    {
+                        meetingId: result.meetingId,
+                        channelId,
+                        title: callTitle,
+                        expected,
+                        ...placed(result)
+                    },
                     false
                 );
-            }
+            } else if (ahead) abandon(ahead);
             checkCall();
         });
-    }, [answering, channelId, router, checkCall, enter, callTitle]);
+    }, [answering, channelId, router, checkCall, enter, abandon, callTitle]);
 
     /**
      * Arrived to answer somebody privately.
@@ -3371,11 +3403,28 @@ export function ChannelView({
 
     /** Start the call here, or walk into the one already running. */
     async function startCall(withVideo: boolean): Promise<void> {
+        // Joining a call already running draws it now - the reader and the room
+        // as the line over the conversation lists it, with whoever is ringing -
+        // and joins once the seat exists - see `call-expected`. Starting one
+        // waits: there is nobody to draw yet, and no meeting to name.
+        const caller =
+            ringingHere.ring && ringingHere.ring.callerId
+                ? { userId: ringingHere.ring.callerId, name: ringingHere.ring.name }
+                : null;
+        const expected = live && live.people.length > 0 ? expectedFrom(live, caller) : undefined;
+        const ahead =
+            live && expected && !session
+                ? { meetingId: live.meetingId, channelId, title: callTitle, pending: true, expected }
+                : null;
+        if (ahead) enter(ahead, withVideo);
         // Through `runAction`, which is the difference between a button that
         // says what went wrong and one that appears to do nothing: an action
         // that throws rather than returning an error would otherwise reject into
         // nowhere, and pressing Join would be silence.
         const result = await runAction(() => callRequests.startCall(channelId), setError);
+        if (!result || result.error || !result.meetingId) {
+            if (ahead) abandon(ahead);
+        }
         if (!result) return;
         // Said, not swallowed: a full voice room or a person who takes no calls
         // is a refusal the reader has to be able to read.
@@ -3385,7 +3434,13 @@ export function ChannelView({
         }
         if (result.meetingId) {
             enter(
-                { meetingId: result.meetingId, channelId, title: callTitle, ...placed(result) },
+                {
+                    meetingId: result.meetingId,
+                    channelId,
+                    title: callTitle,
+                    ...(expected ? { expected } : {}),
+                    ...placed(result)
+                },
                 withVideo
             );
             // Rung without a sound: they see the call, and the caller is told
@@ -3666,6 +3721,7 @@ export function ChannelView({
                             call={call}
                             meetingId={inCall}
                             viewerId={viewerId}
+                            expected={session?.expected}
                             // Bringing somebody into the call adds them to
                             // the conversation, so it answers to the same rule -
                             // except in a one-to-one, which nobody is added to:
