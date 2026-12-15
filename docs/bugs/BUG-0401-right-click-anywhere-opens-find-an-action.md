@@ -1,4 +1,4 @@
-# BUG-0400 - A right-click anywhere in a device plugin's editor opened "Find an action"
+# BUG-0401 - A right-click anywhere in a device plugin's editor opened "Find an action"
 
 - Reported: 2026-12-15 (owner)
 - Area: Device plugins; right-click menus

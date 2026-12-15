@@ -205,7 +205,7 @@ only; no code was copied.
   over a picture they take its tone. The styles 0-5 are passed to
   the firmware as they are; what each one draws has not been read.
   A color alone still left the line visible wherever the page drew something
-  under it (the volume bars, the meters), as a row of dashes (BUG-0399), so
+  under it (the volume bars, the meters), as a row of dashes (BUG-0400), so
   the knobs page is laid out around it: the bars end above `y = 206`, the
   buttons' names sit in the cells under the line and the page dots keep
   `x = 240` in a gap. Every frame also carries the lines itself, in the color

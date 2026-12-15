@@ -1303,7 +1303,7 @@ const MARGIN: usize = 16;
 /// The firmware draws its separators ([`display::SEPARATOR_ROW`]) over
 /// whatever is sent, in one color ([`page_separator`]); the image carries
 /// them in that same color, so the preview drawn from it (`latest_png`) is
-/// what the panel shows, line for line (BUG-0399).
+/// what the panel shows, line for line (BUG-0400).
 pub fn render(screen: &Screen) -> Option<IndexedFrame> {
     let mut frame = draw(screen)?;
     let line = page_separator_index(screen);

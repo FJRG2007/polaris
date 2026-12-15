@@ -1214,7 +1214,7 @@ fn every_page() -> Vec<(String, Screen)> {
     pages
 }
 
-/// BUG-0399: the firmware draws its separators over every page, so the
+/// BUG-0400: the firmware draws its separators over every page, so the
 /// preview (the image itself) carries them for the two to match - and on a
 /// plain look they are the background's own color, never black.
 #[test]
@@ -1237,7 +1237,7 @@ fn the_panel_shows_exactly_the_preview_on_every_page() {
     assert_eq!(page_separator(&page(40)), background);
 }
 
-/// BUG-0399: on the knobs page nothing crosses the firmware's separators -
+/// BUG-0400: on the knobs page nothing crosses the firmware's separators -
 /// the bars and meters end above the line, the names sit in its cells and the
 /// page dots leave its middle line in a gap - so on a plain look the lines
 /// are the background's color over background and cannot be seen.

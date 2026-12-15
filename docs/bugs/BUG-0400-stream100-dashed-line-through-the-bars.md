@@ -1,4 +1,4 @@
-# BUG-0399 - On the Stream 100, a dashed dark line still crosses the screen
+# BUG-0400 - On the Stream 100, a dashed dark line still crosses the screen
 
 - Reported: 2026-12-15 (owner, after BUG-0393's fix in plugin 0.1.46)
 - Area: Device plugins - Hercules Stream 100
