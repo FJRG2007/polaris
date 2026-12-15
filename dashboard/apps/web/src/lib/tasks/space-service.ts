@@ -326,8 +326,14 @@ export async function deleteSpace(spaceId: string): Promise<void> {
         prisma.task.findMany({ where: { spaceId }, select: { id: true } })
     ]);
     await prisma.taskSpace.delete({ where: { id: spaceId } });
-    await forgetSubject("task.task", tasks.map((task) => task.id));
-    await forgetSubject("task.folder", folders.map((folder) => folder.id));
+    await forgetSubject(
+        "task.task",
+        tasks.map((task) => task.id)
+    );
+    await forgetSubject(
+        "task.folder",
+        folders.map((folder) => folder.id)
+    );
     await forgetSubject("task.space", spaceId);
 }
 
@@ -876,7 +882,10 @@ export async function updateList(
 export async function deleteList(listId: string): Promise<void> {
     const tasks = await prisma.task.findMany({ where: { listId }, select: { id: true } });
     await prisma.taskList.delete({ where: { id: listId } });
-    await forgetSubject("task.task", tasks.map((task) => task.id));
+    await forgetSubject(
+        "task.task",
+        tasks.map((task) => task.id)
+    );
 }
 
 export interface ListDetail {
@@ -989,7 +998,9 @@ async function refuseTakenStatusName(
     });
     const own = exceptId ? statuses.find((status) => status.id === exceptId) : undefined;
     if (own && statusNameKey(own.name) === wanted) return;
-    const taken = statuses.find((status) => status.id !== exceptId && statusNameKey(status.name) === wanted);
+    const taken = statuses.find(
+        (status) => status.id !== exceptId && statusNameKey(status.name) === wanted
+    );
     if (taken) throw new TaskRefusal("refusals.statusNameTaken", { name: taken.name });
 }
 
@@ -1062,9 +1073,7 @@ export async function updateStatus(
  * spelled out on the button with the count on it.
  */
 export type ColumnWorkFate =
-    | { kind: "move"; replacementId: string }
-    | { kind: "archive" }
-    | { kind: "delete" };
+    { kind: "move"; replacementId: string } | { kind: "archive" } | { kind: "delete" };
 
 /**
  * Remove a column, and do the named thing with what was on it.
@@ -1110,7 +1119,10 @@ export async function deleteStatus(
             prisma.task.deleteMany({ where: { statusId, spaceId } }),
             prisma.taskStatus.deleteMany({ where: { id: statusId, spaceId } })
         ]);
-        await forgetSubject("task.task", tasks.map((task) => task.id));
+        await forgetSubject(
+            "task.task",
+            tasks.map((task) => task.id)
+        );
         return;
     }
 

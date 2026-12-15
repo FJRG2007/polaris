@@ -47,10 +47,17 @@ export function ReservedImage({
     return (
         <span
             data-image-state={state}
-            className={cn("relative block overflow-hidden", state !== "ready" && "bg-muted", !shaped && box, className)}
+            className={cn(
+                "relative block overflow-hidden",
+                state !== "ready" && "bg-muted",
+                !shaped && box,
+                className
+            )}
             style={shaped ? { aspectRatio: `${width} / ${height}` } : undefined}
         >
-            {state === "loading" && <span aria-hidden className="absolute inset-0 animate-pulse bg-muted" />}
+            {state === "loading" && (
+                <span aria-hidden className="absolute inset-0 animate-pulse bg-muted" />
+            )}
             {state === "failed" ? (
                 <ImageFailedMark />
             ) : (
@@ -63,7 +70,8 @@ export function ReservedImage({
                     // A picture the browser already had is complete before
                     // `onLoad` could be listened for.
                     ref={(node) => {
-                        if (node?.complete && node.naturalWidth > 0 && state === "loading") settle("ready");
+                        if (node?.complete && node.naturalWidth > 0 && state === "loading")
+                            settle("ready");
                     }}
                     onLoad={() => settle("ready")}
                     onError={() => settle("failed")}

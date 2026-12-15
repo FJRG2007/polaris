@@ -12,7 +12,9 @@ import { frameDocument } from "@/app/(app)/mail/frame-document";
 const ORIGIN = "https://polaris.example";
 
 function drawn(body: string, showRemote: boolean) {
-    const dom = new JSDOM(frameDocument(body, showRemote, "reader", ORIGIN), { runScripts: "dangerously" });
+    const dom = new JSDOM(frameDocument(body, showRemote, "reader", ORIGIN), {
+        runScripts: "dangerously"
+    });
     dom.window.parent.postMessage = (() => undefined) as never;
     return dom.window;
 }

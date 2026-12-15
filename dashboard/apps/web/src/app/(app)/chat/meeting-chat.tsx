@@ -150,7 +150,10 @@ export function MeetingChat({
                 members: (call.meeting?.participants ?? [])
                     .filter((person) => person.admission === "admitted" && person.userId !== null)
                     .map((person) => ({ id: person.userId!, name: person.name })),
-                authors: (lines ?? []).map((line) => ({ authorId: line.userId, authorName: line.name }))
+                authors: (lines ?? []).map((line) => ({
+                    authorId: line.userId,
+                    authorName: line.name
+                }))
             }),
         [call.meeting, lines]
     );
@@ -246,25 +249,25 @@ export function MeetingChat({
                                     person={{ id: line.userId, name: line.name }}
                                     className="flex shrink-0 self-start rounded-full"
                                 >
-                                <Avatar
-                                    decorated
-                                    size={22}
-                                    // Here or gone from this room, never the
-                                    // presence store's answer: inside a call its
-                                    // "on a call" badge says nothing.
-                                    presence={
-                                        present.has(line.participantId) ? "online" : "offline"
-                                    }
-                                    person={{
-                                        // Null for a guest, deliberately. There
-                                        // is no account behind them, so a face
-                                        // would be one request per line that can
-                                        // only ever be refused - the initials
-                                        // and the color come off the name.
-                                        id: line.userId,
-                                        name: line.name
-                                    }}
-                                />
+                                    <Avatar
+                                        decorated
+                                        size={22}
+                                        // Here or gone from this room, never the
+                                        // presence store's answer: inside a call its
+                                        // "on a call" badge says nothing.
+                                        presence={
+                                            present.has(line.participantId) ? "online" : "offline"
+                                        }
+                                        person={{
+                                            // Null for a guest, deliberately. There
+                                            // is no account behind them, so a face
+                                            // would be one request per line that can
+                                            // only ever be refused - the initials
+                                            // and the color come off the name.
+                                            id: line.userId,
+                                            name: line.name
+                                        }}
+                                    />
                                 </PersonPressable>
                                 <span className="min-w-0 flex-1">
                                     <span className="flex items-baseline gap-1.5">

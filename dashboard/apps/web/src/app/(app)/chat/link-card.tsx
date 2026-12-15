@@ -105,7 +105,8 @@ export function LinkCard({
      *  the link, as it is on a surface with no viewer. */
     onOpenImage?: (image: OpenedLinkImage) => void;
 }) {
-    if (preview.steam) return <SteamCard preview={preview} steam={preview.steam} onOpenImage={onOpenImage} />;
+    if (preview.steam)
+        return <SteamCard preview={preview} steam={preview.steam} onOpenImage={onOpenImage} />;
     return <PageCard preview={preview} onOpenImage={onOpenImage} />;
 }
 
@@ -216,7 +217,9 @@ function SteamCard({
                 (onOpenImage ? (
                     <button
                         type="button"
-                        onClick={() => onOpenImage({ url: imageOf(preview), name: imageName(preview) })}
+                        onClick={() =>
+                            onOpenImage({ url: imageOf(preview), name: imageName(preview) })
+                        }
                         aria-label={t("messageList.openNamed", { name: imageName(preview) })}
                         className="block w-full cursor-zoom-in rounded-md"
                     >
@@ -236,7 +239,12 @@ function SteamCard({
                         aria-hidden
                         className="block"
                     >
-                        <ReservedImage src={imageOf(preview)} alt="" box="aspect-[460/215] w-full" className="rounded-md" />
+                        <ReservedImage
+                            src={imageOf(preview)}
+                            alt=""
+                            box="aspect-[460/215] w-full"
+                            className="rounded-md"
+                        />
                     </a>
                 ))}
         </div>
@@ -405,7 +413,12 @@ function PageCard({
                         )}
                     >
                         {preview.hasImage && (
-                            <ReservedImage src={imageOf(preview)} alt="" box="size-full" className="absolute inset-0" />
+                            <ReservedImage
+                                src={imageOf(preview)}
+                                alt=""
+                                box="size-full"
+                                className="absolute inset-0"
+                            />
                         )}
                         <span className="absolute inset-0 flex items-center justify-center">
                             <span className="flex size-11 items-center justify-center rounded-full bg-background/80 text-foreground transition-transform group-hover/play:scale-110">
@@ -432,7 +445,12 @@ function PageCard({
                     aria-label={t("messageList.openNamed", { name: imageName(preview) })}
                     className="shrink-0 cursor-zoom-in rounded"
                 >
-                    <ReservedImage src={imageOf(preview)} alt={imageName(preview)} box="size-16" className="rounded" />
+                    <ReservedImage
+                        src={imageOf(preview)}
+                        alt={imageName(preview)}
+                        box="size-16"
+                        className="rounded"
+                    />
                 </button>
                 <a
                     href={preview.url}
@@ -455,7 +473,12 @@ function PageCard({
             className="mt-1 flex max-w-lg gap-3 rounded-md border border-border border-s-2 border-s-primary bg-card p-2 transition-colors hover:bg-card-hover"
         >
             {preview.hasImage && (
-                <ReservedImage src={imageOf(preview)} alt="" box="size-16" className="shrink-0 rounded" />
+                <ReservedImage
+                    src={imageOf(preview)}
+                    alt=""
+                    box="size-16"
+                    className="shrink-0 rounded"
+                />
             )}
             {details}
         </a>

@@ -43,7 +43,9 @@ describe("adding a status", () => {
         }
         expect(create).not.toHaveBeenCalled();
         // Only this space's statuses are compared.
-        expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { spaceId: SPACE } }));
+        expect(findMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { spaceId: SPACE } })
+        );
     });
 
     it("adds a name nobody in the space uses", async () => {
@@ -81,7 +83,10 @@ describe("two saves at once", () => {
         await createStatus(SPACE, "In review", "active", "#3b82f6");
         await updateStatus(SPACE, "s-done", { name: "Done", type: "closed", color: "#22c55e" });
         expect(executeRaw).toHaveBeenCalledTimes(2);
-        for (const [, key] of executeRaw.mock.calls) expect(key).toBe(`polaris.tasks.status-name:${SPACE}`);
-        expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(findMany.mock.invocationCallOrder[0]);
+        for (const [, key] of executeRaw.mock.calls)
+            expect(key).toBe(`polaris.tasks.status-name:${SPACE}`);
+        expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+            findMany.mock.invocationCallOrder[0]
+        );
     });
 });

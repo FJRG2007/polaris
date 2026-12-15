@@ -61,11 +61,21 @@ beforeEach(() => {
     task.updateMany.mockResolvedValue({ count: 0 });
 });
 
-const field = { name: "Impact", type: "text" as const, config: {}, required: false, showOnCard: false };
+const field = {
+    name: "Impact",
+    type: "text" as const,
+    config: {},
+    required: false,
+    showOnCard: false
+};
 
 describe("a status", () => {
     it("is renamed only inside the space that was authorized", async () => {
-        await spaces.updateStatus(SPACE, "st1", { name: "Doing", type: "active", color: "#3b82f6" });
+        await spaces.updateStatus(SPACE, "st1", {
+            name: "Doing",
+            type: "active",
+            color: "#3b82f6"
+        });
         expect(taskStatus.updateMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { id: "st1", spaceId: SPACE } })
         );
@@ -83,7 +93,9 @@ describe("a status", () => {
         expect(task.updateMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { statusId: "st1", spaceId: SPACE } })
         );
-        expect(taskStatus.deleteMany).toHaveBeenCalledWith({ where: { id: "st1", spaceId: SPACE } });
+        expect(taskStatus.deleteMany).toHaveBeenCalledWith({
+            where: { id: "st1", spaceId: SPACE }
+        });
     });
 
     it("takes the work with the column when that is what was asked for", async () => {
@@ -95,7 +107,9 @@ describe("a status", () => {
             where: { statusId: "st1", spaceId: SPACE }
         });
         expect(task.updateMany).not.toHaveBeenCalled();
-        expect(taskStatus.deleteMany).toHaveBeenCalledWith({ where: { id: "st1", spaceId: SPACE } });
+        expect(taskStatus.deleteMany).toHaveBeenCalledWith({
+            where: { id: "st1", spaceId: SPACE }
+        });
         // What names those tasks by id - grants, history, discussion - goes too.
         expect(forgetSubject).toHaveBeenCalledWith("task.task", ["t1", "t2"]);
     });

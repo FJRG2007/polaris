@@ -48,7 +48,12 @@ function steamPreview() {
 }
 
 function pagePreview() {
-    return { ...steamPreview(), url: "https://example.test/article", title: "An article", steam: null };
+    return {
+        ...steamPreview(),
+        url: "https://example.test/article",
+        title: "An article",
+        steam: null
+    };
 }
 
 /** A conversation's worth of wiring: the card, and the viewer it opens into. */
@@ -56,7 +61,10 @@ function Conversation({ preview }: { preview: Parameters<typeof LinkCard>[0]["pr
     const [viewing, setViewing] = useState<ViewedImage | null>(null);
     return (
         <>
-            <LinkCard preview={preview} onOpenImage={(image) => setViewing({ ...image, messageId: "m1" })} />
+            <LinkCard
+                preview={preview}
+                onOpenImage={(image) => setViewing({ ...image, messageId: "m1" })}
+            />
             <ImageViewer image={viewing} onClose={() => setViewing(null)} />
         </>
     );
@@ -91,7 +99,9 @@ describe("a link card's picture", () => {
     });
 
     it("stays part of the link where there is no viewer", () => {
-        const { container } = render(<LinkCard preview={steamPreview()} />, { wrapper: MessagesWrapper });
+        const { container } = render(<LinkCard preview={steamPreview()} />, {
+            wrapper: MessagesWrapper
+        });
         expect(screen.queryByRole("button")).toBeNull();
         expect(container.querySelector("img")?.closest("a")?.getAttribute("href")).toBe(
             "https://store.example.test/app/1/Example_Game/"
@@ -99,7 +109,9 @@ describe("a link card's picture", () => {
     });
 
     it("holds the store picture's room before it loads, then shows it", () => {
-        const { container } = render(<LinkCard preview={steamPreview()} />, { wrapper: MessagesWrapper });
+        const { container } = render(<LinkCard preview={steamPreview()} />, {
+            wrapper: MessagesWrapper
+        });
         const frame = container.querySelector("[data-image-state]")!;
         expect(frame.getAttribute("data-image-state")).toBe("loading");
         expect(frame.className).toContain("aspect-[460/215]");
@@ -112,7 +124,9 @@ describe("a link card's picture", () => {
     });
 
     it("keeps the frame and says so when the picture fails", () => {
-        const { container } = render(<LinkCard preview={pagePreview()} />, { wrapper: MessagesWrapper });
+        const { container } = render(<LinkCard preview={pagePreview()} />, {
+            wrapper: MessagesWrapper
+        });
         const frame = container.querySelector("[data-image-state]")!;
         expect(frame.className).toContain("size-16");
         fireEvent.error(frame.querySelector("img")!);
@@ -126,7 +140,14 @@ describe("a link card's picture", () => {
 describe("a picture with a known size", () => {
     it("is framed at its own shape before a byte of it arrives", () => {
         const { container } = render(
-            <ReservedImage src="/a.png" alt="A picture" width={1200} height={630} box="h-40 w-56" className="w-80" />,
+            <ReservedImage
+                src="/a.png"
+                alt="A picture"
+                width={1200}
+                height={630}
+                box="h-40 w-56"
+                className="w-80"
+            />,
             { wrapper: MessagesWrapper }
         );
         const frame = container.querySelector<HTMLElement>("[data-image-state]")!;
