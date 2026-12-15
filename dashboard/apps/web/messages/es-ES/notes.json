@@ -127,7 +127,7 @@
         "missingDescription": "Se eliminó o se archivó, o no está compartida contigo. Elige otra a la izquierda.",
         "openFailed": "No se pudo abrir esta nota. Comprueba la conexión y vuelve a intentarlo.",
         "loadingNote": "Abriendo la nota",
-        "bodyLabel": "Texto de la nota"
+        "bodyLabel": "Contenido"
     },
     "errors": {
         "linkUnavailable": "Este enlace no está disponible.",
@@ -236,21 +236,21 @@
         "deleteNamed": "Borrar {name} para siempre",
         "deleteForever": "Borrar para siempre",
         "deleteForeverBody": "No se puede deshacer. Las notas que había debajo se quedan donde están.",
-        "empty": "Vaciar papelera",
+        "empty": "Vaciar",
         "emptyConfirmTitle": "¿Vaciar la papelera?",
         "emptyConfirmQuestion": "{count, plural, one {# nota se borra} other {# notas se borran}} para siempre.",
         "emptyConfirmBody": "No se puede deshacer. Las notas de un cuaderno que solo puedes leer se quedan para sus miembros."
     },
     "header": {
-        "addIcon": "Añadir icono",
+        "addIcon": "Poner icono",
         "changeIcon": "Cambiar icono",
         "removeIcon": "Quitar",
         "typeIcon": "O escribe un emoji",
-        "addCover": "Añadir portada",
+        "addCover": "Portada",
         "changeCover": "Cambiar portada",
         "removeCover": "Quitar portada",
         "covers": {
-            "dawn": "Amanecer",
+            "dawn": "Alba",
             "ocean": "Océano",
             "forest": "Bosque",
             "ember": "Brasa",

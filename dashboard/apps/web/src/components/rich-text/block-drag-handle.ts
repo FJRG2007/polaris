@@ -100,11 +100,18 @@ export const BlockDragHandle = Extension.create<{ say: () => string }>({
                         view.dragging = { slice: selection.content(), move: true };
                     };
 
+                    // The editor clears its drag on a drop inside it; a drop anywhere else
+                    // ends on the grip, outside the editor's own listeners.
+                    const onDragEnd = () => {
+                        hide();
+                        view.dragging = null;
+                    };
+
                     host.addEventListener("mousemove", onMove);
                     host.addEventListener("mouseleave", hide);
                     view.dom.addEventListener("keydown", hide);
                     grip.addEventListener("dragstart", onDragStart);
-                    grip.addEventListener("dragend", hide);
+                    grip.addEventListener("dragend", onDragEnd);
 
                     return {
                         destroy() {

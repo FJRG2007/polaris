@@ -846,7 +846,7 @@
         "showDrawing": "Vista",
         "foldSection": "Plegar sección",
         "unfoldSection": "Desplegar sección",
-        "dragBlock": "Arrastra para mover"
+        "dragBlock": "Arrastrar"
     },
     "picker": {
         "remove": "Quitar a {name}",
