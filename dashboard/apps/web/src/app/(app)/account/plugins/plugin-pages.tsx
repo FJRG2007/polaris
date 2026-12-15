@@ -6,7 +6,7 @@
  * Add a page, the way Stream Deck keeps pages. The keys drawn below show the page picked here.
  */
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronLeft, ChevronRight, Copy, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
@@ -127,6 +127,7 @@ export function PluginPageBar({ values, page, onSelect, onRequest }: { values: R
     const t = useTranslations("account");
     const [confirm, confirmElement] = useConfirm();
     const [renaming, setRenaming] = useState<RenameAsk | null>(null);
+    const titleId = useId();
     const count = pluginPageCount(values);
     const pages = Array.from({ length: count }, (_, index) => index + 1);
     const full = count >= PLUGIN_PAGE_MAX;
@@ -144,10 +145,10 @@ export function PluginPageBar({ values, page, onSelect, onRequest }: { values: R
             : { onSelect: run };
 
     return (
-        <section aria-labelledby="plugin-pages-title" className="flex min-w-0 flex-col gap-2">
+        <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                    <h3 id="plugin-pages-title" className="truncate text-sm font-medium">
+                    <h3 id={titleId} className="truncate text-sm font-medium">
                         {say(t, "title")}
                     </h3>
                     <p className={settingType.hint}>{say(t, "hint")}</p>
@@ -157,12 +158,12 @@ export function PluginPageBar({ values, page, onSelect, onRequest }: { values: R
                     {say(t, "add")}
                 </Button>
             </div>
-            <div role="tablist" aria-label={say(t, "title")} className="flex min-w-0 flex-wrap items-center gap-1">
+            <ul aria-labelledby={titleId} className="flex min-w-0 flex-wrap items-center gap-1">
                 {pages.map((number) => {
                     const name = pageLabel(t, values, number);
                     const selected = number === page;
                     return (
-                        <div
+                        <li
                             key={number}
                             data-row
                             className={cn(
@@ -172,13 +173,12 @@ export function PluginPageBar({ values, page, onSelect, onRequest }: { values: R
                         >
                             <button
                                 type="button"
-                                role="tab"
-                                aria-selected={selected}
+                                aria-current={selected ? "true" : undefined}
                                 title={name}
                                 onClick={() => onSelect(number)}
                                 className={cn(
                                     settingType.body,
-                                    "min-w-0 truncate py-1 pl-3 pr-1",
+                                    "min-w-0 truncate py-1 ps-3 pe-1",
                                     selected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                                 )}
                             >
@@ -190,7 +190,7 @@ export function PluginPageBar({ values, page, onSelect, onRequest }: { values: R
                                         type="button"
                                         aria-label={say(t, "menu", { name })}
                                         title={say(t, "menu", { name })}
-                                        className="mr-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                        className="me-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                                     >
                                         <MoreHorizontal className="size-4" aria-hidden="true" />
                                     </button>
@@ -219,10 +219,10 @@ export function PluginPageBar({ values, page, onSelect, onRequest }: { values: R
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
-                        </div>
+                        </li>
                     );
                 })}
-            </div>
+            </ul>
             <RenameDialog ask={renaming} onClose={() => setRenaming(null)} onRename={(number, name) => onRequest({ op: "page-rename", page: number, name })} />
             {confirmElement}
         </section>

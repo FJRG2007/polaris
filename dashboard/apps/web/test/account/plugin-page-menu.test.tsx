@@ -53,7 +53,7 @@ describe("the pages section", () => {
     it("opens a page's menu on a right-click on that page", async () => {
         const stop = listenForRowMenus(document);
         render(<PluginPageBar values={{ "@pages": 2 }} page={1} onSelect={() => {}} onRequest={async () => null} />);
-        fireEvent.contextMenu(screen.getByRole("tab", { name: "plugins.pages.numbered 2" }), { button: 2, clientX: 40, clientY: 20 });
+        fireEvent.contextMenu(screen.getByRole("button", { name: "plugins.pages.numbered 2" }), { button: 2, clientX: 40, clientY: 20 });
         await screen.findByRole("menuitem", { name: "plugins.pages.rename" });
         stop();
     });

@@ -1375,7 +1375,6 @@ fn mixer_page(
     // when one of them has a name or an icon to show.
     let zone =
         buttons.iter().any(|name| !name.trim().is_empty()) || icons.iter().any(Option::is_some);
-    let bar_height = BAR_HEIGHT;
     for (index, knob) in knobs.iter().enumerate() {
         let left = index * COLUMN;
         let center = left + COLUMN / 2;
@@ -1405,8 +1404,8 @@ fn mixer_page(
             0
         };
         let bar_left = center - (BAR_WIDTH + meter_room) / 2;
-        bar(canvas, index, bar_left, bar_height);
-        meter(canvas, index, bar_left + BAR_WIDTH + METER_GAP, bar_height);
+        bar(canvas, index, bar_left, BAR_HEIGHT);
+        meter(canvas, index, bar_left + BAR_WIDTH + METER_GAP, BAR_HEIGHT);
         if zone {
             let zone_top = ZONE_TOP;
             let name = buttons[index].trim();

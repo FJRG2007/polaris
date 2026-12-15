@@ -76,7 +76,7 @@ describe("a device plugin's rail", () => {
         const sub = nav.pluginSubapp(manifest.id, pluginNavOf(manifest, installed, ALL_OFFERS, "es-ES"));
         const groups = (manifest.groups ?? []).map((group) => group.key);
         expect(groups).toHaveLength(8);
-        expect(sub.sections.filter((section) => section.group === "Settings").map((section) => section.href)).toEqual(groups.map((key) => `${BASE}/settings/${key}`));
+        expect(sub.sections.filter((section) => section.group === "Device").map((section) => section.href)).toEqual(groups.map((key) => `${BASE}/settings/${key}`));
         // Named by the plugin, in the reader's language.
         expect(sub.sections.find((section) => section.href === `${BASE}/settings/knobs`)?.label).toBe("Ruedas");
         expect(sub.sections.filter((section) => !section.group).map((section) => section.href)).toEqual([BASE, `${BASE}/profiles`, `${BASE}/actions`, `${BASE}/official`, `${BASE}/details`]);
