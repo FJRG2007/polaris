@@ -30,9 +30,9 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { takeFocus } from "@/main/window-front";
 import { handleOf, openLauncherOver } from "@/main/launcher-paste";
-import { app, BrowserWindow, clipboard, globalShortcut } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut } from "electron";
 import { sharedWindowsLister } from "@/main/game-detect";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawn, type ChildProcess } from "node:child_process";
 
 app.commandLine.appendSwitch("mute-audio");
@@ -228,6 +228,19 @@ function desktop(mode: "look" | "bring" | "order"): Promise<string> {
     return ask(mode);
 }
 
+/** A picture of the whole desktop into `QUICK_PASTE_SHOTS` (the CI job uploads it), when that is set. */
+async function shot(name: string): Promise<void> {
+    const folder = process.env.QUICK_PASTE_SHOTS;
+    if (!folder) return;
+    try {
+        mkdirSync(folder, { recursive: true });
+        const [screen] = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1280, height: 800 } });
+        if (screen) writeFileSync(join(folder, `${name}.png`), screen.thumbnail.toPNG());
+    } catch (caught) {
+        note(`no picture ${name}: ${caught instanceof Error ? caught.message : String(caught)}`);
+    }
+}
+
 /** What the launcher key's handler does here, as `toggleLauncher` does: look at what is in front, mask Alt, show. */
 let onKey: (() => void) | null = null;
 let lastHint: Promise<bigint> = Promise.resolve(0n);
@@ -254,6 +267,7 @@ async function pressLauncherKey(launcher: BrowserWindow, altUpAfterMs: number): 
     };
     await ask(`hotkey ${altUpAfterMs}`);
     const shown = await until(() => fired && launcher.isFocused() && !state.focused, 3000);
+    await shot(`after-key-${Date.now()}`);
     note(`after the key: look named ${await lastHint} | last page report ${Date.now() - state.seen} ms ago | order:${await desktop("order")}`);
     onKey = null;
     return shown;
@@ -284,6 +298,7 @@ async function oneBrowser(name: string, file: string, url: string): Promise<void
         // Setup: the browser must really be the window in front, as it is when somebody presses the launcher key in it.
         const setup = await desktop("bring");
         note(`${name}: setup: ${setup}`);
+        await shot(`${name}-setup`);
         const ready = setup.endsWith("page-is-front=True") && (await until(() => state.focused, 5000));
         check(`${name}: the page loaded with its text box focused`, ready, `seen=${state.seen > 0} focused=${state.focused}`);
         if (!ready) return;

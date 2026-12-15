@@ -129,6 +129,16 @@ jobs:
           cache-dependency-path: clients/desktop/package-lock.json
       - run: npm ci
       - run: npm run test:electron:quick-paste
+        env:
+          QUICK_PASTE_SHOTS: ${{ runner.temp }}/quick-paste-shots
+      - name: Pictures of the desktop during the cases
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-paste-shots
+          path: ${{ runner.temp }}/quick-paste-shots
+          if-no-files-found: ignore
+          retention-days: 7
 
   build:
     if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
