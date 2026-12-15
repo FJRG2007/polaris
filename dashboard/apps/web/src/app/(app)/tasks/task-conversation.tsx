@@ -22,6 +22,7 @@
  * two places to put a file on one task is one too many.
  */
 
+import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { formatBytes } from "@polaris/core";
@@ -155,6 +156,9 @@ export function ActivityStream({
 }) {
     const t = useTranslations("tasksDetail");
     const tc = useTranslations("common");
+    const tChat = useTranslations("chat");
+    // Files dropped anywhere over the conversation go to its box.
+    const fileDrop = useFileDropArea();
     const [busy, setBusy] = useState(false);
     const [filter, setFilter] = useState<ConversationFilter>("all");
     const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -385,7 +389,8 @@ export function ActivityStream({
         // beside the task and holds its own bottom. Below that it is the last thing
         // on a single scrolling page, and a nested scroller there collapsed the
         // whole thread to the height of one line.
-        <div className="flex flex-col md:min-h-0 md:flex-1">
+        <FileDropSinkProvider value={fileDrop.register}>
+        <div {...fileDrop.dropProps} className="relative flex flex-col md:min-h-0 md:flex-1">
             <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
                 <h2 className="text-sm font-semibold">{t("conversation.title")}</h2>
                 <SegmentedControl
@@ -448,7 +453,9 @@ export function ActivityStream({
                     onSend={(body, files) => post(body, null, files)}
                 />
             </div>
+            <FileDropOverlay over={fileDrop.over} label={tChat("composer.dropToAttach")} />
         </div>
+        </FileDropSinkProvider>
     );
 }
 

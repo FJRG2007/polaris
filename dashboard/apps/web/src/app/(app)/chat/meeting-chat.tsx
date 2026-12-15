@@ -26,6 +26,7 @@
  * own connection carries the nudge, so a quiet meeting costs nothing.
  */
 
+import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import { Composer } from "./composer";
 import { knownPeopleOf } from "./known-people";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -70,6 +71,8 @@ export function MeetingChat({
     className?: string;
 }) {
     const t = useTranslations("chat");
+    // Files dropped anywhere over the meeting chat go to its box.
+    const fileDrop = useFileDropArea();
     const baseUrl = useAppUrl();
     const [lines, setLines] = useState<readonly MeetingLine[] | null>(null);
     const [error, setError] = useState("");
@@ -218,9 +221,11 @@ export function MeetingChat({
     };
 
     return (
+        <FileDropSinkProvider value={fileDrop.register}>
         <section
             aria-label={t("meetingChat.meetingChat")}
-            className={cn("flex min-h-0 flex-col border-border", className)}
+            {...fileDrop.dropProps}
+            className={cn("relative flex min-h-0 flex-col border-border", className)}
         >
             <div
                 ref={follow.ref}
@@ -345,7 +350,9 @@ export function MeetingChat({
                     onPoll={ask}
                 />
             </div>
+            <FileDropOverlay over={fileDrop.over} label={t("composer.dropToAttach")} />
         </section>
+        </FileDropSinkProvider>
     );
 }
 

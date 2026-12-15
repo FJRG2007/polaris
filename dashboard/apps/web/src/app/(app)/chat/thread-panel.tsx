@@ -12,6 +12,7 @@
  * three levels down a conversation nobody can find again.
  */
 
+import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import { usePolarDrafts } from "./polar-draft";
 import { useComposerEmoji, type SpaceEmojiScope } from "./space-emoji";
 import { X } from "lucide-react";
@@ -99,6 +100,8 @@ export function ThreadPanel({
     appsOff?: string;
 }) {
     const t = useTranslations("chat");
+    // Files dropped anywhere over the thread go to its box.
+    const fileDrop = useFileDropArea();
     const { may, viewerName } = useChat();
     const composerEmoji = useComposerEmoji(emoji);
     // Held to what the row can spare: a remembered width from a wider window, or
@@ -221,10 +224,12 @@ export function ThreadPanel({
                 label={t("thread.threadWidth")}
                 className="hidden md:block"
             />
+            <FileDropSinkProvider value={fileDrop.register}>
             <aside
                 ref={measure}
+                {...fileDrop.dropProps}
                 style={{ "--thread-pane": `${drawn}px` } as CSSProperties}
-                className="flex w-full shrink-0 flex-col border-s border-border md:w-[var(--thread-pane)]"
+                className="relative flex w-full shrink-0 flex-col border-s border-border md:w-[var(--thread-pane)]"
             >
                 <div className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-border px-3">
                     <span className="text-sm font-semibold">{t("thread.thread")}</span>
@@ -391,7 +396,9 @@ export function ThreadPanel({
                         onChanged();
                     }}
                 />
+                <FileDropOverlay over={fileDrop.over} label={t("composer.dropToAttach")} />
             </aside>
+            </FileDropSinkProvider>
         </PersonCardProvider>
     );
 }

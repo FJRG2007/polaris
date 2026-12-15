@@ -13,7 +13,7 @@
 
 import { cn } from "@polaris/ui";
 import { Paperclip } from "lucide-react";
-import { useRef, useState, type DragEvent } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type DragEvent } from "react";
 
 /** Whether a drag carries files, readable before the drop. */
 export function carriesFiles(event: Pick<DragEvent, "dataTransfer">): boolean {
@@ -88,4 +88,50 @@ export function FileDropOverlay({
             </span>
         </div>
     );
+}
+
+type FileSink = (files: File[]) => void;
+
+/**
+ * A whole area as one drop target - a conversation, its messages and its box
+ * together - the way Discord takes a file dropped anywhere over a channel. The
+ * composers inside that accept files register with `useFileDropSink`; the one
+ * registered last (a reply box opened under the main one) takes the drop.
+ */
+const FileDropSinkContext = createContext<((sink: FileSink) => () => void) | null>(null);
+
+export const FileDropSinkProvider = FileDropSinkContext.Provider;
+
+export function useFileDropArea() {
+    const sinks = useRef<FileSink[]>([]);
+    const [count, setCount] = useState(0);
+    const { over, dropProps } = useFileDrop({
+        onFiles: (files) => sinks.current.at(-1)?.(files),
+        disabled: count === 0
+    });
+    const register = useRef((sink: FileSink) => {
+        sinks.current = [...sinks.current, sink];
+        setCount((current) => current + 1);
+        return () => {
+            sinks.current = sinks.current.filter((one) => one !== sink);
+            setCount((current) => current - 1);
+        };
+    }).current;
+    return { over, dropProps, register };
+}
+
+/**
+ * Hands `onFiles` to the area around it, while `enabled`. Answers whether there
+ * is such an area, so the caller leaves the drop to it rather than drawing a
+ * second overlay.
+ */
+export function useFileDropSink(onFiles: FileSink, enabled: boolean): boolean {
+    const register = useContext(FileDropSinkContext);
+    const latest = useRef(onFiles);
+    latest.current = onFiles;
+    useEffect(() => {
+        if (!register || !enabled) return;
+        return register((files) => latest.current(files));
+    }, [register, enabled]);
+    return register !== null;
 }

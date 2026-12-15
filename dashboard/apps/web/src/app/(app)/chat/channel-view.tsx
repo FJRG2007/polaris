@@ -21,6 +21,7 @@
  * did not read them.
  */
 
+import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import dynamic from "next/dynamic";
 import { usePolarDrafts } from "./polar-draft";
 import { useAppCommands } from "./use-app-commands";
@@ -284,6 +285,9 @@ const SETTLE_MS = 1200;
  *  replaces, since its rows carry a value on the right. */
 const INFO_PANE = { min: 280, max: 520, fallback: 340 };
 
+
+/** Where an administrator changes the chat's limits for everybody. */
+const CHAT_SETTINGS_HREF = "/admin/apps/chat/settings";
 export function ChannelView({
     channelId,
     messageId = null
@@ -294,6 +298,8 @@ export function ChannelView({
     messageId?: string | null;
 }) {
     const t = useTranslations("chat");
+    // Files dropped anywhere over the conversation go to its composer.
+    const fileDrop = useFileDropArea();
     const appCommands = useAppCommands();
     const router = useRouter();
     const params = useSearchParams();
@@ -2845,6 +2851,8 @@ export function ChannelView({
     const conversation = (
         <SpaceModerationProvider value={moderationState}>
         <HideMessage.Provider value={hideMessage}>
+        <FileDropSinkProvider value={fileDrop.register}>
+        <div {...fileDrop.dropProps} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <div
                 ref={scroller}
                 onScroll={(event) => {
@@ -3193,6 +3201,7 @@ export function ChannelView({
                         rules={rules}
                         disabled={!canPost}
                         attachable={may.attach}
+                        raiseLimitHref={may.settings ? CHAT_SETTINGS_HREF : null}
                         placeholder={
                             canPost
                                 ? t("channelView.messagePlaceholder", {
@@ -3312,6 +3321,9 @@ export function ChannelView({
                     ) : null}
                 </OutdatedAppGate>
             )}
+            <FileDropOverlay over={fileDrop.over} label={t("composer.dropToAttach")} />
+        </div>
+        </FileDropSinkProvider>
         </HideMessage.Provider>
         </SpaceModerationProvider>
     );

@@ -60,6 +60,9 @@ export interface ChatAllowances {
     readonly attach: boolean;
     /** Be in a call. */
     readonly call: boolean;
+    /** Change the chat's own settings for everybody (an administrator): the
+     *  size limit a refused file names is offered as a link. */
+    readonly settings?: boolean;
     /** Create a meeting anybody holding the link can join. Held by nobody until
      *  an operator grants it - it is the one thing in Chat that reaches outside
      *  Polaris. */
