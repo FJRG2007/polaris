@@ -1455,7 +1455,7 @@ export function ShareExplorer({
                                                         transform: `translateY(${row.start}px)`
                                                     }}
                                                     className={cn(
-                                                        "group flex cursor-default items-center gap-3 border-b border-border px-3 text-sm transition-colors",
+                                                        "group flex cursor-pointer items-center gap-3 border-b border-border px-3 text-sm transition-colors",
                                                         isSelected
                                                             ? "bg-primary/5"
                                                             : "hover:bg-card-hover"

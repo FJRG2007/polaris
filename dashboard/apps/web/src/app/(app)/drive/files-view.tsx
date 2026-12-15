@@ -3084,7 +3084,7 @@ export function FilesView({
                                                                         isRenaming
                                                                     )}
                                                                     className={cn(
-                                                                        "group relative flex flex-col items-center gap-1.5 rounded-lg border p-3 text-center transition-colors",
+                                                                        "group relative flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border p-3 text-center transition-colors",
                                                                         isSelected
                                                                             ? "border-primary/40 bg-primary/5"
                                                                             : "border-transparent hover:bg-card-hover",
@@ -3263,7 +3263,7 @@ export function FilesView({
                                                                             isRenaming
                                                                         )}
                                                                         className={cn(
-                                                                            "flex h-10 items-center text-sm transition-colors",
+                                                                            "flex h-10 cursor-pointer items-center text-sm transition-colors",
                                                                             isSelected
                                                                                 ? "bg-primary/5"
                                                                                 : "hover:bg-card-hover",
