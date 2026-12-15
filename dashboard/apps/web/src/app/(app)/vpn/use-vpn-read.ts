@@ -24,7 +24,7 @@ export interface VpnRead<T> {
     /** `reload`, skipped while an answer is still on its way, for timers. */
     readonly poll: () => void;
     /** Replace the shown answer, for an optimistic change or its rollback. */
-    readonly set: (next: T) => void;
+    readonly set: (next: T | ((current: T | null) => T)) => void;
 }
 
 /** `failure` is what to show when the action itself could not be reached. */
@@ -40,9 +40,13 @@ export function useVpnRead<T>(
     const asking = useRef(0);
 
     const set = useCallback(
-        (next: T) => {
-            last.set(key, next);
-            setData(next);
+        (next: T | ((current: T | null) => T)) => {
+            const value =
+                typeof next === "function"
+                    ? (next as (current: T | null) => T)((last.get(key) as T | undefined) ?? null)
+                    : next;
+            last.set(key, value);
+            setData(value);
         },
         [key]
     );

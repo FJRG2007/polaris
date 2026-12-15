@@ -14,7 +14,7 @@ import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { formatBytes } from "@polaris/core";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { WanPanel } from "./wan-panel";
 import { ReadFailure } from "../read-failure";
@@ -40,7 +40,15 @@ import {
 } from "lucide-react";
 import type { EquipmentReading } from "@/lib/router/equipment/service";
 import { providerOf } from "@/lib/router/equipment/providers";
+import { useSearchParams } from "next/navigation";
+import { isIpv4 } from "@polaris/core";
+import { equipmentRef } from "@/lib/router/sites";
+import { SiteSwitcher } from "../sites/site-switcher";
+import { onSite, useRouterSites } from "../sites/use-router-site";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
+
+/** Where the access points Polaris manages itself are, for the add dialog to point at. */
+const NATIVE_PANEL_ID = "router-native-access-points";
 
 /** How often a device's state is read again while the page is in view. */
 const REFRESH_MS = 30_000;
@@ -64,9 +72,30 @@ export function EquipmentSection() {
     );
     const [confirm, confirmElement] = useConfirm();
     const [starting, setStarting] = useState(false);
-    const [adding, setAdding] = useState(false);
-    const items = list.data?.items ?? null;
+    const sites = useRouterSites();
+    // A gateway offered from the sites list arrives as `?add=<address>`.
+    const params = useSearchParams();
+    const offered = params?.get("add") ?? "";
+    // A device opened from the sites list arrives as `?item=<id>`.
+    const opened = params?.get("item") ?? "";
+    const [adding, setAdding] = useState(() => isIpv4(offered));
+    const allItems = list.data?.items ?? null;
+    // The controller Polaris runs serves every site, so it shows on each.
+    const items =
+        allItems?.filter(
+            (item) => item.managed || onSite(sites.view, sites.siteId, equipmentRef(item.id))
+        ) ?? null;
     const view = controller.data?.view ?? null;
+    const revealed = useRef("");
+    const openedShown = items?.some((item) => item.id === opened) ?? false;
+    useEffect(() => {
+        if (!opened || !openedShown || revealed.current === opened) return;
+        const row = document.getElementById(listedRowId("equipment", opened));
+        if (!row) return;
+        revealed.current = opened;
+        row.scrollIntoView({ block: "nearest" });
+        row.focus();
+    }, [opened, openedShown]);
     const reloadList = list.reload;
     const setController = controller.set;
     const onView = useCallback(
@@ -97,6 +126,7 @@ export function EquipmentSection() {
     return (
         <div className="flex flex-col gap-4">
             <p className="min-w-0 text-sm text-muted-foreground">{t("equipment.intro")}</p>
+            <SiteSwitcher sites={sites} />
             <div className="flex min-w-0 flex-wrap gap-2">
                 <ui.Button
                     size="sm"
@@ -130,13 +160,15 @@ export function EquipmentSection() {
                     </ui.Button>
                 ) : null}
             </div>
-            <AccessPointsPanel
-                controller={view}
-                onControllerStopped={() => {
-                    controller.reload();
-                    reloadList();
-                }}
-            />
+            <div id={NATIVE_PANEL_ID} className="flex min-w-0 flex-col">
+                <AccessPointsPanel
+                    controller={view}
+                    onControllerStopped={() => {
+                        controller.reload();
+                        reloadList();
+                    }}
+                />
+            </div>
             {view ? <ControllerPanel view={view} onView={onView} /> : null}
             <ReadFailure error={list.error} onRetry={list.reload} />
             {items === null ? (
@@ -155,7 +187,9 @@ export function EquipmentSection() {
                         item={item}
                         controller={item.managed ? view : null}
                         onRemoved={() => {
-                            list.set({ items: items.filter((one) => one.id !== item.id) });
+                            list.set({
+                                items: (allItems ?? []).filter((one) => one.id !== item.id)
+                            });
                             if (item.managed) controller.reload();
                         }}
                         onRestore={() => list.reload()}
@@ -164,12 +198,29 @@ export function EquipmentSection() {
             )}
             {adding ? (
                 <AddEquipmentDialog
-                    existing={items ?? []}
+                    existing={allItems ?? []}
+                    siteId={sites.siteId}
+                    initialHost={isIpv4(offered) ? offered : ""}
                     onClose={() => setAdding(false)}
                     onAdded={(item) => {
                         setAdding(false);
-                        list.set({ items: [...(items ?? []), item] });
+                        list.set({ items: [...(allItems ?? []), item] });
+                        sites.reload();
                     }}
+                    onManageNatively={() => {
+                        setAdding(false);
+                        document
+                            .getElementById(NATIVE_PANEL_ID)
+                            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    onRunController={
+                        view?.phase === "off" && view.canRun
+                            ? () => {
+                                  setAdding(false);
+                                  void runController();
+                              }
+                            : null
+                    }
                 />
             ) : null}
             {confirmElement}

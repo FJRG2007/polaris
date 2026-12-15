@@ -497,7 +497,84 @@
             },
             "adoptConfirmTitle": "¿Adoptar este dispositivo?",
             "adoptConfirmBody": "{model} con MAC {mac}, informando desde {ip}. Compara ambos con la etiqueta del dispositivo o la lista de clientes del router: el dispositivo que adoptes recibe su propia clave y se gestiona desde aquí."
+        },
+        "discovery": {
+            "title": "Encontrado en esta red",
+            "searching": "Buscando...",
+            "again": "Buscar de nuevo",
+            "limited": "Polaris no ve en qué red está este servidor, así que solo ha preguntado en las direcciones habituales. Si el tuyo no aparece, escribe su dirección abajo.",
+            "controllers": "Controladores",
+            "devices": "Equipos UniFi",
+            "unknownModel": "Equipo UniFi",
+            "adopted": "Adoptado",
+            "notAdopted": "Sin adoptar",
+            "adoptionUnknown": "Adopción desconocida",
+            "orphanBody": "{count, plural, one {Este punto de acceso no está adoptado y no hay ningún controlador en esta red, así que nada lo gestiona todavía. Polaris puede gestionarlo por ti o ejecutar un controlador.} other {Estos # puntos de acceso no están adoptados y no hay ningún controlador en esta red, así que nada los gestiona todavía. Polaris puede gestionarlos por ti o ejecutar un controlador.}}",
+            "manageNatively": "Gestionar con Polaris",
+            "elsewhere": "Estos dispositivos los ha adoptado un controlador que no está en esta red, como uno en la nube. Escribe su dirección abajo.",
+            "nothing": "Ningún dispositivo ni controlador UniFi ha respondido en esta red. Comprueba que está encendido y conectado a la misma red que este servidor.",
+            "gateway": "Router de este servidor:",
+            "gatewayHint": "El router del servidor está en",
+            "kinds": {
+                "console": "Consola UniFi OS",
+                "application": "Aplicación UniFi Network"
+            },
+            "listed": "Ya añadido",
+            "use": "Usar",
+            "useAddress": "Usar {address}"
         }
     },
-    "tryAgain": "Reintentar"
+    "tryAgain": "Reintentar",
+    "sites": {
+        "home": "Casa",
+        "site": "Sitio",
+        "all": "Todos",
+        "manage": "Sitios",
+        "intro": "Cada lugar con routers y cómo está cada uno. Los servidores añaden solos el router por el que salen.",
+        "add": "Nuevo sitio",
+        "addTitle": "Nuevo sitio",
+        "renameTitle": "Renombrar",
+        "addBody": "Una casa, una oficina o cualquier lugar con sus propios routers.",
+        "namePlaceholder": "Oficina",
+        "routerCount": "{count, plural, one {# router} other {# routers}}",
+        "chosen": "Visible",
+        "choose": "Ver",
+        "rename": "Renombrar {name}",
+        "remove": "Quitar {name}",
+        "unknownRouter": "Ese router ya no aparece. Recarga para ver la lista actual.",
+        "lastSite": "Tiene que haber al menos un sitio.",
+        "empty": "Aún no hay routers. Mueve uno aquí, o añádelo con este sitio a la vista.",
+        "moveTo": "Sitio de {name}",
+        "removeTitle": "¿Quitar {name}?",
+        "removeBody": "{count, plural, =0 {No tiene routers.} one {Su router pasa al sitio que elijas. No cambia nada en él.} other {Sus # routers pasan al sitio que elijas. No cambia nada en ellos.}}",
+        "moveRoutersTo": "Mover sus routers a",
+        "kinds": {
+            "host": "Máquina Linux",
+            "routeros": "Router MikroTik",
+            "unifi": "Controlador UniFi",
+            "gateway": "Puerta de enlace"
+        },
+        "status": {
+            "routing": "Enrutando",
+            "notRouting": "Sin enrutar",
+            "answering": "Responde",
+            "away": "No responde",
+            "reported": "{count, plural, one {Visto por # servidor} other {Visto por # servidores}}",
+            "unreported": "Sin señales"
+        },
+        "problems": {
+            "required": "Ponle un nombre al sitio.",
+            "tooLong": "Usa 48 caracteres como máximo.",
+            "badText": "El nombre tiene caracteres que no se pueden usar."
+        },
+        "errors": {
+            "limit": "Es el máximo de sitios que guarda Polaris. Quita uno antes.",
+            "routerLimit": "Es el máximo de routers que Polaris guarda en sitios. Quita uno antes.",
+            "missing": "Ese sitio ya no existe. Recarga para ver la lista actual.",
+            "lastSite": "Tiene que haber al menos un sitio.",
+            "duplicate": "Ya hay un sitio con ese nombre.",
+            "unknownRouter": "Ese router ya no está. Recarga para ver la lista actual.",
+            "invalid": "Revisa el nombre e inténtalo de nuevo."
+        }
+    }
 }

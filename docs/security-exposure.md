@@ -19,7 +19,7 @@ node dashboard/apps/web/scripts/exposure-inventory.mjs --json   # every entry po
 | ----------------- | ------: | ---------------------------: | -------------------: | ----------------: | ----------------------------: | --------: | -------------: |
 | API routes        |     557 |                          108 |                   38 |                 4 |                           137 |        10 |             60 |
 | App bundle routes |      65 |                           22 |                    1 |                 0 |                             0 |         0 |             26 |
-| Pages             |     340 |                            0 |                    0 |                 0 |                             0 |         0 |             34 |
+| Pages             |     341 |                            0 |                    0 |                 0 |                             0 |         0 |             34 |
 
 The classifier reads source: a route is tied to a gate when it, or the one local
 module it imports, calls a known guard (`apiUser`, `pollRoute`, `authenticateApiKey`,

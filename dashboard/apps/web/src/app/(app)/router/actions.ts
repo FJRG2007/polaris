@@ -13,11 +13,17 @@ import { recordAudit } from "@/lib/audit-service";
 import { storedNetworks } from "@/lib/vpn/service";
 import { getTranslations } from "@/lib/i18n/request";
 import { HostNotFoundError } from "@/lib/host-service";
+import { placeNewRouter } from "@/lib/router/sites-service";
+import { hostRef } from "@/lib/router/sites";
 
 type Result<T = object> = { error: string } | ({ error?: undefined } & T);
 
 const hostSchema = z.object({ hostId: z.string().uuid() });
-const applySchema = hostSchema.extend({ plan: z.unknown() });
+const applySchema = hostSchema.extend({
+    plan: z.unknown(),
+    /** The site chosen on screen, for a machine no site holds yet. */
+    siteId: z.string().uuid().nullable().optional()
+});
 
 async function failed(error: unknown): Promise<{ error: string }> {
     const t = await getTranslations("router");
@@ -70,8 +76,10 @@ export async function readRouterAction(input: unknown): Promise<Result<service.R
 export async function applyRouterAction(input: unknown): Promise<Result> {
     const user = await requireAdmin();
     try {
-        const { hostId, plan } = applySchema.parse(input);
+        const { hostId, plan, siteId } = applySchema.parse(input);
         await service.applyRouter(hostId, user.id, plan);
+        const t = await getTranslations("router");
+        await placeNewRouter(user.id, t("sites.home"), hostRef(hostId), siteId ?? null);
         await recordAudit({
             actorId: user.id,
             action: "router.apply",

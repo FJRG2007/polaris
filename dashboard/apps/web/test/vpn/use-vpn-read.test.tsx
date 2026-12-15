@@ -56,4 +56,14 @@ describe("a VPN read", () => {
         expect(load).toHaveBeenCalledTimes(4);
         expect(result.current.error).toBe("did not answer");
     });
+
+    it("applies an update to the answer shown now, not to an older copy", async () => {
+        const load = vi.fn(() => Promise.resolve({ a: 0, b: 0 }));
+        const { result } = renderHook(() => useVpnRead("update-latest", load, "did not answer"));
+        await settle();
+        act(() => result.current.set((current) => ({ ...current!, a: 1 })));
+        act(() => result.current.set((current) => ({ ...current!, b: 1 })));
+        act(() => result.current.set((current) => ({ ...current!, a: 0 })));
+        expect(result.current.data).toEqual({ a: 0, b: 1 });
+    });
 });
