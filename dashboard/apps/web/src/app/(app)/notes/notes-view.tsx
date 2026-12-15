@@ -116,7 +116,7 @@ export function NotesView({
     const [error, setError] = useState("");
     // A note's text being taken changes nothing in the tree the screen does not
     // already draw, so only a placement kept offline and sent later asks the
-    // server for the page again (BUG-0399).
+    // server for the page again (BUG-0400).
     const writes = useNoteWrites((entry) => {
         if (entry.kind !== NOTE_TEXT) router.refresh();
     });
@@ -382,7 +382,7 @@ export function NotesView({
      *
      * Drawn at once and sent in the background (`useOptimisticNotes`). A delete
      * or an archive of the open note leaves it first: a delete drops what it had
-     * waiting to be saved rather than sending that behind it (BUG-0399), an
+     * waiting to be saved rather than sending that behind it (BUG-0400), an
      * archive saves it first. Refused, the note is opened again with why.
      */
     const write = async (kind: NoteWriteKind, payload: Record<string, unknown>) => {
@@ -832,6 +832,7 @@ export function NotesView({
                             onChange={setBody}
                             disabled={shared === "view"}
                             placeholder={t("view.editorPlaceholder")}
+                            ariaLabel={t("view.bodyLabel")}
                             className="min-h-[24rem] flex-1"
                             foldableHeadings
                             noteLinks

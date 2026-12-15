@@ -334,7 +334,7 @@ export function NoteTree({
         // a typo in it is still forgiven when nothing matches as typed.
         const hits = searchItems(everything, term, NOTE_FIELDS);
         return (
-            <aside className="flex w-full flex-col gap-2 md:w-72 md:shrink-0">
+            <aside aria-label={t("tree.label")} className="flex w-full flex-col gap-2 md:w-72 md:shrink-0">
                 <TreeSearch
                     query={query}
                     onQuery={setQuery}
@@ -374,7 +374,7 @@ export function NoteTree({
     }
 
     return (
-        <aside className="flex w-full flex-col gap-3 md:w-72 md:shrink-0">
+        <aside aria-label={t("tree.label")} className="flex w-full flex-col gap-3 md:w-72 md:shrink-0">
             <TreeSearch
                 query={query}
                 onQuery={setQuery}

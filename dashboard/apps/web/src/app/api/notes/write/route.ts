@@ -1,6 +1,6 @@
 // A note made, saved, moved, changed or deleted. A route, not an action: a
 // tab's server actions run one at a time with every refresh and navigation, so
-// a delete waited behind a line of autosaves (BUG-0399). See lib/poll-route.
+// a delete waited behind a line of autosaves (BUG-0400). See lib/poll-route.
 import { z } from "zod";
 import { actionRoute } from "@/lib/poll-route";
 import * as actions from "@/app/(app)/notes/actions";

@@ -38,7 +38,8 @@
         "notSent": "Not sent",
         "addPageInside": "Add a page inside {name}",
         "more": "More",
-        "moreFor": "More for {name}"
+        "moreFor": "More for {name}",
+        "label": "Notes"
     },
     "notebook": {
         "roles": {
@@ -125,7 +126,8 @@
         "missingTitle": "This note is not here",
         "missingDescription": "It was deleted or archived, or it is not shared with you. Pick another one on the left.",
         "openFailed": "This note could not be opened. Check the connection and try again.",
-        "loadingNote": "Opening the note"
+        "loadingNote": "Opening the note",
+        "bodyLabel": "Note text"
     },
     "errors": {
         "linkUnavailable": "This link is not available.",

@@ -1,4 +1,4 @@
-# BUG-0399: Notes froze when deleting the note that was open
+# BUG-0400: Notes froze when deleting the note that was open
 
 - Area: Notes
 - Status: Fixed

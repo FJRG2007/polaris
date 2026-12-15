@@ -53,7 +53,7 @@ export type NoteTextSent = { readonly updatedAt: string } | { readonly copyId: s
 const COPY_PREFIX = "copy:";
 
 /** Where every note write is sent: a route rather than the actions themselves,
- *  so a write never waits behind the router's queue (BUG-0399). */
+ *  so a write never waits behind the router's queue (BUG-0400). */
 const WRITE_ROUTE = "/api/notes/write";
 
 type WriteOp = "create" | "update" | "move" | "text" | "delete";

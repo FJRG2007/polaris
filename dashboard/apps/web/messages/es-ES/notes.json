@@ -38,7 +38,8 @@
         "notSent": "No enviado",
         "addPageInside": "Añadir una página dentro de {name}",
         "more": "Más",
-        "moreFor": "Más para {name}"
+        "moreFor": "Más para {name}",
+        "label": "Notas"
     },
     "notebook": {
         "roles": {
@@ -125,7 +126,8 @@
         "missingTitle": "Esta nota no está aquí",
         "missingDescription": "Se eliminó o se archivó, o no está compartida contigo. Elige otra a la izquierda.",
         "openFailed": "No se pudo abrir esta nota. Comprueba la conexión y vuelve a intentarlo.",
-        "loadingNote": "Abriendo la nota"
+        "loadingNote": "Abriendo la nota",
+        "bodyLabel": "Texto de la nota"
     },
     "errors": {
         "linkUnavailable": "Este enlace no está disponible.",
