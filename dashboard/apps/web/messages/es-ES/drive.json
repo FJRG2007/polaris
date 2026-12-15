@@ -329,7 +329,7 @@
         "readFailed": "Polaris no pudo leer esta carpeta.",
         "unreachable": "No se pudo contactar con Polaris para leer esta carpeta.",
         "unreachableHint": "Se cortó la conexión con Polaris, no la de este dispositivo.",
-        "guardAnswered": "El firewall está comprobando este navegador. Recarga la página para seguir.",
+        "guardAnswered": "{surface, select, app {El firewall está comprobando esta app. Recarga para seguir.} other {El firewall está comprobando este navegador. Recarga la página para seguir.}}",
         "refused": "Se rechazó ese archivo.",
         "ops": {
             "creating": "Creando {name}",

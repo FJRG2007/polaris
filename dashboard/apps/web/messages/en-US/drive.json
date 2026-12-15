@@ -329,7 +329,7 @@
         "readFailed": "Polaris could not read this folder.",
         "unreachable": "Polaris could not be reached to read this folder.",
         "unreachableHint": "The connection to Polaris itself dropped, not the one to this device.",
-        "guardAnswered": "The firewall is checking this browser. Reload the page to continue.",
+        "guardAnswered": "{surface, select, app {The firewall is checking this app. Reload to continue.} other {The firewall is checking this browser. Reload the page to continue.}}",
         "refused": "That file was refused.",
         "ops": {
             "creating": "Creating {name}",
