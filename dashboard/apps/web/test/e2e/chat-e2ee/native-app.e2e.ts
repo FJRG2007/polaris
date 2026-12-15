@@ -50,10 +50,27 @@ describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
         const [first] = await _android.devices();
         expect(first, "an emulator on adb").toBeTruthy();
         device = first!;
+        // Android 13+ asks for notifications on first start; answered here, so no system dialog sits over the page.
+        await device.shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`).catch(() => undefined);
         await device.shell(`am start -W -n ${PACKAGE}/.HomeActivity`);
         const webView = await device.webView({ pkg: PACKAGE }, { timeout: 120_000 });
         const abe = await webView.page();
         await abe.waitForURL((url) => url.href.startsWith(session.BASE_URL), { timeout: 120_000 });
+        // What the app's page says goes wrong, printed if the scenario fails.
+        const said: string[] = [];
+        abe.on("console", (message) => {
+            if (message.type() === "error" || message.type() === "warning") said.push(`${message.type()}: ${message.text().slice(0, 300)}`);
+        });
+        abe.on("pageerror", (error) => said.push(`pageerror: ${error.message.slice(0, 300)}`));
+        console.log(`Android: ${await abe.evaluate(() => navigator.userAgent)}`);
+        // Sealed chat signs with WebCrypto's Ed25519 (Chromium 137+); an older system WebView has none.
+        const ed25519 = await abe.evaluate(() =>
+            crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]).then(
+                () => "yes",
+                (error: unknown) => `no (${error instanceof Error ? error.name : String(error)})`
+            )
+        );
+        console.log(`Android: WebCrypto Ed25519 ${ed25519}`);
         await session.signInOn(abe, "abe");
 
         const bridge = await abe.evaluate(() => {
@@ -69,10 +86,16 @@ describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
         await session.openChat(bea, channel);
 
         const tag = session.tag("na");
-        await session.send(abe, `${tag} from the Android app`);
-        await session.seen(bea, `${tag} from the Android app`, READ_MS);
-        await session.send(bea, `${tag} from a browser`);
-        await session.seen(abe, `${tag} from a browser`, READ_MS);
+        try {
+            await session.send(abe, `${tag} from the Android app`);
+            await session.seen(bea, `${tag} from the Android app`, READ_MS);
+            await session.send(bea, `${tag} from a browser`);
+            await session.seen(abe, `${tag} from a browser`, READ_MS);
+        } catch (caught) {
+            console.log(`Android page said:\n${said.slice(-40).join("\n") || "nothing"}`);
+            await abe.screenshot({ path: join(ARTIFACTS, "native-app-page.png"), fullPage: true }).catch(() => {});
+            throw caught;
+        }
         await device.screenshot({ path: join(ARTIFACTS, "ux", "native-app-sealed-chat.png") }).catch(() => {});
 
         const stored = [...(await server.storedBy(channel, seed.users.abe, since)), ...(await server.storedBy(channel, seed.users.bea, since))];
