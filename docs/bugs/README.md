@@ -387,3 +387,4 @@ row by hand when its status changes.
 | BUG-0392 | A provider's sign-in page, shown during a round trip, had no way back | Desktop app | Fixed | clients/desktop/src/main/navigation.ts | 2026-12-14 |
 | BUG-0397 | The desktop app froze for 5-12 s at a time while the screen share picker was open | Calls; Desktop | Fixed, watching | clients/desktop/src/main/screen-share.ts | 2026-12-15 |
 | BUG-0398 | Links and game detection stopped working when Windows refused every program the app started | Desktop | Fixed, watching | clients/desktop/src/main/spawn-guard.ts | 2026-12-15 |
+| BUG-0399 | A recipient in the Mail composer showed only the contact's name, never the address it goes to | Mail | Fixed, watching | dashboard/apps/web/src/app/(app)/mail/recipient-field.tsx | 2026-12-15 |
