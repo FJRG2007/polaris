@@ -60,6 +60,12 @@ and later and macOS, stays out of the share itself. A shared window, rather than
 a whole screen, and a share picked in macOS's own picker are drawn on only for
 the others, and the request to draw says so.
 
+On Windows, sharing a whole screen also lets someone in the call ask to control
+it; allowing shows who is in control in a bar that stays on top of every
+window, with a Stop button and Ctrl+Alt+End from anywhere. Nothing is captured
+or typed before you allow it, and control also ends if you stop sharing,
+switch screens, or close the call. macOS and Linux cannot host control yet.
+
 When a newer version is released, opening the app is enough: it updates first
 and opens by itself. If GitHub does not answer right away the app opens as it is,
 installs the update in the background, and that opens the next time it starts; a green download button in
