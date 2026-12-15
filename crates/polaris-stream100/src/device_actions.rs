@@ -122,6 +122,17 @@ pub enum DeviceAction {
     Stream(&'static str),
 }
 
+impl DeviceAction {
+    /// Whether it lasts while its control is held and ends when it is let go,
+    /// so it cannot be one step of a list.
+    pub fn is_held(self) -> bool {
+        matches!(
+            self,
+            DeviceAction::HoldToMute(_) | DeviceAction::Discord(DiscordAction::PushToTalk)
+        )
+    }
+}
+
 /// The streaming actions, by the name after `device:stream.`.
 pub const STREAM_ACTIONS: &[&str] = &[
     "record",
@@ -406,7 +417,11 @@ pub fn manifest_actions() -> Value {
                 } else {
                     "device"
                 };
-                json!({ "value": id, "label": label(&en, &es), "group": group })
+                if DeviceAction::parse(&id).is_some_and(DeviceAction::is_held) {
+                    json!({ "value": id, "label": label(&en, &es), "group": group, "held": true })
+                } else {
+                    json!({ "value": id, "label": label(&en, &es), "group": group })
+                }
             })
             .collect(),
     )

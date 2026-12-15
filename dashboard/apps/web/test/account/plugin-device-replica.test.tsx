@@ -21,9 +21,10 @@ vi.mock("@/components/i18n/i18n-provider", () => ({
 }));
 const desktop = vi.hoisted(() => ({ bridge: null as unknown }));
 vi.mock("@/components/desktop-app", () => ({ useDesktopBridge: () => desktop.bridge }));
+const toast = vi.hoisted(() => ({ show: vi.fn() }));
 vi.mock("@polaris/ui", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    useToast: () => ({ show: vi.fn() })
+    useToast: () => toast
 }));
 vi.mock("@/components/confirm-dialog", () => ({ useConfirm: () => [async () => false, null] }));
 
@@ -217,6 +218,23 @@ describe("the device replica", () => {
             ])
         );
         expect(setSetting).toHaveBeenCalledTimes(1);
+    });
+
+    it("names the desktop update when an older app refuses a list of actions", async () => {
+        const older = vi.fn(async (_id: string, _key: string, value: unknown) =>
+            Array.isArray(value) ? null : {}
+        );
+        const view = open(older);
+        await screen.findByRole("region", { name: "Ruedas" });
+        const library = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        toast.show.mockClear();
+        dragOnto(
+            within(library).getByRole("button", { name: "plugins.action.share" }),
+            view.container.querySelector("#setting-button4")!
+        );
+        await waitFor(() =>
+            expect(toast.show).toHaveBeenCalledWith({ title: "plugins.steps.update" })
+        );
     });
 
     it("swaps two buttons dragged one onto the other, saving both", async () => {
@@ -459,6 +477,21 @@ describe("a control that runs a list of actions", () => {
             button1: Array.from({ length: 8 }, () => ({ action: "call.mic" }))
         };
         expect(replicaDrop(library("call.share"), slot("button1"), slots, full)).toBeNull();
+        // An action that lasts while held takes the place of the list, and nothing joins it.
+        const held = { held: new Set(["device:discord.ptt"]) };
+        expect(
+            replicaDrop(library("device:discord.ptt"), slot("button1"), slots, two, "append", held)
+        ).toEqual({ button1: "device:discord.ptt" });
+        expect(
+            replicaDrop(
+                library("call.camera"),
+                slot("button1"),
+                slots,
+                { ...values, button1: "device:discord.ptt" },
+                "append",
+                held
+            )
+        ).toEqual({ button1: "call.camera" });
         // A list moves whole when two controls swap.
         expect(replicaDrop({ from: "slot", key: "button1" }, slot("press1"), slots, two)).toEqual({
             button1: null,

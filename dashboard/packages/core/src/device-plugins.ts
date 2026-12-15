@@ -373,6 +373,9 @@ export const pluginSettingValueSchema = z.union([
     z.array(pluginActionStepSchema).max(PLUGIN_ACTION_STEPS_MAX)
 ]);
 
+/** Every setting's value by key, as it travels between the app and a page. */
+export const pluginSettingValuesSchema = z.record(z.string(), pluginSettingValueSchema);
+
 /**
  * The steps an `action` setting's raw value holds: `[]` for nothing, a list of
  * one for the old plain-text action, the list itself when every step fits;
@@ -500,7 +503,9 @@ export const pluginManifestSchema = z.object({
             z.object({
                 value: z.string().regex(/^device:[A-Za-z0-9.]{1,57}$/),
                 label: pluginTextSchema,
-                group: settingKeySchema.optional()
+                group: settingKeySchema.optional(),
+                /** Lasts while the control is held (push to talk, hold to mute): a control's only action, never a step in a list. */
+                held: z.boolean().optional()
             })
         )
         .max(48)

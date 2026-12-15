@@ -159,3 +159,8 @@ test("holding a button runs its own list", async () => {
     await settle();
     assert.deepEqual(run.sent.filter((message) => message.type === "call" && message.method === "polaris.action").map((message) => message.params.action), ["call.deafen", "call.camera"]);
 });
+
+test("only push to talk and hold to mute last while held, so a list refuses them", () => {
+    for (const action of ["device:discord.ptt", "device:hold1", "device:hold4"]) assert.equal(steps.isHeld(action), true, action);
+    for (const action of ["device:discord.mute", "device:hold5", "device:media.playPause", "device:page.next", "call.mic", "device:discord.ptt.release"]) assert.equal(steps.isHeld(action), false, action);
+});

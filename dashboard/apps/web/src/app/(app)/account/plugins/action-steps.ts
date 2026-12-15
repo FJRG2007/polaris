@@ -34,10 +34,40 @@ export function clampWait(ms: number): number {
     return Number.isFinite(ms) ? Math.min(Math.max(Math.round(ms), 0), MAX_WAIT_MS) : 0;
 }
 
-/** The list with `action` after the others, or null when the list is full. */
-export function appendStep(value: PluginSettingValue, action: string): PluginSettingValue | null {
+/**
+ * What a control's list may hold: never an action that lasts while the
+ * control is held (push to talk, hold to mute), which is a control's only
+ * action since nothing in a list lets it go.
+ */
+export interface StepRules {
+    readonly held: ReadonlySet<string>;
+}
+
+/** No action lasts while held: the rules when nothing says otherwise. */
+export const OPEN_STEP_RULES: StepRules = { held: new Set() };
+
+/** Why nothing more can be added after what `value` holds: null when something can. */
+export function appendBlock(value: PluginSettingValue, rules: StepRules): "full" | "held" | null {
     const steps = actionStepsOf(value);
-    return steps.length >= MAX_STEPS ? null : store([...steps, { action }]);
+    if (steps.length >= MAX_STEPS) return "full";
+    return steps.some((step) => rules.held.has(step.action)) ? "held" : null;
+}
+
+/** Whether `action` can be one of several steps. */
+export function listable(action: string, rules: StepRules): boolean {
+    return !rules.held.has(action);
+}
+
+/** The list with `action` after the others, or null when it cannot join them (`appendBlock`, `listable`). */
+export function appendStep(
+    value: PluginSettingValue,
+    action: string,
+    rules: StepRules = OPEN_STEP_RULES
+): PluginSettingValue | null {
+    const steps = actionStepsOf(value);
+    if (steps.length === 0) return store([{ action }]);
+    if (appendBlock(value, rules) !== null || !listable(action, rules)) return null;
+    return store([...steps, { action }]);
 }
 
 /** The list without the step at `index`. */

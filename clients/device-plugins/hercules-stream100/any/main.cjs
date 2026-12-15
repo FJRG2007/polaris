@@ -453,6 +453,21 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         return reply.value !== false;
     }
 
+    /**
+     * One step of a list. The device's own actions (a media key, a page, mute
+     * all) are run by the controller as a press would run them; Discord, the
+     * streaming app and the app's actions as ever. One that lasts while held
+     * cannot be a step: nothing lets it go.
+     */
+    async function runStep(id) {
+        if (steps.isHeld(id)) return false;
+        if (id.startsWith(steps.DEVICE_PREFIX) && !id.startsWith(STREAM_PREFIX) && !id.startsWith(DISCORD_PREFIX)) {
+            if (typeof controller?.runAction !== "function") return false;
+            return controller.runAction(id) === true;
+        }
+        return runOne(id);
+    }
+
     /** What the page says about the last control whose steps did not all run, and when. */
     let stepNote = null;
     let stepNoteAt = -Infinity;
@@ -470,7 +485,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             return;
         }
         const list = steps.readSteps(values[key]);
-        const failures = await steps.runSteps(list, (action) => (running ? runOne(action) : Promise.resolve(false)), sleep, (step, index) => log("warn", `${steps.controlName(key, "en-US")}: step ${index + 1} (${step.action}) did not run`));
+        const failures = await steps.runSteps(list, (action) => (running ? runStep(action) : Promise.resolve(false)), sleep, (step, index) => log("warn", `${steps.controlName(key, "en-US")}: step ${index + 1} (${step.action}) did not run`));
         stepNote = steps.failureNote(key, failures, list.length, locale);
         stepNoteAt = now();
         if (stepNote) pushLive();

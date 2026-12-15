@@ -13,7 +13,8 @@
 
 import { useConfirm } from "@/components/confirm-dialog";
 import type { PluginsBridge } from "@/lib/device-plugins-client";
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import type { StepRules } from "./action-steps";
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ArrowDown, ArrowUp, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { CodeEditor } from "@/components/json-view";
@@ -93,8 +94,14 @@ async function reload(bridge: PluginsBridge): Promise<void> {
     if (answer.ok && answer.value) publish(answer.value as DeviceActionsView);
 }
 
-/** The plugin's own actions (its manifest's `actions`), named in the reader's language, for the pickers under it. */
-export const PluginOwnActionsContext = createContext<readonly { value: string; label: string }[]>([]);
+/** The plugin's own actions (its manifest's `actions`), named in the reader's language, for the pickers under it; `held` lasts while the control is held. */
+export const PluginOwnActionsContext = createContext<readonly { value: string; label: string; held?: boolean }[]>([]);
+
+/** What a control's list of actions may hold on this page (`StepRules`): never one of the plugin's held actions. */
+export function useStepRules(): StepRules {
+    const own = useContext(PluginOwnActionsContext);
+    return useMemo(() => ({ held: new Set(own.filter((action) => action.held === true).map((action) => action.value)) }), [own]);
+}
 
 /** Where a pickable action comes from: the device itself, the person's custom actions, or the launcher. */
 export type DeviceActionSource = "device" | "custom" | "launcher";

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    appendBlock,
     appendStep,
     clampWait,
     MAX_STEPS,
@@ -25,6 +26,19 @@ describe("editing a control's list of actions", () => {
     it("refuses a step past the limit", () => {
         const full = Array.from({ length: MAX_STEPS }, () => ({ action: "call.mic" }));
         expect(appendStep(full, "call.camera")).toBeNull();
+    });
+
+    it("keeps an action that lasts while held alone", () => {
+        const rules = { held: new Set(["device:discord.ptt"]) };
+        expect(appendStep(null, "device:discord.ptt", rules)).toBe("device:discord.ptt");
+        expect(appendStep("call.mic", "device:discord.ptt", rules)).toBeNull();
+        expect(appendStep("device:discord.ptt", "call.mic", rules)).toBeNull();
+        expect(appendBlock("device:discord.ptt", rules)).toBe("held");
+        expect(appendBlock(null, rules)).toBeNull();
+        expect(appendStep("call.mic", "call.camera", rules)).toEqual([
+            { action: "call.mic" },
+            { action: "call.camera" }
+        ]);
     });
 
     it("moves a step, leaving a move that changes nothing as it was", () => {

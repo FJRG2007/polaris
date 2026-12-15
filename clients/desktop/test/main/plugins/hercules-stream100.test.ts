@@ -266,6 +266,26 @@ describe("Hercules Stream 100 plugin", () => {
         expect(sent.some((message) => (message as { method?: string; }).method === "polaris.state")).toBe(false);
     });
 
+    it("runs a list's device steps on the controller, the app's through the app, and refuses one that lasts while held", async () => {
+        const fake = fakeNative([{ report: new Uint8Array(11) }], [["custom:stack.button1"]]);
+        const runAction = vi.fn(() => true);
+        Object.assign(fake.native.Controller.prototype, { runAction });
+        const { port, sent, deliver } = fakePort();
+        entry.run({ port, native: fake.native, now: () => 5, sleep: () => Promise.resolve(), exit: vi.fn() });
+        const button1 = [{ action: "device:media.playPause" }, { action: "call.mic" }, { action: "device:discord.ptt" }, { action: "device:hold2" }, { action: "device:page.next" }];
+        deliver({ type: "start", id: "hercules-stream100", version: "0.1.0", permissions: [], devices: [], settings: { button1 } });
+        for (let i = 0; i < 3; i++) await flush();
+        const asked = () => sent.filter((message) => (message as { method?: string; }).method === "polaris.action") as { id: number; params: unknown; }[];
+        expect(asked().map((message) => message.params)).toEqual([{ action: "call.mic" }]);
+        deliver({ type: "reply", id: asked()[0]!.id, ok: true, value: null });
+        for (let i = 0; i < 3; i++) await flush();
+        expect(runAction.mock.calls).toEqual([["device:media.playPause"], ["device:page.next"]]);
+        expect(sent.filter((message) => (message as { method?: string; }).method === "discord.command")).toEqual([]);
+        const warned = sent.filter((message) => (message as { type: string; level?: string; }).type === "log").map((message) => (message as { text: string; }).text);
+        expect(warned).toContain("Button 1: step 3 (device:discord.ptt) did not run");
+        expect(warned).toContain("Button 1: step 4 (device:hold2) did not run");
+    });
+
     it("finds the controller once its new driver comes up: not found while it re-enumerates, then connected", async () => {
         const fake = fakeNative([{ error: "notFound" }, { error: "notFound" }, { report: new Uint8Array(11) }]);
         fake.native.ownershipJson = () => JSON.stringify({ observed: {}, ownership: { state: "direct" } });

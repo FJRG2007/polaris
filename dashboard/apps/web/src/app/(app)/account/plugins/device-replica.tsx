@@ -11,10 +11,10 @@
  * changed.
  */
 
-import { useDeviceActionOptions } from "./plugin-actions";
+import { useDeviceActionOptions, useStepRules } from "./plugin-actions";
 import { actionPickValue, actionStoreValue, NO_ACTION, PICKABLE_ACTIONS } from "./action-catalog";
 import { useActionCatalog } from "./action-picker";
-import { appendStep } from "./action-steps";
+import { appendBlock, appendStep, OPEN_STEP_RULES, type StepRules } from "./action-steps";
 import { ActionCategoryMark } from "./action-marks";
 import { Volume2, type LucideIcon } from "lucide-react";
 import { KnobPrograms } from "./knob-programs";
@@ -147,23 +147,27 @@ function fits(slot: ReplicaSlot, kind: "choice" | "action", value: string): bool
 /**
  * The settings a drop changes, or null when it cannot land there: an action
  * from the list is added after what the control already runs (a control runs
- * a list of actions), or takes the place of all of it in `replace` mode and
- * for "Nothing"; a control dropped on another of its kind swaps the two.
+ * a list of actions), or takes the place of all of it in `replace` mode, for
+ * "Nothing", and where `rules` keep it from joining them (an action that lasts
+ * while held, an app that keeps one action per control); a control dropped on
+ * another of its kind swaps the two.
  */
 export function replicaDrop(
     drag: ReplicaDrag,
     target: ReplicaSlot,
     slots: ReadonlyMap<string, ReplicaSlot>,
     values: Values,
-    mode: "append" | "replace" = "append"
+    mode: "append" | "replace" = "append",
+    rules: StepRules = OPEN_STEP_RULES
 ): Values | null {
     if (drag.from === "library") {
         if (!fits(target, drag.kind, drag.value)) return null;
         if (target.kind !== "action") return { [target.key]: drag.value };
         const held = values[target.key] ?? null;
         if (mode === "append" && drag.value !== NONE && actionStepsOf(held).length > 0) {
-            const next = appendStep(held, drag.value);
-            return next === null ? null : { [target.key]: next };
+            if (appendBlock(held, rules) === "full") return null;
+            const next = appendStep(held, drag.value, rules);
+            if (next !== null) return { [target.key]: next };
         }
         return { [target.key]: actionStoreValue(drag.value) };
     }
@@ -251,6 +255,7 @@ export function DeviceReplica({
         [declared, manifest, page?.slots]
     );
     const extra = useDeviceActionOptions();
+    const rules = useStepRules();
     const catalog = useActionCatalog(extra, null);
     const slots = useMemo(() => {
         const all = new Map<string, ReplicaSlot>();
@@ -373,21 +378,22 @@ export function DeviceReplica({
         mode: "append" | "replace" = "append"
     ) => {
         if (!what) return false;
-        const patch = replicaDrop(what, target, slots, values, mode);
+        const patch = replicaDrop(what, target, slots, values, mode, rules);
         if (!patch) return false;
         onChange(patch);
         setSelected(target.key);
+        const before = actionStepsOf(values[target.key] ?? null).length;
         const appended =
             what.from === "library" &&
             target.kind === "action" &&
-            mode === "append" &&
-            what.value !== NONE &&
-            actionStepsOf(values[target.key] ?? null).length > 0;
+            before > 0 &&
+            actionStepsOf(patch[target.key] ?? null).length > before;
         setAdded(appended ? { key: target.key, action: what.value } : null);
         return true;
     };
     const targetProps = (slot: ReplicaSlot) => {
-        const can = drag !== null && replicaDrop(drag, slot, slots, values) !== null;
+        const can =
+            drag !== null && replicaDrop(drag, slot, slots, values, "append", rules) !== null;
         return {
             can,
             onDragOver: (event: DragEvent) => {

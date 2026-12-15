@@ -15,6 +15,7 @@ import type { PolarisDesktop } from "@/lib/desktop-bridge";
 import { useDesktopBridge } from "@/components/desktop-app";
 import {
     pluginInstallResultSchema,
+    pluginSettingValuesSchema,
     PLUGIN_PAGE_MAX,
     comparePluginVersions,
     readPluginsSnapshot,
@@ -553,14 +554,11 @@ export function readOfficialRestore(value: unknown): OfficialRestoreOutcome {
 
 const officialParseSchema = z.object({ imported: officialLookSchema.shape.imported });
 
-/** A setting's value as the app answers it: a control's action list included. */
-const settingValueSchema = z.union([z.boolean(), z.string(), z.number(), z.null(), z.array(z.object({ action: z.string(), delay: z.number().optional() }))]);
-
 const pageAnswerSchema = z.union([
     z.object({
         ok: z.literal(true),
         page: z.number().int().min(1),
-        values: z.record(z.string(), settingValueSchema)
+        values: pluginSettingValuesSchema
     }),
     z.object({ ok: z.literal(false), error: z.string() })
 ]);

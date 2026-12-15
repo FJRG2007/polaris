@@ -9,14 +9,17 @@
  */
 
 import type { DeviceActionOption } from "./plugin-actions";
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { Button, cn, Input, settingType } from "@polaris/ui";
+import { useStepRules } from "./plugin-actions";
 import { ActionPicker, usePluginWords } from "./action-picker";
 import { ArrowDown, ArrowUp, GripVertical, X } from "lucide-react";
 import { actionStepsOf, type PluginSettingValue } from "@polaris/core/device-plugins";
 import {
+    appendBlock,
     appendStep,
     clampWait,
+    listable,
     MAX_STEPS,
     MAX_WAIT_MS,
     moveStep,
@@ -87,7 +90,12 @@ export function ActionStepsEditor({
     const [from, setFrom] = useState<number | null>(null);
     const [over, setOver] = useState<number | null>(null);
     const several = steps.length > 1;
-    const full = steps.length >= MAX_STEPS;
+    const rules = useStepRules();
+    const blocked = appendBlock(value, rules);
+    const joinable = useMemo(
+        () => extra.filter((option) => listable(option.value, rules)),
+        [extra, rules]
+    );
 
     const endDrag = () => {
         setFrom(null);
@@ -108,18 +116,18 @@ export function ActionStepsEditor({
         }
     });
 
-    const add = full ? (
+    const add = blocked ? (
         <p className={cn(settingType.small, "text-foreground-subtle")}>
-            {say("steps.full", { count: MAX_STEPS })}
+            {say(`steps.${blocked}`, { count: MAX_STEPS })}
         </p>
     ) : (
         <ActionPicker
             value={null}
-            extra={extra}
+            extra={steps.length > 0 ? joinable : extra}
             label={say("steps.add")}
             placeholder={say("steps.add")}
             onChange={(picked) => {
-                const next = picked === null ? null : appendStep(value, picked);
+                const next = picked === null ? null : appendStep(value, picked, rules);
                 if (next !== null) onChange(next);
             }}
         />
@@ -176,7 +184,7 @@ export function ActionStepsEditor({
                             <div className="min-w-0 flex-1 basis-40">
                                 <ActionPicker
                                     value={step.action}
-                                    extra={extra}
+                                    extra={several ? joinable : extra}
                                     label={say("steps.step", { index: index + 1 })}
                                     onChange={(picked) =>
                                         onChange(

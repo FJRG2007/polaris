@@ -10,6 +10,15 @@ const MAX_DELAY_MS = 10_000;
 const CONTROL_KEY = /^(button|press|hold)([1-4])(@\d+)?$/;
 /** What the controller is told a multi-step control runs: one id per control, so a press says which list it is. */
 const STACK_PREFIX = "custom:stack.";
+/** The device's own actions, which the controller runs (`runAction`) rather than the app. */
+const DEVICE_PREFIX = "device:";
+/** Actions that last while the control is held and end when it is let go: never one step of a list. */
+const HELD_ACTION = /^device:(hold[1-4]|discord\.ptt)$/;
+
+/** Whether `action` lasts while its control is held, so a list, which nothing lets go, cannot run it. */
+function isHeld(action) {
+    return HELD_ACTION.test(action);
+}
 
 /** A control's steps, in order: the plain-text action as one, a list as it is (a damaged entry dropped), else none. */
 function readSteps(value) {
@@ -137,4 +146,4 @@ function failureNote(key, failed, total, locale) {
     return { tone: "warn", text };
 }
 
-module.exports = { MAX_STEPS, MAX_DELAY_MS, CONTROL_KEY, STACK_PREFIX, readSteps, heldActions, stackIdOf, stackKeyOf, isStack, nativeValues, stackNames, controlName, runSteps, failureNote };
+module.exports = { MAX_STEPS, MAX_DELAY_MS, CONTROL_KEY, STACK_PREFIX, DEVICE_PREFIX, isHeld, readSteps, heldActions, stackIdOf, stackKeyOf, isStack, nativeValues, stackNames, controlName, runSteps, failureNote };

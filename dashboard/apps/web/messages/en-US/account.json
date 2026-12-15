@@ -3276,6 +3276,8 @@
         "steps": {
             "add": "Add an action",
             "full": "Up to {count} actions",
+            "held": "This action lasts while held, so it runs alone.",
+            "update": "Update Polaris for desktop to add more actions.",
             "drag": "Drag to reorder",
             "step": "Action {index}",
             "wait": "Seconds to wait before action {index}",

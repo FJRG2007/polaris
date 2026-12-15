@@ -3276,6 +3276,8 @@
         "steps": {
             "add": "Añadir una acción",
             "full": "Hasta {count} acciones",
+            "held": "Esta acción dura mientras se mantiene, así que va sola.",
+            "update": "Actualiza Polaris para escritorio para añadir más acciones.",
             "drag": "Arrastra y mueve",
             "step": "Acción {index}",
             "wait": "Segundos de espera antes de la acción {index}",
