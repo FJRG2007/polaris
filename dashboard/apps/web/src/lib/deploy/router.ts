@@ -21,6 +21,7 @@ import { STICKY_COOKIE } from "@polaris/deploy";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
 import { encodeGuardRule, signEdgeOrigin } from "@polaris/core/waf";
 import { NO_ROUTES_FILE } from "@polaris/core";
+import * as exposure from "@/lib/deploy/exposure-deny";
 import type { AppEdgeConfig, WafCustomRule, WafFrameRule, WafPrincipalGrant } from "@polaris/core";
 import {
     declaresFraming,
@@ -821,13 +822,16 @@ export function renderDynamicConfig(
             continue;
         const name = `polaris-app-${route.id}`;
         const dial = `${route.dialHost}:${route.dialPort}`;
+        defs.set(exposure.EXPOSURE_HEADERS_MIDDLEWARE, exposure.exposureHeadersDefinition());
         const edge = edgeChain({ ...route, hostname }, name, defs, options);
         // First in the chain, so it wraps the rest of it and the service behind it. It
         // only ever fires on a status the app never returned, so nothing else in the
         // chain is affected by sitting inside it.
         const appMw = [
             ...(vacant ? [route.asleep === true ? VACANT_ASLEEP_ERRORS : VACANT_ERRORS] : []),
-            ...routeMiddlewares(route, name, defs, options, edge)
+            ...routeMiddlewares(route, name, defs, options, edge),
+            // Last, so it strips the headers whatever an earlier middleware added.
+            exposure.EXPOSURE_HEADERS_MIDDLEWARE
         ];
         const appMwLine = appMw.length > 0 ? `\n      middlewares: [${appMw.join(", ")}]` : "";
         const rule = yamlQuote(routeRule(route, hostname));
@@ -842,6 +846,11 @@ export function renderDynamicConfig(
         const secure = route.certResolver !== "none";
         routers.push(
             `    ${name}:\n      rule: ${rule}\n      entryPoints: [${secure ? "websecure" : "web"}]${rank}\n      service: ${name}${appMwLine}${secure ? tls : ""}`
+        );
+        // The paths no app may answer (repository metadata, env files, source maps,
+        // dumps) are answered by the edge itself, one rank above the app's routers.
+        routers.push(
+            `    ${name}-exposure:\n      rule: ${yamlQuote(exposure.exposureRule(routeRule(route, hostname)))}\n      entryPoints: [${secure ? "websecure" : "web"}]\n      priority: ${rankOf(route, options, exposure.EXPOSURE_RANK_BUMP)}\n      service: ${exposure.EXPOSURE_DENY_SERVICE}${secure ? tls : ""}`
         );
         // A path-scoped limit is a router of its own over just that path, one rank
         // above the route it narrows, carrying the same chain plus its own limit - so
@@ -862,6 +871,7 @@ export function renderDynamicConfig(
                         m !== "polaris-waf-guard" &&
                         m !== VACANT_ERRORS &&
                         m !== VACANT_ASLEEP_ERRORS &&
+                        m !== exposure.EXPOSURE_HEADERS_MIDDLEWARE &&
                         !m.endsWith("-waf-ctx") &&
                         !edge.late.includes(m)
                 ),
