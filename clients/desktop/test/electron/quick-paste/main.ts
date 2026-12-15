@@ -166,7 +166,7 @@ const exited = (child: ChildProcess) => new Promise<void>((done) => (child.exitC
  * is the window in front (a page can report focus inside a browser that
  * Windows never made the foreground window).
  */
-function desktop(bring: boolean): Promise<string> {
+function desktop(bring: boolean | "order"): Promise<string> {
     const source = [
         "using System;using System.Text;using System.Threading;using System.Runtime.InteropServices;public static class DeskLook{",
         "public delegate bool Each(IntPtr w,IntPtr l);[DllImport(\"user32.dll\")]static extern bool EnumWindows(Each f,IntPtr l);",
@@ -176,13 +176,16 @@ function desktop(bring: boolean): Promise<string> {
         "[DllImport(\"user32.dll\")]static extern bool SetForegroundWindow(IntPtr w);[DllImport(\"user32.dll\")]static extern bool BringWindowToTop(IntPtr w);",
         "[DllImport(\"user32.dll\")]static extern uint GetWindowThreadProcessId(IntPtr w,out uint p);[DllImport(\"user32.dll\")]static extern bool AttachThreadInput(uint a,uint b,bool f);",
         "[DllImport(\"kernel32.dll\")]static extern uint GetCurrentThreadId();",
+        "[DllImport(\"user32.dll\")]static extern IntPtr GetTopWindow(IntPtr w);[DllImport(\"user32.dll\")]static extern IntPtr GetWindow(IntPtr w,uint c);[DllImport(\"user32.dll\")]static extern int GetWindowLong(IntPtr w,int i);",
+        "public static string Order(){var o=new StringBuilder();int n=0;for(var w=GetTopWindow(IntPtr.Zero);w!=IntPtr.Zero&&n<8;w=GetWindow(w,2)){if(!IsWindowVisible(w))continue;n++;o.Append(\" #\"+n+\" \"+Say(w)+\" ex=\"+GetWindowLong(w,-20).ToString(\"X\"));}return o.ToString();}",
         "static string Say(IntPtr w){if(w==IntPtr.Zero)return \"0\";var c=new StringBuilder(128);GetClassName(w,c,128);var t=new StringBuilder(128);GetWindowText(w,t,128);uint p;GetWindowThreadProcessId(w,out p);string n=\"?\";try{n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName;}catch{}return w.ToInt64()+\" \"+n+\" \"+c+\" [\"+t+\"]\";}",
         "static bool Titled(IntPtr w){var t=new StringBuilder(256);GetWindowText(w,t,256);return t.ToString().StartsWith(\"Paste target\");}",
         "public static string Run(bool bring){IntPtr page=Titled(GetForegroundWindow())?GetForegroundWindow():IntPtr.Zero;if(page==IntPtr.Zero)EnumWindows((w,l)=>{if(!IsWindowVisible(w))return true;var t=new StringBuilder(256);GetWindowText(w,t,256);if(t.ToString().StartsWith(\"Paste target\")){page=w;return false;}return true;},IntPtr.Zero);",
         "var before=Say(GetForegroundWindow());if(bring&&page!=IntPtr.Zero){uint p;uint ft=GetWindowThreadProcessId(GetForegroundWindow(),out p);uint me=GetCurrentThreadId();bool a=ft!=0&&ft!=me&&AttachThreadInput(me,ft,true);BringWindowToTop(page);SetForegroundWindow(page);if(a)AttachThreadInput(me,ft,false);Thread.Sleep(300);}",
         "return \"front-before=\"+before+\" | page=\"+Say(page)+\" | front-now=\"+Say(GetForegroundWindow())+\" | page-is-front=\"+(page!=IntPtr.Zero&&GetForegroundWindow()==page);}}"
     ].join("");
-    const script = `Add-Type -TypeDefinition '${source}'\n[DeskLook]::Run($${bring ? "true" : "false"})`;
+    const call = bring === "order" ? "[DeskLook]::Order()" : `[DeskLook]::Run($${bring ? "true" : "false"})`;
+    const script = `Add-Type -TypeDefinition '${source}'\n${call}`;
     return new Promise((resolve) => {
         const child = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true });
         let out = "";
@@ -228,6 +231,7 @@ async function pressLauncherKey(launcher: BrowserWindow, altUpAfterMs: number): 
 
 async function pasteBack(launcher: BrowserWindow, hint: bigint, text: string) {
     await clipboard.writeText(text);
+    note(`z-order before the paste:${await desktop("order")}`);
     const result = await sharedWindowsLister().paste(hint, handleOf(launcher.getNativeWindowHandle()));
     launcher.hide();
     const front = await sharedWindowsLister().front();
