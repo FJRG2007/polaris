@@ -65,7 +65,7 @@ import {
 } from "lucide-react";
 import { TemplatePickerDialog } from "./note-templates";
 import type { TreeNote } from "./offline-tree";
-import { NOTE_CREATE, NOTE_DELETE, NOTE_MOVE, NOTE_UPDATE, writeNote } from "./offline-writes";
+import { NOTE_CREATE, NOTE_MOVE, NOTE_UPDATE, writeNote } from "./offline-writes";
 import type { NoteTemplateSummary } from "@/lib/notes/template-service";
 
 /** One shelf, as the page read it. */
@@ -178,7 +178,7 @@ export function showNote(router: { push(href: string): void }, noteId: string | 
 /** A note write answered with an error, for a caller that shows one. Kept
  *  offline answers no error, and the screen draws it from the device. */
 async function placeNote(
-    kind: typeof NOTE_MOVE | typeof NOTE_UPDATE | typeof NOTE_DELETE,
+    kind: typeof NOTE_MOVE | typeof NOTE_UPDATE,
     payload: Record<string, unknown>
 ): Promise<{ error?: string; queued?: true }> {
     let failed = "";
@@ -211,7 +211,8 @@ export function NoteTree({
     onImport,
     onTemplates,
     onMoveNote,
-    onShareNote
+    onShareNote,
+    onDeleteNote
 }: {
     shelves: readonly ShelfData[];
     activeNoteId: string | null;
@@ -221,6 +222,8 @@ export function NoteTree({
     onImport: (shelf: { spaceId: string | null; folderId: string | null }) => void;
     onMoveNote: (noteId: string) => void;
     onShareNote: (noteId: string) => void;
+    /** Delete a note: the screen owns it, because the open note has to be let go of first. */
+    onDeleteNote: (noteId: string) => void;
 }) {
     const t = useTranslations("notes");
     const router = useRouter();
@@ -507,6 +510,7 @@ export function NoteTree({
                                     onImport={onImport}
                                     onMoveNote={onMoveNote}
                                     onShareNote={onShareNote}
+                                    onDeleteNote={onDeleteNote}
                                     onAct={act}
                                     onRemove={setRemoving}
                                     onDragStart={setDragged}
@@ -847,6 +851,7 @@ function Branch({
     onImport,
     onMoveNote,
     onShareNote,
+    onDeleteNote,
     onAct,
     onRemove,
     onDragStart,
@@ -875,6 +880,7 @@ function Branch({
     onImport: (shelf: { spaceId: string | null; folderId: string | null }) => void;
     onMoveNote: (noteId: string) => void;
     onShareNote: (noteId: string) => void;
+    onDeleteNote: (noteId: string) => void;
     onAct: (run: () => Promise<{ error?: string; queued?: true }>) => Promise<{ error?: string } | null>;
     onRemove: (target: {
         kind: "folder" | "space";
@@ -1072,6 +1078,7 @@ function Branch({
                                 onImport={onImport}
                                 onMoveNote={onMoveNote}
                                 onShareNote={onShareNote}
+                                onDeleteNote={onDeleteNote}
                                 onAct={onAct}
                                 onRemove={onRemove}
                                 onDragStart={onDragStart}
@@ -1100,6 +1107,7 @@ function Branch({
                     onCreateNote={onCreateNote}
                     onMoveNote={onMoveNote}
                     onShareNote={onShareNote}
+                    onDeleteNote={onDeleteNote}
                     onAct={onAct}
                     onDragStart={onDragStart}
                     onDragEnd={onDragEnd}
@@ -1139,6 +1147,7 @@ function NoteBranch({
     onCreateNote,
     onMoveNote,
     onShareNote,
+    onDeleteNote,
     onAct,
     onDragStart,
     onDragEnd
@@ -1160,6 +1169,7 @@ function NoteBranch({
     }) => void;
     onMoveNote: (noteId: string) => void;
     onShareNote: (noteId: string) => void;
+    onDeleteNote: (noteId: string) => void;
     onAct: (run: () => Promise<{ error?: string; queued?: true }>) => Promise<{ error?: string } | null>;
     onDragStart: (dragged: Dragged) => void;
     onDragEnd: () => void;
@@ -1181,7 +1191,7 @@ function NoteBranch({
                             rowKeys(event, {
                                 onRename: writable ? () => onStartRename(key) : undefined,
                                 onDelete: writable
-                                    ? () => void onAct(() => placeNote(NOTE_DELETE, { noteId: note.id }))
+                                    ? () => onDeleteNote(note.id)
                                     : undefined
                             })
                         }
@@ -1326,7 +1336,7 @@ function NoteBranch({
                         <ContextMenuItem
                             variant="danger"
                             onSelect={() =>
-                                void onAct(() => placeNote(NOTE_DELETE, { noteId: note.id }))
+                                onDeleteNote(note.id)
                             }
                         >
                             <Trash2 className="size-3.5" />
@@ -1355,6 +1365,7 @@ function NoteBranch({
                             onCreateNote={onCreateNote}
                             onMoveNote={onMoveNote}
                             onShareNote={onShareNote}
+                            onDeleteNote={onDeleteNote}
                             onAct={onAct}
                             onDragStart={onDragStart}
                             onDragEnd={onDragEnd}

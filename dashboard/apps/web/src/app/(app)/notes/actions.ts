@@ -219,10 +219,11 @@ export async function saveNoteTextAction(
             baseUpdatedAt ? new Date(baseUpdatedAt) : null
         );
         if (!saved) return { error: t("errors.noteGone") };
-        if ("updatedAt" in saved) {
-            refresh();
-            return { updatedAt: saved.updatedAt.toISOString() };
-        }
+        // No revalidation: the autosave changes nothing the page draws that the
+        // screen does not already hold, and revalidating rendered every shelf
+        // again in the answer to each save - a few a minute while typing, each
+        // one ahead of whatever the reader did next in the router's queue.
+        if ("updatedAt" in saved) return { updatedAt: saved.updatedAt.toISOString() };
         const placed = await access
             .requirePlacement(caller, { spaceId: saved.stale.spaceId, folderId: saved.stale.folderId })
             .then(

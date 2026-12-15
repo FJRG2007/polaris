@@ -47,7 +47,7 @@ import {
 } from "lucide-react";
 import { useKeptTemplates } from "./offline-templates";
 import { ImportNotesDialog, NewNotebookDialog, NotebookPeopleDialog } from "./notebook-dialogs";
-import { appWrites, type AppWrite } from "@/lib/offline/app-writes";
+import { appWrites, forgetWrites, type AppWrite } from "@/lib/offline/app-writes";
 import { reachability, subscribeReachability } from "@/lib/reachability";
 import {
     NOTE_CONFLICT,
@@ -105,8 +105,27 @@ export function NotesView({
     const router = useRouter();
     // What this device still holds for notes, laid over what the server sent:
     // a note made, moved or deleted offline is drawn that way until it is sent.
-    const writes = useNoteWrites(() => router.refresh());
-    const shelves = useMemo(() => withNoteWrites(served, writes.entries), [served, writes.entries]);
+    // A note's text being taken changes nothing in the tree the screen does not
+    // already draw, so only a placement (made, moved, changed, deleted) asks the
+    // server for the page again: a refresh per autosave re-rendered every shelf
+    // and queued behind every other action, a delete included.
+    const writes = useNoteWrites((entry) => {
+        if (entry.kind !== NOTE_TEXT) router.refresh();
+    });
+    // The title a save sent, drawn in the tree until the page next comes from
+    // the server with it: a save no longer fetches the page.
+    const [savedTitle, setSavedTitle] = useState<{ id: string; title: string } | null>(null);
+    useEffect(() => setSavedTitle(null), [served]);
+    const shelves = useMemo(() => {
+        const overlaid = withNoteWrites(served, writes.entries);
+        if (!savedTitle) return overlaid;
+        return overlaid.map((shelf) => ({
+            ...shelf,
+            notes: shelf.notes.map((entry) =>
+                entry.id === savedTitle.id ? { ...entry, title: savedTitle.title } : entry
+            )
+        }));
+    }, [served, writes.entries, savedTitle]);
     // Every template in reach, kept here so a note made offline starts from one.
     useKeptTemplates(useMemo(() => served.flatMap((shelf) => shelf.templates ?? []), [served]));
     // The note in the address. One made on this device and not on the server
@@ -116,8 +135,11 @@ export function NotesView({
     const local = wanted && wanted !== servedNote?.id ? localNote(writes.entries, writes.made, wanted) : null;
     const opened = local ?? servedNote;
     // Deleted or archived here and not sent: gone from this screen already.
+    // Left for another address in place (a delete, `showNote` on the device):
+    // the page the server sent still holds it, and it is not the open note.
     const gone =
         !opened ||
+        (!local && wanted !== opened.id) ||
         deletedHere(writes.entries, opened.id) ||
         pendingUpdate(writes.entries, opened.id).archived === true;
     const note = useMemo(
@@ -130,7 +152,14 @@ export function NotesView({
     const [body, setBody] = useState(note?.body ?? "");
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
-    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string; children: number } | null>(null);
+    // The note being deleted from this screen: its pending autosave and its
+    // unsaved words must not be sent after it, or the server is asked to save a
+    // note it has just been asked to delete.
+    const leaving = useRef<string | null>(null);
+    // The version the last save answered, for the "Saved" line: the page is not
+    // fetched again after a save, so the note it was drawn with is older.
+    const [savedAt, setSavedAt] = useState<string | null>(null);
     const [moving, setMoving] = useState<string | null>(null);
     const [sharing, setSharing] = useState<string | null>(null);
     const [sharingPeople, setSharingPeople] = useState<string | null>(null);
@@ -157,8 +186,8 @@ export function NotesView({
     const reach = useSyncExternalStore(subscribeReachability, reachability, reachability);
 
     useEffect(() => {
-        setError("");
         setKeptCopy(null);
+        setSavedAt(null);
     }, [note?.id]);
 
     useEffect(() => {
@@ -194,10 +223,13 @@ export function NotesView({
         });
         const unsubscribe = appWrites.subscribe((event) => {
             if (event && event.entry.target !== noteId) return;
-            if (event && "sent" in event) {
+            if (event && "sent" in event && event.entry.kind === NOTE_TEXT) {
                 const sent = readNoteSent(event.sent);
-                if ("copyId" in sent) setKeptCopy(sent.copyId);
-                router.refresh();
+                if ("copyId" in sent) {
+                    // A note of its own beside this one: the tree has to have it.
+                    setKeptCopy(sent.copyId);
+                    router.refresh();
+                } else setSavedAt(sent.updatedAt);
             }
             void reloadWaiting();
         });
@@ -212,11 +244,13 @@ export function NotesView({
     useEffect(() => {
         if (!note || !dirty || shared === "view") return;
         const timer = setTimeout(async () => {
+            if (leaving.current === note.id) return;
             const before = stored.current;
             const written = { title: title.trim() || t("tree.untitled"), body };
             // Kept on this device before anything is sent: from here on, closing
             // the tab or losing the network loses nothing.
             stored.current = { title, body };
+            setSavedTitle({ id: note.id, title: written.title });
             setSaving(true);
             setError("");
             const outcome = await saveNoteText({ noteId: note.id, ...written, base: local ? null : note.updatedAt });
@@ -226,8 +260,10 @@ export function NotesView({
                 const answer = outcome.now;
                 if (typeof answer !== "string" && "sent" in answer) {
                     const sent = readNoteSent(answer.sent);
-                    if ("copyId" in sent) setKeptCopy(sent.copyId);
-                    router.refresh();
+                    if ("copyId" in sent) {
+                        setKeptCopy(sent.copyId);
+                        router.refresh();
+                    } else setSavedAt(sent.updatedAt);
                     return;
                 }
                 stored.current = before;
@@ -248,7 +284,7 @@ export function NotesView({
     const unsaved = useRef<() => NoteTextPayload | null>(() => null);
     useEffect(() => {
         unsaved.current = () =>
-            note && shared !== "view" && (title !== stored.current.title || body !== stored.current.body)
+            note && shared !== "view" && leaving.current !== note.id && (title !== stored.current.title || body !== stored.current.body)
                 ? {
                       noteId: note.id,
                       title: title.trim() || t("tree.untitled"),
@@ -294,6 +330,43 @@ export function NotesView({
         // Kept on this device: drawn from there, nothing new to fetch.
         if (result && !result.error && !result.queued) router.refresh();
     };
+    /**
+     * Delete a note from anywhere on this screen - its own button, the tree's
+     * menu or the Delete key.
+     *
+     * The open one is let go of first: what it had waiting to be saved is
+     * dropped rather than sent behind the delete, and the screen leaves it in
+     * place before the server answers, so nothing waits on the round trip.
+     * Refused, it is opened again with why.
+     */
+    const removeNote = async (noteId: string) => {
+        setConfirmDelete(null);
+        setError("");
+        const open = noteId === note?.id;
+        if (open) {
+            leaving.current = noteId;
+            await forgetWrites(NOTE_TEXT, noteId);
+            showNote(router, null, true);
+        }
+        const result = await writeNote(NOTE_DELETE, { noteId }, setError);
+        if (result && !result.error) {
+            if (!result.queued) router.refresh();
+            return;
+        }
+        if (result?.error) setError(result.error);
+        if (open) {
+            leaving.current = null;
+            showNote(router, noteId, true);
+        }
+    };
+    const askDelete = (noteId: string) => {
+        const entry = everything.find((one) => one.id === noteId);
+        setConfirmDelete({
+            id: noteId,
+            title: entry?.title ?? (noteId === note?.id ? note.title : ""),
+            children: everything.filter((one) => one.parentId === noteId).length
+        });
+    };
     /** Rename, pin or archive the open note now, or keep it for later. */
     const change = (payload: { pinned?: boolean; archived?: boolean }) =>
         note ? writeNote(NOTE_UPDATE, { noteId: note.id, ...payload }, setError) : Promise.resolve(null);
@@ -301,8 +374,8 @@ export function NotesView({
     /** Every note on every shelf, which is what a breadcrumb is read from - the
      *  open note may be on a shelf that is not the one being browsed. */
     const everything = useMemo(() => shelves.flatMap((shelf) => shelf.notes), [shelves]);
+
     const ancestors = useMemo(() => trail(everything, note?.id ?? null), [everything, note?.id]);
-    const childCount = everything.filter((entry) => entry.parentId === note?.id).length;
     const noteShelf = shelves.find((shelf) => (shelf.space?.id ?? null) === (note?.spaceId ?? null));
     const shelfName = noteShelf?.space?.name ?? "My notes";
     const managedShelf =
@@ -326,9 +399,18 @@ export function NotesView({
                 }
                 onMoveNote={setMoving}
                 onShareNote={setSharing}
+                onDeleteNote={(noteId) => void removeNote(noteId)}
             />
 
             <div className="flex min-w-0 flex-1 flex-col gap-3">
+                {error && (
+                    <p
+                        role="alert"
+                        className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                    >
+                        {error}
+                    </p>
+                )}
                 {!note ? (
                     <EmptyState
                         title={t("view.emptyTitle")}
@@ -464,7 +546,7 @@ export function NotesView({
                                     type="button"
                                     aria-label={t("view.deleteNote")}
                                     title={t("tree.delete")}
-                                    onClick={() => setConfirmDelete(true)}
+                                    onClick={() => askDelete(note.id)}
                                     className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-4" />
@@ -487,7 +569,7 @@ export function NotesView({
                                 t("view.unsaved")
                             ) : (
                                 t.rich("view.saved", {
-                                    time: () => <RelativeTime key="time" iso={note.updatedAt} />
+                                    time: () => <RelativeTime key="time" iso={savedAt ?? note.updatedAt} />
                                 })
                             )}
                         </p>
@@ -579,15 +661,6 @@ export function NotesView({
                             </p>
                         )}
 
-                        {error && (
-                            <p
-                                role="alert"
-                                className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
-                            >
-                                {error}
-                            </p>
-                        )}
-
                         <RichTextEditor
                             key={note.id}
                             value={body}
@@ -600,37 +673,35 @@ export function NotesView({
 
                         <NoteBacklinks backlinks={backlinks} />
 
-                        <ConfirmDeleteDialog
-                            open={confirmDelete}
-                            onOpenChange={setConfirmDelete}
-                            name={note.title}
-                            kind="note"
-                            requireTyping={false}
-                            title={t("view.deleteTitle")}
-                            question={t.rich("view.deleteQuestion", {
-                                name: note.title,
-                                strong: (chunks) => (
-                                    <span key="name" className="font-medium text-foreground">
-                                        {chunks}
-                                    </span>
-                                )
-                            })}
-                            description={
-                                childCount > 0
-                                    ? t("view.deleteChildren", { count: childCount })
-                                    : t("view.deleteAlone")
-                            }
-                            confirmLabel={t("view.deleteTitle")}
-                            onConfirm={async () => {
-                                const result = await writeNote(NOTE_DELETE, { noteId: note.id }, setError);
-                                setConfirmDelete(false);
-                                if (result?.error) return setError(result.error);
-                                if (result) showNote(router, null, Boolean(result.queued));
-                            }}
-                        />
                     </>
                 )}
             </div>
+
+            {/* Outside the open note, so the answer that takes the note away
+                never unmounts the dialog while it is still open. */}
+            <ConfirmDeleteDialog
+                open={confirmDelete !== null}
+                onOpenChange={(next) => !next && setConfirmDelete(null)}
+                name={confirmDelete?.title ?? ""}
+                kind="note"
+                requireTyping={false}
+                title={t("view.deleteTitle")}
+                question={t.rich("view.deleteQuestion", {
+                    name: confirmDelete?.title ?? "",
+                    strong: (chunks) => (
+                        <span key="name" className="font-medium text-foreground">
+                            {chunks}
+                        </span>
+                    )
+                })}
+                description={
+                    confirmDelete && confirmDelete.children > 0
+                        ? t("view.deleteChildren", { count: confirmDelete.children })
+                        : t("view.deleteAlone")
+                }
+                confirmLabel={t("view.deleteTitle")}
+                onConfirm={() => confirmDelete && void removeNote(confirmDelete.id)}
+            />
 
             {moving && (
                 <NoteMoveDialog

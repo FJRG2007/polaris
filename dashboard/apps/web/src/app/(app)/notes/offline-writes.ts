@@ -13,7 +13,7 @@
  * says so (`saveNoteTextAction`).
  */
 
-import * as actions from "./actions";
+import { sendAction } from "@/lib/poll-fetch";
 import { useEffect, useState } from "react";
 import { actionFailureText } from "@/lib/run-action";
 import { keptTemplate } from "./offline-templates";
@@ -52,11 +52,34 @@ export type NoteTextSent = { readonly updatedAt: string } | { readonly copyId: s
 
 const COPY_PREFIX = "copy:";
 
+/** Where every note write is sent: a route rather than the actions themselves,
+ *  so a write never waits behind the router's queue (BUG-0399). */
+const WRITE_ROUTE = "/api/notes/write";
+
+type WriteOp = "create" | "update" | "move" | "text" | "delete";
+
+async function send<T>(op: WriteOp, input: unknown): Promise<T> {
+    try {
+        return await sendAction<T>(WRITE_ROUTE, { op, input });
+    } catch (caught) {
+        // A gateway answering for a server that is restarting is the server
+        // not being there, as it was for an action: kept for later, not refused.
+        if (caught instanceof Error && / answered (502|503|504)$/.test(caught.message))
+            throw new TypeError("Failed to fetch");
+        throw caught;
+    }
+}
+
 export function readNoteSent(sent: string): NoteTextSent {
     return sent.startsWith(COPY_PREFIX) ? { copyId: sent.slice(COPY_PREFIX.length) } : { updatedAt: sent };
 }
 
 const ackKey = (noteId: string): string => `note:${noteId}`;
+
+/** The versions this page's own saves answered, for a device whose store keeps
+ *  nothing (a private window): the next save's base, now that a save no
+ *  longer fetches the page and so the note it was drawn with stays older. */
+const answered = new Map<string, string>();
 
 /** The later of two versions. A device's own earlier write moved the note on
  *  past the version its screen was drawn at, and is not a conflict. */
@@ -70,9 +93,15 @@ type NoteTextAnswer = QueueSendResult;
 
 async function deliverNoteText(entry: Pick<AppWrite, "key" | "payload">): Promise<NoteTextAnswer> {
     const payload = entry.payload as NoteTextPayload;
-    const base = payload.base === null ? null : newestVersion(payload.base, await readAck(ackKey(payload.noteId)));
+    const base =
+        payload.base === null
+            ? null
+            : newestVersion(
+                  newestVersion(payload.base, answered.get(payload.noteId) ?? null),
+                  await readAck(ackKey(payload.noteId))
+              );
     try {
-        const result = await actions.saveNoteTextAction({
+        const result = await send<{ updatedAt?: string; copyId?: string; conflict?: true; error?: string }>("text", {
             noteId: payload.noteId,
             title: payload.title,
             body: payload.body,
@@ -81,6 +110,7 @@ async function deliverNoteText(entry: Pick<AppWrite, "key" | "payload">): Promis
         });
         if (result.updatedAt) {
             writeAck(ackKey(payload.noteId), result.updatedAt);
+            answered.set(payload.noteId, result.updatedAt);
             return { sent: result.updatedAt };
         }
         if (result.copyId) return { sent: `${COPY_PREFIX}${result.copyId}` };
@@ -134,12 +164,11 @@ const NOTE_KINDS: readonly string[] = [...PLACE_KINDS, NOTE_TEXT];
 /** Every note write: what the tree is drawn over, and what a new one waits behind. */
 export const isNoteWrite = (entry: AppWrite): boolean => NOTE_KINDS.includes(entry.kind);
 
-// Looked up when called, not when this module loads.
 const place: Record<PlaceKind, (payload: Record<string, unknown>) => Promise<{ id?: string; error?: string; }>> = {
-    [NOTE_CREATE]: (payload) => actions.createNoteAction(payload),
-    [NOTE_MOVE]: (payload) => actions.moveNoteAction(payload),
-    [NOTE_UPDATE]: (payload) => actions.updateNoteAction(payload),
-    [NOTE_DELETE]: (payload) => actions.deleteNoteAction(String(payload.noteId))
+    [NOTE_CREATE]: (payload) => send("create", payload),
+    [NOTE_MOVE]: (payload) => send("move", payload),
+    [NOTE_UPDATE]: (payload) => send("update", payload),
+    [NOTE_DELETE]: (payload) => send("delete", { noteId: String(payload.noteId) })
 };
 
 async function deliverPlace(entry: Pick<AppWrite, "kind" | "target" | "payload">): Promise<QueueSendResult> {
