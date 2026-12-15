@@ -298,3 +298,28 @@ describe("moving onto names already taken", () => {
         ).toEqual(["fail", "keepBoth"]);
     });
 });
+
+describe("uploading several files", () => {
+    it("reads the folder again as files land, not only when the last one does", async () => {
+        const user = userEvent.setup();
+        dropped = [file("one.txt"), file("two.txt")];
+        nameClashesAction.mockResolvedValue({ clashes: [] });
+        let release: () => void = () => {};
+        sendFile
+            .mockResolvedValueOnce({ ok: true, status: 200, body: "{}" })
+            .mockImplementationOnce(
+                () => new Promise((resolve) => (release = () => resolve({ ok: true, status: 200, body: "{}" })))
+            );
+        explorer();
+        const listings = () =>
+            vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/api/drive/list")).length;
+        await waitFor(() => expect(listings()).toBeGreaterThan(0));
+        const before = listings();
+        await user.click(screen.getByRole("button", { name: "drop" }));
+        await waitFor(() => expect(sendFile).toHaveBeenCalledTimes(2));
+        // The second file is still on its way, and the first is already listed.
+        await waitFor(() => expect(listings()).toBeGreaterThan(before), { timeout: 3000 });
+        release();
+    });
+});
+
