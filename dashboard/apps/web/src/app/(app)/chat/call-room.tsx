@@ -2617,7 +2617,7 @@ function Face({
                 </span>
             )}
             {connecting && (
-                <span className="animate-pulse text-[0.6875rem] text-muted-foreground">
+                <span className="animate-pulse text-xs text-muted-foreground">
                     {t("callRoom.connecting")}
                 </span>
             )}
