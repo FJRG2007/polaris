@@ -44,3 +44,15 @@ where, and can be revoked at once.
   kept with the sender until it is accepted.
 - **Drop points** collect files, or text, from people who have no account.
 - **Snippets** hand out text by link, with the same limits as a shared file.
+
+## Storage limits
+
+An administrator sets how much Drive space each person gets, the largest file
+one upload may carry, and the cap on a Quick send transfer - instance-wide,
+with an override for any user, group, role or organization. A person's own
+override wins over their group's, their group's over their role's, and their
+role's over their organization's; where several overrides reach them at the
+same level, the most generous one applies, and Unlimited is as explicit a
+choice as any number. A person's own Drive settings show their usage against
+their storage, and an upload that will not fit is refused before it starts, or
+partway through a transfer.

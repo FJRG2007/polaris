@@ -8,6 +8,7 @@
 import { sendFile } from "@/components/transfers/move-file";
 import { z } from "zod";
 import { parentPath } from "@polaris/core";
+import { uploadRefusalOf } from "@/lib/drive/limits";
 import type { ViewerTarget } from "./types";
 
 /** Characters no supported backend accepts in a file name (SMB is the strictest). */
@@ -25,7 +26,8 @@ function hasControlChar(value: string): boolean {
 export type NameProblem = "nameEmpty" | "nameTooLong" | "nameIllegalChars" | "nameInvalid";
 
 /** Why a save did not happen, as a key under `driveViewer.editorActions.problems`. */
-export type SaveProblem = "unavailable" | "denied" | "locked" | "nameTaken" | "failed";
+export type SaveProblem =
+    "unavailable" | "denied" | "locked" | "nameTaken" | "fileTooLarge" | "storageFull" | "failed";
 
 /**
  * A single file name (no path separators), validated the same way on every
@@ -87,6 +89,7 @@ export async function saveFileBytes(
         if (sent.status === 403) return "denied";
         if (sent.status === 423) return "locked";
         if (sent.status === 409) return "nameTaken";
+        if (sent.status === 413) return uploadRefusalOf(sent.body);
         return "failed";
     } catch {
         return "failed";

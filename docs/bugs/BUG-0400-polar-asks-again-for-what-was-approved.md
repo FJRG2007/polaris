@@ -1,4 +1,4 @@
-# BUG-0391: Polar asks again and again for what was already approved
+# BUG-0400: Polar asks again and again for what was already approved
 
 - Area: Polar
 - Status: Fixed, watching

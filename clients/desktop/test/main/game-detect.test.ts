@@ -18,6 +18,7 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { KNOWN_GAMES } from "@/main/known-games";
+import { onSpawnDenied, reportWorking } from "@/main/spawn-guard";
 import {
     GameWatcher,
     isMinecraftCommandLine,
@@ -465,6 +466,42 @@ describe("listing programs on Windows", () => {
         await expect(lister.list(false)).rejects.toThrow();
         expect(fallback).not.toHaveBeenCalled();
         expect(shell.child.killed).toBe(true);
+    });
+
+    // BUG-0398: Windows refused every start for an hour; the shell is started
+    // once more with a fresh environment, and a second refusal is said on screen.
+    it("starts a refused shell once more with a fresh environment", async () => {
+        const denied = fakeShell({ names: [] });
+        const shell = fakeShell({ names: ["Celeste\tC:\\Games\\Celeste\\Celeste.exe"] });
+        const start = vi.fn((fresh: boolean) => {
+            if (fresh) return shell.child as unknown as ChildProcessWithoutNullStreams;
+            setImmediate(() => denied.child.emit("error", Object.assign(new Error("spawn EPERM"), { code: "EPERM" })));
+            return denied.child as unknown as ChildProcessWithoutNullStreams;
+        });
+        const heard = vi.fn();
+        const stop = onSpawnDenied(heard);
+        const lister = new WindowsLister(start, async () => []);
+        expect(await lister.list(false)).toEqual([{ name: "celeste.exe", path: "C:\\Games\\Celeste\\Celeste.exe" }]);
+        expect(start.mock.calls.map(([fresh]) => fresh)).toEqual([false, true]);
+        expect(heard).not.toHaveBeenCalled();
+        stop();
+    });
+
+    it("says once that detection is paused when the fresh start is refused too, and not again until it works", async () => {
+        const refused = () => {
+            const shell = fakeShell({ names: [] });
+            setImmediate(() => shell.child.emit("error", Object.assign(new Error("spawn EPERM"), { code: "EPERM" })));
+            return shell.child as unknown as ChildProcessWithoutNullStreams;
+        };
+        const heard = vi.fn();
+        const stop = onSpawnDenied(heard);
+        const lister = new WindowsLister(refused, async () => []);
+        await expect(lister.glance()).rejects.toThrow(/EPERM/);
+        await expect(lister.glance()).rejects.toThrow(/EPERM/);
+        expect(heard).toHaveBeenCalledTimes(1);
+        expect(heard).toHaveBeenCalledWith("games");
+        reportWorking("games");
+        stop();
     });
 
     it("keeps one shell open and asks it again", async () => {

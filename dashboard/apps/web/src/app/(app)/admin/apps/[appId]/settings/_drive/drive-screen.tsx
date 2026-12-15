@@ -1,6 +1,7 @@
 /**
  * The Drive app's administrator settings, as a page: the header now, where
- * people's own drives and organizations' shelves are kept once it is read.
+ * people's own drives and organizations' shelves are kept once it is read,
+ * and Drive's limits for everybody.
  */
 
 import Link from "next/link";
@@ -11,6 +12,9 @@ import { personalDriveSettings } from "@/lib/personal-drive";
 import { organizationDriveSettings } from "@/lib/organization-drive";
 import { cn, PageHeader, settingType, Skeleton } from "@polaris/ui";
 import { DrivesCard, OrganizationDrivesCard } from "./drive-storage-cards";
+import { Messages } from "@/components/i18n/messages";
+import * as driveLimits from "@/lib/drive/limits-service";
+import { DriveLimitsAdmin } from "@/app/(app)/drive/settings/drive-limits";
 
 export async function DriveSettingsPage() {
     const [t, admin] = await Promise.all([
@@ -40,6 +44,9 @@ export async function DriveSettingsPage() {
             <Suspense fallback={<Skeleton className="h-64 w-full max-w-2xl rounded-lg" />}>
                 <OrganizationDrivesSection />
             </Suspense>
+            <Suspense fallback={<Skeleton className="h-64 w-full max-w-2xl rounded-lg" />}>
+                <DriveLimitsSection />
+            </Suspense>
         </div>
     );
 }
@@ -50,4 +57,16 @@ async function DrivesSection() {
 
 async function OrganizationDrivesSection() {
     return <OrganizationDrivesCard settings={await organizationDriveSettings()} />;
+}
+
+async function DriveLimitsSection() {
+    const [defaults, overrides] = await Promise.all([
+        driveLimits.instanceDefaults(),
+        driveLimits.listOverrides(null)
+    ]);
+    return (
+        <Messages namespaces={["drive"]}>
+            <DriveLimitsAdmin defaults={defaults} overrides={overrides} />
+        </Messages>
+    );
 }

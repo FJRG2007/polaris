@@ -194,8 +194,8 @@ sourced mark instead of a redrawn icon - see `docs/notes/brand-pickers.md`.
 Every "add" screen that keeps a list - hosts, servers, router equipment, VPN
 servers, email senders, mail-server domains, NAS shares, network-filter
 devices, external analytics sites, notification destinations, task statuses,
-Polar's trusted and blocked sites, and project and signed webhooks - shares
-one comparison instead of each writing its own:
+Polar's trusted and blocked sites, project and signed webhooks, and Drive limit
+overrides - shares one comparison instead of each writing its own:
 `listEntryKey`/`emailEntryKey`/`findListed` in `apps/web/src/lib/list-entry.ts`.
 An address compares with its scheme, host case, a trailing dot or slash and the
 scheme's default port ignored (`https://x/`, `x` and `http://x:80` are one
@@ -220,6 +220,12 @@ there. An email compares trimmed and lowercased.
   (`lib/passkey-directory.ts`), which narrows by the name's longest word
   before comparing whole (`passkeyNameKey`), bounded by the same
   `LISTED_SCAN_LIMIT`, rather than going through `listEntryKey`/`findListed`.
+  A Drive limit override asks the server for the same reason - the admin
+  table reads a page at a time, filtered by a search, so the dialog never
+  holds the full list either - but its scope and subject already form a
+  unique key, so `driveOverrideListedAction` (`drive/settings/limits-actions.ts`)
+  answers with a direct lookup (`findOverride`, `lib/drive/limits-service.ts`)
+  instead of a scan.
 - **The server checks again on save**, because the dialog's list can be stale,
   and for notification destinations and both kinds of webhooks it is the only
   place a repeat can be caught at all - their URL is stored encrypted, so the
@@ -227,6 +233,11 @@ there. An email compares trimmed and lowercased.
   encrypted, or the comparison is loose) reads the newest `LISTED_SCAN_LIMIT`
   (500) rows instead of every one. A passkey's name is checked again by the
   registration ceremony itself (`assertPasskeyNameFree`, `packages/auth/src/auth.ts`).
+  A Drive limit override's add path (`saveOverride`'s `adding` option,
+  `lib/drive/limits-service.ts`) inserts instead of upserting, and leans on
+  the scope/subject unique index itself - a clash raises
+  `DriveLimitRefused("listed")` from the constraint (Prisma code `P2002`),
+  never a scan.
 - **Adding or renaming an external analytics site runs inside a transaction
   under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
   the hostname check inside that lock, so two requests racing at once cannot

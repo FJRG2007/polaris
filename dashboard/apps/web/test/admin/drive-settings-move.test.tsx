@@ -127,9 +127,14 @@ async function drawDriveSettings() {
     const sections = elements(tree).filter(
         (element) => typeof element.type === "function" && element.type.name.endsWith("Section")
     );
-    expect(sections).toHaveLength(2);
+    const names = sections.map((section) => (section.type as () => unknown).name);
+    expect(names).toEqual(["DrivesSection", "OrganizationDrivesSection", "DriveLimitsSection"]);
+    // Only the two storage cards are under test here; the limits card has its own.
+    const storage = sections.filter(
+        (section) => (section.type as () => unknown).name !== "DriveLimitsSection"
+    );
     const drawn = await Promise.all(
-        sections.map((section) => (section.type as () => Promise<ReactNode>)())
+        storage.map((section) => (section.type as () => Promise<ReactNode>)())
     );
     return render(<>{drawn}</>, { wrapper: MessagesWrapper });
 }
