@@ -28,7 +28,9 @@ itself was not interactive: the only control on it was the remove cross.
 - The chip is a button. Clicking it, or Enter/Space when focused, opens a menu
   with the name and the full address, then Copy address, Edit and Remove. Edit
   puts the address back into the field as text and keeps the name if the same
-  address is finished again. Backspace or Delete on a focused chip removes it.
+  address is finished again; anything already typed in the field is kept aside
+  and given back once that address is finished (or dropped if the field is
+  cleared first). Backspace or Delete on a focused chip removes it.
 - An address the field would not accept (one that arrived with a reply, a
   forward or a draft) is drawn in the danger color with a warning icon, and its
   tooltip and menu say it is not an email address.
@@ -39,8 +41,8 @@ itself was not interactive: the only control on it was the remove cross.
 `dashboard/apps/web/test/mail/recipient-chip-address.test.tsx`: the address is
 drawn beside the name, a chip with no name is its address, the menu shows the
 address with Copy, Edit and Remove and Copy writes the address, Edit turns the
-chip back into text, Backspace on a focused chip removes it, and an invalid
-address is flagged.
+chip back into text and keeps half-typed text through the edit, Backspace on a
+focused chip removes it, and an invalid address is flagged.
 
 ## Not verified
 
