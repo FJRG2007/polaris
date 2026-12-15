@@ -12,6 +12,7 @@
 
 import * as rules from "@/lib/chat/soundboard";
 import * as schema from "@/lib/chat/preference-schema";
+import { freshWebStorage } from "../../helpers/memory-storage";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,7 +32,7 @@ const { useSoundboardSync } = await import("@/app/(app)/chat/soundboard-sync");
 afterEach(cleanup);
 
 beforeEach(() => {
-    window.localStorage.clear();
+    freshWebStorage();
     actions.chatPreferencesAction.mockReset();
     actions.setSoundboardPreferencesAction.mockReset();
 });
