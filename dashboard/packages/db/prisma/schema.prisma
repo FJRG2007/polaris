@@ -682,6 +682,14 @@ model Note {
     // Kept at the top of the list, for the few that are read every day.
     pinned    Boolean  @default(false)
     archived  Boolean  @default(false)
+    // One emoji drawn beside the title, in the tree and over the page, or none.
+    icon      String?
+    // A cover band over the page: one of `NOTE_COVERS` in core, or none.
+    cover     String?
+    // When it was put in the trash, or null. A trashed note is also archived,
+    // so every read that leaves archived notes out leaves it out with no change;
+    // the trash lists these, restores them, and empties itself after 30 days.
+    trashedAt DateTime?
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
@@ -705,6 +713,8 @@ model Note {
     @@index([userId, parentId])
     @@index([spaceId, archived, updatedAt])
     @@index([folderId])
+    @@index([userId, trashedAt])
+    @@index([spaceId, trashedAt])
 }
 
 // One note's body linking to another, which is what a backlink is read from.

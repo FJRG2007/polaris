@@ -2019,6 +2019,12 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/notes/archive",
             icon: Archive,
             keywords: ["archived", "put away", "old notes", "restore"]
+        },
+        {
+            label: "Trash", // i18n-ignore
+            href: "/notes/trash",
+            icon: Trash2,
+            keywords: ["deleted", "deleted notes", "recover", "restore", "bin"]
         }
     ],
     account: [

@@ -21,6 +21,7 @@ import * as access from "@/lib/notes/access";
 import { dropGrantsFor } from "@/lib/access/grants";
 import { requirePermission } from "@/lib/session";
 import * as notes from "@/lib/notes/note-service";
+import * as trash from "@/lib/notes/trash-service";
 import * as shelves from "@/lib/notes/shelf-service";
 import { importVault } from "@/lib/notes/import-service";
 import { findPeople } from "@/lib/people-search";
@@ -268,21 +269,78 @@ export async function moveNoteAction(input: unknown): Promise<{ error?: string }
     }
 }
 
+/**
+ * Delete a note: into the trash, from where it can be restored for
+ * `TRASH_DAYS`. What was lent of it stays until it is gone for good.
+ */
 export async function deleteNoteAction(noteId: string): Promise<{ error?: string }> {
     const caller = await actor();
     try {
-        // Already gone is what was asked for: a delete kept offline and sent
-        // again after a lost answer, or one somebody else got to first.
+        // Already gone, or already in the trash, is what was asked for: a delete
+        // kept offline and sent again after a lost answer, or one somebody else
+        // got to first.
         if (!(await notes.noteExists(noteId))) return {};
         await access.requireNote(caller, noteId, "member");
-        if (!(await notes.deleteNote(noteId))) return {};
-        await dropGrantsFor("note.note", noteId);
+        if (!(await notes.trashNote(noteId))) return {};
         refresh();
         return {};
     } catch (caught) {
         return failure(caught, (await getTranslations("notes"))("errors.noteDelete"));
     }
 }
+
+/** Take a note out of the trash, back where it was. */
+export async function restoreNoteAction(noteId: unknown): Promise<{ error?: string }> {
+    const caller = await actor();
+    const t = await getTranslations("notes");
+    const id = z.string().uuid().safeParse(noteId);
+    if (!id.success) return { error: t("errors.noteGone") };
+    try {
+        await access.requireNote(caller, id.data, "member");
+        if (!(await notes.restoreNote(id.data))) return { error: t("errors.noteGone") };
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, t("errors.noteSave"));
+    }
+}
+
+/** Gone for good: one note from the trash, and what was lent of it. */
+export async function deleteForeverAction(noteId: unknown): Promise<{ error?: string }> {
+    const caller = await actor();
+    const t = await getTranslations("notes");
+    const id = z.string().uuid().safeParse(noteId);
+    if (!id.success) return { error: t("errors.noteGone") };
+    try {
+        if (!(await notes.isTrashed(id.data))) return {};
+        await access.requireNote(caller, id.data, "member");
+        if ((await notes.deleteTrashed([id.data])) > 0) await dropGrantsFor("note.note", id.data);
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, t("errors.noteDelete"));
+    }
+}
+
+/**
+ * Empty the trash: every note in it this account may delete, on every shelf
+ * it reaches. A note on a notebook somebody only reads stays for its members.
+ */
+export async function emptyTrashAction(): Promise<{ deleted?: number; error?: string }> {
+    const caller = await actor();
+    try {
+        const spaceIds = await access.shelfSpaceIds(caller);
+        const ids = await notes.trashedIds(caller.id, spaceIds);
+        const allowed = await trash.deletableNotes(caller, ids);
+        const deleted = await notes.deleteTrashed(allowed);
+        if (allowed.length) await dropGrantsFor("note.note", allowed);
+        refresh();
+        return { deleted };
+    } catch (caught) {
+        return failure(caught, (await getTranslations("notes"))("errors.noteDelete"));
+    }
+}
+
 
 // ---------------------------------------------------------------------------
 // Shelves
