@@ -16,6 +16,7 @@ as the vendor documentation shows them.
 | 4     | On-demand UniFi Network Application container                                     | feat/router-unifi-controller                                                              | done (partial: see rows) |
 | 5     | UX/UI audit of the whole Router app                                               | feat/router-ux-audit                                                                      | done (see row)           |
 | 6     | Native UniFi inform/adoption inside the dashboard process, no controller needed   | feat/router-unifi-native                                                                  | done (partial: see rows) |
+| 7     | Sites: group several routers in one place; UniFi gear and controllers found on the network | feat/router-sites-unifi-discovery                                                         | done                     |
 
 ## Capabilities
 
@@ -52,6 +53,10 @@ as the vendor documentation shows them.
 | Adoption from the waiting list (factory-key inform) or by address (one SSH set-adopt)                 | 6     | done    | per-device authkey sealed at rest (`sealText`); a claim is bound to the address it was made for and expires after 15 min; adopting confirms the device's MAC and address, and is refused if the entry's address changed since |
 | Live status, locate, restart, forget (factory reset), rate limited per source                        | 6     | done    | `handleInform`/`sendCommand` in `service.ts`; a forgotten device returns to factory defaults on its next inform and is dropped from state |
 | Pushing Wi-Fi networks from the plan, firmware upgrades                                               | 6     | todo    | device configuration format not documented well enough to write safely; the controller container (phase 4) stays the explicit fallback for both |
+| Sites: group routers under a named place, one router keeps its own settings                           | 7     | done    | `lib/router/sites.ts`/`sites-service.ts`; one setting (`router.sites`) beside each router's own keys; an install with one router opens on a "Home" site holding it, nothing moved; membership of a router that is gone is kept while there is room, so a restored one returns to its own site; another admin's members are never dropped to make room |
+| UniFi gear found on the network (Ubiquiti discovery protocol, UDP 10001)                               | 7     | done    | `lib/router/discovery/ubnt.ts`; unicast to every address of the host's own networks (bounded `MAX_SWEEP`, cut to a /24 past that) plus broadcasts and the factory address, since a container bridge drops a broadcast the host network would carry |
+| UniFi controllers found on the network (Network Application and UniFi OS console)                     | 7     | done    | `lib/router/discovery/controllers.ts`; a port that opens first (8443/443), then only the unauthenticated status page that says what it is; nothing signs in or sends a credential; at most `MAX_PROBED` hosts asked |
+| A server's own gateway registered as a router, no setup                                                | 7     | done    | every server probe reports its default route's address and MAC (`server-probe.ts`, `reportServerGateway` in `sites-service.ts`); counted only for an administrator's own server that is not a VPS or in a cloud; deduplicated by MAC when both sides have one, by address otherwise |
 
 ## Sources
 
@@ -68,3 +73,4 @@ as the vendor documentation shows them.
 - `/status` answered without signing in, `meta.up`: https://ubntwiki.com/products/software/unifi-controller/api
 - Settings sections `super_mgmt.override_inform_host` and `super_identity.hostname`, `get/setting` and `set/setting/<key>/<id>`: https://github.com/Art-of-WiFi/UniFi-API-client/discussions/154 and https://github.com/Art-of-WiFi/UniFi-API-client/blob/master/src/Client.php
 - Option 43 value (`0x0104` + IPv4 in hex), `/ip dhcp-server option` with `code=43` and the network's `dhcp-option`, inform port fixed at 8080: https://solariz.de/posts/20/unifi_l3_adoption_with_dhcp_option_43_on_pfsense_m/
+- Ubiquiti discovery protocol (UDP 10001, type-length-value fields read for phase 7): https://nmap.org/nsedoc/scripts/ubiquiti-discovery.html
