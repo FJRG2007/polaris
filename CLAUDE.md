@@ -242,6 +242,16 @@ there. An email compares trimmed and lowercased.
   under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
   the hostname check inside that lock, so two requests racing at once cannot
   both pass.
+- **A task status's name is checked the same way, for the same loose-comparison
+  reason.** `refuseTakenStatusName` (`lib/tasks/space-service.ts`) takes a
+  per-space `pg_advisory_xact_lock` inside the create/update transaction, then
+  reads every status in the space - never `LISTED_SCAN_LIMIT`, since a space
+  holds only a handful - and compares by `statusNameKey`
+  (`lib/tasks/status-name.ts`: trimmed, case-folded), the same key the dialog's
+  `findListed` call uses. Renaming a status to the name it already has is not a
+  clash with itself, and an existing pair of statuses that already shared a
+  name from before this check existed is left alone until one of them is
+  renamed.
 - A new add dialog with a list of its own reuses this pair instead of writing
   another comparison; `findListed` takes the entry's own `keyOf`, so a list of
   objects - not bare strings - still compares through the same key.
@@ -406,6 +416,15 @@ coming and makes the region jump once it does. `RowSkeletons`
 list of rows waiting on data; reach for it, or compose `Skeleton` from
 `@polaris/ui` directly, instead of a bare spinner - the chrome around the
 region still renders at once, only the data-shaped area gets the placeholder.
+A single picture's own equivalent is `ReservedImage`
+(`apps/web/src/components/reserved-image.tsx`): it reserves the picture's own
+aspect ratio once a size is known (the caller's box otherwise), pulses while it
+loads, and leaves the frame in place with its exported `ImageFailedMark`
+instead of the browser's broken-image icon when it cannot be fetched - used by
+chat's link cards and meeting attachments. `KeepableImage`
+(`chat/message-list.tsx`) keeps its own `<img>`, since it also drives a
+pending-send overlay and a local-copy swap, but imports the same
+`ImageFailedMark` so a sent picture that failed to load reads the same way.
 
 - A spinner next to a label (a button, a status line) is unaffected - this
   only refuses a loading branch that is a box holding a spinner and nothing

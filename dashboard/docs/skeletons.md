@@ -88,7 +88,11 @@ painted keeps its own placeholder next to the content it replaces - see
 real columns and row heights, and follow the view mode when the content has one.
 A row of unlabeled values waiting on a list (a panel, a dialog, a settings
 section) can reach for `RowSkeletons` (`apps/web/src/components/row-skeletons.tsx`)
-instead of sketching rows by hand.
+instead of sketching rows by hand. A single picture reaches for `ReservedImage`
+(`apps/web/src/components/reserved-image.tsx`) instead: it reserves the frame
+at the picture's own aspect ratio once a size is known, or the caller's box
+otherwise, pulses while it loads, and keeps the frame in place with a
+broken-picture mark rather than the browser's own icon when the fetch fails.
 
 A loading branch that is only a centered spinner is refused here: the shape of
 what is coming replaces it, never a `Loader2` with nothing around it.
