@@ -192,7 +192,15 @@ export interface OrderView {
     /** Lines already paid for by item, so a split shows only what is left. */
     readonly paidLineIds: string[];
     /** The payments taken on it so far (a voided one is left out); absent on a cached copy. */
-    readonly payments?: ReadonlyArray<{ id: string; method: string; amount: number; tip: number; lineIds?: string[]; byName: string; at: string }>;
+    readonly payments?: ReadonlyArray<{
+        id: string;
+        method: string;
+        amount: number;
+        tip: number;
+        lineIds?: string[];
+        byName: string;
+        at: string;
+    }>;
     /** Reopened from a paid check: the tip that check was paid with (0 for none); absent on a cached copy. */
     readonly formerTip?: number;
     /** Sent back with a change, so a change made on a stale view is refused. */
@@ -342,7 +350,16 @@ export async function readService(venueId: string): Promise<ServiceView> {
                     // The payments that stand: one voided on the check (lib/corrections) no longer pays it.
                     payments: {
                         where: STANDING,
-                        select: { id: true, method: true, amount: true, rounding: true, tip: true, lineIds: true, byName: true, createdAt: true },
+                        select: {
+                            id: true,
+                            method: true,
+                            amount: true,
+                            rounding: true,
+                            tip: true,
+                            lineIds: true,
+                            byName: true,
+                            createdAt: true
+                        },
                         orderBy: { createdAt: "asc" }
                     }
                 },
@@ -406,7 +423,12 @@ export async function readService(venueId: string): Promise<ServiceView> {
                     minimumSpend: true,
                     // Its own prices, and the hours it gave a product of its own ("not on the terrace after 16:00").
                     overrides: {
-                        where: { OR: [{ price: { not: null } }, { NOT: { schedule: { equals: Prisma.AnyNull } } }] },
+                        where: {
+                            OR: [
+                                { price: { not: null } },
+                                { NOT: { schedule: { equals: Prisma.AnyNull } } }
+                            ]
+                        },
                         select: { productId: true, price: true, schedule: true },
                         take: 5000
                     }
@@ -589,10 +611,16 @@ export async function readService(venueId: string): Promise<ServiceView> {
  * no row and no limit.
  * @returns The device id to store on the check, or null for anyone else.
  */
-async function deviceUnderLimit(tx: Prisma.TransactionClient, venueId: string, actor: Actor): Promise<string | null> {
+async function deviceUnderLimit(
+    tx: Prisma.TransactionClient,
+    venueId: string,
+    actor: Actor
+): Promise<string | null> {
     if (!actor.device) return null;
     // enigma: casts until the generated client carries maxOpenTables/deviceId.
-    const device: { id: string; maxOpenTables: number | null } | null = await (tx.hospitalityDevice as any).findFirst({
+    const device: { id: string; maxOpenTables: number | null } | null = await (
+        tx.hospitalityDevice as any
+    ).findFirst({
         where: { id: actor.id, venueId, revokedAt: null },
         select: { id: true, maxOpenTables: true }
     });
@@ -602,7 +630,9 @@ async function deviceUnderLimit(tx: Prisma.TransactionClient, venueId: string, a
             where: { venueId, deviceId: device.id, status: { in: [...LIVE] } }
         });
         if (open >= device.maxOpenTables)
-            throw new HospitalityRefusal("devices.limits.openTablesReached", { max: device.maxOpenTables });
+            throw new HospitalityRefusal("devices.limits.openTablesReached", {
+                max: device.maxOpenTables
+            });
     }
     return device.id;
 }
@@ -896,14 +926,28 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         if (!p || !item) throw new HospitalityRefusal("orders.soldOut");
         // Named, so the waiter takes that one off and sends the rest: the round stays on their screen.
         if (!item.available) throw new HospitalityRefusal("orders.soldOutNamed", { name: p.name });
-        if (!item.listed || !onSaleNow(readSchedule(p.schedule), readSchedule(p.category.schedule), clock, channel, item.hours))
+        if (
+            !item.listed ||
+            !onSaleNow(
+                readSchedule(p.schedule),
+                readSchedule(p.category.schedule),
+                clock,
+                channel,
+                item.hours
+            )
+        )
             throw new HospitalityRefusal("orders.unavailableNamed", { name: p.name });
         const setMenu = readSetMenu(p.setMenu);
         if (setMenu) return setRows(line, p, item.price, setMenu);
         if ((line.set ?? []).length > 0) throw new HospitalityRefusal("orders.modifiers");
         // The price of each chosen option comes from the product, never from the device,
         // and a line missing a required choice (or with too many) is refused.
-        const choice = chooseModifiers(allGroupsOf(p, item.price), line.modifierIds, context, line.modifierTexts);
+        const choice = chooseModifiers(
+            allGroupsOf(p, item.price),
+            line.modifierIds,
+            context,
+            line.modifierTexts
+        );
         if (!choice.ok)
             throw choice.soldOut
                 ? new HospitalityRefusal("orders.soldOutNamed", { name: choice.soldOut })
@@ -1552,7 +1596,9 @@ export async function setOrderNote(input: OrderNoteInput, actor: Actor): Promise
     const target = input.note ? input.target : "all";
     if (before.note === input.note && readNoteTarget(before.noteTarget) === target) return;
     // Once a ticket went out the note is on paper as it was: changing it here would leave the screens and the tickets disagreeing.
-    const sent = await prisma.hospitalityOrderLine.count({ where: { orderId: order.id, sentAt: { not: null } } });
+    const sent = await prisma.hospitalityOrderLine.count({
+        where: { orderId: order.id, sentAt: { not: null } }
+    });
     if (sent > 0) throw new HospitalityRefusal("orders.noteSent");
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor);
@@ -1667,7 +1713,14 @@ export async function removeLine(
         publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
     // What the stations had and lost: their VOID paper is printed by the caller (lib/printing printVoid).
     if (!fired) return null;
-    return { orderId: order.id, reason: reason.trim(), key: `line:${lineId}`, lines: [line, ...dishes].filter((l) => l.status !== "pending" && l.status !== SET_STATUS).map(voidedLine) };
+    return {
+        orderId: order.id,
+        reason: reason.trim(),
+        key: `line:${lineId}`,
+        lines: [line, ...dishes]
+            .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
+            .map(voidedLine)
+    };
 }
 
 /** Lines a station already had, taken off: what its VOID paper lists. */
@@ -2241,7 +2294,11 @@ export async function setCovers(orderId: string, covers: number, actor: Actor): 
  * them. A check with a payment on it is never voided here: that money is
  * refunded first. The table is free again; closing it twice changes nothing.
  */
-export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve): Promise<VoidedLines | null> {
+export async function voidOrder(
+    input: VoidInput,
+    actor: Actor,
+    approve: Approve
+): Promise<VoidedLines | null> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: input.orderId },
         select: {
@@ -2300,5 +2357,12 @@ export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
     if (fired === 0) return null;
-    return { orderId: order.id, reason: input.reason ?? "", key: `order:${order.id}`, lines: order.lines.filter((l) => l.status !== "pending" && l.status !== SET_STATUS).map(voidedLine) };
+    return {
+        orderId: order.id,
+        reason: input.reason ?? "",
+        key: `order:${order.id}`,
+        lines: order.lines
+            .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
+            .map(voidedLine)
+    };
 }

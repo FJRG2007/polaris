@@ -49,34 +49,64 @@ vi.mock("@polaris/db", () => {
         prisma: {
             ...client,
             hospitalityPayment: { findUnique: vi.fn(async () => db.payment) },
-            hospitalityShift: { findFirst: vi.fn(async () => (db.oldShiftClosed ? { id: OLD } : null)) },
+            hospitalityShift: {
+                findFirst: vi.fn(async () => (db.oldShiftClosed ? { id: OLD } : null))
+            },
             $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run(client))
         }
     };
 });
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
-vi.mock("@polaris-app/hospitality/src/lib/till", () => ({ openShift: vi.fn(async () => db.shift) }));
+vi.mock("@polaris-app/hospitality/src/lib/till", () => ({
+    openShift: vi.fn(async () => db.shift)
+}));
 vi.mock("@polaris-app/hospitality/src/lib/gift-cards", () => ({ creditGiftCards: db.credit }));
-vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: db.touch }));
+vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({
+    ...(await load<object>()),
+    audit: db.audit,
+    touchOrder: db.touch
+}));
 
 const corrections = await import("@polaris-app/hospitality/src/lib/corrections");
-const { voidPaymentInput, reopenBillInput } = await import("@polaris-app/hospitality/src/model/till-schemas");
+const { voidPaymentInput, reopenBillInput } =
+    await import("@polaris-app/hospitality/src/model/till-schemas");
 const { shiftReport, expectedCash } = await import("@polaris-app/hospitality/src/model/cash");
 const { HospitalityRefusal } = await import("@polaris-app/hospitality/src/lib/outcome");
 
 const waiter = { id: "u", name: "Ana", venueId: "v" } as never;
 const manager = { id: "m1", name: "Lola", via: "account" as const };
 const approve = vi.fn(async () => manager);
-const input = (patch: object = {}) => voidPaymentInput.parse({ id: VOID, paymentId: PAY, reason: "Wrong table", ...patch });
+const input = (patch: object = {}) =>
+    voidPaymentInput.parse({ id: VOID, paymentId: PAY, reason: "Wrong table", ...patch });
 
 function setOrder(patch: Row = {}) {
-    db.order = { id: ORDER, venueId: "v", status: "open", ticketNo: "T1", taxIncluded: true, serviceBp: 0, discount: null, lines: [], payments: [], ...patch };
+    db.order = {
+        id: ORDER,
+        venueId: "v",
+        status: "open",
+        ticketNo: "T1",
+        taxIncluded: true,
+        serviceBp: 0,
+        discount: null,
+        lines: [],
+        payments: [],
+        ...patch
+    };
 }
 
 describe("hospitality corrections - void a payment", () => {
     beforeEach(() => {
         db.payment = {
-            id: PAY, orderId: ORDER, shiftId: TODAY, method: "cash", accountId: null, amount: 1500, tip: 100, lineIds: [], byName: "Ana", voided: null,
+            id: PAY,
+            orderId: ORDER,
+            shiftId: TODAY,
+            method: "cash",
+            accountId: null,
+            amount: 1500,
+            tip: 100,
+            lineIds: [],
+            byName: "Ana",
+            voided: null,
             order: { venueId: "v", status: "open", ticketNo: "T1" }
         };
         setOrder();
@@ -92,13 +122,35 @@ describe("hospitality corrections - void a payment", () => {
         await corrections.voidPayment(input({ note: "Table 4 was meant" }), waiter, approve);
         expect(approve).toHaveBeenCalledWith("v");
         expect(db.refunds).toHaveLength(1);
-        expect(db.refunds[0]).toMatchObject({ id: VOID, orderId: ORDER, kind: "void", method: "cash", amount: 1500, tip: 100, paymentId: PAY, reason: "Wrong table", approvedById: "m1", approvedByName: "Lola", byName: "Ana", shiftId: TODAY });
-        expect(db.audit).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({
-            kind: "payment.void",
+        expect(db.refunds[0]).toMatchObject({
+            id: VOID,
             orderId: ORDER,
-            subjectId: PAY,
-            payload: expect.objectContaining({ reason: "Wrong table", note: "Table 4 was meant", afterClose: false, approvedBy: { id: "m1", name: "Lola", via: "account" } })
-        }));
+            kind: "void",
+            method: "cash",
+            amount: 1500,
+            tip: 100,
+            paymentId: PAY,
+            reason: "Wrong table",
+            approvedById: "m1",
+            approvedByName: "Lola",
+            byName: "Ana",
+            shiftId: TODAY
+        });
+        expect(db.audit).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            expect.objectContaining({
+                kind: "payment.void",
+                orderId: ORDER,
+                subjectId: PAY,
+                payload: expect.objectContaining({
+                    reason: "Wrong table",
+                    note: "Table 4 was meant",
+                    afterClose: false,
+                    approvedBy: { id: "m1", name: "Lola", via: "account" }
+                })
+            })
+        );
     });
 
     it("a retry with the same ids voids once", async () => {
@@ -116,7 +168,19 @@ describe("hospitality corrections - void a payment", () => {
     });
 
     it("the check owes it again: what is owed counts only the payments that stand", async () => {
-        setOrder({ lines: [{ id: "l1", unitPrice: 1500, quantity: 1, modifiers: [], discount: null, status: "served", taxRateBp: 1000 }] });
+        setOrder({
+            lines: [
+                {
+                    id: "l1",
+                    unitPrice: 1500,
+                    quantity: 1,
+                    modifiers: [],
+                    discount: null,
+                    status: "served",
+                    taxRateBp: 1000
+                }
+            ]
+        });
         const { due } = await corrections.voidPayment(input(), waiter, approve);
         expect(due).toBe(1500);
     });
@@ -125,23 +189,41 @@ describe("hospitality corrections - void a payment", () => {
         (db.payment as Row).shiftId = OLD;
         await corrections.voidPayment(input(), waiter, approve);
         expect(db.refunds[0]).toMatchObject({ shiftId: TODAY });
-        expect(db.audit).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ payload: expect.objectContaining({ afterClose: true, paidInShift: OLD }) }));
+        expect(db.audit).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            expect.objectContaining({
+                payload: expect.objectContaining({ afterClose: true, paidInShift: OLD })
+            })
+        );
     });
 
     it("a gift card payment puts the balance back on the card", async () => {
         (db.payment as Row).method = "giftCard";
         await corrections.voidPayment(input(), waiter, approve);
-        expect(db.credit).toHaveBeenCalledWith(expect.anything(), ORDER, 1500, VOID, expect.anything());
+        expect(db.credit).toHaveBeenCalledWith(
+            expect.anything(),
+            ORDER,
+            1500,
+            VOID,
+            expect.anything()
+        );
     });
 
     it("refuses a paid check (reopen it instead), no till open, and a payment that is gone", async () => {
         (db.payment as Row).order = { venueId: "v", status: "paid", ticketNo: "T1" };
-        await expect(corrections.voidPayment(input(), waiter, approve)).rejects.toMatchObject({ key: "correction.checkClosed" });
+        await expect(corrections.voidPayment(input(), waiter, approve)).rejects.toMatchObject({
+            key: "correction.checkClosed"
+        });
         (db.payment as Row).order = { venueId: "v", status: "open", ticketNo: "T1" };
         db.shift = null;
-        await expect(corrections.voidPayment(input(), waiter, approve)).rejects.toMatchObject({ key: "till.noShift" });
+        await expect(corrections.voidPayment(input(), waiter, approve)).rejects.toMatchObject({
+            key: "till.noShift"
+        });
         db.payment = null;
-        await expect(corrections.voidPayment(input(), waiter, approve)).rejects.toBeInstanceOf(HospitalityRefusal);
+        await expect(corrections.voidPayment(input(), waiter, approve)).rejects.toBeInstanceOf(
+            HospitalityRefusal
+        );
         expect(db.refunds).toHaveLength(0);
     });
 
@@ -149,14 +231,20 @@ describe("hospitality corrections - void a payment", () => {
         const refuse = vi.fn(async () => {
             throw new HospitalityRefusal("approval.needed");
         });
-        await expect(corrections.voidPayment(input(), waiter, refuse as never)).rejects.toMatchObject({ key: "approval.needed" });
+        await expect(
+            corrections.voidPayment(input(), waiter, refuse as never)
+        ).rejects.toMatchObject({ key: "approval.needed" });
         expect(db.refunds).toHaveLength(0);
         expect(db.audit).not.toHaveBeenCalled();
     });
 
     it("needs a reason", () => {
-        expect(voidPaymentInput.safeParse({ id: VOID, paymentId: PAY, reason: " " }).success).toBe(false);
-        expect(voidPaymentInput.safeParse({ id: VOID, paymentId: PAY, reason: "Wrong table" }).success).toBe(true);
+        expect(voidPaymentInput.safeParse({ id: VOID, paymentId: PAY, reason: " " }).success).toBe(
+            false
+        );
+        expect(
+            voidPaymentInput.safeParse({ id: VOID, paymentId: PAY, reason: "Wrong table" }).success
+        ).toBe(true);
     });
 });
 
@@ -168,19 +256,43 @@ describe("hospitality corrections - bill back to open", () => {
     });
 
     it("reopens a billed check with a manager and audits who and why", async () => {
-        await corrections.reopenBill(reopenBillInput.parse({ orderId: ORDER, reason: "Wants dessert", version: 3 }), waiter, approve);
+        await corrections.reopenBill(
+            reopenBillInput.parse({ orderId: ORDER, reason: "Wants dessert", version: 3 }),
+            waiter,
+            approve
+        );
         expect(db.touch).toHaveBeenCalledWith(expect.anything(), ORDER, expect.anything(), 3);
         expect(db.updates).toEqual([{ status: "open" }]);
-        expect(db.audit).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ kind: "order.unbilled", payload: expect.objectContaining({ reason: "Wants dessert", approvedBy: expect.objectContaining({ name: "Lola" }) }) }));
+        expect(db.audit).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            expect.objectContaining({
+                kind: "order.unbilled",
+                payload: expect.objectContaining({
+                    reason: "Wants dessert",
+                    approvedBy: expect.objectContaining({ name: "Lola" })
+                })
+            })
+        );
     });
 
     it("an open check changes nothing and asks nobody; a paid one is refused", async () => {
         setOrder({ status: "open" });
-        await corrections.reopenBill(reopenBillInput.parse({ orderId: ORDER, reason: "x" }), waiter, approve);
+        await corrections.reopenBill(
+            reopenBillInput.parse({ orderId: ORDER, reason: "x" }),
+            waiter,
+            approve
+        );
         expect(approve).not.toHaveBeenCalled();
         expect(db.updates).toHaveLength(0);
         setOrder({ status: "paid" });
-        await expect(corrections.reopenBill(reopenBillInput.parse({ orderId: ORDER, reason: "x" }), waiter, approve)).rejects.toMatchObject({ key: "orders.closed" });
+        await expect(
+            corrections.reopenBill(
+                reopenBillInput.parse({ orderId: ORDER, reason: "x" }),
+                waiter,
+                approve
+            )
+        ).rejects.toMatchObject({ key: "orders.closed" });
     });
 });
 
@@ -198,14 +310,33 @@ describe("hospitality corrections - the shift report", () => {
     });
 
     it("leaves a voided payment out of the tips, rounding and driver takings", () => {
-        const charged = { method: "card", amount: 1500, rounding: 0, tip: 200, staff: "Ana", driver: "Leo" };
+        const charged = {
+            method: "card",
+            amount: 1500,
+            rounding: 0,
+            tip: 200,
+            staff: "Ana",
+            driver: "Leo"
+        };
         const report = shiftReport({
             float: 0,
             orders: [],
             moves: [],
-            payments: [charged, charged, { method: "cash", amount: 995, rounding: 5, tip: 0, tendered: 1000 }, { method: "cash", amount: 995, rounding: 5, tip: 0, tendered: 1000 }],
+            payments: [
+                charged,
+                charged,
+                { method: "cash", amount: 995, rounding: 5, tip: 0, tendered: 1000 },
+                { method: "cash", amount: 995, rounding: 5, tip: 0, tendered: 1000 }
+            ],
             refunds: [
-                { kind: "void", method: "card", amount: 1500, tip: 200, staff: "Ana", driver: "Leo" },
+                {
+                    kind: "void",
+                    method: "card",
+                    amount: 1500,
+                    tip: 200,
+                    staff: "Ana",
+                    driver: "Leo"
+                },
                 { kind: "void", method: "cash", amount: 995, tip: 0, rounding: 5 }
             ]
         } as never);
@@ -220,7 +351,13 @@ describe("hospitality corrections - the shift report", () => {
     });
 
     it("expectedCash takes a void out of the drawer like a refund", () => {
-        const cash = expectedCash(1000, [{ method: "cash", amount: 1500, rounding: 0, tip: 0, tendered: 1500 }] as never, [], [], [{ kind: "void", method: "cash", amount: 1500 }] as never);
+        const cash = expectedCash(
+            1000,
+            [{ method: "cash", amount: 1500, rounding: 0, tip: 0, tendered: 1500 }] as never,
+            [],
+            [],
+            [{ kind: "void", method: "cash", amount: 1500 }] as never
+        );
         expect(cash).toBe(1000);
     });
 });

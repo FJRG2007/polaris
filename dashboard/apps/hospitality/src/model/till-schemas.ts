@@ -9,7 +9,10 @@ import { TENDER_METHOD } from "./tenders";
 const id = z.string().uuid();
 const cents = z.number().int().min(0).max(100_000_000);
 
-export const kitchenInput = z.object({ venueId: id, station: z.string().trim().min(1).max(40).nullable().default(null) });
+export const kitchenInput = z.object({
+    venueId: id,
+    station: z.string().trim().min(1).max(40).nullable().default(null)
+});
 
 /** A screen's own load: the venue it used last (null: none yet), resolved on the server. */
 export const kitchenScreenInput = kitchenInput.extend({ venueId: id.nullable() });
@@ -34,7 +37,11 @@ export const discountInput = z.object({
         .refine((d) => d.kind !== "percent" || d.value <= 10_000, { path: ["value"] })
         .nullable(),
     /** A senior PIN, when the discount is more than the waiters may give alone. */
-    pin: z.string().trim().regex(/^\d{4,8}$/).optional()
+    pin: z
+        .string()
+        .trim()
+        .regex(/^\d{4,8}$/)
+        .optional()
 });
 export type DiscountInput = z.infer<typeof discountInput>;
 
@@ -43,7 +50,9 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 /** The message key a stored method is shown with; anything unknown reads as "other". */
 export function methodKey(method: string): PaymentMethod {
-    return (PAYMENT_METHODS as readonly string[]).includes(method) ? (method as PaymentMethod) : "other";
+    return (PAYMENT_METHODS as readonly string[]).includes(method)
+        ? (method as PaymentMethod)
+        : "other";
 }
 
 /** Bizum is a Spanish service: offered on a venue in Spain, or one whose country was never set. */
@@ -53,7 +62,13 @@ export function offersBizum(country: string | undefined): boolean {
 }
 
 /** A built-in method, or one of the venue's own tenders (`tender:<id>`, checked against the venue on the server). */
-const anyMethod = z.union([z.enum(PAYMENT_METHODS), z.string().regex(TENDER_METHOD).transform((m) => m.toLowerCase())]);
+const anyMethod = z.union([
+    z.enum(PAYMENT_METHODS),
+    z
+        .string()
+        .regex(TENDER_METHOD)
+        .transform((m) => m.toLowerCase())
+]);
 
 export const payInput = z.object({
     orderId: id,
@@ -75,12 +90,34 @@ export const payInput = z.object({
                     /** The gift card it is paid with: set exactly when the method is "giftCard" (lib/gift-cards). */
                     giftCode: z.string().trim().min(1).max(40).nullish()
                 })
-                .refine((p) => p.tendered === 0 || (p.method === "cash" || p.method.startsWith("tender:")) && p.tendered >= p.amount + p.tip, { path: ["tendered"] })
-                .refine((p) => (p.method === "account") === (p.accountId !== null), { path: ["accountId"] })
-                .refine((p) => p.method !== "account" || (p.tip === 0 && p.tendered === 0), { path: ["tip"] })
-                .refine((p) => (p.method === "giftCard") === Boolean(p.giftCode), { path: ["giftCode"] })
-                .refine((p) => p.method !== "giftCard" || (p.amount > 0 && p.tendered === 0), { path: ["amount"] })
-                .refine((p) => p.amount > 0 || (p.tip === 0 && p.tendered === 0 && p.lineIds.length === 0 && p.method !== "account"), { path: ["amount"] })
+                .refine(
+                    (p) =>
+                        p.tendered === 0 ||
+                        ((p.method === "cash" || p.method.startsWith("tender:")) &&
+                            p.tendered >= p.amount + p.tip),
+                    { path: ["tendered"] }
+                )
+                .refine((p) => (p.method === "account") === (p.accountId !== null), {
+                    path: ["accountId"]
+                })
+                .refine((p) => p.method !== "account" || (p.tip === 0 && p.tendered === 0), {
+                    path: ["tip"]
+                })
+                .refine((p) => (p.method === "giftCard") === Boolean(p.giftCode), {
+                    path: ["giftCode"]
+                })
+                .refine((p) => p.method !== "giftCard" || (p.amount > 0 && p.tendered === 0), {
+                    path: ["amount"]
+                })
+                .refine(
+                    (p) =>
+                        p.amount > 0 ||
+                        (p.tip === 0 &&
+                            p.tendered === 0 &&
+                            p.lineIds.length === 0 &&
+                            p.method !== "account"),
+                    { path: ["amount"] }
+                )
         )
         .min(1)
         .max(20)
@@ -95,14 +132,27 @@ export const shiftOpenInput = z.object({ venueId: id, float: cents });
 export const shiftCloseInput = z.object({
     venueId: id,
     counted: cents,
-    methods: z.record(z.string().trim().min(1).max(60), z.number().int().min(-100_000_000).max(100_000_000)).refine((m) => Object.keys(m).length <= 20).default({}),
+    methods: z
+        .record(
+            z.string().trim().min(1).max(60),
+            z.number().int().min(-100_000_000).max(100_000_000)
+        )
+        .refine((m) => Object.keys(m).length <= 20)
+        .default({}),
     // A manager's PIN, when the Z is closed from the till rather than a manager's own session.
-    pin: z.string().trim().regex(/^\d{4,8}$/).optional()
+    pin: z
+        .string()
+        .trim()
+        .regex(/^\d{4,8}$/)
+        .optional()
 });
 export const shiftOnly = z.object({ shiftId: id });
 
 /** A page of a venue's past Z reports: `before` is the last Z number already shown. */
-export const closedShiftsInput = z.object({ venueId: id, before: z.number().int().positive().max(2_147_483_647).optional() });
+export const closedShiftsInput = z.object({
+    venueId: id,
+    before: z.number().int().positive().max(2_147_483_647).optional()
+});
 
 export const accountInput = z.object({
     id,
@@ -149,7 +199,11 @@ export const noSaleInput = z.object({
 export type NoSaleInput = z.infer<typeof noSaleInput>;
 
 const approvalReason = z.string().trim().min(1).max(120);
-const approvalPin = z.string().trim().regex(/^\d{4,8}$/).optional();
+const approvalPin = z
+    .string()
+    .trim()
+    .regex(/^\d{4,8}$/)
+    .optional();
 /** When a device with no network took the step; the server confirms the approval when it arrives. */
 const offlineAt = z.number().int().positive().optional();
 
@@ -182,7 +236,14 @@ export const refundInput = z
 export type RefundInput = z.infer<typeof refundInput>;
 
 /** A paid check opened again: its money given back, its lines on a new check (`newOrderId`, the device's). */
-export const reopenInput = z.object({ orderId: id, newOrderId: id, reason: approvalReason, note: z.string().trim().max(200).default(""), pin: approvalPin, offlineAt });
+export const reopenInput = z.object({
+    orderId: id,
+    newOrderId: id,
+    reason: approvalReason,
+    note: z.string().trim().max(200).default(""),
+    pin: approvalPin,
+    offlineAt
+});
 export type ReopenInput = z.infer<typeof reopenInput>;
 
 /** What a correction adds to its reason: optional, kept in the audit trail with it. */
@@ -192,13 +253,30 @@ const correctionNote = z.string().trim().max(200).default("");
  * A payment on a check still open taken back (the wrong table, the wrong way
  * to pay): `id` is the device's, so a retry voids once.
  */
-export const voidPaymentInput = z.object({ id, paymentId: id, reason: approvalReason, note: correctionNote, pin: approvalPin });
+export const voidPaymentInput = z.object({
+    id,
+    paymentId: id,
+    reason: approvalReason,
+    note: correctionNote,
+    pin: approvalPin
+});
 export type VoidPaymentInput = z.infer<typeof voidPaymentInput>;
 
 /** A bill already asked for, back to an open check. */
-export const reopenBillInput = z.object({ orderId: id, version: z.number().int().min(0).optional(), reason: approvalReason, note: correctionNote, pin: approvalPin });
+export const reopenBillInput = z.object({
+    orderId: id,
+    version: z.number().int().min(0).optional(),
+    reason: approvalReason,
+    note: correctionNote,
+    pin: approvalPin
+});
 export type ReopenBillInput = z.infer<typeof reopenBillInput>;
 
 /** A table that left without paying (or paying part): what is left is written off. */
-export const walkOutInput = z.object({ orderId: id, version: z.number().int().min(0).optional(), reason: approvalReason, pin: approvalPin });
+export const walkOutInput = z.object({
+    orderId: id,
+    version: z.number().int().min(0).optional(),
+    reason: approvalReason,
+    pin: approvalPin
+});
 export type WalkOutInput = z.infer<typeof walkOutInput>;

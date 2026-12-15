@@ -32,7 +32,10 @@ function approvedBy(a: Approver) {
 async function dueOn(orderId: string): Promise<number> {
     const order = await prisma.hospitalityOrder.findUniqueOrThrow({
         where: { id: orderId },
-        include: { lines: true, payments: { where: STANDING, select: { amount: true, rounding: true } } }
+        include: {
+            lines: true,
+            payments: { where: STANDING, select: { amount: true, rounding: true } }
+        }
     });
     const totals = orderTotals(
         order.lines.map((l) => ({
@@ -44,7 +47,10 @@ async function dueOn(orderId: string): Promise<number> {
         order.taxIncluded,
         order.serviceBp
     );
-    return Math.max(0, totals.total - order.payments.reduce((s, p) => s + p.amount + p.rounding, 0));
+    return Math.max(
+        0,
+        totals.total - order.payments.reduce((s, p) => s + p.amount + p.rounding, 0)
+    );
 }
 
 /**
@@ -53,7 +59,11 @@ async function dueOn(orderId: string): Promise<number> {
  * paid check is corrected by reopening it or refunding (lib/refunds), never
  * here. Answers what the check owes after it.
  */
-export async function voidPayment(input: VoidPaymentInput, actor: Actor, approve: Approve): Promise<{ due: number }> {
+export async function voidPayment(
+    input: VoidPaymentInput,
+    actor: Actor,
+    approve: Approve
+): Promise<{ due: number }> {
     const payment = await prisma.hospitalityPayment.findUnique({
         where: { id: input.paymentId },
         select: {
@@ -74,18 +84,31 @@ export async function voidPayment(input: VoidPaymentInput, actor: Actor, approve
     ownVenue(actor, payment.order.venueId);
     const venueId = payment.order.venueId;
     if (payment.voided) return { due: await dueOn(payment.orderId) };
-    if (!LIVE.includes(payment.order.status)) throw new HospitalityRefusal("correction.checkClosed");
+    if (!LIVE.includes(payment.order.status))
+        throw new HospitalityRefusal("correction.checkClosed");
     const shift = await openShift(venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
     const approval = await approve(venueId);
     // A payment counted in a Z already closed stays in that Z: the void goes into today's shift.
-    const afterClose = payment.shiftId !== null && payment.shiftId !== shift.id
-        ? Boolean(await prisma.hospitalityShift.findFirst({ where: { id: payment.shiftId, closedAt: { not: null } }, select: { id: true } }))
-        : false;
+    const afterClose =
+        payment.shiftId !== null && payment.shiftId !== shift.id
+            ? Boolean(
+                  await prisma.hospitalityShift.findFirst({
+                      where: { id: payment.shiftId, closedAt: { not: null } },
+                      select: { id: true }
+                  })
+              )
+            : false;
     const done = await prisma.$transaction(async (tx) => {
         // The lock: a second till voiding or charging the same check waits here.
         await touchOrder(tx, payment.orderId, actor);
-        if (await tx.hospitalityRefund.findFirst({ where: { OR: [{ id: input.id }, { paymentId: payment.id }] }, select: { id: true } })) return false;
+        if (
+            await tx.hospitalityRefund.findFirst({
+                where: { OR: [{ id: input.id }, { paymentId: payment.id }] },
+                select: { id: true }
+            })
+        )
+            return false;
         await tx.hospitalityRefund.create({
             data: {
                 id: input.id,
@@ -106,7 +129,8 @@ export async function voidPayment(input: VoidPaymentInput, actor: Actor, approve
             }
         });
         // Paid with a gift card: what it paid goes back onto the card.
-        if (payment.method === "giftCard") await creditGiftCards(tx, payment.orderId, payment.amount, input.id, actor);
+        if (payment.method === "giftCard")
+            await creditGiftCards(tx, payment.orderId, payment.amount, input.id, actor);
         await audit(tx, actor, {
             venueId,
             orderId: payment.orderId,
@@ -142,8 +166,15 @@ export async function voidPayment(input: VoidPaymentInput, actor: Actor, approve
  * it or change it before it is charged. A check that is open already changes
  * nothing; a paid one is reopened from the paid checks (lib/refunds).
  */
-export async function reopenBill(input: ReopenBillInput, actor: Actor, approve: Approve): Promise<void> {
-    const order = await prisma.hospitalityOrder.findUnique({ where: { id: input.orderId }, select: { venueId: true, status: true } });
+export async function reopenBill(
+    input: ReopenBillInput,
+    actor: Actor,
+    approve: Approve
+): Promise<void> {
+    const order = await prisma.hospitalityOrder.findUnique({
+        where: { id: input.orderId },
+        select: { venueId: true, status: true }
+    });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
     if (order.status === "open") return;
@@ -151,7 +182,10 @@ export async function reopenBill(input: ReopenBillInput, actor: Actor, approve: 
     const approval = await approve(order.venueId);
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, input.orderId, actor, input.version);
-        await tx.hospitalityOrder.update({ where: { id: input.orderId }, data: { status: "open" } });
+        await tx.hospitalityOrder.update({
+            where: { id: input.orderId },
+            data: { status: "open" }
+        });
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: input.orderId,

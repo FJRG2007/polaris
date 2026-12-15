@@ -689,7 +689,10 @@ export async function walkOut(
         await touchOrder(tx, head.id, actor, input.version);
         const order = await tx.hospitalityOrder.findUniqueOrThrow({
             where: { id: head.id },
-            include: { lines: true, payments: { where: STANDING, select: { amount: true, rounding: true } } }
+            include: {
+                lines: true,
+                payments: { where: STANDING, select: { amount: true, rounding: true } }
+            }
         });
         const lines = linesOf(order);
         const totals = orderTotals(

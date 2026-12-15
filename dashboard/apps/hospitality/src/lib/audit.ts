@@ -77,15 +77,29 @@ export function audit(tx: Prisma.TransactionClient, actor: Actor, entry: AuditEn
  * instead of overwriting it. Without it (adding lines, a payment: facts that
  * add up and never overwrite) the change always applies.
  */
-export async function touchOrder(tx: Prisma.TransactionClient, orderId: string, actor: Actor, seen?: number): Promise<void> {
+export async function touchOrder(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    actor: Actor,
+    seen?: number
+): Promise<void> {
     const done = await tx.hospitalityOrder.updateMany({
-        where: { id: orderId, status: { in: LIVE }, ...(seen === undefined ? {} : { version: seen }) },
+        where: {
+            id: orderId,
+            status: { in: LIVE },
+            ...(seen === undefined ? {} : { version: seen })
+        },
         data: { version: { increment: 1 }, updatedByName: actor.name }
     });
     if (done.count === 0) {
-        const now = await tx.hospitalityOrder.findUnique({ where: { id: orderId }, select: { status: true } });
+        const now = await tx.hospitalityOrder.findUnique({
+            where: { id: orderId },
+            select: { status: true }
+        });
         if (!now) throw new HospitalityRefusal("orders.gone");
-        throw new HospitalityRefusal(LIVE.includes(now.status) ? "orders.changed" : "orders.closed");
+        throw new HospitalityRefusal(
+            LIVE.includes(now.status) ? "orders.changed" : "orders.closed"
+        );
     }
 }
 

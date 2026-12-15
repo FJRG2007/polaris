@@ -23,7 +23,13 @@ export function useDeviceCan(capability: DeviceCapability): boolean {
 /** Whether the person signed in holds `hospitality.refunds` (or `hospitality.use`, which grants it); missing reads as yes. */
 const Corrections = createContext<boolean>(true);
 
-export function PersonGrants({ corrections, children }: { corrections: boolean; children: ReactNode }) {
+export function PersonGrants({
+    corrections,
+    children
+}: {
+    corrections: boolean;
+    children: ReactNode;
+}) {
     return <Corrections.Provider value={corrections}>{children}</Corrections.Provider>;
 }
 

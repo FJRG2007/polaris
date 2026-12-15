@@ -39,11 +39,18 @@ import { hospitalityScreen } from "../../../screens/sections";
 import { ScreenSkeleton } from "../../../screens/screen-skeleton";
 import { NewVenueDialog } from "../../../screens/new-venue";
 import { VenuePicker } from "../../../screens/venue-picker";
-import { NEW_VENUE_PARAM, NEW_VENUE_VALUE, VENUE_PARAM, venueIdOrNull, venueMemoryKey } from "../../../model/venue-choice";
+import {
+    NEW_VENUE_PARAM,
+    NEW_VENUE_VALUE,
+    VENUE_PARAM,
+    venueIdOrNull,
+    venueMemoryKey
+} from "../../../model/venue-choice";
 
 type Query = Record<string, string | string[] | undefined>;
 
-const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? null;
+const one = (value: string | string[] | undefined) =>
+    (Array.isArray(value) ? value[0] : value) ?? null;
 
 type SessionUser = Awaited<ReturnType<typeof host.session.requireUser>>;
 
@@ -53,7 +60,9 @@ type SessionUser = Awaited<ReturnType<typeof host.session.requireUser>>;
  * one copy of their grants.
  */
 function holdsAny(user: SessionUser, keys: readonly HospitalityPermission[]): Promise<boolean> {
-    return Promise.all(keys.map((key) => host.session.sessionCan(user, own(key)))).then((held) => held.includes(true));
+    return Promise.all(keys.map((key) => host.session.sessionCan(user, own(key)))).then((held) =>
+        held.includes(true)
+    );
 }
 
 /**
@@ -73,14 +82,24 @@ function access(): Promise<{ user: SessionUser; manager: boolean; corrections: b
             holdsAny(user, ["hospitality.refunds", "hospitality.use"])
         ]).then(([floor, manager, corrections]) =>
             // Sends away whoever holds none, the way the coarse check always did.
-            floor || manager ? { user, manager, corrections } : host.session.requirePermission(own("hospitality.use")).then(() => ({ user, manager, corrections }))
+            floor || manager
+                ? { user, manager, corrections }
+                : host.session
+                      .requirePermission(own("hospitality.use"))
+                      .then(() => ({ user, manager, corrections }))
         )
     );
 }
 
 export const dynamic = "force-dynamic";
 
-export default async function HospitalityPage({ params, searchParams }: { params: Promise<Record<string, string | string[]>>; searchParams?: Promise<Query> }) {
+export default async function HospitalityPage({
+    params,
+    searchParams
+}: {
+    params: Promise<Record<string, string | string[]>>;
+    searchParams?: Promise<Query>;
+}) {
     // Only who is asking and what they may open: everything else is the screen's
     // to fetch in the browser. The access checks run at once (BUG-0203) and send
     // away anybody who holds nothing here before anything is drawn.
@@ -101,42 +120,47 @@ export default async function HospitalityPage({ params, searchParams }: { params
     const venue = venueIdOrNull(one(query[VENUE_PARAM])) ?? "";
     const creating = manager && one(query[NEW_VENUE_PARAM]) === NEW_VENUE_VALUE;
     return (
-        <TabFrame title={t(screen.key)} tab={tab} venueKey={venueMemoryKey(user.id)} picker={<VenuePicker manager={manager} />}>
+        <TabFrame
+            title={t(screen.key)}
+            tab={tab}
+            venueKey={venueMemoryKey(user.id)}
+            picker={<VenuePicker manager={manager} />}
+        >
             {creating ? <NewVenueDialog /> : null}
             <PersonGrants corrections={corrections}>
-            <Fragment key={venue}>
-            {tab === "menu" ? (
-                <HospitalityScreen manager={manager} />
-            ) : tab === "kitchen" ? (
-                <KitchenScreen manager={manager} />
-            ) : tab === "pass" ? (
-                <ExpoScreen manager={manager} />
-            ) : tab === "calling" ? (
-                <CallingScreen />
-            ) : tab === "delivery" ? (
-                <DeliveryScreen manager={manager} />
-            ) : tab === "reservations" ? (
-                <ReservationsScreen />
-            ) : tab === "display" ? (
-                <CustomerDisplay />
-            ) : tab === "till" ? (
-                <TillScreen manager={manager} />
-            ) : tab === "reports" ? (
-                <ReportsScreen manager={manager} />
-            ) : tab === "stock" ? (
-                <StockScreen />
-            ) : tab === "customers" ? (
-                <CustomersScreen />
-            ) : tab === "devices" ? (
-                <DevicesScreen />
-            ) : tab === "settings" ? (
-                <SettingsScreen />
-            ) : tab === "clock" ? (
-                <ClockScreen manager={manager} />
-            ) : (
-                <ServiceScreen manager={manager} />
-            )}
-            </Fragment>
+                <Fragment key={venue}>
+                    {tab === "menu" ? (
+                        <HospitalityScreen manager={manager} />
+                    ) : tab === "kitchen" ? (
+                        <KitchenScreen manager={manager} />
+                    ) : tab === "pass" ? (
+                        <ExpoScreen manager={manager} />
+                    ) : tab === "calling" ? (
+                        <CallingScreen />
+                    ) : tab === "delivery" ? (
+                        <DeliveryScreen manager={manager} />
+                    ) : tab === "reservations" ? (
+                        <ReservationsScreen />
+                    ) : tab === "display" ? (
+                        <CustomerDisplay />
+                    ) : tab === "till" ? (
+                        <TillScreen manager={manager} />
+                    ) : tab === "reports" ? (
+                        <ReportsScreen manager={manager} />
+                    ) : tab === "stock" ? (
+                        <StockScreen />
+                    ) : tab === "customers" ? (
+                        <CustomersScreen />
+                    ) : tab === "devices" ? (
+                        <DevicesScreen />
+                    ) : tab === "settings" ? (
+                        <SettingsScreen />
+                    ) : tab === "clock" ? (
+                        <ClockScreen manager={manager} />
+                    ) : (
+                        <ServiceScreen manager={manager} />
+                    )}
+                </Fragment>
             </PersonGrants>
             <ScreenSkeleton tab={tab} settings={tab === "settings" ? path[1] : undefined} />
         </TabFrame>
