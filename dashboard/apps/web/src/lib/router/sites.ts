@@ -165,7 +165,10 @@ export function siteOf(state: SitesState, ref: RouterRef): string {
 }
 
 export class SiteRefusal extends Error {
-    constructor(readonly code: "limit" | "routerLimit" | "missing" | "lastSite" | "duplicate") {
+    constructor(
+        readonly code:
+            "limit" | "routerLimit" | "missing" | "unknownRouter" | "lastSite" | "duplicate"
+    ) {
         super(code);
         this.name = "SiteRefusal";
     }

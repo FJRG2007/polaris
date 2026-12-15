@@ -541,6 +541,7 @@
         "choose": "Show",
         "rename": "Rename {name}",
         "remove": "Remove {name}",
+        "unknownRouter": "That router is no longer listed. Reload to see the current list.",
         "lastSite": "There has to be at least one site.",
         "empty": "No routers here yet. Move one here, or add one while this site is shown.",
         "moveTo": "Site for {name}",

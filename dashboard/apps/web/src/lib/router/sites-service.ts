@@ -13,7 +13,7 @@ import * as plans from "./plan";
 import * as sites from "./sites";
 import { prisma } from "@polaris/db";
 import { randomUUID } from "node:crypto";
-import { isIpv4, isPrivateIp } from "@polaris/core";
+import { ipInCidr, isIpv4, isPrivateIp } from "@polaris/core";
 import { readOwnNetworks } from "@/lib/own-networks";
 import { readNeighbors } from "./discovery/service";
 import { storedEquipment } from "./equipment/service";
@@ -54,7 +54,7 @@ interface Inventory {
  */
 async function hostRouters(
     ownerId: string
-): Promise<{ router: Omit<SiteRouter, "siteId">; lanAddresses: string[] }[]> {
+): Promise<{ router: Omit<SiteRouter, "siteId">; lanAddresses: string[]; reachedAt: string }[]> {
     const hosts = await prisma.host.findMany({
         where: { ownerId, OR: [{ sudo: true }, { username: "root" }] },
         select: { id: true, name: true, address: true },
@@ -93,24 +93,34 @@ async function hostRouters(
                     seenBy: 0,
                     mac: null
                 },
-                lanAddresses
+                lanAddresses,
+                reachedAt: host.address
             };
         });
 }
 
 async function inventory(ownerId: string, state: sites.SitesState | null): Promise<Inventory> {
-    const [hosts, equipment, neighbors] = await Promise.all([
+    const [hosts, equipment, neighbors, own] = await Promise.all([
         hostRouters(ownerId),
         storedEquipment().catch(() => []),
-        readNeighbors().catch(() => [] as { address: string; mac: string }[])
+        readNeighbors().catch(() => [] as { address: string; mac: string }[]),
+        readOwnNetworks().catch(() => ({ networks: [] as string[], routers: [] as string[] }))
     ]);
     const macs = new Map(neighbors.map(({ address, mac }) => [address, mac.toLowerCase()]));
+    const onOwnLan = (address: string) =>
+        isIpv4(address) &&
+        isPrivateIp(address) &&
+        own.networks.some((network) => ipInCidr(address, network));
     const macOf = (addresses: readonly string[]) =>
-        addresses.map((address) => macs.get(address)).find((mac) => mac !== undefined) ?? null;
+        addresses
+            .filter(onOwnLan)
+            .map((address) => macs.get(address))
+            .find((mac) => mac !== undefined) ?? null;
     const local = [
-        ...hosts.map(({ router, lanAddresses }) => {
+        ...hosts.map(({ router, lanAddresses, reachedAt }) => {
             const addresses = [router.address, ...lanAddresses];
-            return { router: { ...router, mac: macOf(addresses) }, addresses };
+            const mac = onOwnLan(reachedAt) ? macOf([reachedAt, ...addresses]) : null;
+            return { router: { ...router, mac }, addresses };
         }),
         ...equipment
             // The controller Polaris runs for itself is a piece of the app, not a router.
@@ -198,7 +208,10 @@ async function liveElsewhere(state: sites.SitesState | null): Promise<sites.Rout
 async function update(
     ownerId: string,
     homeName: string,
-    change: (state: sites.SitesState) => sites.SitesState | null
+    change: (
+        state: sites.SitesState,
+        routers: readonly Omit<SiteRouter, "siteId">[]
+    ) => sites.SitesState | null
 ): Promise<{ state: sites.SitesState; routers: Omit<SiteRouter, "siteId">[] }> {
     for (let attempt = 0; attempt < SWAP_TRIES; attempt++) {
         const raw = await getSetting(sites.SITES_KEY);
@@ -214,7 +227,7 @@ async function update(
             { siteId: randomUUID(), now: new Date().toISOString(), homeName },
             elsewhere
         );
-        const changed = change(migrated.state);
+        const changed = change(migrated.state, first.routers);
         const next = changed ?? migrated.state;
         if (!migrated.changed && changed === null) return { state: next, routers: first.routers };
         if (reading.kind === "unreadable") await setSetting(sites.SITES_BACKUP_KEY, reading.raw);
@@ -273,9 +286,11 @@ export async function moveRouter(
     ref: sites.RouterRef,
     siteId: string
 ) {
-    const { state, routers } = await update(ownerId, homeName, (current) =>
-        sites.moveRouter(current, ref, siteId)
-    );
+    const { state, routers } = await update(ownerId, homeName, (current, known) => {
+        if (!known.some((router) => router.ref === ref))
+            throw new sites.SiteRefusal("unknownRouter");
+        return sites.moveRouter(current, ref, siteId);
+    });
     return viewOf(state, routers);
 }
 

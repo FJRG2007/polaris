@@ -57,7 +57,9 @@ vi.mock("@/lib/own-networks", () => ({
 vi.mock("@/lib/router/discovery/service", () => ({ readNeighbors: vi.fn(async () => []) }));
 
 const { readNeighbors } = await import("@/lib/router/discovery/service");
-const { isSameRouter, readSitesView, reportGateway } = await import("@/lib/router/sites-service");
+const { prisma } = await import("@polaris/db");
+const { isSameRouter, moveRouter, readSitesView, reportGateway } =
+    await import("@/lib/router/sites-service");
 
 const PLAN = JSON.stringify({ wans: [], lans: [], forwards: [] });
 
@@ -129,6 +131,50 @@ describe("a gateway at a listed router's address", () => {
             ["02:00:5e:00:00:99"]
         );
         expect(view.routers.find(({ kind }) => kind === "routeros")?.mac).toBe("02:00:5e:00:00:01");
+    });
+});
+
+describe("a host router in another house", () => {
+    it("takes no MAC from this server's neighbors for an address outside its LAN", async () => {
+        vi.mocked(readNeighbors).mockResolvedValue([
+            { address: "192.0.2.5", mac: "02:00:5e:00:00:07" },
+            { address: "10.0.0.1", mac: "02:00:5e:00:00:01" }
+        ]);
+        const view = await readSitesView("owner-1", "Home");
+        vi.mocked(readNeighbors).mockResolvedValue([]);
+        expect(view.routers.find(({ kind }) => kind === "host")?.mac).toBeNull();
+        expect(view.routers.find(({ kind }) => kind === "routeros")?.mac).toBe("02:00:5e:00:00:01");
+    });
+
+    it("takes its MAC when it is reached on this server's own LAN", async () => {
+        const hosts = vi.mocked(prisma.host.findMany).getMockImplementation()!;
+        vi.mocked(prisma.host.findMany).mockResolvedValue([
+            { id: HOST_ID, name: "fixture-pi", address: "10.0.0.7" }
+        ] as never);
+        vi.mocked(readNeighbors).mockResolvedValue([
+            { address: "10.0.0.7", mac: "02:00:5e:00:00:07" }
+        ]);
+        const view = await readSitesView("owner-1", "Home");
+        vi.mocked(readNeighbors).mockResolvedValue([]);
+        vi.mocked(prisma.host.findMany).mockImplementation(hosts);
+        expect(view.routers.find(({ kind }) => kind === "host")?.mac).toBe("02:00:5e:00:00:07");
+    });
+});
+
+describe("moveRouter", () => {
+    it("refuses a router the caller does not have", async () => {
+        const view = await readSitesView("owner-1", "Home");
+        const site = view.sites[0]!.id;
+        writes.length = 0;
+        await expect(
+            moveRouter("owner-1", "Home", "host:0190f1c2-0000-7000-8000-0000000000ff", site)
+        ).rejects.toMatchObject({ name: "SiteRefusal", code: "unknownRouter" });
+        await expect(
+            moveRouter("owner-1", "Home", "gateway:02:00:5e:00:00:55", site)
+        ).rejects.toMatchObject({ code: "unknownRouter" });
+        expect(writes).toEqual([]);
+        const moved = await moveRouter("owner-1", "Home", `host:${HOST_ID}`, site);
+        expect(moved.routers.find(({ kind }) => kind === "host")?.siteId).toBe(site);
     });
 });
 

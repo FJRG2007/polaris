@@ -541,6 +541,7 @@
         "choose": "Ver",
         "rename": "Renombrar {name}",
         "remove": "Quitar {name}",
+        "unknownRouter": "Ese router ya no aparece. Recarga para ver la lista actual.",
         "lastSite": "Tiene que haber al menos un sitio.",
         "empty": "Aún no hay routers. Mueve uno aquí, o añádelo con este sitio a la vista.",
         "moveTo": "Sitio de {name}",
