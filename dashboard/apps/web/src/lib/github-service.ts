@@ -2540,3 +2540,41 @@ export async function setAppWebhookUrl(url: string): Promise<boolean> {
         return false;
     }
 }
+
+// --- The Actions queue ---------------------------------------------------------
+
+const QUEUE_TTL_MS = 60_000;
+const QUEUE_CACHE_MAX = 200;
+const queueCache = new Map<string, { at: number; queued: number | null }>();
+
+/**
+ * How many workflow runs wait for a runner in a repository, or null when GitHub
+ * cannot be asked. One request for a single row (only its total is read), kept
+ * for a minute and bounded to a few hundred repositories, so a burst of events
+ * costs one call, not one each.
+ */
+export async function queuedActionsRuns(repoFullName: string, now = Date.now()): Promise<number | null> {
+    const key = repoFullName.toLowerCase();
+    const held = queueCache.get(key);
+    if (held && now - held.at < QUEUE_TTL_MS) return held.queued;
+    let queued: number | null = null;
+    try {
+        const token = await apiToken(repoFullName.split("/")[0]);
+        if (token) {
+            const res = await fetch(`${API}/repos/${repoFullName}/actions/runs?status=queued&per_page=1`, {
+                headers: apiHeaders(token),
+                cache: "no-store",
+                signal: AbortSignal.timeout(5000)
+            });
+            if (res.ok) {
+                const body = (await res.json()) as { total_count?: unknown };
+                if (typeof body.total_count === "number") queued = body.total_count;
+            }
+        }
+    } catch {
+        queued = null;
+    }
+    if (queueCache.size >= QUEUE_CACHE_MAX) queueCache.delete(queueCache.keys().next().value as string);
+    queueCache.set(key, { at: now, queued });
+    return queued;
+}

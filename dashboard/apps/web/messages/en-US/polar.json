@@ -4720,6 +4720,13 @@
             "cadence": "Security analysis for {name}",
             "custom": "A custom schedule is set in the repository's settings.",
             "last": "Last analysis <time></time>."
+        },
+        "setup": {
+            "title": "Models and how it reviews",
+            "runsTitle": "Where reviews run",
+            "runsHint": "A repository set to GitHub Actions runs on this server instead while its Actions queue has five or more runs waiting.",
+            "private": "Private",
+            "public": "Public"
         }
     }
 }

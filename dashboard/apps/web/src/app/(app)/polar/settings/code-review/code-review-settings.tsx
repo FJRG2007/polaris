@@ -107,6 +107,7 @@ export function CodeReviewSettings({
     hasModel,
     githubNotice = null,
     healthNotice = null,
+    setup = null,
     securityRows = []
 }: {
     initialPreferences: core.CodeReviewPreferences;
@@ -117,6 +118,8 @@ export function CodeReviewSettings({
     githubNotice?: ReactNode;
     /** Why nothing may be happening, streamed in behind the page. */
     healthNotice?: ReactNode;
+    /** Model, where it runs and how it reviews: the Agents defaults card. */
+    setup?: ReactNode;
     securityRows?: SecurityRow[];
 }) {
     const t = useTranslations("polar");
@@ -145,6 +148,7 @@ export function CodeReviewSettings({
             {!canManage ? <p className={settingType.hint}>{t("codeReview.readOnly")}</p> : null}
             <RepositoriesCard canManage={canManage} provider={provider} setProvider={setProvider} />
             <PreferencesCard initial={initialPreferences} canManage={canManage} />
+            {setup}
             <SecurityCard rows={securityRows} canManage={canManage} />
         </div>
     );

@@ -9,6 +9,7 @@ import { agentChoicesFor } from "@/lib/agents/agent-readiness";
 import { saveSessionSchedule, setSessionScheduleEnabled } from "@/lib/agents/session-schedules";
 import {
     SECURITY_CRON,
+    SECURITY_ISSUE_TITLE,
     SECURITY_MARKER,
     SECURITY_PROMPT,
     choiceOf,
@@ -84,6 +85,14 @@ export async function setSecurityChoice(
         },
         userId
     );
+    if (!("refusal" in saved)) {
+        // Named, so the completion notice says which task it is about, and
+        // notifying: its end raises a Polaris notification beside the issue.
+        await prisma.agentSessionSchedule.update({
+            where: { id: saved.view.id },
+            data: { name: SECURITY_ISSUE_TITLE, notify: true }
+        });
+    }
     if ("refusal" in saved) return { error: saved.refusal === "tooMany" ? "tooMany" : "noAgent" };
     return { ok: true };
 }

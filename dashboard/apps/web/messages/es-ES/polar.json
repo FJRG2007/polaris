@@ -4720,6 +4720,13 @@
             "cadence": "Análisis de seguridad de {name}",
             "custom": "Hay un horario propio en los ajustes del repositorio.",
             "last": "Último análisis <time></time>."
+        },
+        "setup": {
+            "title": "Modelos y forma de revisar",
+            "runsTitle": "Dónde se ejecutan las revisiones",
+            "runsHint": "Un repositorio configurado con GitHub Actions se ejecuta en este servidor mientras su cola de Actions tenga cinco o más ejecuciones esperando.",
+            "private": "Privado",
+            "public": "Público"
         }
     }
 }

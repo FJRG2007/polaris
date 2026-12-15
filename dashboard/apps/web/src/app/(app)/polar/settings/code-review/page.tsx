@@ -12,6 +12,16 @@ import { requireUser, sessionCan } from "@/lib/session";
 import { readCodeReviewPreferences } from "@/lib/code-review/preferences";
 import { FIRST_SETTINGS_SECTION, settingsSection } from "@/lib/polar/settings-path";
 import { sectionMetadata } from "../section-page";
+import { prisma } from "@polaris/db";
+import * as core from "@polaris/core";
+import { getCapabilities } from "@polaris/config";
+import { appBaseUrl } from "@/lib/domain-service";
+import { isPublicUrl } from "@/lib/agents/agent-repo-service";
+import { listUsageLimits } from "@/lib/agents/agent-usage-limits";
+import { getPlatformAgentDefaults, listAgentDefaults, GENERAL_SCOPE } from "@/lib/agents/agent-defaults-service";
+import { UsageLimitsCard } from "@/app/(app)/admin/apps/[appId]/settings/_polar/usage-limits-card";
+import { emptyTier } from "@/components/agent-defaults-card";
+import { ReviewSetup } from "./review-setup";
 import { HealthSection } from "./health-section";
 import { listAgentRepos } from "@/lib/agents/agent-repo-service";
 import { polarShelfOrg } from "@/lib/polar/shelf";
@@ -34,11 +44,32 @@ export default async function Page() {
         providersFor(user.id),
         polarShelfOrg(user).then((org) => listAgentRepos(user.id, org))
     ]);
+    const [tiers, platform, pools, base, limits] = await Promise.all([
+        listAgentDefaults(user.id),
+        getPlatformAgentDefaults(),
+        prisma.runnerPool.findMany({
+            where: { ownerId: user.id, enabled: true },
+            select: { id: true, name: true },
+            orderBy: { name: "asc" }
+        }),
+        appBaseUrl().catch(() => null),
+        user.isAdmin && !user.viewingAs ? listUsageLimits() : Promise.resolve(null)
+    ]);
+    const tier = tiers.find((row) => row.scope === GENERAL_SCOPE) ?? emptyTier(GENERAL_SCOPE);
+    const notes = (["private", "public"] as const).map((visibility) => ({
+        visibility,
+        advice: core.recommendExecution({
+            isPrivate: visibility === "private",
+            servingPool: pools.length > 0,
+            serverCapable: getCapabilities().docker,
+            publiclyReachable: isPublicUrl(base)
+        })
+    }));
     const enabled = repos.filter((repo) => repo.enabled);
     const states = await securityStates(enabled.map((repo) => repo.id));
     return (
         // The repository settings dialog is the repository bot's, in its words.
-        <Messages namespaces={["agents", "deployConfig"]}>
+        <Messages namespaces={["agents", "deployConfig", "admin"]}>
             <CodeReviewSettings
                 initialPreferences={preferences.own}
                 canManage={canManage && !user.viewingAs}
@@ -49,6 +80,14 @@ export default async function Page() {
                     choice: states[repo.id]?.choice ?? "off",
                     lastRunAt: states[repo.id]?.lastRunAt ?? null
                 }))}
+                setup={
+                    canManage && !user.viewingAs ? (
+                    <>
+                        <ReviewSetup tier={tier} platform={platform} pools={pools} providers={providers} notes={notes} />
+                        {limits ? <UsageLimitsCard limits={limits} /> : null}
+                    </>
+                    ) : null
+                }
                 healthNotice={
                     <Suspense fallback={null}>
                         <HealthSection />
