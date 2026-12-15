@@ -19,6 +19,7 @@ import {
     comparePluginVersions,
     readPluginsSnapshot,
     pluginStatusText,
+    pluginSettingValueSchema,
     readPluginSettingValues,
     type PluginEntry,
     type PluginSetting,
@@ -557,7 +558,7 @@ const pageAnswerSchema = z.union([
     z.object({
         ok: z.literal(true),
         page: z.number().int().min(1),
-        values: z.record(z.string(), z.union([z.boolean(), z.string(), z.number(), z.null()]))
+        values: z.record(z.string(), pluginSettingValueSchema)
     }),
     z.object({ ok: z.literal(false), error: z.string() })
 ]);

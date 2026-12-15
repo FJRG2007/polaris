@@ -265,7 +265,70 @@ const requirementListSchema = z
     .array(pluginRequirementSchema)
     .max(8)
     .refine((list) => new Set(list.map((item) => item.key)).size === list.length, "repeated requirement");
-export type PluginSettingValue = boolean | string | number | null;
+/** The most actions one control trigger (a press, a hold, a knob press) runs in a row. */
+export const PLUGIN_ACTION_STEPS_MAX = 8;
+/** The longest wait before one step, as long as a macro's own delay step. */
+export const PLUGIN_ACTION_DELAY_MAX_MS = 10_000;
+
+/** One thing a control trigger runs: an action, after an optional wait in milliseconds. */
+export interface PluginActionStep {
+    readonly action: string;
+    readonly delay?: number;
+}
+
+/**
+ * An `action` setting runs an ordered list of steps. It is stored compactly: null
+ * for no step, the plain action id for one step without a wait (what every file
+ * from before lists holds, and what an older app still reads), the list for
+ * more. `readActionSteps` reads every one of them as the same list.
+ */
+export type PluginSettingValue = boolean | string | number | null | readonly PluginActionStep[];
+
+/** A step as it travels between the app and a page. */
+export const pluginActionStepSchema = z.object({ action: z.string().min(1).max(64), delay: z.number().int().min(0).max(PLUGIN_ACTION_DELAY_MAX_MS).optional() });
+
+/** Any value a setting holds, as it travels between the app and a page. */
+export const pluginSettingValueSchema = z.union([z.boolean(), z.string(), z.number(), z.null(), z.array(pluginActionStepSchema).max(PLUGIN_ACTION_STEPS_MAX)]);
+
+/**
+ * The steps an `action` setting's raw value holds: `[]` for nothing, a list of
+ * one for the old plain-text action, the list itself when every step fits;
+ * undefined when the value is none of those (so a caller falls back).
+ */
+export function readActionSteps(value: unknown): PluginActionStep[] | undefined {
+    if (value === null) return [];
+    if (typeof value === "string") return value.length > 0 && value.length <= 64 ? [{ action: value }] : undefined;
+    if (!Array.isArray(value) || value.length > PLUGIN_ACTION_STEPS_MAX) return undefined;
+    const steps: PluginActionStep[] = [];
+    for (const item of value as unknown[]) {
+        if (!item || typeof item !== "object") return undefined;
+        const { action, delay } = item as { action?: unknown; delay?: unknown; };
+        if (typeof action !== "string" || action.length === 0 || action.length > 64) return undefined;
+        if (delay === undefined || delay === 0) steps.push({ action });
+        else if (typeof delay === "number" && Number.isInteger(delay) && delay > 0 && delay <= PLUGIN_ACTION_DELAY_MAX_MS) steps.push({ action, delay });
+        else return undefined;
+    }
+    return steps;
+}
+
+/** What an `action` setting's value runs, in order; nothing for anything else. */
+export function actionStepsOf(value: unknown): readonly PluginActionStep[] {
+    return readActionSteps(value) ?? [];
+}
+
+/** The value to store for these steps (see `PluginSettingValue`): null, the one action's id, or the list. */
+export function actionStepsValue(steps: readonly PluginActionStep[]): PluginSettingValue {
+    if (steps.length === 0) return null;
+    const [only] = steps;
+    return steps.length === 1 && only && only.delay === undefined ? only.action : steps;
+}
+
+/** Whether two setting values are the same (a list is compared by its steps, not by identity). */
+export function sameSettingValue(a: unknown, b: unknown): boolean {
+    if (a === b) return true;
+    return Array.isArray(a) && Array.isArray(b) && JSON.stringify(a) === JSON.stringify(b);
+}
+
 
 export const pluginManifestSchema = z.object({
     schema: z.literal(1),
@@ -577,7 +640,10 @@ function settingValue(setting: PluginSetting, value: unknown): PluginSettingValu
         case "range":
             return typeof value === "number" && Number.isFinite(value) && value >= setting.min && value <= setting.max ? value : undefined;
         case "action":
-            return value === null || (typeof value === "string" && value.length > 0 && value.length <= 64) ? value : undefined;
+        {
+            const steps = readActionSteps(value);
+            return steps === undefined ? undefined : actionStepsValue(steps);
+        }
         case "color":
             return value === "" || (typeof value === "string" && PLUGIN_COLOR.test(value)) ? value : undefined;
         case "image":
@@ -669,7 +735,7 @@ export function readPluginSettingValues(settings: readonly PluginSetting[], stor
             value = values[setting.key];
         }
         // A carried-over value the page would read anyway is left out, so an untouched old page does not count as one.
-        return value === undefined || value === pageFallback(setting, values) ? undefined : value;
+        return value === undefined || sameSettingValue(value, pageFallback(setting, values)) ? undefined : value;
     };
     let count = 1;
     if (Object.hasOwn(source, PLUGIN_PAGES_KEY)) count = pluginPageCount(source);
@@ -756,7 +822,7 @@ export function applyPluginPageRequest(settings: readonly PluginSetting[], value
                 const value = item.values.has(setting.key) ? (item.values.get(setting.key) as PluginSettingValue) : setting.default;
                 // Later pages stay sparse: a value the page would read anyway is not written.
                 if (number === 1) next[setting.key] = value;
-                else if (value !== pageFallback(setting, next)) next[pluginPageKey(setting.key, number)] = value;
+                else if (!sameSettingValue(value, pageFallback(setting, next))) next[pluginPageKey(setting.key, number)] = value;
             }
             if (item.name !== null) next[pluginPageNameKey(number)] = item.name;
         });
@@ -1472,12 +1538,23 @@ export type PluginProfileFile = z.infer<typeof pluginProfileFileSchema>;
 function customActionIds(settings: readonly PluginSetting[], values: Readonly<Record<string, unknown>>): Set<string> {
     const ids = new Set<string>();
     for (const setting of settings) {
-        const value = values[setting.key];
-        if (setting.kind !== "action" || typeof value !== "string") continue;
-        const ref = readActionRef(value);
-        if (ref?.kind === "custom") ids.add(ref.id);
+        if (setting.kind !== "action") continue;
+        for (const step of actionStepsOf(values[setting.key])) {
+            const ref = readActionRef(step.action);
+            if (ref?.kind === "custom") ids.add(ref.id);
+        }
     }
     return ids;
+}
+
+/** An `action` setting's raw value with each step's action changed by `change`; a step it answers null for is dropped. */
+function remapActionSteps(value: unknown, change: (action: string) => string | null): PluginSettingValue {
+    const steps: PluginActionStep[] = [];
+    for (const step of actionStepsOf(value)) {
+        const action = change(step.action);
+        if (action !== null) steps.push({ ...step, action });
+    }
+    return actionStepsValue(steps);
 }
 
 /**
@@ -1555,10 +1632,12 @@ export function importPluginProfile(
     });
     const values: Record<string, unknown> = { ...file.values };
     for (const setting of profiled) {
-        const value = values[setting.key];
-        if (setting.kind !== "action" || typeof value !== "string") continue;
-        const ref = readActionRef(value);
-        if (ref?.kind === "custom") values[setting.key] = renamed.has(ref.id) ? `${CUSTOM_ACTION_PREFIX}${renamed.get(ref.id)}` : null;
+        if (setting.kind !== "action" || readActionSteps(values[setting.key]) === undefined) continue;
+        values[setting.key] = remapActionSteps(values[setting.key], (action) => {
+            const ref = readActionRef(action);
+            if (ref?.kind !== "custom") return action;
+            return renamed.has(ref.id) ? `${CUSTOM_ACTION_PREFIX}${renamed.get(ref.id)}` : null;
+        });
     }
     const taken = (name: string) => name.toLowerCase() === DEFAULT_PLUGIN_PROFILE || profiles.list.some((item) => item.name.trim().toLowerCase() === name.toLowerCase());
     let name = file.name;
@@ -1766,13 +1845,15 @@ export function applySyncedPluginProfiles(
         if (file.plugin !== plugin) continue;
         const values: Record<string, unknown> = { ...file.values };
         for (const setting of profiled) {
-            const value = values[setting.key];
-            if (setting.kind !== "action" || typeof value !== "string") continue;
-            const ref = readActionRef(value);
-            if (ref?.kind !== "custom" || have.has(ref.id)) continue;
-            const carried = file.actions.find((action) => action.id === ref.id);
-            if (!carried) values[setting.key] = null;
-            else if (!actions.some((action) => action.id === carried.id)) actions.push(carried);
+            if (setting.kind !== "action" || readActionSteps(values[setting.key]) === undefined) continue;
+            values[setting.key] = remapActionSteps(values[setting.key], (step) => {
+                const ref = readActionRef(step);
+                if (ref?.kind !== "custom" || have.has(ref.id)) return step;
+                const carried = file.actions.find((action) => action.id === ref.id);
+                if (!carried) return null;
+                if (!actions.some((action) => action.id === carried.id)) actions.push(carried);
+                return step;
+            });
         }
         const clash = (name: string) => list.some((item) => item.id !== id && item.name.trim().toLowerCase() === name.trim().toLowerCase());
         let name = file.name;
