@@ -26,7 +26,7 @@ describe("hospitality order screen layout", () => {
     });
 
     it("never cuts the check total to an ellipsis", () => {
-        const total = source.slice(source.indexOf("<dd", source.indexOf('truncate">{t("order.total")}')), source.indexOf('data-testid="order-total"'));
+        const total = source.slice(source.indexOf("<dd", source.indexOf('title={t("order.total")}>{t("order.total")}')), source.indexOf('data-testid="order-total"'));
         expect(total).toContain("shrink-0");
         expect(total).toContain("whitespace-nowrap");
         expect(total).not.toContain("truncate");

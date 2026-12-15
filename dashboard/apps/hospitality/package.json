@@ -30,6 +30,7 @@
             "src/screens/customer-display.tsx",
             "src/screens/customers-screen.tsx",
             "src/screens/delivery-screen.tsx",
+            "src/screens/device-grants.tsx",
             "src/screens/devices-screen.tsx",
             "src/screens/expo-screen.tsx",
             "src/screens/kitchen-screen.tsx",

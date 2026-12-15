@@ -540,7 +540,7 @@ async function reopenPaid(
                         note: order.note,
                         noteTarget: order.noteTarget,
                         allergies: order.allergies,
-                        // The service charge and the offers it had, so it totals what it totalled.
+                        // The service charge and the offers it had, so it totals what it totaled.
                         serviceBp: order.serviceBp,
                         promoCode: order.promoCode,
                         promoIds: order.promoIds,

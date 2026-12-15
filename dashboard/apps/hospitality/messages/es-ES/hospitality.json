@@ -1025,19 +1025,19 @@
         "tipOnly": "Solo la propina"
     },
     "correction": {
-        "taken": "Cobrado hasta ahora",
+        "taken": "Ya cobrado",
         "void": "Anular",
         "voidTitle": "Anular {amount} pagados con {method}",
         "voidHint": "El dinero vuelve por donde entró ({method}) y la cuenta lo debe de nuevo. El pago queda en el registro.",
         "voidConfirm": "Anular pago",
         "voided": "Anulado {amount}. La cuenta lo debe de nuevo.",
         "notAllowed": "Necesitas permiso para corregir una cuenta.",
-        "wrongTable": "Mesa equivocada",
+        "wrongTable": "Mesa errónea",
         "wrongTableTitle": "Cobrada en la mesa equivocada: {place}, cuenta {ticket}",
         "wrongTableHint": "{place} vuelve a como estaba antes de cobrarla. Después cobra la mesa correcta.",
         "wrongTableDone": "{place} vuelve a estar como estaba. Cobra ahora la mesa correcta.",
         "afterClose": "Esta cuenta se pagó en un turno ya cerrado. La corrección cuenta en el turno de hoy y queda marcada así.",
-        "reopenBill": "Volver a abierta",
+        "reopenBill": "Reabrir cuenta",
         "reopenBillTitle": "Reabrir esta cuenta",
         "reopenBillHint": "La nota vuelve a ser una cuenta abierta, para añadir o cambiar algo antes de cobrarla.",
         "billReopened": "Cuenta abierta de nuevo.",
@@ -1116,9 +1116,9 @@
             "count": "Contar el efectivo"
         },
         "correction": {
-            "wrongTable": "Mesa equivocada",
-            "wrongMethod": "Forma de pago equivocada",
-            "wrongAmount": "Importe equivocado",
+            "wrongTable": "Mesa errónea",
+            "wrongMethod": "Pago equivocado",
+            "wrongAmount": "Importe erróneo",
             "twice": "Cobrado dos veces",
             "complaint": "Queja del cliente",
             "addMore": "El cliente quiere añadir más"
