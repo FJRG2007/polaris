@@ -58,7 +58,7 @@ vi.mock("@/lib/router/discovery/service", () => ({ readNeighbors: vi.fn(async ()
 
 const { readNeighbors } = await import("@/lib/router/discovery/service");
 const { prisma } = await import("@polaris/db");
-const { isSameRouter, moveRouter, readSitesView, reportGateway } =
+const { isSameRouter, moveRouter, placeNewRouter, readSitesView, reportGateway } =
     await import("@/lib/router/sites-service");
 
 const PLAN = JSON.stringify({ wans: [], lans: [], forwards: [] });
@@ -175,6 +175,43 @@ describe("moveRouter", () => {
         expect(writes).toEqual([]);
         const moved = await moveRouter("owner-1", "Home", `host:${HOST_ID}`, site);
         expect(moved.routers.find(({ kind }) => kind === "host")?.siteId).toBe(site);
+    });
+});
+
+describe("placeNewRouter", () => {
+    const OFFICE = "0190f1c2-0000-7000-8000-0000000000a2";
+
+    function withOffice() {
+        const stored = JSON.parse(store.get("router.sites")!) as {
+            sites: { id: string; name: string; createdAt: string }[];
+        };
+        stored.sites.push({ id: OFFICE, name: "Office", createdAt: stored.sites[0]!.createdAt });
+        store.set("router.sites", JSON.stringify(stored));
+    }
+
+    it("leaves a router already on the first site where it is", async () => {
+        await readSitesView("owner-1", "Home");
+        withOffice();
+        await placeNewRouter("owner-1", "Home", `host:${HOST_ID}`, OFFICE);
+        const view = await readSitesView("owner-1", "Home");
+        expect(view.routers.find(({ kind }) => kind === "host")?.siteId).toBe(view.sites[0]!.id);
+    });
+
+    it("puts a router no site held yet on the site chosen", async () => {
+        await readSitesView("owner-1", "Home");
+        withOffice();
+        const fresh = "0190f1c2-0000-7000-8000-0000000000b2";
+        store.set(`router.plan.${fresh}`, PLAN);
+        vi.mocked(prisma.host.findMany).mockResolvedValueOnce([
+            { id: HOST_ID, name: "fixture-pi", address: "192.0.2.5" },
+            { id: fresh, name: "fixture-pi-2", address: "192.0.2.6" }
+        ] as never);
+        await placeNewRouter("owner-1", "Home", `host:${fresh}`, OFFICE);
+        const state = JSON.parse(store.get("router.sites")!) as {
+            members: Record<string, string>;
+        };
+        expect(state.members[`host:${fresh}`]).toBe(OFFICE);
+        expect(state.members[`host:${HOST_ID}`]).not.toBe(OFFICE);
     });
 });
 

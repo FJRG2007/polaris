@@ -210,7 +210,8 @@ async function update(
     homeName: string,
     change: (
         state: sites.SitesState,
-        routers: readonly Omit<SiteRouter, "siteId">[]
+        routers: readonly Omit<SiteRouter, "siteId">[],
+        before: sites.SitesState | null
     ) => sites.SitesState | null
 ): Promise<{ state: sites.SitesState; routers: Omit<SiteRouter, "siteId">[] }> {
     for (let attempt = 0; attempt < SWAP_TRIES; attempt++) {
@@ -227,7 +228,7 @@ async function update(
             { siteId: randomUUID(), now: new Date().toISOString(), homeName },
             elsewhere
         );
-        const changed = change(migrated.state, first.routers);
+        const changed = change(migrated.state, first.routers, stored);
         const next = changed ?? migrated.state;
         if (!migrated.changed && changed === null) return { state: next, routers: first.routers };
         if (reading.kind === "unreadable") await setSetting(sites.SITES_BACKUP_KEY, reading.raw);
@@ -307,9 +308,8 @@ export async function placeNewRouter(
     siteId: string | null
 ): Promise<void> {
     if (!siteId) return;
-    await update(ownerId, homeName, (current) => {
-        if (current.members[ref] !== undefined && current.members[ref] !== current.sites[0]!.id)
-            return null;
+    await update(ownerId, homeName, (current, _routers, before) => {
+        if (before?.members[ref] !== undefined) return null;
         if (current.members[ref] === siteId) return null;
         if (!current.sites.some((site) => site.id === siteId)) return null;
         return sites.moveRouter(current, ref, siteId);

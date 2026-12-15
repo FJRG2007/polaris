@@ -564,7 +564,7 @@
         },
         "problems": {
             "required": "Ponle un nombre al sitio.",
-            "tooLong": "El nombre debe tener menos de 48 caracteres.",
+            "tooLong": "Usa 48 caracteres como máximo.",
             "badText": "El nombre tiene caracteres que no se pueden usar."
         },
         "errors": {

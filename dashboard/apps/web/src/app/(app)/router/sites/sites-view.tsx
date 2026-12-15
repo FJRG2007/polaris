@@ -17,7 +17,14 @@ import { useEffect, useState } from "react";
 import { ReadFailure } from "../read-failure";
 import { limitConcurrency } from "@/lib/router/limit";
 import { useConfirm } from "@/components/confirm-dialog";
-import { siteNameSchema, type Site } from "@/lib/router/sites";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed
+} from "@/components/already-listed";
+import { findListed } from "@/lib/list-entry";
+import { siteNameKey, siteNameSchema, type Site } from "@/lib/router/sites";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useRouterSites, type RouterSites } from "./use-router-site";
 import type { SiteRouter, SitesView } from "@/lib/router/sites-service";
@@ -28,6 +35,7 @@ type Translate = ReturnType<typeof useTranslations>;
 /** A gateway reported within this long is current. */
 const SEEN_RECENTLY_MS = 60 * 60_000;
 const NAME_PROBLEMS = ["required", "tooLong", "badText"] as const;
+const siteRowId = (id: string): string => listedRowId("router-site", id);
 
 export function SitesSection() {
     const t = useTranslations("router");
@@ -68,9 +76,9 @@ export function SitesSection() {
                 <SiteNameDialog
                     t={t}
                     initial={editing.mode === "rename" ? editing.site : null}
-                    taken={view.sites
-                        .filter((one) => editing.mode === "create" || one.id !== editing.site.id)
-                        .map(({ name }) => name)}
+                    taken={view.sites.filter(
+                        (one) => editing.mode === "create" || one.id !== editing.site.id
+                    )}
                     onClose={() => setEditing(null)}
                     onSaved={(next, siteId) => {
                         sites.set(next);
@@ -112,8 +120,10 @@ function SiteCard({
     const routers = view.routers.filter((router) => router.siteId === site.id);
     return (
         <section
+            id={siteRowId(site.id)}
+            tabIndex={-1}
             aria-label={site.name}
-            className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3"
+            className={`flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3 ${LISTED_ROW_FOCUS}`}
         >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -180,7 +190,9 @@ function hrefOf(router: SiteRouter): string {
         return `/router?host=${encodeURIComponent(router.targetId)}`;
     if (router.kind === "gateway")
         return `/router/equipment?add=${encodeURIComponent(router.address)}`;
-    return "/router/equipment";
+    return router.targetId
+        ? `/router/equipment?item=${encodeURIComponent(router.targetId)}`
+        : "/router/equipment";
 }
 
 function RouterRow({
@@ -321,30 +333,28 @@ function SiteNameDialog({
 }: {
     t: Translate;
     initial: Site | null;
-    taken: readonly string[];
+    taken: readonly Site[];
     onClose: () => void;
     onSaved: (view: SitesView, siteId: string | null) => void;
 }) {
     const [name, setName] = useState(initial?.name ?? "");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const { reveal, onCloseAutoFocus } = useRevealListed();
     const parsed = siteNameSchema.safeParse(name);
-    const duplicate =
-        parsed.success &&
-        taken.some(
-            (one) => one.localeCompare(parsed.data, undefined, { sensitivity: "base" }) === 0
-        );
+    const listed = parsed.success
+        ? findListed(taken, parsed.data, (one) => one.name, siteNameKey)
+        : null;
+    const duplicate = listed !== null;
     const unchanged = initial !== null && parsed.success && parsed.data === initial.name;
     const problem =
-        name.trim() === ""
+        name.trim() === "" || duplicate
             ? null
-            : duplicate
-              ? t("sites.errors.duplicate")
-              : parsed.success
-                ? null
-                : t(
-                      `sites.problems.${NAME_PROBLEMS.find((code) => code === parsed.error.issues[0]?.message) ?? "badText"}`
-                  );
+            : parsed.success
+              ? null
+              : t(
+                    `sites.problems.${NAME_PROBLEMS.find((code) => code === parsed.error.issues[0]?.message) ?? "badText"}`
+                );
     const ready = parsed.success && !duplicate && !unchanged;
 
     async function save() {
@@ -364,7 +374,7 @@ function SiteNameDialog({
 
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
-            <ui.DialogContent>
+            <ui.DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <ui.DialogHeader>
                     <ui.DialogTitle>
                         {initial ? t("sites.renameTitle") : t("sites.addTitle")}
@@ -387,13 +397,23 @@ function SiteNameDialog({
                         value={name}
                         maxLength={48}
                         placeholder={t("sites.namePlaceholder")}
-                        aria-invalid={problem !== null}
+                        aria-invalid={problem !== null || duplicate}
                         onChange={(event) => {
                             setName(event.target.value);
                             setError(null);
                         }}
                     />
-                    {problem ? <p className="text-xs text-danger">{problem}</p> : null}
+                    {listed ? (
+                        <AlreadyListed
+                            name={listed.name}
+                            onShow={() => {
+                                reveal(siteRowId(listed.id));
+                                onClose();
+                            }}
+                        />
+                    ) : problem ? (
+                        <p className="text-xs text-danger">{problem}</p>
+                    ) : null}
                     {error ? (
                         <p role="alert" className="text-sm text-danger">
                             {error}

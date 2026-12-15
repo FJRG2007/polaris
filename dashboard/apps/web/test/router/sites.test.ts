@@ -16,6 +16,7 @@ import {
     renameSite,
     siteOf,
     SiteRefusal,
+    siteNameKey,
     siteNameSchema,
     type SitesState
 } from "@/lib/router/sites";
@@ -181,6 +182,20 @@ describe("site changes", () => {
         expect(siteNameSchema.parse("  Main   office ")).toBe("Main office");
         expect(siteNameSchema.safeParse("   ").success).toBe(false);
         expect(siteNameSchema.safeParse("a\u0007b").success).toBe(false);
+    });
+
+    it("compares names by one key on both sides: case, accents and spacing do not count", () => {
+        expect(siteNameKey("  Casa   Málaga ")).toBe(siteNameKey("casa malaga"));
+        expect(siteNameKey("Office")).not.toBe(siteNameKey("Offices"));
+        const accented = addSite(twoSites(), {
+            id: "0190f1c2-0000-7000-8000-0000000000a3",
+            name: "Málaga",
+            createdAt: NOW
+        });
+        expect(() => renameSite(accented, OFFICE, "MALAGA")).toThrow(
+            expect.objectContaining({ code: "duplicate" })
+        );
+        expect(renameSite(accented, OFFICE, "office").sites[1]?.name).toBe("office");
     });
 });
 

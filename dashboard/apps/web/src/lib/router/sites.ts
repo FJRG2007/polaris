@@ -11,6 +11,7 @@
  */
 
 import { z } from "zod";
+import { findListed } from "@/lib/list-entry";
 import { isIpv4, isPrivateIp } from "@polaris/core";
 
 export const SITES_KEY = "router.sites";
@@ -174,21 +175,23 @@ export class SiteRefusal extends Error {
     }
 }
 
-function sameName(a: string, b: string): boolean {
-    return a.localeCompare(b, undefined, { sensitivity: "base" }) === 0;
+/** The key two site names compare by, on both sides: case and accents do not count. */
+export function siteNameKey(value: string): string {
+    return normalizeSiteName(value).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
+
+const nameOf = (site: Site): string => site.name;
 
 export function addSite(state: SitesState, site: Site): SitesState {
     if (state.sites.length >= MAX_SITES) throw new SiteRefusal("limit");
-    if (state.sites.some(({ name }) => sameName(name, site.name)))
-        throw new SiteRefusal("duplicate");
+    if (findListed(state.sites, site.name, nameOf, siteNameKey)) throw new SiteRefusal("duplicate");
     return { ...state, sites: [...state.sites, site] };
 }
 
 export function renameSite(state: SitesState, id: string, name: string): SitesState {
     if (!state.sites.some((site) => site.id === id)) throw new SiteRefusal("missing");
-    if (state.sites.some((site) => site.id !== id && sameName(site.name, name)))
-        throw new SiteRefusal("duplicate");
+    const others = state.sites.filter((site) => site.id !== id);
+    if (findListed(others, name, nameOf, siteNameKey)) throw new SiteRefusal("duplicate");
     return {
         ...state,
         sites: state.sites.map((site) => (site.id === id ? { ...site, name } : site))

@@ -564,7 +564,7 @@
         },
         "problems": {
             "required": "Give the site a name.",
-            "tooLong": "Keep the name under 48 characters.",
+            "tooLong": "Use 48 characters at most.",
             "badText": "The name has characters that can't be used."
         },
         "errors": {

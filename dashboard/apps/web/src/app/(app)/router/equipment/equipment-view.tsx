@@ -14,7 +14,7 @@ import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { formatBytes } from "@polaris/core";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { WanPanel } from "./wan-panel";
 import { ReadFailure } from "../read-failure";
@@ -74,7 +74,10 @@ export function EquipmentSection() {
     const [starting, setStarting] = useState(false);
     const sites = useRouterSites();
     // A gateway offered from the sites list arrives as `?add=<address>`.
-    const offered = useSearchParams()?.get("add") ?? "";
+    const params = useSearchParams();
+    const offered = params?.get("add") ?? "";
+    // A device opened from the sites list arrives as `?item=<id>`.
+    const opened = params?.get("item") ?? "";
     const [adding, setAdding] = useState(() => isIpv4(offered));
     const allItems = list.data?.items ?? null;
     // The controller Polaris runs serves every site, so it shows on each.
@@ -83,6 +86,16 @@ export function EquipmentSection() {
             (item) => item.managed || onSite(sites.view, sites.siteId, equipmentRef(item.id))
         ) ?? null;
     const view = controller.data?.view ?? null;
+    const revealed = useRef("");
+    const openedShown = items?.some((item) => item.id === opened) ?? false;
+    useEffect(() => {
+        if (!opened || !openedShown || revealed.current === opened) return;
+        const row = document.getElementById(listedRowId("equipment", opened));
+        if (!row) return;
+        revealed.current = opened;
+        row.scrollIntoView({ block: "nearest" });
+        row.focus();
+    }, [opened, openedShown]);
     const reloadList = list.reload;
     const setController = controller.set;
     const onView = useCallback(
