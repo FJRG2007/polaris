@@ -22,11 +22,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Check, ShieldAlert, UserRound, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { jsonOf, type ToolState } from "@/components/polar/elements/tool";
+import {
+    ALWAYS_SITE_REASON as ALWAYS_SITE,
+    ALWAYS_SUBDOMAINS_REASON as ALWAYS_SUBDOMAINS
+} from "@/lib/polar/browser-steps";
 
 export interface ConfirmationApproval {
     id: string;
     approved?: boolean;
     reason?: string;
+    /** Given by the server's own rule, not by the person: never a card. */
+    isAutomatic?: boolean;
 }
 
 /** What the server read a call as: the thing it acts on, and what a grant covers. */
@@ -65,6 +71,9 @@ export function Confirmation({
     onReject,
     site,
     onAlwaysSite,
+    onAlwaysSubdomains,
+    siteRead,
+    failure,
     command,
     onAlwaysServer,
     className
@@ -86,6 +95,13 @@ export function Confirmation({
      *  the site the way Claude in Chrome does: once, always, or not. */
     site?: string;
     onAlwaysSite?: () => void;
+    /** Given, the site question also offers the site and its subdomains. */
+    onAlwaysSubdomains?: () => void;
+    /** A page read rather than a browser call: the question says "read". */
+    siteRead?: boolean;
+    /** Why an approved call failed, so an approval never reads as success
+     *  when the step did not work. */
+    failure?: string;
     /** A server command: its exact text, where and as whom. Given with
      *  `onAlwaysServer`, the card offers once, always for this server in this
      *  chat, or not - never a stored grant. */
@@ -127,6 +143,24 @@ export function Confirmation({
         ? t("approval.alwaysTarget", { target: scopeName })
         : t("approval.alwaysTool", { action });
 
+    // The question as Claude Code asks it: numbered answers, picked with 1-4.
+    const siteOptions =
+        requested && site && onAlwaysSite
+            ? [
+                  { label: t("approval.optionYes"), pick: onApprove },
+                  { label: t("approval.optionAlwaysSite", { site }), pick: onAlwaysSite },
+                  ...(onAlwaysSubdomains
+                      ? [
+                            {
+                                label: t("approval.optionAlwaysSubdomains", { site }),
+                                pick: onAlwaysSubdomains
+                            }
+                        ]
+                      : []),
+                  { label: t("approval.optionNo"), pick: onReject }
+              ]
+            : null;
+
     async function alwaysAllow() {
         if (!tool) return;
         setSaving(true);
@@ -143,17 +177,34 @@ export function Confirmation({
 
     let outcome: ReactNode = null;
     if (!requested) {
+        const accepted =
+            site && approval.reason === ALWAYS_SUBDOMAINS
+                ? t("approval.acceptedAlwaysSubdomains", { site })
+                : site && approval.reason === ALWAYS_SITE
+                  ? t("approval.acceptedAlways", { site })
+                  : t("approval.accepted");
         outcome = approval.approved ? (
-            <p className="flex min-w-0 items-start gap-1.5 text-xs text-success-ink">
-                <Check className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0 break-words">{t("approval.accepted")}</span>
-            </p>
+            failure ? (
+                <p role="status" className="flex min-w-0 items-start gap-1.5 text-xs text-danger">
+                    <ShieldAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+                    <span className="min-w-0 break-words">
+                        {t("approval.failedAfter", { reason: failure.slice(0, 300) })}
+                    </span>
+                </p>
+            ) : (
+                <p className="flex min-w-0 items-start gap-1.5 text-xs text-success-ink">
+                    <Check className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+                    <span className="min-w-0 break-words">{accepted}</span>
+                </p>
+            )
         ) : (
             <p className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground">
                 <X className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
                 <span className="min-w-0 break-words">
                     {/* Denied by a message sent instead (`denyPending` in the panel). */}
-                    {approval.reason === t("queue.deniedReason") ? t("approval.rejectedForMessage") : t("approval.rejected")}
+                    {approval.reason === t("queue.deniedReason")
+                        ? t("approval.rejectedForMessage")
+                        : t("approval.rejected")}
                 </span>
             </p>
         );
@@ -162,6 +213,18 @@ export function Confirmation({
         <div
             role={requested ? "alertdialog" : undefined}
             aria-label={requested ? t("approval.label") : undefined}
+            tabIndex={siteOptions ? -1 : undefined}
+            onKeyDown={
+                siteOptions
+                    ? (event) => {
+                          const index = Number(event.key) - 1;
+                          const option = Number.isInteger(index) ? siteOptions[index] : undefined;
+                          if (!option || event.altKey || event.ctrlKey || event.metaKey) return;
+                          event.preventDefault();
+                          option.pick();
+                      }
+                    : undefined
+            }
             className={cn(
                 "w-full space-y-2 rounded-lg border border-border bg-card p-3 text-sm",
                 className
@@ -170,7 +233,7 @@ export function Confirmation({
             <p className="font-medium text-foreground">{t("approval.question", { action })}</p>
             {site && onAlwaysSite ? (
                 <p className="min-w-0 break-words text-xs text-muted-foreground">
-                    {t("approval.siteAsk", { site })}
+                    {t(siteRead ? "approval.siteReadAsk" : "approval.siteAsk", { site })}
                 </p>
             ) : null}
             {command ? (
@@ -249,7 +312,31 @@ export function Confirmation({
                     {t("approval.alwaysFailed")}
                 </p>
             ) : null}
-            {requested && !confirming ? (
+            {siteOptions ? (
+                <div className="space-y-1">
+                    <ol className="flex flex-col gap-1">
+                        {siteOptions.map((option, index) => (
+                            <li key={option.label} className="min-w-0">
+                                <button
+                                    type="button"
+                                    autoFocus={index === 0}
+                                    onClick={option.pick}
+                                    className="flex w-full min-w-0 items-start gap-2 rounded-md border border-border px-2 py-1.5 text-start text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                    <span className="shrink-0 tabular-nums text-foreground-subtle">
+                                        {index + 1}.
+                                    </span>
+                                    <span className="min-w-0 break-words">{option.label}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ol>
+                    <p className="text-xs text-foreground-subtle">
+                        {t("approval.optionsHint", { count: siteOptions.length })}
+                    </p>
+                </div>
+            ) : null}
+            {requested && !confirming && !siteOptions ? (
                 <div className="flex flex-wrap items-center justify-end gap-2">
                     <Button type="button" variant="outline" size="sm" onClick={onReject}>
                         {t("approval.deny")}
@@ -296,7 +383,9 @@ export function Confirmation({
                         size="sm"
                         onClick={onApprove}
                     >
-                        {(site && onAlwaysSite) || command ? t("approval.siteOnce") : t("approval.run")}
+                        {(site && onAlwaysSite) || command
+                            ? t("approval.siteOnce")
+                            : t("approval.run")}
                     </Button>
                 </div>
             ) : null}

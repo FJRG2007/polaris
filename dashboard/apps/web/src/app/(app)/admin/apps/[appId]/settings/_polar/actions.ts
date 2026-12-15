@@ -42,7 +42,9 @@ export async function savePolarCodeAction(input: unknown): Promise<{ error?: str
     // the screen would show it as part of a pool it never serves.
     const ids = pool.servers.map((server) => server.hostId);
     if (ids.length) {
-        const found = await prisma.host.count({ where: { id: { in: ids }, dockerId: { not: null } } });
+        const found = await prisma.host.count({
+            where: { id: { in: ids }, dockerId: { not: null } }
+        });
         if (found !== new Set(ids).size) return { error: t("admin.code.errors.noEngine") };
     }
 
@@ -67,7 +69,9 @@ export async function savePolarCodeAction(input: unknown): Promise<{ error?: str
  * asked - one about to be added included - but only a pool server's answer is
  * kept, since that is the only one placement reads.
  */
-export async function checkPoolReachAction(hostId: unknown): Promise<{ reach?: Reach; error?: string }> {
+export async function checkPoolReachAction(
+    hostId: unknown
+): Promise<{ reach?: Reach; error?: string }> {
     await requireAdmin();
     const t = await getTranslations("polar");
     const parsed = z.string().uuid().safeParse(hostId);
@@ -103,7 +107,8 @@ export async function setPolarOptionsAction(input: unknown): Promise<{ error?: s
             connectorHosts: saved.connectors.hosts.length,
             connectorPrivateNetwork: saved.connectors.privateNetwork,
             freeModels: saved.freeModels,
-            zenStandInEveryone: saved.zenStandInEveryone
+            zenStandInEveryone: saved.zenStandInEveryone,
+            maxPermissionMode: saved.maxPermissionMode
         }
     });
     revalidatePath(appSettingsPath("polar"));

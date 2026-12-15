@@ -135,6 +135,11 @@
                 "label": "Respaldo gratis para todos",
                 "hint": "Si todos los modelos rechazan un turno, responde uno gratis, también a quien tiene clave propia.",
                 "off": "Activa antes los modelos gratis sin cuenta."
+            },
+            "maxMode": {
+                "label": "Lo máximo que Polar hace sin preguntar",
+                "hint": "Nadie puede elegir un modo de permisos por encima de este.",
+                "modes": { "ask": "Manual", "auto": "Auto", "bypass": "Sin pedir" }
             }
         }
     },
