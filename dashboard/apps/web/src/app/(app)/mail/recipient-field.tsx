@@ -103,7 +103,7 @@ export function RecipientField({
                             entry={entry}
                             onRemove={() => {
                                 onChange(value.filter((held) => held.address !== entry.address));
-                                box.current?.focus();
+                                setTimeout(() => box.current?.focus(), 0);
                             }}
                             onEdit={() => {
                                 // Back into the box as text, the name kept for
@@ -264,13 +264,13 @@ function RecipientChip({
                         {invalid ? <AlertTriangle className="size-3 shrink-0" aria-hidden /> : null}
                         {named ? (
                             <>
-                                <span className="min-w-0 shrink truncate" title={name}>{name}</span>
+                                <span className="min-w-0 shrink truncate">{name}</span>
                                 <span className="min-w-0 shrink-[2] truncate text-foreground-subtle">
                                     {entry.address}
                                 </span>
                             </>
                         ) : (
-                            <span className="min-w-0 truncate" title={entry.address}>{entry.address}</span>
+                            <span className="min-w-0 truncate">{entry.address}</span>
                         )}
                     </button>
                 </DropdownMenuTrigger>

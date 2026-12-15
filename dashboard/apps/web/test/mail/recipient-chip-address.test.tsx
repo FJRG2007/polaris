@@ -12,11 +12,12 @@
  */
 
 import * as core from "@polaris/core";
+import { useState } from "react";
 import { ToastProvider } from "@polaris/ui";
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RecipientField } from "@/app/(app)/mail/recipient-field";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const copyText = vi.hoisted(() => vi.fn(async () => true));
 
@@ -64,6 +65,7 @@ describe("a recipient chip in the composer", () => {
         expect(chip.textContent).toContain("Ana Sample");
         expect(chip.textContent).toContain("ana@example.com");
         expect(chip.getAttribute("title")).toBe("Ana Sample <ana@example.com>");
+        expect(chip.querySelectorAll("[title]")).toHaveLength(0);
     });
 
     it("shows the address alone when there is no name", () => {
@@ -95,6 +97,23 @@ describe("a recipient chip in the composer", () => {
         expect((screen.getByRole("textbox", { name: "To" }) as HTMLInputElement).value).toBe(
             "ana@example.com"
         );
+    });
+
+    it("hands the focus back to the field when removed from its menu", async () => {
+        function Held() {
+            const [value, setValue] = useState<core.MailAddress[]>([NAMED, BARE]);
+            return <RecipientField label="To" value={value} onChange={setValue} />;
+        }
+        render(
+            <ToastProvider>
+                <Held />
+            </ToastProvider>,
+            { wrapper: MessagesWrapper }
+        );
+        open(screen.getByRole("button", { name: /Ana Sample <ana@example.com>/ }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
+        expect(screen.queryByRole("button", { name: /Ana Sample <ana@example.com>/ })).toBeNull();
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "To" })));
     });
 
     it("is removed by Backspace while focused", () => {
