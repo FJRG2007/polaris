@@ -2,17 +2,21 @@
  * What the edge refuses on every deployed app, whatever the app is.
  *
  * The deny list is one expression in `lib/deploy/exposure-deny.ts`, rendered into
- * a router of its own per route. Three things are pinned: the paths it refuses and
+ * a router of its own per route. Four things are pinned: the paths it refuses and
  * the ones it must leave alone, that the router outranks the app's own and carries
- * an explicit priority (an unranked router is ranked by the length of its rule),
- * and that the source-map headers are stripped on the route.
+ * an explicit priority (an unranked router is ranked by the length of its rule)
+ * below the next reserved band, that it answers 403 from the edge itself, and
+ * that the source-map headers are stripped on the route.
  */
 
 import { describe, expect, it } from "vitest";
 import {
+    EXPOSURE_DENY_MIDDLEWARE,
     EXPOSURE_DENY_PATH,
+    EXPOSURE_DENY_STATUS,
     EXPOSURE_HEADERS_MIDDLEWARE,
     EXPOSURE_RANK_BUMP,
+    exposureDenyDefinition,
     exposureHeadersDefinition
 } from "@/lib/deploy/exposure-deny";
 
@@ -39,10 +43,14 @@ describe("the paths the edge refuses", () => {
         "/.DS_Store",
         "/static/js/main.js.map",
         "/main.css.MAP",
-        "/backup.bak",
+        "/index.php.bak",
+        "/config.php.old",
         "/dump.sql",
+        "/db_backup.sql",
         "/site.zip",
         "/www.tar",
+        "/www.tar.gz",
+        "/backup-2024.tgz",
         "/db.sqlite",
         "/index.php.swp",
         "/server-status",
@@ -65,7 +73,14 @@ describe("the paths the edge refuses", () => {
         "/environment",
         "/map",
         "/maps/world",
-        "/mapping.json"
+        "/mapping.json",
+        "/tiles/world.map",
+        "/levels/castle.map",
+        "/release.zip",
+        "/app.tar",
+        "/dataset.sql",
+        "/data.json.gz",
+        "/downloads/db.sql"
     ])("leaves %s alone", (path) => {
         expect(denied.test(path)).toBe(false);
     });
@@ -84,6 +99,15 @@ describe("the source-map headers", () => {
     });
 });
 
+describe("the refusal", () => {
+    it("is an allow list nobody is on, which Traefik answers with 403 itself", () => {
+        const definition = exposureDenyDefinition();
+        expect(definition).toContain(`${EXPOSURE_DENY_MIDDLEWARE}:\n      ipAllowList:`);
+        expect(definition).toContain('sourceRange: ["0.0.0.0/32"]');
+        expect(EXPOSURE_DENY_STATUS).toBe(403);
+    });
+});
+
 describe("the router in the edge file", async () => {
     // Imported on use: the router module reaches the whole core package.
     const { renderDynamicConfig } = await import("@/lib/deploy/router");
@@ -98,14 +122,34 @@ describe("the router in the edge file", async () => {
     it("is written for every route, on its host, with an explicit rank above the app's", () => {
         const config = renderDynamicConfig([route, { ...route, id: "d2", hostname: "blog.example.com" }]);
         for (const id of ["d1", "d2"]) {
-            const block = config.slice(config.indexOf(`    polaris-app-${id}-exposure:`)).split("\n").slice(0, 7).join("\n");
+            const block = config.slice(config.indexOf(`    polaris-app-${id}-exposure:`)).split("\n").slice(0, 8).join("\n");
             expect(block).toContain("PathRegexp(");
             expect(block).toContain("service: noop@internal");
+            expect(block).toContain(`middlewares: [${EXPOSURE_DENY_MIDDLEWARE}]`);
             expect(block).toMatch(new RegExp(`priority: ${40 + EXPOSURE_RANK_BUMP}\\n`));
             expect(block).toContain("entryPoints: [websecure]");
         }
         expect(config).toContain("Host(`shop.example.com`) && PathRegexp(");
         expect(config).toContain("Host(`blog.example.com`) && PathRegexp(");
+    });
+
+    it("defines the refusing middleware once in the file", () => {
+        const config = renderDynamicConfig([route, { ...route, id: "d2", hostname: "blog.example.com" }]);
+        expect(config.split(`    ${EXPOSURE_DENY_MIDDLEWARE}:\n      ipAllowList:`).length).toBe(2);
+    });
+
+    it("outranks every router of the app on the same host and stays under the reserved bands", () => {
+        const ranksOf = (config: string, id: string): number[] =>
+            [...config.matchAll(new RegExp(`    polaris-app-${id}(-[a-z0-9-]+)?:\\n[\\s\\S]*?priority: (\\d+)`, "g"))]
+                .filter((m) => m[1] !== "-exposure")
+                .map((m) => Number(m[2]));
+        const deny = (config: string, id: string): number =>
+            Number(new RegExp(`    polaris-app-${id}-exposure:\\n[\\s\\S]*?priority: (\\d+)`).exec(config)?.[1]);
+        const local = renderDynamicConfig([route, { ...route, id: "d3", pathPrefix: "/app" }]);
+        for (const id of ["d1", "d3"]) expect(deny(local, "d1")).toBeGreaterThan(Math.max(...ranksOf(local, id)));
+        expect(deny(local, "d3")).toBeLessThan(60);
+        const pushed = renderDynamicConfig([{ ...route, pathPrefix: "/app" }], { routePriority: 100 });
+        expect(deny(pushed, "d1")).toBeLessThan(150);
     });
 
     it("keeps a path-prefixed app's deny inside that prefix", () => {

@@ -53,17 +53,21 @@ Why the entries are public, grouped:
 ## Edge for deployed apps
 
 `lib/deploy/exposure-deny.ts` renders, for every routed hostname, a router
-`polaris-app-<id>-exposure` at the app's rank plus 50 (explicit priority) that
-answers with the edge's empty handler for repository metadata (`.git`, `.svn`,
-`.hg`, `.bzr`), environment and credential files (`.env*`, `.htpasswd`,
-`.htaccess`, `.npmrc`, `.netrc`, `.aws`, `.DS_Store`), source maps (`*.map`),
-backups, dumps and archives in the web root (`bak`, `sql`, `zip`, `tar`, `tgz`,
-`old`, `orig`, `swp`, `dump`, `sqlite`) and `server-status` / `server-info`. A
-shared `polaris-exposure-headers` middleware, last in every app chain, removes
-`SourceMap` and `X-SourceMap` response headers. It is part of the one function that
-renders `polaris-apps.yml` and is written through `writeDynamicFile`, so an
-existing install has it after its next route publish. `test/deploy/exposure-deny.test.ts`
-asserts the deny list, the router, its priority and the header middleware.
+`polaris-app-<id>-exposure` at the app's rank plus 8 (explicit priority, above
+every router of the app and below the next reserved band) that answers 403 from
+an `ipAllowList` of no address (`polaris-exposure-deny`) for repository metadata
+(`.git`, `.svn`, `.hg`, `.bzr`), environment and credential files (`.env*`,
+`.htpasswd`, `.htaccess`, `.npmrc`, `.netrc`, `.aws`, `.DS_Store`), source maps of
+scripts and styles (`*.js.map`, `*.css.map`), editor and backup leftovers in the
+web root (`bak`, `old`, `orig`, `swp`), dumps and archives in the web root under a
+backup-like name (`db.sql`, `www.zip`, `backup-2024.tar.gz`), and `server-status` /
+`server-info`. Any other root download (`/release.zip`, `/dataset.sql`) and any
+other `.map` file still reach the app. A shared `polaris-exposure-headers`
+middleware, last in every app chain, removes `SourceMap` and `X-SourceMap` response
+headers. It is part of the one function that renders `polaris-apps.yml` and is
+written through `writeDynamicFile`, so an existing install has it after its next
+route publish. `test/deploy/exposure-deny.test.ts` asserts the deny list, the
+router, its rank, the refusing middleware and the header middleware.
 
 Directory listings come from the app's own web server and cannot be recognized at
 the edge.
@@ -84,7 +88,7 @@ the edge.
 ## Not verified on a real deployment
 
 The test machine has no Docker or Traefik. Not exercised against a live edge: that
-`noop@internal` answers the deny router with the status expected, how the installed
+the allow list of no address answers the deny router with 403, how the installed
 Traefik matches percent-encoded variants of a denied path, and that an existing
 install picks the router up on its next publish. These are asserted on the rendered
 file only.

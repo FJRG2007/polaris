@@ -26,7 +26,7 @@ The document was built from the core routes plus `appApiRoutes()` for every call
 Fingerprinting of the instance's installed apps without an account.
 
 ## Fix
-A caller without a session gets the core routes only; the app routes are added for a signed-in reader. The answer is `private` and `Vary: cookie`.
+A caller without a session gets the core routes only; the app routes are added for a signed-in reader or a valid API key. The answer is `private` and `Vary: cookie, authorization`.
 
 ## Test
 `dashboard/apps/web/test/security/exposure-inventory.test.ts` (route stays on the public list with its reason).

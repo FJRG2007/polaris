@@ -23,11 +23,15 @@ const API = join(WEB, "src", "app", "api");
 /** Marker families, tested in order; the first that matches names the route's gate. */
 const CLASSES = [
     ["delegates", /appRouteHandler\(/],
-    ["api-key", /deployRoute\(|variableRoutes\(|importRoute\(|authenticateRun\(|authenticateDevice|deviceProof|verifyDeviceProof|requireApiKey|authenticateApiKey|verifyAccessToken|authenticateRequest|authorizeRequest|bearerUser|requireBearer|resolveApiKey|api-key-auth|requireMyInstantsScope|requireScope|requireMcp|apiKeyUser/],
+    ["api-key", /deployRoute\(|variableRoutes\(|importRoute\(|authenticateRun\(|authenticateDevice|deviceProof|verifyDeviceProof|requireApiKey|verifyAccessToken|authenticateRequest|authorizeRequest|bearerUser|requireBearer|resolveApiKey|requireMyInstantsScope|requireScope|requireMcp|apiKeyUser|authenticateClient/],
+    ["api-key-read", /authenticateApiKey/],
     ["webhook-signature", /verifyWebhookSignature|x-hub-signature|x-signature|stripe-signature|constructEvent|webhookSecret|WebhookSecret|verifyGithubSignature|verifySignature/],
-    ["session", /apiUser\(|apiAdmin\(|apiPermission\(|requirePermission\(|resolveSession\(|polarAccessFor\(|extensionUser\(|requireExtension|readExtensionToken|bearerToken\(|withUser\(|pollRoute\(|actionRoute\(|backgroundUser|\bcaller\(|requireGameServer|appsInstallAccess|host\.(session|auth|users)\b|requireApplicationAccess|requireOrgPermission|requireDeploymentAccess|guardedUser|getSession|requireSession|requireUser|requireAdmin|requireInstanceAdmin|currentUser|sessionUser|getCurrentUser|getUserFromRequest|apiSession|requireAuth|withSession|requireAccount|auth\.api|requireRole|requireAccess|assertAccess|requirePermission|requireCapability|assertCan|canAccess|requireInstanceOwner|requireMember|requireDriveAccess|requireVault|viewerOf|requireViewer|requireActor|actorOf|requireCaller|guard[A-Z][A-Za-z]*\(/],
-    ["signed-token", /timingSafeEqual|safeEqual|constantTimeEqual|verify[A-Z][A-Za-z]*(Token|Link|Ticket|Signature|Pass|Share|Sig)|hmac|createHmac|resolveShare|resolveLink|shareToken|linkToken|ticket|redeem|consume[A-Z]|findShareBy|byToken|ByToken|bySecret|BySecret|publicLink|resolvePublic|inviteToken|joinToken/i],
-    ["local-secret", /authorizeCron\(|POLARIS_[A-Z_]*(SECRET|TOKEN|KEY)|INTERNAL_(SECRET|TOKEN)|x-polaris-internal|internalAuth|requireInternal|isInternalRequest|isLocalRequest/]
+    ["session", /apiUser\(|apiAdmin\(|apiPermission\(|requirePermission\(|resolveSession\(|polarAccessFor\(|extensionUser\(|requireExtension|readExtensionToken|bearerToken\(|withUser\(|pollRoute\(|actionRoute\(|\bcaller\(|requireGameServer|appsInstallAccess|host\.(session|auth|users)\b|requireApplicationAccess|requireOrgPermission|requireDeploymentAccess|guardedUser|requireSession|requireUser|requireAdmin|requireInstanceAdmin|apiSession|requireAuth|withSession|requireAccount|auth\.api|requireRole|requireAccess|assertAccess|requirePermission|requireCapability|assertCan|canAccess|requireInstanceOwner|requireMember|requireDriveAccess|requireVault|viewerOf|requireViewer|requireActor|actorOf|requireCaller|guard(?!Env\()[A-Z][A-Za-z]*\(/],
+    // A read of the caller counts only where the same source refuses a caller without one.
+    ["session-read", /backgroundUser|getSession|getCurrentUser|currentUser|sessionUser|getUserFromRequest/],
+    ["signed-token", /timingSafeEqual|safeEqual|constantTimeEqual|verify[A-Z][A-Za-z]*(Token|Link|Ticket|Signature|Pass|Share|Sig)|hmac|createHmac|resolveShare|resolveLink|shareToken|linkToken|redeem|consume[A-Z]|findShareBy|byToken|ByToken|bySecret|BySecret|publicLink|resolvePublic|inviteToken|joinToken|ForToken|OfLink|FramePass/i],
+    ["signed-token", /\bticket[A-Z]|[a-z]Ticket\b|[a-z]Ticket[A-Z(]/],
+    ["local-secret", /authorizeCron\(|POLARIS_[A-Z_]*(SECRET|TOKEN|KEY)|INTERNAL_(SECRET|TOKEN)|x-polaris-internal|internalAuth|requireInternal|isInternalRequest|isLocalRequest|InternalKey/]
 ];
 
 function walk(dir, accept, out = []) {
@@ -50,26 +54,51 @@ export function urlOf(base, file) {
 
 const read = (file) => readFileSync(file, "utf8");
 
-/** Local imports a file pulls auth from: `@/lib/...` modules, one level deep. */
-function importedSources(source, file) {
-    const found = [];
-    for (const match of source.matchAll(/from\s+"(\.{1,2}\/[^"]+)"/g)) {
-        for (const ext of [".ts", "/index.ts", ".tsx"]) {
-            const path = join(dirname(file), match[1] + ext);
-            if (existsSync(path)) {
-                found.push(path);
-                break;
-            }
+/** A refusal in the same source: what turns a read of the caller into a gate. */
+const REFUSES = /\b40[13]\b|unauthori[sz]ed|forbidden|redirect\(|notFound\(/i;
+
+/**
+ * The first marker that gates `text`. For a helper module `from` is the route that
+ * imports it: a marker the helper defines counts only when the route uses that name,
+ * and the route's own read of the caller counts only beside a refusal.
+ */
+function gateOf(text, classes, from) {
+    for (const [name, re] of classes) {
+        for (const hit of text.matchAll(new RegExp(re.source, `${re.flags}g`))) {
+            const word = hit[0].replace(/\($/, "");
+            const literal = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const defined = from !== undefined && new RegExp(`(^|\\s)(async\\s+)?(function|const)\\s+${literal}\\b`).test(text);
+            if (defined && !from.includes(word)) continue;
+            const read = name.endsWith("-read");
+            const own = from === undefined || defined;
+            if (read && own && !REFUSES.test(from ?? text)) continue;
+            return { gate: read ? name.slice(0, -"-read".length) : name, via: hit[0] };
         }
     }
-    for (const match of source.matchAll(/from\s+"@\/lib\/([^"]+)"/g)) {
-        for (const ext of [".ts", "/index.ts"]) {
-            const path = join(WEB, "src", "lib", match[1] + ext);
-            if (existsSync(path)) {
-                found.push(path);
-                break;
-            }
-        }
+    return null;
+}
+
+/** The families a helper module is searched for: what a route can inherit from one. */
+const INHERITED = CLASSES.filter(([name]) => name !== "signed-token" && name !== "local-secret");
+
+/** The caller readers: a read alone gates nothing, see `REFUSES`. */
+const READS = new RegExp(CLASSES.filter(([name]) => name.endsWith("-read")).map(([, re]) => re.source).join("|"));
+
+/**
+ * Local imports a file pulls auth from: relative and `@/lib/...` modules, one level
+ * deep. A type-only import is skipped, and so is one that brings in nothing but a
+ * caller reader: the route's own source already decided whether that read gates.
+ */
+function importedSources(source, file) {
+    const found = [];
+    for (const match of source.matchAll(/(import|export)\s+(type\s+)?([^;"]*?)\s*from\s+"(\.{1,2}\/[^"]+|@\/lib\/[^"]+)"/g)) {
+        const [, , typeOnly, clause, spec] = match;
+        if (typeOnly) continue;
+        const names = /^\{([^}]*)\}$/.test(clause) ? clause.slice(1, -1).split(",").map((n) => n.trim().split(/\s+/)[0]).filter(Boolean) : null;
+        if (names && names.length > 0 && names.every((n) => n === "type" || READS.test(n))) continue;
+        const [base, exts] = spec.startsWith("@/lib/") ? [join(WEB, "src", "lib", spec.slice(6)), [".ts", "/index.ts"]] : [join(dirname(file), spec), [".ts", "/index.ts", ".tsx"]];
+        const path = exts.map((ext) => base + ext).find((candidate) => existsSync(candidate));
+        if (path) found.push(path);
     }
     return found;
 }
@@ -83,19 +112,14 @@ export function classify(file) {
     const source = read(file);
     // A signed-in wrapper told not to check is a public route on purpose.
     if (/signedIn:\s*false/.test(source)) return { gate: "none", via: "signedIn:false" };
-    for (const [name, re] of CLASSES) {
-        const hit = re.exec(source);
-        if (hit) return { gate: name, via: hit[0] };
-    }
+    const own = gateOf(source, CLASSES);
+    if (own) return own;
     // A route that runs a server action: the action checks the caller itself.
     if (/from\s+"[^"]*\/actions"/.test(source)) return { gate: "session", via: "action" };
     // A re-export or a thin route: look one level into what it imports.
     for (const dep of importedSources(source, file)) {
-        const text = read(dep);
-        for (const [name, re] of CLASSES.slice(0, 4)) {
-            const hit = re.exec(text);
-            if (hit) return { gate: name, via: `import:${hit[0]}` };
-        }
+        const hit = gateOf(read(dep), INHERITED, source);
+        if (hit) return { gate: hit.gate, via: `import:${hit.via}` };
     }
     return { gate: "none", via: "", limited: /rateLimit|rate-limit|publicLimit|throttle|attempt/i.test(source) };
 }

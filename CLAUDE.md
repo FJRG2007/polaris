@@ -107,7 +107,11 @@ while that container is healthy, so desktop sessions fall back to the 100 below
 when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`,
 the router app's `/inform` for an access point or switch it manages natively), 60 the tailnet app paths
 (`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
-installed app's own custom-domain routes, 10 the compose-label catch-all.
+installed app's own custom-domain routes, 20-45 a deployed app's routers (40 for
+a hostname, +5 under a path prefix, -20 for a wildcard, +1 for a path-scoped
+limit; 100 instead of 40 when pushed onto a server's edge) with each one's
+exposure deny router 8 above it (`exposure-deny.ts`, so at most 53 here and 113
+there), 10 the compose-label catch-all.
 
 One malformed file in Traefik's dynamic directory freezes the whole edge on its
 last good configuration, silently. Generated route files are rendered by a pure

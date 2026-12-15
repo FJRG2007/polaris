@@ -823,6 +823,7 @@ export function renderDynamicConfig(
         const name = `polaris-app-${route.id}`;
         const dial = `${route.dialHost}:${route.dialPort}`;
         defs.set(exposure.EXPOSURE_HEADERS_MIDDLEWARE, exposure.exposureHeadersDefinition());
+        defs.set(exposure.EXPOSURE_DENY_MIDDLEWARE, exposure.exposureDenyDefinition());
         const edge = edgeChain({ ...route, hostname }, name, defs, options);
         // First in the chain, so it wraps the rest of it and the service behind it. It
         // only ever fires on a status the app never returned, so nothing else in the
@@ -848,9 +849,9 @@ export function renderDynamicConfig(
             `    ${name}:\n      rule: ${rule}\n      entryPoints: [${secure ? "websecure" : "web"}]${rank}\n      service: ${name}${appMwLine}${secure ? tls : ""}`
         );
         // The paths no app may answer (repository metadata, env files, source maps,
-        // dumps) are answered by the edge itself, one rank above the app's routers.
+        // dumps) are refused by the edge itself, ranked above every router of the app.
         routers.push(
-            `    ${name}-exposure:\n      rule: ${yamlQuote(exposure.exposureRule(routeRule(route, hostname)))}\n      entryPoints: [${secure ? "websecure" : "web"}]\n      priority: ${rankOf(route, options, exposure.EXPOSURE_RANK_BUMP)}\n      service: ${exposure.EXPOSURE_DENY_SERVICE}${secure ? tls : ""}`
+            `    ${name}-exposure:\n      rule: ${yamlQuote(exposure.exposureRule(routeRule(route, hostname)))}\n      entryPoints: [${secure ? "websecure" : "web"}]\n      priority: ${rankOf(route, options, exposure.EXPOSURE_RANK_BUMP)}\n      service: ${exposure.EXPOSURE_DENY_SERVICE}\n      middlewares: [${exposure.EXPOSURE_DENY_MIDDLEWARE}]${secure ? tls : ""}`
         );
         // A path-scoped limit is a router of its own over just that path, one rank
         // above the route it narrows, carrying the same chain plus its own limit - so
