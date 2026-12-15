@@ -8,6 +8,11 @@ a regression. Entries are sorted open/regressed first, then by severity.
 | ID | Title | Severity | Status | Location | CWE | Discovered |
 |----|-------|----------|--------|----------|-----|------------|
 | VULN-0059 | The instance auth secret and master key cannot be rotated from the interface after a leak | Medium | Open | dashboard/packages/config/src/env.ts | CWE-321 | 2026-11-30 |
+| VULN-0062 | Deployed apps answered repository metadata, environment files, source maps and database dumps left in the web root | Medium | Fixed | dashboard/apps/web/src/lib/deploy/router.ts | CWE-538 | 2026-12-15 |
+| VULN-0063 | Public lookups for the browser extension (breached-password range, release metadata, package) had no per-address limit | Low | Fixed | dashboard/apps/web/src/app/api/polaris/pwned/[prefix]/route.ts | CWE-770 | 2026-12-15 |
+| VULN-0064 | The public OpenAPI document named every installed app to anybody | Low | Fixed | dashboard/apps/web/src/app/api/openapi.json/route.ts | CWE-200 | 2026-12-15 |
+| VULN-0065 | Drive upload and backup download answered with the raw text of an unexpected error | Low | Fixed | dashboard/apps/web/src/app/api/drive/upload/route.ts | CWE-209 | 2026-12-15 |
+| VULN-0066 | Responses named the framework in X-Powered-By and carried no X-Content-Type-Options | Low | Fixed | dashboard/apps/web/next.config.mjs | CWE-693 | 2026-12-15 |
 | VULN-0058 | The account key never rotates, so a stolen device's copy keeps opening the owner's future chat history and Drive key | Medium | Fixed | dashboard/apps/web/src/lib/chat/e2ee/account-keys.ts | CWE-324 | 2026-11-30 |
 | VULN-0061 | Session and sign-in cookies could be shadowed or planted from a sibling subdomain (cookie tossing) | Medium | Fixed | dashboard/packages/auth/src/auth.ts | CWE-784 | 2026-12-02 |
 | VULN-0056 | Organization administrators could open any member's sealed chats through quorum recovery | High | Fixed | dashboard/apps/web/src/lib/chat/e2ee/handlers.ts | CWE-639 | 2026-11-29 |
