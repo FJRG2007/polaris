@@ -10,6 +10,7 @@
  * the account's other ways to confirm are one click away.
  */
 
+import { passkeyWorksOn } from "@polaris/core";
 import { KeyRound, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { StepUpProofInput } from "@polaris/core";
@@ -34,6 +35,7 @@ import {
 export function PasskeyToggleDialog({
     passkey,
     here,
+    relating = false,
     onClose,
     onDone
 }: {
@@ -41,6 +43,8 @@ export function PasskeyToggleDialog({
     passkey: PasskeyView | null;
     /** The relying party this browser is on, to say when the key cannot answer here. */
     here: string | null;
+    /** Whether this browser uses the main host's passkeys here. */
+    relating?: boolean;
     onClose: () => void;
     onDone: () => void;
 }) {
@@ -49,7 +53,7 @@ export function PasskeyToggleDialog({
     const open = passkey !== null;
     const enabling = Boolean(passkey?.disabledAt);
     const supported = passkeysSupported();
-    const worksHere = Boolean(passkey && here && passkey.host === here);
+    const worksHere = Boolean(passkey && passkeyWorksOn(passkey, here, relating));
     const selfReason = !supported
         ? t("passkeys.toggle.unsupported")
         : !worksHere && passkey

@@ -51,6 +51,8 @@ function passkey(id: string, name: string, overrides: Partial<PasskeyView> = {})
         id,
         name,
         host: "polaris.example.test",
+        hosts: ["polaris.example.test"],
+        relatedHosts: [],
         browser: "Chrome",
         os: "Windows",
         ip: null,
@@ -71,6 +73,7 @@ function draw() {
         <PasskeysTable
             first={{ items: [LAPTOP, KEY], next: null }}
             keepReason={null}
+            relating={false}
             removing={false}
             onToggle={() => undefined}
             onRemove={() => undefined}
@@ -93,7 +96,7 @@ describe("the passkeys table", () => {
         expect(within(key).getAllByText("Security key").length).toBeGreaterThan(0);
         for (const name of ["Laptop", "YubiKey"]) {
             const row = screen.getByText(name, { selector: "p" }).closest("tr")!;
-            expect(within(row).getByRole("button", { name: `Disable ${name}` })).toBeTruthy();
+            expect(within(row).getByRole("switch", { name: `Disable ${name}` })).toBeTruthy();
             expect(within(row).getByRole("button", { name: `Remove ${name}` })).toBeTruthy();
         }
     });

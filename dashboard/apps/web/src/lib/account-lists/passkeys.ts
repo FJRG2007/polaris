@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { prisma, type Prisma } from "@polaris/db";
 import {
+    liveHosts,
     PASSKEY_SELECT,
     passkeyHostReader,
     passkeyViewOf,
@@ -101,6 +102,9 @@ export async function passkeysPage(
         select: PASSKEY_SELECT
     });
     const page = pageOf(rows, size, (row) => ({ at: row.createdAt, id: row.id }));
-    const hostOf = passkeyHostReader();
-    return { next: page.next, items: page.items.map((row) => passkeyViewOf(row, hostOf)) };
+    const [hostOf, live] = [passkeyHostReader(), await liveHosts()];
+    return {
+        next: page.next,
+        items: page.items.map((row) => passkeyViewOf(row, hostOf, live))
+    };
 }

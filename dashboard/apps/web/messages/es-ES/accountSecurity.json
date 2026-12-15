@@ -201,7 +201,7 @@
             "columns": {
                 "device": "Equipo",
                 "address": "Dirección",
-                "domain": "Dominio",
+                "domain": "Host",
                 "remembered": "Recordado",
                 "until": "Hasta",
                 "actions": "Acciones"

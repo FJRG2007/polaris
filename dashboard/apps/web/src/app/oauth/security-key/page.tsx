@@ -15,6 +15,7 @@
 import { prisma } from "@polaris/db";
 import { redirect } from "next/navigation";
 import { resolveSession } from "@/lib/session";
+import { passkeyHostReader } from "@/lib/passkey-directory";
 import { SecurityKeyView } from "./security-key-view";
 import { Messages } from "@/components/i18n/messages";
 import { owesPhishingResistantSignIn } from "@/lib/instance-security";
@@ -29,12 +30,13 @@ export default async function SecurityKeyPage() {
 
     const keys = await prisma.passkey.findMany({
         where: { userId: session.id },
-        select: { credentialID: true, transports: true, name: true, disabledAt: true },
+        select: { credentialID: true, transports: true, name: true, disabledAt: true, rpId: true },
         orderBy: { createdAt: "asc" }
     });
     // A turned-off key cannot sign in, so it is not offered; its name still
     // counts against a new one's.
     const usable = keys.filter((key) => !key.disabledAt);
+    const hostOf = passkeyHostReader();
     return (
         // Account > Security's words, for the refusals a registration can answer with.
         <Messages namespaces={["accountSecurity"]}>
@@ -43,7 +45,8 @@ export default async function SecurityKeyPage() {
                 name={session.name}
                 keys={usable.map((key) => ({
                     id: key.credentialID,
-                    transports: key.transports ? key.transports.split(",") : []
+                    transports: key.transports ? key.transports.split(",") : [],
+                    rpId: hostOf(key.rpId)
                 }))}
                 names={keys.map((key) => key.name ?? "")}
             />

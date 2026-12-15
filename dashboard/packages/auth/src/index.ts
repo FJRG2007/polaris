@@ -13,6 +13,8 @@ export {
     SESSION_UPDATE_AGE,
     TRUST_DEVICE_COOKIE_NAMES,
     type Auth,
+    type PasskeyHere,
+    type RelatedOrigins,
     type RequestAuth
 } from "./auth.js";
 export { seedDefaultRoles, getUserPermissions, userHasPermission, assignRole } from "./roles.js";
