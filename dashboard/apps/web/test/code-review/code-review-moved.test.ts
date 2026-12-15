@@ -1,7 +1,6 @@
 /**
- * Code review moved from Automations into Polar's settings: the old address
- * lands on the new page before anything is drawn, no page is left behind to
- * shadow it, search still finds it, and its runs, orchestration and
+ * Code review moved from Automations into Polar's settings: no redirect and no
+ * page is left behind, search still finds it, and its runs, orchestration and
  * detailed settings stay where they were.
  */
 
@@ -12,19 +11,13 @@ import config from "../../next.config.mjs";
 import { describe, expect, it } from "vitest";
 import { POLAR_SETTINGS_SECTIONS, settingsSection } from "@/lib/polar/settings-path";
 
-describe("the old code review address", () => {
-    it("redirects to Polar's settings, temporarily", async () => {
+describe("code review in Polar settings", () => {
+    it("leaves no redirect behind: moved pages get their links fixed", async () => {
         const rules = await config.redirects();
-        expect(rules).toContainEqual({
-            source: "/automations/code-review",
-            destination: "/polar/settings/code-review",
-            permanent: false
-        });
-        // Only the page itself: the screens beside it did not move.
-        expect(rules.some((rule: { source: string }) => rule.source.startsWith("/automations/code-review/"))).toBe(false);
+        expect(rules.some((rule: { source: string }) => rule.source.startsWith("/automations/code-review"))).toBe(false);
     });
 
-    it("has no page left to shadow the redirect, and the new one exists", () => {
+    it("has no old repositories page, and the new one exists", () => {
         const app = join(process.cwd(), "src/app/(app)");
         expect(existsSync(join(app, "automations/code-review/page.tsx"))).toBe(false);
         expect(existsSync(join(app, "polar/settings/code-review/page.tsx"))).toBe(true);

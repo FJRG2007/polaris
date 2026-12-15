@@ -80,7 +80,7 @@ function instanceOrigin(): string | null {
 export function settingsLink(label: string, owner?: string, repo?: string): string {
     const origin = instanceOrigin();
     if (!origin) return label;
-    const base = `${origin}/automations/code-review`;
+    const base = `${origin}/polar/settings/code-review`;
     const url = owner
         ? `${base}?repo=${encodeURIComponent(repo ? `${owner}/${repo}` : owner)}`
         : base;
