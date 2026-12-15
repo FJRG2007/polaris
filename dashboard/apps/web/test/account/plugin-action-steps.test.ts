@@ -1,12 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { appendStep, clampWait, MAX_STEPS, moveStep, removeStep, setStepAction, setStepWait } from "@/app/(app)/account/plugins/action-steps";
+import {
+    appendStep,
+    clampWait,
+    MAX_STEPS,
+    moveStep,
+    removeStep,
+    setStepAction,
+    setStepWait
+} from "@/app/(app)/account/plugins/action-steps";
 
 const two = [{ action: "call.mic" }, { action: "call.camera", delay: 500 }];
 
 describe("editing a control's list of actions", () => {
     it("stores one action as plain text and several as a list, and nothing as null", () => {
         expect(appendStep(null, "call.mic")).toBe("call.mic");
-        expect(appendStep("call.mic", "call.camera")).toEqual([{ action: "call.mic" }, { action: "call.camera" }]);
+        expect(appendStep("call.mic", "call.camera")).toEqual([
+            { action: "call.mic" },
+            { action: "call.camera" }
+        ]);
         expect(removeStep(two, 1)).toBe("call.mic");
         expect(removeStep("call.mic", 0)).toBeNull();
     });
@@ -23,8 +34,14 @@ describe("editing a control's list of actions", () => {
     });
 
     it("keeps a step's wait when its action changes, and never gives the first step one", () => {
-        expect(setStepAction(two, 1, "call.share")).toEqual([{ action: "call.mic" }, { action: "call.share", delay: 500 }]);
-        expect(setStepWait(two, 0, 300)).toEqual([{ action: "call.mic" }, { action: "call.camera", delay: 500 }]);
+        expect(setStepAction(two, 1, "call.share")).toEqual([
+            { action: "call.mic" },
+            { action: "call.share", delay: 500 }
+        ]);
+        expect(setStepWait(two, 0, 300)).toEqual([
+            { action: "call.mic" },
+            { action: "call.camera", delay: 500 }
+        ]);
         expect(setStepWait(two, 1, 0)).toEqual([{ action: "call.mic" }, { action: "call.camera" }]);
         // The step that moves to the front loses its wait: nothing comes before it.
         expect(moveStep(two, 1, 0)).toEqual([{ action: "call.camera" }, { action: "call.mic" }]);

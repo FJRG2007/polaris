@@ -423,7 +423,6 @@ describe("the device replica", () => {
     });
 });
 
-
 describe("a control that runs a list of actions", () => {
     const values = readPluginSettingValues(manifest.settings, {});
     const slots = new Map(
@@ -448,9 +447,9 @@ describe("a control that runs a list of actions", () => {
             button1: [{ action: "call.mic" }, { action: "call.share" }, { action: "call.camera" }]
         });
         // Replace takes the place of the whole list; Nothing always clears it.
-        expect(
-            replicaDrop(library("call.camera"), slot("button1"), slots, two, "replace")
-        ).toEqual({ button1: "call.camera" });
+        expect(replicaDrop(library("call.camera"), slot("button1"), slots, two, "replace")).toEqual(
+            { button1: "call.camera" }
+        );
         expect(replicaDrop(library("none"), slot("button1"), slots, two)).toEqual({
             button1: null
         });

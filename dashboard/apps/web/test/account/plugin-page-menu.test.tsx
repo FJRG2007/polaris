@@ -26,22 +26,40 @@ function open(trigger: HTMLElement) {
 describe("the pages section", () => {
     it("keeps each page's actions in its own menu, acting on that page", async () => {
         const onRequest = vi.fn(async () => null);
-        render(<PluginPageBar values={{ "@pages": 3 }} page={1} onSelect={() => {}} onRequest={onRequest} />);
+        render(
+            <PluginPageBar
+                values={{ "@pages": 3 }}
+                page={1}
+                onSelect={() => {}}
+                onRequest={onRequest}
+            />
+        );
         expect(screen.getByRole("heading", { name: "plugins.pages.title" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "plugins.pages.add" })).toBeTruthy();
         // No page action is laid out on the page itself.
         expect(screen.queryByText("plugins.pages.duplicate")).toBeNull();
         open(screen.getByLabelText("plugins.pages.menu plugins.pages.numbered 2"));
         for (const item of ["rename", "moveLeft", "moveRight", "duplicate", "delete"]) {
-            await waitFor(() => expect(screen.getByRole("menuitem", { name: `plugins.pages.${item}` })).toBeTruthy());
+            await waitFor(() =>
+                expect(screen.getByRole("menuitem", { name: `plugins.pages.${item}` })).toBeTruthy()
+            );
         }
         fireEvent.click(screen.getByRole("menuitem", { name: "plugins.pages.moveLeft" }));
-        await waitFor(() => expect(onRequest).toHaveBeenCalledWith({ op: "page-move", page: 2, to: 1 }));
+        await waitFor(() =>
+            expect(onRequest).toHaveBeenCalledWith({ op: "page-move", page: 2, to: 1 })
+        );
     });
 
     it("leaves an action that cannot run in the menu, saying why, and does nothing with it", async () => {
         const onRequest = vi.fn(async () => null);
-        render(<PluginPageBar values={{ "@pages": 2 }} page={1} onSelect={() => {}} onRequest={onRequest} />);
+        render(
+            <PluginPageBar
+                values={{ "@pages": 2 }}
+                page={1}
+                onSelect={() => {}}
+                onRequest={onRequest}
+            />
+        );
         open(screen.getByLabelText("plugins.pages.menu plugins.pages.numbered 1"));
         const left = await screen.findByRole("menuitem", { name: "plugins.pages.moveLeft" });
         expect(left.getAttribute("aria-disabled")).toBe("true");
@@ -52,8 +70,19 @@ describe("the pages section", () => {
 
     it("opens a page's menu on a right-click on that page", async () => {
         const stop = listenForRowMenus(document);
-        render(<PluginPageBar values={{ "@pages": 2 }} page={1} onSelect={() => {}} onRequest={async () => null} />);
-        fireEvent.contextMenu(screen.getByRole("button", { name: "plugins.pages.numbered 2" }), { button: 2, clientX: 40, clientY: 20 });
+        render(
+            <PluginPageBar
+                values={{ "@pages": 2 }}
+                page={1}
+                onSelect={() => {}}
+                onRequest={async () => null}
+            />
+        );
+        fireEvent.contextMenu(screen.getByRole("button", { name: "plugins.pages.numbered 2" }), {
+            button: 2,
+            clientX: 40,
+            clientY: 20
+        });
         await screen.findByRole("menuitem", { name: "plugins.pages.rename" });
         stop();
     });

@@ -1267,7 +1267,9 @@ function PluginSettings({
      */
     const change = (patch: Record<string, PluginSettingValue>) => {
         const before = current();
-        const keys = Object.keys(patch).filter((key) => !sameSettingValue(before[key] ?? null, patch[key] ?? null));
+        const keys = Object.keys(patch).filter(
+            (key) => !sameSettingValue(before[key] ?? null, patch[key] ?? null)
+        );
         if (keys.length === 0) return;
         setValues({ ...before, ...patch });
         const taken: string[] = [];

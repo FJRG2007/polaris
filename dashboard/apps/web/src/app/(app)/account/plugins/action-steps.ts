@@ -6,7 +6,14 @@
  * action's id, or the list.
  */
 
-import { actionStepsOf, actionStepsValue, PLUGIN_ACTION_DELAY_MAX_MS, PLUGIN_ACTION_STEPS_MAX, type PluginActionStep, type PluginSettingValue } from "@polaris/core/device-plugins";
+import {
+    actionStepsOf,
+    actionStepsValue,
+    PLUGIN_ACTION_DELAY_MAX_MS,
+    PLUGIN_ACTION_STEPS_MAX,
+    type PluginActionStep,
+    type PluginSettingValue
+} from "@polaris/core/device-plugins";
 
 /** The longest list a control holds. */
 export const MAX_STEPS = PLUGIN_ACTION_STEPS_MAX;
@@ -15,7 +22,11 @@ export const MAX_WAIT_MS = PLUGIN_ACTION_DELAY_MAX_MS;
 
 /** The value to store for these steps: the first one has nothing to wait for. */
 function store(steps: readonly PluginActionStep[]): PluginSettingValue {
-    return actionStepsValue(steps.map((step, index) => (index === 0 && step.delay !== undefined ? { action: step.action } : step)));
+    return actionStepsValue(
+        steps.map((step, index) =>
+            index === 0 && step.delay !== undefined ? { action: step.action } : step
+        )
+    );
 }
 
 /** A wait as stored: whole milliseconds within the limit, none when it is zero. */
@@ -37,19 +48,38 @@ export function removeStep(value: PluginSettingValue, index: number): PluginSett
 /** The list with the step at `from` moved to `to`; a move that changes nothing answers the value as it was. */
 export function moveStep(value: PluginSettingValue, from: number, to: number): PluginSettingValue {
     const steps = [...actionStepsOf(value)];
-    if (from === to || from < 0 || to < 0 || from >= steps.length || to >= steps.length) return value;
+    if (from === to || from < 0 || to < 0 || from >= steps.length || to >= steps.length)
+        return value;
     const [moved] = steps.splice(from, 1);
     steps.splice(to, 0, moved!);
     return store(steps);
 }
 
 /** The list with the step at `index` running another action, keeping its wait. */
-export function setStepAction(value: PluginSettingValue, index: number, action: string): PluginSettingValue {
-    return store(actionStepsOf(value).map((step, at) => (at === index ? { ...step, action } : step)));
+export function setStepAction(
+    value: PluginSettingValue,
+    index: number,
+    action: string
+): PluginSettingValue {
+    return store(
+        actionStepsOf(value).map((step, at) => (at === index ? { ...step, action } : step))
+    );
 }
 
 /** The list with the wait before the step at `index` set to `ms`; zero takes it away. */
-export function setStepWait(value: PluginSettingValue, index: number, ms: number): PluginSettingValue {
+export function setStepWait(
+    value: PluginSettingValue,
+    index: number,
+    ms: number
+): PluginSettingValue {
     const wait = clampWait(ms);
-    return store(actionStepsOf(value).map((step, at) => (at === index ? (wait > 0 ? { action: step.action, delay: wait } : { action: step.action }) : step)));
+    return store(
+        actionStepsOf(value).map((step, at) =>
+            at === index
+                ? wait > 0
+                    ? { action: step.action, delay: wait }
+                    : { action: step.action }
+                : step
+        )
+    );
 }

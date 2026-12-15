@@ -18,12 +18,25 @@
 import { z } from "zod";
 
 /** What a plugin may ask its client for. Nothing is granted that is not listed. */
-export const PLUGIN_PERMISSIONS = ["usb", "audio-sessions", "display", "polaris-actions", "network"] as const;
+export const PLUGIN_PERMISSIONS = [
+    "usb",
+    "audio-sessions",
+    "display",
+    "polaris-actions",
+    "network"
+] as const;
 
 export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number];
 
 /** Where a package can run: the client's OS and CPU, as Node names them. */
-export const PLUGIN_PLATFORMS = ["win32-x64", "win32-arm64", "darwin-x64", "darwin-arm64", "linux-x64", "linux-arm64"] as const;
+export const PLUGIN_PLATFORMS = [
+    "win32-x64",
+    "win32-arm64",
+    "darwin-x64",
+    "darwin-arm64",
+    "linux-x64",
+    "linux-arm64"
+] as const;
 
 export type PluginPlatform = (typeof PLUGIN_PLATFORMS)[number];
 
@@ -36,14 +49,21 @@ const versionSchema = z.string().regex(/^\d{1,4}\.\d{1,5}\.\d{1,6}$/);
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 /** Packages and pictures come from the Polaris repository only, never from a host. */
 const RELEASE_PREFIX = "https://github.com/FJRG2007/polaris/releases/download/";
-const releaseUrlSchema = z.string().max(500).startsWith(RELEASE_PREFIX).refine((url) => !url.includes(".."), "no dot segments");
+const releaseUrlSchema = z
+    .string()
+    .max(500)
+    .startsWith(RELEASE_PREFIX)
+    .refine((url) => !url.includes(".."), "no dot segments");
 /** A path inside the package: relative, forward slashes, no way out of it. */
 const entryPathSchema = z
     .string()
     .min(1)
     .max(200)
     .regex(/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/)
-    .refine((path) => !path.split("/").some((part) => part === ".." || part === "."), "no dot segments");
+    .refine(
+        (path) => !path.split("/").some((part) => part === ".." || part === "."),
+        "no dot segments"
+    );
 
 /**
  * One value per platform, any of them left out. Spelled out rather than a
@@ -84,11 +104,17 @@ const PLUGIN_IMAGE_URL = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 /** Whether a value is a picture a setting may hold: a PNG or JPEG `data:` URL no longer than the ceiling. */
 export function isPluginImageValue(value: unknown): value is string {
-    return typeof value === "string" && value.length <= PLUGIN_IMAGE_MAX_TEXT && PLUGIN_IMAGE_URL.test(value);
+    return (
+        typeof value === "string" &&
+        value.length <= PLUGIN_IMAGE_MAX_TEXT &&
+        PLUGIN_IMAGE_URL.test(value)
+    );
 }
 
 /** Text a plugin shows, in English and any other language it ships ("es-ES": "..."). */
-const pluginTextSchema = z.object({ "en-US": z.string().trim().min(1).max(120) }).catchall(z.string().trim().min(1).max(120));
+const pluginTextSchema = z
+    .object({ "en-US": z.string().trim().min(1).max(120) })
+    .catchall(z.string().trim().min(1).max(120));
 const settingKeySchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/);
 /**
  * A name for what a plugin says about its device (`deviceBusy`), so a page can
@@ -96,7 +122,9 @@ const settingKeySchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/);
  */
 export const PLUGIN_STATUS_CODE = z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/);
 /** A sentence a plugin says about its device, as long as the status `detail` it stands for. */
-const pluginSentenceSchema = z.object({ "en-US": z.string().trim().min(1).max(200) }).catchall(z.string().trim().min(1).max(200));
+const pluginSentenceSchema = z
+    .object({ "en-US": z.string().trim().min(1).max(200) })
+    .catchall(z.string().trim().min(1).max(200));
 
 /**
  * One setting a plugin declares. Polaris draws it with its own controls on the
@@ -110,7 +138,15 @@ const PLUGIN_TEXT_CONTROL = /[\u0000-\u001f\u007f]/;
  * The units a slider's value can be shown in. Shared by plugin manifests and
  * the dashboard's `Slider`, which formats each in the reader's locale.
  */
-export const RANGE_UNITS = ["percent", "seconds", "milliseconds", "decibels", "times", "degrees", "pixels"] as const;
+export const RANGE_UNITS = [
+    "percent",
+    "seconds",
+    "milliseconds",
+    "decibels",
+    "times",
+    "degrees",
+    "pixels"
+] as const;
 
 export type RangeUnit = (typeof RANGE_UNITS)[number];
 
@@ -133,7 +169,15 @@ const pagedFields = {
 };
 
 export const pluginSettingSchema = z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("toggle"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), ...pagedFields, default: z.boolean() }),
+    z.object({
+        kind: z.literal("toggle"),
+        key: settingKeySchema,
+        label: pluginTextSchema,
+        hint: pluginTextSchema.optional(),
+        group: settingKeySchema.optional(),
+        ...pagedFields,
+        default: z.boolean()
+    }),
     z.object({
         kind: z.literal("choice"),
         key: settingKeySchema,
@@ -141,7 +185,10 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         hint: pluginTextSchema.optional(),
         group: settingKeySchema.optional(),
         ...pagedFields,
-        options: z.array(z.object({ value: z.string().min(1).max(40), label: pluginTextSchema })).min(1).max(32),
+        options: z
+            .array(z.object({ value: z.string().min(1).max(40), label: pluginTextSchema }))
+            .min(1)
+            .max(32),
         default: z.string().min(1).max(40)
     }),
     z.object({
@@ -161,7 +208,15 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         unit: z.enum(RANGE_UNITS).optional().catch(undefined)
     }),
     /** A Polaris action picked from the client's own list (mute, deafen, ...), or none. */
-    z.object({ kind: z.literal("action"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), ...pagedFields, default: z.string().max(64).nullable() }),
+    z.object({
+        kind: z.literal("action"),
+        key: settingKeySchema,
+        label: pluginTextSchema,
+        hint: pluginTextSchema.optional(),
+        group: settingKeySchema.optional(),
+        ...pagedFields,
+        default: z.string().max(64).nullable()
+    }),
     /**
      * A color, `#rrggbb`, or "" for the plugin's own; `fallback` is that own
      * color, so the page can show it while nothing is picked.
@@ -218,9 +273,25 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
  * costs nothing.
  */
 export const PLUGIN_SETTING_KINDS_BEFORE_LOOK = ["toggle", "choice", "range", "action"] as const;
-const PLUGIN_SETTING_KINDS: readonly string[] = [...PLUGIN_SETTING_KINDS_BEFORE_LOOK, "color", "image", "text"];
+const PLUGIN_SETTING_KINDS: readonly string[] = [
+    ...PLUGIN_SETTING_KINDS_BEFORE_LOOK,
+    "color",
+    "image",
+    "text"
+];
 const knownSettingKinds = (value: unknown): unknown =>
-    Array.isArray(value) ? value.filter((item) => !(item && typeof item === "object" && "kind" in item && typeof item.kind === "string" && !PLUGIN_SETTING_KINDS.includes(item.kind))) : value;
+    Array.isArray(value)
+        ? value.filter(
+              (item) =>
+                  !(
+                      item &&
+                      typeof item === "object" &&
+                      "kind" in item &&
+                      typeof item.kind === "string" &&
+                      !PLUGIN_SETTING_KINDS.includes(item.kind)
+                  )
+          )
+        : value;
 
 export type PluginSetting = z.infer<typeof pluginSettingSchema>;
 
@@ -264,7 +335,10 @@ export type PluginRequirement = z.infer<typeof pluginRequirementSchema>;
 const requirementListSchema = z
     .array(pluginRequirementSchema)
     .max(8)
-    .refine((list) => new Set(list.map((item) => item.key)).size === list.length, "repeated requirement");
+    .refine(
+        (list) => new Set(list.map((item) => item.key)).size === list.length,
+        "repeated requirement"
+    );
 /** The most actions one control trigger (a press, a hold, a knob press) runs in a row. */
 export const PLUGIN_ACTION_STEPS_MAX = 8;
 /** The longest wait before one step, as long as a macro's own delay step. */
@@ -285,10 +359,19 @@ export interface PluginActionStep {
 export type PluginSettingValue = boolean | string | number | null | readonly PluginActionStep[];
 
 /** A step as it travels between the app and a page. */
-export const pluginActionStepSchema = z.object({ action: z.string().min(1).max(64), delay: z.number().int().min(0).max(PLUGIN_ACTION_DELAY_MAX_MS).optional() });
+export const pluginActionStepSchema = z.object({
+    action: z.string().min(1).max(64),
+    delay: z.number().int().min(0).max(PLUGIN_ACTION_DELAY_MAX_MS).optional()
+});
 
 /** Any value a setting holds, as it travels between the app and a page. */
-export const pluginSettingValueSchema = z.union([z.boolean(), z.string(), z.number(), z.null(), z.array(pluginActionStepSchema).max(PLUGIN_ACTION_STEPS_MAX)]);
+export const pluginSettingValueSchema = z.union([
+    z.boolean(),
+    z.string(),
+    z.number(),
+    z.null(),
+    z.array(pluginActionStepSchema).max(PLUGIN_ACTION_STEPS_MAX)
+]);
 
 /**
  * The steps an `action` setting's raw value holds: `[]` for nothing, a list of
@@ -297,15 +380,23 @@ export const pluginSettingValueSchema = z.union([z.boolean(), z.string(), z.numb
  */
 export function readActionSteps(value: unknown): PluginActionStep[] | undefined {
     if (value === null) return [];
-    if (typeof value === "string") return value.length > 0 && value.length <= 64 ? [{ action: value }] : undefined;
+    if (typeof value === "string")
+        return value.length > 0 && value.length <= 64 ? [{ action: value }] : undefined;
     if (!Array.isArray(value) || value.length > PLUGIN_ACTION_STEPS_MAX) return undefined;
     const steps: PluginActionStep[] = [];
     for (const item of value as unknown[]) {
         if (!item || typeof item !== "object") return undefined;
-        const { action, delay } = item as { action?: unknown; delay?: unknown; };
-        if (typeof action !== "string" || action.length === 0 || action.length > 64) return undefined;
+        const { action, delay } = item as { action?: unknown; delay?: unknown };
+        if (typeof action !== "string" || action.length === 0 || action.length > 64)
+            return undefined;
         if (delay === undefined || delay === 0) steps.push({ action });
-        else if (typeof delay === "number" && Number.isInteger(delay) && delay > 0 && delay <= PLUGIN_ACTION_DELAY_MAX_MS) steps.push({ action, delay });
+        else if (
+            typeof delay === "number" &&
+            Number.isInteger(delay) &&
+            delay > 0 &&
+            delay <= PLUGIN_ACTION_DELAY_MAX_MS
+        )
+            steps.push({ action, delay });
         else return undefined;
     }
     return steps;
@@ -329,7 +420,6 @@ export function sameSettingValue(a: unknown, b: unknown): boolean {
     return Array.isArray(a) && Array.isArray(b) && JSON.stringify(a) === JSON.stringify(b);
 }
 
-
 export const pluginManifestSchema = z.object({
     schema: z.literal(1),
     id: z.string().regex(/^[a-z][a-z0-9-]{1,47}$/),
@@ -340,7 +430,10 @@ export const pluginManifestSchema = z.object({
     category: z.enum(PLUGIN_CATEGORIES),
     minAppVersion: versionSchema,
     /** The module each platform starts, relative to the package root. */
-    entries: perPlatform(entryPathSchema).refine((entries) => Object.values(entries).some(Boolean), "no platform"),
+    entries: perPlatform(entryPathSchema).refine(
+        (entries) => Object.values(entries).some(Boolean),
+        "no platform"
+    ),
     /** The USB devices it drives: it sleeps while none is plugged in, and plugging one in offers it. */
     claims: z.array(pluginClaimSchema).max(32).default([]),
     permissions: z
@@ -354,7 +447,10 @@ export const pluginManifestSchema = z.object({
             z
                 .array(pluginSettingSchema)
                 .max(64)
-                .refine((list) => new Set(list.map((item) => item.key)).size === list.length, "repeated setting")
+                .refine(
+                    (list) => new Set(list.map((item) => item.key)).size === list.length,
+                    "repeated setting"
+                )
                 .refine((list) => list.every(settingDefaultFits), "default outside its setting")
         )
         .default([]),
@@ -363,7 +459,10 @@ export const pluginManifestSchema = z.object({
         .array(pluginSettingGroupSchema)
         .max(16)
         .default([])
-        .refine((list) => new Set(list.map((item) => item.key)).size === list.length, "repeated group"),
+        .refine(
+            (list) => new Set(list.map((item) => item.key)).size === list.length,
+            "repeated group"
+        ),
     /** What each platform sets up for it (`pluginRequirementSchema`); a platform left out needs nothing. */
     requires: perPlatform(requirementListSchema).default({}),
     /**
@@ -397,7 +496,13 @@ export const pluginManifestSchema = z.object({
      * An app older than this ignores it and lists only its own.
      */
     actions: z
-        .array(z.object({ value: z.string().regex(/^device:[A-Za-z0-9.]{1,57}$/), label: pluginTextSchema, group: settingKeySchema.optional() }))
+        .array(
+            z.object({
+                value: z.string().regex(/^device:[A-Za-z0-9.]{1,57}$/),
+                label: pluginTextSchema,
+                group: settingKeySchema.optional()
+            })
+        )
         .max(48)
         .optional(),
     /**
@@ -423,7 +528,11 @@ export const pluginPackageSchema = z.object({
     url: releaseUrlSchema,
     sha256: sha256Schema,
     /** Bytes of the archive, shown before installing and checked while downloading. */
-    size: z.number().int().positive().max(200 * 1024 * 1024)
+    size: z
+        .number()
+        .int()
+        .positive()
+        .max(200 * 1024 * 1024)
 });
 
 export type PluginPackage = z.infer<typeof pluginPackageSchema>;
@@ -461,7 +570,9 @@ export type PluginEntry = z.infer<typeof pluginEntrySchema>;
  * Removable once no supported desktop app or host predates the rename (desktop 0.1.124).
  */
 const legacyCatalogFields = (value: unknown): unknown =>
-    value !== null && typeof value === "object" && !("plugins" in value) && "addons" in value ? { ...value, plugins: value.addons } : value;
+    value !== null && typeof value === "object" && !("plugins" in value) && "addons" in value
+        ? { ...value, plugins: value.addons }
+        : value;
 
 export const pluginCatalogSchema = z.preprocess(
     legacyCatalogFields,
@@ -494,13 +605,13 @@ export const pluginCatalogSchema = z.preprocess(
 
 export type PluginCatalog = z.infer<typeof pluginCatalogSchema>;
 
-
 /**
  * Where the signed catalog is published - the Polaris repository's
  * `device-plugins` release, the same for every host - and its signature beside
  * it (`<url>.sig`).
  */
-export const PLUGIN_CATALOG_URL = "https://github.com/FJRG2007/polaris/releases/download/device-plugins/catalog.json";
+export const PLUGIN_CATALOG_URL =
+    "https://github.com/FJRG2007/polaris/releases/download/device-plugins/catalog.json";
 
 /**
  * The address from before plugins were renamed (the `device-addons` release).
@@ -508,7 +619,8 @@ export const PLUGIN_CATALOG_URL = "https://github.com/FJRG2007/polaris/releases/
  * same signed catalog there too, and a client falls back to it when the new
  * address cannot be had. Removable once no supported desktop app or host predates the rename (desktop 0.1.124).
  */
-export const LEGACY_PLUGIN_CATALOG_URL = "https://github.com/FJRG2007/polaris/releases/download/device-addons/catalog.json";
+export const LEGACY_PLUGIN_CATALOG_URL =
+    "https://github.com/FJRG2007/polaris/releases/download/device-addons/catalog.json";
 
 /**
  * The public halves of the keys the catalog may be signed with (raw Ed25519,
@@ -517,7 +629,10 @@ export const LEGACY_PLUGIN_CATALOG_URL = "https://github.com/FJRG2007/polaris/re
  * read the same list.
  */
 export const PLUGIN_CATALOG_KEYS: readonly { readonly id: string; readonly publicKey: string }[] = [
-    { id: "addons-2026-11", publicKey: "20ace90f4e0160264f6a05faeabe54478953849fb442ecd0708e850a4c5a846e" }
+    {
+        id: "addons-2026-11",
+        publicKey: "20ace90f4e0160264f6a05faeabe54478953849fb442ecd0708e850a4c5a846e"
+    }
 ];
 
 /** The largest catalog a client reads. */
@@ -534,7 +649,10 @@ export function readPluginCatalog(value: unknown): PluginCatalog | null {
 }
 
 /** What the manifest has this platform set up for it, none when it names nothing for it. */
-export function pluginRequirements(manifest: Pick<PluginManifest, "requires">, platform: PluginPlatform | null): readonly PluginRequirement[] {
+export function pluginRequirements(
+    manifest: Pick<PluginManifest, "requires">,
+    platform: PluginPlatform | null
+): readonly PluginRequirement[] {
     return (platform ? manifest.requires[platform] : undefined) ?? [];
 }
 
@@ -568,7 +686,11 @@ const CHANGELOG_MARKER = /(^|\s)v?(\d{1,4}\.\d{1,5}\.\d{1,6}):(?=\s|$)/g;
  * version written twice keeps both texts, joined, under the first place it appears.
  */
 export function splitPluginChangelog(text: string): PluginReleaseNotes[] {
-    const marks = [...text.matchAll(CHANGELOG_MARKER)].map((match) => ({ version: match[2]!, at: match.index! + match[1]!.length, body: match.index! + match[0].length }));
+    const marks = [...text.matchAll(CHANGELOG_MARKER)].map((match) => ({
+        version: match[2]!,
+        at: match.index! + match[1]!.length,
+        body: match.index! + match[0].length
+    }));
     const lead = text.slice(0, marks[0]?.at ?? text.length).trim();
     const byVersion = new Map<string, string[]>();
     marks.forEach((mark, index) => {
@@ -576,14 +698,21 @@ export function splitPluginChangelog(text: string): PluginReleaseNotes[] {
         if (!notes) return;
         byVersion.set(mark.version, [...(byVersion.get(mark.version) ?? []), notes]);
     });
-    const versioned = [...byVersion].map(([version, notes]) => ({ version, notes: notes.join(" ") }));
+    const versioned = [...byVersion].map(([version, notes]) => ({
+        version,
+        notes: notes.join(" ")
+    }));
     versioned.sort((a, b) => comparePluginVersions(b.version, a.version));
     return lead ? [...versioned, { version: null, notes: lead }] : versioned;
 }
 
 /** What changed in a catalog entry, one entry per version, newest first: its `releases`, else its old string split. */
-export function pluginReleases(entry: { readonly releases?: readonly PluginRelease[]; readonly changelog?: string }): PluginReleaseNotes[] {
-    if (entry.releases && entry.releases.length > 0) return [...entry.releases].sort((a, b) => comparePluginVersions(b.version, a.version));
+export function pluginReleases(entry: {
+    readonly releases?: readonly PluginRelease[];
+    readonly changelog?: string;
+}): PluginReleaseNotes[] {
+    if (entry.releases && entry.releases.length > 0)
+        return [...entry.releases].sort((a, b) => comparePluginVersions(b.version, a.version));
     return splitPluginChangelog(entry.changelog ?? "");
 }
 
@@ -593,13 +722,20 @@ export function pluginPlatform(platform: string, arch: string): PluginPlatform |
     return (PLUGIN_PLATFORMS as readonly string[]).includes(name) ? (name as PluginPlatform) : null;
 }
 
-export type PluginFit = { readonly ok: true; readonly package: PluginPackage } | { readonly ok: false; readonly reason: "platform" | "app-version" };
+export type PluginFit =
+    | { readonly ok: true; readonly package: PluginPackage }
+    | { readonly ok: false; readonly reason: "platform" | "app-version" };
 
 /** Whether this client can install the entry, and which package it takes. */
-export function pluginFit(entry: PluginEntry, platform: PluginPlatform | null, appVersion: string): PluginFit {
+export function pluginFit(
+    entry: PluginEntry,
+    platform: PluginPlatform | null,
+    appVersion: string
+): PluginFit {
     const pkg = platform ? entry.packages[platform] : undefined;
     if (!platform || !pkg || !entry.entries[platform]) return { ok: false, reason: "platform" };
-    if (comparePluginVersions(appVersion, entry.minAppVersion) < 0) return { ok: false, reason: "app-version" };
+    if (comparePluginVersions(appVersion, entry.minAppVersion) < 0)
+        return { ok: false, reason: "app-version" };
     return { ok: true, package: pkg };
 }
 
@@ -609,25 +745,47 @@ export interface UsbDevice {
 }
 
 /** Whether any of the devices is one the plugin claims. A plugin that claims none is always wanted. */
-export function pluginDevicePresent(manifest: Pick<PluginManifest, "claims">, devices: readonly UsbDevice[]): boolean {
+export function pluginDevicePresent(
+    manifest: Pick<PluginManifest, "claims">,
+    devices: readonly UsbDevice[]
+): boolean {
     if (manifest.claims.length === 0) return true;
-    return manifest.claims.some((claim) => devices.some((device) => device.vendorId === claim.vendorId && device.productId === claim.productId));
+    return manifest.claims.some((claim) =>
+        devices.some(
+            (device) => device.vendorId === claim.vendorId && device.productId === claim.productId
+        )
+    );
 }
 
 /** The catalog entries that claim one of the devices, each with the device it matched, for the "found" offer. */
-export function pluginsClaiming(catalog: PluginCatalog, devices: readonly UsbDevice[]): { entry: PluginEntry; claim: PluginClaim }[] {
+export function pluginsClaiming(
+    catalog: PluginCatalog,
+    devices: readonly UsbDevice[]
+): { entry: PluginEntry; claim: PluginClaim }[] {
     const found: { entry: PluginEntry; claim: PluginClaim }[] = [];
     for (const entry of catalog.plugins) {
-        const claim = entry.claims.find((c) => devices.some((d) => d.vendorId === c.vendorId && d.productId === c.productId));
+        const claim = entry.claims.find((c) =>
+            devices.some((d) => d.vendorId === c.vendorId && d.productId === c.productId)
+        );
         if (claim) found.push({ entry, claim });
     }
     return found;
 }
 
 function settingDefaultFits(setting: PluginSetting): boolean {
-    if (setting.kind === "choice") return setting.options.some((option) => option.value === setting.default);
-    if (setting.kind === "range") return setting.min < setting.max && setting.default >= setting.min && setting.default <= setting.max;
-    if (setting.kind === "text") return setting.default.length <= setting.maxLength && !PLUGIN_TEXT_CONTROL.test(setting.default);
+    if (setting.kind === "choice")
+        return setting.options.some((option) => option.value === setting.default);
+    if (setting.kind === "range")
+        return (
+            setting.min < setting.max &&
+            setting.default >= setting.min &&
+            setting.default <= setting.max
+        );
+    if (setting.kind === "text")
+        return (
+            setting.default.length <= setting.maxLength &&
+            !PLUGIN_TEXT_CONTROL.test(setting.default)
+        );
     return true;
 }
 
@@ -636,20 +794,33 @@ function settingValue(setting: PluginSetting, value: unknown): PluginSettingValu
         case "toggle":
             return typeof value === "boolean" ? value : undefined;
         case "choice":
-            return typeof value === "string" && setting.options.some((option) => option.value === value) ? value : undefined;
+            return typeof value === "string" &&
+                setting.options.some((option) => option.value === value)
+                ? value
+                : undefined;
         case "range":
-            return typeof value === "number" && Number.isFinite(value) && value >= setting.min && value <= setting.max ? value : undefined;
-        case "action":
-        {
+            return typeof value === "number" &&
+                Number.isFinite(value) &&
+                value >= setting.min &&
+                value <= setting.max
+                ? value
+                : undefined;
+        case "action": {
             const steps = readActionSteps(value);
             return steps === undefined ? undefined : actionStepsValue(steps);
         }
         case "color":
-            return value === "" || (typeof value === "string" && PLUGIN_COLOR.test(value)) ? value : undefined;
+            return value === "" || (typeof value === "string" && PLUGIN_COLOR.test(value))
+                ? value
+                : undefined;
         case "image":
             return value === "" || isPluginImageValue(value) ? value : undefined;
         case "text":
-            return typeof value === "string" && value.length <= setting.maxLength && !PLUGIN_TEXT_CONTROL.test(value) ? value : undefined;
+            return typeof value === "string" &&
+                value.length <= setting.maxLength &&
+                !PLUGIN_TEXT_CONTROL.test(value)
+                ? value
+                : undefined;
     }
 }
 
@@ -669,13 +840,21 @@ const PAGED_KEY = /^([a-z][a-zA-Z0-9]{0,39})@([0-9]{1,2})$/;
 function pageName(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
     const name = value.trim();
-    return name.length > 0 && name.length <= PLUGIN_PAGE_NAME_MAX && !PLUGIN_TEXT_CONTROL.test(name) ? name : undefined;
+    return name.length > 0 && name.length <= PLUGIN_PAGE_NAME_MAX && !PLUGIN_TEXT_CONTROL.test(name)
+        ? name
+        : undefined;
 }
 
-function pageFallback(setting: PluginSetting, values: Record<string, PluginSettingValue>): PluginSettingValue {
-    const fallback = setting.pageDefault === undefined ? undefined : settingValue(setting, setting.pageDefault);
+function pageFallback(
+    setting: PluginSetting,
+    values: Record<string, PluginSettingValue>
+): PluginSettingValue {
+    const fallback =
+        setting.pageDefault === undefined ? undefined : settingValue(setting, setting.pageDefault);
     if (fallback !== undefined) return fallback;
-    return Object.hasOwn(values, setting.key) ? (values[setting.key] as PluginSettingValue) : setting.default;
+    return Object.hasOwn(values, setting.key)
+        ? (values[setting.key] as PluginSettingValue)
+        : setting.default;
 }
 
 /** Whether any of the settings holds a value per page. */
@@ -686,7 +865,12 @@ export function pluginHasPages(settings: readonly PluginSetting[]): boolean {
 /** How many pages the values hold: 1 for a plugin without paged settings. */
 export function pluginPageCount(values: Record<string, unknown>): number {
     const count = values[PLUGIN_PAGES_KEY];
-    return typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= PLUGIN_PAGE_MAX ? count : 1;
+    return typeof count === "number" &&
+        Number.isInteger(count) &&
+        count >= 1 &&
+        count <= PLUGIN_PAGE_MAX
+        ? count
+        : 1;
 }
 
 /** A page's own name, or null when it has none and is called by its number. */
@@ -695,10 +879,19 @@ export function pluginPageName(values: Record<string, unknown>, page: number): s
 }
 
 /** What a setting holds on one page: its own value, else the page default, else page 1's. */
-export function pluginPageValue(setting: PluginSetting, values: Record<string, PluginSettingValue>, page: number): PluginSettingValue {
-    if (page <= 1 || setting.paged !== true) return Object.hasOwn(values, setting.key) ? (values[setting.key] as PluginSettingValue) : setting.default;
+export function pluginPageValue(
+    setting: PluginSetting,
+    values: Record<string, PluginSettingValue>,
+    page: number
+): PluginSettingValue {
+    if (page <= 1 || setting.paged !== true)
+        return Object.hasOwn(values, setting.key)
+            ? (values[setting.key] as PluginSettingValue)
+            : setting.default;
     const key = pluginPageKey(setting.key, page);
-    return Object.hasOwn(values, key) ? (values[key] as PluginSettingValue) : pageFallback(setting, values);
+    return Object.hasOwn(values, key)
+        ? (values[key] as PluginSettingValue)
+        : pageFallback(setting, values);
 }
 
 /**
@@ -708,19 +901,29 @@ export function pluginPageValue(setting: PluginSetting, values: Record<string, P
  * setting it also holds the page count, each later page's own values and the
  * pages' names; a file from before pages has its old keys read as their page.
  */
-export function readPluginSettingValues(settings: readonly PluginSetting[], stored: unknown): Record<string, PluginSettingValue> {
+export function readPluginSettingValues(
+    settings: readonly PluginSetting[],
+    stored: unknown
+): Record<string, PluginSettingValue> {
     const source = stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
     const values: Record<string, PluginSettingValue> = {};
     // `??` would read a button stored as "nothing" (null) as its default; only a missing or unfit value falls back.
     for (const setting of settings) {
-        const value = settingValue(setting, Object.hasOwn(source, setting.key) ? source[setting.key] : undefined);
+        const value = settingValue(
+            setting,
+            Object.hasOwn(source, setting.key) ? source[setting.key] : undefined
+        );
         values[setting.key] = value === undefined ? setting.default : value;
     }
     const paged = settings.filter((setting) => setting.paged === true);
     if (paged.length === 0) return values;
     // A page's own value: the one stored under `key@N`, else, for a file from before pages, the old key it was kept under.
     // `counting` asks only for what the user set, to tell how many pages there are.
-    const own = (setting: PluginSetting, page: number, counting = false): PluginSettingValue | undefined => {
+    const own = (
+        setting: PluginSetting,
+        page: number,
+        counting = false
+    ): PluginSettingValue | undefined => {
         const key = pluginPageKey(setting.key, page);
         if (Object.hasOwn(source, key)) {
             const value = settingValue(setting, source[key]);
@@ -735,7 +938,9 @@ export function readPluginSettingValues(settings: readonly PluginSetting[], stor
             value = values[setting.key];
         }
         // A carried-over value the page would read anyway is left out, so an untouched old page does not count as one.
-        return value === undefined || sameSettingValue(value, pageFallback(setting, values)) ? undefined : value;
+        return value === undefined || sameSettingValue(value, pageFallback(setting, values))
+            ? undefined
+            : value;
     };
     let count = 1;
     if (Object.hasOwn(source, PLUGIN_PAGES_KEY)) count = pluginPageCount(source);
@@ -759,19 +964,28 @@ export function readPluginSettingValues(settings: readonly PluginSetting[], stor
 }
 
 /** The setting a stored key belongs to (`knob1@2` is `knob1`'s), or undefined. */
-export function pluginSettingOfKey<T extends PluginSetting>(settings: readonly T[], key: string): T | undefined {
+export function pluginSettingOfKey<T extends PluginSetting>(
+    settings: readonly T[],
+    key: string
+): T | undefined {
     const match = PAGED_KEY.exec(key);
     if (!match) return settings.find((item) => item.key === key);
     const page = Number(match[2]);
     const setting = settings.find((item) => item.key === match[1]);
-    return setting && setting.paged === true && page >= 2 && page <= PLUGIN_PAGE_MAX ? setting : undefined;
+    return setting && setting.paged === true && page >= 2 && page <= PLUGIN_PAGE_MAX
+        ? setting
+        : undefined;
 }
 
 /**
  * One change to one setting, or null when the key is unknown or the value
  * does not fit it. A paged setting's later page is named `key@N`.
  */
-export function readPluginSettingChange(settings: readonly PluginSetting[], key: unknown, value: unknown): { key: string; value: PluginSettingValue; } | null {
+export function readPluginSettingChange(
+    settings: readonly PluginSetting[],
+    key: unknown,
+    value: unknown
+): { key: string; value: PluginSettingValue } | null {
     if (typeof key !== "string") return null;
     const setting = pluginSettingOfKey(settings, key);
     if (!setting) return null;
@@ -783,9 +997,16 @@ const pageNumberSchema = z.number().int().min(1).max(PLUGIN_PAGE_MAX);
 
 /** What a page may ask of a plugin's pages. Pages are numbered from 1. */
 export const pluginPageRequestSchema = z.discriminatedUnion("op", [
-    z.object({ op: z.literal("page-add"), name: z.string().trim().max(PLUGIN_PAGE_NAME_MAX).optional() }),
+    z.object({
+        op: z.literal("page-add"),
+        name: z.string().trim().max(PLUGIN_PAGE_NAME_MAX).optional()
+    }),
     /** An empty name gives the page back its number. */
-    z.object({ op: z.literal("page-rename"), page: pageNumberSchema, name: z.string().trim().max(PLUGIN_PAGE_NAME_MAX) }),
+    z.object({
+        op: z.literal("page-rename"),
+        page: pageNumberSchema,
+        name: z.string().trim().max(PLUGIN_PAGE_NAME_MAX)
+    }),
     z.object({ op: z.literal("page-move"), page: pageNumberSchema, to: pageNumberSchema }),
     /** A copy of the page, put right after it. */
     z.object({ op: z.literal("page-duplicate"), page: pageNumberSchema }),
@@ -795,34 +1016,48 @@ export const pluginPageRequestSchema = z.discriminatedUnion("op", [
 export type PluginPageRequest = z.infer<typeof pluginPageRequestSchema>;
 export type PluginPageError = "not-found" | "full" | "last" | "name";
 export type PluginPageOutcome =
-    | { readonly ok: true; readonly values: Record<string, PluginSettingValue>; readonly page: number; }
-    | { readonly ok: false; readonly error: PluginPageError; };
+    | {
+          readonly ok: true;
+          readonly values: Record<string, PluginSettingValue>;
+          readonly page: number;
+      }
+    | { readonly ok: false; readonly error: PluginPageError };
 
-type PageCopy = { name: string | null; values: Map<string, PluginSettingValue>; };
+type PageCopy = { name: string | null; values: Map<string, PluginSettingValue> };
 
 /**
  * One request carried out on a plugin's pages (pure: the caller stores the
  * answer). `values` is what `readPluginSettingValues` read, of the settings
  * file or of one profile; `page` in the answer is the page to show next.
  */
-export function applyPluginPageRequest(settings: readonly PluginSetting[], values: Record<string, PluginSettingValue>, request: PluginPageRequest): PluginPageOutcome {
+export function applyPluginPageRequest(
+    settings: readonly PluginSetting[],
+    values: Record<string, PluginSettingValue>,
+    request: PluginPageRequest
+): PluginPageOutcome {
     const paged = settings.filter((setting) => setting.paged === true);
     const count = pluginPageCount(values);
     // Every page whole, so a page moved to the front keeps what it showed.
     const pages: PageCopy[] = Array.from({ length: count }, (_, index) => ({
         name: pluginPageName(values, index + 1),
-        values: new Map(paged.map((setting) => [setting.key, pluginPageValue(setting, values, index + 1)]))
+        values: new Map(
+            paged.map((setting) => [setting.key, pluginPageValue(setting, values, index + 1)])
+        )
     }));
     const write = (list: PageCopy[], page: number): PluginPageOutcome => {
         const next: Record<string, PluginSettingValue> = {};
-        for (const [key, value] of Object.entries(values)) if (!key.includes("@")) next[key] = value;
+        for (const [key, value] of Object.entries(values))
+            if (!key.includes("@")) next[key] = value;
         list.forEach((item, index) => {
             const number = index + 1;
             for (const setting of paged) {
-                const value = item.values.has(setting.key) ? (item.values.get(setting.key) as PluginSettingValue) : setting.default;
+                const value = item.values.has(setting.key)
+                    ? (item.values.get(setting.key) as PluginSettingValue)
+                    : setting.default;
                 // Later pages stay sparse: a value the page would read anyway is not written.
                 if (number === 1) next[setting.key] = value;
-                else if (!sameSettingValue(value, pageFallback(setting, next))) next[pluginPageKey(setting.key, number)] = value;
+                else if (!sameSettingValue(value, pageFallback(setting, next)))
+                    next[pluginPageKey(setting.key, number)] = value;
             }
             if (item.name !== null) next[pluginPageNameKey(number)] = item.name;
         });
@@ -833,7 +1068,10 @@ export function applyPluginPageRequest(settings: readonly PluginSetting[], value
         if (count >= PLUGIN_PAGE_MAX) return { ok: false, error: "full" };
         const name = request.name ? pageName(request.name) : null;
         if (name === undefined) return { ok: false, error: "name" };
-        const fresh: PageCopy = { name, values: new Map(paged.map((setting) => [setting.key, pageFallback(setting, values)])) };
+        const fresh: PageCopy = {
+            name,
+            values: new Map(paged.map((setting) => [setting.key, pageFallback(setting, values)]))
+        };
         return write([...pages, fresh], count + 1);
     }
     const index = request.page - 1;
@@ -843,7 +1081,10 @@ export function applyPluginPageRequest(settings: readonly PluginSetting[], value
         case "page-rename": {
             const name = request.name === "" ? null : pageName(request.name);
             if (name === undefined) return { ok: false, error: "name" };
-            return write(pages.map((item, at) => (at === index ? { ...item, name } : item)), request.page);
+            return write(
+                pages.map((item, at) => (at === index ? { ...item, name } : item)),
+                request.page
+            );
         }
         case "page-move": {
             const to = Math.min(request.to, count);
@@ -859,7 +1100,10 @@ export function applyPluginPageRequest(settings: readonly PluginSetting[], value
         }
         case "page-delete": {
             if (count <= 1) return { ok: false, error: "last" };
-            return write(pages.filter((_, at) => at !== index), Math.min(request.page, count - 1));
+            return write(
+                pages.filter((_, at) => at !== index),
+                Math.min(request.page, count - 1)
+            );
         }
     }
 }
@@ -870,12 +1114,22 @@ export function applyPluginPageRequest(settings: readonly PluginSetting[], value
  * the person may record, and a sound needs a clip chosen, neither of which a
  * device button can carry. `call.leave` is the first name `call.hangup` had.
  */
-export const PLUGIN_ACTIONS = ["call.mic", "call.deafen", "call.camera", "call.share", "call.hangup", "call.leave"] as const;
+export const PLUGIN_ACTIONS = [
+    "call.mic",
+    "call.deafen",
+    "call.camera",
+    "call.share",
+    "call.hangup",
+    "call.leave"
+] as const;
 
 export type PluginAction = (typeof PLUGIN_ACTIONS)[number];
 
 /** A plugin's text in the reader's language, English when it ships none. */
-export function pluginText(text: { readonly "en-US": string; readonly [locale: string]: string }, locale: string): string {
+export function pluginText(
+    text: { readonly "en-US": string; readonly [locale: string]: string },
+    locale: string
+): string {
     return text[locale] ?? text[locale.split("-")[0] ?? ""] ?? text["en-US"];
 }
 
@@ -884,7 +1138,11 @@ export function pluginText(text: { readonly "en-US": string; readonly [locale: s
  * plugin's own `statusTexts`: the first of `manifests` that has it (the
  * installed version, then the catalog's newer one), or null when none does.
  */
-export function pluginStatusText(manifests: readonly (Pick<PluginManifest, "statusTexts"> | null | undefined)[], code: string | undefined, locale: string): string | null {
+export function pluginStatusText(
+    manifests: readonly (Pick<PluginManifest, "statusTexts"> | null | undefined)[],
+    code: string | undefined,
+    locale: string
+): string | null {
     if (!code) return null;
     for (const manifest of manifests) {
         const text = manifest?.statusTexts?.[code];
@@ -893,7 +1151,11 @@ export function pluginStatusText(manifests: readonly (Pick<PluginManifest, "stat
     return null;
 }
 
-const pluginStatusSchema = z.object({ state: z.enum(["connected", "sleeping", "busy", "error"]), detail: z.string().max(200).optional(), code: PLUGIN_STATUS_CODE.optional() });
+const pluginStatusSchema = z.object({
+    state: z.enum(["connected", "sleeping", "busy", "error"]),
+    detail: z.string().max(200).optional(),
+    code: PLUGIN_STATUS_CODE.optional()
+});
 
 /** How an installed plugin runs: its process, or why there is none. */
 const pluginRunSchema = z.union([
@@ -957,7 +1219,10 @@ export const pluginsSnapshotSchema = z.object({
     /** Whether updates go in by themselves; an app older than the setting says nothing and puts none in. */
     autoUpdate: z.boolean().nullable().default(null),
     installed: z.array(installedPluginSchema).max(500),
-    installing: z.record(z.string(), z.object({ received: z.number().nonnegative(), total: z.number().nonnegative() }))
+    installing: z.record(
+        z.string(),
+        z.object({ received: z.number().nonnegative(), total: z.number().nonnegative() })
+    )
 });
 
 export type PluginsSnapshot = z.infer<typeof pluginsSnapshotSchema>;
@@ -979,11 +1244,16 @@ export const pluginInstallResultSchema = z.union([
  * The settings as the host draws them: those in no listed group first, then
  * each group in its declared order. A group no setting names is left out.
  */
-export function pluginSettingSections(manifest: Pick<PluginManifest, "settings" | "groups">): { group: PluginSettingGroup | null; settings: PluginSetting[] }[] {
+export function pluginSettingSections(
+    manifest: Pick<PluginManifest, "settings" | "groups">
+): { group: PluginSettingGroup | null; settings: PluginSetting[] }[] {
     const groups = manifest.groups ?? [];
     const known = new Set(groups.map((group) => group.key));
-    const loose = manifest.settings.filter((setting) => !setting.group || !known.has(setting.group));
-    const sections: { group: PluginSettingGroup | null; settings: PluginSetting[] }[] = loose.length > 0 ? [{ group: null, settings: loose }] : [];
+    const loose = manifest.settings.filter(
+        (setting) => !setting.group || !known.has(setting.group)
+    );
+    const sections: { group: PluginSettingGroup | null; settings: PluginSetting[] }[] =
+        loose.length > 0 ? [{ group: null, settings: loose }] : [];
     for (const group of groups) {
         const settings = manifest.settings.filter((setting) => setting.group === group.key);
         if (settings.length > 0) sections.push({ group, settings });
@@ -1017,19 +1287,41 @@ export interface PluginSettingTarget {
 }
 
 /** Every group and setting of a plugin, in the order its page draws them, in the reader's language. */
-export function pluginSettingTargets(manifest: Pick<PluginManifest, "settings" | "groups">, locale: string): PluginSettingTarget[] {
+export function pluginSettingTargets(
+    manifest: Pick<PluginManifest, "settings" | "groups">,
+    locale: string
+): PluginSettingTarget[] {
     const targets: PluginSettingTarget[] = [];
     for (const { group, settings } of pluginSettingSections(manifest)) {
         const section = group ? pluginText(group.label, locale) : null;
         const labels = settings.map((setting) => pluginText(setting.label, locale));
         if (group && section) {
             const words = [...(group.hint ? [pluginText(group.hint, locale)] : []), ...labels];
-            targets.push({ kind: "group", key: group.key, anchor: pluginGroupAnchor(group.key), label: section, section: null, group: group.key, words });
+            targets.push({
+                kind: "group",
+                key: group.key,
+                anchor: pluginGroupAnchor(group.key),
+                label: section,
+                section: null,
+                group: group.key,
+                words
+            });
         }
         settings.forEach((setting, index) => {
-            const options = setting.kind === "choice" ? setting.options.map((option) => pluginText(option.label, locale)) : [];
+            const options =
+                setting.kind === "choice"
+                    ? setting.options.map((option) => pluginText(option.label, locale))
+                    : [];
             const words = [...(setting.hint ? [pluginText(setting.hint, locale)] : []), ...options];
-            targets.push({ kind: "setting", key: setting.key, anchor: pluginSettingAnchor(setting.key), label: labels[index]!, section, group: group?.key ?? null, words });
+            targets.push({
+                kind: "setting",
+                key: setting.key,
+                anchor: pluginSettingAnchor(setting.key),
+                label: labels[index]!,
+                section,
+                group: group?.key ?? null,
+                words
+            });
         });
     }
     return targets;
@@ -1053,7 +1345,14 @@ export const MAX_PLUGIN_PROFILES = 16;
 /** How long a new automatic choice holds before the device switches to it. */
 export const PLUGIN_PROFILE_HOLD_MS = 2_000;
 /** Why a profile is the one in use, in the order the choice looks. */
-export const PLUGIN_PROFILE_REASONS = ["manual", "call", "meeting", "game", "app", "default"] as const;
+export const PLUGIN_PROFILE_REASONS = [
+    "manual",
+    "call",
+    "meeting",
+    "game",
+    "app",
+    "default"
+] as const;
 export type PluginProfileReason = (typeof PLUGIN_PROFILE_REASONS)[number];
 
 const profileIdSchema = z.string().regex(/^[a-z0-9]{1,24}$/);
@@ -1062,10 +1361,19 @@ const profileNameSchema = z.string().trim().min(1).max(40);
 /** A program the way a rule names it: its file name, lowercase, without ".exe" or a folder. */
 export function pluginProgramKey(name: string): string {
     const base = name.trim().split(/[\\/]/).pop() ?? "";
-    return base.toLowerCase().replace(/\.exe$/, "").trim();
+    return base
+        .toLowerCase()
+        .replace(/\.exe$/, "")
+        .trim();
 }
 
-const programSchema = z.string().trim().min(1).max(260).transform(pluginProgramKey).refine((key) => key.length > 0, "no program");
+const programSchema = z
+    .string()
+    .trim()
+    .min(1)
+    .max(260)
+    .transform(pluginProgramKey)
+    .refine((key) => key.length > 0, "no program");
 
 export const pluginProfileRulesSchema = z.object({
     /** In a Polaris call. */
@@ -1084,7 +1392,12 @@ export const pluginProfileRulesSchema = z.object({
 
 export type PluginProfileRules = z.infer<typeof pluginProfileRulesSchema>;
 
-export const NO_PLUGIN_PROFILE_RULES: PluginProfileRules = { call: false, meeting: false, game: false, apps: [] };
+export const NO_PLUGIN_PROFILE_RULES: PluginProfileRules = {
+    call: false,
+    meeting: false,
+    game: false,
+    apps: []
+};
 
 export interface PluginProfile {
     readonly id: string;
@@ -1121,27 +1434,49 @@ const storedProfileSchema = z.object({
  * (the way `readPluginSettingValues` reads the settings file), and a hand pick
  * of a profile that is gone reads as none.
  */
-export function readPluginProfiles(settings: readonly PluginSetting[], stored: unknown): PluginProfiles {
-    const source = stored && typeof stored === "object" ? (stored as { manual?: unknown; list?: unknown; }) : {};
+export function readPluginProfiles(
+    settings: readonly PluginSetting[],
+    stored: unknown
+): PluginProfiles {
+    const source =
+        stored && typeof stored === "object"
+            ? (stored as { manual?: unknown; list?: unknown })
+            : {};
     const profiled = profiledPluginSettings(settings);
     const list: PluginProfile[] = [];
     const ids = new Set<string>();
     for (const item of Array.isArray(source.list) ? source.list : []) {
         const parsed = storedProfileSchema.safeParse(item);
-        if (!parsed.success || ids.has(parsed.data.id) || list.length >= MAX_PLUGIN_PROFILES) continue;
+        if (!parsed.success || ids.has(parsed.data.id) || list.length >= MAX_PLUGIN_PROFILES)
+            continue;
         ids.add(parsed.data.id);
-        list.push({ id: parsed.data.id, name: parsed.data.name, rules: parsed.data.rules, values: readPluginSettingValues(profiled, parsed.data.values) });
+        list.push({
+            id: parsed.data.id,
+            name: parsed.data.name,
+            rules: parsed.data.rules,
+            values: readPluginSettingValues(profiled, parsed.data.values)
+        });
     }
-    const manual = typeof source.manual === "string" && (source.manual === DEFAULT_PLUGIN_PROFILE || ids.has(source.manual)) ? source.manual : null;
+    const manual =
+        typeof source.manual === "string" &&
+        (source.manual === DEFAULT_PLUGIN_PROFILE || ids.has(source.manual))
+            ? source.manual
+            : null;
     return { manual, list };
 }
 
 /** The values a plugin runs with under one profile: the settings file, with that profile's grouped values over it. */
-export function pluginProfileValues(flat: Record<string, PluginSettingValue>, profiles: PluginProfiles, id: string): Record<string, PluginSettingValue> {
+export function pluginProfileValues(
+    flat: Record<string, PluginSettingValue>,
+    profiles: PluginProfiles,
+    id: string
+): Record<string, PluginSettingValue> {
     const profile = profiles.list.find((item) => item.id === id);
     if (!profile) return flat;
     // A profile with pages has its own: none of the file's later pages or names may show through where it left a page sparse.
-    const base = Object.hasOwn(profile.values, PLUGIN_PAGES_KEY) ? Object.fromEntries(Object.entries(flat).filter(([key]) => !key.includes("@"))) : flat;
+    const base = Object.hasOwn(profile.values, PLUGIN_PAGES_KEY)
+        ? Object.fromEntries(Object.entries(flat).filter(([key]) => !key.includes("@")))
+        : flat;
     return { ...base, ...profile.values };
 }
 
@@ -1165,9 +1500,13 @@ export interface PluginProfileChoice {
 }
 
 /** The profile that should be in use: the hand pick, else the first rule that matches in PLUGIN_PROFILE_REASONS order, else Default. */
-export function choosePluginProfile(profiles: PluginProfiles, signals: PluginProfileSignals): PluginProfileChoice {
+export function choosePluginProfile(
+    profiles: PluginProfiles,
+    signals: PluginProfileSignals
+): PluginProfileChoice {
     if (profiles.manual) return { id: profiles.manual, reason: "manual", subject: null };
-    const first = (match: (rules: PluginProfileRules) => boolean) => profiles.list.find((profile) => match(profile.rules));
+    const first = (match: (rules: PluginProfileRules) => boolean) =>
+        profiles.list.find((profile) => match(profile.rules));
     if (signals.call) {
         const found = first((rules) => rules.call);
         if (found) return { id: found.id, reason: "call", subject: null };
@@ -1202,11 +1541,24 @@ export const NO_PLUGIN_PROFILE_HOLD: PluginProfileHold = { active: null, pending
  * leaving one, switch at once (the person asked); an automatic change to
  * another profile switches only once it has been wanted for `holdMs` in a row.
  */
-export function holdPluginProfile(hold: PluginProfileHold, wanted: PluginProfileChoice, now: number, holdMs = PLUGIN_PROFILE_HOLD_MS): PluginProfileHold {
+export function holdPluginProfile(
+    hold: PluginProfileHold,
+    wanted: PluginProfileChoice,
+    now: number,
+    holdMs = PLUGIN_PROFILE_HOLD_MS
+): PluginProfileHold {
     const { active } = hold;
-    if (!active || active.id === wanted.id || wanted.reason === "manual" || active.reason === "manual") return { active: wanted, pending: null, since: now };
+    if (
+        !active ||
+        active.id === wanted.id ||
+        wanted.reason === "manual" ||
+        active.reason === "manual"
+    )
+        return { active: wanted, pending: null, since: now };
     if (hold.pending && hold.pending.id === wanted.id) {
-        return now - hold.since >= holdMs ? { active: wanted, pending: null, since: now } : { active, pending: wanted, since: hold.since };
+        return now - hold.since >= holdMs
+            ? { active: wanted, pending: null, since: now }
+            : { active, pending: wanted, since: hold.since };
     }
     return { active, pending: wanted, since: now };
 }
@@ -1214,7 +1566,11 @@ export function holdPluginProfile(hold: PluginProfileHold, wanted: PluginProfile
 /** What a page may ask of a plugin's profiles. */
 export const pluginProfileRequestSchema = z.discriminatedUnion("op", [
     /** A new profile: a copy of `from` (Default included), or the plugin's defaults without one. */
-    z.object({ op: z.literal("create"), name: profileNameSchema, from: profileIdSchema.optional() }),
+    z.object({
+        op: z.literal("create"),
+        name: profileNameSchema,
+        from: profileIdSchema.optional()
+    }),
     z.object({ op: z.literal("rename"), profile: profileIdSchema, name: profileNameSchema }),
     z.object({ op: z.literal("delete"), profile: profileIdSchema }),
     z.object({ op: z.literal("rules"), profile: profileIdSchema, rules: pluginProfileRulesSchema }),
@@ -1224,7 +1580,9 @@ export const pluginProfileRequestSchema = z.discriminatedUnion("op", [
 
 export type PluginProfileRequest = z.infer<typeof pluginProfileRequestSchema>;
 export type PluginProfileError = "not-found" | "name-taken" | "full" | "default";
-export type PluginProfileOutcome = { readonly ok: true; readonly profiles: PluginProfiles; readonly id: string | null; } | { readonly ok: false; readonly error: PluginProfileError; };
+export type PluginProfileOutcome =
+    | { readonly ok: true; readonly profiles: PluginProfiles; readonly id: string | null }
+    | { readonly ok: false; readonly error: PluginProfileError };
 
 /**
  * One request carried out on the stored profiles (pure: the caller stores the
@@ -1240,17 +1598,35 @@ export function applyPluginProfileRequest(
 ): PluginProfileOutcome {
     const profiled = profiledPluginSettings(settings);
     const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-    const taken = (name: string, except: string | null) => same(name, DEFAULT_PLUGIN_PROFILE) || profiles.list.some((item) => item.id !== except && same(item.name, name));
+    const taken = (name: string, except: string | null) =>
+        same(name, DEFAULT_PLUGIN_PROFILE) ||
+        profiles.list.some((item) => item.id !== except && same(item.name, name));
     const known = (id: string) => profiles.list.some((item) => item.id === id);
     switch (request.op) {
         case "create": {
             if (profiles.list.length >= MAX_PLUGIN_PROFILES) return { ok: false, error: "full" };
             if (taken(request.name, null)) return { ok: false, error: "name-taken" };
-            if (request.from !== undefined && request.from !== DEFAULT_PLUGIN_PROFILE && !known(request.from)) return { ok: false, error: "not-found" };
-            const base = request.from === undefined ? {} : pluginProfileValues(flat, profiles, request.from);
+            if (
+                request.from !== undefined &&
+                request.from !== DEFAULT_PLUGIN_PROFILE &&
+                !known(request.from)
+            )
+                return { ok: false, error: "not-found" };
+            const base =
+                request.from === undefined ? {} : pluginProfileValues(flat, profiles, request.from);
             let id = newId();
-            while (id === DEFAULT_PLUGIN_PROFILE || known(id) || !profileIdSchema.safeParse(id).success) id = newId();
-            const profile: PluginProfile = { id, name: request.name, rules: NO_PLUGIN_PROFILE_RULES, values: readPluginSettingValues(profiled, base) };
+            while (
+                id === DEFAULT_PLUGIN_PROFILE ||
+                known(id) ||
+                !profileIdSchema.safeParse(id).success
+            )
+                id = newId();
+            const profile: PluginProfile = {
+                id,
+                name: request.name,
+                rules: NO_PLUGIN_PROFILE_RULES,
+                values: readPluginSettingValues(profiled, base)
+            };
             return { ok: true, profiles: { ...profiles, list: [...profiles.list, profile] }, id };
         }
         case "rename":
@@ -1260,27 +1636,58 @@ export function applyPluginProfileRequest(
             if (!known(request.profile)) return { ok: false, error: "not-found" };
             if (request.op === "delete") {
                 const list = profiles.list.filter((item) => item.id !== request.profile);
-                return { ok: true, profiles: { manual: profiles.manual === request.profile ? null : profiles.manual, list }, id: null };
+                return {
+                    ok: true,
+                    profiles: {
+                        manual: profiles.manual === request.profile ? null : profiles.manual,
+                        list
+                    },
+                    id: null
+                };
             }
-            if (request.op === "rename" && taken(request.name, request.profile)) return { ok: false, error: "name-taken" };
+            if (request.op === "rename" && taken(request.name, request.profile))
+                return { ok: false, error: "name-taken" };
             const list = profiles.list.map((item) => {
                 if (item.id !== request.profile) return item;
-                return request.op === "rename" ? { ...item, name: request.name } : { ...item, rules: request.rules };
+                return request.op === "rename"
+                    ? { ...item, name: request.name }
+                    : { ...item, rules: request.rules };
             });
             return { ok: true, profiles: { ...profiles, list }, id: request.profile };
         }
         case "pick": {
-            if (request.profile !== null && request.profile !== DEFAULT_PLUGIN_PROFILE && !known(request.profile)) return { ok: false, error: "not-found" };
-            return { ok: true, profiles: { ...profiles, manual: request.profile }, id: request.profile };
+            if (
+                request.profile !== null &&
+                request.profile !== DEFAULT_PLUGIN_PROFILE &&
+                !known(request.profile)
+            )
+                return { ok: false, error: "not-found" };
+            return {
+                ok: true,
+                profiles: { ...profiles, manual: request.profile },
+                id: request.profile
+            };
         }
     }
 }
 
 /** A plugin's profiles as its page draws them (`InstalledPlugin.profiles`). */
 export const pluginProfilesViewSchema = z.object({
-    list: z.array(z.object({ id: profileIdSchema, name: profileNameSchema, rules: pluginProfileRulesSchema })).max(MAX_PLUGIN_PROFILES),
+    list: z
+        .array(
+            z.object({
+                id: profileIdSchema,
+                name: profileNameSchema,
+                rules: pluginProfileRulesSchema
+            })
+        )
+        .max(MAX_PLUGIN_PROFILES),
     manual: profileIdSchema.nullable(),
-    active: z.object({ id: profileIdSchema, reason: z.enum(PLUGIN_PROFILE_REASONS), subject: z.string().max(260).nullable() }),
+    active: z.object({
+        id: profileIdSchema,
+        reason: z.enum(PLUGIN_PROFILE_REASONS),
+        subject: z.string().max(260).nullable()
+    }),
     /** What this computer can tell; a rule on what it cannot tell never matches. */
     reads: z.object({ meeting: z.boolean(), front: z.boolean() }),
     /** Whether the app saves a profile to a file and reads one back (`pluginProfileTransferSchema`); absent from an older app. */
@@ -1304,9 +1711,29 @@ export type PluginProfilesView = z.infer<typeof pluginProfilesViewSchema>;
 export const DEVICE_ACTION_KEYS = [
     ..."abcdefghijklmnopqrstuvwxyz0123456789".split(""),
     ...Array.from({ length: 24 }, (_, index) => `f${index + 1}`),
-    "enter", "escape", "tab", "space", "backspace", "delete", "insert", "home", "end", "pageUp", "pageDown",
-    "up", "down", "left", "right", "printScreen",
-    "volumeUp", "volumeDown", "volumeMute", "mediaPlayPause", "mediaNext", "mediaPrevious", "mediaStop"
+    "enter",
+    "escape",
+    "tab",
+    "space",
+    "backspace",
+    "delete",
+    "insert",
+    "home",
+    "end",
+    "pageUp",
+    "pageDown",
+    "up",
+    "down",
+    "left",
+    "right",
+    "printScreen",
+    "volumeUp",
+    "volumeDown",
+    "volumeMute",
+    "mediaPlayPause",
+    "mediaNext",
+    "mediaPrevious",
+    "mediaStop"
 ] as unknown as [string, ...string[]];
 
 export const MAX_DEVICE_ACTIONS = 200;
@@ -1331,12 +1758,19 @@ export const CUSTOM_ACTION_PREFIX = "custom:";
 export const LAUNCHER_ACTION_PREFIX = "launcher:";
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
-const plainText = (max: number) => z.string().max(max).refine((text) => !CONTROL.test(text), "control character");
+const plainText = (max: number) =>
+    z
+        .string()
+        .max(max)
+        .refine((text) => !CONTROL.test(text), "control character");
 
 /** A full path on this computer: a drive (`C:\`), a share (`\\server\`) or a root (`/`). */
 export const absolutePathSchema = plainText(1024)
     .transform((text) => text.trim())
-    .refine((text) => text.length >= 2 && /^(?:[a-zA-Z]:[\\/]|\\\\[^\\]|\/)/.test(text), "not a full path");
+    .refine(
+        (text) => text.length >= 2 && /^(?:[a-zA-Z]:[\\/]|\\\\[^\\]|\/)/.test(text),
+        "not a full path"
+    );
 
 const websiteSchema = plainText(2048)
     .transform((text) => text.trim())
@@ -1368,7 +1802,10 @@ export const MAX_POLARIS_STEP_OPTIONS = 20;
 export const automationIdSchema = z.string().uuid();
 
 /** An action of Polaris's catalog (`/api/plugins/steps`): `chat.send`, `deploy.restart`, `tool.places_set`. */
-export const polarisActionIdSchema = z.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/).max(80);
+export const polarisActionIdSchema = z
+    .string()
+    .regex(/^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/)
+    .max(80);
 
 /**
  * The steps that run in Polaris itself, as the signed-in person: an automation
@@ -1377,13 +1814,23 @@ export const polarisActionIdSchema = z.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-
  * asking Polaris; what runs is the id, checked again on every press.
  */
 export const polarisStepSchema = z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("automation"), automation: automationIdSchema, label: plainText(120).default("") }),
+    z.object({
+        kind: z.literal("automation"),
+        automation: automationIdSchema,
+        label: plainText(120).default("")
+    }),
     z.object({
         kind: z.literal("action"),
         action: polarisActionIdSchema,
         options: z
-            .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.union([optionTextSchema, z.number().finite(), z.boolean()]))
-            .refine((options) => Object.keys(options).length <= MAX_POLARIS_STEP_OPTIONS, "too many settings")
+            .record(
+                z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/),
+                z.union([optionTextSchema, z.number().finite(), z.boolean()])
+            )
+            .refine(
+                (options) => Object.keys(options).length <= MAX_POLARIS_STEP_OPTIONS,
+                "too many settings"
+            )
             .default({}),
         label: plainText(120).default("")
     })
@@ -1399,7 +1846,11 @@ export const deviceActionStepSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("open"), path: absolutePathSchema }),
     z.object({ kind: z.literal("website"), url: websiteSchema }),
     /** A program with its arguments, each one passed as is: never a command line a shell reads. */
-    z.object({ kind: z.literal("run"), file: absolutePathSchema, args: z.array(plainText(1000)).max(MAX_DEVICE_ACTION_ARGS).default([]) }),
+    z.object({
+        kind: z.literal("run"),
+        file: absolutePathSchema,
+        args: z.array(plainText(1000)).max(MAX_DEVICE_ACTION_ARGS).default([])
+    }),
     z.object({
         kind: z.literal("hotkey"),
         key: z.enum(DEVICE_ACTION_KEYS),
@@ -1417,7 +1868,10 @@ export const deviceActionStepSchema = z.discriminatedUnion("kind", [
      */
     z.object({
         kind: z.literal("command"),
-        line: plainText(MAX_DEVICE_ACTION_COMMAND).refine((line) => line.trim().length > 0, "empty"),
+        line: plainText(MAX_DEVICE_ACTION_COMMAND).refine(
+            (line) => line.trim().length > 0,
+            "empty"
+        ),
         shell: z.enum(DEVICE_ACTION_SHELLS).default("system"),
         window: z.boolean().default(false)
     }),
@@ -1426,11 +1880,21 @@ export const deviceActionStepSchema = z.discriminatedUnion("kind", [
      * connection (its keyboard shortcuts until one is set up), so one button
      * can mute Polaris, Discord and another app together.
      */
-    z.object({ kind: z.literal("discord"), op: z.enum(DISCORD_STEP_OPS), to: z.enum(DISCORD_STEP_SWITCHES).default("toggle") }),
+    z.object({
+        kind: z.literal("discord"),
+        op: z.enum(DISCORD_STEP_OPS),
+        to: z.enum(DISCORD_STEP_SWITCHES).default("toggle")
+    }),
     /** Text typed into the program in front: put on the clipboard, pasted, and the clipboard given back. */
-    z.object({ kind: z.literal("text"), text: optionTextSchema.refine((text) => text.length > 0, "empty") }),
+    z.object({
+        kind: z.literal("text"),
+        text: optionTextSchema.refine((text) => text.length > 0, "empty")
+    }),
     z.object({ kind: z.literal("launcher"), entry: launcherEntrySchema }),
-    z.object({ kind: z.literal("delay"), ms: z.number().int().min(0).max(MAX_DEVICE_ACTION_DELAY_MS) }),
+    z.object({
+        kind: z.literal("delay"),
+        ms: z.number().int().min(0).max(MAX_DEVICE_ACTION_DELAY_MS)
+    }),
     ...polarisStepSchema.options
 ]);
 
@@ -1440,7 +1904,12 @@ const stepsSchema = z
     .array(deviceActionStepSchema)
     .min(1)
     .max(MAX_DEVICE_ACTION_STEPS)
-    .refine((steps) => steps.reduce((total, step) => total + (step.kind === "delay" ? step.ms : 0), 0) <= MAX_DEVICE_ACTION_TOTAL_DELAY_MS, "delays too long")
+    .refine(
+        (steps) =>
+            steps.reduce((total, step) => total + (step.kind === "delay" ? step.ms : 0), 0) <=
+            MAX_DEVICE_ACTION_TOTAL_DELAY_MS,
+        "delays too long"
+    )
     .refine((steps) => steps.some((step) => step.kind !== "delay"), "only delays");
 
 export const deviceActionIdSchema = z.string().regex(/^[a-z0-9-]{1,40}$/);
@@ -1478,9 +1947,13 @@ export type DeviceActionRequest = z.infer<typeof deviceActionRequestSchema>;
 /** What the desktop answers `list` with. */
 export interface DeviceActionsView {
     /** `disabled` when it came with an imported profile and has not been turned on; absent from an older app. */
-    readonly actions: readonly (DeviceAction & { readonly confirmed: boolean; readonly on: boolean; readonly disabled?: boolean; })[];
+    readonly actions: readonly (DeviceAction & {
+        readonly confirmed: boolean;
+        readonly on: boolean;
+        readonly disabled?: boolean;
+    })[];
     /** The launcher entries an action or a button can run. */
-    readonly launcher: readonly { readonly entry: string; readonly label: string; }[];
+    readonly launcher: readonly { readonly entry: string; readonly label: string }[];
     /** Null when hotkey steps can be sent on this computer, else why not. */
     readonly hotkeys: "unsupported" | null;
     /** Whether this app runs the steps that run in Polaris (`polarisStepSchema`); absent from an older app. */
@@ -1490,8 +1963,15 @@ export interface DeviceActionsView {
 }
 
 /** What an `action` setting's value names: a call action, a custom action or a launcher entry; null when none of them. */
-export function readActionRef(value: string): { kind: "call"; action: PluginAction; } | { kind: "custom"; id: string; } | { kind: "launcher"; entry: string; } | null {
-    if ((PLUGIN_ACTIONS as readonly string[]).includes(value)) return { kind: "call", action: value as PluginAction };
+export function readActionRef(
+    value: string
+):
+    | { kind: "call"; action: PluginAction }
+    | { kind: "custom"; id: string }
+    | { kind: "launcher"; entry: string }
+    | null {
+    if ((PLUGIN_ACTIONS as readonly string[]).includes(value))
+        return { kind: "call", action: value as PluginAction };
     if (value.startsWith(CUSTOM_ACTION_PREFIX)) {
         const id = deviceActionIdSchema.safeParse(value.slice(CUSTOM_ACTION_PREFIX.length));
         return id.success ? { kind: "custom", id: id.data } : null;
@@ -1535,7 +2015,10 @@ export const pluginProfileFileSchema = z.object({
 export type PluginProfileFile = z.infer<typeof pluginProfileFileSchema>;
 
 /** The custom action ids the `action` settings among `values` run. */
-function customActionIds(settings: readonly PluginSetting[], values: Readonly<Record<string, unknown>>): Set<string> {
+function customActionIds(
+    settings: readonly PluginSetting[],
+    values: Readonly<Record<string, unknown>>
+): Set<string> {
     const ids = new Set<string>();
     for (const setting of settings) {
         if (setting.kind !== "action") continue;
@@ -1548,7 +2031,10 @@ function customActionIds(settings: readonly PluginSetting[], values: Readonly<Re
 }
 
 /** An `action` setting's raw value with each step's action changed by `change`; a step it answers null for is dropped. */
-function remapActionSteps(value: unknown, change: (action: string) => string | null): PluginSettingValue {
+function remapActionSteps(
+    value: unknown,
+    change: (action: string) => string | null
+): PluginSettingValue {
     const steps: PluginActionStep[] = [];
     for (const step of actionStepsOf(value)) {
         const action = change(step.action);
@@ -1593,11 +2079,17 @@ export const pluginProfileTransferSchema = z.discriminatedUnion("op", [
 
 export type PluginProfileTransfer = z.infer<typeof pluginProfileTransferSchema>;
 
-export type PluginProfileImportError = "not-a-profile" | "other-plugin" | "full" | "too-many-actions";
+export type PluginProfileImportError =
+    "not-a-profile" | "other-plugin" | "full" | "too-many-actions";
 
 export type PluginProfileImport =
-    | { readonly ok: true; readonly profiles: PluginProfiles; readonly id: string; readonly actions: readonly DeviceAction[]; }
-    | { readonly ok: false; readonly error: PluginProfileImportError; };
+    | {
+          readonly ok: true;
+          readonly profiles: PluginProfiles;
+          readonly id: string;
+          readonly actions: readonly DeviceAction[];
+      }
+    | { readonly ok: false; readonly error: PluginProfileImportError };
 
 /**
  * A profile file read back as a new profile (pure: the caller stores the
@@ -1621,7 +2113,11 @@ export function importPluginProfile(
     if (profiles.list.length >= MAX_PLUGIN_PROFILES) return { ok: false, error: "full" };
     const profiled = profiledPluginSettings(settings);
     const used = customActionIds(profiled, file.values);
-    const carried = file.actions.filter((action, index) => used.has(action.id) && file.actions.findIndex((other) => other.id === action.id) === index);
+    const carried = file.actions.filter(
+        (action, index) =>
+            used.has(action.id) &&
+            file.actions.findIndex((other) => other.id === action.id) === index
+    );
     if (carried.length > room.actions) return { ok: false, error: "too-many-actions" };
     const renamed = new Map<string, string>();
     const actions = carried.map((action) => {
@@ -1632,22 +2128,35 @@ export function importPluginProfile(
     });
     const values: Record<string, unknown> = { ...file.values };
     for (const setting of profiled) {
-        if (setting.kind !== "action" || readActionSteps(values[setting.key]) === undefined) continue;
+        if (setting.kind !== "action" || readActionSteps(values[setting.key]) === undefined)
+            continue;
         values[setting.key] = remapActionSteps(values[setting.key], (action) => {
             const ref = readActionRef(action);
             if (ref?.kind !== "custom") return action;
             return renamed.has(ref.id) ? `${CUSTOM_ACTION_PREFIX}${renamed.get(ref.id)}` : null;
         });
     }
-    const taken = (name: string) => name.toLowerCase() === DEFAULT_PLUGIN_PROFILE || profiles.list.some((item) => item.name.trim().toLowerCase() === name.toLowerCase());
+    const taken = (name: string) =>
+        name.toLowerCase() === DEFAULT_PLUGIN_PROFILE ||
+        profiles.list.some((item) => item.name.trim().toLowerCase() === name.toLowerCase());
     let name = file.name;
     for (let count = 2; taken(name); count++) {
         const suffix = ` (${count})`;
         name = `${file.name.slice(0, 40 - suffix.length).trimEnd()}${suffix}`;
     }
     let id = newId();
-    while (id === DEFAULT_PLUGIN_PROFILE || profiles.list.some((item) => item.id === id) || !profileIdSchema.safeParse(id).success) id = newId();
-    const profile: PluginProfile = { id, name, rules: file.rules, values: readPluginSettingValues(profiled, values) };
+    while (
+        id === DEFAULT_PLUGIN_PROFILE ||
+        profiles.list.some((item) => item.id === id) ||
+        !profileIdSchema.safeParse(id).success
+    )
+        id = newId();
+    const profile: PluginProfile = {
+        id,
+        name,
+        rules: file.rules,
+        values: readPluginSettingValues(profiled, values)
+    };
     return { ok: true, profiles: { ...profiles, list: [...profiles.list, profile] }, id, actions };
 }
 /*
@@ -1677,11 +2186,17 @@ export type PluginProfileSyncMark = z.infer<typeof pluginProfileSyncMarkSchema>;
 
 const namedProfileIdSchema = profileIdSchema.refine((id) => id !== DEFAULT_PLUGIN_PROFILE);
 
-export const pluginProfileSyncMarksSchema = z.record(namedProfileIdSchema, pluginProfileSyncMarkSchema);
+export const pluginProfileSyncMarksSchema = z.record(
+    namedProfileIdSchema,
+    pluginProfileSyncMarkSchema
+);
 
 export type PluginProfileSyncMarks = z.infer<typeof pluginProfileSyncMarksSchema>;
 
-export const syncedPluginProfileSchema = z.object({ id: namedProfileIdSchema, file: pluginProfileFileSchema });
+export const syncedPluginProfileSchema = z.object({
+    id: namedProfileIdSchema,
+    file: pluginProfileFileSchema
+});
 
 export type SyncedPluginProfile = z.infer<typeof syncedPluginProfileSchema>;
 
@@ -1732,7 +2247,9 @@ export const accountPluginProfileChangeSchema = z.object({
 export type AccountPluginProfileChange = z.infer<typeof accountPluginProfileChangeSchema>;
 
 /** The account's answer to a change: its new revision, or the profile as the account has it when it moved on. */
-export type AccountPluginProfileOutcome = { readonly ok: true; readonly revision: number; } | { readonly ok: false; readonly current: AccountPluginProfile | null; };
+export type AccountPluginProfileOutcome =
+    | { readonly ok: true; readonly revision: number }
+    | { readonly ok: false; readonly current: AccountPluginProfile | null };
 
 /** Keys in a fixed order, so the same profile always reads the same. */
 function canonicalJson(value: unknown): string {
@@ -1761,7 +2278,12 @@ export function pluginProfileFileHash(file: PluginProfileFile): string {
 
 export interface PluginProfileSyncPlan {
     /** Changes to send to the account; `hash` is the mark kept once it is accepted. */
-    readonly send: readonly { readonly id: string; readonly baseRevision: number; readonly file: PluginProfileFile | null; readonly hash: string | null; }[];
+    readonly send: readonly {
+        readonly id: string;
+        readonly baseRevision: number;
+        readonly file: PluginProfileFile | null;
+        readonly hash: string | null;
+    }[];
     /** Profiles to take from the account under their own id. */
     readonly take: readonly SyncedPluginProfile[];
     /** The account's version of a profile that also changed here (`id`), to keep as a copy once this computer's is accepted. */
@@ -1777,8 +2299,17 @@ export interface PluginProfileSyncPlan {
  * account's profiles. Pure: the caller sends, then applies, then keeps the
  * marks of what the account accepted.
  */
-export function planPluginProfileSync(local: readonly SyncedPluginProfile[], marks: PluginProfileSyncMarks, remote: readonly AccountPluginProfile[]): PluginProfileSyncPlan {
-    const send: { id: string; baseRevision: number; file: PluginProfileFile | null; hash: string | null; }[] = [];
+export function planPluginProfileSync(
+    local: readonly SyncedPluginProfile[],
+    marks: PluginProfileSyncMarks,
+    remote: readonly AccountPluginProfile[]
+): PluginProfileSyncPlan {
+    const send: {
+        id: string;
+        baseRevision: number;
+        file: PluginProfileFile | null;
+        hash: string | null;
+    }[] = [];
     const take: SyncedPluginProfile[] = [];
     const copies: { id: string; file: PluginProfileFile }[] = [];
     const remove: string[] = [];
@@ -1818,7 +2349,8 @@ export function planPluginProfileSync(local: readonly SyncedPluginProfile[], mar
         if (localIds.has(there.id) || !there.file) continue;
         const mark = marks[there.id];
         // Deleted here since the last round: deleted on the account too, unless it changed there meanwhile.
-        if (mark && mark.revision === there.revision) send.push({ id: there.id, baseRevision: there.revision, file: null, hash: null });
+        if (mark && mark.revision === there.revision)
+            send.push({ id: there.id, baseRevision: there.revision, file: null, hash: null });
         else takeFrom(there.id, there.revision, there.file);
     }
     return { send, take, copies, remove, marks: kept };
@@ -1837,7 +2369,7 @@ export function applySyncedPluginProfiles(
     take: readonly SyncedPluginProfile[],
     remove: readonly string[],
     have: ReadonlySet<string>
-): { readonly profiles: PluginProfiles; readonly actions: readonly DeviceAction[]; } {
+): { readonly profiles: PluginProfiles; readonly actions: readonly DeviceAction[] } {
     const profiled = profiledPluginSettings(settings);
     let list = profiles.list.filter((item) => !remove.includes(item.id));
     const actions: DeviceAction[] = [];
@@ -1845,7 +2377,8 @@ export function applySyncedPluginProfiles(
         if (file.plugin !== plugin) continue;
         const values: Record<string, unknown> = { ...file.values };
         for (const setting of profiled) {
-            if (setting.kind !== "action" || readActionSteps(values[setting.key]) === undefined) continue;
+            if (setting.kind !== "action" || readActionSteps(values[setting.key]) === undefined)
+                continue;
             values[setting.key] = remapActionSteps(values[setting.key], (step) => {
                 const ref = readActionRef(step);
                 if (ref?.kind !== "custom" || have.has(ref.id)) return step;
@@ -1855,17 +2388,31 @@ export function applySyncedPluginProfiles(
                 return step;
             });
         }
-        const clash = (name: string) => list.some((item) => item.id !== id && item.name.trim().toLowerCase() === name.trim().toLowerCase());
+        const clash = (name: string) =>
+            list.some(
+                (item) =>
+                    item.id !== id && item.name.trim().toLowerCase() === name.trim().toLowerCase()
+            );
         let name = file.name;
         for (let count = 2; clash(name); count++) {
             const suffix = ` (${count})`;
             name = `${file.name.slice(0, 40 - suffix.length).trimEnd()}${suffix}`;
         }
-        const profile: PluginProfile = { id, name, rules: file.rules, values: readPluginSettingValues(profiled, values) };
+        const profile: PluginProfile = {
+            id,
+            name,
+            rules: file.rules,
+            values: readPluginSettingValues(profiled, values)
+        };
         const at = list.findIndex((item) => item.id === id);
         if (at >= 0) list = list.map((item, index) => (index === at ? profile : item));
         else if (list.length < MAX_PLUGIN_PROFILES) list = [...list, profile];
     }
-    const manual = profiles.manual && profiles.manual !== DEFAULT_PLUGIN_PROFILE && !list.some((item) => item.id === profiles.manual) ? null : profiles.manual;
+    const manual =
+        profiles.manual &&
+        profiles.manual !== DEFAULT_PLUGIN_PROFILE &&
+        !list.some((item) => item.id === profiles.manual)
+            ? null
+            : profiles.manual;
     return { profiles: { manual, list }, actions };
 }

@@ -14,18 +14,37 @@ import { Button, cn, Input, settingType } from "@polaris/ui";
 import { ActionPicker, usePluginWords } from "./action-picker";
 import { ArrowDown, ArrowUp, GripVertical, X } from "lucide-react";
 import { actionStepsOf, type PluginSettingValue } from "@polaris/core/device-plugins";
-import { appendStep, clampWait, MAX_STEPS, MAX_WAIT_MS, moveStep, removeStep, setStepAction, setStepWait } from "./action-steps";
+import {
+    appendStep,
+    clampWait,
+    MAX_STEPS,
+    MAX_WAIT_MS,
+    moveStep,
+    removeStep,
+    setStepAction,
+    setStepWait
+} from "./action-steps";
 
 /** What a row being dragged carries; a drop reads it from the component's own state, this only lets the drag start. */
 const ROW_TYPE = "application/x-polaris-action-step";
 
 /** The wait before a step, in seconds as people think of it, kept as typed until it is a whole number of milliseconds. */
-function WaitInput({ ms, label, onCommit }: { ms: number; label: string; onCommit: (ms: number) => void }) {
+function WaitInput({
+    ms,
+    label,
+    onCommit
+}: {
+    ms: number;
+    label: string;
+    onCommit: (ms: number) => void;
+}) {
     const shown = ms === 0 ? "" : String(ms / 1000);
     const [text, setText] = useState(shown);
     // A change that did not come from typing here (a step moved, or the app answering) is shown.
     useEffect(() => {
-        setText((typed) => (clampWait(Number(typed.replace(",", ".")) * 1000) === ms ? typed : shown));
+        setText((typed) =>
+            clampWait(Number(typed.replace(",", ".")) * 1000) === ms ? typed : shown
+        );
     }, [ms, shown]);
     return (
         <Input
@@ -42,14 +61,27 @@ function WaitInput({ ms, label, onCommit }: { ms: number; label: string; onCommi
             onChange={(event) => {
                 setText(event.target.value);
                 const seconds = Number(event.target.value.replace(",", "."));
-                if (event.target.value === "" || (Number.isFinite(seconds) && seconds >= 0)) onCommit(clampWait(seconds * 1000));
+                if (event.target.value === "" || (Number.isFinite(seconds) && seconds >= 0))
+                    onCommit(clampWait(seconds * 1000));
             }}
             onBlur={() => setText(shown)}
         />
     );
 }
 
-export function ActionStepsEditor({ value, extra, label, className, onChange }: { value: PluginSettingValue; extra: readonly DeviceActionOption[]; label: string; className?: string; onChange: (value: PluginSettingValue) => void }) {
+export function ActionStepsEditor({
+    value,
+    extra,
+    label,
+    className,
+    onChange
+}: {
+    value: PluginSettingValue;
+    extra: readonly DeviceActionOption[];
+    label: string;
+    className?: string;
+    onChange: (value: PluginSettingValue) => void;
+}) {
     const say = usePluginWords();
     const steps = actionStepsOf(value);
     const [from, setFrom] = useState<number | null>(null);
@@ -77,7 +109,9 @@ export function ActionStepsEditor({ value, extra, label, className, onChange }: 
     });
 
     const add = full ? (
-        <p className={cn(settingType.small, "text-foreground-subtle")}>{say("steps.full", { count: MAX_STEPS })}</p>
+        <p className={cn(settingType.small, "text-foreground-subtle")}>
+            {say("steps.full", { count: MAX_STEPS })}
+        </p>
     ) : (
         <ActionPicker
             value={null}
@@ -92,14 +126,24 @@ export function ActionStepsEditor({ value, extra, label, className, onChange }: 
     );
 
     return (
-        <div role="group" aria-label={label} className={cn("flex min-w-0 flex-col gap-2", className)}>
+        <div
+            role="group"
+            aria-label={label}
+            className={cn("flex min-w-0 flex-col gap-2", className)}
+        >
             {steps.length > 0 ? (
                 <ol className="flex min-w-0 flex-col gap-2">
                     {steps.map((step, index) => (
                         <li
                             key={index}
                             {...rowDrag(index)}
-                            className={cn("flex min-w-0 flex-wrap items-center gap-2 rounded-md", over === index && from !== index && "bg-primary/10 ring-1 ring-primary", from === index && "opacity-50")}
+                            className={cn(
+                                "flex min-w-0 flex-wrap items-center gap-2 rounded-md",
+                                over === index &&
+                                    from !== index &&
+                                    "bg-primary/10 ring-1 ring-primary",
+                                from === index && "opacity-50"
+                            )}
                         >
                             {several ? (
                                 <>
@@ -118,7 +162,13 @@ export function ActionStepsEditor({ value, extra, label, className, onChange }: 
                                     >
                                         <GripVertical className="size-4" />
                                     </span>
-                                    <span aria-hidden className={cn(settingType.small, "w-4 shrink-0 text-center text-foreground-subtle")}>
+                                    <span
+                                        aria-hidden
+                                        className={cn(
+                                            settingType.small,
+                                            "w-4 shrink-0 text-center text-foreground-subtle"
+                                        )}
+                                    >
                                         {index + 1}
                                     </span>
                                 </>
@@ -128,21 +178,50 @@ export function ActionStepsEditor({ value, extra, label, className, onChange }: 
                                     value={step.action}
                                     extra={extra}
                                     label={say("steps.step", { index: index + 1 })}
-                                    onChange={(picked) => onChange(picked === null ? removeStep(value, index) : setStepAction(value, index, picked))}
+                                    onChange={(picked) =>
+                                        onChange(
+                                            picked === null
+                                                ? removeStep(value, index)
+                                                : setStepAction(value, index, picked)
+                                        )
+                                    }
                                 />
                             </div>
-                            {index > 0 ? <WaitInput ms={step.delay ?? 0} label={say("steps.wait", { index: index + 1 })} onCommit={(ms) => onChange(setStepWait(value, index, ms))} /> : null}
+                            {index > 0 ? (
+                                <WaitInput
+                                    ms={step.delay ?? 0}
+                                    label={say("steps.wait", { index: index + 1 })}
+                                    onCommit={(ms) => onChange(setStepWait(value, index, ms))}
+                                />
+                            ) : null}
                             {several ? (
                                 <>
-                                    <Button variant="ghost" size="icon" aria-label={say("steps.up", { index: index + 1 })} disabled={index === 0} onClick={() => onChange(moveStep(value, index, index - 1))}>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={say("steps.up", { index: index + 1 })}
+                                        disabled={index === 0}
+                                        onClick={() => onChange(moveStep(value, index, index - 1))}
+                                    >
                                         <ArrowUp className="size-4 shrink-0" />
                                     </Button>
-                                    <Button variant="ghost" size="icon" aria-label={say("steps.down", { index: index + 1 })} disabled={index === steps.length - 1} onClick={() => onChange(moveStep(value, index, index + 1))}>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={say("steps.down", { index: index + 1 })}
+                                        disabled={index === steps.length - 1}
+                                        onClick={() => onChange(moveStep(value, index, index + 1))}
+                                    >
                                         <ArrowDown className="size-4 shrink-0" />
                                     </Button>
                                 </>
                             ) : null}
-                            <Button variant="ghost" size="icon" aria-label={say("steps.remove", { index: index + 1 })} onClick={() => onChange(removeStep(value, index))}>
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={say("steps.remove", { index: index + 1 })}
+                                onClick={() => onChange(removeStep(value, index))}
+                            >
                                 <X className="size-4 shrink-0" />
                             </Button>
                         </li>

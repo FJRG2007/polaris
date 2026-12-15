@@ -97,7 +97,9 @@ describe("row context menus", () => {
                         <p>Knob 1</p>
                         <div>
                             <DropdownMenu>
-                                <DropdownMenuTrigger aria-label="pick an action">...</DropdownMenuTrigger>
+                                <DropdownMenuTrigger aria-label="pick an action">
+                                    ...
+                                </DropdownMenuTrigger>
                             </DropdownMenu>
                         </div>
                     </section>
