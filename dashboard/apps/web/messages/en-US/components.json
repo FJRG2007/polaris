@@ -1019,6 +1019,9 @@
         "zoom": "Zoom",
         "save": "Save"
     },
+    "reservedImage": {
+        "failed": "This picture did not load"
+    },
     "viewer": {
         "watchingNamed": "Watching {name}",
         "watching": "Watching a video",

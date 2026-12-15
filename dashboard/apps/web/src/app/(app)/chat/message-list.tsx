@@ -80,7 +80,7 @@ import { EmojiFace } from "@/components/rich-text/custom-emoji";
 import { embedFor } from "@/lib/chat/embeds";
 import { isWatchableVideo } from "@/lib/mime";
 import * as droppedItems from "@/lib/polar/dropped-items";
-import { LinkCard } from "./link-card";
+import { LinkCard, type OpenedLinkImage } from "./link-card";
 import { EditHistoryDialog } from "./edit-history-dialog";
 import { RelativeTime } from "@/components/relative-time";
 import { MessageTime } from "@/components/message-time";
@@ -1611,7 +1611,7 @@ const Message = memo(function Message({
                                 )}
 
                                 <Spoiler kind="link" covered={coverAll}>
-                                    <LinkArea message={message} />
+                                    <LinkArea message={message} onOpenImage={onOpenImage} />
                                 </Spoiler>
                                 <ReferenceCards
                                     message={message}
@@ -2861,7 +2861,18 @@ function isFlagged(message: ChatMessageView, url: string): boolean {
  * it again until somebody speaks - so the last message in a conversation, the
  * one actually being read, never got its card.
  */
-function LinkArea({ message }: { message: ChatMessageView }) {
+function LinkArea({
+    message,
+    onOpenImage
+}: {
+    message: ChatMessageView;
+    /** The conversation's viewer, which a card's picture opens in full size. */
+    onOpenImage: (image: ViewedImage) => void;
+}) {
+    // The picture belongs to the message, so forwarding and reporting it from
+    // the viewer act on the message, as they do for an attachment.
+    const open = (image: OpenedLinkImage) =>
+        onOpenImage({ ...image, messageId: message.id, forwardable: message.forwardable });
     const [found, setFound] = useState(message.preview);
 
     useEffect(() => {
@@ -2883,7 +2894,7 @@ function LinkArea({ message }: { message: ChatMessageView }) {
 
     // A flagged link is not given a card. The card opens the page in one press
     // and would be the way round the warning the link in the text carries.
-    if (found) return isFlagged(message, found.url) ? null : <LinkCard preview={found} />;
+    if (found) return isFlagged(message, found.url) ? null : <LinkCard preview={found} onOpenImage={open} />;
 
     // Nothing came back, but this is something with a player. YouTube and its
     // like routinely refuse to describe themselves to anything that is not a
