@@ -130,9 +130,10 @@ function failureNote(key, failed, total, locale) {
     if (failed === 0) return null;
     const spanish = /^es\b/i.test(locale ?? "");
     const name = controlName(key, locale);
-    const text = spanish
-        ? `${name}: ${failed} de ${total} acciones no se ejecutaron. Las demás sí.`
-        : `${name}: ${failed} of ${total} actions did not run. The rest did.`;
+    const all = failed >= total;
+    let text;
+    if (spanish) text = all ? (total === 1 ? `${name}: la acción no se ejecutó.` : `${name}: ninguna de las ${total} acciones se ejecutó.`) : `${name}: ${failed} de ${total} acciones no se ejecutaron. Las demás sí.`;
+    else text = all ? (total === 1 ? `${name}: the action did not run.` : `${name}: none of the ${total} actions ran.`) : `${name}: ${failed} of ${total} actions did not run. The rest did.`;
     return { tone: "warn", text };
 }
 

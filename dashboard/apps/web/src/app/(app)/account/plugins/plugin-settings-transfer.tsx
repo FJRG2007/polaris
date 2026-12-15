@@ -87,7 +87,7 @@ function hasChanges(preview: Preview): boolean {
 
 /** Whether any button or knob press runs a Discord toggle, which needs its keybind set in Discord. */
 export function usesDiscord(values: Values): boolean {
-    return Object.values(values).some((value) => typeof value === "string" && value.startsWith("device:discord."));
+    return Object.values(values).some((value) => actionStepsOf(value).some((step) => step.action.startsWith("device:discord.")));
 }
 
 /** A control Polaris leaves behind, with its page counted from 1 as the other app shows it. */

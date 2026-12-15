@@ -71,6 +71,10 @@ test("steps run in order, each awaited and each delay waited, and a failing step
     assert.equal(steps.failureNote("button1", 0, 3, "en-US"), null);
     assert.deepEqual(steps.failureNote("hold2", 2, 4, "en-US"), { tone: "warn", text: "Hold button 2: 2 of 4 actions did not run. The rest did." });
     assert.match(steps.failureNote("press3", 1, 2, "es-ES").text, /^Pulsar rueda 3: 1 de 2 acciones/);
+    assert.equal(steps.failureNote("button1", 3, 3, "en-US").text, "Button 1: none of the 3 actions ran.");
+    assert.equal(steps.failureNote("button1", 1, 1, "en-US").text, "Button 1: the action did not run.");
+    assert.equal(steps.failureNote("press3", 2, 2, "es-ES").text, "Pulsar rueda 3: ninguna de las 2 acciones se ejecutó.");
+    assert.equal(steps.failureNote("press3", 1, 1, "es-ES").text, "Pulsar rueda 3: la acción no se ejecutó.");
 });
 
 /** The plugin's process with a scripted controller: the host answers each call by `answer`, and a press reports `pressed`. */

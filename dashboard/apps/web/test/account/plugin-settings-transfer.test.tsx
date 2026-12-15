@@ -33,7 +33,7 @@ vi.mock("@/components/file-picker/use-choose-files", () => ({
 const toasts = vi.hoisted(() => ({ shown: [] as { title: string; actions?: { run?: () => Promise<string | null> }[] }[] }));
 vi.mock("@polaris/ui", async (importOriginal) => ({ ...(await importOriginal<object>()), useToast: () => ({ show: (toast: { title: string }) => toasts.shown.push(toast) }) }));
 
-const { PluginSettingsTransfer, pageCarry } = await import("@/app/(app)/account/plugins/plugin-settings-transfer");
+const { PluginSettingsTransfer, pageCarry, usesDiscord } = await import("@/app/(app)/account/plugins/plugin-settings-transfer");
 const { settingsFile } = await import("@/lib/device-plugin-settings-file");
 
 const manifest = readPluginManifest(JSON.parse(readFileSync(join(process.cwd(), "../../../clients/device-plugins/hercules-stream100/manifest.json"), "utf8")))!;
@@ -216,5 +216,13 @@ describe("exporting settings", () => {
         expect(JSON.parse(text)).toMatchObject({ format: "polaris-device-profile", plugin: "hercules-stream100" });
         expect(text).not.toContain("kept-here");
         expect(toasts.shown.map((toast) => toast.title)).toContain("plugins.transfer.exported");
+    });
+});
+
+describe("the Discord keybind hint", () => {
+    it("shows for a Discord action alone or anywhere in a control's list, and not for none", () => {
+        expect(usesDiscord({ button1: "device:discord.mute" })).toBe(true);
+        expect(usesDiscord({ button1: [{ action: "call.mic" }, { action: "device:discord.mute", delay: 200 }] })).toBe(true);
+        expect(usesDiscord({ button1: [{ action: "call.mic" }], press2: "call.camera", hold3: null })).toBe(false);
     });
 });
