@@ -7,17 +7,18 @@
  * a class name, so a restyle does not break the test and a renamed label does.
  */
 
-import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mkdirSync, readFileSync } from "node:fs";
 import { devices, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
 
 export const BASE_URL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000";
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
 
 export interface Seed {
-    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june" | "kim" | "leo" | "kai" | "lea" | "mia" | "noa" | "oli" | "pia" | "rex" | "una" | "vic" | "wes" | "xia" | "yan" | "zoe" | "ari" | "cal" | "dan" | "eva" | "hal", string>;
+    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june" | "kim" | "leo" | "kai" | "lea" | "mia" | "noa" | "oli" | "pia" | "rex" | "una" | "vic" | "wes" | "xia" | "yan" | "zoe" | "ari" | "cal" | "dan" | "eva" | "hal" | "tom" | "uma" | "ted" | "abe" | "bea", string>;
     readonly channels: Record<
-        "sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict" | "offline" | "receiptsSealed" | "receiptsPlain" | "lifecycle" | "trio" | "cut" | "lost" | "edgeGroup" | "call" | "edits",
+        "sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict" | "offline" | "receiptsSealed" | "receiptsPlain" | "lifecycle" | "trio" | "cut" | "lost" | "edgeGroup" | "call" | "edits" | "desktop" | "native",
         string
     >;
 }
@@ -182,10 +183,17 @@ const SIGN_IN_ATTEMPTS = 4;
  * sign-in through the API alone would skip.
  */
 export async function signIn(context: BrowserContext, username: string): Promise<Page> {
+    return signInOn(await context.newPage(), username);
+}
+
+/**
+ * The same sign-in on a page that already exists and has no base address of
+ * its own: the desktop app's window, the Android app's WebView.
+ */
+export async function signInOn(page: Page, username: string): Promise<Page> {
     if (!PASSWORD) throw new Error("E2E_PASSWORD is not set");
-    const page = await context.newPage();
     for (let attempt = 1; ; attempt++) {
-        await page.goto("/oauth/login");
+        await page.goto(`${BASE_URL}/oauth/login`);
         // The form is server-rendered, so it is on screen before React owns it. Filled and submitted
         // while the page is still hydrating (a busy runner), the words land in the inputs but never in
         // the form's state, the replayed submit sends nothing, and the page sits on the sign-in screen
@@ -227,7 +235,7 @@ export async function signIn(context: BrowserContext, username: string): Promise
 
 /** Open a conversation and wait until its composer can be written in. */
 export async function openChat(page: Page, channelId: string): Promise<void> {
-    await page.goto(`/chat/c/${channelId}`);
+    await page.goto(`${BASE_URL}/chat/c/${channelId}`);
     await composer(page).waitFor({ state: "visible", timeout: 60_000 });
 }
 
@@ -453,4 +461,15 @@ export async function confirmItIsYou(page: Page, asked: Locator): Promise<boolea
     await proof.getByRole("button", { name: componentText("actions.confirm"), exact: true }).click();
     await proof.getByText(componentText("stepUp.gate.deviceSecurity.title"), { exact: true }).waitFor({ state: "hidden", timeout: 30_000 });
     return true;
+}
+
+/**
+ * A frame of a screen as rendered, for the walk of the encrypted screens
+ * (docs/e2ee-readiness.md, row 6). Kept with every run, passed or not, in the
+ * `ux` folder of the run's artifacts.
+ */
+export async function uxShot(page: Page, name: string): Promise<void> {
+    const folder = join(process.env.E2E_ARTIFACTS_DIR ?? join(process.cwd(), "e2e-artifacts"), "ux");
+    mkdirSync(folder, { recursive: true });
+    await page.screenshot({ path: join(folder, `${name}.png`) }).catch(() => {});
 }

@@ -295,6 +295,8 @@ describe("sealed chat between two browsers", () => {
 
         const notices = (page: Page) => session.rowWith(page, STRINGS.sealingOn).count();
         await session.rowWith(javier, STRINGS.sealingOn).first().waitFor({ state: "visible", timeout: 15_000 });
+        await session.uxShot(javier, "key-notice-sealing-on-desktop");
+        await session.uxShot(demo, "key-notice-sealing-on-other");
         expect(await notices(javier), "notices on Javier's screen").toBe(1);
         expect(await notices(demo), "notices on Demo's screen").toBe(1);
         await javier.reload();

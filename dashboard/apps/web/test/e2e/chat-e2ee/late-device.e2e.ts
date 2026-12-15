@@ -107,6 +107,7 @@ async function expectKeyMissing(page: Page, bodies: readonly string[]): Promise<
     expect(await count(page, STRINGS.waiting), `"${STRINGS.waiting}" on a device that can never get the key by waiting`).toBe(0);
     for (const body of bodies) expect(await count(page, body), `"${body}" opened without the key`).toBe(0);
     await page.getByText(WORDS.keyMissing, { exact: false }).first().waitFor({ state: "visible", timeout: 15_000 });
+    await session.uxShot(page, "key-notice-missing");
 }
 
 /** The server's log names the account and conversation whose rows are stuck on a device, with no message in it. */
