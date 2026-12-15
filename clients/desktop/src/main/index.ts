@@ -98,6 +98,7 @@ import { recoveryWords } from "./page-recovery";
 import { watchPageHealth } from "./page-health";
 import { diagnosticsReport } from "./diagnostics";
 import { antivirusHelpUrl, antivirusNotice } from "./antivirus-help";
+import { onSpawnDenied } from "./spawn-guard";
 import { installDeviceHeaders } from "./device-headers";
 import { startNativeHost } from "./native-host/service";
 import { DEFAULT_HOLD_MS, UNTRUSTED_WORDS } from "../../../../dashboard/packages/core/src/instance-fallback";
@@ -1450,6 +1451,8 @@ function start(): void {
         });
 
         installScreenShare(server);
+        // The game watcher's helper refused its start twice: said once, with the guide (BUG-0398).
+        onSpawnDenied(() => void showNotice(antivirusNotice("programs", { guide: () => openExternal(antivirusHelpUrl(app.getLocale())) })));
         games.start();
         music.start();
 

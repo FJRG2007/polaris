@@ -201,7 +201,7 @@
             "columns": {
                 "device": "Equipo",
                 "address": "Dirección",
-                "domain": "Dominio",
+                "domain": "Host",
                 "remembered": "Recordado",
                 "until": "Hasta",
                 "actions": "Acciones"
@@ -331,6 +331,52 @@
                 "rotate": "Rotar",
                 "revoke": "Revisar"
             }
+        },
+        "devices": {
+            "column": "Equipo",
+            "search": "Busca por dispositivo, sistema, navegador, dirección o país",
+            "which": "Equipo",
+            "browser": "Navegador",
+            "app": "App",
+            "country": "País",
+            "anyCountry": "Cualquier país",
+            "noMatch": "Ningún dispositivo coincide.",
+            "browsers": {
+                "all": "Cualquiera",
+                "chrome": "Chrome",
+                "edge": "Edge",
+                "firefox": "Firefox",
+                "safari": "Safari",
+                "brave": "Brave",
+                "opera": "Opera"
+            },
+            "apps": {
+                "all": "Cualquiera",
+                "browser": "Navegador",
+                "desktop": "Polaris Desktop",
+                "phone": "Polaris para móvil",
+                "extension": "Extensión de navegador",
+                "client": "App bóveda",
+                "cli": "Consola",
+                "terminal": "Terminal",
+                "streamdeck": "Stream Deck",
+                "tv": "TV"
+            },
+            "appVersion": "{app} {version}",
+            "reported": "Según sus apps: {facts}",
+            "provenBy": "Se sabe que es un solo dispositivo por {proofs}",
+            "proofs": {
+                "browser": "el mismo perfil de navegador",
+                "machine": "el mismo ordenador",
+                "key": "la misma clave de equipo",
+                "phone": "la misma clave de móvil"
+            },
+            "addresses": "{count, plural, one {# dirección} other {# direcciones}}",
+            "movedFrom": "llegó desde {address}",
+            "seenBetween": "Visto por primera vez {first}, por última vez {last}",
+            "olderAddresses": "{count, plural, one {# dirección anterior} other {# direcciones anteriores}} sin mostrar",
+            "lookalike": "Su hardware se parece a {device} ({score}% de coincidencia). Si ambos son tuyos, no hay nada que hacer; si no, desconecta este equipo.",
+            "anotherDevice": "otro de tus dispositivos"
         }
     },
     "stepUp": {
@@ -902,7 +948,7 @@
     },
     "profile": {
         "title": "Perfil de seguridad",
-        "none": "Tu cuenta no tiene perfil. Elige uno para que entrar sea más seguro.",
+        "none": "Tu cuenta no tiene perfil, así que A medida muestra las reglas que sigue hoy. Elige un nivel para que entrar sea más seguro.",
         "heldByInstance": "Esta instancia pone tu cuenta en {level}.",
         "heldByYou": "Has puesto tu cuenta en {level}.",
         "nextSignIn": "Esta sesión empezó antes, así que sigue estas reglas desde tu próximo inicio de sesión. Sigues con la sesión abierta aquí.",
@@ -915,14 +961,11 @@
         "needsKey": "Añade antes una llave de acceso o de seguridad.",
         "belowInstance": "Esta instancia exige un perfil más estricto.",
         "saved": "Guardado. Se aplica desde tu próximo inicio de sesión.",
-        "alwaysAskHint": "Ningún dispositivo se recuerda: se te pide el segundo paso cada vez que entras. Los dispositivos ya recordados lo piden la próxima vez. Sigues con la sesión abierta aquí.",
-        "alwaysAskByInstance": "Esta instancia pide el segundo paso en cada inicio de sesión, así que sigue activado.",
-        "description": "Cada cuánto se te pide demostrar que eres tú, y qué puede abrir un inicio de sesión nuevo.",
+        "description": "Tu perfil decide cada cuánto demuestras que eres tú y qué puede abrir un inicio de sesión nuevo.",
         "policyFloor": "Lo exige la política de seguridad de esta instancia.",
         "customBelowInstance": "Algunas reglas son más flexibles de lo que permite esta instancia.",
-        "leaveAdvancedNeedsPasskey": "Para desactivar la protección avanzada, vuelve a iniciar sesión con una llave de acceso o de seguridad.",
-        "needsKeys": "Añade antes al menos {count} llaves de acceso, para que perder una nunca te deje fuera.",
-        "advancedOn": "La protección avanzada está activa: solo una llave de acceso o de seguridad abre un inicio de sesión nuevo, no se envían enlaces por email y conservas al menos {count} llaves de acceso."
+        "leaveAdvancedNeedsPasskey": "Para salir de \"Solo llave, sin enlaces\", vuelve a iniciar sesión con una llave de acceso o de seguridad.",
+        "needsKeys": "Añade antes al menos {count} llaves de acceso, para que perder una nunca te deje fuera."
     },
     "sessionRisk": {
         "open": "Seguridad de sesión",
@@ -961,7 +1004,7 @@
             "profile": "Lo fija el perfil de seguridad.",
             "account-limit": "Lo fija tu propio límite de sesión."
         },
-        "localNote": "El bloqueador de anuncios se comprueba en este dispositivo y nunca se envía. Si es una ventana privada sí se envía, para fijar cuánto dura la sesión.",
+        "localNote": "El bloqueador de anuncios se comprueba en este dispositivo y nunca se envía. Si es una ventana privada sí se envía, para fijar cuánto dura la sesión. Para saber si un inicio de sesión se parece a uno de tus dispositivos desde otro navegador, también lee datos del hardware (chip gráfico, fuentes instaladas, pantalla, número de procesadores, zona horaria, número de cámaras y micrófonos); cada uno se cifra con un hash antes de enviarse y otra vez en este servidor, solo se compara con tus propios dispositivos y nunca se envía a ningún otro sitio.",
         "card": {
             "title": "Acceso y riesgo",
             "description": "Lo que Polaris notó en tus últimos inicios de sesión y lo que hizo al respecto.",

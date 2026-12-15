@@ -96,6 +96,14 @@ under the operator's legitimate interest, not tracking. What it keeps, and how:
   digested in the browser and stored only as a keyed HMAC-SHA-512, under a key derived
   from the instance's own secret, so the stored value cannot be matched to the device
   outside this instance.
+- To recognize a sign-in as hardware it has already seen from another browser, the parts
+  that stay put across browsers on one machine (graphics chip, installed fonts, screen,
+  processor count, memory class, time zone, system, touch support, camera/microphone
+  count) are digested the same way, hashed again per account, and compared only against
+  the account's own devices - never sent anywhere else. What is kept is the hashed vector,
+  the resulting confidence (0-100) and, above that confidence, which of the account's own
+  devices it matches; never a decision on its own (docs/session-devices.md "Hardware
+  lookalikes").
 - Per account, the devices it has used, identified by the same keyed hash the session
   already records, with when they were first and last seen and whether one was flagged.
 - The ad-blocker check is a local element on the page, shown to the person and never

@@ -9,6 +9,8 @@
  * can exist there at all and which of the account's passkeys will work.
  */
 
+import { parse } from "tldts";
+
 /** How long a passkey's name may be. It is the handle somebody removes a
  *  credential by, so it has to fit a table cell and be worth reading. */
 export const PASSKEY_NAME_MAX = 60;
@@ -49,4 +51,112 @@ export function passkeyRelyingPartyId(address: string | null | undefined): strin
         .replace(/\.$/, "");
     if (!host || IPV4.test(host) || !HOSTNAME.test(host)) return null;
     return host;
+}
+
+/**
+ * How many registrable-domain labels a browser reads from a relying party's
+ * `/.well-known/webauthn` list. WebAuthn Level 3 (5.11.1) leaves the number to
+ * the client but requires at least five, and five is what Chrome uses; origins
+ * past it are ignored, so a list longer than that only promises hosts it cannot
+ * deliver.
+ */
+export const RELATED_ORIGIN_LABEL_LIMIT = 5;
+
+/** The cookie a browser that can use Related Origin Requests carries, so the
+ *  server binds a ceremony on a related host to the main host's relying party.
+ *  Absent, every ceremony stays on the address it runs on, as before. */
+export const PASSKEY_RP_COOKIE = "polaris-passkey-rp";
+
+/** The request header that keeps one ceremony on the address it runs on, for a
+ *  passkey that was made there before the main host held them all. */
+export const PASSKEY_RP_HEADER = "x-polaris-passkey-rp";
+
+/**
+ * The registrable origin label of a hostname - `example` for `polaris.example.com`
+ * and for `example.co.uk` - or null when the public suffix list cannot place it.
+ *
+ * Unknown suffixes (`.local`, `.lan`, a bare machine name) are null on purpose:
+ * Chrome reads the list without them and skips such an origin, so promising a
+ * passkey there would be promising a prompt that fails.
+ */
+function originLabel(host: string): string | null {
+    const parsed = parse(host, { allowPrivateDomains: true });
+    if (parsed.isIp || !parsed.domain || !(parsed.isIcann || parsed.isPrivate)) return null;
+    return parsed.domain.split(".")[0] || null;
+}
+
+/**
+ * The `origins` a relying party publishes at `https://{rpId}/.well-known/webauthn`
+ * so passkeys made under it also work on the instance's other hosts (WebAuthn
+ * Related Origin Requests).
+ *
+ * Pure, so the file the browser reads can be asserted in a test. `hosts` is the
+ * live list in priority order - what comes first keeps its place when the label
+ * limit is reached - and the walk is the one the specification gives the
+ * browser: an origin whose label would be one more than the limit is left out,
+ * one whose label is already counted always fits. Hosts the relying party
+ * already covers (itself and its subdomains) need no entry, and an address the
+ * list cannot place is skipped, so every origin returned is one a supporting
+ * browser will accept.
+ */
+export function passkeyRelatedOrigins(rpId: string, hosts: readonly string[]): string[] {
+    const origins: string[] = [];
+    const labels = new Set<string>();
+    for (const candidate of hosts) {
+        const host = passkeyRelyingPartyId(candidate);
+        if (!host || passkeyHostCovered(rpId, host)) continue;
+        const origin = `https://${host}`;
+        if (origins.includes(origin)) continue;
+        const label = originLabel(host);
+        if (!label) continue;
+        if (labels.size >= RELATED_ORIGIN_LABEL_LIMIT && !labels.has(label)) continue;
+        labels.add(label);
+        origins.push(origin);
+    }
+    return origins;
+}
+
+/** Whether a passkey made under `rpId` works on `host` without any list: the
+ *  relying party itself, or a name under it. */
+export function passkeyHostCovered(rpId: string, host: string): boolean {
+    return host === rpId || host.endsWith(`.${rpId}`);
+}
+
+/**
+ * The hosts a passkey works on, split by what it takes. `own` is where any
+ * browser accepts it: the host it was made under and, for one made under the
+ * main host, the instance's hosts under that name. `related` is where only a
+ * browser with Related Origin Requests does - the hosts the main host lists. A
+ * passkey made on any other address is bound to that address alone.
+ */
+export function passkeyHosts(
+    rpId: string,
+    main: string | null,
+    liveHosts: readonly string[]
+): { own: string[]; related: string[] } {
+    if (rpId !== main) return { own: [rpId], related: [] };
+    const under = liveHosts
+        .map((host) => passkeyRelyingPartyId(host))
+        .filter(
+            (host): host is string =>
+                host !== null && host !== main && passkeyHostCovered(main, host)
+        );
+    return {
+        own: [...new Set([main, ...under])],
+        related: passkeyRelatedOrigins(main, liveHosts).map((origin) =>
+            origin.slice("https://".length)
+        )
+    };
+}
+
+/** Whether a passkey signs in on `here` in this browser: on its own hosts in
+ *  any browser, on the main host's related hosts only in one that `relating`
+ *  says can use them. */
+export function passkeyWorksOn(
+    passkey: { readonly hosts: readonly string[]; readonly relatedHosts: readonly string[] },
+    here: string | null,
+    relating: boolean
+): boolean {
+    if (!here) return false;
+    return passkey.hosts.includes(here) || (relating && passkey.relatedHosts.includes(here));
 }

@@ -178,6 +178,8 @@ describe("the work Polaris runs on a schedule", () => {
             // The security pass tells people about regressions and fixes dedicated
             // domains; two runners would tell them twice and write the same records.
             "domain-security",
+            // Two passes would each stat the same files to measure them.
+            "drive-sizes",
             // Two passes would each ask the storage to delete the same old
             // files from the same bin.
             "drive-trash",

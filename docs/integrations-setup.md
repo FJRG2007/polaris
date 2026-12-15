@@ -133,12 +133,15 @@ the API key from the My Information page.
 ## AI providers
 
 Anthropic, OpenAI, Google Gemini, xAI, DeepSeek, Moonshot AI, Groq, Cerebras
-and OpenRouter have their own list. Each person adds keys under **Polar > AI
-providers**, and an administrator adds the deployment's under **Management
-
-> Polaris apps > Polar > Settings > AI providers**. Keys are tried from the top; the first
-> one whose provider serves the model is used. The same page holds agent
-> accounts, which sign a coding agent in for its sessions.
+and OpenRouter have their own table. Each person adds keys under **Polar > AI
+providers**, an organization admin adds the organization's under **Account >
+Organizations > [org] > Polar**, and an administrator adds the deployment's
+under **Management > Polaris apps > Polar > Settings > AI providers**. A chat
+tries the person's own keys first, then their organization's, then the
+deployment's, and within each the first one whose provider serves the model;
+an organization's or the deployment's key can be limited to chosen groups,
+roles, teams or organization roles instead of everyone. The same page holds
+agent accounts, which sign a coding agent in for its sessions.
 
 ## AI assistants
 

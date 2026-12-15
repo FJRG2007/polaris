@@ -28,7 +28,7 @@
  * Server-only.
  */
 
-import { getCamera } from "./cameras";
+import * as routing from "./route-manager";
 import {
     streamName,
     relayEndpoint,
@@ -56,27 +56,85 @@ export class CameraOfflineError extends Error {}
  */
 const SMOOTH_CACHE_MS = 250;
 
-/** The relay serving one camera, or a refusal that says which of the two things
- *  went wrong - there is no relay yet, or there is one and it is not answering. */
-async function relayForCamera(
-    installedAppId: string,
-    cameraId: string
-): Promise<{ endpoint: RelayEndpoint; cameraId: string }> {
-    const camera = await getCamera(installedAppId, cameraId);
+/** A camera that may be watched, or the refusal that says why not. */
+async function watchable(installedAppId: string, cameraId: string): Promise<routing.RoutedCamera> {
+    const camera = await routing.routedCamera(installedAppId, cameraId);
     if (!camera) throw new CameraOfflineError("No such camera");
     if (!camera.enabled) throw new CameraOfflineError("This camera is switched off");
     if (camera.privacy) throw new CameraOfflineError("This camera is private");
-    const endpoint = await relayEndpoint(relayServerFor(camera.reachVia));
+    return camera;
+}
+
+/**
+ * Use a camera through the best route that works (see `route-manager`): the
+ * active one, and when it fails, the next one at once, which then becomes the
+ * active route for everything else that reaches this camera.
+ */
+async function onRoute<T>(
+    installedAppId: string,
+    cameraId: string,
+    use: (endpoint: RelayEndpoint) => Promise<T | null>,
+    failed: string
+): Promise<{ value: T; route: string; camera: routing.RoutedCamera }> {
+    const camera = await watchable(installedAppId, cameraId);
+    const found = await routing.onBestRoute(camera, (endpoint) => use(endpoint));
+    if (!found) throw new CameraOfflineError(failed);
+    return { ...found, camera };
+}
+
+/** The relay of the route a camera is on now, for what is tied to one relay
+ *  (an HLS session lives on the relay that started it). */
+async function activeRelay(installedAppId: string, cameraId: string): Promise<RelayEndpoint> {
+    const camera = await watchable(installedAppId, cameraId);
+    const endpoint = await relayEndpoint(relayServerFor(camera.reachVia, camera.activeRoute));
     if (!endpoint) throw new CameraOfflineError("The camera relay is still starting");
-    return { endpoint, cameraId: camera.id };
+    return endpoint;
+}
+
+/**
+ * A live body that tells the route manager when it ends on its own.
+ *
+ * A stream only ends while somebody is still watching when the route under it
+ * dropped: the camera left that network, the server lost its link. That counts
+ * against the route, so the player's reconnect - which comes straight after -
+ * is sent down the next one instead of knocking on the same door again.
+ */
+export function watchedBody(
+    body: ReadableStream<Uint8Array>,
+    signal: AbortSignal | undefined,
+    onDropped: () => void
+): ReadableStream<Uint8Array> {
+    const reader = body.getReader();
+    const dropped = () => {
+        if (!signal?.aborted) onDropped();
+    };
+    return new ReadableStream<Uint8Array>({
+        async pull(controller) {
+            try {
+                const { done, value } = await reader.read();
+                if (done) {
+                    dropped();
+                    controller.close();
+                } else controller.enqueue(value);
+            } catch (error) {
+                dropped();
+                controller.error(error);
+            }
+        },
+        cancel(reason) {
+            return reader.cancel(reason);
+        }
+    });
 }
 
 /** Which of these cameras the relay is actually serving, so a tile can tell
  *  "not started yet" from "started and the camera is down". */
 export async function servedCameraIds(
-    cameras: readonly { id: string; reachVia: string }[]
+    cameras: readonly { id: string; reachVia: string; activeRoute?: string | null }[]
 ): Promise<string[]> {
-    const servers = [...new Set(cameras.map((camera) => relayServerFor(camera.reachVia)))];
+    const servers = [
+        ...new Set(cameras.map((camera) => relayServerFor(camera.reachVia, camera.activeRoute)))
+    ];
     const names = await Promise.all(
         servers.map(async (server) => {
             const endpoint = await relayEndpoint(server);
@@ -97,8 +155,7 @@ export async function cameraStill(
     cameraId: string,
     options: { width?: number; smooth?: boolean; signal?: AbortSignal } = {}
 ): Promise<Buffer> {
-    const { endpoint } = await relayForCamera(installedAppId, cameraId);
-    const ask = (quality: "main" | "sub") =>
+    const ask = (endpoint: RelayEndpoint, quality: "main" | "sub") =>
         snapshot(endpoint, cameraId, quality, {
             ...(options.width ? { width: options.width } : {}),
             // A second by default. It is what makes a wall of tiles refreshing
@@ -127,9 +184,13 @@ export async function cameraStill(
     //
     // Second call only on the cameras where the first found nothing, and their
     // sub stream is not going to start existing later.
-    const image = (await ask("sub")) ?? (await ask("main"));
-    if (!image) throw new CameraOfflineError("The camera did not send an image");
-    return image;
+    const { value } = await onRoute(
+        installedAppId,
+        cameraId,
+        async (endpoint) => (await ask(endpoint, "sub")) ?? (await ask(endpoint, "main")),
+        "The camera did not send an image"
+    );
+    return value;
 }
 
 /**
@@ -144,14 +205,25 @@ export async function cameraStream(
     quality: "main" | "sub",
     signal?: AbortSignal
 ): Promise<Response> {
-    const { endpoint } = await relayForCamera(installedAppId, cameraId);
-    const upstream = await relayStream(
-        endpoint,
-        streamPath(cameraId, "mp4", quality),
-        signal ? { signal } : undefined
+    const { value: upstream, route } = await onRoute(
+        installedAppId,
+        cameraId,
+        async (endpoint) => {
+            const answer = await relayStream(
+                endpoint,
+                streamPath(cameraId, "mp4", quality),
+                signal ? { signal } : undefined
+            );
+            if (answer.ok && answer.body) return answer;
+            await answer.body?.cancel().catch(() => undefined);
+            return null;
+        },
+        "The camera is not answering"
     );
-    if (!upstream.ok || !upstream.body) throw new CameraOfflineError("The camera is not answering");
-    return new Response(upstream.body, {
+    const body = watchedBody(upstream.body!, signal, () =>
+        routing.reportOutcome(cameraId, route, { ok: false, latencyMs: null })
+    );
+    return new Response(body, {
         headers: {
             "content-type": upstream.headers.get("content-type") ?? "video/mp4",
             // Live video is never the same twice, and a cached first fragment is
@@ -198,17 +270,27 @@ export async function cameraHls(
     query: { quality: "main" | "sub"; session: string | null; sequence: string | null },
     signal?: AbortSignal
 ): Promise<Response> {
-    const { endpoint } = await relayForCamera(installedAppId, cameraId);
     const passthrough = signal ? { signal } : undefined;
 
+    // The master playlist starts a session, so it is where a failed route is
+    // left for the next one. The files after it belong to the session on the
+    // relay that started it; when that relay is gone they answer 404 and the
+    // player asks for the master again, which lands on the new route.
     if (file === "stream.m3u8") {
-        const upstream = await relayStream(
-            endpoint,
-            hlsMasterPath(cameraId, query.quality),
-            passthrough
+        const { value } = await onRoute(
+            installedAppId,
+            cameraId,
+            async (endpoint) => {
+                const upstream = await relayStream(
+                    endpoint,
+                    hlsMasterPath(cameraId, query.quality),
+                    passthrough
+                );
+                return upstream.ok ? await upstream.text() : null;
+            },
+            "The camera is not answering"
         );
-        if (!upstream.ok) throw new CameraOfflineError("The camera is not answering");
-        return playlist(rewriteMasterPlaylist(await upstream.text()));
+        return playlist(rewriteMasterPlaylist(value));
     }
 
     // A player only ever asks for these with a session the relay gave it a moment
@@ -218,6 +300,7 @@ export async function cameraHls(
     if (query.sequence && !SEQUENCE.test(query.sequence))
         throw new CameraOfflineError("That stream has ended");
 
+    const endpoint = await activeRelay(installedAppId, cameraId);
     const upstream = await relayStream(
         endpoint,
         hlsAssetPath(file, query.session, query.sequence),

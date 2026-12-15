@@ -26,7 +26,16 @@ type Verdict = "approved" | "user-approval";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each approval takes its own options
 type Approval = (input: unknown, options: any) => Verdict | Promise<Verdict>;
 
-const RESOURCE_KEYS = ["url", "command", "path", "filePath", "file_path", "query", "name", "id"] as const;
+const RESOURCE_KEYS = [
+    "url",
+    "command",
+    "path",
+    "filePath",
+    "file_path",
+    "query",
+    "name",
+    "id"
+] as const;
 
 /** What a call works on, from its input. */
 export function callResource(input: unknown): string {
@@ -49,24 +58,29 @@ export function withAgentRules<T extends ToolSet>(tools: T, rules: PermissionRul
     for (const [name, entry] of Object.entries(tools)) {
         if (toolDisabled(name, rules)) continue;
         const run = entry.execute;
-        out[name] = (run
-            ? {
-                  ...entry,
-                  execute: (input: unknown, options: never) =>
-                      matchingRule(name, callResource(input), rules)?.effect === "deny"
-                          ? { ok: false, text: deniedText(name) }
-                          : run(input as never, options)
-              }
-            : entry) as ToolSet[string];
+        out[name] = (
+            run
+                ? {
+                      ...entry,
+                      execute: (input: unknown, options: never) =>
+                          matchingRule(name, callResource(input), rules)?.effect === "deny"
+                              ? { ok: false, text: deniedText(name) }
+                              : run(input as never, options)
+                  }
+                : entry
+        ) as ToolSet[string];
     }
     return out as T;
 }
 
-/** The approval rules of a turn under an agent's rules, for every tool named. */
+/** The approval rules of a turn under an agent's rules, for every tool named.
+ *  A tool in `askEveryTime` is never allowed by a rule: an `allow` falls back
+ *  to the tool's own approval, which asks. */
 export function agentApproval(
     approval: Partial<Record<string, Approval>>,
     names: readonly string[],
-    rules: PermissionRuleset
+    rules: PermissionRuleset,
+    askEveryTime: ReadonlySet<string> = new Set()
 ): Partial<Record<string, Approval>> {
     if (rules.length === 0) return approval;
     const out: Partial<Record<string, Approval>> = { ...approval };
@@ -75,9 +89,11 @@ export function agentApproval(
         out[name] = async (input, options) => {
             const rule = matchingRule(name, callResource(input), rules);
             // A denied call is refused where it runs; no card for it.
-            if (rule?.effect === "allow" || rule?.effect === "deny") return "approved";
+            if (rule?.effect === "deny") return "approved";
+            if (rule?.effect === "allow" && !askEveryTime.has(name)) return "approved";
             if (rule?.effect === "ask") return "user-approval";
-            return own ? own(input, options) : "approved";
+            if (own) return own(input, options);
+            return askEveryTime.has(name) ? "user-approval" : "approved";
         };
     }
     return out;

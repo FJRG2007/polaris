@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { PolarVisual } from "@/lib/polar/visuals";
 import type { LinkGuardsView } from "@/lib/link-guards";
 import { parseRepoAddress, repoLabel } from "@/lib/polar/code-host";
+import { KEY_OWNER_SCOPES } from "@/lib/agents/key-owner";
 
 /** How hard the model thinks. Mapped to the AI SDK's provider-neutral
  *  `reasoning` call option, which each provider translates to its own effort
@@ -20,6 +21,8 @@ export type Intelligence = (typeof INTELLIGENCE_LEVELS)[number];
 /** Who pays for a call: the person's own key, or the one this Polaris shares. */
 export const PAYERS = ["own", "instance"] as const;
 export type Payer = (typeof PAYERS)[number];
+
+export { KEY_OWNER_SCOPES, type KeyOwnerScope } from "@/lib/agents/key-owner";
 
 /**
  * The provider slug of OpenCode Zen's free models, reached with no account at
@@ -43,9 +46,17 @@ export const modelChoiceSchema = z.object({
     /** The provider's own model id, as the catalog lists it. */
     model: z.string().trim().min(1).max(200),
     intelligence: z.enum(INTELLIGENCE_LEVELS).default("balanced"),
-    payer: z.enum(PAYERS).nullable().default(null)
+    payer: z.enum(PAYERS).nullable().default(null),
+    keyOwner: z.enum(KEY_OWNER_SCOPES).optional()
 });
 export type ModelChoice = z.infer<typeof modelChoiceSchema>;
+
+/** The choice spending in the usual order again: a Test's narrowing to one
+ *  owner lasts while that model is used, never once stored or moved on. */
+export function withoutKeyOwner(choice: ModelChoice): ModelChoice {
+    const { keyOwner: _narrowed, ...rest } = choice;
+    return rest;
+}
 
 /** The provider and model a choice names when it is "Automatic": Polar picks
  *  the model each turn (`automatic.ts`). No integration has this slug. */
@@ -56,7 +67,8 @@ export function isAutomatic(choice: Pick<ModelChoice, "provider" | "model"> | nu
     // routing profile they name (`routing.ts`).
     return (
         choice?.provider === AUTOMATIC.provider &&
-        (choice.model === AUTOMATIC.model || choice.model.toLowerCase().startsWith(`${AUTOMATIC.model}:`))
+        (choice.model === AUTOMATIC.model ||
+            choice.model.toLowerCase().startsWith(`${AUTOMATIC.model}:`))
     );
 }
 
@@ -210,7 +222,9 @@ export const queuedMessageSchema = z
         files: z.array(queuedFileSchema).max(6).optional(),
         choice: modelChoiceSchema.nullable().optional()
     })
-    .refine((entry) => entry.text.length > 0 || (entry.files?.length ?? 0) > 0, { message: "empty" });
+    .refine((entry) => entry.text.length > 0 || (entry.files?.length ?? 0) > 0, {
+        message: "empty"
+    });
 export type QueuedMessage = z.infer<typeof queuedMessageSchema>;
 
 /** The prompt a queued message sends: what was in front of it, then the body

@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import type { CapturedKey } from "@/shared/keyboard-capture";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { hookScript, startKeyboardHook, HOOK_SOURCE } from "@/main/keyboard-hook";
+import { hookScript, keptChords, startKeyboardHook, HOOK_SOURCE } from "@/main/keyboard-hook";
 
 function fakeChild() {
     const emitter = new EventEmitter();
@@ -37,6 +37,24 @@ describe("the Windows keyboard hook helper", () => {
         for (const bad of ["0", "", "-1", "12 34", "1\noff", "abc"]) expect(() => hook.on(bad)).toThrow();
         await tick();
         expect(fake.written.join("")).toBe("on 132456\noff\n");
+    });
+
+    it("leaves the app's own held chords to the system instead of the session", () => {
+        // The launcher's Alt+Space and a call key on Ctrl+Shift+Esc are this app's; Alt+F4 belongs to nobody here.
+        const held = new Set(["Alt+Space", "CommandOrControl+Shift+Esc"]);
+        const kept = keptChords((accelerator) => held.has(accelerator));
+        expect(kept).toEqual([(2 << 8) | 0x20, (5 << 8) | 0x1b]);
+        expect(keptChords(() => false)).toEqual([]);
+        expect(HOOK_SOURCE).toContain("if(take&&!win&&Kept(");
+    });
+
+    it("sends the kept chords, dropping anything that is not one", async () => {
+        const fake = fakeChild();
+        const hook = startKeyboardHook(handlers(), () => fake.child);
+        hook.keep([544, 1307, -1, 2048, 1.5, Number.NaN]);
+        hook.keep([]);
+        await tick();
+        expect(fake.written.join("")).toBe("keep 544,1307\nkeep\n");
     });
 
     it("hands over keys, the release and a refused hook, and ignores noise", async () => {

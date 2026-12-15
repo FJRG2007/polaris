@@ -54,6 +54,47 @@ export function foreignPageCss(background: string): string {
     ].join("\n");
 }
 
+/** The id of the way back a provider's page is given during a round trip. */
+export const TRIP_BACK_ID = "polaris-desktop-trip-back";
+
+/**
+ * The script that gives a provider's page, shown during a round trip the
+ * Polaris started (`navigation`), a button back to the Polaris page the trip
+ * left from - without it the only way out was to quit the app. Run in an
+ * isolated world, so the page's own scripts never see it; drawn in a closed
+ * shadow root, so the page's styles never reach it. `inBand` puts it in the
+ * band the window buttons sit in (`foreignPageCss`), else in a corner.
+ */
+export function tripBackScript(home: string, inBand: boolean, shortcut: string): string {
+    const target = new URL(home);
+    if (target.protocol !== "https:" && target.protocol !== "http:") throw new Error("not a web address");
+    const place = inBand
+        ? "top:0;left:8px;height:env(titlebar-area-height,40px);display:flex;align-items:center;"
+        : "bottom:16px;left:16px;";
+    const button = [
+        "all:initial;cursor:pointer;display:inline-flex;align-items:center;gap:6px;",
+        "padding:6px 12px;border-radius:8px;font:500 13px/1.2 system-ui,sans-serif;",
+        "background:#1c1d21;color:#ffffff;box-shadow:0 2px 8px rgba(0,0,0,.25);app-region:no-drag;"
+    ].join("");
+    return [
+        "(() => {",
+        `  if (document.getElementById(${JSON.stringify(TRIP_BACK_ID)})) return;`,
+        "  const host = document.createElement(\"div\");",
+        `  host.id = ${JSON.stringify(TRIP_BACK_ID)};`,
+        `  host.style.cssText = ${JSON.stringify(`all:initial;position:fixed;z-index:2147483647;app-region:no-drag;${place}`)};`,
+        "  const root = host.attachShadow({ mode: \"closed\" });",
+        "  const button = document.createElement(\"button\");",
+        "  button.type = \"button\";",
+        "  button.textContent = \"Back to Polaris\";",
+        `  button.title = ${JSON.stringify(`Back to Polaris (${shortcut})`)};`,
+        `  button.style.cssText = ${JSON.stringify(button)};`,
+        `  button.addEventListener("click", () => window.location.assign(${JSON.stringify(target.href)}));`,
+        "  root.append(button);",
+        "  document.documentElement.append(host);",
+        "})();"
+    ].join("\n");
+}
+
 /** `rgb(16, 17, 20)` / `rgba(...)` as `#101114`, or null when it is see-through
  *  or not a color at all. */
 export function hexOf(css: string): string | null {

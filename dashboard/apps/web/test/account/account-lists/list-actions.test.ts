@@ -11,10 +11,11 @@ const ME = "0190a000-0000-7000-8000-00000000aaaa";
 const readers = vi.hoisted(() => ({
     passkeysPage: vi.fn(async () => ({ items: [], next: null })),
     trustedDevicesPage: vi.fn(async () => ({ items: [], next: null })),
-    blockedDevicesPage: vi.fn(async () => ({ items: [], next: null }))
+    blockedDevicesPage: vi.fn(async () => ({ items: [], next: null })),
+    sessionDevicesPage: vi.fn(async () => ({ items: [], next: null }))
 }));
 
-vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: ME }) }));
+vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: ME, sessionId: "here" }) }));
 vi.mock("@/lib/db-like", () => ({ like: (term: string) => ({ contains: term }) }));
 vi.mock("@/lib/account-lists/passkeys", () => ({ passkeysPage: readers.passkeysPage }));
 vi.mock("@/lib/account-lists/trusted-devices", () => ({
@@ -22,6 +23,9 @@ vi.mock("@/lib/account-lists/trusted-devices", () => ({
 }));
 vi.mock("@/lib/account-lists/blocked-devices", () => ({
     blockedDevicesPage: readers.blockedDevicesPage
+}));
+vi.mock("@/lib/account-lists/session-devices", () => ({
+    sessionDevicesPage: readers.sessionDevicesPage
 }));
 
 const actions = await import("@/app/(app)/account/list-actions");
@@ -54,6 +58,14 @@ describe("the account list endpoints", () => {
             filter: filters.BLOCKED_DEVICE_FILTER_ALL
         });
         expect(readers.blockedDevicesPage.mock.calls[0]?.[0]).toBe(ME);
+        await actions.listSessionDevicesPageAction(null, {
+            query: "",
+            filter: filters.SESSION_DEVICE_FILTER_ALL
+        });
+        expect(readers.sessionDevicesPage.mock.calls[0]?.[0]).toEqual({
+            id: ME,
+            sessionId: "here"
+        });
     });
 
     it("hand the reader a normalized search", async () => {

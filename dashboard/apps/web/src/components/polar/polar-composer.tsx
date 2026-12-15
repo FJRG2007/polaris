@@ -20,9 +20,20 @@ import type { Payer } from "@/lib/polar/shared";
 import type { VoiceAvailability } from "@/lib/polar/voice-call";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { BorderBeam } from "@/components/polar/motion/border-beam";
-import { useCallback, useMemo, useRef, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
+import {
+    useCallback,
+    useMemo,
+    useRef,
+    type ReactNode,
+    type Ref,
+    type TextareaHTMLAttributes
+} from "react";
 import { readPromptBudget } from "@/lib/polar/subagents/sizing";
-import { ComposerPlusMenu, isAttachShortcut, type PlusMenuView } from "@/components/polar/composer-plus-menu";
+import {
+    ComposerPlusMenu,
+    isAttachShortcut,
+    type PlusMenuView
+} from "@/components/polar/composer-plus-menu";
 import { ImproveButton } from "@/components/polar/improve-button";
 import { AttachmentList, type AttachmentData } from "@/components/polar/elements/attachments";
 import { DictationButton, VoiceModeButton, type VoiceNotice } from "@/components/polar/polar-voice";
@@ -89,6 +100,7 @@ export function PolarComposer({
     attachId,
     voiceMode,
     views,
+    meter,
     submit,
     streaming = false,
     hidden = false,
@@ -124,6 +136,8 @@ export function PolarComposer({
     voiceMode: ComposerVoiceMode;
     /** The session's panes the "+" menu opens, for a Code session. */
     views?: readonly PlusMenuView[];
+    /** Beside send: how full the context is (`ContextRing`). */
+    meter?: ReactNode;
     submit: {
         busy: boolean;
         disabled: boolean;
@@ -269,6 +283,7 @@ export function PolarComposer({
                         />
                         {picker}
                     </PromptInputTools>
+                    {meter}
                     {/* One button, as in ChatGPT: with nothing typed or attached
                         it starts a voice conversation, and it sends once there is
                         something to send. */}

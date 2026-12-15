@@ -17,6 +17,7 @@ android {
         versionCode 23
         versionName '0.1.22'
         buildConfigField 'boolean', 'SELF_UPDATE', selfUpdate.toString()
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
     sourceSets {
@@ -72,4 +73,8 @@ dependencies {
     // Test only (never in the APK): plain JVM tests for the address and the server check, src/test.
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
+
+    // On an emulator (mobile.yml, "Android key store on an emulator"): the Keystore and WebView are the real ones.
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }

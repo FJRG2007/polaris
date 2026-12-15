@@ -6,20 +6,24 @@ grouping is decided, what a block holds against, and what is not done yet.
 
 ## Status
 
-| Item                                                                                       | State                                       |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| Group sessions by device (header row, count, last active, collapsible)                     | Done                                        |
-| Device id from Polaris Desktop (header on every request to its own server)                 | Done                                        |
-| Device id, system version and domain from the CLI and the Stream Deck plugin               | Done                                        |
-| Old clients keep working and show ungrouped                                                | Done (tested)                               |
-| Sign out every session of a device                                                         | Done                                        |
-| Block / unblock a device (sign-in, session refresh, API key use)                           | Done                                        |
-| Browser extension and browsers grouped under the desktop's device                          | Not done - see "Vouching"                   |
-| A lost device reaches the other accounts signed in on it, and the reporter's organizations | Done - see "Reaching past the account"      |
-| Mobile app and TV device id                                                                | Not done - native builds not available here |
-| Model / phone name from native apps                                                        | Partial - computer name and OS version only |
-| Block a site/domain                                                                        | Not done - see below                        |
-| Locate device                                                                              | Not done - see below                        |
+| Item                                                                                             | State                                         |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| Group sessions by device (header row, count, last active, collapsible)                           | Done                                          |
+| Device id from Polaris Desktop (header on every request to its own server)                       | Done                                          |
+| Device id, system version and domain from the CLI and the Stream Deck plugin                     | Done                                          |
+| Old clients keep working and show ungrouped                                                      | Done (tested)                                 |
+| Sign out every session of a device                                                               | Done                                          |
+| Block / unblock a device (sign-in, session refresh, API key use)                                 | Done                                          |
+| Browser extension and browsers grouped under the desktop's device                                | Not done - see "Vouching"                     |
+| A lost device reaches the other accounts signed in on it, and the reporter's organizations       | Done - see "Reaching past the account"        |
+| Mobile app and TV device id                                                                      | Not done - native builds not available here   |
+| Model / phone name from native apps                                                              | Partial - computer name and OS version only   |
+| Devices kept on record (outlive their sessions), with every address seen on each one             | Done - see "The device registry"              |
+| Search, filter and page the sessions list by device (name, system, browser, app, country)        | Done - account-lists/session-devices.ts       |
+| A device another one takes over is cut off, including streams it already holds open              | Done - see "Paused devices stop being served" |
+| A device's hardware is flagged when it looks like another of the account's, as a confidence only | Done - see "Hardware lookalikes"              |
+| Block a site/domain                                                                              | Not done - see below                          |
+| Locate device                                                                                    | Not done - see below                          |
 
 ## How a device is identified
 
@@ -35,9 +39,78 @@ grouping is decided, what a block holds against, and what is not done yet.
 - The server stores `sha256(userId + "\0" + claim)` (`lib/device-sessions/device-key.ts`)
   on `SessionState.deviceKey` and `ApiKey.clientDeviceKey`, so the value cannot be
   matched across accounts.
-- Grouping (`lib/device-sessions/device-groups.ts`) uses that key only. Names,
-  addresses and systems never group rows; they still feed the existing
-  "same machine" badge, which decides nothing.
+- Grouping (`lib/device-sessions/device-groups.ts`) joins rows only on that key,
+  or on the device on record that the rows' own proofs already name (below). An
+  extension paired with Polaris Desktop (`./device-pairing`) is given the
+  desktop session's key and joins by it too. Nothing weaker joins anything: not
+  a shared computer name, not an extension approved from a browser that reads
+  like its own, and never an address - those would land two people behind one
+  router, or two machines of one account named alike, on one device, and a
+  "sign out this device" press would then reach rows that are not it.
+
+## The device registry
+
+Account > Sessions lists devices, not sessions: `SessionDevice`
+(`lib/device-sessions/device-registry.ts`) is the account's physical devices on
+record, kept in step with whatever is signed in. It outlives its sessions, so a
+laptop signed in again next month continues the same history instead of
+starting a new row.
+
+- **Proof decides which rows are one device, never how alike they look**
+  (`lib/device-sessions/device-union.ts`): the same browser mark, machine mark,
+  device key or phone key. `SessionState.browserMark` and `.machineMark` - the
+  per-browser-profile and per-desktop-install HMACs described under "Reaching
+  past the account" below - now double as joining proofs here, read next to the
+  device key and the phone app's signed key. A row with none of them is a
+  device by itself.
+- Every proof a row carries is written to `SessionDeviceProof`, keyed by
+  account, so a later row with the same proof is placed on the same device
+  without re-deriving anything. Two devices folded together by a proof that
+  turns out to name both (`mergeDevices`) keep the older device's id and
+  history.
+- `SessionDeviceAddress` keeps every address a device has been seen at - up to
+  200, oldest dropped first - with when it was first and last seen there, and
+  the address a session on it moved from mid-use. The sessions list shows the
+  most recent 20 and counts the rest.
+- `label`, `os`, `osVersion`, `browsers`, `apps` and `countries` are written
+  from the member rows each time the registry settles a device, so the list's
+  search and its filters (name, system, browser, app, country, last-seen
+  window) read straight off the device row instead of joining every session,
+  CLI sign-in, extension and vault client it holds.
+- The first, unsearched and unfiltered page of the sessions list also brings
+  the registry in step with everything signed in now (`syncAccountDevices`),
+  which is what places a session that signed in before devices were recorded,
+  and marks a device no longer live once nothing on it is. Every other read -
+  searched, filtered, or paged past the first - only reads what is already on
+  record.
+- The session guard calls the registry after every request
+  (`trackSessionDevice` in `lib/session-guard.ts`), never waited on and never
+  thrown: a session is placed when it has no device yet or what proves its
+  device changed, and a session that moved address has that address kept on
+  its device's history. The worst a lost write does is leave a row on a device
+  of its own until the list is next read.
+
+## Paused devices stop being served
+
+Taking over a seat under the account's signed-in cap (`session-limits.ts`
+`takeOverSeat`) marks the displaced sessions paused, not signed out - but a tab
+left open on a paused device must stop being fed, not keep polling or
+streaming against a seat it no longer holds.
+
+- `lib/session-cutoff.ts` is an in-memory, per-process registry of the live
+  streams a session holds open. `takeOverSeat` calls `cutOffSessions` the
+  moment it pauses a device, ending every stream that session already opened in
+  this process; the browser's reconnect then meets the session guard again,
+  which is where the refusal itself lives.
+- A long-lived response registers with it through `untilShutdown(signal,
+sessionId)` (`lib/shutdown.ts`), which now also aborts when the session it
+  streams to is cut off - wired into every SSE/stream route (chat, mail,
+  notifications, tasks, deploy projects, office, the agent session live feed,
+  Polar's code board).
+- A poll or a stream never claims a seat on its own and never writes to the
+  seat table; a paused device, or one still waiting for one, is turned away
+  (`DEVICES_IN_USE_PATH`) until it takes a seat back with a request a person
+  made.
 
 ## What a block holds against, honestly
 
@@ -51,6 +124,20 @@ grouping is decided, what a block holds against, and what is not done yet.
   modified client. The confirm dialog says this and points to changing the
   password. The device in hand cannot be blocked from itself.
 
+## Hardware lookalikes
+
+- A device whose sessions' hardware reads as another device of the account
+  (`device-sessions/device-recognition`, score at or above `RECOGNIZED_AT`) says
+  so on its row, with the other device and the score. It never joins the two:
+  that takes proof (`device-union`).
+- The screen part is in device pixels with Chromium's page zoom taken out
+  (`chromiumZoom`), so a zoomed tab still reads as its machine.
+- Reach: a different font set or processor count caps a pair on purpose, and
+  engines that limit font detection to system fonts, cap the processor count or
+  answer generic values under fingerprinting protection report those
+  differently on one machine. Those pairs show nothing; Chromium-based browsers
+  among themselves, and private windows, are what it recognizes.
+
 ## Reaching past the account
 
 "Lost or compromised device" (Account > Sessions) also reaches beyond the
@@ -63,10 +150,13 @@ reporting account, through a mark kept apart from the `deviceKey` above:
   value, so the database alone links no two accounts to a person, and only the
   strongest cookie prefix a browser can set on the current transport
   (`__Host-` over HTTPS) is believed.
-- They decide nothing about grouping or blocking; they only let a device
-  reported lost end the _other_ accounts' sessions that carry the same mark -
-  never the account's own sessions elsewhere, never a block, nothing deleted.
-  A session not seen since the marks were recorded carries none and is not
+- They decide nothing about blocking. They do now double as the proof the
+  device registry joins rows on (see "The device registry" above) - but
+  grouping and reaching are two different uses of the same mark: grouping only
+  ever places rows of the _reporting_ account's own devices, while a report of
+  loss reaches the _other_ accounts' sessions that carry the same mark - never
+  the account's own sessions elsewhere, never a block, nothing deleted. A
+  session not seen since the marks were recorded carries none and is not
   reached, which the screen says.
 - The report also tells the owners and administrators of the reporter's
   organizations (at most once a day per member and organization), and lists

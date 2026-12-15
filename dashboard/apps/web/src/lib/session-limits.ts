@@ -20,6 +20,7 @@ import { cache } from "react";
 import * as core from "@polaris/core";
 import { Prisma, prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
+import { cutOffSessions } from "@/lib/session-cutoff";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { recordEndedSession, type EndedReason } from "@/lib/ended-sessions";
 
@@ -335,7 +336,11 @@ async function activeSeat(
         }
         return null;
     }
-    if (!input.touch) return null;
+    // A device another one took over is paused, and so is one still waiting
+    // for a seat: its tabs left open must stop being fed too. A poll or a stream
+    // never claims a seat and never writes here - it is only turned away until
+    // the device takes one back with a request somebody made.
+    if (!input.touch) return state.displacedAt ? DEVICES_IN_USE_PATH : null;
     const cutoff = input.now.getTime() - limits.activeWindowMinutes * 60_000;
     const holdsSeat =
         !input.firstSight && !state.displacedAt && state.lastSeenAt.getTime() >= cutoff;
@@ -402,6 +407,9 @@ export async function takeOverSeat(
             where: { userId: state.userId, sessionId: { in: ids } },
             data: { displacedAt: now }
         });
+        // The streams those devices already hold open end now; reconnecting
+        // meets the guard, which turns a paused device away.
+        cutOffSessions(ids);
     }
     await prisma.sessionState.updateMany({
         where: { sessionId: state.sessionId },
@@ -440,18 +448,22 @@ function clearedWhere(userId: string, sessionId: string) {
 export async function deviceStanding(
     userId: string,
     sessionId: string,
-    mark: string | null
+    marks: readonly string[]
 ): Promise<{ known: boolean; firstDevice: boolean }> {
-    if (mark) {
-        const own = await prisma.riskDevice.findUnique({
-            where: { userId_mark: { userId, mark } },
+    if (marks.length > 0) {
+        // Every mark the device shows (its browser's and its computer's): known
+        // when any of them is, and never while any of them is flagged.
+        const own = await prisma.riskDevice.findMany({
+            where: { userId, mark: { in: [...marks] } },
             select: { flaggedAt: true }
         });
-        if (own) return { known: own.flaggedAt === null, firstDevice: false };
+        if (own.length > 0) {
+            return { known: own.every((row) => row.flaggedAt === null), firstDevice: false };
+        }
         const before = await prisma.sessionState.findFirst({
             where: {
                 ...clearedWhere(userId, sessionId),
-                OR: [{ browserMark: mark }, { machineMark: mark }]
+                OR: [{ browserMark: { in: [...marks] } }, { machineMark: { in: [...marks] } }]
             },
             select: { sessionId: true }
         });
@@ -489,8 +501,8 @@ export async function releaseNewDevice(state: {
     machineMark?: string | null;
 }): Promise<void> {
     try {
-        const mark = state.browserMark ?? state.machineMark ?? null;
-        if (mark) {
+        for (const mark of new Set([state.browserMark, state.machineMark])) {
+            if (!mark) continue;
             await prisma.riskDevice.upsert({
                 where: { userId_mark: { userId: state.userId, mark } },
                 create: { userId: state.userId, mark },

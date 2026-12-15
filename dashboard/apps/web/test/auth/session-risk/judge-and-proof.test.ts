@@ -57,6 +57,8 @@ interface Row {
     policyReasons: unknown;
 }
 const rows = new Map<string, Row>();
+const marks = new Map<string, { browserMark: string | null; machineMark: string | null }>();
+const riskDevices: { userId: string; mark: string; recognition: unknown }[] = [];
 const updates: unknown[] = [];
 const prisma = {
     sessionRisk: {
@@ -101,7 +103,33 @@ const prisma = {
             return { count: 1 };
         }
     },
-    userSecurity: { findUnique: async () => null }
+    userSecurity: { findUnique: async () => null },
+    sessionState: {
+        findUnique: async ({ where }: { where: { sessionId: string } }) =>
+            marks.get(where.sessionId) ?? null
+    },
+    riskDevice: {
+        findMany: async ({ where }: { where: { userId: string; mark?: { notIn: string[] } } }) =>
+            riskDevices.filter(
+                (device) =>
+                    device.userId === where.userId &&
+                    device.recognition !== null &&
+                    !where.mark?.notIn.includes(device.mark)
+            ),
+        updateMany: async ({
+            where,
+            data
+        }: {
+            where: { userId: string; mark: { in: string[] } };
+            data: { recognition: unknown };
+        }) => {
+            const hit = riskDevices.filter(
+                (device) => device.userId === where.userId && where.mark.in.includes(device.mark)
+            );
+            for (const device of hit) device.recognition = data.recognition;
+            return { count: hit.length };
+        }
+    }
 };
 vi.mock("@polaris/db", () => ({ prisma, Prisma: { DbNull: null } }));
 const stepUp = { possible: true, asked: [] as string[] };
@@ -141,7 +169,7 @@ vi.mock("@/lib/same-origin", () => ({ sameOrigin: () => true }));
 vi.mock("@/lib/request-context", () => ({ clientUserAgentPlatform: async () => request.platform }));
 vi.mock("@/lib/session-risk/extension", () => ({ attestationValid: async () => false }));
 
-const { judgeSessionRisk } = await import("../../../src/lib/session-risk/engine");
+const { applyRiskReport, judgeSessionRisk } = await import("../../../src/lib/session-risk/engine");
 const { rotorValue } = await import("../../../src/lib/session-risk/cookies");
 const keys = await import("../../../src/lib/session-risk/keys");
 const route = await import("../../../src/app/api/session/risk/route");
@@ -192,6 +220,8 @@ const judge = (
 
 beforeEach(() => {
     rows.clear();
+    marks.clear();
+    riskDevices.length = 0;
     jar.clear();
     updates.length = 0;
     revoked.length = 0;
@@ -655,5 +685,64 @@ describe("POST /api/session/risk", () => {
         );
         expect(response.status).toBe(409);
         expect(revoked).toEqual([]);
+    });
+});
+
+describe("applyRiskReport hardware recognition", () => {
+    const hardware = {
+        gpu: "d-gpu",
+        fonts: "d-fonts",
+        screen: "d-screen",
+        cores: "d-cores",
+        memory: "d-memory",
+        timezone: "d-timezone",
+        platform: "d-platform",
+        touch: "d-touch",
+        media: "d-media"
+    };
+    const report = {
+        privateMode: null,
+        fingerprint: {},
+        recognition: hardware,
+        extensionAttested: false
+    };
+    const recordedFor = (sessionId: string, userId: string, browserMark: string) => {
+        rows.set(sessionId, row({ sessionId, userId }));
+        marks.set(sessionId, { browserMark, machineMark: null });
+        riskDevices.push({ userId, mark: browserMark, recognition: null });
+        return applyRiskReport(sessionId, new Date(), report);
+    };
+    const recorded = (sessionId: string) =>
+        rows.get(sessionId) as unknown as {
+            recognition: Record<string, string>;
+            recognitionScore: number;
+            recognizedMark: string | null;
+        };
+
+    it("names another device of the account whose hardware reads the same", async () => {
+        await recordedFor("session-desk", "user-a", "mark-desk");
+        await recordedFor("session-a", "user-a", "mark-laptop");
+        expect(recorded("session-a").recognizedMark).toBe("mark-desk");
+        expect(recorded("session-a").recognitionScore).toBe(100);
+    });
+
+    it("never names the session's own device", async () => {
+        await recordedFor("session-a", "user-a", "mark-desk");
+        await applyRiskReport("session-a", new Date(), report);
+        expect(recorded("session-a").recognizedMark).toBeNull();
+        expect(recorded("session-a").recognitionScore).toBe(0);
+    });
+
+    it("stores digests that match nothing in another account", async () => {
+        await recordedFor("session-desk", "user-b", "mark-desk");
+        await recordedFor("session-a", "user-a", "mark-laptop");
+        expect(recorded("session-a").recognizedMark).toBeNull();
+        const mine = recorded("session-a").recognition;
+        const theirs = recorded("session-desk").recognition;
+        expect(Object.keys(mine).sort()).toEqual(Object.keys(hardware).sort());
+        for (const part of Object.keys(hardware)) {
+            expect(mine[part]).not.toBe(theirs[part]);
+            expect(mine[part]).not.toBe(hardware[part as keyof typeof hardware]);
+        }
     });
 });

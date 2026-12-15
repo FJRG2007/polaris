@@ -20,6 +20,7 @@ import * as dropPoints from "@/lib/file-request-service";
 import { ensureShareReachability } from "@/lib/public-reach";
 import { clientIp, hashForLog } from "@/lib/request-context";
 import { invalidateFolderSizes } from "@/lib/drive-folder-size";
+import { forgetItemSizes } from "@/lib/drive/limits-service";
 import type { StorageDriver } from "@polaris/storage";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit-service";
 import { getDriverForConnection, SmbShareRequiredError } from "@/lib/storage-service";
@@ -433,6 +434,10 @@ async function removeFileRequest(
                 // Already gone is what was asked for: most often its owner deleted
                 // the folder before deleting the drop point.
                 await deleteDriveEntryIfPresent(driver, request.destinationPath);
+                await forgetItemSizes(
+                    request.destinationConnectionId,
+                    normalizeRelPath(request.destinationPath)
+                ).catch(() => undefined);
             } finally {
                 await driver.dispose();
             }

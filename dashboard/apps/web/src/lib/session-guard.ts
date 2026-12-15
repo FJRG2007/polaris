@@ -38,7 +38,9 @@ import { reportStolenAddress } from "@/lib/session-risk/firewall";
 import {
     afterStolenSession,
     deviceMarkOf,
+    deviceMarksOf,
     judgeSessionRisk,
+    noteDeviceMarks,
     openSessionRisk,
     type RiskVerdict
 } from "@/lib/session-risk/engine";
@@ -78,6 +80,7 @@ import {
     notifySessionsClosed
 } from "@/lib/notifications/session-events";
 import * as seats from "@/lib/session-limits";
+import * as deviceRegistry from "@/lib/device-sessions/device-registry";
 import { takeContinuation } from "@/lib/handoff-continuation";
 import {
     consumeSessionRotation,
@@ -558,6 +561,19 @@ export async function guardSession({
                 console.error("polaris: could not record the device marks:", error)
             );
     }
+    // The physical device the session is on, for Account > Sessions: placed
+    // once the session row exists, again when what proves its device changes,
+    // and each new address it moves to kept on that device's history. Never
+    // waited on and never fatal - it decides nothing about this request.
+    trackSessionDevice({
+        userId,
+        sessionId,
+        state,
+        marks,
+        claimedKey,
+        moved: state && step?.next.ip && step.next.ip !== (state.ip ?? null) ? step.next.ip : null,
+        changed: markChanges !== null || (claimedKey !== null && claimedKey !== state?.deviceKey)
+    });
 
     // 2. Somebody else holding this session.
     //
@@ -890,6 +906,22 @@ export async function guardSession({
                 data: { ...(stale ? { lastSeenAt: new Date() } : {}), host }
             })
             .catch(() => undefined);
+    }
+    // 7a. The device behind a session that is through every gate is one the
+    //     account knows from now on, under every mark it shows - on the same
+    //     clock as the stamp, and at once when a mark arrives the first request
+    //     did not carry. Never fatal.
+    if (stale || markChanges) {
+        await noteDeviceMarks({
+            userId,
+            sessionId,
+            sessionCreatedAt,
+            marks: {
+                browserMark: marks.browserMark ?? state.browserMark,
+                machineMark: marks.machineMark ?? state.machineMark
+            },
+            risk: state.risk ?? null
+        });
     }
 
     return { ok: true, view: state };
@@ -1265,7 +1297,7 @@ async function createSessionState(input: {
         : await judgeNewDevice({
               userId: input.userId,
               sessionId: input.sessionId,
-              mark: deviceMarkOf(input.marks),
+              marks: deviceMarksOf(input.marks),
               limits: input.limits,
               isAdmin: input.isAdmin,
               signIn,
@@ -1433,7 +1465,7 @@ async function createSessionState(input: {
 async function judgeNewDevice(input: {
     userId: string;
     sessionId: string;
-    mark: string | null;
+    marks: string[];
     limits: EffectiveSessionLimits;
     isAdmin: boolean;
     signIn: CollectedSignIn;
@@ -1448,7 +1480,7 @@ async function judgeNewDevice(input: {
     const { limits } = input;
     if (limits.newDevice === "off" && limits.newDeviceSessionMinutes === null) return null;
     try {
-        const standing = await seats.deviceStanding(input.userId, input.sessionId, input.mark);
+        const standing = await seats.deviceStanding(input.userId, input.sessionId, input.marks);
         if (standing.known) return { known: true, action: "allow", held: null, stepUp: null };
         const rule = limits.newDevice;
         const [hasPasskey, approver] = await Promise.all([
@@ -1495,4 +1527,50 @@ async function judgeNewDevice(input: {
         console.error("polaris: new-device rule not applied:", error);
         return null;
     }
+}
+
+/** Where `guardSession` hands a session's device to the registry; see the call. */
+function trackSessionDevice(input: {
+    userId: string;
+    sessionId: string;
+    state: {
+        ip?: string | null;
+        country?: string | null;
+        deviceId?: string | null;
+        deviceKey?: string | null;
+        mobileKeyId?: string | null;
+        browserMark?: string | null;
+        machineMark?: string | null;
+        lastSeenAt: Date;
+    } | null;
+    marks: { browserMark?: string | null; machineMark?: string | null };
+    claimedKey: string | null;
+    moved: string | null;
+    changed: boolean;
+}): void {
+    const { state } = input;
+    if (state?.deviceId && input.moved) {
+        void deviceRegistry.noteDeviceAddress({
+            userId: input.userId,
+            deviceId: state.deviceId,
+            from: state.ip ?? null,
+            to: input.moved
+        });
+    }
+    // A new session has no row to place yet; its next request places it.
+    if (!state || (state.deviceId && !input.changed)) return;
+    const machine = input.marks.machineMark ?? state.machineMark ?? null;
+    const key = input.claimedKey ?? state.deviceKey ?? null;
+    void deviceRegistry.settleSessionDevice(input.userId, {
+        kind: "session",
+        id: input.sessionId,
+        browserMark: input.marks.browserMark ?? state.browserMark ?? null,
+        machineMark: machine,
+        deviceKey: key,
+        phoneKey: state.mobileKeyId ?? null,
+        app: state.mobileKeyId ? "phone" : machine || key ? "desktop" : "browser",
+        ip: state.ip ?? null,
+        country: state.country ?? null,
+        lastSeenAt: state.lastSeenAt
+    });
 }

@@ -17,7 +17,8 @@ vi.mock("@/components/polar/polar-reach", () => ({
     usePolarReach: () => (polar.missing ? null : polar)
 }));
 
-const { PolarAssist, assistEdgeOf } = await import("@/app/(app)/automations/polar-assist");
+const { PolarAssist, PolarAutomationMenu, assistEdgeOf } =
+    await import("@/app/(app)/automations/polar-assist");
 const { finishedWrites } = await import("@/lib/polar/tool-changes");
 
 const AUTOMATION = "11111111-1111-4111-8111-111111111111";
@@ -107,5 +108,37 @@ describe("what the panel announces", () => {
         ]);
         expect([...found.keys()]).toEqual(["a"]);
         expect(found.get("a")).toEqual({ tool: "automations_update", automationId: AUTOMATION });
+    });
+});
+
+describe("Polar on an automation", () => {
+    const menu = () =>
+        render(
+            <MessagesWrapper>
+                <PolarAutomationMenu automationId={AUTOMATION} />
+            </MessagesWrapper>
+        );
+
+    it("is not drawn for an account Polar is not for", () => {
+        polar.allowed = false;
+        const { container } = menu();
+        expect(container.querySelector("[data-polar-assist]")).toBeNull();
+        polar.allowed = true;
+    });
+
+    it.each([
+        ["Improve it", "improve"],
+        ["Fix what went wrong", "recent runs"]
+    ])("%s asks Polar about this automation, sent at once", async (item, words) => {
+        menu();
+        const trigger = screen.getByRole("button", { name: "Ask Polar about this automation" });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+        await vi.waitFor(() => expect(polar.ask).toHaveBeenCalled());
+        const [quote, draft, send] = polar.ask.mock.calls[0]!;
+        expect(quote).toBe("");
+        expect(send).toBe(true);
+        expect(draft).toContain(AUTOMATION);
+        expect(draft).toContain(words);
     });
 });

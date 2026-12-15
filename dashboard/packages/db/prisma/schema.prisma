@@ -347,6 +347,7 @@ model User {
     twoFactors          TwoFactor[]
     sessionStates       SessionState[]
     riskDevices         RiskDevice[]
+    sessionDevices      SessionDevice[]
     extensionSessions    ExtensionSession[]
     trustedDevices      TrustedDevice[]
     agentRunners        AgentRunner[]
@@ -2321,6 +2322,11 @@ model SessionState {
     limitHeldAt   DateTime?
     displacedAt   DateTime?
     newDeviceRule String?
+    // The physical device this session runs on (SessionDevice), joined only by
+    // cryptographic proof - the same browser mark, machine mark, device key or
+    // phone key (lib/device-sessions/device-registry). Null until resolved,
+    // which the sessions screen reads as a device of its own.
+    deviceId      String?   @db.Uuid
     createdAt  DateTime  @default(now())
 
     session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -2339,6 +2345,81 @@ model SessionState {
     // A lost device reaching the other accounts signed in on it.
     @@index([browserMark])
     @@index([machineMark])
+    @@index([deviceId])
+}
+
+// A physical device an account has used, as Account > Sessions lists it: every
+// session, command-line sign-in, extension and app on it, and every address it
+// has had. Rows join one device only on cryptographic proof that they share it
+// (SessionDeviceProof), never on how alike they look - two laptops of the same
+// model behind one router stay two devices. Outlives its sessions, so a browser
+// signed in again next month continues the same history.
+//
+// label..search are what the list is searched and cut by, written from the
+// member rows each time the list is read (lib/device-sessions/device-registry);
+// `facts` is what the native clients on it reported about the computer itself
+// (system version, hostname, app versions).
+model SessionDevice {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    userId      String   @db.Uuid
+    // The computer's own name, where a native client read it. Never a guess.
+    label       String?
+    // The system family (Windows, macOS, ...) and, where a native client said, its version.
+    os          String?
+    osVersion   String?
+    // Space-separated, lowercased, with a leading and trailing space so a cut
+    // matches a whole word: " chrome firefox ", " browser desktop cli ".
+    browsers    String   @default(" ")
+    apps        String   @default(" ")
+    // Space-separated country codes it has been seen from, and the lowercased
+    // text a search matches: names, systems, browsers, addresses, countries.
+    countries   String   @default(" ")
+    search      String   @default("")
+    facts       Json     @default("{}")
+    // Whether it has anything signed in right now; only those are listed.
+    live        Boolean  @default(true)
+    firstSeenAt DateTime @default(now())
+    lastSeenAt  DateTime @default(now())
+
+    user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+    proofs    SessionDeviceProof[]
+    addresses SessionDeviceAddress[]
+
+    @@index([userId, live, lastSeenAt])
+}
+
+// What proves a row is on a device: kind is browser (the HMAC browser mark),
+// machine (the HMAC machine mark), key (the per-account device key), phone (a
+// phone app key that signed a challenge), or a row of its own - cli, extension,
+// client - for a row that carries none of them and so is a device by itself.
+// Every value is already a keyed hash or a row id, never a raw identifier.
+model SessionDeviceProof {
+    userId   String @db.Uuid
+    kind     String
+    value    String
+    deviceId String @db.Uuid
+
+    device SessionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+    @@id([userId, kind, value])
+    @@index([deviceId])
+}
+
+// Every address a device has been seen at, with when, where, and the address it
+// moved here from when a session on it changed networks mid-use.
+model SessionDeviceAddress {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    deviceId    String   @db.Uuid
+    ip          String
+    country     String?
+    movedFrom   String?
+    firstSeenAt DateTime @default(now())
+    lastSeenAt  DateTime @default(now())
+
+    device SessionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+    @@unique([deviceId, ip])
+    @@index([deviceId, lastSeenAt])
 }
 
 // What the session risk engine knows about one session (lib/session-risk and
@@ -2375,6 +2456,13 @@ model SessionRisk {
     // issued with, and the last few addresses it was used from.
     privateMode  Boolean?
     fingerprint  Json?
+    // Hardware recognition (device-sessions/device-recognition): the keyed
+    // hardware vector this session reported, how much it looks like another
+    // device of the account (0-100) and that device's mark when it reads as the
+    // same. A confidence for the screens, never a decision.
+    recognition      Json?
+    recognitionScore Int?
+    recognizedMark   String?
     addressTrail Json     @default("[]")
     // The decision and why: score 0-100, low | elevated | high, the codes that
     // produced it, the device's trust state (new | known | trusted | flagged),
@@ -2408,6 +2496,8 @@ model RiskDevice {
     // When a session on it was revoked as stolen, and why.
     flaggedAt     DateTime?
     flaggedReason String?
+    // The last keyed hardware vector a session on it reported, for recognizing it from another browser.
+    recognition   Json?
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2779,6 +2869,11 @@ model DriveItemMeta {
     // uploads, dashboard uploads, new files/folders, copies). Null for items that
     // predate Polaris or were created out of band. Follows the item on move/rename.
     creatorId    String?  @db.Uuid
+    // Bytes this item took when Polaris last wrote it, for the creator's Drive
+    // storage usage. Null until measured (items written before it was recorded
+    // are measured in the background); 0 for folders and once Polaris deleted
+    // the item for good. Follows the item into the bin and back.
+    size         BigInt?
     icon         String?
     iconColor    String?
     note         String?
@@ -2789,6 +2884,7 @@ model DriveItemMeta {
 
     @@unique([connectionId, path])
     @@index([ownerId])
+    @@index([creatorId])
 }
 
 // Measured size of everything under a folder. This is a derived measurement, not
@@ -7327,6 +7423,8 @@ model Organization {
     modelMarketPicks  ModelMarketPick[]
     polarGatewayProfiles PolarGatewayProfile[]
     polarGatewayTokens   PolarGatewayToken[]
+    modelKeys            UserModelKey[]
+    modelKeyStrategies   ModelKeyStrategy[]
     cloudAccounts     CloudAccount[]
     remoteNetworkPaths RemoteNetworkPath[]
     automations       Automation[]
@@ -9615,6 +9713,15 @@ model UserModelKey {
     id              String   @id @default(uuid(7)) @db.Uuid
     // Whose key it is, or null for the deployment's own.
     userId          String?  @db.Uuid
+    // The organization that owns it, when it is an organization's key; userId
+    // is then null. Null on every account and deployment key. An organization's
+    // keys are tried after a person's own and before the deployment's, and only
+    // for a call acting for that organization.
+    orgId           String?  @db.Uuid
+    // Who may spend a deployment or organization key, as stringified JSON
+    // (`lib/agents/key-audience.ts`): groups, roles, teams and organization
+    // roles. "" is everyone, which is what every key stored before this reads.
+    audience        String   @default("")
     // The provider's integration slug, e.g. `anthropic`, `groq`.
     provider        String
     // What its owner calls it. Unique across the whole account, not per provider:
@@ -9685,11 +9792,15 @@ model UserModelKey {
     updatedAt       DateTime @updatedAt
 
     user         User?                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+    org          Organization?          @relation(fields: [orgId], references: [id], onDelete: Cascade)
     budgetAlerts ModelKeyBudgetAlert[]
 
     @@unique([userId, name])
     @@unique([userId, provider, secretFingerprint])
     @@index([userId, priority])
+    // An organization's keys in order. Its names and credentials are kept
+    // single by partial unique indexes the migration adds.
+    @@index([orgId, priority])
     // Keys by provider, for the count shown before a custom provider is removed.
     @@index([provider])
     // The daily expiry sweep reads by date across every account.
@@ -9717,18 +9828,24 @@ model ModelKeyBudgetAlert {
 
 // How Polar spreads calls over one owner's keys for one provider: "failover"
 // (the first healthy key in order, the default when no row exists),
-// "round_robin" or "least_used". `userId` null is the deployment's own keys;
-// the migration adds the partial unique index that makes that row single.
+// "round_robin" or "least_used". `userId` and `orgId` both null is the
+// deployment's own keys; the migrations add the partial unique indexes that make
+// that row, and each organization's row, single.
 model ModelKeyStrategy {
     id        String   @id @default(uuid(7)) @db.Uuid
     userId    String?  @db.Uuid
+    // Set for an organization's keys (userId null); kept single per provider by
+    // a partial unique index the migration adds.
+    orgId     String?  @db.Uuid
     provider  String
     strategy  String   @default("failover")
     updatedAt DateTime @updatedAt
 
-    user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+    user User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+    org  Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
     @@unique([userId, provider])
+    @@index([orgId])
 }
 
 // One model a provider serves, as its public catalog describes it.
@@ -10333,6 +10450,11 @@ model AgentSession {
     // When the person who started it took it out of Polar's Code history. The
     // session stays, listed in Agents: it is a record of work that happened.
     polarHiddenAt DateTime?
+    // When Polaris stopped it on its own to free a slot for the account
+    // (`makeRoom`), rather than somebody stopping it. Null for a session a
+    // person stopped, and cleared when it starts again: only a session a person
+    // stopped refuses a message nobody typed.
+    retiredAt     DateTime?
     // The starter's own labels, lowercased, at most SESSION_TAGS_MAX of them
     // (lib/agents/session-tags.ts). Only the starter sees or changes them.
     tags          String[]  @default([])
@@ -13940,6 +14062,13 @@ model Camera {
     /// reach: that machine holds the RTSP connection on its own LAN and the
     /// stream comes back over the channel Polaris already has to it.
     reachVia      String  @default("direct")
+    /// The route carrying the camera right now, chosen by the route manager
+    /// (`direct` or `server:<hostId>`). Null means the one `reachVia` names,
+    /// which is where every camera added before routes existed stays until
+    /// that route fails and another one is measured working.
+    activeRoute    String?
+    /// When `activeRoute` last changed; null for never.
+    routeChangedAt DateTime?
     /// The DeployTarget running the relay that holds this camera's connection.
     /// Null until the first viewer, which is what keeps an added-but-never-opened
     /// camera from costing anything.
@@ -22860,6 +22989,9 @@ model DriveE2eeNode {
     versionId  String?   @db.Uuid
     blobId     String?   @db.Uuid
     sealedSize BigInt?
+    // Files only: a small preview made on the uploading device, sealed under
+    // the thumbnail key derived from the content key. Opaque here.
+    thumbnail  Bytes?
     // The writer's Ed25519 signature over the folder or version record.
     signature  Bytes
     createdAt  DateTime  @default(now())
@@ -23430,4 +23562,34 @@ model TransferRequest {
     @@index([toUserId, expiresAt])
     @@index([fromUserId])
     @@index([expiresAt])
+}
+
+// A Drive limit set for one user, group, role or organization, overriding the
+// instance defaults (`drive.limits` in Setting). `limits` is JSON: a key that
+// is absent inherits, null is unlimited, a number is the cap in bytes.
+// Precedence when resolving a user's limits: user > group > role > org > default.
+model DriveLimitOverride {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    /// user | group | role | org
+    scope     String
+    subjectId String   @db.Uuid
+    limits    String
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([scope, subjectId])
+    @@index([scope])
+}
+
+// Room one Drive write holds against its user's storage cap while its bytes
+// arrive, so writes running at once cannot each see the same room left.
+// Deleted when the write lands; `expiresAt` frees one a crashed write left.
+model DriveUploadReservation {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    bytes     BigInt
+    expiresAt DateTime
+    createdAt DateTime @default(now())
+
+    @@index([userId, expiresAt])
 }

@@ -111,14 +111,21 @@ async function talkTarget(
 ): Promise<{ endpoint: RelayEndpoint; serverId: string; codec: TalkCodec }> {
     const camera = await prisma.camera.findFirst({
         where: { id: cameraId, installedAppId },
-        select: { vendor: true, reachVia: true, enabled: true, privacy: true, mainPath: true }
+        select: {
+            vendor: true,
+            reachVia: true,
+            activeRoute: true,
+            enabled: true,
+            privacy: true,
+            mainPath: true
+        }
     });
     if (!camera) throw new HomeError("Camera not found");
     const support = talkSupport(camera.vendor);
     if (support === "no") throw new HomeError(CANNOT_TALK);
     if (!camera.enabled) throw new HomeError("This camera is switched off");
     if (camera.privacy) throw new HomeError("This camera is private");
-    const serverId = relayServerFor(camera.reachVia);
+    const serverId = relayServerFor(camera.reachVia, camera.activeRoute);
     const endpoint = await relayEndpoint(serverId);
     if (!endpoint) throw new HomeError("The camera relay is still starting");
     const codec = talkCodecFor(support, await cameraMedias(endpoint, cameraId));

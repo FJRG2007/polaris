@@ -30,7 +30,8 @@ export type ActionState = (typeof ACTION_STATES)[number];
  * says those in one line too); edits; the web; subagents; one MCP server's
  * tools; the to-do list. Any other tool folds only with itself.
  */
-export type ActionFamily = "command" | "explore" | "edit" | "web" | "task" | "todo" | "mcp" | "other";
+export type ActionFamily =
+    "command" | "explore" | "edit" | "web" | "task" | "todo" | "mcp" | "other";
 
 export interface TodoItem {
     readonly text: string;
@@ -128,7 +129,9 @@ const FAMILY_OF: Readonly<Record<steps.CodeStepVerb, ActionFamily>> = {
 };
 
 function record(value: unknown): Record<string, unknown> | null {
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
 }
 
 function text(value: unknown): string | null {
@@ -173,16 +176,22 @@ function parsedInput(input: unknown): { object: Record<string, unknown> | null; 
 /** What came back, as text, with a command's parts apart when it gave them. */
 function readOutput(output: unknown): { text: string; stderr: string; exitCode: number | null } {
     if (output === undefined || output === null) return { text: "", stderr: "", exitCode: null };
-    if (typeof output === "string") return { text: steps.stepOutputText(output), stderr: "", exitCode: null };
+    if (typeof output === "string")
+        return { text: steps.stepOutputText(output), stderr: "", exitCode: null };
     const value = record(output);
     if (value) {
         const stdout = text(value.stdout);
         const stderr = text(value.stderr) ?? "";
         const exitCode = count(value.exitCode) ?? count(value.exit_code) ?? count(value.code);
         if (stdout !== null || stderr || exitCode !== null) {
-            return { text: steps.stepOutputText(stdout ?? text(value.text) ?? ""), stderr: stderr.trimEnd(), exitCode };
+            return {
+                text: steps.stepOutputText(stdout ?? text(value.text) ?? ""),
+                stderr: stderr.trimEnd(),
+                exitCode
+            };
         }
-        const said = text(value.text) ?? text(value.output) ?? text(value.result) ?? text(value.content);
+        const said =
+            text(value.text) ?? text(value.output) ?? text(value.result) ?? text(value.content);
         if (said !== null) return { text: steps.stepOutputText(said), stderr: "", exitCode: null };
     }
     try {
@@ -196,14 +205,29 @@ function readOutput(output: unknown): { text: string; stderr: string; exitCode: 
  *  the end of the output is looked at, so a long log costs nothing. */
 function exitCodeIn(output: string): number | null {
     const tail = output.slice(-200);
-    const found = /(?:^|\n)\s*(?:Exit code|exit code|exited with code|Exit status)[:\s]+(-?\d+)\s*$/.exec(tail);
+    const found =
+        /(?:^|\n)\s*(?:Exit code|exit code|exited with code|Exit status)[:\s]+(-?\d+)\s*$/.exec(
+            tail
+        );
     if (found) return Number(found[1]);
     const head = /^Exit code (-?\d+)\b/.exec(output.slice(0, 40));
     return head ? Number(head[1]) : null;
 }
 
+/** A command's exit code from what it returned, when it says one. Pure. */
+export function commandExitOf(output: unknown): number | null {
+    const read = readOutput(output);
+    return read.exitCode ?? exitCodeIn(read.text);
+}
+
 function readTodos(source: Record<string, unknown> | null): TodoItem[] {
-    const list = source ? (Array.isArray(source.todos) ? source.todos : Array.isArray(source.plan) ? source.plan : null) : null;
+    const list = source
+        ? Array.isArray(source.todos)
+            ? source.todos
+            : Array.isArray(source.plan)
+              ? source.plan
+              : null
+        : null;
     if (!list) return [];
     const found: TodoItem[] = [];
     for (const item of list.slice(0, TODOS_MOST)) {
@@ -219,14 +243,30 @@ function readTodos(source: Record<string, unknown> | null): TodoItem[] {
     return found;
 }
 
-function readEdits(source: Record<string, unknown> | null, verb: steps.CodeStepVerb): ActionStep["edits"] {
+function readEdits(
+    source: Record<string, unknown> | null,
+    verb: steps.CodeStepVerb
+): ActionStep["edits"] {
     if (!source) return [];
-    const clip = (value: string) => (value.length > EDIT_CHARS ? value.slice(0, EDIT_CHARS) : value);
+    const clip = (value: string) =>
+        value.length > EDIT_CHARS ? value.slice(0, EDIT_CHARS) : value;
     const one = (value: Record<string, unknown> | null) => {
         if (!value) return null;
-        const before = typeof value.old_string === "string" ? value.old_string : typeof value.oldText === "string" ? value.oldText : null;
-        const after = typeof value.new_string === "string" ? value.new_string : typeof value.newText === "string" ? value.newText : null;
-        return before !== null && after !== null ? { before: clip(before), after: clip(after) } : null;
+        const before =
+            typeof value.old_string === "string"
+                ? value.old_string
+                : typeof value.oldText === "string"
+                  ? value.oldText
+                  : null;
+        const after =
+            typeof value.new_string === "string"
+                ? value.new_string
+                : typeof value.newText === "string"
+                  ? value.newText
+                  : null;
+        return before !== null && after !== null
+            ? { before: clip(before), after: clip(after) }
+            : null;
     };
     if (Array.isArray(source.edits)) {
         return source.edits.flatMap((edit) => {
@@ -236,7 +276,8 @@ function readEdits(source: Record<string, unknown> | null, verb: steps.CodeStepV
     }
     const single = one(source);
     if (single) return [single];
-    if (verb === "write" && typeof source.content === "string") return [{ before: "", after: clip(source.content) }];
+    if (verb === "write" && typeof source.content === "string")
+        return [{ before: "", after: clip(source.content) }];
     return [];
 }
 
@@ -255,7 +296,10 @@ function readArgs(source: Record<string, unknown> | null): (readonly [string, st
                 }
             }
             shown = shown.replace(/\s+/g, " ").trim();
-            return [key, shown.length > ARG_CHARS ? `${shown.slice(0, ARG_CHARS - 1)}…` : shown] as const;
+            return [
+                key,
+                shown.length > ARG_CHARS ? `${shown.slice(0, ARG_CHARS - 1)}…` : shown
+            ] as const;
         });
 }
 
@@ -286,7 +330,9 @@ export interface RawAction {
     readonly kind?: steps.CodeStepKind;
     /** What the caller already read out of the input (a chat's repository
      *  read names its path; a web read its address). */
-    readonly fields?: Partial<Pick<ActionStep, "command" | "path" | "query" | "url" | "pattern" | "description">>;
+    readonly fields?: Partial<
+        Pick<ActionStep, "command" | "path" | "query" | "url" | "pattern" | "description">
+    >;
 }
 
 /** A call as one step of the display. Cheap: reads the input, keeps the
@@ -294,39 +340,63 @@ export interface RawAction {
  *  step that is opened. Pure. */
 export function actionOf(raw: RawAction): ActionStep {
     const mcp = mcpToolOf(raw.name);
-    const verb = raw.verb ?? steps.verbOfStep({ name: raw.name, kind: raw.kind ?? steps.stepKindOf(raw.name) });
+    const verb =
+        raw.verb ??
+        steps.verbOfStep({ name: raw.name, kind: raw.kind ?? steps.stepKindOf(raw.name) });
     const family: ActionFamily = mcp && verb === "other" ? "mcp" : FAMILY_OF[verb];
     const { object, text: inputText } = parsedInput(raw.input);
     // A stored step keeps only the part of its input a person knows it by.
     const bare = object === null && typeof raw.input === "string" ? raw.input.trim() : "";
     const output = readOutput(raw.output);
     const failed = raw.state === "failed";
-    const exitCode = output.exitCode ?? (family === "command" ? exitCodeIn(failed ? (raw.error ?? output.text) : output.text) : null);
+    const exitCode =
+        output.exitCode ??
+        (family === "command"
+            ? exitCodeIn(failed ? (raw.error ?? output.text) : output.text)
+            : null);
     const fields = raw.fields ?? {};
     const command =
         fields.command ??
         (family === "command"
             ? (firstText(object, ["command", "cmd"]) ??
-              (Array.isArray(object?.command) ? (object.command as unknown[]).filter((part) => typeof part === "string").join(" ") || null : null) ??
+              (Array.isArray(object?.command)
+                  ? (object.command as unknown[])
+                        .filter((part) => typeof part === "string")
+                        .join(" ") || null
+                  : null) ??
               (bare || steps.stepCommand({ name: raw.name, input: "" }) || null))
             : null);
-    const pathKeys = ["file_path", "path", "notebook_path", "filePath", "absolute_path", "target_file"];
+    const pathKeys = [
+        "file_path",
+        "path",
+        "notebook_path",
+        "filePath",
+        "absolute_path",
+        "target_file"
+    ];
     const path =
         fields.path ??
         firstText(object, pathKeys) ??
         // Codex's patch names the files it touched (`codex/normalize.ts`).
-        (Array.isArray(object?.files) && object.files.length > 0 && object.files.every((file) => typeof file === "string")
+        (Array.isArray(object?.files) &&
+        object.files.length > 0 &&
+        object.files.every((file) => typeof file === "string")
             ? (object.files as string[]).join(", ")
             : null) ??
-        (bare &&(family === "edit" || verb === "read" || verb === "list") ? bare : null);
+        (bare && (family === "edit" || verb === "read" || verb === "list") ? bare : null);
     const offset = count(object?.offset) ?? count(object?.start_line) ?? count(object?.line);
     const limit = count(object?.limit);
     const end = count(object?.end_line);
     const range =
         offset !== null || limit !== null
-            ? { from: Math.max(1, offset ?? 1), to: end ?? (limit !== null ? Math.max(1, offset ?? 1) + limit - 1 : null) }
+            ? {
+                  from: Math.max(1, offset ?? 1),
+                  to: end ?? (limit !== null ? Math.max(1, offset ?? 1) + limit - 1 : null)
+              }
             : null;
-    const patchText = firstText(object, ["patch", "diff"]) ?? (typeof raw.input === "string" && /^\*\*\* Begin Patch/.test(bare) ? bare : null);
+    const patchText =
+        firstText(object, ["patch", "diff"]) ??
+        (typeof raw.input === "string" && /^\*\*\* Begin Patch/.test(bare) ? bare : null);
     return {
         id: raw.id,
         name: raw.name,
@@ -334,13 +404,27 @@ export function actionOf(raw: RawAction): ActionStep {
         family,
         state: raw.state,
         title: raw.title ?? null,
-        description: fields.description ?? (family === "command" || family === "task" ? firstText(object, ["description"]) : null) ?? (family === "task" && bare ? bare : null),
+        description:
+            fields.description ??
+            (family === "command" || family === "task"
+                ? firstText(object, ["description"])
+                : null) ??
+            (family === "task" && bare ? bare : null),
         command,
         path,
         range,
-        pattern: fields.pattern ?? firstText(object, ["pattern", "regex", "glob_pattern"]) ?? (bare && (verb === "grep" || verb === "glob") ? bare : null),
-        query: fields.query ?? firstText(object, ["query", "q", "search_term"]) ?? (bare && verb === "webSearch" ? bare : null),
-        url: fields.url ?? firstText(object, ["url", "uri"]) ?? (bare && verb === "webFetch" ? bare : null),
+        pattern:
+            fields.pattern ??
+            firstText(object, ["pattern", "regex", "glob_pattern"]) ??
+            (bare && (verb === "grep" || verb === "glob") ? bare : null),
+        query:
+            fields.query ??
+            firstText(object, ["query", "q", "search_term"]) ??
+            (bare && verb === "webSearch" ? bare : null),
+        url:
+            fields.url ??
+            firstText(object, ["url", "uri"]) ??
+            (bare && verb === "webFetch" ? bare : null),
         server: mcp?.server ?? null,
         tool: mcp?.tool ?? null,
         args: family === "mcp" || family === "other" ? readArgs(object) : [],
@@ -359,7 +443,11 @@ export function actionOf(raw: RawAction): ActionStep {
 }
 
 /** A Code session's stored step as one step of the display. */
-export function actionFromCode(step: steps.CodeToolStep, id: string, at: string | null): ActionStep {
+export function actionFromCode(
+    step: steps.CodeToolStep,
+    id: string,
+    at: string | null
+): ActionStep {
     const started = at ? Date.parse(at) : Number.NaN;
     return actionOf({
         id,
@@ -377,11 +465,20 @@ export function actionFromCode(step: steps.CodeToolStep, id: string, at: string 
 /** The display's step back as the stored shape `step-words.ts` reads. */
 export function codeStepOf(step: ActionStep): steps.CodeToolStep {
     const stored: steps.CodeStepState =
-        step.state === "running" || step.state === "waiting" ? "running" : step.state === "denied" ? "ended" : step.state;
+        step.state === "running" || step.state === "waiting"
+            ? "running"
+            : step.state === "denied"
+              ? "ended"
+              : step.state;
     const input =
         step.family === "command"
             ? (step.command ?? "")
-            : (step.path ?? step.pattern ?? step.query ?? step.url ?? (step.family === "task" ? step.description : null) ?? step.input);
+            : (step.path ??
+              step.pattern ??
+              step.query ??
+              step.url ??
+              (step.family === "task" ? step.description : null) ??
+              step.input);
     return {
         name: step.name,
         kind: step.family === "command" ? "command" : steps.stepKindOf(step.name),
@@ -434,7 +531,8 @@ export function groupState(group: ActionGroup): ActionState {
 export function groupStart(group: ActionGroup): number | null {
     let start: number | null = null;
     for (const step of group.steps) {
-        if (step.startedAt !== null && (start === null || step.startedAt < start)) start = step.startedAt;
+        if (step.startedAt !== null && (start === null || step.startedAt < start))
+            start = step.startedAt;
     }
     return start;
 }
@@ -488,14 +586,25 @@ function sentence(value: string): string {
 /** A step's one line, the way a row or a single-step group says it: the
  *  caller's words, else the model's description of a command or a subagent,
  *  else the words of the table (`step-words.ts`). */
-export function stepSaid(t: Translate, step: ActionStep, line: (step: steps.CodeToolStep) => string): string {
+export function stepSaid(
+    t: Translate,
+    step: ActionStep,
+    line: (step: steps.CodeToolStep) => string
+): string {
     if (step.title) return step.title;
-    if (step.description && (step.family === "command" || step.family === "task")) return step.description;
+    if (step.description && (step.family === "command" || step.family === "task"))
+        return step.description;
     if (step.family === "mcp" && step.tool) {
         const human = steps.humanToolName(step.name);
-        return t("actionDisplay.mcp.one", { tool: human.label, server: human.source || step.server || "" });
+        return t("actionDisplay.mcp.one", {
+            tool: human.label,
+            server: human.source || step.server || ""
+        });
     }
-    if (step.family === "todo") return t(isLive(step) ? "actionDisplay.group.todo.running" : "actionDisplay.group.todo.done");
+    if (step.family === "todo")
+        return t(
+            isLive(step) ? "actionDisplay.group.todo.running" : "actionDisplay.group.todo.done"
+        );
     return line(codeStepOf(step));
 }
 
@@ -536,14 +645,20 @@ export function groupSummary(
             return t(`actionDisplay.group.todo.${tense}`);
         case "mcp": {
             const human = steps.humanToolName(members[0]!.name);
-            return t(`actionDisplay.group.mcp.${tense}`, { server: human.source || members[0]!.server || "", count: n });
+            return t(`actionDisplay.group.mcp.${tense}`, {
+                server: human.source || members[0]!.server || "",
+                count: n
+            });
         }
         case "explore": {
             const order: ExploreVerb[] = ["read", "list", "grep", "glob"];
             const parts = order.flatMap((verb) => {
                 const of = counted.filter((step) => step.verb === verb);
                 if (of.length === 0) return [];
-                const amount = verb === "read" ? new Set(of.map((step) => step.path ?? step.id)).size : of.length;
+                const amount =
+                    verb === "read"
+                        ? new Set(of.map((step) => step.path ?? step.id)).size
+                        : of.length;
                 return [t(`actionDisplay.group.${verb}.${tense}`, { count: amount })];
             });
             return sentence(join(parts));
@@ -551,14 +666,24 @@ export function groupSummary(
         case "edit": {
             const files = new Set(counted.map((step) => step.path ?? step.id));
             if (files.size === 1 && counted[0]!.path) {
-                const verb = counted.every((step) => step.verb === "write") ? "write" : counted.every((step) => step.verb === "delete") ? "delete" : "edit";
-                return t(`actionDisplay.group.${verb}.${tense}One`, { file: baseName(counted[0]!.path) });
+                const verb = counted.every((step) => step.verb === "write")
+                    ? "write"
+                    : counted.every((step) => step.verb === "delete")
+                      ? "delete"
+                      : "edit";
+                return t(`actionDisplay.group.${verb}.${tense}One`, {
+                    file: baseName(counted[0]!.path)
+                });
             }
             const order: EditVerb[] = ["edit", "write", "delete"];
             const parts = order.flatMap((verb) => {
                 const of = counted.filter((step) => step.verb === verb);
                 if (of.length === 0) return [];
-                return [t(`actionDisplay.group.${verb}.${tense}`, { count: new Set(of.map((step) => step.path ?? step.id)).size })];
+                return [
+                    t(`actionDisplay.group.${verb}.${tense}`, {
+                        count: new Set(of.map((step) => step.path ?? step.id)).size
+                    })
+                ];
             });
             return sentence(join(parts));
         }
@@ -566,12 +691,17 @@ export function groupSummary(
             const order: WebVerb[] = ["webSearch", "webFetch"];
             const parts = order.flatMap((verb) => {
                 const of = counted.filter((step) => step.verb === verb);
-                return of.length === 0 ? [] : [t(`actionDisplay.group.${verb}.${tense}`, { count: of.length })];
+                return of.length === 0
+                    ? []
+                    : [t(`actionDisplay.group.${verb}.${tense}`, { count: of.length })];
             });
             return sentence(join(parts));
         }
         default:
-            return t("actionDisplay.group.other", { label: stepSaid(t, members[0]!, line), count: n });
+            return t("actionDisplay.group.other", {
+                label: stepSaid(t, members[0]!, line),
+                count: n
+            });
     }
 }
 
@@ -618,7 +748,9 @@ export function outputFacts(step: ActionStep): OutputFacts {
     }
     let sources: string[] = [];
     if (step.family === "web" && body) {
-        sources = [...new Set(body.slice(0, 200_000).match(/https?:\/\/[^\s)"'\]>]+/g) ?? [])].slice(0, HITS_SHOWN);
+        sources = [
+            ...new Set(body.slice(0, 200_000).match(/https?:\/\/[^\s)"'\]>]+/g) ?? [])
+        ].slice(0, HITS_SHOWN);
     }
     return { lines, hits, hitCount, sources };
 }
@@ -655,7 +787,12 @@ export function outputExcerpt(
     body: string,
     lines: number,
     chars: number
-): { readonly shown: string; readonly total: number; readonly hidden: number; readonly clipped: boolean } {
+): {
+    readonly shown: string;
+    readonly total: number;
+    readonly hidden: number;
+    readonly clipped: boolean;
+} {
     if (!body) return { shown: "", total: 0, hidden: 0, clipped: false };
     let end = 0;
     let taken = 0;

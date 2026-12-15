@@ -22,7 +22,12 @@ import * as acpProviders from "./acp/providers";
 import { generateToken, hashToken } from "@polaris/core/tokens";
 import { readSessionCursor } from "./session-cursor";
 import { NATIVE_ENGINE } from "@/lib/polar/native/engine-choice";
-import { GENERAL_SCOPE, getPlatformAgentDefaults, scopeOf, withTierGate } from "./agent-defaults-service";
+import {
+    GENERAL_SCOPE,
+    getPlatformAgentDefaults,
+    scopeOf,
+    withTierGate
+} from "./agent-defaults-service";
 import { clearSessionWaiting, noticeSessionEnded, noticeSessionWaiting } from "./agent-notices";
 import * as subagents from "./session-subagents";
 
@@ -44,7 +49,9 @@ import * as subagents from "./session-subagents";
  */
 /** A stored place, read back. Anything unknown is the box, as before. */
 function readPlace(raw: string): core.AgentSessionPlace {
-    return (core.AGENT_SESSION_PLACES as readonly string[]).includes(raw) ? (raw as core.AgentSessionPlace) : "local";
+    return (core.AGENT_SESSION_PLACES as readonly string[]).includes(raw)
+        ? (raw as core.AgentSessionPlace)
+        : "local";
 }
 
 export class SessionRefusal extends Error {
@@ -157,6 +164,8 @@ export interface SessionView {
     readonly turnFailed?: boolean;
     /** Taken out of the starter's Polar history (archived). */
     readonly archived?: boolean;
+    /** Stopped by Polaris to free a slot, not by a person. */
+    readonly retired?: boolean;
     /** What its transcript says it spent. Zero for an agent whose transcript
      *  reports nothing; `costUsd` null while no counted turn had a priced model. */
     readonly usage: SessionUsage;
@@ -251,6 +260,7 @@ const VIEW_SELECT = {
     tags: true,
     turnFailedAt: true,
     polarHiddenAt: true,
+    retiredAt: true,
     tokensIn: true,
     tokensOut: true,
     costUsd: true,
@@ -303,6 +313,7 @@ type SessionRecord = {
     tags?: string[];
     turnFailedAt?: Date | null;
     polarHiddenAt?: Date | null;
+    retiredAt?: Date | null;
     tokensIn: number;
     tokensOut: number;
     costUsd: number | null;
@@ -372,6 +383,7 @@ function toView(record: SessionRecord): SessionView {
         tags: record.tags ?? [],
         turnFailed: Boolean(record.turnFailedAt),
         archived: Boolean(record.polarHiddenAt),
+        retired: Boolean(record.retiredAt),
         usage: {
             tokensIn: record.tokensIn ?? 0,
             tokensOut: record.tokensOut ?? 0,
@@ -567,7 +579,10 @@ export async function createSession(
             modelPayer: input.modelChoice?.payer ?? null,
             hostId: input.hostId,
             runnerId: input.place === "computer" ? (input.runnerId ?? null) : null,
-            localFolder: input.place === "computer" && input.runnerId ? (input.localFolder ?? "").slice(0, 1000) : "",
+            localFolder:
+                input.place === "computer" && input.runnerId
+                    ? (input.localFolder ?? "").slice(0, 1000)
+                    : "",
             baseRef: input.baseRef,
             branch: createdSessionBranch(id, input.repoId, input.title),
             taskId: input.taskId,
@@ -627,6 +642,7 @@ export async function reopenSessionRecord(sessionId: string): Promise<boolean> {
             error: null,
             detail: "",
             finishedAt: null,
+            retiredAt: null,
             containerId: null,
             // This run's own clock. `startedAt` is when it was asked to start,
             // which is its place in the queue (`queueKey`) and what the silence
@@ -650,9 +666,12 @@ export async function reopenSessionRecord(sessionId: string): Promise<boolean> {
  * finished session's credential being replayed to write events into a screen
  * nobody is watching any more.
  */
-export async function sessionForToken(
-    token: string
-): Promise<{ id: string; state: core.AgentSessionState; taskId: string | null; cli: string } | null> {
+export async function sessionForToken(token: string): Promise<{
+    id: string;
+    state: core.AgentSessionState;
+    taskId: string | null;
+    cli: string;
+} | null> {
     if (!token) return null;
     const record = await prisma.agentSession.findUnique({
         where: { tokenHash: hashToken(token) },
@@ -671,7 +690,9 @@ export async function sessionForToken(
  * reports events and nothing more, so a token leaked from one of those
  * containers cannot spend anybody's models.
  */
-export async function nativeSessionForToken(token: string): Promise<{ id: string; userId: string } | null> {
+export async function nativeSessionForToken(
+    token: string
+): Promise<{ id: string; userId: string } | null> {
     if (!token) return null;
     const record = await prisma.agentSession.findUnique({
         where: { tokenHash: hashToken(token) },
@@ -797,7 +818,9 @@ export async function recordSessionEvents(
         // here because the schedules start sessions through this module.
         if (!next.stale && events.some((event) => TURN_SETTLING.has(event.kind)))
             void import("./session-schedule-notices")
-                .then((notices) => notices.noteScheduledTurnsFinished(sessionId, next.state, events))
+                .then((notices) =>
+                    notices.noteScheduledTurnsFinished(sessionId, next.state, events)
+                )
                 .catch(() => undefined);
         // Named by a model once a turn ends, whichever way the turn ran (hook,
         // Chat, Codex). Behind the reply: nothing here waits for it.
@@ -853,7 +876,10 @@ export async function recordSessionTodos(
 export async function recordTaskTool(sessionId: string, payload: unknown): Promise<void> {
     const changed = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "AgentSession" WHERE "id" = ${sessionId}::uuid FOR UPDATE`;
-        const row = await tx.agentSession.findUnique({ where: { id: sessionId }, select: { todos: true } });
+        const row = await tx.agentSession.findUnique({
+            where: { id: sessionId },
+            select: { todos: true }
+        });
         if (!row) return false;
         const next = applyTaskTool(payload, storedTodos(row.todos));
         if (!next) return false;
@@ -989,7 +1015,10 @@ const SUBAGENT_EVENTS_MOST = 2000;
 /** Where a session's subagent wrote its own transcript, as its SubagentStop
  *  said; null before it stopped or when it named none. Unchecked: the reader
  *  (`session-files.ts`) decides whether it is a path it may open. */
-export async function subagentTranscriptRef(sessionId: string, agentId: string): Promise<string | null> {
+export async function subagentTranscriptRef(
+    sessionId: string,
+    agentId: string
+): Promise<string | null> {
     const record = await prisma.agentSessionEvent.findFirst({
         where: { sessionId, agentId, kind: "subagent.end", ref: { not: null } },
         orderBy: { createdAt: "desc" },
@@ -999,7 +1028,9 @@ export async function subagentTranscriptRef(sessionId: string, agentId: string):
 }
 
 /** The events a session's subagent tree is drawn from, oldest first. */
-export async function sessionSubagentEvents(sessionId: string): Promise<subagents.StoredSubagentEvent[]> {
+export async function sessionSubagentEvents(
+    sessionId: string
+): Promise<subagents.StoredSubagentEvent[]> {
     const tools = [...subagents.SUBAGENT_TOOL_KINDS];
     // Never the main agent's own tool calls, which are most of a session.
     const records = await prisma.agentSessionEvent.findMany({
@@ -1105,7 +1136,9 @@ export async function sessionToolRows(
         take: limit,
         select: { id: true, kind: true, subject: true, ref: true, body: true, createdAt: true }
     });
-    return records.map(({ createdAt, ...rest }) => ({ ...rest, at: createdAt.toISOString() })).reverse();
+    return records
+        .map(({ createdAt, ...rest }) => ({ ...rest, at: createdAt.toISOString() }))
+        .reverse();
 }
 
 /**
@@ -1278,7 +1311,9 @@ async function resolveEnigmaTiers(
     ]);
     const byScope = (scope: string): core.EnigmaSettings => {
         const row = tiers.find((tier) => tier.scope === scope);
-        return row ? withTierGate(core.parseEnigmaSettings(row.enigma), row.gate) : core.INHERIT_ENIGMA;
+        return row
+            ? withTierGate(core.parseEnigmaSettings(row.enigma), row.gate)
+            : core.INHERIT_ENIGMA;
     };
 
     // The instance tier last, and from the setting store rather than from a row:
@@ -1287,7 +1322,13 @@ async function resolveEnigmaTiers(
     // are, so an administrator who set only that still reaches a session.
     const platformEnigma = withTierGate(platform.enigma, platform.gate);
 
-    return core.resolveEnigma(sessionTier, repoTier, byScope(account), byScope(GENERAL_SCOPE), platformEnigma);
+    return core.resolveEnigma(
+        sessionTier,
+        repoTier,
+        byScope(account),
+        byScope(GENERAL_SCOPE),
+        platformEnigma
+    );
 }
 
 /** Sessions that can still be told something: taking one out of a history
@@ -1326,7 +1367,10 @@ export async function renameSession(
  * the caller has already checked the session is one it may act on.
  */
 export async function setAutoFeedback(sessionId: string, on: boolean): Promise<boolean> {
-    const before = await prisma.agentSession.findUnique({ where: { id: sessionId }, select: { autoFeedback: true } });
+    const before = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { autoFeedback: true }
+    });
     await prisma.agentSession.updateMany({ where: { id: sessionId }, data: { autoFeedback: on } });
     return before?.autoFeedback ?? true;
 }

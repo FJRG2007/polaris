@@ -29,7 +29,10 @@ describe("wildcardMatch (OpenCode's Wildcard.match)", () => {
 describe("rules from OpenCode's permission config", () => {
     it("reads one effect, per tool, and per pattern, in written order", () => {
         expect(rulesFromConfig("ask")).toEqual([{ action: "*", resource: "*", effect: "ask" }]);
-        const rules = rulesFromConfig({ edit: "deny", bash: { "*": "ask", "git status *": "allow" } })!;
+        const rules = rulesFromConfig({
+            edit: "deny",
+            bash: { "*": "ask", "git status *": "allow" }
+        })!;
         expect(rules).toEqual([
             { action: "edit", resource: "*", effect: "deny" },
             { action: "shell", resource: "*", effect: "ask" },
@@ -59,7 +62,9 @@ describe("rules from OpenCode's permission config", () => {
     it("refuses what does not read", () => {
         expect(rulesFromConfig({ websearch: { "*": "allow" } })).toBeNull();
         expect(rulesFromConfig({ edit: "maybe" })).toBeNull();
-        expect(rulesOf([{ action: "edit", resource: "*", effect: "allow" }, { bad: 1 }])).toHaveLength(1);
+        expect(
+            rulesOf([{ action: "edit", resource: "*", effect: "allow" }, { bad: 1 }])
+        ).toHaveLength(1);
     });
 
     it("says a tool denied whole is off, and writes rules back", () => {
@@ -67,27 +72,45 @@ describe("rules from OpenCode's permission config", () => {
         expect(toolDisabled("shell", rules)).toBe(true);
         expect(toolDisabled("read", rules)).toBe(false);
         expect(toolDisabled("edit", rules)).toBe(false);
-        expect(configFromRules(rules)).toEqual({ "*": "deny", read: "allow", edit: { "*.md": "allow" } });
+        expect(configFromRules(rules)).toEqual({
+            "*": "deny",
+            read: "allow",
+            edit: { "*.md": "allow" }
+        });
         expect(rulesFromConfig(configFromRules(rules))).toEqual(rules);
     });
 });
 
 describe("Claude Code mapping", () => {
     it("reads a call as an action and resource", () => {
-        expect(claudeCallResource("Bash", { command: "ls" })).toEqual({ action: "shell", resource: "ls" });
-        expect(claudeCallResource("Write", { file_path: "/a" })).toEqual({ action: "edit", resource: "/a" });
-        expect(claudeCallResource("mcp__polaris__x", null)).toEqual({ action: "mcp__polaris__x", resource: "*" });
+        expect(claudeCallResource("Bash", { command: "ls" })).toEqual({
+            action: "shell",
+            resource: "ls"
+        });
+        expect(claudeCallResource("Write", { file_path: "/a" })).toEqual({
+            action: "edit",
+            resource: "/a"
+        });
+        expect(claudeCallResource("mcp__polaris__x", null)).toEqual({
+            action: "mcp__polaris__x",
+            resource: "*"
+        });
     });
 
     it("carries only rules nothing after them overrides", () => {
-        const rules = rulesFromConfig({ bash: { "*": "ask", "git status *": "allow" }, webfetch: "deny" })!;
+        const rules = rulesFromConfig({
+            bash: { "*": "ask", "git status *": "allow" },
+            webfetch: "deny"
+        })!;
         // The "*" ask is overridden by the pattern after it; the pattern is last.
         expect(claudePermissionSettings(rules)).toEqual({
             allow: ["Bash(git status:*)"],
             ask: [],
             deny: ["WebFetch"]
         });
-        expect(claudePermissionSettings(rulesFromConfig({ bash: { "npm test *": "allow" } })!)).toEqual({
+        expect(
+            claudePermissionSettings(rulesFromConfig({ bash: { "npm test *": "allow" } })!)
+        ).toEqual({
             allow: ["Bash(npm test:*)"],
             ask: [],
             deny: []
@@ -128,7 +151,8 @@ describe("agent files", () => {
     });
 
     it("reads a Claude Code subagent's tool list as allow those, deny the rest", () => {
-        const file = "---\nname: explorer\ndescription: Looks\ntools: Read, Grep, Bash\nmodel: inherit\n---\nLook around.";
+        const file =
+            "---\nname: explorer\ndescription: Looks\ntools: Read, Grep, Bash\nmodel: inherit\n---\nLook around.";
         const agent = parseAgentFile(".claude/agents/explorer.md", file);
         expect(agent).toMatchObject({ name: "explorer", mode: "subagent", model: null });
         const rules = typeof agent === "string" ? [] : agent.permission;
@@ -137,7 +161,9 @@ describe("agent files", () => {
     });
 
     it("skips what does not read", () => {
-        expect(parseAgentFile(".polaris/agents/x.md", "---\nmode: boss\n---\nHi")).toBe("frontmatter");
+        expect(parseAgentFile(".polaris/agents/x.md", "---\nmode: boss\n---\nHi")).toBe(
+            "frontmatter"
+        );
         expect(parseAgentFile(".polaris/agents/x.md", "---\ndisable: true\n---\nHi")).toBe("empty");
         expect(parseAgentFile(".polaris/agents/x.md", "---\n")).toBe("markdown");
         expect(agentNameFromPath(".polaris/agents/team/lead.md")).toBe("team/lead");
@@ -145,7 +171,10 @@ describe("agent files", () => {
 });
 
 describe("rules in a chat turn", () => {
-    const rules = rulesFromConfig({ web_fetch: { "*": "ask", "https://docs.*": "allow" }, tasks_delete: "deny" })!;
+    const rules = rulesFromConfig({
+        web_fetch: { "*": "ask", "https://docs.*": "allow" },
+        tasks_delete: "deny"
+    })!;
     const tools = {
         web_fetch: { execute: async () => ({ ok: true, text: "ran" }) },
         tasks_delete: { execute: async () => ({ ok: true, text: "ran" }) },
@@ -166,10 +195,30 @@ describe("rules in a chat turn", () => {
         expect(callResource({ command: "ls" })).toBe("ls");
     });
 
+    it("never lets an allow rule skip a tool asked every time", async () => {
+        const all = rulesFromConfig({ "*": "allow" })!;
+        const asked = new Set(["agent_session_start"]);
+        const own = { agent_session_start: async () => "user-approval" as const };
+        expect(
+            await agentApproval(own, ["agent_session_start"], all, asked).agent_session_start!({})
+        ).toBe("user-approval");
+        expect(
+            await agentApproval({}, ["agent_session_start"], all, asked).agent_session_start!({})
+        ).toBe("user-approval");
+        expect(await agentApproval({}, ["web_fetch"], all, asked).web_fetch!({})).toBe("approved");
+    });
+
     it("refuses a denied call where it runs", async () => {
         const narrow = rulesFromConfig({ web_fetch: { "https://evil.*": "deny" } })!;
-        const offered = withAgentRules(tools as never, narrow) as Record<string, { execute: (input: unknown, o: never) => Promise<unknown> }>;
-        expect(await offered.web_fetch!.execute({ url: "https://evil.example" }, undefined as never)).toMatchObject({ ok: false });
-        expect(await offered.web_fetch!.execute({ url: "https://fine.example" }, undefined as never)).toMatchObject({ ok: true });
+        const offered = withAgentRules(tools as never, narrow) as Record<
+            string,
+            { execute: (input: unknown, o: never) => Promise<unknown> }
+        >;
+        expect(
+            await offered.web_fetch!.execute({ url: "https://evil.example" }, undefined as never)
+        ).toMatchObject({ ok: false });
+        expect(
+            await offered.web_fetch!.execute({ url: "https://fine.example" }, undefined as never)
+        ).toMatchObject({ ok: true });
     });
 });

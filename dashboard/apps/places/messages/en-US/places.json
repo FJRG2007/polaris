@@ -3476,5 +3476,34 @@
         "nextDays": "Next days",
         "pick": "Choose a location",
         "settings": "Weather settings"
+    },
+    "cameraRoutes": {
+        "title": "Routes",
+        "hint": "Polaris watches through the steadiest route and switches on its own when one fails.",
+        "direct": "Direct",
+        "server": "Through {name}",
+        "serverUnnamed": "Through a Polaris server",
+        "cloud": {
+            "tapo": "TP-Link cloud",
+            "other": "Maker's cloud"
+        },
+        "preferred": "Preferred",
+        "switched": "Switched to {route}",
+        "latency": "{ms} ms",
+        "bitrate": "{kbps} kbps",
+        "dropped": "{percent}% dropped",
+        "resolution": "{height}p",
+        "states": {
+            "active": "In use",
+            "standby": "Ready",
+            "down": "Not reaching it",
+            "untested": "Not measured yet",
+            "unavailable": "Unavailable"
+        },
+        "unavailable": {
+            "noPermittedApi": "TP-Link offers no permitted way for other apps to stream through its cloud. To watch from anywhere, connect a Polaris server on the camera's network under Servers."
+        },
+        "failed": "Could not read the routes. They refresh on their own in a few seconds.",
+        "loading": "Measuring routes"
     }
 }

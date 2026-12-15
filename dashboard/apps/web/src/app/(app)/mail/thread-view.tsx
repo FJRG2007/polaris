@@ -587,18 +587,16 @@ export function ThreadView({
                     >
                         <Reply className="size-4 shrink-0" aria-hidden />
                     </Button>
-                    {newest.to.length + newest.cc.length > 1 ? (
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t("thread.replyAll")}
-                            title={t("thread.replyAll")}
-                            disabled={answering}
-                            onClick={() => answer("reply-all")}
-                        >
-                            <ReplyAll className="size-4 shrink-0" aria-hidden />
-                        </Button>
-                    ) : null}
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("thread.replyAll")}
+                        title={t("thread.replyAll")}
+                        disabled={answering}
+                        onClick={() => answer("reply-all")}
+                    >
+                        <ReplyAll className="size-4 shrink-0" aria-hidden />
+                    </Button>
                     <Button
                         variant="ghost"
                         size="icon"
@@ -826,16 +824,14 @@ export function ThreadView({
                         <Reply className="size-4 shrink-0" aria-hidden />
                         {t("thread.reply")}
                     </Button>
-                    {newest.to.length + newest.cc.length > 1 ? (
-                        <Button
-                            variant="secondary"
-                            disabled={answering}
-                            onClick={() => answer("reply-all")}
-                        >
-                            <ReplyAll className="size-4 shrink-0" aria-hidden />
-                            {t("view.replyAll")}
-                        </Button>
-                    ) : null}
+                    <Button
+                        variant="secondary"
+                        disabled={answering}
+                        onClick={() => answer("reply-all")}
+                    >
+                        <ReplyAll className="size-4 shrink-0" aria-hidden />
+                        {t("view.replyAll")}
+                    </Button>
                     <Button variant="ghost" disabled={answering} onClick={() => answer("forward")}>
                         <Forward className="size-4 shrink-0" aria-hidden />
                         {t("thread.forward")}
@@ -1366,7 +1362,6 @@ function MessageCard({
             if (!held) setStarred(!next);
         });
     };
-    const several = message.to.length + message.cc.length > 1;
 
     return (
         <li
@@ -1560,15 +1555,13 @@ function MessageCard({
                                     <Reply className="size-3.5 shrink-0" aria-hidden />
                                     {t("thread.reply")}
                                 </DropdownMenuItem>
-                                {several ? (
-                                    <DropdownMenuItem
-                                        disabled={answering}
-                                        onSelect={() => onAnswer("reply-all")}
-                                    >
-                                        <ReplyAll className="size-3.5 shrink-0" aria-hidden />
-                                        {t("thread.replyAll")}
-                                    </DropdownMenuItem>
-                                ) : null}
+                                <DropdownMenuItem
+                                    disabled={answering}
+                                    onSelect={() => onAnswer("reply-all")}
+                                >
+                                    <ReplyAll className="size-3.5 shrink-0" aria-hidden />
+                                    {t("thread.replyAll")}
+                                </DropdownMenuItem>
                                 <DropdownMenuItem
                                     disabled={answering}
                                     onSelect={() => onAnswer("forward")}

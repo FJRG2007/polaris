@@ -344,6 +344,7 @@
         "agentBudgetNone": "Polar no usará agentes"
     },
     "picker": {
+        "tryUnavailable": "Este proveedor no tiene ninguna clave que puedas probar aquí.",
         "automatic": "Automático",
         "automaticHint": "Elige un modelo rápido o uno que razona por mensaje",
         "answeredBy": "Respondió {model}",
@@ -371,7 +372,9 @@
         "moveDown": "Bajar {name}",
         "zenFree": "Gratis, sin cuenta (OpenCode Zen)",
         "zenFreeNote": "Estos modelos gratis pueden guardar tus mensajes para mejorar el modelo.",
-        "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles."
+        "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles.",
+        "onlyProvider": "Solo {name}",
+        "showAll": "Ver todos"
     },
     "intelligence": {
         "fast": "Rápido",
@@ -2060,12 +2063,14 @@
         "search": "Buscar sesiones",
         "deleteTitle": "Quitar del historial",
         "deleteQuestion": "\"{title}\" sale de esta lista. La sesión se conserva.",
-        "deleteLive": "Detenla para borrar",
+        "deleteLive": "Detener y quitar",
+        "deleteLiveQuestion": "\"{title}\" sigue en marcha. Se detiene y sale de esta lista; su trabajo se conserva.",
         "deleteFailed": "No se pudo quitar la sesión. Reinténtalo.",
         "select": "Seleccionar sesión",
         "bulkDeleteTitle": "¿Quitar {count, plural, one {# sesión} other {# sesiones}} del historial?",
         "bulkDeleteQuestion": "{count, plural, one {# sesión sale} other {# sesiones salen}} de esta lista. Las sesiones se conservan.",
-        "bulkDeleteKeepsLive": "{count, plural, one {# en marcha se queda} other {# en marcha se quedan}}.",
+        "bulkDeleteStopsLive": "Las que siguen en marcha se detienen antes; su trabajo se conserva.",
+        "bulkDeleteKeepsLive": "{count, plural, one {# en marcha se queda: solo quien gestiona sesiones puede detenerla} other {# en marcha se quedan: solo quien gestiona sesiones puede detenerlas}}.",
         "where": "Lugar de trabajo",
         "workspaceHint": "Un espacio vacío",
         "searchRepos": "Buscar repositorios",
@@ -3573,6 +3578,7 @@
         },
         "command": {
             "exit": "Código de salida {code}",
+            "exitShort": "salida {code}",
             "stderr": "Errores"
         },
         "output": {
@@ -4179,6 +4185,7 @@
                 "gone": "Esa sesión ya no existe.",
                 "kept": "El trabajo de esa sesión está guardado en su contenedor, así que aún no puede volver a iniciarse.",
                 "queueFull": "Esa sesión ya tiene tantos mensajes esperando como admite.",
+                "stopped": "Esa sesión se detuvo. Ábrela y envía tú el mensaje para iniciarla de nuevo.",
                 "failed": "La sesión no aceptó el mensaje. Inténtalo de nuevo."
             },
             "schedule": {

@@ -16,6 +16,8 @@
 import Link from "next/link";
 import { formatBytes } from "@polaris/core";
 import * as tree from "@/lib/drive/e2ee/tree-client";
+import * as streams from "@/lib/drive/e2ee/stream-client";
+import * as zips from "@/lib/drive/e2ee/zip-client";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ROOT_NODE_ID } from "@/lib/drive/e2ee/key-client";
 import { normalizeName } from "@polaris/chat-crypto/drive-keys";
@@ -66,6 +68,8 @@ const WRITE_MESSAGES = {
     held: "held",
     "not-on": "notOn",
     "too-big": "tooBig",
+    "file-too-large": "fileTooLarge",
+    "storage-full": "storageFull",
     "too-deep": "tooDeep",
     offline: "offline",
     failed: "failed",
@@ -222,6 +226,56 @@ export function EncryptedView({
     const [dropping, setDropping] = useState(false);
     const [dropOn, setDropOn] = useState<string | null>(null);
     const [viewing, setViewing] = useState<{ url: string; target: ViewerTarget } | null>(null);
+    /** Thumbnails of the pictures listed, opened in this tab, by node id. */
+    const [thumbnails, setThumbnails] = useState<ReadonlyMap<string, string>>(new Map());
+
+    /** Thumbnails opened in this tab by node and version; null while asked, or when there is none. */
+    const thumbCache = useRef(new Map<string, string | null>());
+    const shownEntries = useRef(entries);
+    shownEntries.current = entries;
+
+    useEffect(() => {
+        const open = session.current;
+        if (!open || !entries) return;
+        const cache = thumbCache.current;
+        const keyOf = (entry: tree.SealedEntry) => `${entry.id}:${entry.node.versionId ?? ""}`;
+        const publish = () => {
+            const listed = shownEntries.current ?? [];
+            const urls = new Map<string, string>();
+            for (const entry of listed) {
+                const url = cache.get(keyOf(entry));
+                if (url) urls.set(entry.id, url);
+            }
+            setThumbnails(urls);
+        };
+        const wanted = new Set(entries.map(keyOf));
+        for (const [key, url] of cache) {
+            if (wanted.has(key)) continue;
+            if (url) URL.revokeObjectURL(url);
+            cache.delete(key);
+        }
+        const missing = entries.filter((entry) => !cache.has(keyOf(entry)));
+        publish();
+        if (missing.length === 0) return;
+        for (const entry of missing) cache.set(keyOf(entry), null);
+        void tree.loadThumbnails(open, missing).then((urls) => {
+            for (const entry of missing) {
+                const url = urls.get(entry.id);
+                if (!url) continue;
+                const key = keyOf(entry);
+                if (session.current === open && cache.get(key) === null) cache.set(key, url);
+                else URL.revokeObjectURL(url);
+            }
+            if (session.current === open) publish();
+        });
+    }, [entries]);
+    useEffect(
+        () => () => {
+            for (const url of thumbCache.current.values()) if (url) URL.revokeObjectURL(url);
+            thumbCache.current.clear();
+        },
+        []
+    );
     const [chooseFiles, chooser] = useChooseFiles();
     const here = trail[trail.length - 1]!;
     const latestPath = useRef(path);
@@ -233,6 +287,7 @@ export function EncryptedView({
     const trailNow = useRef(trail);
     trailNow.current = trail;
     const previewUrl = useRef<string | null>(null);
+    const streamUrl = useRef<string | null>(null);
     const idle = () => setBusy(uploadBusy.current);
     // Read through a ref so a language switch does not count as a new `load`
     // and close the session under a running upload.
@@ -349,6 +404,8 @@ export function EncryptedView({
         () => () => {
             if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
             previewUrl.current = null;
+            if (streamUrl.current) streams.closeStream(streamUrl.current);
+            streamUrl.current = null;
         },
         []
     );
@@ -442,12 +499,55 @@ export function EncryptedView({
     };
 
     const download = async (entry: tree.SealedEntry) => {
+        if (entry.kind === "folder") return downloadZip(entry);
         const opened = await decrypt(entry);
         if (!opened || !entry.name) return;
-        const url = URL.createObjectURL(opened);
+        save(opened, entry.name);
+    };
+
+    /** A folder as one zip, built in this tab from files it opens and verifies. */
+    const downloadZip = async (folder: tree.SealedEntry) => {
+        const open = session.current;
+        if (!open || !folder.name) return;
+        setNotice(null);
+        const stop = new AbortController();
+        setStopOpening(() => () => stop.abort());
+        setBusy(t("encrypted.zipping", { name: folder.name }));
+        let zipped: Awaited<ReturnType<typeof zips.zipFolder>>;
+        try {
+            zipped = await zips.zipFolder(open, folder, {
+                signal: stop.signal,
+                onFile: (done, total) => {
+                    if (!stop.signal.aborted)
+                        setBusy(
+                            t("encrypted.zippingProgress", { name: folder.name ?? "", done, total })
+                        );
+                }
+            });
+        } catch {
+            zipped = { error: stop.signal.aborted ? "stopped" : "failed" };
+        } finally {
+            setStopOpening(null);
+            idle();
+        }
+        if (session.current !== open) return;
+        if (!(zipped instanceof Blob)) {
+            if (zipped.error !== "stopped")
+                setNotice(
+                    t(
+                        `encrypted.errors.zip.${zipped.error === "too-big" ? "tooBig" : zipped.error === "too-many" ? "tooMany" : zipped.error}`
+                    )
+                );
+            return;
+        }
+        save(zipped, `${folder.name}.zip`);
+    };
+
+    const save = (blob: Blob, name: string) => {
+        const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
         anchor.href = url;
-        anchor.download = entry.name;
+        anchor.download = name;
         anchor.rel = "noopener";
         document.body.append(anchor);
         anchor.click();
@@ -462,25 +562,47 @@ export function EncryptedView({
             return download(entry);
         // The folder's names, read before the wait: the path is the node id, which says nothing.
         const location = [rootName, ...trail.slice(1).map((crumb) => crumb.name)].join("/");
+        const target = {
+            path: entry.id,
+            name: entry.name,
+            size: entry.size === null ? undefined : String(entry.size),
+            locationLabel: location
+        };
+        const kind = viewerKind(entry.name);
+        const open = session.current;
+        // Audio and video play as they arrive and seek without downloading the
+        // whole file; anything else, or a tab with no worker to stream through,
+        // opens whole.
+        if (open && (kind === "video" || kind === "audio")) {
+            setNotice(null);
+            const streamed = await streams.openStream(open, entry);
+            if (streamed === "tampered") {
+                setNotice(t("encrypted.errors.tampered"));
+                return;
+            }
+            if (streamed) {
+                if (streamUrl.current) streams.closeStream(streamUrl.current);
+                streamUrl.current = streamed;
+                setViewing({ url: streamed, target });
+                return;
+            }
+        }
         const opened = await decrypt(entry);
         if (!opened) return;
         if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
         previewUrl.current = URL.createObjectURL(opened);
         setViewing({
             url: previewUrl.current,
-            target: {
-                path: entry.id,
-                name: entry.name,
-                size: entry.size === null ? undefined : String(entry.size),
-                locationLabel: location
-            }
+            target
         });
     };
 
     const closePreview = () => {
+        setViewing(null);
+        if (streamUrl.current) streams.closeStream(streamUrl.current);
+        streamUrl.current = null;
         if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
         previewUrl.current = null;
-        setViewing(null);
     };
 
     const remove = async (entry: tree.SealedEntry) => {
@@ -815,6 +937,7 @@ export function EncryptedView({
                                     <EntryRow
                                         key={entry.id}
                                         entry={entry}
+                                        thumbnail={thumbnails.get(entry.id) ?? null}
                                         write={write}
                                         target={dropOn === entry.id}
                                         onOpen={() =>
@@ -930,6 +1053,7 @@ export function EncryptedView({
                 target={viewing?.target ?? null}
                 onOpenChange={(open) => (open ? undefined : closePreview())}
                 urlFor={() => viewing?.url ?? ""}
+                allowDownload={!viewing?.url.startsWith(streams.STREAM_PREFIX)}
                 readOnly
             />
             {confirmDialog}
@@ -1093,6 +1217,7 @@ function MoveDialog({
 
 function EntryRow({
     entry,
+    thumbnail,
     write,
     target,
     onOpen,
@@ -1104,6 +1229,8 @@ function EntryRow({
     onDropNode
 }: {
     entry: tree.SealedEntry;
+    /** An object URL of the file's opened thumbnail, when it has one. */
+    thumbnail: string | null;
     write: boolean;
     /** A dragged row is over this folder. */
     target: boolean;
@@ -1144,7 +1271,12 @@ function EntryRow({
                 else onDragTarget(false);
             }}
         >
-            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            {thumbnail ? (
+                // An object URL of bytes opened in this tab; never a server address.
+                <img src={thumbnail} alt="" className="size-8 shrink-0 rounded object-cover" />
+            ) : (
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            )}
             <button
                 type="button"
                 className="min-w-0 flex-1 truncate text-start text-sm hover:underline disabled:no-underline disabled:opacity-70"
@@ -1160,7 +1292,7 @@ function EntryRow({
             <span className="hidden shrink-0 text-sm text-muted-foreground md:inline">
                 {entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleDateString() : ""}
             </span>
-            {!write && !(entry.kind === "file" && readable) ? null : (
+            {!write && !readable ? null : (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button
@@ -1172,9 +1304,13 @@ function EntryRow({
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        {entry.kind === "file" && readable ? (
+                        {readable ? (
                             <DropdownMenuItem onSelect={onDownload}>
-                                {t("encrypted.download")}
+                                {t(
+                                    entry.kind === "folder"
+                                        ? "encrypted.downloadZip"
+                                        : "encrypted.download"
+                                )}
                             </DropdownMenuItem>
                         ) : null}
                         {write && readable ? (

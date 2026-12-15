@@ -1,6 +1,7 @@
 {
     "*.ai-key.*": "Changed an AI provider key ({what})",
     "*.ai-key.added": "Added an AI provider key",
+    "*.ai-key.audience": "Changed who can use an AI provider key",
     "*.ai-key.deleted": "Deleted an AI provider key",
     "*.ai-key.disabled": "Turned off an AI provider key",
     "*.ai-key.enabled": "Turned on an AI provider key",

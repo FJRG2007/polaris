@@ -89,6 +89,26 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The chat key's device lock under the real operating system store (DPAPI)
+  # in a real Electron, through key-wrap.ts as the app ships it. Windows: its
+  # store needs no keyring daemon or unlock prompt on a runner.
+  key-store:
+    name: Key store in a real Electron (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: clients/desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: clients/desktop/package-lock.json
+      - run: npm ci
+      - run: npm run test:electron:key-store
+
   build:
     if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
     needs: check

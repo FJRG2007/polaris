@@ -207,11 +207,12 @@
         "driveOffBody": "Alguien intentó abrir un archivo de Google Drive, pero la API de Google Drive está desactivada en el proyecto de Google Cloud con el que Polaris inicia sesión. Actívala en la consola de Google Cloud de ese proyecto y podrá volver a intentarlo."
     },
     "modelKeys": {
-        "expiringTitle": "{whose, select, mine {Tu clave} other {La clave del despliegue}} de {provider} \"{name}\" caduca pronto",
-        "expiredTitle": "{whose, select, mine {Tu clave} other {La clave del despliegue}} de {provider} \"{name}\" ha caducado",
+        "expiringTitle": "{whose, select, mine {Tu clave} org {La clave de tu organización} other {La clave del despliegue}} de {provider} \"{name}\" caduca pronto",
+        "expiredTitle": "{whose, select, mine {Tu clave} org {La clave de tu organización} other {La clave del despliegue}} de {provider} \"{name}\" ha caducado",
         "expiringBody": "{count, plural, one {Queda # día} other {Quedan # días}}. Sustituye la clave aquí y las ejecuciones seguirán funcionando; si no, se detendrán ese día.",
         "expiredMine": "Ya no se usa. Las ejecuciones pasan a la siguiente clave de tu lista, o a la del despliegue.",
-        "expiredDeployment": "Ya no se usa. Las ejecuciones pasan a la siguiente clave de la lista, o a la que haya traído cada cuenta."
+        "expiredDeployment": "Ya no se usa. Las ejecuciones pasan a la siguiente clave de la lista, o a la que haya traído cada cuenta.",
+        "expiredOrg": "Ya no se usa. Las llamadas de la organización pasan a su siguiente clave, o a la del despliegue."
     },
     "appUpdate": {
         "readyTitle": "{name} {version} está disponible",

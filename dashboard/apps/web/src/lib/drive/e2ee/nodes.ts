@@ -16,7 +16,10 @@ import { NODES_PAGE } from "./schemas";
 import { driveE2eeServed } from "./service";
 import { POLARIS_DIR } from "@/lib/system-paths";
 import type { StatEntry, StorageDriver } from "@polaris/storage";
-import { personalDriveDriver } from "@/lib/personal-drive";
+import type { UploadRefusal } from "@/lib/drive/limits";
+import { recordItemCreator } from "@/lib/drive-meta-service";
+import { forgetItemSizes, reserveUpload } from "@/lib/drive/limits-service";
+import { personalDriveDriver, personalDriveId } from "@/lib/personal-drive";
 import { chunksInSealed, MANIFEST_BLOCK_BYTES } from "@polaris/chat-crypto/drive-content";
 
 export const ROOT = "root";
@@ -356,6 +359,34 @@ async function ensureDir(userId: string, driver: StorageDriver, path: string): P
     }
 }
 
+/** Keep a file's sealed thumbnail. Replaces one already there: the newest device's preview wins. */
+export async function setThumbnail(
+    userId: string,
+    id: string,
+    thumbnail: Uint8Array
+): Promise<boolean> {
+    const updated = await prisma.driveE2eeNode.updateMany({
+        where: { id, userId, kind: "file" },
+        data: { thumbnail }
+    });
+    return updated.count === 1;
+}
+
+/** The sealed thumbnails of these files that have one, by id. */
+export async function thumbnails(
+    userId: string,
+    ids: ReadonlyArray<string>
+): Promise<Map<string, Uint8Array>> {
+    const rows = await prisma.driveE2eeNode.findMany({
+        where: { userId, id: { in: [...ids] }, kind: "file", thumbnail: { not: null } },
+        select: { id: true, thumbnail: true },
+        take: ids.length
+    });
+    return new Map(
+        rows.flatMap((row) => (row.thumbnail ? [[row.id, row.thumbnail] as const] : []))
+    );
+}
+
 /** Run `work` against this account's drive and give the session back after. */
 async function withDrive<T>(
     userId: string,
@@ -385,6 +416,7 @@ async function removeBlobs(userId: string, blobIds: ReadonlyArray<string>): Prom
         for (const blobId of blobIds) {
             try {
                 await driver.delete(blobPath(blobId), { recursive: false });
+                await forgetSizes(userId, blobPath(blobId));
             } catch (error) {
                 // Opaque bytes nothing points at any more; logged, never shown.
                 console.error("drive e2ee: blob left behind:", blobId, error);
@@ -393,7 +425,45 @@ async function removeBlobs(userId: string, blobIds: ReadonlyArray<string>): Prom
     });
 }
 
-export type BlobWriteResult = "written" | "exists" | "too-big" | "short";
+export type BlobWriteResult = "written" | "exists" | "too-big" | "short" | UploadRefusal;
+
+/** Count `bytes` at `path` against this account's Drive storage. */
+async function recordSize(userId: string, path: string, bytes: number): Promise<void> {
+    await recordItemCreator(personalDriveId(userId), path, userId, bytes).catch((error: unknown) =>
+        console.error("drive e2ee: size not recorded:", path, error)
+    );
+}
+
+/** Stop counting what was at `path`, and everything under it. */
+async function forgetSizes(userId: string, path: string): Promise<void> {
+    await forgetItemSizes(personalDriveId(userId), path).catch(() => undefined);
+}
+
+/**
+ * Hold a write of `bytes` to the account's Drive limits, then count what
+ * landed. `fileBytes` is the whole sealed file `bytes` is part of, which is
+ * what the per-file cap is held to.
+ */
+async function withinLimits(
+    userId: string,
+    path: string,
+    bytes: number,
+    fileBytes: number,
+    write: () => Promise<BlobWriteResult>
+): Promise<BlobWriteResult> {
+    const reservation = await reserveUpload(userId, {
+        declared: bytes,
+        writtenBefore: fileBytes - bytes
+    });
+    if (reservation.refused) return reservation.reason ?? "fileTooLarge";
+    try {
+        const result = await write();
+        if (result === "written") await recordSize(userId, path, bytes);
+        return result;
+    } finally {
+        await reservation.release();
+    }
+}
 
 /** Write `body` to `path`, never more bytes than declared; a body that ends short or runs long leaves nothing behind. */
 async function writeCounted(
@@ -452,8 +522,10 @@ export async function writeBlob(
     return withDrive(userId, async (driver) => {
         const path = blobPath(blobId);
         if (await exists(driver, path)) return "exists";
-        await ensureDir(userId, driver, `${BLOB_DIR}/${blobId.slice(0, 2)}`);
-        return writeCounted(driver, path, declared, body);
+        return withinLimits(userId, path, declared, declared, async () => {
+            await ensureDir(userId, driver, `${BLOB_DIR}/${blobId.slice(0, 2)}`);
+            return writeCounted(driver, path, declared, body);
+        });
     });
 }
 
@@ -513,15 +585,20 @@ export async function writeBlock(
         const path = partPath(blobId, index);
         const already = await driver.stat(path).catch(() => null);
         if (already?.kind === "file" && Number(already.size) === expected) return "exists";
-        if (already) await driver.delete(path, { recursive: false }).catch(() => undefined);
+        if (already) {
+            await driver.delete(path, { recursive: false }).catch(() => undefined);
+            await forgetSizes(userId, path);
+        }
         if (index === 0) {
             await sweepStaleParts(driver, userId, blobId);
             await sweepOrphanBlobs(driver, userId).catch((error: unknown) =>
                 console.error("drive e2ee: orphaned blob sweep failed:", error)
             );
         }
-        await ensureDir(userId, driver, partsPath(blobId));
-        return writeCounted(driver, path, expected, body);
+        return withinLimits(userId, path, expected, declared, async () => {
+            await ensureDir(userId, driver, partsPath(blobId));
+            return writeCounted(driver, path, expected, body);
+        });
     });
 }
 
@@ -557,6 +634,7 @@ export async function dropParts(userId: string, blobId: string): Promise<void> {
     await withDrive(userId, (driver) =>
         driver.delete(partsPath(blobId), { recursive: true }).catch(() => undefined)
     );
+    await forgetSizes(userId, partsPath(blobId));
 }
 
 /** Joins running in this process, by account and blob: a commit sent again waits on the first, and a drop waits for it to end. */
@@ -595,6 +673,8 @@ async function assembleBlob(
     const already = await driver.stat(path).catch(() => null);
     if (already?.kind === "file" && Number(already.size) === declared) {
         await driver.delete(partsPath(blobId), { recursive: true }).catch(() => undefined);
+        await recordSize(userId, path, declared);
+        await forgetSizes(userId, partsPath(blobId));
         return true;
     }
     const present = await presentIn(driver, blobId, declared);
@@ -635,11 +715,13 @@ async function assembleBlob(
             throw error;
         }
     } else if ((await writeCounted(driver, path, declared, joined)) !== "written") return false;
+    await recordSize(userId, path, declared);
     await driver
         .delete(partsPath(blobId), { recursive: true })
         .catch((error: unknown) =>
             console.error("drive e2ee: upload blocks left behind:", blobId, error)
         );
+    await forgetSizes(userId, partsPath(blobId));
     return true;
 }
 
@@ -668,8 +750,10 @@ async function sweepStaleParts(
             (latest, part) => Math.max(latest, part.modifiedAt.getTime()),
             entry.modifiedAt.getTime()
         );
-        if (newest < cutoff)
+        if (newest < cutoff) {
             await driver.delete(partsPath(entry.name), { recursive: true }).catch(() => undefined);
+            await forgetSizes(userId, partsPath(entry.name));
+        }
     }
 }
 /**
@@ -732,6 +816,7 @@ export async function sweepOrphanBlobs(driver: StorageDriver, userId: string): P
             continue;
         try {
             await driver.delete(entry.path, { recursive: false });
+            await forgetSizes(userId, entry.path);
             removed++;
         } catch (error) {
             console.error("drive e2ee: orphaned blob not removed:", id, error);

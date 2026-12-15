@@ -201,7 +201,7 @@
             "columns": {
                 "device": "Device",
                 "address": "Address",
-                "domain": "Domain",
+                "domain": "Host",
                 "remembered": "Remembered",
                 "until": "Until",
                 "actions": "Actions"
@@ -331,6 +331,52 @@
                 "rotate": "Rotate",
                 "revoke": "Review"
             }
+        },
+        "devices": {
+            "column": "Device",
+            "search": "Search by device, system, browser, address or country",
+            "which": "Device",
+            "browser": "Browser",
+            "app": "App",
+            "country": "Country",
+            "anyCountry": "Any country",
+            "noMatch": "No device matches.",
+            "browsers": {
+                "all": "Any browser",
+                "chrome": "Chrome",
+                "edge": "Edge",
+                "firefox": "Firefox",
+                "safari": "Safari",
+                "brave": "Brave",
+                "opera": "Opera"
+            },
+            "apps": {
+                "all": "Any app",
+                "browser": "Browser",
+                "desktop": "Polaris Desktop",
+                "phone": "Polaris for phone",
+                "extension": "Browser extension",
+                "client": "Vault app",
+                "cli": "Command line",
+                "terminal": "Terminal",
+                "streamdeck": "Stream Deck",
+                "tv": "TV"
+            },
+            "appVersion": "{app} {version}",
+            "reported": "Reported by its apps: {facts}",
+            "provenBy": "Known to be one device by {proofs}",
+            "proofs": {
+                "browser": "the same browser profile",
+                "machine": "the same computer",
+                "key": "the same device key",
+                "phone": "the same phone key"
+            },
+            "addresses": "{count, plural, one {# address} other {# addresses}}",
+            "movedFrom": "moved here from {address}",
+            "seenBetween": "First seen {first}, last seen {last}",
+            "olderAddresses": "{count, plural, one {# older address} other {# older addresses}} not shown",
+            "lookalike": "Its hardware looks like {device} ({score}% match). If both are yours, nothing to do; if not, sign this device out.",
+            "anotherDevice": "another of your devices"
         }
     },
     "stepUp": {
@@ -902,7 +948,7 @@
     },
     "profile": {
         "title": "Security profile",
-        "none": "No profile is set for your account. Pick one to make signing in safer.",
+        "none": "No profile is set for your account, so Custom shows the rules it follows today. Pick a level to make signing in safer.",
         "heldByInstance": "This instance sets your account to {level}.",
         "heldByYou": "You set your account to {level}.",
         "nextSignIn": "This session started before it, so it follows these rules from your next sign-in. You stay signed in here.",
@@ -915,14 +961,11 @@
         "needsKey": "Add a passkey or security key first.",
         "belowInstance": "This instance requires a stricter profile.",
         "saved": "Saved. It applies from your next sign-in.",
-        "alwaysAskHint": "No device is remembered: you get the second step every time you sign in. Devices already remembered ask again next time. You stay signed in here.",
-        "alwaysAskByInstance": "This instance asks for the second step at every sign-in, so it stays on.",
-        "description": "How often you are asked to prove it is you, and what may open a new sign-in.",
+        "description": "Your profile decides how often you prove it is you and what can open a new sign-in.",
         "policyFloor": "This instance's security policy requires it.",
         "customBelowInstance": "Some rules are looser than this instance allows.",
-        "leaveAdvancedNeedsPasskey": "To turn off advanced protection, sign in again with a passkey or a security key.",
-        "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out.",
-        "advancedOn": "Advanced protection is on: only a passkey or a security key opens a new sign-in, no sign-in links are emailed, and you keep at least {count} passkeys."
+        "leaveAdvancedNeedsPasskey": "To leave \"Passkey only, no email links\", sign in again with a passkey or a security key.",
+        "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out."
     },
     "sessionRisk": {
         "open": "Session security",
@@ -961,7 +1004,7 @@
             "profile": "Set by the security profile.",
             "account-limit": "Set by your own session limit."
         },
-        "localNote": "The ad blocker is checked on this device and never sent. Whether this is a private window is sent to set how long the session lasts.",
+        "localNote": "The ad blocker is checked on this device and never sent. Whether this is a private window is sent to set how long the session lasts. To tell whether a sign-in looks like one of your devices from another browser, it also reads hardware details (graphics chip, installed fonts, screen, processor count, time zone, camera and microphone count); each is hashed before it is sent and again on this server, compared only with your own devices, and never sent anywhere else.",
         "card": {
             "title": "Sign-in risk",
             "description": "What Polaris noticed about your recent sign-ins, and what it did about it.",

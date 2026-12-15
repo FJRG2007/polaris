@@ -19,6 +19,7 @@ import { pruneOldRestorePoints } from "@/lib/restore-points/service";
 import { withLease } from "./lease";
 import { sweepTrash } from "@/lib/mailbox/trash";
 import { sweepDriveTrash } from "@/lib/trash-service";
+import { backfillItemSizes } from "@/lib/drive/limits-service";
 import { expireGrants as expireDriveE2eeGrants } from "@/lib/drive/e2ee/service";
 import { wakeSnoozed } from "@/lib/mailbox/messages";
 import { sweepBounces } from "@/lib/mailbox/bounces";
@@ -582,6 +583,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: 6 * HOUR,
         leaseMs: 7 * HOUR,
         run: sweepDriveTrash
+    },
+    {
+        key: "drive-sizes",
+        // Measures what people already keep, a batch a pass, once a storage cap
+        // is set. Leased: two passes would stat the same files twice.
+        everyMs: 10 * MINUTE,
+        leaseMs: 15 * MINUTE,
+        run: backfillItemSizes
     },
     {
         key: "mail-uploads",

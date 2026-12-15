@@ -363,3 +363,48 @@ describe("Custom", () => {
         expect(state.set).not.toHaveBeenCalled();
     });
 });
+
+describe("moving an own 'always ask' into Custom", () => {
+    const rules = {
+        secondFactor: true,
+        trustedDeviceMs: 0,
+        sessionMaxMinutes: 0,
+        stepUpGrantMs: 120_000,
+        reauthMs: 300_000,
+        phishingResistant: false,
+        advancedProtection: false
+    };
+
+    it("stores Custom with Never and clears the flag, with no fresh proof", async () => {
+        state.ownAlwaysAsk = true;
+        state.proven = false;
+        expect(
+            await setOwnSecurityProfileAction({ level: "custom", rules, alwaysAsk: false })
+        ).toEqual({ ok: "profile.saved" });
+        expect(state.set).toHaveBeenCalledWith("user-1", null, rules);
+        expect(state.setAlwaysAsk).toHaveBeenCalledWith("user-1", false);
+    });
+
+    it("asks for the proof when the rules remember devices again", async () => {
+        state.ownAlwaysAsk = true;
+        state.proven = false;
+        expect(
+            await setOwnSecurityProfileAction({
+                level: "custom",
+                rules: { ...rules, trustedDeviceMs: 24 * 60 * 60 * 1000 },
+                alwaysAsk: false
+            })
+        ).toEqual({ error: "confirm:account-profile", stepUp: true });
+        expect(state.set).not.toHaveBeenCalled();
+        expect(state.setAlwaysAsk).not.toHaveBeenCalled();
+    });
+
+    it("keeps the flag when an older screen changes the level alone", async () => {
+        state.ownAlwaysAsk = true;
+        state.proven = false;
+        expect(await setOwnSecurityProfileAction({ level: "reinforced" })).toEqual({
+            ok: "profile.saved"
+        });
+        expect(state.setAlwaysAsk).not.toHaveBeenCalled();
+    });
+});

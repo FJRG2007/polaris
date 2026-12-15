@@ -1258,7 +1258,12 @@
         "shelfOrg": "la organización {name} ({id})",
         "draftCreate": "Crea una automatización en {shelf}, como borrador: {words}\n(Zona: {zone})",
         "draftNodes": "Añade a la automatización {id}: {words}",
-        "draftNodesAt": "Añade pasos a la automatización {id}, en la conexión {from} ({port}) a {to}: {words}"
+        "draftNodesAt": "Añade pasos a la automatización {id}, en la conexión {from} ({port}) a {to}: {words}",
+        "menu": "Preguntar a Polar por la automatización",
+        "improve": "Mejorarla",
+        "fix": "Arreglar lo que falló",
+        "draftImprove": "Revisa la automatización {id} y mejórala como borrador: pasos que pueden ser más simples, fallos sin gestionar, disparadores que saltan más de lo necesario. Apruebo cada cambio.",
+        "draftFix": "La automatización {id} falla o no hace lo que debería. Lee sus ejecuciones recientes, encuentra la causa y arréglala como borrador. Apruebo cada cambio."
     },
     "webhook": {
         "methods": "Métodos",

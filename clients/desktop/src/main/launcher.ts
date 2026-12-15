@@ -47,7 +47,7 @@ import { answerWithRates } from "./currency-rates";
 import { unformattedAnswer, type QuickAnswer } from "@/shared/quick-answer";
 import type { LauncherStatus } from "@/shared/bridge";
 import { takeFocus } from "./window-front";
-import { launcherBounds, samePlace, type Rect } from "./launcher-placement";
+import { launcherBounds, samePlace, viewportOff, type Rect } from "./launcher-placement";
 import { installedApps, installedAppsRead, installedGames, listedApps, openListedApp, type InstalledApp } from "./launcher-apps";
 import { gameExe, iconCandidates, PICTURE_FILE } from "./launcher-icons";
 import { readdir, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -122,6 +122,12 @@ const ANSWERS_KEPT = 8;
 const appIcons = new Map<string, string | null>();
 /** The instance whose `/launcher` page the window shows, or null for the window's own panel. */
 let remote: string | null = null;
+/** Where the shown window was put, and how many times since the page said it is another size. */
+let placed: { bounds: Rect; reseats: number } | null = null;
+/** Re-placements one show may take on the page's word, so a page that never agrees cannot loop. */
+const MAX_RESEATS = 2;
+/** The page's own size, as the launcher's preload reports it. */
+const VIEWPORT = z.object({ width: z.number().finite().positive().max(100_000), height: z.number().finite().positive().max(100_000) }).strict();
 
 /** The dashboard's own sections, listed even before its index answers. */
 const PAGES: readonly { label: string; path: string; }[] = [
@@ -471,6 +477,7 @@ export function runLauncherEntry(entry: string): boolean {
 function hide(): void {
     if (!window || window.isDestroyed() || !window.isVisible()) return;
     window.hide();
+    placed = null;
     // Put away by a lost focus the page did not see: it closes its panel, so
     // the next open is a fresh one with the field focused.
     window.webContents.send(LAUNCHER_CHANNELS.hidden);
@@ -718,12 +725,27 @@ function place(target: BrowserWindow, query = ""): void {
     applyBounds(target, bounds);
     takeFocus(target, process.platform, "pop-up-menu");
     applyBounds(target, bounds);
+    placed = { bounds, reseats: 0 };
     target.webContents.send(LAUNCHER_CHANNELS.opened, query);
 }
 
 /** A display plugged in, unplugged, rescaled or rearranged while the launcher is up: it moves to where it belongs now. */
 function displaysChanged(): void {
-    if (window && !window.isDestroyed() && window.isVisible()) applyBounds(window, wantedBounds(window));
+    if (!window || window.isDestroyed() || !window.isVisible()) return;
+    const bounds = wantedBounds(window);
+    applyBounds(window, bounds);
+    placed = { bounds, reseats: 0 };
+}
+
+/**
+ * Put the window back on its bounds when the page inside says it is another
+ * size (see `viewportOff`). It is first brought onto the display small, so
+ * Windows takes the scale factor of the display it lands on, and only then
+ * given the whole work area.
+ */
+function reseat(target: BrowserWindow, bounds: Rect): void {
+    target.setBounds({ x: bounds.x, y: bounds.y, width: Math.min(bounds.width, 320), height: Math.min(bounds.height, 240) });
+    target.setBounds(bounds);
 }
 
 /** The per-row keys held now, each with the way to let it go. */
@@ -1092,6 +1114,14 @@ export function startLauncher(given: LauncherHost): void {
     });
     ipcMain.handle(LAUNCHER_CHANNELS.hide, (event) => {
         if (fromLauncher(event)) hide();
+    });
+    ipcMain.handle(LAUNCHER_CHANNELS.viewport, (event, raw: unknown) => {
+        const viewport = VIEWPORT.safeParse(raw);
+        const target = window;
+        if (!fromLauncher(event) || !viewport.success || !target || !target.isVisible() || !placed || placed.reseats >= MAX_RESEATS) return;
+        if (!viewportOff(viewport.data, placed.bounds, target.webContents.getZoomFactor())) return;
+        placed.reseats++;
+        reseat(target, placed.bounds);
     });
     ipcMain.handle(LAUNCHER_CHANNELS.clearClipboard, (event) => {
         if (fromLauncher(event)) clearClipboardHistory();

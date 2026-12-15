@@ -8,6 +8,12 @@
  * download paths are Route Handlers instead, because Server Actions buffer.
  */
 
+import {
+    forgetItemSizes,
+    measureTree,
+    moveItemSizes,
+    reserveUpload
+} from "@/lib/drive/limits-service";
 import { AddressRefused } from "@/lib/storage-whereabouts/follow";
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "@/lib/i18n/request";
@@ -480,7 +486,7 @@ export async function mkdirAction(
     } finally {
         await driver.dispose();
     }
-    await recordItemCreator(connectionId, target, user.id);
+    await recordItemCreator(connectionId, target, user.id, 0);
     await invalidateFolderSizes(connectionId, target);
     await recordAudit({
         actorId: user.id,
@@ -538,7 +544,7 @@ export async function createFileAction(
     } finally {
         await driver.dispose();
     }
-    await recordItemCreator(connectionId, target, user.id);
+    await recordItemCreator(connectionId, target, user.id, 0);
     await invalidateFolderSizes(connectionId, target);
     await recordAudit({
         actorId: user.id,
@@ -560,6 +566,7 @@ export async function deleteEntryAction(
         const driver = await requireDriveDriver(user.id, connectionId, path, "delete");
         try {
             await deleteDriveEntry(driver, path);
+            await forgetItemSizes(connectionId, normalizeRelPath(path)).catch(() => undefined);
         } finally {
             await driver.dispose();
         }
@@ -786,6 +793,7 @@ export async function emptyFolderAction(
             if (permanent) {
                 for (const child of children) {
                     await driver.delete(child, { recursive: true });
+                    await forgetItemSizes(connectionId, child).catch(() => undefined);
                 }
             }
         } finally {
@@ -1221,6 +1229,7 @@ export async function renameAction(
     }
     // Keep any custom icon / hidden flag attached to the item after it moves.
     await moveItemMeta(connectionId, normalizedFrom, normalizedTo);
+    await moveItemSizes(connectionId, normalizedFrom, normalizedTo);
     // Both ends change weight: the folder it left and the one it landed in.
     await invalidateFolderSizes(connectionId, normalizedFrom);
     await invalidateFolderSizes(connectionId, normalizedTo);
@@ -1330,18 +1339,25 @@ async function transferClash(
 }
 
 /** Copy a file or a folder (recursively) from one path to another on a driver. */
-async function copyRecursive(driver: Driver, from: string, to: string): Promise<void> {
+async function copyRecursive(
+    driver: Driver,
+    from: string,
+    to: string,
+    written: { path: string; size: bigint }[] = []
+): Promise<{ path: string; size: bigint }[]> {
     const stat = await driver.stat(from);
     if (stat.kind === "dir") {
         await driver.mkdir(to);
         const { entries } = await driver.list(from);
         for (const entry of entries) {
-            await copyRecursive(driver, entry.path, `${to}/${entry.name}`);
+            await copyRecursive(driver, entry.path, `${to}/${entry.name}`, written);
         }
     } else {
         const stream = await driver.readStream(from);
-        await driver.writeStream(to, stream, {});
+        const landed = await driver.writeStream(to, stream, {});
+        written.push({ path: to, size: landed.size });
     }
+    return written;
 }
 
 /**
@@ -1427,6 +1443,7 @@ export async function moveIntoAction(
     }
     // Keep any custom icon / hidden flag attached to the item after it moves.
     await moveItemMeta(connectionId, source, destination);
+    await moveItemSizes(connectionId, source, destination);
     // Both ends change weight: the folder it left and the one it landed in.
     await invalidateFolderSizes(connectionId, source);
     await invalidateFolderSizes(connectionId, destination);
@@ -1480,13 +1497,39 @@ export async function copyAction(
         };
     }
     let destination = normalizeRelPath(destFolder ? `${destFolder}/${base}` : base);
+    // A copy is new bytes counted for whoever made it, so it is held to their
+    // storage like an upload: measured (only when a cap applies) and the room
+    // held until the copy has landed and been counted.
+    const copyDriver = driver;
+    let reservation;
+    try {
+        reservation = await reserveUpload(user.id, {
+            declared: () => measureTree(copyDriver, source),
+            storageOnly: true
+        });
+    } catch (caught) {
+        await driver.dispose();
+        return {
+            error: await driveErrorMessage(
+                caught,
+                (await getTranslations("drive"))("errors.copyFailed")
+            )
+        };
+    }
+    if (reservation.refused) {
+        await driver.dispose();
+        return { error: (await getTranslations("drive"))("limits.refused.storageFull") };
+    }
+    let copied: { path: string; size: bigint }[] = [];
+    let copiedFrom = destination;
     try {
         if (mode.data === "replace") {
             // Copied to a hidden name first, so a copy that fails partway has
             // not already put the file it was replacing in the bin.
             const staged = stagingPath(destination);
+            copiedFrom = staged;
             try {
-                await copyRecursive(driver, source, staged);
+                copied = await copyRecursive(driver, source, staged);
                 await replaceWith(driver, staged, destination, {
                     guard: (clash) => assertMayReplace(user.id, connectionId, clash),
                     trash: hasTrash(connectionId)
@@ -1504,17 +1547,20 @@ export async function copyAction(
             destination = isDir
                 ? await claimFolderName(driver, destination, mode.data)
                 : await claimFileName(driver, destination, mode.data);
+            copiedFrom = destination;
             try {
-                await copyRecursive(driver, source, destination);
+                copied = await copyRecursive(driver, source, destination);
             } catch (error) {
                 if (!isDir) await driver.delete(destination).catch(() => undefined);
                 throw error;
             }
         } else {
             destination = await freeName(driver, destination);
-            await copyRecursive(driver, source, destination);
+            copiedFrom = destination;
+            copied = await copyRecursive(driver, source, destination);
         }
     } catch (caught) {
+        await reservation.release();
         if (caught instanceof NameConflictError) {
             return {
                 conflict: await transferClash(
@@ -1536,7 +1582,19 @@ export async function copyAction(
     } finally {
         await driver.dispose();
     }
-    await recordItemCreator(connectionId, destination, user.id);
+    try {
+        await recordItemCreator(connectionId, destination, user.id);
+        for (const file of copied) {
+            await recordItemCreator(
+                connectionId,
+                destination + file.path.slice(copiedFrom.length),
+                user.id,
+                file.size
+            );
+        }
+    } finally {
+        await reservation.release();
+    }
     await invalidateFolderSizes(connectionId, destination);
     await recordAudit({
         actorId: user.id,
