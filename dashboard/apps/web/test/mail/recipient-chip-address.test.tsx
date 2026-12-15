@@ -134,7 +134,9 @@ describe("a recipient chip in the composer", () => {
         open(screen.getByRole("button", { name: /Ana Sample <ana@example.com>/ }));
         fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
         expect(screen.queryByRole("button", { name: /Ana Sample <ana@example.com>/ })).toBeNull();
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "To" })));
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "To" }))
+        );
     });
 
     it("is removed by Backspace while focused", () => {

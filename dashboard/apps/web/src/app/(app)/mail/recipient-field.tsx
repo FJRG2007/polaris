@@ -282,7 +282,11 @@ function RecipientChip({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="max-w-[min(24rem,calc(100vw-2rem))]">
                     <DropdownMenuLabel className="normal-case tracking-normal">
-                        {named ? <span className="block truncate text-foreground" title={name}>{name}</span> : null}
+                        {named ? (
+                            <span className="block truncate text-foreground" title={name}>
+                                {name}
+                            </span>
+                        ) : null}
                         <span className="block select-text break-all font-normal">
                             {entry.address}
                         </span>
