@@ -19,9 +19,11 @@ const findMany = vi.fn(async () => stored);
 const findFirst = vi.fn(async () => ({ order: 2000 }));
 const create = vi.fn(async () => ({ id: "made" }));
 const updateMany = vi.fn(async () => ({ count: 1 }));
+const executeRaw = vi.fn(async (..._args: unknown[]) => 0);
+const tx = { taskStatus: { findMany, findFirst, create, updateMany }, $executeRaw: executeRaw };
 
 vi.mock("@polaris/db", () => ({
-    prisma: { taskStatus: { findMany, findFirst, create, updateMany } }
+    prisma: { ...tx, $transaction: async (run: (client: typeof tx) => unknown) => run(tx) }
 }));
 
 const { createStatus, updateStatus } = await import("../../src/lib/tasks/space-service");
@@ -62,5 +64,24 @@ describe("renaming a status", () => {
         await updateStatus(SPACE, "s-done", { name: "Done", type: "closed", color: "#22c55e" });
         await updateStatus(SPACE, "s-done", { name: "DONE", type: "closed", color: "#22c55e" });
         expect(updateMany).toHaveBeenCalledTimes(2);
+    });
+
+    it("saves a status whose name an older duplicate already shares", async () => {
+        findMany.mockResolvedValueOnce([
+            { id: "s-done", name: "Done" },
+            { id: "s-done-2", name: "done" }
+        ]);
+        await updateStatus(SPACE, "s-done-2", { name: "done", type: "closed", color: "#16a34a" });
+        expect(updateMany).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("two saves at once", () => {
+    it("take turns on the space before comparing names", async () => {
+        await createStatus(SPACE, "In review", "active", "#3b82f6");
+        await updateStatus(SPACE, "s-done", { name: "Done", type: "closed", color: "#22c55e" });
+        expect(executeRaw).toHaveBeenCalledTimes(2);
+        for (const [, key] of executeRaw.mock.calls) expect(key).toBe(`polaris.tasks.status-name:${SPACE}`);
+        expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(findMany.mock.invocationCallOrder[0]);
     });
 });

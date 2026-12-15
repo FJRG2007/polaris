@@ -16,6 +16,7 @@ const taskStatus = {
     updateMany: vi.fn(),
     deleteMany: vi.fn(),
     findFirst: vi.fn(),
+    findMany: vi.fn(),
     count: vi.fn()
 };
 const taskTag = { updateMany: vi.fn(), deleteMany: vi.fn() };
@@ -29,7 +30,11 @@ vi.mock("@polaris/db", () => ({
         taskTag,
         taskCustomField,
         task,
-        $transaction: async (operations: unknown[]) => Promise.all(operations)
+        $executeRaw: vi.fn(async () => 0),
+        $transaction: async (operations: unknown) =>
+            typeof operations === "function"
+                ? operations({ taskStatus, $executeRaw: vi.fn(async () => 0) })
+                : Promise.all(operations as unknown[])
     }
 }));
 
@@ -47,6 +52,7 @@ beforeEach(() => {
     taskStatus.updateMany.mockResolvedValue({ count: 1 });
     taskStatus.deleteMany.mockResolvedValue({ count: 1 });
     taskStatus.count.mockResolvedValue(3);
+    taskStatus.findMany.mockResolvedValue([]);
     taskStatus.findFirst.mockResolvedValue({ id: "st1" });
     taskTag.updateMany.mockResolvedValue({ count: 1 });
     taskTag.deleteMany.mockResolvedValue({ count: 1 });

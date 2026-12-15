@@ -37,7 +37,6 @@ export function ReservedImage({
     className?: string;
     fit?: "cover" | "contain";
 }) {
-    const t = useTranslations("components");
     // Keyed by the address, so a different picture starts loading again rather
     // than inheriting the last one's state.
     const [seen, setSeen] = useState<{ src: string; state: ImageState }>({ src, state: "loading" });
@@ -48,19 +47,12 @@ export function ReservedImage({
     return (
         <span
             data-image-state={state}
-            className={cn("relative block overflow-hidden bg-muted", !shaped && box, className)}
+            className={cn("relative block overflow-hidden", state !== "ready" && "bg-muted", !shaped && box, className)}
             style={shaped ? { aspectRatio: `${width} / ${height}` } : undefined}
         >
             {state === "loading" && <span aria-hidden className="absolute inset-0 animate-pulse bg-muted" />}
             {state === "failed" ? (
-                <span
-                    role="img"
-                    aria-label={t("reservedImage.failed")}
-                    title={t("reservedImage.failed")}
-                    className="absolute inset-0 grid place-items-center text-muted-foreground"
-                >
-                    <ImageOff className="size-5" aria-hidden />
-                </span>
+                <ImageFailedMark />
             ) : (
                 // eslint-disable-next-line @next/next/no-img-element -- fetched through Polaris, no loader wanted
                 <img
@@ -82,6 +74,21 @@ export function ReservedImage({
                     )}
                 />
             )}
+        </span>
+    );
+}
+
+/** The mark left in a picture's frame when the picture could not be fetched. */
+export function ImageFailedMark() {
+    const t = useTranslations("components");
+    return (
+        <span
+            role="img"
+            aria-label={t("reservedImage.failed")}
+            title={t("reservedImage.failed")}
+            className="absolute inset-0 grid place-items-center text-muted-foreground"
+        >
+            <ImageOff className="size-5" aria-hidden />
         </span>
     );
 }

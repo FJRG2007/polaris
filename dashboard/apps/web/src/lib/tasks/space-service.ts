@@ -973,12 +973,22 @@ export async function listStatusesFor(
  * a handful of statuses, so they are read whole and compared here rather than
  * in a query that could not trim.
  */
-async function refuseTakenStatusName(spaceId: string, name: string, exceptId?: string): Promise<void> {
+type StatusTx = Pick<typeof prisma, "$executeRaw" | "taskStatus">;
+
+async function refuseTakenStatusName(
+    tx: StatusTx,
+    spaceId: string,
+    name: string,
+    exceptId?: string
+): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.tasks.status-name:${spaceId}`}))`;
     const wanted = statusNameKey(name);
-    const statuses = await prisma.taskStatus.findMany({
+    const statuses = await tx.taskStatus.findMany({
         where: { spaceId },
         select: { id: true, name: true }
     });
+    const own = exceptId ? statuses.find((status) => status.id === exceptId) : undefined;
+    if (own && statusNameKey(own.name) === wanted) return;
     const taken = statuses.find((status) => status.id !== exceptId && statusNameKey(status.name) === wanted);
     if (taken) throw new TaskRefusal("refusals.statusNameTaken", { name: taken.name });
 }
@@ -991,17 +1001,19 @@ export async function createStatus(
     type: core.TaskStatusType,
     color: string
 ): Promise<string> {
-    await refuseTakenStatusName(spaceId, name);
-    const last = await prisma.taskStatus.findFirst({
-        where: { spaceId },
-        orderBy: { order: "desc" },
-        select: { order: true }
+    return prisma.$transaction(async (tx) => {
+        await refuseTakenStatusName(tx, spaceId, name);
+        const last = await tx.taskStatus.findFirst({
+            where: { spaceId },
+            orderBy: { order: "desc" },
+            select: { order: true }
+        });
+        const status = await tx.taskStatus.create({
+            data: { spaceId, name, type, color, order: (last?.order ?? 0) + core.ORDER_STEP },
+            select: { id: true }
+        });
+        return status.id;
     });
-    const status = await prisma.taskStatus.create({
-        data: { spaceId, name, type, color, order: (last?.order ?? 0) + core.ORDER_STEP },
-        select: { id: true }
-    });
-    return status.id;
 }
 
 /**
@@ -1024,10 +1036,13 @@ export async function updateStatus(
     statusId: string,
     input: { name: string; type: core.TaskStatusType; color: string }
 ): Promise<void> {
-    await refuseTakenStatusName(spaceId, input.name, statusId);
-    const { count } = await prisma.taskStatus.updateMany({
-        where: { id: statusId, spaceId },
-        data: input
+    const count = await prisma.$transaction(async (tx) => {
+        await refuseTakenStatusName(tx, spaceId, input.name, statusId);
+        const result = await tx.taskStatus.updateMany({
+            where: { id: statusId, spaceId },
+            data: input
+        });
+        return result.count;
     });
     if (count === 0) throw notInSpace("status");
 }

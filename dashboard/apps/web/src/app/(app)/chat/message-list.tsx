@@ -245,6 +245,7 @@ function SentFile({
 
 import { useDisplayFormat } from "@/components/display-format";
 import { ImageViewer, thumbnailOf, type ViewedImage } from "@/components/image-viewer";
+import { ImageFailedMark } from "@/components/reserved-image";
 import { linkProviderName } from "@/components/rich-text/link-providers";
 import {
     ProductMark,
@@ -275,7 +276,7 @@ import {
     Trash2,
     Volume2
 } from "lucide-react";
-import { Clock as WaitingClock, Forward as ForwardedMark, ImageOff, LockKeyhole } from "lucide-react";
+import { Clock as WaitingClock, Forward as ForwardedMark, LockKeyhole } from "lucide-react";
 import * as polls from "./chat-reads";
 import { unlockProofFor } from "./lock-session";
 import * as sealedFiles from "@/lib/chat/e2ee/sealed-files";
@@ -2242,7 +2243,6 @@ function KeepableImage({
     const [busy, setBusy] = useState(false);
     const [arrived, setArrived] = useState(false);
     const [failed, setFailed] = useState(false);
-    const words = useTranslations("components");
     const fitted = fittedSize(shape?.width, shape?.height, PICTURE_BOX);
     const blur = placeholderUrl(shape?.thumbhash);
     // Which address has been decoded, so the swap from the local copy to the
@@ -2358,16 +2358,7 @@ function KeepableImage({
                         arrived && !failed ? "opacity-100" : "opacity-0"
                     )}
                 />
-                {failed && (
-                    <span
-                        role="img"
-                        aria-label={words("reservedImage.failed")}
-                        title={words("reservedImage.failed")}
-                        className="absolute inset-0 grid place-items-center text-muted-foreground"
-                    >
-                        <ImageOff className="size-5" aria-hidden />
-                    </span>
-                )}
+                {failed && <ImageFailedMark />}
             </button>
             {state && <span className="absolute inset-0 grid place-items-center">{state}</span>}
             {openable && (

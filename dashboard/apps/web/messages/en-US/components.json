@@ -1020,7 +1020,7 @@
         "save": "Save"
     },
     "reservedImage": {
-        "failed": "This picture did not load"
+        "failed": "This image did not load"
     },
     "viewer": {
         "watchingNamed": "Watching {name}",
