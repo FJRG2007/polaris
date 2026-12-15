@@ -34,7 +34,7 @@ import {
 import { pinDeviceSession, revokeDeviceSession } from "@/lib/device-sessions/sessions";
 import { reportCompromisedDevice, type CompromiseOutcome } from "@/lib/device-sessions/compromised-device";
 import { pinExtensionSession, revokeExtensionSession } from "@/lib/extension/sessions";
-import { retireDevice } from "@/lib/chat/e2ee/mls-delivery";
+import { announceDeviceRemoval, retireDevice } from "@/lib/chat/e2ee/mls-delivery";
 import { deviceId as sealedDeviceIdSchema } from "@/lib/chat/e2ee/schemas";
 import {
     decideLoginApproval,
@@ -83,6 +83,8 @@ export async function revokeSessionAction(sessionId: unknown): Promise<{ error?:
     if (!parsed.success) return refuse("errors.unknownSession");
     if (parsed.data === user.sessionId) return refuse("errors.useSignOut");
     await revokeUserSession(user.id, parsed.data);
+    // The device that session carried is retired with it: the others take its leaves out of the groups now.
+    announceDeviceRemoval(user.id);
     revalidatePath("/account/sessions");
     return {};
 }
@@ -136,6 +138,7 @@ export async function revokeOtherSessionsAction(): Promise<{ count: number; erro
     const unproved = await stepUpRefusal(user, "device-security");
     if (unproved) return { count: 0, ...unproved };
     const count = await revokeOtherSessions(user.id, user.sessionId);
+    if (count > 0) announceDeviceRemoval(user.id);
     revalidatePath("/account/sessions");
     return { count };
 }

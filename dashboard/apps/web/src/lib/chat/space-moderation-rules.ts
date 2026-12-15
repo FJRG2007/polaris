@@ -11,6 +11,7 @@
  */
 
 import { z } from "zod";
+import { verifyAsAccount } from "@polaris/chat-crypto/hybrid-signature";
 
 /** What a rule does when it matches. */
 export const MODERATION_ACTIONS = ["block", "warn", "blur", "report"] as const;
@@ -132,7 +133,7 @@ export type ModerationPolicy = z.infer<typeof policySchema>;
 /** The record as stored and served: the signed bytes and who signed them. */
 export const signedPolicySchema = z.object({
     payload: z.string().min(1).max(LIMITS.payload),
-    signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+    signature: z.string().regex(/^(?:[A-Za-z0-9_-]{86}|[A-Za-z0-9_-]{4498})$/),
     signerId: z.string().uuid(),
     akVersion: z.number().int().min(1)
 });
@@ -155,11 +156,10 @@ function fromBase64Url(text: string): Uint8Array {
     return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-/** Whether `signature` is the account's over `payload`, under its raw Ed25519 key. */
+/** Whether `signature` is the account's over `payload`, under its published key (Ed25519 or hybrid). */
 export async function verifyPolicySignature(signPublicKey: Uint8Array, payload: string, signature: string): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(signPublicKey), { name: "Ed25519" }, false, ["verify"]);
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(fromBase64Url(signature)), new Uint8Array(signedBytes(payload)));
+        return await verifyAsAccount(new Uint8Array(signPublicKey), new Uint8Array(signedBytes(payload)), new Uint8Array(fromBase64Url(signature)));
     } catch {
         return false;
     }

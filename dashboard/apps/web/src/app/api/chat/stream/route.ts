@@ -354,6 +354,13 @@ export async function GET(request: Request): Promise<Response> {
                         return;
                     }
 
+                    // One of this account's devices is gone: every screen of it takes that device out of the groups.
+                    if (change.kind === "devices") {
+                        if (!change.audience?.includes(actor.id)) return;
+                        send({ kind: "devices" });
+                        return;
+                    }
+
                     // A device of this same account asked for the account's end-to-end key, or a request
                     // was answered: every screen of the account looks, including the one that asked.
                     if (change.kind === "device-key") {

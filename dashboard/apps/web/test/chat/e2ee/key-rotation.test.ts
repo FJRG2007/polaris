@@ -442,13 +442,39 @@ describe("an interrupted rotation", () => {
         const kept = await deviceLock.openDeviceLock(client.deviceStore(), client.nextGenerationSlot(userId));
         expect(kept?.akVersion).toBe(2);
         const proposed = text(db.rotations.get(userId)!.signPublicKey as Uint8Array);
-        expect(text((await account.accountPublicKeys(kept!.accountKey)).signPublicKey)).toBe(proposed);
+        expect(text(account.hybridPublished(await account.accountPublicKeys(kept!.accountKey)).signPublicKey)).toBe(proposed);
         // The account still works on generation 1 meanwhile.
         expect((await heldOnThisBrowser())?.akVersion).toBe(1);
 
         wrongPassword = false;
         expect(await rotationClient.rotateAccountKey({ password: "correct horse" })).toBe("rotated");
         expect(currentKey().signPublicKey).toBe(proposed);
+    });
+
+    it("migrates an Ed25519-only account to the hybrid signing key on its next rotation, and rotates again from it", async () => {
+        await accountOnFirstKey();
+        // Generation 1 is the old Ed25519-only record: 32 bytes, signed for with a plain Ed25519 handover.
+        expect(bytes(currentKey().signPublicKey)).toHaveLength(32);
+        expect(await rotationClient.rotateAccountKey()).toBe("rotated");
+        expect(bytes(currentKey().signPublicKey)).toHaveLength(1984);
+        // From a hybrid key the handover and the confirmation must both carry both signatures.
+        expect(await rotationClient.rotateAccountKey()).toBe("rotated");
+        expect(currentKey().akVersion).toBe(3);
+        expect(bytes(currentKey().signPublicKey)).toHaveLength(1984);
+        expect((await heldOnThisBrowser())?.akVersion).toBe(3);
+    });
+
+    it("refuses a handover from a hybrid key signed with the Ed25519 half alone", async () => {
+        await accountOnFirstKey();
+        expect(await rotationClient.rotateAccountKey()).toBe("rotated");
+        const held = (await heldOnThisBrowser())!;
+        const next = account.generateAccountKey();
+        const nextKeys = account.hybridPublished(await account.accountPublicKeys(next));
+        const statement = generations.rotationStatement({ userId, fromVersion: 2, toVersion: 3, next: nextKeys });
+        const edOnly = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, (await account.accountSigningKeyPair(held.accountKey)).privateKey, new Uint8Array(statement)));
+        expect(
+            await rotation.startRotation(userId, { fromVersion: 2, toVersion: 3, ...nextKeys, sealedUnderNext: await generations.sealPreviousGeneration(next, held.accountKey, userId, 2), handoverSignature: edOnly })
+        ).toBe("bad-signature");
     });
 
     it("finishes on this browser after a commit whose answer was lost", async () => {

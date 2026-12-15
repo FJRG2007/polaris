@@ -18,6 +18,7 @@
  */
 
 import * as qr from "@polaris/chat-crypto/qr-approval";
+import { signAsAccount, verifyAsAccount } from "@polaris/chat-crypto/hybrid-signature";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
 import type { KeysBody } from "@/lib/chat/e2ee/schemas";
 import * as account from "@polaris/chat-crypto/account-key";
@@ -158,8 +159,7 @@ async function signedSuccessors(state: KeyState, held: { akVersion: number; sign
                   : null;
         if (!row || !next) break;
         const statement = generations.rotationStatement({ userId: state.userId, fromVersion: version, toVersion: version + 1, next });
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(signer), { name: "Ed25519" }, false, ["verify"]);
-        if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(fromText(row.handoverSignature)), new Uint8Array(statement)))) break;
+        if (!(await verifyAsAccount(new Uint8Array(signer), new Uint8Array(statement), new Uint8Array(fromText(row.handoverSignature))))) break;
         proved.set(version + 1, next);
         signer = next.signPublicKey;
     }
@@ -402,8 +402,8 @@ export async function signWithAccountKey(bytes: Uint8Array): Promise<{ userId: s
     const held = state ? await fromDevice(state) : null;
     if (!state || !held) return null;
     try {
-        const { privateKey } = await account.accountSigningKeyPair(held.accountKey);
-        const signature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, new Uint8Array(bytes)));
+        // Hybrid once the account's published key for this generation is (a rotation made it so).
+        const signature = await signAsAccount(held.accountKey, new Uint8Array(bytes), state.accountKey ? fromText(state.accountKey.signPublicKey) : undefined);
         return { userId: state.userId, akVersion: held.akVersion, signature };
     } finally {
         held.accountKey.fill(0);

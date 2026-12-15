@@ -478,6 +478,49 @@ describe("/api/e2ee/mls", () => {
         expect((await ask([BOB], EVE)).status).toBe(403);
         expect((await ask([])).status).toBe(400);
     });
+
+    it("lists the sealed conversations the caller is in, a page at a time, and nobody else's", async () => {
+        const other = "77777777-7777-4777-8777-777777777777";
+        state.members = new Set([`${ALICE}:${CHANNEL}`, `${ALICE}:${other}`, `${BOB}:${CHANNEL}`]);
+        state.tables.chatChannelMember = [
+            { channelId: CHANNEL, userId: ALICE },
+            { channelId: other, userId: ALICE },
+            { channelId: CHANNEL, userId: BOB }
+        ];
+        // Only the one with an MLS group is sealed.
+        state.tables.mlsGroup = [{ channelId: CHANNEL, groupId: Buffer.alloc(16, 1), ciphersuite: 0x004f, epoch: 0n }];
+        expect((await call({ op: "my-groups" })).body).toEqual({ channelIds: [CHANNEL], next: null });
+        expect((await call({ op: "my-groups" }, BOB)).body).toEqual({ channelIds: [CHANNEL], next: null });
+        expect((await call({ op: "my-groups" }, EVE)).body).toEqual({ channelIds: [], next: null });
+        expect((await call({ op: "my-groups", after: "not-a-uuid" })).status).toBe(400);
+    });
+
+    it("tells every other screen of the account when a device leaves, and nobody else", async () => {
+        await device(ALICE, "alice-laptop");
+        await device(ALICE, "alice-phone");
+        state.published = [];
+        expect((await call({ op: "retire-device", device: "alice-phone" })).status).toBe(200);
+        expect(state.published).toEqual([{ kind: "devices", actorId: ALICE, audience: [ALICE] }]);
+    });
+
+    it("counts the account's other devices in use when it asks what signing out would cost", async () => {
+        await device(ALICE, "alice-laptop");
+        const risk = () => call({ op: "sign-out-risk", device: "alice-laptop" });
+        state.tables.chatChannelMember = [{ channelId: CHANNEL, userId: ALICE }];
+        state.tables.mlsGroup = [{ channelId: CHANNEL, groupId: Buffer.alloc(16, 1), ciphersuite: 0x004f, epoch: 0n }];
+        // Alone: this browser holds the only copy.
+        expect((await risk()).body).toEqual({ otherDevices: 0, sealedGroups: true });
+        // Another device in use holds it too; one unseen past the limit does not; somebody else's does not count.
+        await device(ALICE, "alice-phone");
+        await device(ALICE, "alice-old-pc");
+        await device(BOB, "bob-phone-1");
+        state.tables.mlsDevice!.find((d) => d.device === "alice-old-pc")!.lastSeenAt = new Date(Date.now() - 40 * 86_400_000);
+        expect((await risk()).body).toEqual({ otherDevices: 1, sealedGroups: true });
+        // No sealed conversation: nothing to lose either way.
+        state.tables.mlsGroup = [];
+        expect((await risk()).body).toEqual({ otherDevices: 1, sealedGroups: false });
+        expect((await call({ op: "sign-out-risk", device: "x" })).status).toBe(400);
+    });
 });
 
 // A device driven by `MlsDevice` against this route, with the real MLS member
@@ -1435,6 +1478,59 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await aliceOld.register();
         await aliceOld.ensureGroup(CHANNEL);
         expect(aliceOld.groupOf(CHANNEL)).toEqual(alice.groupOf(CHANNEL));
+    });
+
+    it("takes a removed device out of every sealed group at once, with nobody sending: the epoch moves and it reads nothing after", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const bob = await open(BOB, "bob-phone-1");
+        const bobLost = await open(BOB, "bob-phone-2");
+        for (const device of [alice, bob, bobLost]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        for (const device of [bob, bobLost]) await device.sync(CHANNEL);
+        state.tables.chatChannelMember = [{ channelId: CHANNEL, userId: ALICE }];
+        const epoch = () => state.tables.mlsGroup!.find((g) => g.channelId === CHANNEL)!.epoch as bigint;
+        const before = epoch();
+
+        // Bob removes his lost phone from Security (or signs out of it): the server retires it.
+        await bobLost.retire();
+        expect(await alice.sweepRemovals()).toEqual({ rotated: [CHANNEL], failed: [] });
+        expect(epoch()).toBeGreaterThan(before);
+
+        // Nobody sent a thing, yet the lost phone is out and cannot read what is said next.
+        await say(alice, "after the removal");
+        expect(await heard(bob)).toEqual(["alice-laptop: after the removal"]);
+        expect(await heard(bobLost)).toEqual([]);
+        expect(bobLost.groupOf(CHANNEL)).toBeNull();
+
+        // Nothing left to take out: a second sweep commits nothing.
+        const settled = epoch();
+        expect(await alice.sweepRemovals()).toEqual({ rotated: [], failed: [] });
+        expect(epoch()).toBe(settled);
+    });
+
+    it("takes a removed member out of a sealed group and moves its keys on, so the person reads nothing sent after", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const bob = await open(BOB, "bob-phone-1");
+        const carol = await open(CAROL, "carol-desk-1");
+        for (const device of [alice, bob, carol]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB, CAROL]);
+        await Promise.all([bob.sync(CHANNEL), carol.sync(CHANNEL)]);
+        const epoch = () => state.tables.mlsGroup!.find((g) => g.channelId === CHANNEL)!.epoch as bigint;
+        const before = epoch();
+
+        // The group's owner removes Bob: the server forgets the membership, the owner's device rotates the keys.
+        state.members.delete(`${BOB}:${CHANNEL}`);
+        expect(await alice.sweepRemovals([CHANNEL])).toEqual({ rotated: [CHANNEL], failed: [] });
+        expect(epoch()).toBeGreaterThan(before);
+
+        await say(alice, "bob is out");
+        expect(await heard(carol)).toEqual(["alice-laptop: bob is out"]);
+        // Bob, were he allowed to read the log again, finds his leaf gone and nothing sealed to him.
+        state.members.add(`${BOB}:${CHANNEL}`);
+        expect(await heard(bob)).toEqual([]);
+        expect(bob.groupOf(CHANNEL)).toBeNull();
     });
 
     it("edits a sealed message: it opens to the new words, and the old version is kept sealed", async () => {

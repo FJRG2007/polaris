@@ -2024,3 +2024,25 @@ Tests: `packages/chat-crypto/test/generations.test.ts`,
 database: chain, password lock, Drive key, refused proposals and commits,
 interruption between start and commit and after a lost commit answer). Not
 run: the screen in a browser, the migration against PostgreSQL.
+
+## Removing a member and a device (owner decisions, 2026-12-15)
+
+- **A device that goes** (removed in Security, signed out, its session ended, or a
+  ghost one an administrator or the server added): the server retires it and tells
+  the account's open screens (`devices` frame). Each one that holds the groups
+  runs `MlsDevice.sweepRemovals`: one removal commit per sealed conversation, so
+  the group moves to a new epoch the device never gets, without anybody sending. A
+  background pass does the same once a day (first 200 conversations). Devices
+  offline do it at the next member's send (`reconcile`), as before.
+- **A member the group's owner removes** (sealed groups only): the server forgets
+  the membership, and the owner's device commits the removal of every leaf the
+  person held (`rotateAfterRemoval`); the next send's roster finds the same leaves
+  if that device could not. A group has an owner, not administrators.
+- **Signatures**: an account's published signing key is Ed25519 (32 bytes) or the
+  hybrid key (Ed25519 then ML-DSA-65, 1984 bytes) a rotation publishes; both
+  halves must verify under a hybrid key, and an Ed25519-only signature under one
+  is refused.
+- **Signing out** asks only when this browser is the last holder of sealed history
+  and nothing backs it up (`sign-out-risk`).
+
+Ledger and status: `docs/e2ee-readiness.md`, "Owner decisions, 2026-12-15".

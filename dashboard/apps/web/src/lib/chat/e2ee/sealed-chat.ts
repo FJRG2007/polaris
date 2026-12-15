@@ -459,6 +459,8 @@ function device(): Promise<MlsDevice> {
             keyCheckedAt = Date.now();
             const mls = await browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined);
             setKeyHere(mls.holdsAccountKey);
+            // After the key is looked for, not before it: a device with no key here cannot commit.
+            if (mls.holdsAccountKey) setTimeout(() => scheduleSweep(userId), 30_000);
             return mls;
         })
         .catch((caught: unknown) => {
@@ -1227,16 +1229,68 @@ export async function openSealedVersions(channelId: string, messageId: string, v
     return bytes.map((opened) => (opened ? decodeSealedContent(opened) : null));
 }
 
+let sweeping: Promise<{ rotated: string[]; failed: string[] }> | null = null;
+let sweepAgain = false;
+
+/**
+ * Take every device that should no longer be there - removed, signed out, past the
+ * inactivity limit, or an account that left - out of the sealed groups this
+ * device is in, which moves each one to a new epoch (`MlsDevice.sweepRemovals`).
+ * Without the user doing anything: it runs when the server says one of the
+ * account's devices is gone, and now and then in the background (`scheduleSweep`).
+ * Requests that arrive while one runs fold into one more run after it. A page with
+ * sealed chat off or no key here does nothing.
+ */
+export function sweepSealedGroups(only?: readonly string[], limit?: number): Promise<{ rotated: string[]; failed: string[] }> {
+    if (viewer === null) return Promise.resolve({ rotated: [], failed: [] });
+    if (sweeping) {
+        sweepAgain = true;
+        return sweeping;
+    }
+    const run = device()
+        .then((mls) => mls.sweepRemovals(only, limit))
+        .finally(() => {
+            sweeping = null;
+            if (sweepAgain) {
+                sweepAgain = false;
+                void sweepSealedGroups(only, limit).catch(() => undefined);
+            }
+        });
+    sweeping = run;
+    return run;
+}
+
+/** Least time between the background sweeps of one browser, and how many conversations each looks at. */
+export const SWEEP_EVERY_MS = 24 * 60 * 60_000;
+export const SWEEP_BACKGROUND_GROUPS = 200;
+const SWEEP_NOTE = "polaris-e2ee-sweep/";
+
+/**
+ * Background pass over the groups, for the devices nobody announced: a ghost one
+ * added by a server, or one gone quiet past the limit while every screen of the
+ * account was shut. At most once a day per account and browser, and only the first
+ * `SWEEP_BACKGROUND_GROUPS` conversations; an announced removal sweeps all of them.
+ */
+export function scheduleSweep(userId: string, now = Date.now(), notes: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage): boolean {
+    if (!notes) return false;
+    const kept = notes.getItem(SWEEP_NOTE + userId);
+    const last = kept === null ? Number.NaN : Number(kept);
+    if (Number.isFinite(last) && now - last < SWEEP_EVERY_MS) return false;
+    notes.setItem(SWEEP_NOTE + userId, String(now));
+    void sweepSealedGroups(undefined, SWEEP_BACKGROUND_GROUPS).catch(() => undefined);
+    return true;
+}
+
 /**
  * Take these accounts' devices out of a sealed conversation's group from this
  * browser's device (Polar, once somebody took it out), so what is said there
  * next is sealed to keys they no longer hold. A conversation this device has
  * no group for is left alone: a device that is in it will do it.
  */
-export async function removeSealedAccounts(channelId: string, userIds: readonly string[]): Promise<void> {
+export async function removeSealedAccounts(channelId: string, userIds: readonly string[]): Promise<readonly string[]> {
     const mls = await device();
-    if (!mls.hasGroup(channelId)) return;
-    await mls.removeAccounts(channelId, [...userIds]);
+    if (!mls.hasGroup(channelId)) return [];
+    return mls.removeAccounts(channelId, [...userIds]);
 }
 
 /** A stored sealed reaction set as the server hands it out (`sealed-reactions.ts`). */

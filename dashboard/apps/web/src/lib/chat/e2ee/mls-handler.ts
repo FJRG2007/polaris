@@ -224,6 +224,8 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
         await delivery.retireDevice(userId, body.device);
         return json({ ok: true });
     }
+    if (body.op === "my-groups") return json(await delivery.memberGroups(userId, body.after));
+    if (body.op === "sign-out-risk") return json(await delivery.signOutRisk(userId, body.device));
     if (body.op === "index-segments") {
         const reaches = (channelId: string) => channelAccess({ id: userId }, channelId).then(Boolean);
         if (body.channelId && !(await reaches(body.channelId))) return json(REFUSED, 403);

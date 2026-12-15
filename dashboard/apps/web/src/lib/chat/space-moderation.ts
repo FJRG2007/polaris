@@ -17,7 +17,6 @@
 
 import { prisma } from "@polaris/db";
 import * as rules from "./space-moderation-rules";
-import { createPublicKey, verify } from "node:crypto";
 import { getSetting, setSetting, swapSetting } from "@/lib/setting-store";
 import { ChatAccessError, requireSpace, spaceAccess, type ChatActor } from "./access";
 
@@ -52,17 +51,9 @@ export async function spaceModeration(actor: ChatActor, spaceId: string): Promis
     return { ...stored, signerName: signer?.name ?? null, signerRunsSpace: standing === "owner" || standing === "admin" };
 }
 
-/** Whether `signature` is the account's over `payload`, under its published Ed25519 key. */
-export function verifySigned(signPublicKey: Uint8Array, payload: string, signature: string): boolean {
-    try {
-        const key = createPublicKey({
-            key: { kty: "OKP", crv: "Ed25519", x: Buffer.from(signPublicKey).toString("base64url") },
-            format: "jwk"
-        });
-        return verify(null, rules.signedBytes(payload), key, Buffer.from(signature, "base64url"));
-    } catch {
-        return false;
-    }
+/** Whether `signature` is the account's over `payload`, under its published key (Ed25519, or hybrid after a rotation). */
+export function verifySigned(signPublicKey: Uint8Array, payload: string, signature: string): Promise<boolean> {
+    return rules.verifyPolicySignature(signPublicKey, payload, signature);
 }
 
 /**
@@ -81,7 +72,7 @@ export async function setSpaceModeration(actor: ChatActor, spaceId: string, inpu
         where: { userId: actor.id },
         select: { akVersion: true, signPublicKey: true }
     });
-    if (!key || key.akVersion !== signed.akVersion || !verifySigned(new Uint8Array(key.signPublicKey), signed.payload, signed.signature)) {
+    if (!key || key.akVersion !== signed.akVersion || !(await verifySigned(new Uint8Array(key.signPublicKey), signed.payload, signed.signature))) {
         throw new ChatAccessError({ key: "errors.moderationRulesUnsigned" });
     }
     const raw = await getSetting(keyFor(spaceId));

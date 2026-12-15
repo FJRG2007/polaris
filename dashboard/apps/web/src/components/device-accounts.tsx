@@ -11,7 +11,7 @@
  * the account they were opened for.
  */
 
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/components/use-sign-out";
 import { Avatar } from "@/components/avatar";
 import { leaveAccount } from "@/lib/account-switch";
 import { forgetPlaces } from "@/lib/last-place";
@@ -49,7 +49,14 @@ export const ADD_ACCOUNT_PATH = "/oauth/login?add=1";
 /** Loading the list and every action on it, shared by the dialog and the card. */
 function useDeviceAccounts(enabled: boolean) {
     const t = useTranslations("nav");
-    const [confirm, confirmElement] = useConfirm();
+    const [confirm, confirmDialog] = useConfirm();
+    const [signOut, signOutDialog] = useSignOut();
+    const confirmElement = (
+        <>
+            {confirmDialog}
+            {signOutDialog}
+        </>
+    );
     const [data, setData] = useState<DeviceAccounts | null>(null);
     const [failed, setFailed] = useState(false);
     const [error, setError] = useState<string | null>(null);

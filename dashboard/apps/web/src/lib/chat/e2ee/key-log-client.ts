@@ -278,14 +278,19 @@ async function askOnce(ownId: string, body: LogAsk): Promise<LogCheck> {
 
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
 
-/** Whether `entry` carries exactly these public keys at this version. */
+/**
+ * Whether `entry` carries exactly these public keys at this version. Keys derived
+ * from an account key carry both signing forms (`hybridSignPublicKey`): the entry
+ * may hold either, the Ed25519 one until the account's first rotation.
+ */
 export function entryMatches(
     entry: VerifiedEntry | undefined,
     akVersion: number | null,
-    keys: { signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }
+    keys: { signPublicKey: Uint8Array; hpkePublicKey: Uint8Array; hybridSignPublicKey?: Uint8Array }
 ): boolean {
     if (!entry || (akVersion !== null && entry.akVersion !== akVersion)) return false;
-    return equal(entry.signPublicKey, keys.signPublicKey) && equal(entry.hpkePublicKey, keys.hpkePublicKey);
+    const signing = equal(entry.signPublicKey, keys.signPublicKey) || (keys.hybridSignPublicKey !== undefined && equal(entry.signPublicKey, keys.hybridSignPublicKey));
+    return signing && equal(entry.hpkePublicKey, keys.hpkePublicKey);
 }
 
 /**
@@ -408,7 +413,7 @@ function servedMatches(entry: VerifiedEntry | undefined, key: ServedKey): boolea
  */
 export async function foreignOwnEntries(
     ownId: string,
-    held: { akVersion: number; signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }
+    held: { akVersion: number; signPublicKey: Uint8Array; hpkePublicKey: Uint8Array; hybridSignPublicKey?: Uint8Array }
 ): Promise<VerifiedEntry[] | null> {
     const check = await askLog(ownId, { op: "own" });
     if (check.kind !== "verified") return null;

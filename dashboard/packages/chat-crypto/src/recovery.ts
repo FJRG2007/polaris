@@ -28,6 +28,7 @@ import { canonical, owned } from "./bytes";
 import { XWing } from "@hpke/hybridkem-x-wing";
 import { ACCOUNT_KEY_BYTES } from "./account-key";
 import { openHybrid, sealHybrid } from "./hybrid-envelope";
+import { verifyAsAccount } from "./hybrid-signature";
 
 const SHARE_PURPOSE = "recovery-share";
 const RELEASE_PURPOSE = "recovery-release";
@@ -281,8 +282,7 @@ export async function verifyRecoveryKey(
     threshold: number
 ): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", owned(signPublicKey), "Ed25519", false, ["verify"]);
-        return await crypto.subtle.verify("Ed25519", key, owned(signature), owned(recoveryKeyStatement(keyId, scope, publicKey, threshold)));
+        return await verifyAsAccount(signPublicKey, recoveryKeyStatement(keyId, scope, publicKey, threshold), signature);
     } catch {
         return false;
     }

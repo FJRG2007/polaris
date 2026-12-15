@@ -27,6 +27,7 @@ import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { useChat } from "./chat-context";
 import { runAction } from "@/lib/run-action";
+import { thenRotate } from "@/lib/chat/e2ee/member-removal";
 import { Avatar } from "@/components/avatar";
 import { spokenWait } from "@/lib/chat/durations";
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -722,7 +723,10 @@ function Permissions({
         // Off the list at once, back on it if the server says no.
         setMembers((current) => (current ?? []).filter((entry) => entry.userId !== member.userId));
         const result = await runAction(
-            () => actions.removeChannelMemberAction(channel.id, member.userId),
+            () =>
+                thenRotate(actions.removeChannelMemberAction(channel.id, member.userId), channel.id, [
+                    member.userId
+                ]),
             setError
         );
         if (!result || result.error) {

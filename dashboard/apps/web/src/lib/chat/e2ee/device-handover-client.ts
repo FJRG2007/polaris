@@ -314,7 +314,7 @@ export async function setTrustMode(mode: DeviceTrustMode): Promise<SetTrustResul
     if (!held) return "no-key";
     try {
         const statement = { userId: state.userId, mode, revision, akVersion: held.akVersion };
-        const signature = await handover.signTrustStatement(held.accountKey, statement);
+        const signature = await handover.signTrustStatement(held.accountKey, statement, fromText(state.accountKey.signPublicKey));
         const answer = await post<{ ok: true }>({ op: "set-device-trust", mode, revision, akVersion: held.akVersion, signature: toText(signature) });
         if (!answer.data) return "failed";
         remember(state.userId, { mode, revision });

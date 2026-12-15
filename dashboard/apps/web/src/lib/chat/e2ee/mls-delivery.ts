@@ -16,6 +16,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { publishChatChange } from "@/lib/chat/live";
 import { getSetting } from "@/lib/setting-store";
 import { SERVICE_ACCOUNT_IDS } from "@/lib/chat/service-ids";
 import { SWEEP_EPOCH_FLOOR } from "./mls-history-keys";
@@ -194,6 +195,62 @@ export async function retireDevice(userId: string, device: string): Promise<void
         await tx.mlsKeyPackage.deleteMany({ where: { userId, device } });
         await tx.mlsDevice.deleteMany({ where: { userId, device } });
     });
+    announceDeviceRemoval(userId);
+}
+
+/**
+ * Tell the account's open screens that one of its devices is gone (removed, signed
+ * out, or its session ended): each of them still holding the groups takes the
+ * device's leaves out now, which moves every sealed conversation to a new epoch
+ * without anybody doing anything. A frame with no content; whoever is offline
+ * does it the next time a member sends (`retiredDevices`) or opens.
+ */
+export function announceDeviceRemoval(userId: string): void {
+    publishChatChange({ kind: "devices", actorId: userId, audience: [userId] });
+}
+
+/**
+ * What signing `device` out of `userId`'s account would leave behind: how many of
+ * the account's other devices are in use (registered, session open, seen within
+ * the inactivity limit - each holds the keys, `docs/chat-e2ee-mls.md`, "New
+ * devices of an account") and whether the account is in any sealed conversation
+ * at all (`sealedGroups`; true when its first page of memberships has none but
+ * more follow, since that is not known).
+ */
+export async function signOutRisk(userId: string, device: string, now = Date.now()): Promise<{ otherDevices: number; sealedGroups: boolean }> {
+    const [rows, cutoffs, groups] = await Promise.all([
+        prisma.mlsDevice.findMany({ where: { userId, device: { not: device } }, select: { lastSeenAt: true, sessionId: true }, take: 100 }),
+        inactiveCutoffs([userId], now),
+        memberGroups(userId)
+    ]);
+    const signedIn = await liveSessions(rows, now);
+    const cutoff = cutoffs.get(userId)!;
+    return {
+        otherDevices: rows.filter((row) => row.lastSeenAt >= cutoff && signedIn(row)).length,
+        sealedGroups: groups.channelIds.length > 0 || groups.next !== null
+    };
+}
+
+/** Conversations read from the caller's memberships per `memberGroups` page. */
+export const MEMBER_GROUPS_PAGE = 500;
+
+/**
+ * One page of the sealed conversations an account is in: those among its next
+ * `MEMBER_GROUPS_PAGE` memberships (id order after `after`) that have an MLS
+ * group. `next` is where to ask for the following page, null at the end. Two
+ * indexed reads whatever the number of conversations.
+ */
+export async function memberGroups(userId: string, after?: string): Promise<{ channelIds: string[]; next: string | null }> {
+    const rows = await prisma.chatChannelMember.findMany({
+        where: { userId, ...(after ? { channelId: { gt: after } } : {}) },
+        orderBy: { channelId: "asc" },
+        take: MEMBER_GROUPS_PAGE,
+        select: { channelId: true }
+    });
+    if (!rows.length) return { channelIds: [], next: null };
+    const groups = await prisma.mlsGroup.findMany({ where: { channelId: { in: rows.map((row) => row.channelId) } }, select: { channelId: true } });
+    const next = rows.length === MEMBER_GROUPS_PAGE ? rows[rows.length - 1]!.channelId : null;
+    return { channelIds: groups.map((group) => group.channelId), next };
 }
 
 /**

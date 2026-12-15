@@ -37,12 +37,15 @@ let written: {
 } = {};
 /** Groups the sweep finds with nobody in them. */
 let emptyGroups: string[] = [];
+/** Whether the conversation under test is sealed (end-to-end encrypted). */
+let sealedNow = false;
 
 vi.mock("@/lib/chat/attachments", () => ({
     discardChannelFiles: async (ids: string[]) => {
         written.filesDiscarded = [...(written.filesDiscarded ?? []), ...ids];
     }
 }));
+vi.mock("@/lib/chat/e2ee/sealed-conversation", () => ({ conversationSealed: async () => sealedNow }));
 vi.mock("@/lib/avatar-service", () => ({ discardAvatars: async () => undefined }));
 vi.mock("@/lib/access/grants", () => ({ dropGrantsFor: async () => undefined }));
 
@@ -144,6 +147,7 @@ beforeEach(() => {
     kind = "group";
     members = ["ada", "grace", "alan"];
     written = {};
+    sealedNow = false;
     emptyGroups = [];
 });
 
@@ -308,6 +312,21 @@ describe("leaving", () => {
         await expect(chat.removeChannelMember(ada, "channel-1", "grace")).rejects.toThrow(
             /Only the person leaving/
         );
+        expect(written.removed).toBeUndefined();
+    });
+
+    it("is something the owner of a sealed group may do to somebody else, which is what moves its keys on", async () => {
+        sealedNow = true;
+        await chat.removeChannelMember(ada, "channel-1", "grace");
+        expect(written.removed).toEqual(["grace"]);
+    });
+
+    it("is refused to anybody but the owner of a sealed group, and to the owner of one that is not sealed", async () => {
+        sealedNow = true;
+        const grace = { id: "grace" };
+        await expect(chat.removeChannelMember(grace, "channel-1", "ada")).rejects.toThrow(/Only the person leaving/);
+        sealedNow = false;
+        await expect(chat.removeChannelMember(ada, "channel-1", "grace")).rejects.toThrow(/Only the person leaving/);
         expect(written.removed).toBeUndefined();
     });
 

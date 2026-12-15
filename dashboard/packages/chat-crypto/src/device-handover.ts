@@ -28,7 +28,7 @@
 
 import { XWing } from "@hpke/hybridkem-x-wing";
 import type { QrOffer } from "./qr-approval";
-import { accountSigningKeyPair } from "./account-key";
+import { signAsAccount, verifyAsAccount } from "./hybrid-signature";
 import { canonical, owned, randomBytes, toBase64Url } from "./bytes";
 
 export type DeviceTrustMode = "convenient" | "strict";
@@ -88,17 +88,18 @@ export function trustStatementBytes(statement: TrustStatement): Uint8Array {
     return canonical(TRUST_LABEL, statement.userId, statement.mode, statement.revision, statement.akVersion);
 }
 
-/** Sign a statement with the account key (on a device that holds it). */
-export async function signTrustStatement(accountKey: Uint8Array, statement: TrustStatement): Promise<Uint8Array> {
-    const { privateKey } = await accountSigningKeyPair(accountKey);
-    return new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, owned(trustStatementBytes(statement))));
+/**
+ * Sign a statement with the account key (on a device that holds it). `published`
+ * is the signing key the account has published: a hybrid one gets a hybrid signature.
+ */
+export async function signTrustStatement(accountKey: Uint8Array, statement: TrustStatement, published?: Uint8Array): Promise<Uint8Array> {
+    return signAsAccount(accountKey, trustStatementBytes(statement), published);
 }
 
-/** Whether `signature` is the account signing key's over `statement`. Never throws. */
+/** Whether `signature` is the account signing key's over `statement`, Ed25519 or hybrid. Never throws. */
 export async function verifyTrustStatement(signPublicKey: Uint8Array, statement: TrustStatement, signature: Uint8Array): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", owned(signPublicKey), "Ed25519", false, ["verify"]);
-        return await crypto.subtle.verify("Ed25519", key, owned(signature), owned(trustStatementBytes(statement)));
+        return await verifyAsAccount(signPublicKey, trustStatementBytes(statement), signature);
     } catch {
         return false;
     }

@@ -58,6 +58,7 @@ import { concealedFrom, listedFor } from "./chat-lock";
 import { badgeClearedAt, laterMark } from "@/lib/badge-seen";
 import { applyDefaultTimer, chatPrivacyIn, type ChatPrivacyRules } from "./vanish";
 import { forgetSpaceModeration } from "./space-moderation";
+import { conversationSealed } from "./e2ee/sealed-conversation";
 
 /** A space as the rail draws it. */
 export interface ChatSpaceView {
@@ -1921,10 +1922,13 @@ export async function removeChannelMember(
     const access = await requireChannel(actor, channelId);
     const group = access.kind === "group";
     if (!access.spaceId && !group) throw new ChatAccessError({ key: "errors.directCannotBeLeft" });
-    if (group && userId !== actor.id) {
+    // A group has no roles, so its owner (`mayModerate`) is the only one who may take somebody out of
+    // it, and only a sealed one: its keys then move on, so the person removed cannot read what is said
+    // next (docs/chat-e2ee-mls.md, "Removing a member"). Anything else in a group is leaving it yourself.
+    if (group && userId !== actor.id && !(access.mayModerate && (await conversationSealed(channelId)))) {
         throw new ChatAccessError({ key: "errors.groupLeaveSelfOnly" });
     }
-    if (userId !== actor.id && !access.mayAdminister) {
+    if (userId !== actor.id && !access.mayAdminister && !(group && access.mayModerate)) {
         throw new ChatAccessError({ key: "errors.channelRemoveNotAllowed" });
     }
     if (userId !== actor.id && access.spaceId) await refuseSpaceOwner(access.spaceId, userId);

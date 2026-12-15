@@ -29,6 +29,7 @@
 import * as keyLog from "./key-log";
 import { prisma } from "@polaris/db";
 import { rotationStatement } from "@polaris/chat-crypto/generations";
+import { verifyAsAccount } from "@polaris/chat-crypto/hybrid-signature";
 
 /** Archived generations handed out in one read: far more than an account rotates. */
 export const MAX_GENERATIONS = 256;
@@ -53,14 +54,9 @@ export interface RotationProposal {
 export type StartResult = "started" | "no-key" | "stale" | "bad-signature" | "drive-stale";
 export type CommitResult = "committed" | "no-rotation" | "stale" | "bad-signature" | "password-needed" | "drive-stale";
 
-/** Whether `signature` is `publicKey`'s Ed25519 signature over `message`. */
+/** Whether `signature` is `publicKey`'s over `message`: Ed25519 under an Ed25519 key, both halves under a hybrid one. */
 export async function verifiesAs(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): Promise<boolean> {
-    try {
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(publicKey), { name: "Ed25519" }, false, ["verify"]);
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(signature), new Uint8Array(message));
-    } catch {
-        return false;
-    }
+    return verifyAsAccount(new Uint8Array(publicKey), new Uint8Array(message), new Uint8Array(signature));
 }
 
 const statementOf = (userId: string, proposal: { fromVersion: number; toVersion: number; signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }) =>

@@ -13,12 +13,21 @@
  */
 
 import { XWing } from "@hpke/hybridkem-x-wing";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { canonical, owned, randomBytes } from "./bytes";
 
 export const ACCOUNT_KEY_BYTES = 32;
 
 const SIGN_LABEL = "polaris/chat-e2ee/ak/v1/sign-ed25519";
 const HPKE_LABEL = "polaris/chat-e2ee/ak/v1/hpke-xwing";
+const PQ_SIGN_LABEL = "polaris/chat-e2ee/ak/v1/sign-ml-dsa-65";
+
+/** Raw Ed25519 public key size. */
+export const ED25519_PUBLIC_BYTES = 32;
+/** ML-DSA-65 public key size (FIPS 204). */
+export const ML_DSA_PUBLIC_BYTES = 1952;
+/** A hybrid signing key as published: the Ed25519 key, then the ML-DSA-65 key. */
+export const HYBRID_PUBLIC_BYTES = ED25519_PUBLIC_BYTES + ML_DSA_PUBLIC_BYTES;
 
 /** RFC 8410 PKCS#8 prefix for an Ed25519 private key given as its 32-byte seed. */
 const ED25519_PKCS8_PREFIX = new Uint8Array([
@@ -73,19 +82,54 @@ export async function accountHpkeKeyPair(accountKey: Uint8Array): Promise<Crypto
     }
 }
 
-/** What the server is given about an account key: its two public halves. */
+/**
+ * What the server is given about an account key: its two public halves.
+ *
+ * `signPublicKey` is the Ed25519 key every record published so far carries.
+ * `hybridSignPublicKey` is the same key followed by the account's ML-DSA-65 key
+ * (`HYBRID_PUBLIC_BYTES`): what a rotation publishes from now on, and what
+ * `samePublicKeys` accepts in place of the Ed25519 one.
+ */
 export interface AccountPublicKeys {
     readonly signPublicKey: Uint8Array;
     readonly hpkePublicKey: Uint8Array;
+    readonly hybridSignPublicKey?: Uint8Array;
+}
+
+/** The account's ML-DSA-65 pair, derived from the account key like the Ed25519 one. Secret key is the caller's to wipe. */
+export async function accountPqSigningKeyPair(accountKey: Uint8Array): Promise<{ secretKey: Uint8Array; publicKey: Uint8Array }> {
+    const seed = await derive(accountKey, PQ_SIGN_LABEL);
+    try {
+        return ml_dsa65.keygen(seed);
+    } finally {
+        seed.fill(0);
+    }
+}
+
+/** The key a rotation publishes: Ed25519 and ML-DSA-65 public keys, joined. */
+export async function accountHybridSignPublicKey(accountKey: Uint8Array): Promise<Uint8Array> {
+    const [{ publicKey: ed }, { publicKey: pq, secretKey }] = await Promise.all([accountSigningKeyPair(accountKey), accountPqSigningKeyPair(accountKey)]);
+    secretKey.fill(0);
+    const joined = new Uint8Array(HYBRID_PUBLIC_BYTES);
+    joined.set(ed);
+    joined.set(pq, ED25519_PUBLIC_BYTES);
+    return joined;
 }
 
 export async function accountPublicKeys(accountKey: Uint8Array): Promise<AccountPublicKeys> {
-    const [{ publicKey: signPublicKey }, hpke] = await Promise.all([
+    const [{ publicKey: signPublicKey }, hpke, hybridSignPublicKey] = await Promise.all([
         accountSigningKeyPair(accountKey),
-        accountHpkeKeyPair(accountKey)
+        accountHpkeKeyPair(accountKey),
+        accountHybridSignPublicKey(accountKey)
     ]);
     const hpkePublicKey = new Uint8Array(await new XWing().serializePublicKey(hpke.publicKey));
-    return { signPublicKey, hpkePublicKey };
+    return { signPublicKey, hpkePublicKey, hybridSignPublicKey };
+}
+
+/** The keys as a rotation publishes them: the signing key is the hybrid one. */
+export function hybridPublished(keys: AccountPublicKeys): AccountPublicKeys {
+    if (!keys.hybridSignPublicKey) throw new RangeError("These public keys carry no hybrid signing key");
+    return { signPublicKey: keys.hybridSignPublicKey, hpkePublicKey: keys.hpkePublicKey };
 }
 
 /**
@@ -102,8 +146,17 @@ export interface AccountKeyVerifier {
     verify(userId: string, akVersion: number, keys: AccountPublicKeys): Promise<boolean>;
 }
 
-/** Equal public keys, byte for byte. Public values: no secret is compared. */
+/**
+ * Equal public keys, byte for byte. A published key may be the Ed25519 one (every
+ * account until its next rotation) or the hybrid one: either side's hybrid key
+ * stands for the other side's Ed25519 key when it is the one published. Public
+ * values: no secret is compared.
+ */
 export function samePublicKeys(a: AccountPublicKeys, b: AccountPublicKeys): boolean {
     const equal = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((byte, index) => byte === y[index]);
-    return equal(a.signPublicKey, b.signPublicKey) && equal(a.hpkePublicKey, b.hpkePublicKey);
+    const signing =
+        equal(a.signPublicKey, b.signPublicKey) ||
+        (b.signPublicKey.length === HYBRID_PUBLIC_BYTES && a.hybridSignPublicKey !== undefined && equal(a.hybridSignPublicKey, b.signPublicKey)) ||
+        (a.signPublicKey.length === HYBRID_PUBLIC_BYTES && b.hybridSignPublicKey !== undefined && equal(b.hybridSignPublicKey, a.signPublicKey));
+    return signing && equal(a.hpkePublicKey, b.hpkePublicKey);
 }

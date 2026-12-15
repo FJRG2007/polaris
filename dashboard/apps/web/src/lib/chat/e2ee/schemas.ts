@@ -33,8 +33,10 @@ const passwordLock = z.object({ akVersion, envelope: lockEnvelope });
 
 /** base64url of exactly `bytes` bytes, unpadded. */
 const exactBytes = (bytes: number) => z.string().length(Math.ceil((bytes * 4) / 3)).regex(BASE64URL);
-/** An Ed25519 signature. */
-const signature = exactBytes(64);
+/** An account signature: Ed25519 (64 bytes) or hybrid Ed25519 + ML-DSA-65 (64 + 3309), `hybrid-signature.ts`. */
+const accountSignature = z.union([exactBytes(64), exactBytes(3373)]);
+/** An account's published signing key: Ed25519 (32 bytes) or the hybrid key a rotation publishes (32 + 1952). */
+const accountSignPublicKey = z.union([exactBytes(32), exactBytes(1984)]);
 /** The Drive key's next generation (drive/e2ee/schemas.ts sizes): DK under AK, root key to DK, old DK under new. */
 const driveRotation = z.object({
     dkVersion: akVersion,
@@ -106,7 +108,7 @@ export const keysBody = z.discriminatedUnion("op", [
         mode: z.enum(["convenient", "strict"]),
         revision: z.number().int().min(1).max(0x7fffffff),
         akVersion,
-        signature
+        signature: accountSignature
     }),
     z.object({
         op: z.literal("create-account-key"),
@@ -120,13 +122,13 @@ export const keysBody = z.discriminatedUnion("op", [
         op: z.literal("rotate-start"),
         fromVersion: akVersion,
         toVersion: akVersion,
-        signPublicKey: exactBytes(32),
+        signPublicKey: accountSignPublicKey,
         hpkePublicKey: exactBytes(1216),
         sealedUnderNext: lockEnvelope,
-        handoverSignature: signature,
+        handoverSignature: accountSignature,
         drive: driveRotation.optional()
     }),
-    z.object({ op: z.literal("rotate-commit"), toVersion: akVersion, confirmation: signature }),
+    z.object({ op: z.literal("rotate-commit"), toVersion: akVersion, confirmation: accountSignature }),
     z.object({ op: z.literal("rotation-state") }),
     z.object({ op: z.literal("generations") }),
     z.object({ op: z.literal("delete-passkey-lock"), lockId: credentialId }),
@@ -182,7 +184,7 @@ export const keysBody = z.discriminatedUnion("op", [
         hpkePublicKey: z.string().length(1622).regex(BASE64URL),
         threshold: z.number().int().min(1).max(3),
         // The creator's Ed25519 signature over the key's statement (64 bytes); older browsers send none.
-        signature: z.string().length(86).regex(BASE64URL).optional(),
+        signature: accountSignature.optional(),
         shares: z
             .array(z.object({ custodianId: z.string().uuid(), custodianAkVersion: akVersion, envelope: recoveryEnvelope }))
             .min(1)
@@ -303,6 +305,12 @@ export const mlsBody = z.discriminatedUnion("op", [
     }),
     // The session's own device leaves: its account signed out of this browser.
     z.object({ op: z.literal("retire-device"), device: deviceId }),
+    // One page of the sealed conversations the caller is in (each has an MLS group), in id order after `after`:
+    // what a device walks to take a lost device's leaves out of every group without waiting for a send.
+    z.object({ op: z.literal("my-groups"), after: z.string().uuid().optional() }),
+    // Whether signing this browser's device out would leave the account's sealed history with nowhere to be read
+    // (`signOutRisk`): how many other devices of the account are in use, and whether it is in any sealed conversation.
+    z.object({ op: z.literal("sign-out-risk"), device: deviceId }),
     z.object({ op: z.literal("group"), channelId }),
     z.object({ op: z.literal("create-group"), channelId, groupId: base64Url(16, 256), ciphersuite, groupInfo: mlsBytes }),
     z.object({

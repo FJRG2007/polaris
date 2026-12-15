@@ -102,6 +102,10 @@ const ADD_BATCH = 100;
  * them before anything is sealed.
  */
 const REMOVE_BATCH = 100;
+
+/** Groups a sweep (`sweepRemovals`) works on at once, and the pages of memberships it reads at most (500 each). */
+const SWEEP_AT_ONCE = 4;
+const SWEEP_PAGES = 20;
 /** Sealed message ids whose row this page remembers (`rowOf`). */
 const ROWS_REMEMBERED = 50_000;
 /**
@@ -757,6 +761,53 @@ export class MlsDevice {
      */
     async retire(): Promise<void> {
         await this.send({ op: "retire-device", device: this.options.device });
+    }
+
+    /**
+     * Bring every group this device is in in line with who may be in it, now
+     * rather than at somebody's next send: the leaves of retired devices (one
+     * removed, signed out or revoked, a ghost included) and of accounts that
+     * left are removed, and each removal commit moves the group to a new epoch,
+     * so what is said next is sealed to keys they no longer hold. `only` limits it
+     * to those conversations (an admin's removal of one member), `limit` to that many. Groups are
+     * walked a few at a time and one that fails does not stop the rest. Returns
+     * the conversations whose epoch moved and the ones that failed.
+     */
+    async sweepRemovals(only?: readonly string[], limit = Number.POSITIVE_INFINITY): Promise<{ rotated: string[]; failed: string[] }> {
+        const channelIds = (only ? [...new Set(only)] : await this.memberGroupIds()).slice(0, limit);
+        const rotated: string[] = [];
+        const failed: string[] = [];
+        for (let start = 0; start < channelIds.length; start += SWEEP_AT_ONCE) {
+            await Promise.all(
+                channelIds.slice(start, start + SWEEP_AT_ONCE).map(async (channelId) => {
+                    if (!this.hasGroup(channelId)) return;
+                    try {
+                        // Caught up first: a removal commit over a stale epoch would only be refused.
+                        await this.pull(channelId);
+                        const before = this.member.epoch(this.requireGroup(channelId));
+                        await this.reconcileLeaves(channelId);
+                        if (this.member.epoch(this.requireGroup(channelId)) !== before) rotated.push(channelId);
+                    } catch (caught) {
+                        console.warn("polaris: a sealed conversation's group could not be brought in line with its members:", caught);
+                        failed.push(channelId);
+                    }
+                })
+            );
+        }
+        return { rotated, failed };
+    }
+
+    /** The sealed conversations the account is in, from the server, a page at a time (bounded at `SWEEP_PAGES`). */
+    private async memberGroupIds(): Promise<string[]> {
+        const found: string[] = [];
+        let after: string | undefined;
+        for (let page = 0; page < SWEEP_PAGES; page++) {
+            const answer = await this.send({ op: "my-groups", ...(after ? { after } : {}) });
+            found.push(...accountIds(answer.channelIds));
+            if (typeof answer.next !== "string") break;
+            after = answer.next;
+        }
+        return [...new Set(found)];
     }
 
     /** The accounts holding a leaf in this copy of the group, this device's own among them. */

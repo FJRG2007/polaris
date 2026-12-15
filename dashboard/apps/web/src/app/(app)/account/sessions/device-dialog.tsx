@@ -19,8 +19,8 @@
  */
 
 import { useStepUpGate } from "@/components/use-step-up-gate";
-import { signOut } from "@/lib/auth-client";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useSignOut } from "@/components/use-sign-out";
 import { RelativeTime } from "@/components/relative-time";
 import { KeyRound, LogOut, ShieldOff } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -71,6 +71,7 @@ export function DeviceDialog({
     const format = useDisplayFormat();
     const t = useTranslations("accountSecurity");
     const [confirm, confirmElement] = useConfirm();
+    const [signOut, signOutDialog] = useSignOut();
     const gate = useStepUpGate("device-security");
     const [detail, setDetail] = useState<TrustedDeviceDetail | null>(null);
     const [busy, setBusy] = useState(false);
@@ -327,6 +328,7 @@ export function DeviceDialog({
                 </DialogContent>
             </Dialog>
             {confirmElement}
+            {signOutDialog}
             {gate.dialog}
         </>
     );

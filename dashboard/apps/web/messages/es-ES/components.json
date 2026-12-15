@@ -3127,5 +3127,10 @@
             "chromeos": "ChromeOS",
             "linux": "Linux"
         }
+    },
+    "signOutLosesHistory": {
+        "title": "¿Cerrar sesión y perder tus chats cifrados?",
+        "description": "Este es el único sitio que puede leer tu historial de chats cifrados. Ningún otro dispositivo con sesión ni ningún código de recuperación lo guarda, así que al cerrar sesión se borra para siempre. Añade antes un código de recuperación en Seguridad para conservarlo.",
+        "confirm": "Cerrar sesión y borrar"
     }
 }

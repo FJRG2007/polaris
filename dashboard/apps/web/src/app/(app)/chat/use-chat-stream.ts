@@ -47,6 +47,8 @@ const frameSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("call-settled"), meetingId: z.string() }),
     // A device of this account asked for its end-to-end key, or such a request was answered.
     z.object({ kind: z.literal("device-key") }),
+    // A device of this account was removed or signed out: this one takes it out of the sealed groups.
+    z.object({ kind: z.literal("devices") }),
     // Somebody caught up. Theirs to take an unread count down with, and the
     // other side's to move the ticks under their own messages.
     z.object({

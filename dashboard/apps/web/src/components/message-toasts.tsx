@@ -506,6 +506,12 @@ export function MessageToasts() {
     useChatStream(
         useCallback(
             (frame, context) => {
+                // One of this account's devices is gone (removed, signed out, session ended): where sealed
+                // chat is on, this tab takes its leaves out of the groups now instead of at somebody's send.
+                if (frame.kind === "devices") {
+                    if (sealedChat.sealedChatActive()) void sealedChat.sweepSealedGroups().catch(() => undefined);
+                    return;
+                }
                 // Read, somewhere. The notice and the card belong to the tab
                 // that raised them, which is usually not the tab the reader
                 // caught up in - and a notice offering a message they have just

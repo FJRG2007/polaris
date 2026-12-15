@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { cn, DateInput } from "@polaris/ui";
 import { useRouter } from "next/navigation";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/components/use-sign-out";
 import { Avatar } from "@/components/avatar";
 import { useNow } from "@/components/presence";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -446,6 +446,7 @@ export function AccountMenu({
         else phoneApp.openAppSettings();
     };
 
+    const [signOut, signOutDialog] = useSignOut();
     async function onSignOut() {
         // Only this account: any other signed in on this browser takes over.
         const refused = await signOut();
@@ -454,6 +455,7 @@ export function AccountMenu({
 
     return (
         <>
+            {signOutDialog}
             {/* Not modal, which is what makes the double press below possible: a
             modal menu takes the pointer away from everything behind it, its own
             trigger included, so the second press of a double never reaches the

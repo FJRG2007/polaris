@@ -40,6 +40,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChat } from "./chat-context";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
+import { thenRotate } from "@/lib/chat/e2ee/member-removal";
 import {
     useRef,
     useState,
@@ -652,9 +653,13 @@ function PeopleMenu({
                                 void run(() =>
                                     space
                                         ? actions.removeSpaceMemberAction(space, member.userId)
-                                        : actions.removeChannelMemberAction(
+                                        : thenRotate(
+                                              actions.removeChannelMemberAction(
+                                                  channel.id,
+                                                  member.userId
+                                              ),
                                               channel.id,
-                                              member.userId
+                                              [member.userId]
                                           )
                                 )
                             }
