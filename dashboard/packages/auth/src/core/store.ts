@@ -45,6 +45,9 @@ export interface AuthPrisma {
     readonly session: ModelDelegate;
     readonly account: ModelDelegate;
     readonly verification: ModelDelegate;
+    readonly twoFactor?: ModelDelegate;
+    /** Run `work` in one database transaction over a client scoped to it. */
+    $transaction?<T>(work: (client: AuthPrisma) => Promise<T>): Promise<T>;
 }
 
 export const AUTH_COLUMNS = {
@@ -85,8 +88,54 @@ export const AUTH_COLUMNS = {
         "createdAt",
         "updatedAt"
     ],
-    verification: ["id", "identifier", "value", "expiresAt", "createdAt", "updatedAt"]
+    verification: ["id", "identifier", "value", "expiresAt", "createdAt", "updatedAt"],
+    twoFactor: [
+        "id",
+        "userId",
+        "secret",
+        "backupCodes",
+        "verified",
+        "failedVerificationCount",
+        "lockedUntil"
+    ]
 } as const;
+
+/**
+ * The order an endpoint answers a row's fields in. A response body is
+ * compared byte for byte by whoever stored it, so the order is part of the
+ * format, whatever order the database hands the columns back in.
+ */
+export const OUTPUT_ORDER = {
+    user: [
+        "name",
+        "email",
+        "emailVerified",
+        "image",
+        "createdAt",
+        "updatedAt",
+        "twoFactorEnabled",
+        "isAdmin",
+        "username",
+        "id"
+    ],
+    session: [
+        "expiresAt",
+        "token",
+        "createdAt",
+        "updatedAt",
+        "ipAddress",
+        "userAgent",
+        "userId",
+        "id"
+    ]
+} as const;
+
+/** A user or session row with its fields in answer order. */
+export function ordered(model: keyof typeof OUTPUT_ORDER, row: Row): Row {
+    const out: Row = {};
+    for (const key of OUTPUT_ORDER[model]) out[key] = row[key];
+    return out;
+}
 
 type Model = keyof typeof AUTH_COLUMNS;
 
@@ -101,7 +150,8 @@ const CREATE_DEFAULTS: Record<Model, Record<string, () => unknown>> = {
     },
     session: { createdAt: () => new Date() },
     account: { createdAt: () => new Date() },
-    verification: { createdAt: () => new Date(), updatedAt: () => new Date() }
+    verification: { createdAt: () => new Date(), updatedAt: () => new Date() },
+    twoFactor: {}
 };
 
 const VERIFICATION_SWEEP_MS = 60_000;
@@ -166,11 +216,11 @@ function isNotFound(error: unknown): boolean {
     return (error as { code?: unknown } | null)?.code === "P2025";
 }
 
-export function createAuthStore(prisma: AuthPrisma, options: AuthStoreOptions) {
+function buildStore(prisma: AuthPrisma, options: AuthStoreOptions) {
     const generateId = options.generateId ?? randomUUID;
     let nextSweepAt = 0;
 
-    async function create(model: Model, data: Row, context?: HookContext): Promise<Row | null> {
+    async function create(model: Exclude<Model, "twoFactor">, data: Row, context?: HookContext): Promise<Row | null> {
         const hooks = options.hooks?.[model]?.create;
         let row = data;
         if (hooks?.before) {
@@ -181,7 +231,8 @@ export function createAuthStore(prisma: AuthPrisma, options: AuthStoreOptions) {
         }
         const values = columns(model, row, "create");
         values.id = "id" in row && row.id !== undefined ? row.id : generateId();
-        const created = await prisma[model].create({ data: values, select: select(model) });
+        const stored = await prisma[model].create({ data: values, select: select(model) });
+        const created = model === "user" || model === "session" ? ordered(model, stored) : stored;
         if (hooks?.after) await hooks.after(created, context);
         return created;
     }
@@ -196,16 +247,39 @@ export function createAuthStore(prisma: AuthPrisma, options: AuthStoreOptions) {
         if (!found) return null;
         const { user, ...session } = found;
         if (!user) return null;
-        return { session: session as StoredSessionRow, user: user as StoredUser };
+        return {
+            session: ordered("session", session) as StoredSessionRow,
+            user: ordered("user", user as Row) as StoredUser
+        };
     }
 
     async function updateSession(token: string, change: Row): Promise<StoredSessionRow | null> {
         try {
-            return (await prisma.session.update({
-                where: { token },
-                data: columns("session", change, "update"),
-                select: select("session")
-            })) as StoredSessionRow;
+            return ordered(
+                "session",
+                await prisma.session.update({
+                    where: { token },
+                    data: columns("session", change, "update"),
+                    select: select("session")
+                })
+            ) as StoredSessionRow;
+        } catch (error) {
+            if (isNotFound(error)) return null;
+            throw error;
+        }
+    }
+
+    async function updateRow(
+        model: Exclude<Model, "twoFactor">,
+        where: Row,
+        change: Row
+    ): Promise<Row | null> {
+        try {
+            return await prisma[model].update({
+                where,
+                data: columns(model, change, "update"),
+                select: select(model)
+            });
         } catch (error) {
             if (isNotFound(error)) return null;
             throw error;
@@ -305,6 +379,132 @@ export function createAuthStore(prisma: AuthPrisma, options: AuthStoreOptions) {
             return found;
         },
 
+        async findUserByEmail(
+            email: string,
+            options: { readonly includeAccounts?: boolean } = {}
+        ): Promise<{ user: StoredUser; accounts: Row[] } | null> {
+            const found = await prisma.user.findFirst({
+                where: { email: email.toLowerCase() },
+                select: select("user")
+            });
+            if (!found) return null;
+            const normalize = (value: string) => value.normalize("NFC").toLowerCase();
+            if (normalize(String(found.email)) !== normalize(email)) return null;
+            const accounts = options.includeAccounts
+                ? await prisma.account.findMany({
+                      where: { userId: found.id },
+                      select: select("account")
+                  })
+                : [];
+            return { user: ordered("user", found) as StoredUser, accounts };
+        },
+
+        async findCredentialAccount(userId: string): Promise<Row | null> {
+            return prisma.account.findFirst({
+                where: { userId, providerId: "credential", accountId: userId },
+                select: select("account")
+            });
+        },
+
+        async findAccounts(userId: string): Promise<Row[]> {
+            return prisma.account.findMany({ where: { userId }, select: select("account") });
+        },
+
+        /** The sessions of a user that have not run out. */
+        async listSessions(userId: string): Promise<StoredSessionRow[]> {
+            const rows = await prisma.session.findMany({
+                where: { userId, expiresAt: { gt: new Date() } },
+                select: select("session")
+            });
+            return rows.map((row) => ordered("session", row) as StoredSessionRow);
+        },
+
+        async deleteSessions(tokens: readonly string[]): Promise<void> {
+            await prisma.session.deleteMany({ where: { token: { in: [...tokens] } } });
+        },
+
+        async deleteAccount(id: string): Promise<void> {
+            await prisma.account.deleteMany({ where: { id } });
+        },
+
+        async deleteUserSessions(userId: string): Promise<void> {
+            await prisma.session.deleteMany({ where: { userId } });
+        },
+
+        async updateAccount(id: string, data: Row): Promise<Row | null> {
+            return updateRow("account", { id }, data);
+        },
+
+        /** Set the password of a user's own credential account. */
+        async updatePassword(userId: string, password: string): Promise<void> {
+            const rows = await prisma.account.findMany({
+                where: { userId, providerId: "credential", accountId: userId },
+                select: { id: true }
+            });
+            for (const row of rows) await updateRow("account", { id: row.id }, { password });
+        },
+
+        async updateUser(id: string, data: Row): Promise<StoredUser | null> {
+            const change =
+                typeof data.email === "string" && data.email
+                    ? { ...data, email: data.email.toLowerCase() }
+                    : data;
+            const row = await updateRow("user", { id }, change);
+            return row ? (ordered("user", row) as StoredUser) : null;
+        },
+
+        async updateUserByEmail(email: string, data: Row): Promise<StoredUser | null> {
+            const found = await prisma.user.findFirst({
+                where: { email: email.toLowerCase() },
+                select: { id: true }
+            });
+            if (!found) return null;
+            const row = await updateRow("user", { id: found.id }, data);
+            return row ? (ordered("user", row) as StoredUser) : null;
+        },
+
+        /** Remove a user with their sessions and accounts. */
+        async deleteUser(userId: string): Promise<void> {
+            await prisma.session.deleteMany({ where: { userId } });
+            await prisma.account.deleteMany({ where: { userId } });
+            await prisma.user.deleteMany({ where: { id: userId } });
+        },
+
+        async deleteVerificationByIdentifier(identifier: string): Promise<void> {
+            await prisma.verification.deleteMany({ where: { identifier } });
+        },
+
+        /**
+         * Spend a single-use value: the newest row for the identifier is taken
+         * and every older one goes with it. A value past its expiry is removed
+         * all the same and answers null.
+         */
+        async consumeVerificationValue(identifier: string): Promise<Row | null> {
+            const [latest] = await prisma.verification.findMany({
+                where: { identifier },
+                orderBy: { createdAt: "desc" },
+                take: 1,
+                select: select("verification")
+            });
+            if (!latest) return null;
+            await prisma.verification.deleteMany({
+                where: {
+                    identifier,
+                    id: { not: latest.id },
+                    createdAt: { lte: latest.createdAt }
+                }
+            });
+            const removed = await prisma.verification.deleteMany({ where: { id: latest.id } });
+            if (removed.count === 0) return null;
+            if (new Date(latest.expiresAt as Date) < new Date()) return null;
+            return latest;
+        },
+
+        async findTwoFactor(userId: string): Promise<Row | null> {
+            if (!prisma.twoFactor) return null;
+            return prisma.twoFactor.findFirst({ where: { userId }, select: select("twoFactor") });
+        },
+
         /** The three calls a session read makes, over this store. */
         sessions(): SessionStore<StoredSessionRow, StoredUser> {
             return {
@@ -316,4 +516,22 @@ export function createAuthStore(prisma: AuthPrisma, options: AuthStoreOptions) {
     };
 }
 
-export type AuthStore = ReturnType<typeof createAuthStore>;
+type StoreBody = ReturnType<typeof buildStore>;
+
+export interface AuthStore extends StoreBody {
+    /**
+     * Run `work` so every write it makes lands together or not at all. A
+     * client with no transactions of its own runs it as plain calls.
+     */
+    transaction<T>(work: (tx: StoreBody) => Promise<T>): Promise<T>;
+}
+
+export function createAuthStore(prisma: AuthPrisma, options: AuthStoreOptions): AuthStore {
+    return {
+        ...buildStore(prisma, options),
+        transaction: (work) =>
+            prisma.$transaction
+                ? prisma.$transaction((tx) => work(buildStore(tx, options)))
+                : work(buildStore(prisma, options))
+    };
+}
