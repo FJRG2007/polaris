@@ -1,7 +1,7 @@
 /**
  * Fills what the catalog's sources leave out, from the model's own published
  * files: parameters, trained context and license. The public lists say little
- * (models.dev and OpenRouter give no size or license; the Hub's list gives no
+ * (models.dev and OpenRouter give no size or license; the Hub's list gives no enigma:allow-private-value (public model catalog name)
  * context), so a stored row is linked to the Hugging Face repository holding
  * its weights (`weightsRepo`) and that repository's facts (`facts.ts`: GGUF
  * summary, safetensors count, `config.json`) are written onto every row that

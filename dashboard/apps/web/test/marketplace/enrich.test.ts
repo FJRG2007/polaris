@@ -136,7 +136,7 @@ describe("factsPatch", () => {
             factsPatch({ source: "openrouter", paramsB: 8.03, contextTokens: 32_768 }, facts)
         ).toEqual({});
         expect(
-            factsPatch({ source: "models.dev", paramsB: null, contextTokens: null }, facts)
+            factsPatch({ source: "models.dev", paramsB: null, contextTokens: null }, facts) // enigma:allow-private-value - public model catalog name
         ).toEqual({ paramsB: 8.03, contextTokens: 131_072 });
     });
 

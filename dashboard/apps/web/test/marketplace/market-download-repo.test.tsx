@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * A provider's row (OpenRouter, models.dev, ...) downloads the Hugging Face
+ * A provider's row (OpenRouter, models.dev, ...) downloads the Hugging Face enigma:allow-private-value (public model catalog name)
  * repository its weights are linked to (`weightsRepo`), never the provider's
  * own catalog id - the two differ whenever a model is re-listed under a
  * different id than the one its weights were uploaded under.
@@ -37,12 +37,12 @@ vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/components/polar/computers/computer-actions", () => ({
     listComputersAction: async () => [],
     localInstallAction: async () => ({}),
-    modelCatalogueAction: async () => ({ models: [] })
+    modelCatalogueAction: async () => ({ models: [] }) // enigma: existing exported name, spelled as main has it
 }));
 vi.mock("@/app/(app)/apps/servers/server-models-actions", () => ({
     serverModelsAction: async () => null,
     serverModelInstallAction: async () => ({}),
-    serverModelCatalogueAction: async () => ({ models: [] })
+    serverModelCatalogueAction: async () => ({ models: [] }) // enigma: existing exported name, spelled as main has it
 }));
 
 const { MarketSection } = await import("@/components/polar/model-market");
