@@ -1390,7 +1390,7 @@ function OrderPanel(props: {
                                     className={cn("max-w-40 shrink-0", TOUCH)}
                                     onClick={() => setChoosing({ product: combo, draft: null, replaces: d, picks: [{ id: crypto.randomUUID(), courseId: meal.courseId, productId: d.product.id, modifierIds: [...d.modifierIds] }] })}
                                 >
-                                    <span className="truncate">{t("menuKinds.makeMeal", { price: money(meal.extra) })}</span>
+                                    <span className="truncate" title={t("menuKinds.makeMeal", { price: money(meal.extra) })}>{t("menuKinds.makeMeal", { price: money(meal.extra) })}</span>
                                 </Button>
                             );
                         })()}
@@ -1451,7 +1451,7 @@ function OrderPanel(props: {
                     ) : null}
                     <div className="flex min-w-0 items-baseline justify-between gap-3">
                         <dt className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm font-medium text-muted-foreground">
-                            <span className="truncate">{t("order.total")}</span>
+                            <span className="truncate" title={t("order.total")}>{t("order.total")}</span>
                             {queue.waiting > 0 ? (
                                 <Badge className="shrink-0" title={t("offline.waitingHint")}>
                                     {t("offline.waiting", { count: queue.waiting })}
@@ -1477,7 +1477,7 @@ function OrderPanel(props: {
                                 <DropdownMenuItem key={action.id} data-bar-action={action.id} className={TOUCH} variant={action.danger ? "danger" : "default"} disabled={action.disabled} onSelect={action.onClick}>
                                     <action.icon aria-hidden />
                                     <span className="flex min-w-0 flex-col">
-                                        <span className="truncate">{action.label}</span>
+                                        <span className="truncate" title={action.label}>{action.label}</span>
                                         {action.disabled && action.reason ? <span className="text-xs whitespace-normal text-muted-foreground">{action.reason}</span> : null}
                                     </span>
                                 </DropdownMenuItem>
@@ -1498,7 +1498,7 @@ function OrderPanel(props: {
                                         <DropdownMenuItem className={TOUCH} disabled={!mayCorrect} onSelect={() => setUnbilling(true)}>
                                             <RotateCcw aria-hidden />
                                             <span className="flex min-w-0 flex-col">
-                                                <span className="truncate">{t("correction.reopenBill")}</span>
+                                                <span className="truncate" title={t("correction.reopenBill")}>{t("correction.reopenBill")}</span>
                                                 {mayCorrect ? null : <span className="text-xs whitespace-normal text-muted-foreground">{t("correction.notAllowed")}</span>}
                                             </span>
                                         </DropdownMenuItem>
