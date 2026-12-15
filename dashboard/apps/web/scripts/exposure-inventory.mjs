@@ -30,7 +30,7 @@ const CLASSES = [
     ["api-key-read", /authenticateApiKey/],
     [
         "webhook-signature",
-        /verifyWebhookSignature|x-hub-signature|x-signature|stripe-signature|constructEvent|webhookSecret|WebhookSecret|verifyGithubSignature|verifySignature/
+        /verifyWebhookSignature|x-hub-signature|x-gitlab-token|x-signature|stripe-signature|constructEvent|webhookSecret|WebhookSecret|verifyGithubSignature|verifySignature/
     ],
     [
         "session",
