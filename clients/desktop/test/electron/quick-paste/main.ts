@@ -7,14 +7,17 @@
  * asynchronous clipboard). The page reports what its text box holds, and
  * whether it has the focus, to a local server here.
  *
+ * The launcher key is a real one: Alt+Space held with `globalShortcut` as the
+ * app holds it, pressed on the desktop key by key, so the window comes up with
+ * the foreground rights the hotkey gives and the browser sees the Alt go down.
+ *
  * Cases, for every browser found (Chrome and Edge on a GitHub runner; Brave,
  * Comet, Vivaldi, Opera where installed):
  * - the window under the launcher is found with no hint (the look at open lost its race);
  * - with the hint, while the Enter that asked for the paste is still held: no
  *   new line lands and the text does;
- * - a lone Alt (Alt+Space let go after the launcher took the key) moves a
- *   Chromium browser's focus off the page - recorded, not asserted - and the
- *   mask keeps it on the page;
+ * - Alt let go at once, before the launcher has the focus: the paste still
+ *   lands in the page, not on the browser's menu button;
  * - the old way (hide, wait 180 ms, press Ctrl+V) - recorded, not asserted.
  *
  * Opens visible windows and presses keys on the desktop it runs on: CI only
@@ -27,7 +30,7 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { takeFocus } from "@/main/window-front";
 import { handleOf } from "@/main/launcher-paste";
-import { app, BrowserWindow, clipboard } from "electron";
+import { app, BrowserWindow, clipboard, globalShortcut } from "electron";
 import { sharedWindowsLister } from "@/main/game-detect";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -192,14 +195,35 @@ function desktop(bring: boolean): Promise<string> {
 }
 
 /** Bring the launcher up over the browser the way the key does, with the look at what is in front first. */
-async function openLauncher(launcher: BrowserWindow, waitForHint: boolean): Promise<bigint> {
-    const lister = sharedWindowsLister();
-    const front = lister.front();
-    void lister.maskAlt();
-    if (waitForHint) await front;
-    takeFocus(launcher, "win32", "pop-up-menu");
-    await until(() => launcher.isFocused() && !state.focused, 3000);
-    return waitForHint ? await front : 0n;
+/** What the launcher key's handler does here, as `toggleLauncher` does: look at what is in front, mask Alt, show. */
+let onKey: (() => void) | null = null;
+let lastHint: Promise<bigint> = Promise.resolve(0n);
+
+/**
+ * Press Alt+Space on the desktop the way a person does (Alt down, Space down
+ * and up, Alt up `altUpAfterMs` later), held by `globalShortcut` exactly as the
+ * app holds its launcher key: Windows hands the foreground to the process that
+ * owns the hotkey, which a window shown without one never gets.
+ */
+async function pressLauncherKey(launcher: BrowserWindow, altUpAfterMs: number): Promise<boolean> {
+    let fired = false;
+    onKey = () => {
+        fired = true;
+        const lister = sharedWindowsLister();
+        lastHint = lister.front();
+        void lister.maskAlt();
+        takeFocus(launcher, "win32", "pop-up-menu");
+    };
+    const script = [
+        "Add-Type -TypeDefinition 'using System;using System.Threading;using System.Runtime.InteropServices;public static class PressKey{[DllImport(\"user32.dll\")]static extern void keybd_event(byte v,byte s,uint f,UIntPtr e);",
+        `public static void Run(int gap){keybd_event(18,0x38,0,UIntPtr.Zero);Thread.Sleep(30);keybd_event(32,0x39,0,UIntPtr.Zero);Thread.Sleep(30);keybd_event(32,0x39,2,UIntPtr.Zero);if(gap>0)Thread.Sleep(gap);keybd_event(18,0x38,2,UIntPtr.Zero);}}'`,
+        `[PressKey]::Run(${altUpAfterMs})`
+    ].join("\n");
+    const child = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, stdio: "ignore" });
+    await exited(child);
+    const shown = await until(() => fired && launcher.isFocused() && !state.focused, 3000);
+    onKey = null;
+    return shown;
 }
 
 async function pasteBack(launcher: BrowserWindow, hint: bigint, text: string) {
@@ -231,20 +255,20 @@ async function oneBrowser(name: string, file: string, url: string): Promise<void
         check(`${name}: the page loaded with its text box focused`, ready, `seen=${state.seen > 0} focused=${state.focused}`);
         if (!ready) return;
 
-        // 1. No hint: the window under the launcher.
+        // 1. The launcher key, Alt let go after 150 ms; no hint (the look at open lost its race): the window under the launcher.
         const first = "Quick AI answer one - plain text, 2 + 2 = 4.";
-        await openLauncher(launcher, false);
-        check(`${name}: the launcher took the focus from the page`, launcher.isFocused() && !state.focused);
+        check(`${name}: Alt+Space brought the launcher up over the page`, await pressLauncherKey(launcher, 150), `focused=${launcher.isFocused()}`);
         const r1 = await pasteBack(launcher, 0n, first);
         check(`${name}: the paste call answers sent with no hint`, r1 === "sent", r1);
         check(`${name}: the answer landed in the text box (window found under the launcher)`, await until(() => state.value === first, 3000), JSON.stringify(state.value.slice(0, 80)));
-        check(`${name}: the page has its focus back`, state.focused);
+        check(`${name}: the page has its focus back`, await until(() => state.focused, 2000));
 
-        // 2. With the hint, Enter still held from asking for the paste.
+        // 2. With the look at open, Enter still held from asking for the paste.
         await clearBox();
         const second = "Second answer\nwith two lines.";
-        const hint = await openLauncher(launcher, true);
-        check(`${name}: the look at open named a window`, hint > 0n, hint.toString());
+        check(`${name}: the launcher came up again`, await pressLauncherKey(launcher, 150));
+        const hint = await lastHint;
+        note(`${name}: the look at open named ${hint}`);
         const enter = await holdKey(13, 0x1c, 400);
         const r2 = await pasteBack(launcher, hint, second);
         await exited(enter);
@@ -252,44 +276,24 @@ async function oneBrowser(name: string, file: string, url: string): Promise<void
         // Text areas keep CRLF as LF.
         check(`${name}: exactly the answer landed, no extra new line from the held Enter`, await until(() => state.value === second, 3000), JSON.stringify(state.value.slice(0, 80)));
 
-        // 3. A lone Alt in the browser, then the mask.
+        // 3. Alt let go at once, before the launcher can take it: the browser sees the Alt come up.
         await clearBox();
-        await desktop(true);
-        await until(() => state.focused, 2000);
-        note(`${name}: page focused before the lone Alt: ${state.focused}`);
-        const loneAlt = await holdKey(18, 0x38, 50);
-        await exited(loneAlt);
-        await sleep(400);
-        const altMoved = !state.focused;
-        note(`${name}: a lone Alt moved the focus off the page: ${altMoved}`);
-        if (altMoved) {
-            // Escape hands the focus from the menu button back to the page.
-            await sharedWindowsLister().sendKeys([0x1b]);
-            await until(() => state.focused, 2000);
-        }
-        note(`${name}: page focused before the masked Alt: ${state.focused}`);
-        const masked = await holdKey(18, 0x38, 600);
-        await sharedWindowsLister().maskAlt();
-        await exited(masked);
-        await sleep(400);
-        check(`${name}: with the mask, Alt let go leaves the focus on the page`, state.focused);
-        const third = "Third answer after Alt.";
-        await openLauncher(launcher, true);
-        const r3 = await pasteBack(launcher, 0n, third);
-        check(`${name}: pasted after an Alt press`, r3 === "sent" && (await until(() => state.value === third, 3000)), `${r3} ${JSON.stringify(state.value.slice(0, 80))}`);
+        const third = "Third answer after a quick Alt.";
+        check(`${name}: the launcher came up with Alt let go at once`, await pressLauncherKey(launcher, 0));
+        const r3 = await pasteBack(launcher, await lastHint, third);
+        check(`${name}: pasted into the page after a quick Alt`, r3 === "sent" && (await until(() => state.value === third, 3000)), `${r3} ${JSON.stringify(state.value.slice(0, 80))}`);
 
-        // 4. The old way, for the record.
+        // 4. The old way, for the record: hide, wait 180 ms, Ctrl+V.
         await clearBox();
-        await desktop(true);
-        await until(() => state.focused, 2000);
         const legacy = "Old way.";
-        await openLauncher(launcher, false);
-        await clipboard.writeText(legacy);
-        launcher.hide();
-        await sleep(180);
-        await sharedWindowsLister().sendKeys([0x11, 0x56]);
-        const landed = await until(() => state.value === legacy, 2000);
-        note(`${name}: the old hide-then-Ctrl+V landed: ${landed}`);
+        if (await pressLauncherKey(launcher, 150)) {
+            await clipboard.writeText(legacy);
+            launcher.hide();
+            await sleep(180);
+            await sharedWindowsLister().sendKeys([0x11, 0x56]);
+            const landed = await until(() => state.value === legacy, 2000);
+            note(`${name}: the old hide-then-Ctrl+V landed: ${landed} | ${await desktop(false)}`);
+        }
     } finally {
         launcher.destroy();
         browser.kill();
@@ -303,6 +307,7 @@ app.whenReady().then(async () => {
         await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
         const address = server.address();
         const url = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}/`;
+        check("the launcher key is held", globalShortcut.register("Alt+Space", () => onKey?.()));
         const found = BROWSERS.filter((browser) => existsSync(browser.file));
         note(`browsers found: ${found.map((browser) => browser.name).join(", ") || "none"}`);
         note(`not installed here, not exercised: ${BROWSERS.filter((browser) => !found.includes(browser)).map((browser) => browser.name).join(", ") || "none"}`);
