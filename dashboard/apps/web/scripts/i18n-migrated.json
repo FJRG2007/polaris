@@ -987,6 +987,7 @@
         "web/src/app/(app)/chat/bans-dialog.tsx",
         "web/src/app/(app)/chat/call-activity-panel.tsx",
         "web/src/app/(app)/chat/call-annotate.tsx",
+        "web/src/app/(app)/chat/call-control.tsx",
         "web/src/components/app-extensions/installed-client.tsx",
         "web/src/app/(app)/chat/call-audio.tsx",
         "web/src/app/(app)/chat/call-combine-panel.tsx",

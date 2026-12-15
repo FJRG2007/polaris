@@ -417,6 +417,15 @@ export interface PolarisDesktop {
     /** Whether the share going out now is one `drawOnShare` can draw on.
      *  Absent from an app older than it. */
     canDrawOnShare?(): Promise<boolean>;
+    /** Control of this computer from a call, once its owner allowed it
+     *  (the app's `remote-control`). Absent from an app older than it. */
+    readonly remoteControl?: {
+        available(): Promise<boolean>;
+        start(text: { title: string; stop: string; hotkey: string }): Promise<boolean>;
+        input(events: readonly unknown[]): Promise<boolean>;
+        stop(): Promise<boolean>;
+        onStopped(listener: (reason: string) => void): () => void;
+    };
     /** Take the drawing off the display: the share ended. */
     stopDrawing?(): Promise<void>;
     /** The update of the app that is installed and waits for a restart, or

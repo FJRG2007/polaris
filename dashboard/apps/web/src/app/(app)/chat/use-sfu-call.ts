@@ -147,6 +147,7 @@ import type {
 } from "livekit-client";
 import { ACTIVITY_ATTRIBUTE, ACTIVITY_TOPIC, reportPoseFailure } from "@/lib/chat/call-activity";
 import { ANNOTATE_TOPIC, ANNOTATORS } from "@/lib/chat/call-annotate";
+import { CONTROL_OFFER, CONTROL_TOPIC } from "@/lib/chat/call-control";
 import {
     cameraBackground,
     useCameraBackground,
@@ -481,7 +482,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const deviceBack = useCallback((device: RefusedDevice) => {
         const trouble = deviceTrouble.current;
         if (!trouble) return;
-        if (trouble.device !== device && !(trouble.device === "other" && device !== "screen")) return;
+        if (trouble.device !== device && !(trouble.device === "other" && device !== "screen"))
+            return;
         deviceTrouble.current = null;
         setError((current) => (current === trouble.message ? "" : current));
     }, []);
@@ -912,6 +914,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const annotatorsRef = useRef("");
     /** Who hears drawing messages: the call's drawing layer, while it is mounted. */
     const heardAnnotate = useRef<((from: string, raw: unknown) => void) | null>(null);
+    /** Whether this browser's shared screen can be controlled from the call ("1"), said again on every announce. */
+    const controlOfferRef = useRef("");
+    /** Who hears control asks and answers: the call's control layer, while it is mounted. */
+    const heardControl = useRef<((from: string, raw: unknown) => void) | null>(null);
 
     /** The seats whose screens this browser has on its stage, as said to the
      *  room, so a sharer can hear somebody start or stop watching. */
@@ -962,6 +968,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 [HAND_AT]: handUpAt.current ? String(handUpAt.current) : "",
                 [ACTIVITY_ATTRIBUTE]: activityRef.current,
                 [ANNOTATORS]: annotatorsRef.current,
+                [CONTROL_OFFER]: controlOfferRef.current,
                 [sharePause.SHARE_PAUSED]: sharePausedRef.current ? "1" : "",
                 [cues.WATCHING]: watchingRef.current
             })
@@ -1227,7 +1234,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             const screenShareSimulcastLayers = lk
                 ? quality
                       .screenLayers(track.getSettings())
-                      .map((one) => new lk.VideoPreset(one.width, one.height, one.maxBitrate, one.maxFramerate))
+                      .map(
+                          (one) =>
+                              new lk.VideoPreset(
+                                  one.width,
+                                  one.height,
+                                  one.maxBitrate,
+                                  one.maxFramerate
+                              )
+                      )
                 : undefined;
             try {
                 await local.publishTrack(track, {
@@ -1245,7 +1260,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     ...(screening
                         ? {
                               screenShareEncoding: quality.screenEncoding(level, screenMotion()),
-                              ...(screenShareSimulcastLayers?.length ? { screenShareSimulcastLayers } : {}),
+                              ...(screenShareSimulcastLayers?.length
+                                  ? { screenShareSimulcastLayers }
+                                  : {}),
                               // A shared screen goes out with plain simulcast,
                               // not the room's VP9 layers. Published again as
                               // VP9 after a reconnection, the server refused one
@@ -1265,7 +1282,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                               // That backup is not sent on an encrypted call,
                               // so an encrypted share stays VP8, which every
                               // browser decodes.
-                              videoCodec: current.isE2EEEnabled ? ("vp8" as const) : ("h264" as const)
+                              videoCodec: current.isE2EEEnabled
+                                  ? ("vp8" as const)
+                                  : ("h264" as const)
                           }
                         : {}),
                     // A document survives a dropped frame far better than it
@@ -1902,14 +1921,19 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             setLock(encrypted ? "pending" : "off");
             const keyProvider = encrypted ? callKeys.makeKeyProvider(lk) : null;
             const cryptor = keyProvider
-                ? new Worker(new URL("livekit-client/e2ee-worker", import.meta.url), { type: "module", name: "Call encryption" })
+                ? new Worker(new URL("livekit-client/e2ee-worker", import.meta.url), {
+                      type: "module",
+                      name: "Call encryption"
+                  })
                 : null;
             // `e2ee` rather than `encryption`: the second also encrypts data
             // messages with the call key, and the key itself travels on one -
             // a browser waiting for its key could never read it. The key
             // messages are wrapped for their recipient on their own.
             const joined = new Room(
-                keyProvider && cryptor ? { ...CALL_ROOM_OPTIONS, e2ee: { keyProvider, worker: cryptor } } : CALL_ROOM_OPTIONS
+                keyProvider && cryptor
+                    ? { ...CALL_ROOM_OPTIONS, e2ee: { keyProvider, worker: cryptor } }
+                    : CALL_ROOM_OPTIONS
             );
             let keys: callKeys.CallKeys | null = null;
             joined.on(RoomEvent.Disconnected, () => {
@@ -1946,7 +1970,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     resortStates();
                 })
                 .on(RoomEvent.TrackUnsubscribed, (track) => {
-                    if (track.kind === "video") layer.bindLayerSink(track.mediaStreamTrack.id, null);
+                    if (track.kind === "video")
+                        layer.bindLayerSink(track.mediaStreamTrack.id, null);
                     resort();
                     resortStates();
                 })
@@ -2201,7 +2226,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         lk,
                         provider: keyProvider,
                         roomName: inCall,
-                        binding: () => (ticket.channelId ? callBinding(ticket.channelId, inCall) : Promise.resolve(null)),
+                        binding: () =>
+                            ticket.channelId
+                                ? callBinding(ticket.channelId, inCall)
+                                : Promise.resolve(null),
                         onLock: (next) => {
                             if (room.current === joined) setLock(next);
                         }
@@ -2300,6 +2328,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // let draw - see `lib/chat/call-annotate`.
             if (topic === ANNOTATE_TOPIC) {
                 if (participant) heardAnnotate.current?.(participant.identity, raw);
+                return;
+            }
+            // Asking to control a shared screen and the answer: handed to the
+            // control layer, which validates them - see `lib/chat/call-control`.
+            if (topic === CONTROL_TOPIC) {
+                if (participant) heardControl.current?.(participant.identity, raw);
                 return;
             }
             if (topic === SOUNDBOARD_TOPIC) {
@@ -2764,7 +2798,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      */
     const show = useCallback((shown: ShownReaction) => {
         setReactions((current) => withShown(current, shown));
-        const sweep = () => setReactions((current) => current.filter((entry) => entry.id !== shown.id));
+        const sweep = () =>
+            setReactions((current) => current.filter((entry) => entry.id !== shown.id));
         setTimeout(() => {
             // A sound's cue stays for as long as the sound is still coming or
             // still sounding here: a MyInstants one is fetched whole and can
@@ -2934,6 +2969,36 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             .catch(() => undefined);
     }, []);
 
+    const setControlOffer = useCallback(
+        (on: boolean) => {
+            const value = on ? "1" : "";
+            if (controlOfferRef.current === value) return;
+            controlOfferRef.current = value;
+            say({ [CONTROL_OFFER]: value });
+        },
+        [say]
+    );
+
+    /** A control ask or answer, to one seat. Reliable: a lost answer is a request left hanging. */
+    const sendControl = useCallback((to: string, message: unknown) => {
+        const local = room.current?.localParticipant;
+        if (!local) return;
+        void local
+            .publishData(new TextEncoder().encode(JSON.stringify(message)), {
+                reliable: true,
+                topic: CONTROL_TOPIC,
+                destinationIdentities: [to]
+            })
+            .catch(() => undefined);
+    }, []);
+
+    const listenControl = useCallback((listener: (from: string, raw: unknown) => void) => {
+        heardControl.current = listener;
+        return () => {
+            if (heardControl.current === listener) heardControl.current = null;
+        };
+    }, []);
+
     const listenAnnotate = useCallback((listener: (from: string, raw: unknown) => void) => {
         heardAnnotate.current = listener;
         return () => {
@@ -2997,7 +3062,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     /** The device swap, reachable from the controls above where it is declared.
      *  Reopening a track that has ended is the same operation as picking a
      *  different one, and it is two hundred lines further down. */
-    const reopen = useRef<((kind: "audio" | "video", deviceId: string) => Promise<boolean>) | null>(null);
+    const reopen = useRef<((kind: "audio" | "video", deviceId: string) => Promise<boolean>) | null>(
+        null
+    );
     /** Whether this machine has already been told it cannot keep up. Said once
      *  per call: the browser reports the limitation continuously, and a sentence
      *  that reappears every few seconds is one people stop reading. */
@@ -3093,7 +3160,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         // A stage's audience publishes nothing until a moderator invites them
         // to speak; the media server refuses it either way.
         if (forced.current.audience && !cameraOn) {
-            toastRef.current.show({ key: "call-moderated", title: moderationNotice("move-to-audience") });
+            toastRef.current.show({
+                key: "call-moderated",
+                title: moderationNotice("move-to-audience")
+            });
             return;
         }
         const existing = camera.current;
@@ -3302,15 +3372,18 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * everybody watching would hear themselves - see `share-audio`. Said once
      * per pick, from what was actually opened.
      */
-    const warnShareSound = useCallback((audio: MediaStreamTrack | null, video: MediaStreamTrack | null) => {
-        if (ownAudioOfTracks(audio, video) !== "included") return;
-        void ownAudioCanBeLeftOut().then((can) =>
-            toastRef.current.show({
-                key: "call-share-sound",
-                title: words.current(`callRoom.shareSoundHasCall.${can ? "app" : "system"}`)
-            })
-        );
-    }, []);
+    const warnShareSound = useCallback(
+        (audio: MediaStreamTrack | null, video: MediaStreamTrack | null) => {
+            if (ownAudioOfTracks(audio, video) !== "included") return;
+            void ownAudioCanBeLeftOut().then((can) =>
+                toastRef.current.show({
+                    key: "call-share-sound",
+                    title: words.current(`callRoom.shareSoundHasCall.${can ? "app" : "system"}`)
+                })
+            );
+        },
+        []
+    );
 
     const setShareAudio = useCallback(
         (on: boolean) => {
@@ -3343,7 +3416,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         })
             .then((result) => {
                 if (result.kind === "failed") {
-                    if (screen.current === video) sayDevice("screen", refused(result.error, "screen"));
+                    if (screen.current === video)
+                        sayDevice("screen", refused(result.error, "screen"));
                     return;
                 }
                 if (result.kind === "kept") return;
@@ -3374,7 +3448,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             return;
         }
         if (forced.current.audience) {
-            toastRef.current.show({ key: "call-moderated", title: moderationNotice("move-to-audience") });
+            toastRef.current.show({
+                key: "call-moderated",
+                title: moderationNotice("move-to-audience")
+            });
             return;
         }
         const level = levelNow("screen");
@@ -3412,7 +3489,16 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // failure nobody can act on.
                 sayDevice("screen", refused(caught, "screen"));
             });
-    }, [applyShareAudio, levelNow, publish, publishLocalPreview, sound, stopSharing, warnShareSound, watchScreen]);
+    }, [
+        applyShareAudio,
+        levelNow,
+        publish,
+        publishLocalPreview,
+        sound,
+        stopSharing,
+        warnShareSound,
+        watchScreen
+    ]);
 
     /**
      * Silence everybody, and yourself with them.
@@ -3731,7 +3817,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     setFilteredTrack(null);
                     // Said, because it changes how they sound and they did not
                     // ask for it.
-                    console.warn("call: the noise filter kept stopping; sending the microphone without it");
+                    console.warn(
+                        "call: the noise filter kept stopping; sending the microphone without it"
+                    );
                     toastRef.current.show({
                         key: "call-filter-dropped",
                         title: words.current("callRoom.micFilterDropped")
@@ -4027,7 +4115,13 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                   }
                 | undefined;
             const stats = await sender?.getSenderStats?.().catch(() => undefined);
-            return quality.senderHealthFrom(stats, connection, countFrames, uplink, pressure.machineStrained());
+            return quality.senderHealthFrom(
+                stats,
+                connection,
+                countFrames,
+                uplink,
+                pressure.machineStrained()
+            );
         },
         []
     );
@@ -4070,7 +4164,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         | { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> }
                         | undefined;
                     const report = await track?.getRTCStatsReport?.().catch(() => undefined);
-                    if (report) entries.push(...(report.values() as Iterable<pressure.AudioInStatEntry>));
+                    if (report)
+                        entries.push(...(report.values() as Iterable<pressure.AudioInStatEntry>));
                 }
             }
             if (stopped) return;
@@ -4239,7 +4334,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 streak = 0;
             }
             const level = levelNow("screen");
-            if (screenMoving.current || quality.screenRung(level).frameRate < STARVED_RUNG_FPS) return;
+            if (screenMoving.current || quality.screenRung(level).frameRate < STARVED_RUNG_FPS)
+                return;
             const published = current.localParticipant.getTrackPublication(SCREEN)?.track as
                 | (EncodedTrack & { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> })
                 | undefined;
@@ -4252,7 +4348,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         Date.now()
                     );
                     const starved =
-                        Date.now() - since >= STARVED_AFTER_MS && quality.screenStarved(before, after);
+                        Date.now() - since >= STARVED_AFTER_MS &&
+                        quality.screenStarved(before, after);
                     before = after;
                     streak = starved ? streak + 1 : 0;
                     if (streak < STARVED_READINGS || screen.current !== track) return;
@@ -4266,7 +4363,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     if (moving) {
                         await quality.retune(
                             track,
-                            quality.screenConstraints(level, track.getSettings(), screenSource(track), true)
+                            quality.screenConstraints(
+                                level,
+                                track.getSettings(),
+                                screenSource(track),
+                                true
+                            )
                         );
                     }
                     await retuneScreenEncoding(
@@ -4335,7 +4437,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     );
                     if (!counts) return;
                     const at = Date.now();
-                    const surface = (track.getSettings() as { displaySurface?: string }).displaySurface;
+                    const surface = (track.getSettings() as { displaySurface?: string })
+                        .displaySurface;
                     capture = sharePause.watchCapture(capture, { frames: counts.captured, at });
                     setShareStalled(
                         sharePause.sharePaused({
@@ -4367,12 +4470,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                                 sentFps: Math.round(health.sentFps),
                                 limitation: counts.limitation ?? "none"
                             };
-                            if (health.trouble) console.warn("call: share health", health.trouble, detail);
+                            if (health.trouble)
+                                console.warn("call: share health", health.trouble, detail);
                             else console.info("call: share health", detail);
                         }
                     }
                     if (step.republish) {
-                        console.warn("call: the shared screen is captured but not sent; putting it up again");
+                        console.warn(
+                            "call: the shared screen is captured but not sent; putting it up again"
+                        );
                         healShareRef.current();
                     }
                 } finally {
@@ -5157,6 +5263,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         setAnnotators,
         sendAnnotate,
         listenAnnotate,
+        setControlOffer,
+        sendControl,
+        listenControl,
+        /** The call room's name, which a control code is sealed to. */
+        roomName: meeting?.id ?? null,
         audio,
         outgoing: filteredTrack ?? micTrack
     };

@@ -12,6 +12,7 @@
 
 import * as rules from "@/lib/chat/soundboard";
 import * as schema from "@/lib/chat/preference-schema";
+import { freshWebStorage } from "../../helpers/memory-storage";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,7 +32,7 @@ const { useSoundboardSync } = await import("@/app/(app)/chat/soundboard-sync");
 afterEach(cleanup);
 
 beforeEach(() => {
-    window.localStorage.clear();
+    freshWebStorage();
     actions.chatPreferencesAction.mockReset();
     actions.setSoundboardPreferencesAction.mockReset();
 });
@@ -40,7 +41,9 @@ describe("how loud one play is", () => {
     const played = { volume: 0.8, userId: ADA };
 
     it("is nothing while the soundboard is off, whatever the volume", () => {
-        expect(rules.playbackVolume(played, { volume: 1, muted: new Set(), enabled: false })).toBe(0);
+        expect(rules.playbackVolume(played, { volume: 1, muted: new Set(), enabled: false })).toBe(
+            0
+        );
     });
 
     it("is turned down for one person and nobody else", () => {
@@ -173,7 +176,10 @@ describe("the account's copy", () => {
     });
 
     it("is adopted on load when nothing changed here", async () => {
-        actions.chatPreferencesAction.mockResolvedValue({ captionPosition: "above", soundboard: synced });
+        actions.chatPreferencesAction.mockResolvedValue({
+            captionPosition: "above",
+            soundboard: synced
+        });
         renderHook(() => useSoundboardSync(ADA));
         await waitFor(() => expect(prefs.syncedSoundboard()).toEqual(synced));
         expect(actions.setSoundboardPreferencesAction).not.toHaveBeenCalled();

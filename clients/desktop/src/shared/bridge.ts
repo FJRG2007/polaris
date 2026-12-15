@@ -110,6 +110,19 @@ export interface KeyboardCaptureBridge {
     onRelease(listener: () => void): () => void;
 }
 
+/** Somebody in a call controlling this computer, once its owner allowed it (`main/remote-control.ts`). */
+export interface RemoteControlBridge {
+    /** Whether this computer can be controlled now: Windows, and a whole screen is being shared. */
+    available(): Promise<boolean>;
+    /** Start control: the indicator's text in the page's language. False when it cannot. */
+    start(text: { title: string; stop: string; hotkey: string }): Promise<boolean>;
+    /** Type a batch of the controller's input. False when control is not on. */
+    input(events: readonly unknown[]): Promise<boolean>;
+    stop(): Promise<boolean>;
+    /** Control ended here: Stop, the key, the share ending. Answers the way to stop listening. */
+    onStopped(listener: (reason: string) => void): () => void;
+}
+
 export interface PolarisDesktop {
     /** This app's version. */
     readonly version: string;
@@ -130,6 +143,8 @@ export interface PolarisDesktop {
      *  session. Absent on builds before it; `set` answers false where the
      *  system does not allow it. */
     readonly keyboardCapture?: KeyboardCaptureBridge;
+    /** Control of this computer from a call. Absent on builds before it. */
+    readonly remoteControl?: RemoteControlBridge;
     /** Hear what is written in a notice's answer field. Answers the way to stop. */
     onNoticeReply(listener: (reply: NoticeReply) => void): () => void;
     /** Hear a press on one of a notice's buttons. Answers the way to stop. */
@@ -899,6 +914,11 @@ export const CHANNELS = {
     keyboardCaptureSet: "desktop:keyboard-capture",
     keyboardCaptureKey: "desktop:keyboard-capture-key",
     keyboardCaptureRelease: "desktop:keyboard-capture-release",
+    remoteControlAvailable: "desktop:remote-control-available",
+    remoteControlStart: "desktop:remote-control-start",
+    remoteControlInput: "desktop:remote-control-input",
+    remoteControlStop: "desktop:remote-control-stop",
+    remoteControlStopped: "desktop:remote-control-stopped",
     pickFolder: "desktop:pick-folder",
     pushLocal: "desktop:push-local",
     openWindow: "desktop:open-window",

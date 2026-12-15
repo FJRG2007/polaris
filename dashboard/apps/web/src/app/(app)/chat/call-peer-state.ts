@@ -26,6 +26,7 @@
  * check the rule.
  */
 
+import { offersControl } from "@/lib/chat/call-control";
 import type { PeerState } from "./call-state";
 import { AUDIO_GROUP } from "./call-combine";
 import { muteReasonOf } from "./mute-cause";
@@ -99,6 +100,7 @@ export function peerState(participant: PeerFacts): PeerState {
         // only once the server vouches for it. See `lib/chat/call-activity`.
         activity: participant.attributes?.[ACTIVITY_ATTRIBUTE] ?? "",
         annotators: annotatorsOf(participant.attributes),
+        controllable: offersControl(participant.attributes),
         // Their shared window has nothing to film - see `call-share-pause`.
         sharePaused: sharePausedOf(participant.attributes)
     };

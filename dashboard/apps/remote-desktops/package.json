@@ -14,7 +14,10 @@
                     "route": "/remote-desktops/[[...path]]",
                     "kind": null
                 }
-            ]
+            ],
+            "callControl": {
+                "route": "/api/remote-desktops/call-control"
+            }
         },
         "shareSubjects": [
             {
@@ -212,7 +215,9 @@
             "auditTypes": [],
             "userSettingsAt": null,
             "settingsAt": null,
-            "apiRoutes": [],
+            "apiRoutes": [
+                "/api/remote-desktops"
+            ],
             "provides": {
                 "overviewCards": [],
                 "deckActions": [],
