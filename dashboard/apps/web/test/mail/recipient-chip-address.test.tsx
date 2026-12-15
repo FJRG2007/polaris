@@ -99,6 +99,27 @@ describe("a recipient chip in the composer", () => {
         );
     });
 
+    it("keeps half-typed text through an Edit and gives it back once finished", async () => {
+        function Held() {
+            const [value, setValue] = useState<core.MailAddress[]>([NAMED]);
+            return <RecipientField label="To" value={value} onChange={setValue} />;
+        }
+        render(
+            <ToastProvider>
+                <Held />
+            </ToastProvider>,
+            { wrapper: MessagesWrapper }
+        );
+        const box = screen.getByRole("textbox", { name: "To" }) as HTMLInputElement;
+        fireEvent.change(box, { target: { value: "bo" } });
+        open(screen.getByRole("button", { name: /Ana Sample <ana@example.com>/ }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+        expect(box.value).toBe("ana@example.com");
+        fireEvent.keyDown(box, { key: "Enter" });
+        expect(screen.getByRole("button", { name: /Ana Sample <ana@example.com>/ })).toBeDefined();
+        expect(box.value).toBe("bo");
+    });
+
     it("hands the focus back to the field when removed from its menu", async () => {
         function Held() {
             const [value, setValue] = useState<core.MailAddress[]>([NAMED, BARE]);

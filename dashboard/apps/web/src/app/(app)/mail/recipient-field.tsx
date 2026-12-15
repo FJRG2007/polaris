@@ -67,7 +67,7 @@ export function RecipientField({
     );
 
     /** The chip last turned back into text, so finishing it again keeps its name. */
-    const editedName = useRef<{ address: string; name: string } | null>(null);
+    const editedName = useRef<{ address: string; name: string; rest: string } | null>(null);
 
     function commit(typedEntry: { address: string; name: string }): void {
         const kept = editedName.current;
@@ -76,13 +76,14 @@ export function RecipientField({
                 ? { ...typedEntry, name: kept.name }
                 : typedEntry;
         if (!looksLikeAddress(entry.address)) return;
+        const rest = kept?.rest ?? "";
         editedName.current = null;
         if (value.some((held) => core.sameAddress(held.address, entry.address))) {
-            setTyped("");
+            setTyped(rest);
             return;
         }
         onChange([...value, { name: entry.name, address: entry.address.trim().toLowerCase() }]);
-        setTyped("");
+        setTyped(rest);
         offered.clear();
     }
 
@@ -109,7 +110,11 @@ export function RecipientField({
                                 // Back into the box as text, the name kept for
                                 // when the same address is finished again.
                                 onChange(value.filter((held) => held.address !== entry.address));
-                                editedName.current = { address: entry.address, name: entry.name };
+                                editedName.current = {
+                                    address: entry.address,
+                                    name: entry.name,
+                                    rest: typed.trim() ? typed : ""
+                                };
                                 setTyped(entry.address);
                                 setLeft(false);
                                 // After the menu has handed the focus back to its
@@ -127,6 +132,7 @@ export function RecipientField({
                         className="h-6 min-w-[8rem] flex-1 border-0 bg-transparent px-1 text-[13px]"
                         onChange={(event) => {
                             setTyped(event.target.value);
+                            if (!event.target.value) editedName.current = null;
                             setLeft(false);
                         }}
                         onBlur={() => {

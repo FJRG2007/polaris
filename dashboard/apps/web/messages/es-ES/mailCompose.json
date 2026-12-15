@@ -5,7 +5,7 @@
         "chip": "{address}, abrir opciones",
         "chipInvalid": "{address}, no es una dirección válida, abrir opciones",
         "copy": "Copiar correo",
-        "copied": "Dirección copiada",
+        "copied": "Correo copiado",
         "edit": "Editar",
         "removeOne": "Quitar"
     },
