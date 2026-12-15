@@ -2432,6 +2432,8 @@
             "checkVoid": "Cuenta anulada",
             "reopen": "Cobro reabierto",
             "refund": "Devuelto",
+            "paymentVoid": "Cobro anulado",
+            "billReopen": "Cuenta reabierta",
             "comp": "Invitado",
             "discount": "Descuento",
             "walkout": "Sin pagar"

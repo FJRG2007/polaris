@@ -44,7 +44,6 @@ import { usePaidNotice, paidExtras, type PaidExtras } from "./print-notice";
 import { useInvoiceOffer } from "./invoice-dialog";
 import { ClosedMethods, MethodCountFields, VoidSummary, typedCounts } from "./close-counts";
 import { PastZReports, PrintXButton } from "./past-z-reports";
-import { ApprovalDialog } from "./approval-dialog";
 import { DrawerButton, drawerWords } from "./drawer-button";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";

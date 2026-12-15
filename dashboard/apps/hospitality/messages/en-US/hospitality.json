@@ -2432,6 +2432,8 @@
             "checkVoid": "Check voided",
             "reopen": "Paid check reopened",
             "refund": "Refund",
+            "paymentVoid": "Payment voided",
+            "billReopen": "Bill reopened",
             "comp": "Comped",
             "discount": "Discount",
             "walkout": "Walk-out"
