@@ -195,9 +195,9 @@ export async function PUT(request: Request): Promise<Response> {
             console.error("drive: upload stopped, the location went away:", error);
             return unreachable(connectionId, error, user.isAdmin);
         }
-        return new Response(error instanceof Error ? error.message : "Upload failed", {
-            status: 500
-        });
+        // Anything not worded for the sender stays in the log.
+        console.error("drive: upload failed:", error);
+        return new Response("Upload failed", { status: 500 });
     } finally {
         await reservation.release();
         await driver.dispose();

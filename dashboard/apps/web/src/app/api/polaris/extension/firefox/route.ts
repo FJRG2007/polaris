@@ -8,6 +8,7 @@
  */
 
 import { loadEnv } from "@polaris/config";
+import { publicLimit } from "@/lib/public-limit";
 import { extensionDownload } from "@/lib/app-releases";
 import { signedFirefoxFile } from "@polaris/ui/account-downloads/extension-install";
 import { isReleaseAsset, packageBytes, XPI_CONTENT_TYPE } from "@/lib/extension-package";
@@ -16,6 +17,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
+    const limited = await publicLimit("extension-package", 20);
+    if (limited) return limited;
     const repo = loadEnv().POLARIS_REPO;
     const found = await extensionDownload(repo);
     const file = found ? signedFirefoxFile(found.files) : null;
