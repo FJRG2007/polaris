@@ -1305,7 +1305,8 @@
             "generic": "Algo falló. Inténtalo de nuevo.",
             "fileFailed": "No se pudo subir {name}: {reason}",
             "revokeFailed": "No se pudo borrar. Reintenta."
-        }
+        },
+        "limitFiles": "Hasta {count} archivos por transferencia."
     },
     "offline": {
         "title": "Cambios pendientes",
@@ -1356,6 +1357,8 @@
             "held": "El cifrado está en pausa en este servidor. Ahora no se pueden añadir archivos.",
             "notOn": "El cifrado está desactivado en tu cuenta. Actívalo en los ajustes de Drive.",
             "tooBig": "Ese archivo supera lo que admite el almacenamiento.",
+            "fileTooLarge": "Este archivo supera tu límite de subida.",
+            "storageFull": "Tu almacenamiento de Drive está lleno. Borra archivos y vacía la papelera, o pide más espacio a un administrador.",
             "tooDeep": "Aquí no se pueden anidar más carpetas.",
             "listFailed": "No se pudo cargar esta carpeta.",
             "cycle": "Una carpeta no puede ir dentro de sí misma.",
@@ -1412,5 +1415,67 @@
         "downloadZip": "Descargar como zip",
         "zipping": "Preparando {name}.zip...",
         "zippingProgress": "Preparando {name}.zip: {done} de {total} archivos..."
+    },
+    "limits": {
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+        "modes": {
+            "inherit": "Heredar",
+            "unlimited": "Sin límite",
+            "limited": "Limitado a"
+        },
+        "keys": {
+            "storageBytes": "Espacio por usuario",
+            "maxFileBytes": "Archivo más grande por subida",
+            "transferBytes": "Tope de envío rápido"
+        },
+        "scopes": {
+            "user": "Usuario",
+            "group": "Grupo",
+            "role": "Rol",
+            "org": "Organización"
+        },
+        "usage": {
+            "title": "Espacio",
+            "used": "{used} de {total} usados",
+            "usedUnlimited": "{used} usados, sin límite",
+            "perFile": "Archivo más grande: {size}",
+            "perTransfer": "Envío rápido: {size} por transferencia"
+        },
+        "defaults": {
+            "title": "Cuotas de Drive",
+            "hint": "Se aplican a quien no tenga una excepción. Cuenta lo que se añade a Drive a través de Polaris, incluidas las copias y la papelera."
+        },
+        "overrides": {
+            "title": "Excepciones",
+            "hint": "Gana la excepción del propio usuario, luego la de sus grupos, roles y organizaciones. Si hay varias en un mismo nivel, se usa la más generosa.",
+            "add": "Nueva excepción",
+            "edit": "Editar excepción",
+            "remove": "Quitar excepción",
+            "kind": "excepción",
+            "removeFailed": "No se pudo quitar la excepción de {name}. Reinténtalo.",
+            "dialogHint": "Heredar deja ese límite al siguiente nivel.",
+            "scope": "Se aplica a",
+            "search": "Buscar por nombre",
+            "searching": "Buscando",
+            "noMatch": "Sin coincidencias",
+            "filter": "Filtrar excepciones",
+            "empty": "Sin excepciones",
+            "subject": "Se aplica a",
+            "more": "Mostrar más"
+        },
+        "issues": {
+            "number": "Escribe un tamaño.",
+            "whole": "Usa un número entero de bytes.",
+            "tooSmall": "Usa un tamaño mayor que cero o elige Sin límite.",
+            "tooLarge": "Ese tamaño es mayor que cualquier disco.",
+            "noSubject": "Ese usuario, grupo, rol u organización ya no existe.",
+            "listed": "Ya tiene una excepción. Edítala en su lugar."
+        },
+        "refused": {
+            "fileTooLarge": "Este archivo supera tu límite de subida.",
+            "storageFull": "Tu almacenamiento de Drive está lleno. Borra archivos y vacía la papelera, o pide más espacio a un administrador."
+        }
     }
 }

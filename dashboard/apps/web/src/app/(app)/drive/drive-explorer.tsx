@@ -57,6 +57,7 @@ import { RequestDialog, type RequestTarget } from "./request-dialog";
 import { ConnectionDialog, EditConnectionDialog } from "./connection-dialog";
 import { AccessDialog, UnlockPanel, type AccessTarget } from "./access-dialog";
 import { PeopleShareDialog, type PeopleShareTarget } from "./people-share-dialog";
+import { uploadRefusalOf } from "@/lib/drive/limits";
 import {
     useCallback,
     useEffect,
@@ -710,6 +711,11 @@ export function DriveExplorer({
                 if (choice === "skip") return true;
                 conflict = uploadConflictFor(choice);
                 continue;
+            }
+            // Over a Drive limit: said in words, with which limit it was.
+            if (sent.status === 413) {
+                setOpError(t(`limits.refused.${uploadRefusalOf(sent.body)}`));
+                return true;
             }
             // No answer to read a reason from: the connection dropped, or every
             // byte went and the server never said what became of them. Said here

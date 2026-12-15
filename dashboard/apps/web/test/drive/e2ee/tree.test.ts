@@ -146,7 +146,43 @@ async function collect(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
     return new Uint8Array(await new Response(body).arrayBuffer());
 }
 
+const limits = vi.hoisted(() => ({
+    refuse: null as null | "fileTooLarge" | "storageFull",
+    held: [] as { declared: unknown; writtenBefore: unknown }[],
+    sizes: new Map<string, number>()
+}));
+
+vi.mock("@/lib/drive/limits-service", () => ({
+    reserveUpload: async (
+        _userId: string,
+        options: { declared: unknown; writtenBefore: unknown }
+    ) => {
+        limits.held.push({ declared: options.declared, writtenBefore: options.writtenBefore });
+        return {
+            maxBytes: null,
+            reason: limits.refuse,
+            refused: limits.refuse !== null,
+            release: async () => undefined
+        };
+    },
+    forgetItemSizes: async (_connectionId: string, path: string) => {
+        for (const at of [...limits.sizes.keys()])
+            if (at === path || at.startsWith(`${path}/`)) limits.sizes.set(at, 0);
+    }
+}));
+vi.mock("@/lib/drive-meta-service", () => ({
+    recordItemCreator: async (
+        _connectionId: string,
+        path: string,
+        _creatorId: string,
+        size: number
+    ) => {
+        limits.sizes.set(path, Number(size));
+    }
+}));
+
 vi.mock("@/lib/personal-drive", () => ({
+    personalDriveId: (userId: string) => userId,
     personalDriveDriver: async () => ({
         capabilities: { randomRead: true, move: true },
         dispose: async () => undefined,
@@ -341,6 +377,38 @@ describe("encrypted Drive tree", () => {
         routes.failBlocks = 0;
         routes.blockPuts = [];
         routes.pause = null;
+        limits.refuse = null;
+        limits.held = [];
+        limits.sizes.clear();
+    });
+
+    it("holds an encrypted upload to the uploader's Drive limits and counts what it stored", async () => {
+        const session = await newSession();
+        limits.refuse = "storageFull";
+        expect(await tree.uploadFile(session, "root", fileOf("full.bin", 1000))).toEqual({
+            error: "storage-full"
+        });
+        expect(fake.blobs.size).toBe(0);
+        limits.refuse = "fileTooLarge";
+        expect(await tree.uploadFile(session, "root", fileOf("big.bin", 1000))).toEqual({
+            error: "file-too-large"
+        });
+
+        limits.refuse = null;
+        limits.held = [];
+        const file = fileOf("video.bin", 9 * 1024 * 1024 + 123, 7);
+        const uploaded = await tree.uploadFile(session, "root", file);
+        if ("error" in uploaded) throw new Error(uploaded.error);
+        // Every block is held to the whole file's size for the per-file cap.
+        const whole = limits.held.map((one) => Number(one.declared) + Number(one.writtenBefore));
+        expect(new Set(whole).size).toBe(1);
+        const [blob] = [...fake.blobs.entries()];
+        const counted = [...limits.sizes.entries()].filter(([, bytes]) => bytes > 0);
+        expect(counted).toEqual([[blob![0], blob![1].length]]);
+
+        const [entry] = await listed(session, "root");
+        expect(await tree.deleteNode(session, entry!)).toBe(true);
+        expect([...limits.sizes.values()].every((bytes) => bytes === 0)).toBe(true);
     });
 
     it("round-trips folders, names and bytes, and never sends a name in clear", async () => {

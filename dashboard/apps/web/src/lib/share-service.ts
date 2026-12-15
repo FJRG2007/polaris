@@ -229,6 +229,8 @@ export async function resolveShareByToken(token: string) {
         select: {
             id: true,
             connectionId: true,
+            // Whose Drive limits an upload through the link is held to.
+            ownerId: true,
             path: true,
             kind: true,
             passwordHash: true,

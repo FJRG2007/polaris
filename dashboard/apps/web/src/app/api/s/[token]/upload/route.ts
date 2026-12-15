@@ -8,6 +8,9 @@
  */
 
 import { claimUploadPath, replaceWithStaged } from "@/lib/upload-naming";
+import { cappedStream, TOO_LARGE } from "@/lib/stream-cap";
+import { recordItemCreator } from "@/lib/drive-meta-service";
+import { reserveUpload } from "@/lib/drive/limits-service";
 import { gateShareRequest } from "@/lib/share-access";
 import { baseName, normalizeRelPath } from "@polaris/core";
 import { getDriverForConnection } from "@/lib/storage-service";
@@ -45,7 +48,29 @@ export async function PUT(
         return new Response("path_outside_share", { status: 400 });
     }
 
-    const driver = await getDriverForConnection(share.connectionId);
+    // Held to the share owner's Drive limits, as the bytes are counted for them
+    // (like a drop point's anonymous uploads): whoever has the link cannot fill
+    // the owner's storage past what the owner may hold. A file the link may
+    // overwrite is replaced in place, so what it counted for the owner comes
+    // back. The room is held for this upload until it has landed and been
+    // counted.
+    const declared = Number(request.headers.get("content-length") ?? "");
+    const reservation = await reserveUpload(share.ownerId, {
+        ...(share.allowOverwrite ? { connectionId: share.connectionId, path: target } : {}),
+        declared: Number.isFinite(declared) && declared > 0 ? declared : null
+    });
+    if (reservation.refused) return new Response(TOO_LARGE, { status: 413 });
+    const body =
+        reservation.maxBytes === null
+            ? request.body
+            : cappedStream(request.body, reservation.maxBytes);
+
+    const driver = await getDriverForConnection(share.connectionId).catch(
+        async (caught: unknown) => {
+            await reservation.release();
+            throw caught;
+        }
+    );
     try {
         // A folder upload sends nested names (a/b/file.txt); ensure the parent dirs
         // exist before writing. mkdir on an existing dir is ignored.
@@ -68,7 +93,7 @@ export async function PUT(
         const destination = share.allowOverwrite ? target : staged;
         let stat;
         try {
-            stat = await driver.writeStream(staged, request.body);
+            stat = await driver.writeStream(staged, body);
         } catch (error) {
             // A failed transfer leaves no half-written file behind under a name that
             // reads as a complete document. The file it was going to replace is
@@ -77,6 +102,7 @@ export async function PUT(
             throw error;
         }
         await replaceWithStaged(driver, staged, destination);
+        await recordItemCreator(share.connectionId, destination, share.ownerId, stat.size);
         await invalidateFolderSizes(share.connectionId, destination);
         void logShareAccess({ shareId: share.id, action: "upload", ip, ipHash, userAgentHash });
         return Response.json({
@@ -86,9 +112,12 @@ export async function PUT(
             size: stat.size.toString()
         });
     } catch (error) {
+        if (error instanceof Error && error.message === TOO_LARGE)
+            return new Response(TOO_LARGE, { status: 413 });
         console.error("share: upload failed", error);
         return new Response("upload_failed", { status: 500 });
     } finally {
+        await reservation.release();
         await driver.dispose();
     }
 }

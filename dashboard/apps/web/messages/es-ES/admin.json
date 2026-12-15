@@ -4777,7 +4777,7 @@
     "driveApp": {
         "page": {
             "title": "Drive",
-            "description": "Dónde se guardan las unidades personales y los estantes de las organizaciones."
+            "description": "Dónde se guardan las unidades personales y los estantes de las organizaciones, y cuánto puede guardar cada persona."
         }
     },
     "mailApp": {

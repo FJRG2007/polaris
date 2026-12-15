@@ -68,6 +68,8 @@ const WRITE_MESSAGES = {
     held: "held",
     "not-on": "notOn",
     "too-big": "tooBig",
+    "file-too-large": "fileTooLarge",
+    "storage-full": "storageFull",
     "too-deep": "tooDeep",
     offline: "offline",
     failed: "failed",

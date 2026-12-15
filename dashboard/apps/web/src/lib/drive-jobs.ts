@@ -28,6 +28,7 @@
  * beats a table that has to describe every shape.
  */
 
+import { forgetItemSizes } from "@/lib/drive/limits-service";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { getDriver } from "@/lib/storage-service";
@@ -341,6 +342,7 @@ async function runBatch(
         for (const path of paths) {
             try {
                 await deleteDriveEntry(driver, path);
+                await forgetItemSizes(connectionId, path).catch(() => undefined);
                 deleted.push(path);
                 done += 1;
             } catch (caught) {
