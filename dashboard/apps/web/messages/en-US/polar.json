@@ -4706,6 +4706,8 @@
             "webhookFailing": "This instance answered GitHub's latest event with error {code}, <time></time>. Reviews cannot start until it answers normally.",
             "silentSince": "No events from GitHub since <time></time>. Check the App's webhook address and that it can reach this instance.",
             "silentEver": "No event from GitHub has arrived yet. Check the App's webhook address and that it can reach this instance.",
+            "silentSinceMember": "No events from GitHub since <time></time>. An administrator can check the App's webhook.",
+            "silentEverMember": "No event from GitHub has arrived yet. An administrator can check the App's webhook.",
             "providerCredit": "The last reviews failed because {model} is out of credit. Add credit or pick another model in <link>AI providers</link>.",
             "runsFailing": "The last {count} reviews failed. <link>See the runs</link> for the reason."
         },

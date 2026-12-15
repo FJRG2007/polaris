@@ -8,10 +8,10 @@ import { prisma } from "@polaris/db";
 import { readAgentPause } from "@/lib/agents/agent-pause";
 import { listAgentRepos } from "@/lib/agents/agent-repo-service";
 import { providersFor } from "@/lib/agents/model-keys";
-import { appBaseUrl } from "@/lib/domain-service";
+import { publicAppUrl } from "@/lib/domain-service";
 import { appWebhookStatus, githubWebhookUrl } from "@/lib/github-service";
 import { polarShelfOrg } from "@/lib/polar/shelf";
-import { readWebhookSeen } from "@/lib/code-review/webhook-seen";
+import { readWebhookSeen, readWebhookWatchingSince } from "@/lib/code-review/webhook-seen";
 import { codeReviewIssues, type HealthIssue } from "@/lib/code-review/health";
 
 export async function readCodeReviewIssues(
@@ -21,7 +21,7 @@ export async function readCodeReviewIssues(
     const repos = (await listAgentRepos(user.id, org)).filter((repo) => repo.enabled);
     if (repos.length === 0) return [];
     const ids = repos.map((repo) => repo.id);
-    const [oldest, runs, pause, lastEventAt, providers, hook, base] = await Promise.all([
+    const [oldest, runs, pause, lastEventAt, watchingSince, providers, hook, base] = await Promise.all([
         prisma.agentRepo.aggregate({ where: { id: { in: ids } }, _min: { createdAt: true } }),
         prisma.agentRun.findMany({
             where: { repoId: { in: ids }, trigger: { not: "manual" } },
@@ -31,15 +31,17 @@ export async function readCodeReviewIssues(
         }),
         readAgentPause(user.id),
         readWebhookSeen(),
+        readWebhookWatchingSince().catch(() => new Date()),
         providersFor(user.id).catch(() => []),
         // The App's webhook is the instance's, so only its administrator is told about it.
         user.isAdmin ? appWebhookStatus() : Promise.resolve(null),
-        appBaseUrl().catch(() => null)
+        publicAppUrl().catch(() => null)
     ]);
     return codeReviewIssues({
         now: new Date(),
         enabledRepos: repos.length,
-        enabledSince: oldest._min.createdAt,
+        enabledSince:
+            oldest._min.createdAt && oldest._min.createdAt > watchingSince ? oldest._min.createdAt : watchingSince,
         lastEventAt,
         webhook: hook ? { ...hook, expectedUrl: base ? githubWebhookUrl(base) : null } : null,
         pause,

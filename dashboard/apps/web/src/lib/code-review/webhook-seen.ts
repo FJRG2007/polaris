@@ -11,6 +11,7 @@ import { getSetting, setSetting } from "@/lib/setting-store";
 
 const WRITE_EVERY_MS = 5 * 60_000;
 const ANY_KEY = "agents.webhook.seen";
+const WATCHING_KEY = "agents.webhook.watching";
 const repoKey = (fullName: string) => `agents.webhook.seen.${fullName.toLowerCase()}`;
 
 const lastWrite = new Map<string, number>();
@@ -45,4 +46,17 @@ export async function readWebhookSeen(): Promise<Date | null> {
 /** The last time an event about this repository arrived. */
 export async function readRepoWebhookSeen(repoFullName: string): Promise<Date | null> {
     return parse(await getSetting(repoKey(repoFullName)));
+}
+
+/**
+ * Since when this instance has been keeping the time above: the first time it is
+ * asked, recorded then. Silence is only measured from here, so an install that
+ * predates the record is not told GitHub has never spoken.
+ */
+export async function readWebhookWatchingSince(now = Date.now()): Promise<Date> {
+    const stored = parse(await getSetting(WATCHING_KEY));
+    if (stored) return stored;
+    const since = new Date(now);
+    await setSetting(WATCHING_KEY, since.toISOString());
+    return since;
 }

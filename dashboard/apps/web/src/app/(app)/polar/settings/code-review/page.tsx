@@ -31,13 +31,15 @@ export const dynamic = "force-dynamic";
 
 export const generateMetadata = () => sectionMetadata("code-review");
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ repo?: string | string[] }> }) {
     const user = await requireUser();
     const [canRead, canManage] = await Promise.all([
         sessionCan(user, "agents.read"),
         sessionCan(user, "agents.manage")
     ]);
     if (!canRead) redirect(settingsSection(FIRST_SETTINGS_SECTION));
+    const { repo } = await searchParams;
+    const initialSearch = typeof repo === "string" ? repo.trim().slice(0, 100) : "";
     const [preferences, providers, repos] = await Promise.all([
         readCodeReviewPreferences(user.id),
         providersFor(user.id),
@@ -71,6 +73,7 @@ export default async function Page() {
         <Messages namespaces={["agents", "deployConfig", "admin"]}>
             <CodeReviewSettings
                 initialPreferences={preferences.own}
+                initialSearch={initialSearch}
                 canManage={canManage && !user.viewingAs}
                 hasModel={providers.length > 0}
                 securityRows={enabled.map((repo) => ({

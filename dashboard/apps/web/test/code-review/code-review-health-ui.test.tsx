@@ -67,6 +67,16 @@ describe("the code review health notice", () => {
         render(<CodeReviewHealth issues={wrongHook} canManage isAdmin={false} />, { wrapper: MessagesWrapper });
         expect(screen.queryByRole("button", { name: "Fix the address" })).toBeNull();
     });
+
+    it("gives the webhook advice to an administrator only", () => {
+        const silent = [{ kind: "silent" as const, since: null }];
+        render(<CodeReviewHealth issues={silent} canManage isAdmin />, { wrapper: MessagesWrapper });
+        expect(screen.getByText(/webhook address and that it can reach/)).toBeTruthy();
+        cleanup();
+        render(<CodeReviewHealth issues={silent} canManage isAdmin={false} />, { wrapper: MessagesWrapper });
+        expect(screen.queryByText(/webhook address and that it can reach/)).toBeNull();
+        expect(screen.getByText(/An administrator can check/)).toBeTruthy();
+    });
 });
 
 const rows = [

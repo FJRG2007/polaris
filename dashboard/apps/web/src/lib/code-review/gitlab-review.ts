@@ -18,7 +18,7 @@
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { Prisma, prisma } from "@polaris/db";
-import { appBaseUrl } from "@/lib/domain-service";
+import { publicAppUrl } from "@/lib/domain-service";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ownReviewDefaults } from "@/lib/agents/agent-defaults-service";
 import {
@@ -93,6 +93,8 @@ export async function setGitlabReview(
     if (!token) throw new GitlabReviewError("notConnected");
     const project = await readGitlabProject(token, input.projectId).catch(() => null);
     if (!project) throw new GitlabReviewError("unreachable");
+    const base = input.enabled ? await publicAppUrl().catch(() => null) : null;
+    if (input.enabled && !base) throw new GitlabReviewError("hookFailed");
 
     const row = await prisma.gitlabReviewRepo.upsert({
         where: { ownerId_projectId: { ownerId: userId, projectId: project.id } },
@@ -109,18 +111,18 @@ export async function setGitlabReview(
 
     if (input.enabled && row.hookId === null) {
         const secret = randomBytes(32).toString("hex");
-        const url = `${(await appBaseUrl()).replace(/\/+$/, "")}${GITLAB_WEBHOOK_PATH}`;
+        const url = `${base}${GITLAB_WEBHOOK_PATH}`;
         try {
             const hookId = await addGitlabHook(token, project.id, { url, secret });
             await prisma.gitlabReviewRepo.update({
                 where: { id: row.id },
                 data: { hookId, hookTokenHash: hashHookSecret(secret), error: null }
             });
-        } catch (error) {
+        } catch {
             // The choice is kept; the row says why nothing will arrive yet.
             await prisma.gitlabReviewRepo.update({
                 where: { id: row.id },
-                data: { error: error instanceof Error ? error.message : "hookFailed" }
+                data: { error: "hookFailed" satisfies GitlabReviewRefusal }
             });
             throw new GitlabReviewError("hookFailed");
         }

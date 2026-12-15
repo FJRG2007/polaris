@@ -58,7 +58,7 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
-vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example.test" }));
+vi.mock("@/lib/domain-service", () => ({ publicAppUrl: async () => "https://polaris.example.test" }));
 vi.mock("@/lib/connections/store", () => ({
     listConnections: async () => [{ id: "link-1", method: "token" }],
     readCredential: async () => ({ token: "glpat-fixture" })

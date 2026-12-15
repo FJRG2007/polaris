@@ -108,7 +108,8 @@ export function CodeReviewSettings({
     githubNotice = null,
     healthNotice = null,
     setup = null,
-    securityRows = []
+    securityRows = [],
+    initialSearch = ""
 }: {
     initialPreferences: core.CodeReviewPreferences;
     canManage: boolean;
@@ -121,6 +122,8 @@ export function CodeReviewSettings({
     /** Model, where it runs and how it reviews: the Agents defaults card. */
     setup?: ReactNode;
     securityRows?: SecurityRow[];
+    /** A repository named in the address, searched for on arrival. */
+    initialSearch?: string;
 }) {
     const t = useTranslations("polar");
     const keysHref = useAiProvidersHref();
@@ -146,7 +149,12 @@ export function CodeReviewSettings({
                 </p>
             ) : null}
             {!canManage ? <p className={settingType.hint}>{t("codeReview.readOnly")}</p> : null}
-            <RepositoriesCard canManage={canManage} provider={provider} setProvider={setProvider} />
+            <RepositoriesCard
+                canManage={canManage}
+                provider={provider}
+                setProvider={setProvider}
+                initialSearch={initialSearch}
+            />
             <PreferencesCard initial={initialPreferences} canManage={canManage} />
             {setup}
             <SecurityCard rows={securityRows} canManage={canManage} />
@@ -157,15 +165,17 @@ export function CodeReviewSettings({
 function RepositoriesCard({
     canManage,
     provider,
-    setProvider
+    setProvider,
+    initialSearch
 }: {
     canManage: boolean;
     provider: core.CodeReviewProvider;
     setProvider: (provider: core.CodeReviewProvider) => void;
+    initialSearch: string;
 }) {
     const t = useTranslations("polar");
-    const [typed, setTyped] = useState("");
-    const [search, setSearch] = useState("");
+    const [typed, setTyped] = useState(initialSearch);
+    const [search, setSearch] = useState(initialSearch);
     const [page, setPage] = useState<CodeReviewRepoPage | null>(null);
     const [loading, setLoading] = useState(true);
     const [more, setMore] = useState(false);
@@ -363,7 +373,9 @@ function RepositoriesCard({
                     <ul className="flex flex-col divide-y divide-border">
                         {rows.map((row) => {
                             const key = rowKey(row);
-                            const rowError = rowErrors[key] ?? row.error;
+                            const rowError =
+                                rowErrors[key] ??
+                                (row.error && row.provider === "gitlab" ? t("codeReview.errors.hookFailed") : row.error);
                             return (
                                 <li key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                                     <div className="flex min-w-0 flex-[1_1_14rem] flex-col">

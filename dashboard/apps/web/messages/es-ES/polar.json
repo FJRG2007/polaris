@@ -4706,6 +4706,8 @@
             "webhookFailing": "Esta instancia respondió al último evento de GitHub con el error {code}, <time></time>. No habrá revisiones hasta que responda con normalidad.",
             "silentSince": "No llegan eventos de GitHub desde <time></time>. Revisa la dirección del webhook de la App y que alcance esta instancia.",
             "silentEver": "Todavía no ha llegado ningún evento de GitHub. Revisa la dirección del webhook de la App y que alcance esta instancia.",
+            "silentSinceMember": "No llegan eventos de GitHub desde <time></time>. Un administrador puede revisar el webhook de la App.",
+            "silentEverMember": "Todavía no ha llegado ningún evento de GitHub. Un administrador puede revisar el webhook de la App.",
             "providerCredit": "Las últimas revisiones fallaron porque {model} no tiene crédito. Añade crédito o elige otro modelo en <link>Proveedores de IA</link>.",
             "runsFailing": "Las últimas {count} revisiones fallaron. <link>Mira las ejecuciones</link> para ver el motivo."
         },

@@ -51,7 +51,13 @@ const githubLists = new Map<string, { at: number; repos: GithubRepo[] }>();
 async function githubList(userId: string, fresh: boolean): Promise<GithubRepo[]> {
     const cached = githubLists.get(userId);
     if (!fresh && cached && Date.now() - cached.at < LIST_TTL_MS) return cached.repos;
-    const repos = await listReposForUser(userId).catch(() => cached?.repos ?? []);
+    let repos: GithubRepo[];
+    try {
+        repos = await listReposForUser(userId);
+    } catch (error) {
+        if (!cached) throw error;
+        return cached.repos;
+    }
     githubLists.set(userId, { at: Date.now(), repos });
     // Bounded: one entry per person who opened the page in the last minute.
     for (const [key, entry] of githubLists) if (Date.now() - entry.at > LIST_TTL_MS) githubLists.delete(key);

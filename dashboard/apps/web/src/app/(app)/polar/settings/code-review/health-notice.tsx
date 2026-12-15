@@ -126,8 +126,13 @@ export function CodeReviewHealth({
                             return (
                                 <Row key={issue.kind}>
                                     {issue.since
-                                        ? t.rich("codeReview.health.silentSince", when(issue.since.toISOString()))
-                                        : t("codeReview.health.silentEver")}
+                                        ? t.rich(
+                                              isAdmin
+                                                  ? "codeReview.health.silentSince"
+                                                  : "codeReview.health.silentSinceMember",
+                                              when(issue.since.toISOString())
+                                          )
+                                        : t(isAdmin ? "codeReview.health.silentEver" : "codeReview.health.silentEverMember")}
                                 </Row>
                             );
                         case "provider-credit":

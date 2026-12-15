@@ -10,7 +10,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireUser, requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
-import { appBaseUrl } from "@/lib/domain-service";
+import { publicAppUrl } from "@/lib/domain-service";
 import { githubWebhookUrl, setAppWebhookUrl } from "@/lib/github-service";
 import { resumeAgentRuns } from "@/lib/agents/agent-pause";
 import { getAgentRepo } from "@/lib/agents/agent-repo-service";
@@ -28,7 +28,7 @@ async function say(key: string): Promise<string> {
 export async function fixWebhookAddressAction(): Promise<{ error?: string }> {
     const user = await requireUser();
     if (!user.isAdmin) return { error: await say("adminOnly") };
-    const base = await appBaseUrl().catch(() => null);
+    const base = await publicAppUrl().catch(() => null);
     if (!base || !(await setAppWebhookUrl(githubWebhookUrl(base)))) return { error: await say("webhookFailed") };
     revalidatePath(CODE_REVIEW_PATH);
     return {};

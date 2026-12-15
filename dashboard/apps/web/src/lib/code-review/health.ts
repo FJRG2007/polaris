@@ -22,7 +22,7 @@ export interface HealthFacts {
     readonly now: Date;
     /** Repositories with code review on. Nothing to say when there are none. */
     readonly enabledRepos: number;
-    /** When the oldest of them was turned on. */
+    /** When the oldest of them was turned on, or when this instance began noting events if later. */
     readonly enabledSince: Date | null;
     /** Last event of any kind GitHub delivered; null when none was ever seen. */
     readonly lastEventAt: Date | null;
