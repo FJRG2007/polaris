@@ -19,7 +19,11 @@ const bans: { ip: string; note: string | null }[] = [];
 vi.mock("@polaris/db", () => ({
     prisma: {
         sessionState: {
-            count: async ({ where }: { where: { ip: string; session: { expiresAt: { gt: Date } } } }) =>
+            count: async ({
+                where
+            }: {
+                where: { ip: string; session: { expiresAt: { gt: Date } } };
+            }) =>
                 rows.filter(
                     (row) =>
                         row.ip === where.ip &&

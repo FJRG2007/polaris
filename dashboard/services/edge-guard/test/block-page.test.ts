@@ -63,7 +63,9 @@ describe("sendBlocked", () => {
     // computed was dropped where it was made.
     it("records the block, with the reference the visitor is shown and what decided", () => {
         const lines: string[] = [];
-        const log = vi.spyOn(console, "log").mockImplementation((line: string) => void lines.push(line));
+        const log = vi
+            .spyOn(console, "log")
+            .mockImplementation((line: string) => void lines.push(line));
         const { res, written } = capture();
 
         sendBlocked(res, {
@@ -102,7 +104,9 @@ describe("sendBlocked", () => {
 
         expect(references.size).toBe(5);
         for (const reference of references) {
-            expect(reference).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+            expect(reference).toMatch(
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+            );
         }
     });
 
@@ -140,7 +144,11 @@ describe("sendBlocked", () => {
     it("links another account for an account cause, and only for one", () => {
         const link = "https://polaris/oauth/switch?redirect=https%3A%2F%2Fapp.example.com%2F";
         const account = capture();
-        sendBlocked(account.res, { accept: HTML, cause: "account_not_admitted", switchAccount: link });
+        sendBlocked(account.res, {
+            accept: HTML,
+            cause: "account_not_admitted",
+            switchAccount: link
+        });
         expect(account.written.body).toContain(`href="${link}">Switch account</a>`);
 
         const banned = capture();

@@ -4,7 +4,8 @@ import { GUARD_ANSWER_HEADER, isGatewayFailure } from "../src/instance-fallback"
 describe("isGatewayFailure", () => {
     it("takes a gateway status for an outage", () => {
         for (const status of [502, 503, 504, 520, 530]) expect(isGatewayFailure(status)).toBe(true);
-        for (const status of [200, 401, 403, 404, 500]) expect(isGatewayFailure(status)).toBe(false);
+        for (const status of [200, 401, 403, 404, 500])
+            expect(isGatewayFailure(status)).toBe(false);
     });
 
     it("never takes a page the edge guard wrote for an outage (BUG-0402)", () => {
