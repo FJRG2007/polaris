@@ -3276,7 +3276,7 @@
         "steps": {
             "add": "Añadir una acción",
             "full": "Hasta {count} acciones",
-            "drag": "Arrastra para ordenar",
+            "drag": "Arrastra y mueve",
             "step": "Acción {index}",
             "wait": "Segundos de espera antes de la acción {index}",
             "up": "Subir la acción {index}",

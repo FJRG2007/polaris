@@ -19,7 +19,6 @@ import {
     comparePluginVersions,
     readPluginsSnapshot,
     pluginStatusText,
-    pluginSettingValueSchema,
     readPluginSettingValues,
     type PluginEntry,
     type PluginSetting,
@@ -554,11 +553,14 @@ export function readOfficialRestore(value: unknown): OfficialRestoreOutcome {
 
 const officialParseSchema = z.object({ imported: officialLookSchema.shape.imported });
 
+/** A setting's value as the app answers it: a control's action list included. */
+const settingValueSchema = z.union([z.boolean(), z.string(), z.number(), z.null(), z.array(z.object({ action: z.string(), delay: z.number().optional() }))]);
+
 const pageAnswerSchema = z.union([
     z.object({
         ok: z.literal(true),
         page: z.number().int().min(1),
-        values: z.record(z.string(), pluginSettingValueSchema)
+        values: z.record(z.string(), settingValueSchema)
     }),
     z.object({ ok: z.literal(false), error: z.string() })
 ]);
