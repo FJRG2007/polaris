@@ -130,6 +130,17 @@ export async function getNode(userId: string, id: string): Promise<NodeRow | nul
     return row && toRow(row);
 }
 
+/**
+ * Tree changes of one account waiting in this process, one at a time, so a
+ * folder uploaded in parallel waits here for its turn at the lock instead of
+ * each request holding a pooled connection while it waits in the database.
+ */
+const treeQueue = new Map<string, Promise<void>>();
+const TREE_MAX_WAIT = 10_000;
+const TREE_TIMEOUT = 15_000;
+/** A delete walks and removes up to `DELETE_MAX` rows in its one transaction. */
+const TREE_DELETE_TIMEOUT = 120_000;
+
 /** The client a tree change reads and writes through: the transaction holding the account's tree lock. */
 type TreeClient = Pick<typeof prisma, "driveE2eeNode" | "$executeRaw">;
 
@@ -141,11 +152,31 @@ type TreeClient = Pick<typeof prisma, "driveE2eeNode" | "$executeRaw">;
  * each saw no cycle and both landed, cutting both off from the root, and a
  * folder made inside one being deleted was left with no parent.
  */
-function withTree<T>(userId: string, work: (tx: TreeClient) => Promise<T>): Promise<T> {
-    return prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.drive.e2ee.tree:${userId}`}))`;
-        return work(tx);
-    });
+async function withTree<T>(
+    userId: string,
+    work: (tx: TreeClient) => Promise<T>,
+    timeout = TREE_TIMEOUT
+): Promise<T> {
+    const before = treeQueue.get(userId) ?? Promise.resolve();
+    const run = before.then(() =>
+        prisma.$transaction(
+            async (tx) => {
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.drive.e2ee.tree:${userId}`}))`;
+                return work(tx);
+            },
+            { maxWait: TREE_MAX_WAIT, timeout }
+        )
+    );
+    const tail = run.then(
+        () => undefined,
+        () => undefined
+    );
+    treeQueue.set(userId, tail);
+    try {
+        return await run;
+    } finally {
+        if (treeQueue.get(userId) === tail) treeQueue.delete(userId);
+    }
 }
 
 /** Whether `parentId` is the root or one of this account's folders. */
@@ -350,7 +381,7 @@ export async function deleteNode(userId: string, id: string): Promise<DeleteResu
         }
         await tx.driveE2eeNode.deleteMany({ where: { userId, id: { in: ids } } });
         return "deleted";
-    });
+    }, TREE_DELETE_TIMEOUT);
     if (removed !== "deleted") return removed;
     // The rows are gone, so the delete happened: a storage that fails to take
     // the blobs now leaves them to the orphan sweep, never to the answer.
