@@ -9,7 +9,10 @@
  *
  * A row is a table row, an element marked `role="row"` or `data-row`, or -
  * for the lists drawn as plain boxes - an element holding exactly one menu
- * trigger whose siblings hold one each.
+ * trigger beside a sibling drawn the same way: one trigger, reached through
+ * the same elements. Two parts of a page that each happen to hold one menu
+ * (a header's and a panel's) are not rows, so a right-click on empty space
+ * there opens neither.
  */
 
 /** Set on every `DropdownMenuTrigger`, so a row's menu can be found. */
@@ -26,13 +29,25 @@ function triggersIn(element: Element): HTMLElement[] {
     );
 }
 
-/** Whether `element` repeats: its parent holds at least one other child with a menu trigger of its own. */
-function repeats(element: Element): boolean {
+/** The tags from `root` down to `trigger`, the shape of the template that drew it. */
+function pathTo(root: Element, trigger: Element): string {
+    const tags: string[] = [];
+    for (let at: Element | null = trigger; at && at !== root; at = at.parentElement) {
+        tags.push(at.tagName);
+    }
+    return tags.join("<");
+}
+
+/** Whether `element`, holding only `trigger`, repeats: a sibling of the same tag holds one trigger, reached the same way. */
+function repeats(element: Element, trigger: Element): boolean {
     const parent = element.parentElement;
     if (!parent) return false;
-    return [...parent.children].some(
-        (sibling) => sibling !== element && triggersIn(sibling).length > 0
-    );
+    const shape = pathTo(element, trigger);
+    return [...parent.children].some((sibling) => {
+        if (sibling === element || sibling.tagName !== element.tagName) return false;
+        const found = triggersIn(sibling);
+        return found.length === 1 && pathTo(sibling, found[0]!) === shape;
+    });
 }
 
 /** The menu trigger of the row `target` is in, or null when it is in no row with exactly one. Pure on the DOM. */
@@ -50,7 +65,7 @@ export function rowMenuTrigger(target: Element): HTMLElement | null {
     ) {
         const found = triggersIn(at);
         if (found.length > 1) return null;
-        if (found.length === 1 && found[0] !== at && repeats(at)) return found[0]!;
+        if (found.length === 1 && found[0] !== at && repeats(at, found[0]!)) return found[0]!;
     }
     return null;
 }
