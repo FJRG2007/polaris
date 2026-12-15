@@ -34,6 +34,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 app.commandLine.appendSwitch("mute-audio");
 app.setPath("userData", mkdtempSync(join(tmpdir(), "polaris-quick-paste-")));
+// Each browser's launcher window is destroyed after its cases: the run goes on with none open.
+app.on("window-all-closed", () => undefined);
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = "") => {
@@ -168,6 +170,8 @@ async function pasteBack(launcher: BrowserWindow, hint: bigint, text: string) {
     await clipboard.writeText(text);
     const result = await sharedWindowsLister().paste(hint, handleOf(launcher.getNativeWindowHandle()));
     launcher.hide();
+    const front = await sharedWindowsLister().front();
+    note(`paste: result=${result} hint=${hint} front-after=${front} page-focused=${state.focused} clipboard-ok=${(await clipboard.readText()) === text}`);
     return result;
 }
 
@@ -228,6 +232,7 @@ async function oneBrowser(name: string, file: string, url: string): Promise<void
             await sharedWindowsLister().sendKeys([0x1b]);
             await until(() => state.focused, 2000);
         }
+        note(`${name}: page focused before the masked Alt: ${state.focused}`);
         const masked = await holdKey(18, 0x38, 600);
         await sharedWindowsLister().maskAlt();
         await exited(masked);

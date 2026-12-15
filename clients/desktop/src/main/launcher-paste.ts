@@ -84,8 +84,8 @@ export const PASTE_TYPE = "PolarisPaste";
  * - `Front()`: the window in front now, asked as the launcher opens so the
  *   paste knows where it came from. Asked in a race with the launcher's own
  *   show, so it may name the launcher; `Paste` then ignores it.
- * - `Mask()`: while Alt is held, a press of the unassigned key 0xE8 - what
- *   AutoHotkey does for the same reason - so the browser that saw Alt go down
+ * - `Mask()`: while Alt is held, a tap of Ctrl - AutoHotkey's menu mask for
+ *   the same reason; Chromium ignores the unassigned 0xE8 - so the browser that saw Alt go down
  *   does not take the Alt of Alt+Space as a lone Alt and move its focus to its
  *   menu button, where the pasted text would then land.
  * - `Paste(hint, self)`: the window to go back to is `hint` when it is a usable
@@ -137,14 +137,15 @@ export const PASTE_SOURCE = [
     "static IntPtr Pick(IntPtr hint,IntPtr self){var me=Root(self);if(hint!=IntPtr.Zero&&Root(hint)!=me&&Usable(Root(hint)))return Root(hint);if(self==IntPtr.Zero)return IntPtr.Zero;",
     "IntPtr top=IntPtr.Zero;for(var w=GetWindow(self,2);w!=IntPtr.Zero;w=GetWindow(w,2)){if(w==me||Root(w)!=w||!Usable(w))continue;if((GetWindowLong(w,-20)&8)==0)return w;if(top==IntPtr.Zero)top=w;}return top;}",
     "static bool Bring(IntPtr t){if(Root(GetForegroundWindow())==t)return true;var fg=GetForegroundWindow();uint me=GetCurrentThreadId();",
-    "uint ft=fg==IntPtr.Zero?0:GetWindowThreadProcessId(fg,IntPtr.Zero);uint tt=GetWindowThreadProcessId(t,IntPtr.Zero);",
-    "bool a=ft!=0&&ft!=me&&AttachThreadInput(me,ft,true);bool b=tt!=0&&tt!=me&&tt!=ft&&AttachThreadInput(me,tt,true);",
-    "try{BringWindowToTop(t);SetForegroundWindow(t);}finally{if(b)AttachThreadInput(me,tt,false);if(a)AttachThreadInput(me,ft,false);}",
+    "uint ft=fg==IntPtr.Zero?0:GetWindowThreadProcessId(fg,IntPtr.Zero);",
+    // Attached to the window in front only: attaching to the target too and letting go leaves its thread with no focus window, and the keys go nowhere.
+    "bool a=ft!=0&&ft!=me&&AttachThreadInput(me,ft,true);",
+    "try{BringWindowToTop(t);SetForegroundWindow(t);}finally{if(a)AttachThreadInput(me,ft,false);}",
     "var end=Environment.TickCount+1000;while(Root(GetForegroundWindow())!=t){if(Environment.TickCount-end>=0)return false;Thread.Sleep(10);}return true;}",
     "static Input K(int vk,bool up){var i=new Input();i.Type=1;i.U.K.Vk=(ushort)vk;i.U.K.Scan=(ushort)MapVirtualKey((uint)vk,0);i.U.K.Flags=up?2u:0u;return i;}",
     "static uint Send(Input[] keys){return SendInput((uint)keys.Length,keys,Marshal.SizeOf(typeof(Input)));}",
     "public static long Front(){return GetForegroundWindow().ToInt64();}",
-    "public static string Mask(){if(!Down(18))return \"free\";return Send(new[]{K(0xE8,false),K(0xE8,true)})==2?\"masked\":\"blocked\";}",
+    "public static string Mask(){if(!Down(18))return \"free\";return Send(new[]{K(17,false),K(17,true)})==2?\"masked\":\"blocked\";}",
     "public static string Paste(long hint,long self){var t=Pick(new IntPtr(hint),new IntPtr(self));if(t==IntPtr.Zero)return \"none\";",
     "if(!Up(2000))return \"held\";if(!Bring(t))return \"focus\";",
     // The window takes the focus back to its own field (a browser restores the page's) before any key arrives.
