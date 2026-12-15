@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handleArg, handleOf, pasteCommand, pasteFailureText, pasteResultOf, PASTE_RESULTS, PASTE_SOURCE } from "@/main/launcher-paste";
+import { handleArg, handleOf, openLauncherOver, pasteCommand, pasteFailureText, pasteResultOf, PASTE_RESULTS, PASTE_SOURCE } from "@/main/launcher-paste";
 
 describe("the launcher's paste", () => {
     it("reads only the results the paste call writes", () => {
@@ -55,5 +55,24 @@ describe("the launcher's paste", () => {
         narrow.writeUInt32LE(0x10203);
         expect(handleOf(narrow)).toBe(0x10203n);
         expect(handleOf(null)).toBe(0n);
+    });
+
+    it("looks at the window in front before the launcher shows, and shows anyway when the look is slow", async () => {
+        const order: string[] = [];
+        const quick = { front: async () => (order.push("front"), 0x42n), maskAlt: async () => void order.push("mask") };
+        expect(await openLauncherOver(quick, () => order.push("show"))).toBe(0x42n);
+        expect(order.indexOf("front")).toBeLessThan(order.indexOf("show"));
+        let answer: (handle: bigint) => void = () => undefined;
+        const slow = { front: () => new Promise<bigint>((done) => (answer = done)), maskAlt: async () => undefined };
+        let shown = false;
+        const opened = openLauncherOver(slow, () => (shown = true), 20);
+        await new Promise((done) => setTimeout(done, 40));
+        expect(shown).toBe(true);
+        answer(7n);
+        expect(await opened).toBe(7n);
+        const broken = { front: () => Promise.reject(new Error("no shell")), maskAlt: () => Promise.reject(new Error("no shell")) };
+        let opens = 0;
+        expect(await openLauncherOver(broken, () => opens++)).toBe(0n);
+        expect(opens).toBe(1);
     });
 });

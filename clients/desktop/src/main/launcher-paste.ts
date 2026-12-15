@@ -153,6 +153,33 @@ export const PASTE_SOURCE = [
     "return Send(new[]{K(17,false),K(86,false),K(86,true),K(17,true)})==4?\"sent\":\"blocked\";}}"
 ].join("");
 
+/** What `openLauncherOver` needs of the open shell (`WindowsLister`). */
+export interface ForegroundLook {
+    front(): Promise<bigint>;
+    maskAlt(): Promise<void>;
+}
+
+/** Longest the launcher waits for the look at what is in front before it shows anyway. */
+export const LOOK_BEFORE_SHOW_MS = 150;
+
+/**
+ * Open the launcher from its key (Windows): ask which window is in front, and
+ * mask a held Alt, then `show` - once the look has answered, or after
+ * `LOOK_BEFORE_SHOW_MS` at most. Asked after the show, the look would race the
+ * launcher's own activation and name the launcher; asked before, it names the
+ * window the person was typing in. Answers that window, or what a late look
+ * saw (which `Paste` ignores when it is the launcher), or 0.
+ */
+export async function openLauncherOver(look: ForegroundLook, show: () => void, waitMs = LOOK_BEFORE_SHOW_MS): Promise<bigint> {
+    const front = look.front().catch(() => 0n);
+    void look.maskAlt().catch(() => undefined);
+    let timer: NodeJS.Timeout | undefined;
+    const seen = await Promise.race([front, new Promise<null>((done) => (timer = setTimeout(() => done(null), waitMs)))]);
+    clearTimeout(timer);
+    show();
+    return seen ?? (await front);
+}
+
 /** A shell command that compiles the paste call when this shell has not yet, then runs `call`. */
 export function pasteCommand(call: string, end: string): string {
     return `if (-not ('${PASTE_TYPE}' -as [type])) { try { Add-Type -TypeDefinition '${PASTE_SOURCE}' -ErrorAction Stop } catch { } }; if ('${PASTE_TYPE}' -as [type]) { ${call} } else { 'unavailable' }; '${end}'\n`;

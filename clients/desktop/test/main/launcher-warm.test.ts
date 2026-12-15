@@ -89,12 +89,20 @@ vi.mock("../../src/main/launcher-apps", () => ({
     openListedApp: vi.fn(() => false),
     installedGames: vi.fn(() => [])
 }));
-vi.mock("../../src/main/game-detect", async (original) => ({ ...(await original<typeof import("../../src/main/game-detect")>()), runningPrograms: vi.fn(() => Promise.resolve([])) }));
+// The look at what is in front before the launcher shows (Windows) answers at once here, and never starts a shell.
+const lister = { front: vi.fn(async () => 0n), maskAlt: vi.fn(async () => undefined), paste: vi.fn(async () => "sent") };
+vi.mock("../../src/main/game-detect", async (original) => ({ ...(await original<typeof import("../../src/main/game-detect")>()), runningPrograms: vi.fn(() => Promise.resolve([])), sharedWindowsLister: () => lister }));
 vi.mock("../../src/main/open-external", () => ({ openExternal: vi.fn() }));
 
 const launcher = await import("../../src/main/launcher");
 const electron = await import("electron");
 const apps = await import("../../src/main/launcher-apps");
+
+/** The launcher key, and the look before the show (Windows) let through. */
+async function press(): Promise<void> {
+    launcher.toggleLauncher();
+    await vi.advanceTimersByTimeAsync(0);
+}
 
 /** The one window made, which every test here expects to exist. */
 function first(): FakeWindow {
@@ -133,7 +141,7 @@ describe("the launcher window", () => {
         made.emit("ready-to-show");
         // Left on the display above, then sized by the wrong scale factor once moved.
         made.getBounds.mockReturnValueOnce(above.workArea).mockReturnValueOnce({ ...primary.workArea, width: 2880, height: 1560 }).mockReturnValue(primary.workArea);
-        launcher.toggleLauncher();
+        await press();
         expect(made.setBounds.mock.calls).toEqual([[primary.workArea], [primary.workArea]]);
         // The display under the pointer is unplugged while it is up: it moves to the one left.
         made.setBounds.mockClear();
@@ -156,7 +164,7 @@ describe("the launcher window", () => {
         const made = first();
         made.emit("ready-to-show");
         made.getBounds.mockReturnValue(primary.workArea);
-        launcher.toggleLauncher();
+        await press();
         const handler = vi.mocked(electron.ipcMain.handle).mock.calls.filter(([name]) => name === "launcher:viewport").at(-1)?.[1] as (event: unknown, raw: unknown) => void;
         const event = { sender: made.webContents, senderFrame: { url: "file:///launcher.html", parent: null } };
         made.setBounds.mockClear();
@@ -170,8 +178,8 @@ describe("the launcher window", () => {
         expect(made.setBounds).toHaveBeenCalledTimes(4);
         // Another page, or a page that is not the launcher's, is not listened to.
         made.setBounds.mockClear();
-        launcher.toggleLauncher();
-        launcher.toggleLauncher();
+        await press();
+        await press();
         handler({ sender: {}, senderFrame: event.senderFrame }, { width: 2880, height: 1560 });
         expect(made.setBounds.mock.calls.filter(([rect]) => (rect as { width: number }).width === 320)).toHaveLength(0);
         vi.mocked(electron.screen.getAllDisplays).mockReset();
@@ -181,7 +189,7 @@ describe("the launcher window", () => {
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
         first().emit("ready-to-show");
-        launcher.toggleLauncher();
+        await press();
         expect(windows).toHaveLength(1);
         expect(first().isVisible()).toBe(true);
     });
@@ -190,12 +198,12 @@ describe("the launcher window", () => {
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
         first().emit("ready-to-show");
-        launcher.toggleLauncher();
-        launcher.toggleLauncher();
+        await press();
+        await press();
         expect(first().isVisible()).toBe(false);
         await vi.advanceTimersByTimeAsync(60 * 60_000);
         expect(first().isDestroyed()).toBe(false);
-        launcher.toggleLauncher();
+        await press();
         expect(windows).toHaveLength(1);
         expect(first().isVisible()).toBe(true);
     });
@@ -203,7 +211,7 @@ describe("the launcher window", () => {
     it("opens once it has drawn when the key is pressed during the warm-up", async () => {
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
-        launcher.toggleLauncher();
+        await press();
         expect(windows).toHaveLength(1);
         expect(first().isVisible()).toBe(false);
         first().emit("ready-to-show");
@@ -215,11 +223,11 @@ describe("the launcher window", () => {
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
         first().emit("ready-to-show");
         expect(first().removeMenu).toHaveBeenCalled();
-        launcher.toggleLauncher();
+        await press();
         expect(first().focus).toHaveBeenCalled();
         expect(first().webContents.focus).toHaveBeenCalledTimes(1);
-        launcher.toggleLauncher();
-        launcher.toggleLauncher();
+        await press();
+        await press();
         expect(first().webContents.focus).toHaveBeenCalledTimes(2);
         first().emit("focus");
         expect(first().webContents.focus).toHaveBeenCalledTimes(3);
@@ -229,12 +237,12 @@ describe("the launcher window", () => {
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
         first().emit("ready-to-show");
-        launcher.toggleLauncher();
+        await press();
         first().webContents.send.mockClear();
         first().emit("blur");
         expect(first().isVisible()).toBe(false);
         expect(first().webContents.send).toHaveBeenCalledWith("launcher:hidden");
-        launcher.toggleLauncher();
+        await press();
         expect(first().webContents.send).toHaveBeenLastCalledWith("launcher:opened", "");
         expect(first().webContents.focus).toHaveBeenCalledTimes(2);
     });
@@ -244,10 +252,12 @@ describe("the launcher window", () => {
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
         first().emit("ready-to-show");
         expect(launcher.showLauncher("notes")).toBe(true);
+        await vi.advanceTimersByTimeAsync(0);
         expect(first().isVisible()).toBe(true);
         expect(first().webContents.send).toHaveBeenLastCalledWith("launcher:opened", "notes");
         // Unlike the key, a second ask never puts it away.
         expect(launcher.showLauncher("")).toBe(true);
+        await vi.advanceTimersByTimeAsync(0);
         expect(first().isVisible()).toBe(true);
         expect(first().webContents.send).toHaveBeenLastCalledWith("launcher:opened", "");
     });
@@ -255,6 +265,7 @@ describe("the launcher window", () => {
     it("opens from the main window once it has drawn when asked during the warm-up", async () => {
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         expect(launcher.showLauncher("deploy")).toBe(true);
+        await vi.advanceTimersByTimeAsync(0);
         expect(windows).toHaveLength(1);
         expect(first().isVisible()).toBe(false);
         first().emit("ready-to-show");
@@ -267,9 +278,9 @@ describe("the launcher window", () => {
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
         first().emit("ready-to-show");
         vi.mocked(apps.installedApps).mockClear();
-        launcher.toggleLauncher();
+        await press();
         expect(apps.installedApps).not.toHaveBeenCalled();
-        launcher.toggleLauncher();
+        await press();
         expect(apps.installedApps).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(launcher.REFRESH_AFTER_HIDE_MS);
         expect(apps.installedApps).toHaveBeenCalledTimes(1);
