@@ -36,7 +36,8 @@ describe("the launcher's paste", () => {
 
     it("compiles once per shell and answers unavailable where it cannot", () => {
         const command = pasteCommand("[PolarisPaste]::Front()", "<<end>>");
-        expect(command).toMatch(/^if \(-not \('PolarisPaste' -as \[type\]\)\) \{ try \{ Add-Type -TypeDefinition '/);
+        expect(command).toMatch(/^if \(-not \('PolarisPaste' -as \[type\]\) -and -not \$global:PolarisPasteRefused\) \{ try \{ Add-Type -TypeDefinition '/);
+        expect(command).toContain("catch { $global:PolarisPasteRefused = $true } };");
         expect(command).toContain("if ('PolarisPaste' -as [type]) { [PolarisPaste]::Front() } else { 'unavailable' }; '<<end>>'\n");
     });
 

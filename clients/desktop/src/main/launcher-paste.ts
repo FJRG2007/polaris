@@ -175,9 +175,9 @@ export async function openLauncherOver(look: ForegroundLook, show: () => void, w
     return seen ?? (await front);
 }
 
-/** A shell command that compiles the paste call when this shell has not yet, then runs `call`. */
+/** A shell command that compiles the paste call when this shell has not yet (and has not been refused), then runs `call`. */
 export function pasteCommand(call: string, end: string): string {
-    return `if (-not ('${PASTE_TYPE}' -as [type])) { try { Add-Type -TypeDefinition '${PASTE_SOURCE}' -ErrorAction Stop } catch { } }; if ('${PASTE_TYPE}' -as [type]) { ${call} } else { 'unavailable' }; '${end}'\n`;
+    return `if (-not ('${PASTE_TYPE}' -as [type]) -and -not $global:PolarisPasteRefused) { try { Add-Type -TypeDefinition '${PASTE_SOURCE}' -ErrorAction Stop } catch { $global:PolarisPasteRefused = $true } }; if ('${PASTE_TYPE}' -as [type]) { ${call} } else { 'unavailable' }; '${end}'\n`;
 }
 
 /** A window handle as the shell takes it: a non-negative integer, or 0. */

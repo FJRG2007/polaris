@@ -127,6 +127,10 @@ let remote: string | null = null;
 let placed: { bounds: Rect; reseats: number } | null = null;
 /** The window in front as the launcher last opened (Windows), what a paste goes back to; 0 when unknown. */
 let openedOver = 0n;
+/** Which open on Windows is the latest: an older look that answers late neither shows the launcher nor names the paste's window. */
+let openSeq = 0;
+/** True while an open on Windows is still looking at what is in front, before the launcher shows. */
+let lookingBeforeShow = false;
 /** Re-placements one show may take on the page's word, so a page that never agrees cannot loop. */
 const MAX_RESEATS = 2;
 /** The page's own size, as the launcher's preload reports it. */
@@ -777,6 +781,7 @@ export function toggleLauncher(): void {
         hide();
         return;
     }
+    if (lookingBeforeShow) return;
     noteOpenedOver(openFromKey);
 }
 
@@ -830,8 +835,17 @@ export function showLauncher(query: string): boolean {
  */
 function noteOpenedOver(open: () => void): void {
     if (process.platform !== "win32") return open();
+    const seq = ++openSeq;
     openedOver = 0n;
-    void openLauncherOver(sharedWindowsLister(), open).then((handle) => (openedOver = handle));
+    lookingBeforeShow = true;
+    const show = () => {
+        if (seq !== openSeq) return;
+        lookingBeforeShow = false;
+        open();
+    };
+    void openLauncherOver(sharedWindowsLister(), show).then((handle) => {
+        if (seq === openSeq) openedOver = handle;
+    });
 }
 
 /** Put the answer where the person was, and say so when it could not be. */
