@@ -78,7 +78,7 @@ describe("what is wrong with code review", () => {
 });
 
 describe("security analysis cadence", () => {
-    it("recognises only the schedules it wrote", () => {
+    it("recognizes only the schedules it wrote", () => {
         expect(cadenceOfCron(SECURITY_CRON.weekly)).toBe("weekly");
         expect(cadenceOfCron(" 0 3 * * * ")).toBe("daily");
         expect(cadenceOfCron("*/5 * * * *")).toBeNull();

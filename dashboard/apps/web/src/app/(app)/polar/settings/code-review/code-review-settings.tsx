@@ -128,7 +128,7 @@ export function CodeReviewSettings({
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("codeReview.title")}</h1>
+                <h1 className="text-base font-semibold tracking-tight">{t("codeReview.title")}</h1>
                 <p className={settingType.hint}>{t("codeReview.intro")}</p>
             </div>
             {provider === "github" ? githubNotice : null}
