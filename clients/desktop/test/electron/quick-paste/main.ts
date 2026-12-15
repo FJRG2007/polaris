@@ -287,7 +287,8 @@ async function oneBrowser(name: string, file: string, url: string): Promise<void
     const browser = spawn(
         file,
         [`--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--mute-audio", "--disable-features=Translate,msEdgeWelcomePage", "--window-position=80,80", "--window-size=1000,700", "--new-window", url],
-        { windowsHide: true, stdio: "ignore" }
+        // Never windowsHide: a browser started hidden keeps its window hidden while Windows still calls it the window in front.
+        { stdio: "ignore" }
     );
     const launcher = launcherWindow();
     try {
