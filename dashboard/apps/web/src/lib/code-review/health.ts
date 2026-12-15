@@ -57,7 +57,7 @@ export function codeReviewIssues(facts: HealthFacts): HealthIssue[] {
     const urlWrong = !!hook && !!hook.expectedUrl && hook.url !== hook.expectedUrl;
     if (hook && hook.expectedUrl && urlWrong) {
         out.push({ kind: "webhook-url", current: hook.url, expected: hook.expectedUrl });
-    } else if (hook && hook.recent.length > 0 && !hook.recent[0].ok) {
+    } else if (hook?.recent[0] && !hook.recent[0].ok) {
         out.push({ kind: "webhook-failing", statusCode: hook.recent[0].statusCode, at: hook.recent[0].at });
     }
 
@@ -71,10 +71,11 @@ export function codeReviewIssues(facts: HealthFacts): HealthIssue[] {
         out.push({ kind: "silent", since: facts.lastEventAt });
 
     const latest = facts.runs.slice(0, FAILED_RUNS_BLAMED);
-    if (latest.length === FAILED_RUNS_BLAMED && latest.every((run) => run.state === "failed")) {
+    const newest = latest[0];
+    if (newest && latest.length === FAILED_RUNS_BLAMED && latest.every((run) => run.state === "failed")) {
         if (latest.every((run) => CREDIT_FAILURE_KINDS.includes(run.failureKind ?? ""))) {
             // The pause above already says it; naming the model is what is new.
-            out.push({ kind: "provider-credit", model: latest[0].model });
+            out.push({ kind: "provider-credit", model: newest.model });
         }
         else out.push({ kind: "runs-failing", count: latest.length });
     }

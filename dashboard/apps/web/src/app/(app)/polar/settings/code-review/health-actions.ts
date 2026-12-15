@@ -3,7 +3,7 @@
 /**
  * Code review's health and security analysis actions: put the App's webhook
  * address right, resume paused runs, and choose how often a repository is
- * analysed for security problems.
+ * analyzed for security problems.
  */
 
 import { z } from "zod";
@@ -46,7 +46,7 @@ const securitySchema = z
     .object({ repoId: z.string().uuid(), choice: z.enum(["off", ...SECURITY_CADENCES]) })
     .strict();
 
-/** Choose how often one repository is analysed for security problems. */
+/** Choose how often one repository is analyzed for security problems. */
 export async function setSecurityAnalysisAction(input: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("agents.manage");
     const parsed = securitySchema.safeParse(input);

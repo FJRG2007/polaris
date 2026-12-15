@@ -63,7 +63,7 @@ async function call(token: string, path: string, init: RequestInit = {}): Promis
     return response;
 }
 
-async function read<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
+async function read<S extends z.ZodType>(response: Response, schema: S): Promise<z.output<S>> {
     const parsed = schema.safeParse(await response.json().catch(() => null));
     if (!parsed.success) throw new GitlabApiError("gitlab.com sent an answer that could not be read.", response.status);
     return parsed.data;

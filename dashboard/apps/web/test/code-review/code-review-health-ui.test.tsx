@@ -25,6 +25,14 @@ vi.mock("@/app/(app)/polar/settings/code-review/health-actions", () => ({
 import { SecurityCard } from "@/app/(app)/polar/settings/code-review/security-card";
 import { CodeReviewHealth } from "@/app/(app)/polar/settings/code-review/health-notice";
 
+// What jsdom does not implement and the pickers call on the way open.
+Object.assign(Element.prototype, {
+    hasPointerCapture: () => false,
+    setPointerCapture: () => undefined,
+    releasePointerCapture: () => undefined,
+    scrollIntoView: () => undefined
+});
+
 afterEach(() => {
     cleanup();
     vi.clearAllMocks();

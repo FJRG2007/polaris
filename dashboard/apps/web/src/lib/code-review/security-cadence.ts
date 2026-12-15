@@ -1,7 +1,7 @@
 /**
  * Scheduled security analysis, as a cadence a person picks. Pure and safe for a
  * client component: the schedule itself is an ordinary repository session
- * schedule (`lib/agents/session-schedules.ts`), recognised by its prompt's first
+ * schedule (`lib/agents/session-schedules.ts`), recognized by its prompt's first
  * line, so it fires through the same claim-then-start path, once per period.
  */
 

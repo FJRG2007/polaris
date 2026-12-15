@@ -1,6 +1,6 @@
 "use client";
 
-/** How often each reviewed repository is analysed for security problems. */
+/** How often each reviewed repository is analyzed for security problems. */
 
 import { useRef, useState } from "react";
 import { runAction } from "@/lib/run-action";
@@ -37,7 +37,7 @@ export function SecurityCard({ rows, canManage }: { rows: SecurityRow[]; canMana
         setValues((held) => ({ ...held, [id]: choice }));
         const result = await runAction(() => setSecurityAnalysisAction({ repoId: id, choice }), setError);
         if (!result || result.error) {
-            setValues((held) => ({ ...held, [id]: saved.current[id] }));
+            setValues((held) => ({ ...held, [id]: saved.current[id] ?? null }));
             if (result?.error) setError(result.error);
             return;
         }
