@@ -834,7 +834,9 @@ export function CallRoom({
                         ) : (
                             <Lock aria-hidden className="size-3 shrink-0" />
                         )}
-                        <span className="truncate">{t(`callRoom.lock.${call.lock}`)}</span>
+                        <span className="truncate" title={t(`callRoom.lock.${call.lock}`)}>
+                            {t(`callRoom.lock.${call.lock}`)}
+                        </span>
                         <span className="sr-only">{t(`callRoom.lock.${call.lock}Hint`)}</span>
                     </span>
                     {/* A recording running, said up here and nowhere bigger: the
@@ -3037,7 +3039,13 @@ function Tile({
                     blank && "invisible"
                 )}
             />
-            {annotate && !blank && <ControlLayer owner={annotate} aspect={pictureShape} />}
+            {annotate && !blank && (
+                <ControlLayer
+                    owner={annotate}
+                    aspect={pictureShape}
+                    zoomRef={zoomable ? targetRef : undefined}
+                />
+            )}
             {annotate && !blank && (
                 <AnnotateLayer
                     owner={annotate}

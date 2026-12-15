@@ -3432,7 +3432,7 @@
         "consentTitle": "¿Dejar que {name} controle tu equipo?",
         "consentBody": "{name} usará tu ratón y tu teclado en la pantalla que compartes.",
         "consentWarning": "Podrá hacer todo lo que tú puedes: abrir tus archivos, ver y llevarse tus contraseñas e instalar programas, malware incluido. Polaris no se hace responsable de lo que haga. Permítelo solo a alguien de confianza.",
-        "consentStop": "Puedes pararlo en cualquier momento con Detener o Ctrl+Alt+Fin.",
+        "consentStop": "Puedes pararlo en cualquier momento con Detener o {keys}.",
         "allow": "Permitir",
         "decline": "Rechazar",
         "indicator": "{name} está controlando tu equipo",

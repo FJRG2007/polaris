@@ -84,6 +84,7 @@ interface Ask {
     readonly seat: string;
     readonly id: string;
     readonly pub: string;
+    readonly at: number;
 }
 
 interface Control {
@@ -189,10 +190,26 @@ export function CallControlProvider({ call, children }: { call: CallState; child
         };
     }, [setControlOffer, sharing, status?.host]);
 
-    const nextAsk = useCallback(
-        () => setDeciding(granting.current ? null : (queue.current.shift() ?? null)),
+    const seats = call.meeting?.participants;
+    const present = useRef<(seat: string) => boolean>(() => true);
+    present.current = (seat) => !seats || seats.some((person) => person.id === seat);
+    const live = useCallback(
+        (ask: Ask) => Date.now() - ask.at < wire.CONTROL_ASK_MS && present.current(ask.seat),
         []
     );
+
+    const nextAsk = useCallback(() => {
+        if (granting.current) return setDeciding(null);
+        queue.current = queue.current.filter(live);
+        setDeciding(queue.current.shift() ?? null);
+    }, [live]);
+
+    useEffect(() => {
+        if (!deciding) return;
+        if (!live(deciding)) return nextAsk();
+        const timer = window.setTimeout(nextAsk, deciding.at + wire.CONTROL_ASK_MS - Date.now());
+        return () => window.clearTimeout(timer);
+    }, [deciding, live, nextAsk, seats]);
 
     const stopBeingControlled = useCallback(
         (notice?: string) => {
@@ -244,7 +261,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
         const ask = deciding;
         const desktop = desktopBridge()?.remoteControl;
         if (granting.current) return;
-        if (!ask || !me || !roomName || !sendControl || !desktop) return nextAsk();
+        if (!ask || !live(ask) || !me || !roomName || !sendControl || !desktop) return nextAsk();
         granting.current = true;
         setDeciding(null);
         const grant = async () => {
@@ -316,7 +333,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 granting.current = false;
                 if (!left.current) nextAsk();
             });
-    }, [deciding, me, nameOf, nextAsk, roomName, sendControl, stopBeingControlled, t, toast]);
+    }, [deciding, live, me, nameOf, nextAsk, roomName, sendControl, stopBeingControlled, t, toast]);
 
     // --- The asking side ------------------------------------------------------------
 
@@ -385,6 +402,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
             const message = wire.readControlMessage(raw);
             if (!message) return;
             if (message.kind === "control-ask") {
+                queue.current = queue.current.filter(live);
                 const declined = declinedAt.current.get(from);
                 const resting = declined !== undefined && Date.now() - declined < DECLINED_REST_MS;
                 if (
@@ -396,7 +414,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                     sendControl?.(from, { kind: "control-deny", id: message.id });
                     return;
                 }
-                const next = { seat: from, id: message.id, pub: message.pub };
+                const next = { seat: from, id: message.id, pub: message.pub, at: Date.now() };
                 setDeciding((now) => {
                     if (now || granting.current) {
                         queue.current.push(next);
@@ -478,6 +496,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
         });
     }, [
         listenControl,
+        live,
         mark,
         me,
         nameOf,
@@ -563,7 +582,9 @@ function ControlConsentDialog() {
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                     <span className="min-w-0">{t("control.consentWarning")}</span>
                 </p>
-                <p className="text-sm text-muted-foreground">{t("control.consentStop")}</p>
+                <p className="text-sm text-muted-foreground">
+                    {t("control.consentStop", { keys: wire.STOP_KEYS })}
+                </p>
                 <DialogFooter className="flex-wrap gap-2">
                     <Button variant="ghost" onClick={() => control?.decline()}>
                         {t("control.decline")}
@@ -618,10 +639,26 @@ export function ControlButton({ owner }: { owner: string }) {
 }
 
 /** Over the share this browser controls: the pointer and keys go to that computer. */
-export function ControlLayer({ owner, aspect }: { owner: string; aspect: number | null }) {
+export function ControlLayer({
+    owner,
+    aspect,
+    zoomRef
+}: {
+    owner: string;
+    aspect: number | null;
+    /** The zoom's `targetRef`, so the layer covers the picture where it is shown. */
+    zoomRef?: (node: HTMLElement | null) => () => void;
+}) {
     const t = useTranslations("chat");
     const control = useControl();
-    const layer = useRef<HTMLDivElement>(null);
+    const layer = useRef<HTMLDivElement | null>(null);
+    const layerRef = useCallback(
+        (node: HTMLDivElement | null) => {
+            layer.current = node;
+            return zoomRef?.(node);
+        },
+        [zoomRef]
+    );
     const batch = useRef<SupportInputEvent[]>([]);
     const frame = useRef(0);
     const active = control?.controlling === owner;
@@ -650,6 +687,8 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
         },
         [send]
     );
+    const queuing = useRef(queue);
+    queuing.current = queue;
 
     const release = useCallback(() => {
         const events: SupportInputEvent[] = batch.current.splice(0);
@@ -662,13 +701,23 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
 
     useEffect(() => {
         if (!active) return;
-        layer.current?.focus({ preventScroll: true });
+        const node = layer.current;
+        node?.focus({ preventScroll: true });
+        const wheel = (event: WheelEvent) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const dx = wire.wheelNotches(event.deltaX, event.deltaMode);
+            const dy = wire.wheelNotches(event.deltaY, event.deltaMode);
+            if (dx || dy) queuing.current({ t: "wheel", dx, dy });
+        };
+        node?.addEventListener("wheel", wheel, { passive: false });
         const hidden = () => {
             if (document.visibilityState === "hidden") release();
         };
         document.addEventListener("visibilitychange", hidden);
         window.addEventListener("blur", release);
         return () => {
+            node?.removeEventListener("wheel", wheel);
             document.removeEventListener("visibilitychange", hidden);
             window.removeEventListener("blur", release);
             cancelAnimationFrame(frame.current);
@@ -686,12 +735,15 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
 
     return (
         <div
-            ref={layer}
+            ref={layerRef}
             tabIndex={0}
             role="application"
             aria-label={t("control.layer", { name: control!.nameOf(owner) })}
-            className="absolute inset-0 z-10 cursor-default outline-none ring-2 ring-inset ring-primary"
+            className="absolute inset-0 z-10 origin-center cursor-default touch-none outline-none ring-2 ring-inset ring-primary"
             onContextMenu={(event) => event.preventDefault()}
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onPointerCancel={(event) => event.stopPropagation()}
             onBlur={release}
             onLostPointerCapture={() => {
                 for (const b of buttons.current) queue({ t: "button", b, down: false });
@@ -702,25 +754,23 @@ export function ControlLayer({ owner, aspect }: { owner: string; aspect: number 
                 if (point) queue({ t: "move", x: point[0], y: point[1] });
             }}
             onPointerDown={(event) => {
+                event.stopPropagation();
                 const point = at(event);
                 const b = button(event.button);
                 if (!point || b === null) return;
                 event.preventDefault();
                 layer.current?.focus({ preventScroll: true });
+                // enigma:allow-pointer-capture
                 layer.current?.setPointerCapture(event.pointerId);
                 buttons.current.add(b);
                 queue({ t: "move", x: point[0], y: point[1] });
                 queue({ t: "button", b, down: true });
             }}
             onPointerUp={(event) => {
+                event.stopPropagation();
                 const b = button(event.button);
                 if (b === null || !buttons.current.delete(b)) return;
                 queue({ t: "button", b, down: false });
-            }}
-            onWheel={(event) => {
-                const dx = wire.wheelNotches(event.deltaX, event.deltaMode);
-                const dy = wire.wheelNotches(event.deltaY, event.deltaMode);
-                if (dx || dy) queue({ t: "wheel", dx, dy });
             }}
             onKeyDown={(event) => {
                 const code = wire.controlKey(event.code);

@@ -3432,7 +3432,7 @@
         "consentTitle": "Let {name} control your computer?",
         "consentBody": "{name} will use your mouse and keyboard on the screen you are sharing.",
         "consentWarning": "They can do anything you can: open your files, see and take your passwords, and install programs, including malware. Polaris is not responsible for what they do. Only allow someone you trust.",
-        "consentStop": "You can stop at any moment with Stop or Ctrl+Alt+End.",
+        "consentStop": "You can stop at any moment with Stop or {keys}.",
         "allow": "Allow control",
         "decline": "Decline",
         "indicator": "{name} is controlling your computer",
