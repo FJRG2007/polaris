@@ -28,7 +28,7 @@ export interface RouterSites {
     readonly view: SitesView | null;
     readonly error: string | null;
     readonly reload: () => void;
-    readonly set: (view: SitesView) => void;
+    readonly set: (view: SitesView | ((current: SitesView | null) => SitesView)) => void;
     /** A site's id, or `ALL_SITES`. */
     readonly selected: string;
     readonly choose: (siteId: string) => void;

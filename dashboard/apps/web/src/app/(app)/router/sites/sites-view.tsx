@@ -191,7 +191,7 @@ function RouterRow({
 }: {
     router: SiteRouter;
     view: SitesView;
-    onMoved: (next: SitesView) => void;
+    onMoved: (next: SitesView | ((current: SitesView | null) => SitesView)) => void;
     onOpen: () => void;
 }) {
     const t = useTranslations("router");
@@ -201,19 +201,25 @@ function RouterRow({
 
     async function move(siteId: string) {
         if (siteId === router.siteId || moving) return;
-        const before = view;
+        const from = router.siteId;
+        const place = (to: string) => (current: SitesView | null) => {
+            const shown = current ?? view;
+            return {
+                ...shown,
+                routers: shown.routers.map((one) =>
+                    one.ref === router.ref ? { ...one, siteId: to } : one
+                )
+            };
+        };
         // Shown on its new site at once; put back if the server says no.
-        onMoved({
-            ...view,
-            routers: view.routers.map((one) => (one.ref === router.ref ? { ...one, siteId } : one))
-        });
+        onMoved(place(siteId));
         setMoving(true);
         const answer = await actions
             .moveRouterAction({ ref: router.ref, siteId })
             .catch(() => ({ error: t("errors.generic") }));
         setMoving(false);
         if (answer.error !== undefined) {
-            onMoved(before);
+            onMoved(place(from));
             await confirm({ title: answer.error, alert: true });
         } else onMoved(answer);
     }

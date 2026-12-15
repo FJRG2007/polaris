@@ -103,7 +103,8 @@ export async function moveRouterAction(input: unknown): Promise<Result<service.S
             actorId: user.id,
             action: "router.site.move",
             targetType: "router-site",
-            targetId: siteId
+            targetId: siteId,
+            metadata: { router: ref }
         });
         return view;
     } catch (error) {
