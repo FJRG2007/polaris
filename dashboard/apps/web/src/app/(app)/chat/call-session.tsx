@@ -63,7 +63,11 @@ export { useCallHold, useHeldCall, type CallHold, type CallSession } from "./cal
 export function CallProvider({ viewerId, children }: { viewerId: string; children: ReactNode }) {
     const [session, setSession] = useState<CallSession | null>(null);
     const [withVideo, setWithVideo] = useState(false);
-    const call = useCall(session?.meetingId ?? null, { video: withVideo });
+    // A session still being joined draws the room and opens nothing: the call
+    // starts once the seat it follows exists - see `CallSession.pending`.
+    const call = useCall(session && !session.pending ? session.meetingId : null, {
+        video: withVideo
+    });
     // Wherever the reader is in Polaris, for as long as they are in a call.
     useCallHotkeys(call, session !== null);
     const recording = useCallRecorder(call);
@@ -232,13 +236,13 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      * is on, as it changes, and none once it ends.
      */
     useEffect(() => {
-        holdCallForRestart(session, withVideo, viewerId);
+        holdCallForRestart(session?.pending ? null : session, withVideo, viewerId);
     }, [session, withVideo, viewerId]);
     useEffect(() => {
         const note = (event: PageTransitionEvent) => {
             if (event.persisted) return;
             const { session: on, withVideo: video } = current.current;
-            if (on) rememberCall(on, video, viewerId, "leaving");
+            if (on && !on.pending) rememberCall(on, video, viewerId, "leaving");
         };
         window.addEventListener("pagehide", note);
         return () => window.removeEventListener("pagehide", note);
@@ -259,7 +263,9 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      * reason a call survives navigation in the first place.
      */
     useEffect(() => {
-        if (!session || !call.ended) return;
+        // A session still being joined has no call yet, so the last call's end
+        // is not about it.
+        if (!session || session.pending || !call.ended) return;
         playCue("hangUp");
         // Shown out by a moderator, or the call closed: out of its room on
         // this screen too. Not when another device of the same account took

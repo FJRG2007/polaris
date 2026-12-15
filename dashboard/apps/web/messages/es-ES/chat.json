@@ -468,6 +468,7 @@
         "always": "siempre"
     },
     "callRoom": {
+        "connecting": "Conectando...",
         "lock": {
             "pending": "Cifrando",
             "pendingHint": "Preparando el cifrado de extremo a extremo de esta llamada.",

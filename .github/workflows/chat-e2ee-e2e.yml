@@ -88,6 +88,12 @@ env:
   POLARIS_APP_URL: http://127.0.0.1:3000
   POLARIS_AUTO_UPDATE: "false"
   E2E_BASE_URL: http://127.0.0.1:3000
+  # The call server calls.e2e.ts joins, started below in its development mode,
+  # whose fixed key and secret are LiveKit's published dev pair - a throwaway
+  # server on the runner's loopback, not a credential.
+  POLARIS_CALL_SERVER_URL: ws://127.0.0.1:7880
+  POLARIS_CALL_SERVER_API_KEY: devkey
+  POLARIS_CALL_SERVER_API_SECRET: secret
   E2E_SEALED_BUDGET_MS: ${{ inputs.sealed_budget_ms || '500' }}
 
 jobs:
@@ -252,6 +258,22 @@ jobs:
       - name: Seed the accounts and conversations
         run: node apps/web/test/e2e/chat-e2ee/seed.mjs
 
+      # The image docker/docker-compose.yml runs in production, on the host's
+      # network so the browsers reach it on loopback as the dashboard does.
+      - name: Start the call server
+        working-directory: .
+        run: |
+          docker run -d --name polaris-calls --network host livekit/livekit-server:v1.14.0 --dev --bind 0.0.0.0
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:7880; then
+              echo "The call server answered after ${attempt} tries."
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs polaris-calls | tail -50
+          exit 1
+
       - name: Start the dashboard
         working-directory: dashboard/apps/web
         env:
@@ -285,6 +307,11 @@ jobs:
           path: ${{ runner.temp }}/run-id
           retention-days: 30
           overwrite: true
+
+      - name: Keep the call server's log
+        if: failure()
+        working-directory: .
+        run: docker logs polaris-calls > "$E2E_ARTIFACTS_DIR/call-server.log" 2>&1 || true
 
       - name: Keep the traces, screenshots and server log
         if: failure()

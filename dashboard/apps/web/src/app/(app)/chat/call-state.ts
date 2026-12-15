@@ -75,6 +75,9 @@ export interface CallDevice {
 
 export interface CallState {
     readonly meeting: MeetingView | null;
+    /** Whether a roster read made after this browser was seated has landed:
+     *  from then on `meeting` lists everybody in the call - see `call-expected`. */
+    readonly rosterSettled: boolean;
     readonly participantId: string | null;
     /** End-to-end encryption of this call's media: `off` only on a stage. */
     readonly lock: CallLock;

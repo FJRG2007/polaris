@@ -1011,16 +1011,25 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     // answered last put back a room with nobody else in it, and the people
     // already in the call stayed off screen until something read it again.
     const rosterReads = useRef(rosterSync.readGate());
+    // The call being read now, so a read of the last one answering after the
+    // next has started is not applied to it.
+    const readingFor = useRef(meetingId);
+    readingFor.current = meetingId;
     // The roster last applied, so the call server's participants can be checked
     // against it from the room's own events.
     const rosterSeen = useRef<MeetingView["participants"]>([]);
-    const refresh = useCallback(() => {
-        if (!meetingId) return;
+    // The first read started once this browser was seated. A read from then on
+    // lists everybody in the call, so landing one settles who the screen drew
+    // ahead of the roster - see `call-expected`. Zero until seated.
+    const seatedRead = useRef(0);
+    const [rosterSettled, setRosterSettled] = useState(false);
+    const refresh = useCallback((): number => {
+        if (!meetingId) return 0;
         const ticket = rosterReads.current.next();
         void callRequests
             .readCall(meetingId)
             .then((result) => {
-                if (!rosterReads.current.current(ticket)) return;
+                if (readingFor.current !== meetingId || !rosterReads.current.land(ticket)) return;
                 // No seat. This browser is not in that call - it ended, the seat was
                 // swept, or another device took it over - and the honest thing is to
                 // let go rather than draw a sentence under a bar for a room nobody
@@ -1040,10 +1049,14 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     setParticipantId(result.participantId);
                 }
                 if (result.meeting?.ended) setEnded(true);
+                if (result.meeting && seatedRead.current > 0 && ticket >= seatedRead.current) {
+                    setRosterSettled(true);
+                }
             })
             // Not answered this time: what is on screen stays, and the next
             // roster change asks again.
             .catch(() => undefined);
+        return ticket;
     }, [meetingId]);
 
     /**
@@ -1580,6 +1593,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      */
     const forget = useCallback(() => {
         setMeeting(null);
+        seatedRead.current = 0;
+        setRosterSettled(false);
         setEnded(false);
         // A moderator's decision is about one seat in one call. The next call's
         // roster says whatever is true there.
@@ -2376,7 +2391,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (frame.data.kind === "seated") {
                     me.current = frame.data.participantId;
                     setParticipantId(frame.data.participantId);
-                    refresh();
+                    seatedRead.current = refresh();
                     if (frame.data.admission === "admitted") void connect();
                     // This browser is on the call now, so say so. Any other
                     // browser of the same account that thought it was hangs up
@@ -5063,6 +5078,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
 
     return {
         meeting,
+        rosterSettled,
         participantId,
         lock,
         localStream,
