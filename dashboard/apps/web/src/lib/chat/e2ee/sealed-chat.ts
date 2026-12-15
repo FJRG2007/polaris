@@ -354,6 +354,13 @@ export async function callBinding(channelId: string, room: string): Promise<{ ep
     if (!sealedChatActive()) return null;
     const mls = await device().catch(() => null);
     if (!mls) return null;
+    // A device that opened the conversation after its first sealed message
+    // went out holds no leaf until someone sends again, and joining on its own
+    // is refused while its account has none (`joinOnOpen`). The end that holds
+    // the group adds the people missing from it now, as the next send would,
+    // so the other end finds its Welcome when it reads its group again (seen
+    // in the call e2e: one end at epoch 0, the other at none, never bound).
+    if (mls.hasGroup(channelId)) await mls.reconcile(channelId).catch(() => undefined);
     // A conversation opened before anything in it was sealed has no group on
     // this device until the next open: the group made since is joined now, or
     // the call can never be bound to it (the other end announces its epoch,

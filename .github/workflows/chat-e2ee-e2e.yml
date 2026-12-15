@@ -247,6 +247,8 @@ jobs:
             dashboard/apps/web/public
           retention-days: 1
           if-no-files-found: error
+          # .next is a dot folder, which upload-artifact leaves out unless told.
+          include-hidden-files: true
 
       - name: Make this run's secrets
         run: |
