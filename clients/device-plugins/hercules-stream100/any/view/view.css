@@ -19,6 +19,31 @@
 
 * {
     box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.24) transparent;
+}
+
+/* The app's own scrollbars (tokens.css): this page is a frame of its own and
+   does not get them, so its lists showed the platform's default. */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.22);
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.42);
+    background-clip: padding-box;
 }
 
 /* Part of the page around it: the same background, no edge, no scrollbar of its own. */
