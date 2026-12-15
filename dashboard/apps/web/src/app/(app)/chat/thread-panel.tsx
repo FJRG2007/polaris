@@ -25,7 +25,7 @@ import { withChanges } from "@/lib/chat/offline/outbox";
 import { unlockProofFor } from "./lock-session";
 import * as core from "@polaris/core";
 import { Composer } from "./composer";
-import { useChat } from "./chat-context";
+import { useChat, CHAT_SETTINGS_HREF } from "./chat-context";
 import { threadDraftKey } from "./drafts";
 import { MessageList } from "./message-list";
 import { outgoingMessage, unlandedOutgoing, withSending } from "./outgoing-message";
@@ -317,6 +317,7 @@ export function ThreadPanel({
                     insert={inserting}
                     disabled={!canPost}
                     attachable={may.attach}
+                    raiseLimitHref={may.settings ? CHAT_SETTINGS_HREF : null}
                     placeholder={t("thread.replyInThisThread")}
                     translateOutgoing={translation.outgoing}
                     sealed={sealed}

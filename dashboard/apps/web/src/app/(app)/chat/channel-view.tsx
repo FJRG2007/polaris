@@ -37,7 +37,7 @@ import { knownPeopleOf } from "./known-people";
 import { SidePane } from "./side-pane";
 import { threadRootFor } from "./links";
 import { jumpToMessage, type FoundWindow, type JumpOutcome } from "./jump";
-import { useChat } from "./chat-context";
+import { useChat, CHAT_SETTINGS_HREF } from "./chat-context";
 import * as calls from "./meeting-actions";
 import * as callRequests from "./call-requests";
 import { channelDraftKey } from "./drafts";
@@ -285,9 +285,6 @@ const SETTLE_MS = 1200;
  *  replaces, since its rows carry a value on the right. */
 const INFO_PANE = { min: 280, max: 520, fallback: 340 };
 
-
-/** Where an administrator changes the chat's limits for everybody. */
-const CHAT_SETTINGS_HREF = "/admin/apps/chat/settings";
 export function ChannelView({
     channelId,
     messageId = null

@@ -1593,8 +1593,11 @@ export function Composer({
                     <button
                         type="button"
                         aria-label={t("composer.dismissNotice")}
-                        onClick={() => setRefused("")}
-                        className="ms-auto shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                        onClick={() => {
+                            setRefused("");
+                            voice.dismissError();
+                        }}
+                        className="ms-auto -m-2 flex size-11 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground sm:size-7 sm:-m-1"
                     >
                         <X className="size-3.5" />
                     </button>

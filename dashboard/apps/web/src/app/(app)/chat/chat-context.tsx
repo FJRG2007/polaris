@@ -42,6 +42,9 @@ import * as polls from "./chat-reads";
 import * as readMarks from "@/lib/chat/read-marks";
 import { keptList, keptSet } from "./kept-identity";
 
+/** Where an administrator changes the chat's limits for everybody. */
+export const CHAT_SETTINGS_HREF = "/admin/apps/chat/settings";
+
 /**
  * What this account may do in the chat beyond reading and writing in it.
  *
