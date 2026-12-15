@@ -109,6 +109,27 @@ jobs:
       - run: npm ci
       - run: npm run test:electron:key-store
 
+  # Quick AI's paste (BUG-0399) end to end on a real Windows desktop: Chrome and
+  # Edge (preinstalled on the runner) on a page with a focused text box, a window
+  # built like the launcher's over it, and the answer pasted back through the
+  # calls the launcher makes. Opens windows and presses keys, so only here.
+  quick-paste:
+    name: Quick AI paste into real browsers (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: clients/desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: clients/desktop/package-lock.json
+      - run: npm ci
+      - run: npm run test:electron:quick-paste
+
   build:
     if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
     needs: check

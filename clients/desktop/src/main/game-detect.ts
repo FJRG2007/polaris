@@ -31,6 +31,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child
 import { readdir, readFile } from "node:fs/promises";
 import { KNOWN_GAMES, type KnownGame } from "./known-games";
 import { childCwd, freshEnvironment, reportDenied, reportWorking, spawnDenied } from "./spawn-guard";
+import { handleArg, pasteCommand, pasteResultOf, PASTE_TYPE, type PasteResult } from "./launcher-paste";
 import { pluginProgramKey } from "@polaris/core/device-plugins";
 import { canonicalGameName, isGenericGameName, MOJANG_RUNTIME_FOLDERS } from "@polaris/core/generic-game-names";
 
@@ -807,6 +808,35 @@ export class WindowsLister {
             this.stop();
             return false;
         }
+    }
+
+    /**
+     * The launcher's paste (`launcher-paste.ts`): back to the window it was
+     * opened over (`hint`, else the one under the launcher `self`), then Ctrl+V.
+     * Never rejects: a shell that does not answer is `failed`.
+     */
+    async paste(hint: number | bigint, self: number | bigint): Promise<PasteResult> {
+        try {
+            return await this.ask(pasteCommand(`[${PASTE_TYPE}]::Paste(${handleArg(hint)}, ${handleArg(self)})`, LIST_END), pasteResultOf);
+        } catch {
+            this.stop();
+            return "failed";
+        }
+    }
+
+    /** The window in front now, 0 when it could not be read. */
+    async front(): Promise<bigint> {
+        try {
+            const text = await this.ask(pasteCommand(`[${PASTE_TYPE}]::Front()`, LIST_END), (answer) => answer.trim());
+            return /^\d{1,20}$/.test(text) ? BigInt(text) : 0n;
+        } catch {
+            return 0n;
+        }
+    }
+
+    /** While Alt is held, a press of an unassigned key so the program in front does not see a lone Alt. */
+    async maskAlt(): Promise<void> {
+        await this.ask(pasteCommand(`[${PASTE_TYPE}]::Mask()`, LIST_END), (answer) => answer.trim()).catch(() => undefined);
     }
 
     stop(): void {

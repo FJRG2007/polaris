@@ -42,7 +42,7 @@ import { openExternal, outsideAddress } from "./open-external";
 import { launchDetached } from "./default-browser";
 import { browserLaunch } from "./quicklink-browser";
 import { holdGlobalKey } from "./call-hotkeys";
-import { listedGame, runningPrograms, storeGameFolders, type StoreGame } from "./game-detect";
+import { listedGame, runningPrograms, sharedWindowsLister, storeGameFolders, type StoreGame } from "./game-detect";
 import { answerWithRates } from "./currency-rates";
 import { unformattedAnswer, type QuickAnswer } from "@/shared/quick-answer";
 import type { LauncherStatus } from "@/shared/bridge";
@@ -56,7 +56,8 @@ import { DEFAULT_LAUNCHER_BINDING, displayAccelerator, launcherAccelerator } fro
 import { conflictSentence, findLaunchers, likelyHolders, type FoundLauncher } from "@/shared/launcher-conflicts";
 import { execFile } from "node:child_process";
 import { showNotice } from "./notices";
-import { FOCUS_BACK_MS, PASTE_MAX, pressPaste } from "./launcher-paste";
+import { perfEvent } from "./perf-watch";
+import { FOCUS_BACK_MS, handleOf, PASTE_MAX, pasteFailureText, pressPaste, type PasteResult } from "./launcher-paste";
 import { recordLauncherUse, usageScores } from "./launcher-usage";
 import { gameKinds, setGameKind } from "./game-kinds";
 import { ACTION_KIND, kindAction, LAUNCHER_ROW_ACTIONS, treatedAsGame } from "@/shared/game-kinds";
@@ -124,6 +125,8 @@ const appIcons = new Map<string, string | null>();
 let remote: string | null = null;
 /** Where the shown window was put, and how many times since the page said it is another size. */
 let placed: { bounds: Rect; reseats: number } | null = null;
+/** The window in front as the launcher last opened (Windows), what a paste goes back to; 0 when unknown. */
+let openedOver = 0n;
 /** Re-placements one show may take on the page's word, so a page that never agrees cannot loop. */
 const MAX_RESEATS = 2;
 /** The page's own size, as the launcher's preload reports it. */
@@ -774,6 +777,7 @@ export function toggleLauncher(): void {
         hide();
         return;
     }
+    noteOpenedOver();
     // The index is a quick request answered later; the program list is only
     // read here when it never was (see `listedApps`), never refreshed on a press.
     void refreshIndex();
@@ -800,6 +804,7 @@ export function toggleLauncher(): void {
  */
 export function showLauncher(query: string): boolean {
     if (!settings.toggle("launcher")) return false;
+    noteOpenedOver();
     void refreshIndex();
     listedApps();
     const origin = host?.server() ?? null;
@@ -813,6 +818,50 @@ export function showLauncher(query: string): boolean {
         if (window === made) place(made, query);
     });
     return true;
+}
+
+/**
+ * Windows: ask which window is in front as the launcher comes up, for the
+ * paste to go back to, and keep the Alt of Alt+Space from reaching that
+ * program as a lone Alt (a Chromium browser moves its focus to its menu button
+ * on one, and a paste then lands there). Both race the launcher's own show;
+ * a look that already sees the launcher is ignored by the paste.
+ */
+function noteOpenedOver(): void {
+    if (process.platform !== "win32") return;
+    openedOver = 0n;
+    const lister = sharedWindowsLister();
+    void lister.front().then((handle) => (openedOver = handle));
+    void lister.maskAlt();
+}
+
+/** Put the answer where the person was, and say so when it could not be. */
+async function pasteAnswer(text: string): Promise<boolean> {
+    const started = Date.now();
+    let result: PasteResult;
+    try {
+        // Electron 44's clipboard is asynchronous: the keys must not be pressed before the text is there.
+        await clipboard.writeText(text);
+    } catch {
+        hide();
+        perfEvent("launcher-paste", { result: "clipboard", ms: Date.now() - started });
+        showNotice({ title: "Polaris could not paste", body: "The answer could not be put on the clipboard. Open the search again and copy it.", tag: "launcher-paste" });
+        return false;
+    }
+    if (process.platform === "win32") {
+        // The launcher stays up until the window behind is in front again: hiding it first leaves the choice to Windows.
+        const self = window && !window.isDestroyed() ? handleOf(window.getNativeWindowHandle()) : 0n;
+        result = await sharedWindowsLister().paste(openedOver, self);
+        hide();
+    } else {
+        hide();
+        await new Promise((done) => setTimeout(done, FOCUS_BACK_MS));
+        result = (await pressPaste()) ? "sent" : "failed";
+    }
+    perfEvent("launcher-paste", { result, ms: Date.now() - started });
+    const failure = pasteFailureText(result);
+    if (failure) showNotice({ title: "Polaris could not paste", body: failure, tag: "launcher-paste" });
+    return result === "sent";
 }
 
 function make(): BrowserWindow {
@@ -1131,10 +1180,7 @@ export function startLauncher(given: LauncherHost): void {
     ipcMain.handle(LAUNCHER_CHANNELS.paste, async (event, raw: unknown) => {
         const text = z.string().min(1).max(PASTE_MAX).safeParse(raw);
         if (!fromLauncher(event) || !text.success) return false;
-        clipboard.writeText(text.data);
-        hide();
-        await new Promise((done) => setTimeout(done, FOCUS_BACK_MS));
-        return pressPaste();
+        return pasteAnswer(text.data);
     });
     // A quicklink, from the instance's palette: a web or mail address only, in a
     // browser named from a fixed list (never a program the page names).

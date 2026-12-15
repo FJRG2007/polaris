@@ -8,14 +8,17 @@
 
 import { clipboard } from "electron";
 import { pressPaste } from "../launcher-paste";
+import { sharedWindowsLister } from "../game-detect";
 
 /** How long the program in front gets to read the clipboard before it is given back. */
 export const RESTORE_AFTER_MS = 400;
 
 export async function typeText(text: string): Promise<boolean> {
     const before = await clipboard.readText();
-    clipboard.writeText(text);
-    const pasted = await pressPaste().catch(() => false);
+    // Asynchronous in Electron 44: the keys must not be pressed before the text is there.
+    await clipboard.writeText(text);
+    // The program in front is the one meant here (a device button, not the launcher): Ctrl+V straight away.
+    const pasted = await (process.platform === "win32" ? sharedWindowsLister().sendKeys([0x11, 0x56]) : pressPaste()).catch(() => false);
     setTimeout(() => {
         // Only when nothing else replaced it meanwhile.
         void clipboard.readText().then((now) => { if (now === text) clipboard.writeText(before); }, () => undefined);
