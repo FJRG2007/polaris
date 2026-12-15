@@ -924,7 +924,14 @@ async function reportOf(shift: {
         }),
         prisma.hospitalityRefund.findMany({
             where: { shiftId: shift.id },
-            select: { kind: true, method: true, amount: true, tip: true, confirmation: true }
+            select: {
+                kind: true,
+                method: true,
+                amount: true,
+                tip: true,
+                confirmation: true,
+                payment: { select: { rounding: true, byName: true, driverId: true, order: { select: { waiterName: true } } } }
+            }
         }),
         prisma.hospitalityAuditEvent.count({
             where: { shiftId: shift.id, kind: "offline.refused" }
@@ -952,7 +959,7 @@ async function reportOf(shift: {
                   )
               };
     // Deliveries: their fee lines (to sum the fees) and the drivers who collected at the door, by name.
-    const driverIds = [...new Set(payments.flatMap((p) => (p.driverId ? [p.driverId] : [])))];
+    const driverIds = [...new Set([...payments, ...refunds.map((r) => r.payment)].flatMap((p) => (p?.driverId ? [p.driverId] : [])))];
     const deliveryIds = orders.filter((o) => o.channel === "delivery").map((o) => o.id);
     const [drivers, deliveries] = await Promise.all([
         driverIds.length
@@ -990,7 +997,16 @@ async function reportOf(shift: {
         moves,
         settlements,
         giftSales,
-        refunds,
+        refunds: refunds.map(({ payment, ...r }) => ({
+            ...r,
+            ...(payment
+                ? {
+                      rounding: payment.rounding,
+                      staff: payment.order?.waiterName || payment.byName,
+                      ...(payment.driverId ? { driver: driverName.get(payment.driverId) ?? "" } : {})
+                  }
+                : {})
+        })),
         offlineRefused,
         orders: orders.map((o) => {
             const lines = o.lines.map((l) => ({

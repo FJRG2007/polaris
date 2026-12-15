@@ -496,7 +496,7 @@ export function PayDialog(props: {
     const even = evenShare(props.order.totals.total, paid, parts);
     const [tipPercent, setTipPercent] = useState<number | null>(null);
     // A check reopened from a paid one is charged again with the tip it had, unless someone changes it.
-    const formerTip = props.presetDue === undefined ? (props.order.formerTip ?? 0) : 0;
+    const formerTip = props.presetDue === undefined ? Math.max(0, (props.order.formerTip ?? 0) - (props.order.payments ?? []).reduce((s, p) => s + p.tip, 0)) : 0;
     const [tipTyped, setTipTyped] = useState(() => (formerTip > 0 ? (formerTip / 100).toFixed(2) : ""));
     const [tendered, setTendered] = useState("");
     /** The way to pay picked on the tiles; cash until another is tapped. */
@@ -895,11 +895,7 @@ export function PayDialog(props: {
         </Dialog>
     );
 }
-/**
- * A discount on the whole order or on one line, with a reason; Remove takes it
- * off. Anyone on the floor asks; above what the waiters may give alone (the
- * venue's caps), someone whose role covers it types their PIN here.
- */
+
 type TakenPayment = NonNullable<OrderView["payments"]>[number];
 
 /**
@@ -939,6 +935,11 @@ function TakenPayments(props: { payments: readonly TakenPayment[]; money: (c: nu
     );
 }
 
+/**
+ * A discount on the whole order or on one line, with a reason; Remove takes it
+ * off. Anyone on the floor asks; above what the waiters may give alone (the
+ * venue's caps), someone whose role covers it types their PIN here.
+ */
 export function DiscountDialog(props: {
     orderId: string;
     version?: number;

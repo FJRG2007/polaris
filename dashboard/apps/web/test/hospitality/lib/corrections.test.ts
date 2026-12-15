@@ -197,6 +197,28 @@ describe("hospitality corrections - the shift report", () => {
         expect(report.expected).toBe(1000);
     });
 
+    it("leaves a voided payment out of the tips, rounding and driver takings", () => {
+        const charged = { method: "card", amount: 1500, rounding: 0, tip: 200, staff: "Ana", driver: "Leo" };
+        const report = shiftReport({
+            float: 0,
+            orders: [],
+            moves: [],
+            payments: [charged, charged, { method: "cash", amount: 995, rounding: 5, tip: 0, tendered: 1000 }, { method: "cash", amount: 995, rounding: 5, tip: 0, tendered: 1000 }],
+            refunds: [
+                { kind: "void", method: "card", amount: 1500, tip: 200, staff: "Ana", driver: "Leo" },
+                { kind: "void", method: "cash", amount: 995, tip: 0, rounding: 5 }
+            ]
+        } as never);
+        expect(report.tips).toBe(200);
+        expect(report.tipsRefunded).toBe(0);
+        expect(report.tipSplit.amount).toBe(200);
+        expect(report.tipsBy).toEqual([{ name: "Ana", amount: 200, count: 1 }]);
+        expect(report.tipsByMethod).toEqual([{ method: "card", amount: 200 }]);
+        expect(report.tipsCard).toBe(200);
+        expect(report.rounding).toBe(5);
+        expect(report.drivers).toEqual([{ name: "Leo", deliveries: 1, cash: 0, card: 1700 }]);
+    });
+
     it("expectedCash takes a void out of the drawer like a refund", () => {
         const cash = expectedCash(1000, [{ method: "cash", amount: 1500, rounding: 0, tip: 0, tendered: 1500 }] as never, [], [], [{ kind: "void", method: "cash", amount: 1500 }] as never);
         expect(cash).toBe(1000);
