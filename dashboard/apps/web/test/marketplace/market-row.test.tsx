@@ -131,9 +131,9 @@ describe("RowActionButtons", () => {
                 actions={{ local: { kind: "installing", percent: 40 }, online: null, reason: null }}
             />
         );
-        expect(
-            screen.getByRole("button", { name: "Installing 40%" }).hasAttribute("disabled")
-        ).toBe(true);
+        // A download in progress is a status, not a button that does nothing.
+        expect(screen.getByRole("status").textContent).toBe("Installing 40%");
+        expect(screen.queryByRole("button", { name: "Installing 40%" })).toBeNull();
         rerender(
             <MessagesWrapper>
                 <RowActionButtons
@@ -175,8 +175,9 @@ describe("RowActionButtons", () => {
                 actions={{ local: null, online: null, reason: "too-big" }}
             />
         );
-        const button = screen.getByRole("button", { name: "Unavailable" });
-        expect(button.hasAttribute("disabled")).toBe(true);
-        expect(button.getAttribute("title")).toBe("Too big for the picked place.");
+        const status = screen.getByRole("status");
+        expect(status.textContent).toBe("Unavailable");
+        expect(status.getAttribute("title")).toBe("Too big for the picked place.");
+        expect(screen.queryByRole("button", { name: "Unavailable" })).toBeNull();
     });
 });

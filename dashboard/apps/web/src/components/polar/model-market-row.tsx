@@ -250,11 +250,11 @@ export function RowActionButtons({
                     {t("row.install")}
                 </Button>
             ) : local?.kind === "installing" ? (
-                <Button size="xs" variant="secondary" disabled aria-busy>
+                <Badge role="status" aria-busy>
                     {local.percent === null
                         ? t("row.installing")
                         : t("row.installingPercent", { percent: String(local.percent) })}
-                </Button>
+                </Badge>
             ) : local?.kind === "installed" ? (
                 <Button
                     size="xs"
@@ -288,9 +288,9 @@ export function RowActionButtons({
                 </Button>
             ) : null}
             {!local && !online && reason ? (
-                <Button size="xs" variant="secondary" disabled title={t(`row.reason.${reason}`)}>
+                <Badge role="status" title={t(`row.reason.${reason}`)}>
                     {t("row.unavailable")}
-                </Button>
+                </Badge>
             ) : null}
             {!local && online && reason && reason !== "not-local" ? (
                 <span className="sr-only">{t(`row.reason.${reason}`)}</span>
