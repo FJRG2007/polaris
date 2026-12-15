@@ -10,6 +10,8 @@
  * One level deep. A reply to a reply joins this same thread, which the service
  * enforces - so there is no second panel, no breadcrumb, and no way to get lost
  * three levels down a conversation nobody can find again.
+ *
+ * A file dropped anywhere over the thread, not only over its box, stages it there.
  */
 
 import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";

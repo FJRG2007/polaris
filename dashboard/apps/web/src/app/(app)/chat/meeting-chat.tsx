@@ -24,6 +24,8 @@
  *
  * It re-reads when the room says something rather than on a timer: the call's
  * own connection carries the nudge, so a quiet meeting costs nothing.
+ *
+ * A file dropped anywhere over this column, not only over its box, stages it there.
  */
 
 import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";

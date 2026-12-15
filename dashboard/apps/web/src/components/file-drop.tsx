@@ -9,6 +9,12 @@
  * Capture-phase handlers, so a text area or editor inside never receives the
  * file as well and inserts its path or a picture of it. Drags that carry no
  * files (selected text, a link) pass through untouched.
+ *
+ * A whole conversation can be the surface too, the way Discord takes a drop
+ * anywhere over a channel rather than only over its box. `useFileDropArea`
+ * owns one such area; a composer inside it calls `useFileDropSink` to register
+ * as where a drop lands, and leaves the single-surface `useFileDrop` above to
+ * the composer that stands alone, outside any area.
  */
 
 import { cn } from "@polaris/ui";

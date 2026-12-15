@@ -19,6 +19,9 @@
  * **It marks read from what is on screen, not from opening.** Opening a channel
  * and immediately leaving does not clear a hundred unread messages, because you
  * did not read them.
+ *
+ * A file dropped anywhere over the conversation - not only over the composer -
+ * stages it there, the way Discord takes a drop over a whole channel.
  */
 
 import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";

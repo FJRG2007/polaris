@@ -20,6 +20,9 @@
  * a conversation, so nothing here announces that somebody is typing, and it does
  * not have chat's files either: a task's attachments live in its own panel, and
  * two places to put a file on one task is one too many.
+ *
+ * A file dropped anywhere over this stream, not only over the composer, stages
+ * it into the comment being written.
  */
 
 import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
