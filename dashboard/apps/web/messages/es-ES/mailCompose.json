@@ -4,7 +4,7 @@
         "invalid": "Esa no es una dirección de correo.",
         "chip": "{address}, abrir opciones",
         "chipInvalid": "{address}, no es una dirección válida, abrir opciones",
-        "copy": "Copiar dirección",
+        "copy": "Copiar correo",
         "copied": "Dirección copiada",
         "edit": "Editar",
         "removeOne": "Quitar"
