@@ -216,7 +216,7 @@ function RouterRow({
         setMoving(true);
         const answer = await actions
             .moveRouterAction({ ref: router.ref, siteId })
-            .catch(() => ({ error: t("errors.generic") }));
+            .catch((): { error: string } => ({ error: t("errors.generic") }));
         setMoving(false);
         if (answer.error !== undefined) {
             onMoved(place(from));
@@ -355,7 +355,7 @@ function SiteNameDialog({
             initial
                 ? actions.renameSiteAction({ id: initial.id, name })
                 : actions.createSiteAction({ name })
-        ).catch(() => ({ error: t("errors.generic") }));
+        ).catch((): { error: string } => ({ error: t("errors.generic") }));
         setBusy(false);
         if (answer.error !== undefined) setError(answer.error);
         else if ("view" in answer) onSaved(answer.view, answer.siteId);
@@ -437,7 +437,7 @@ function RemoveSiteDialog({
         setBusy(true);
         const answer = await actions
             .removeSiteAction({ id: site.id, into })
-            .catch(() => ({ error: t("errors.generic") }));
+            .catch((): { error: string } => ({ error: t("errors.generic") }));
         setBusy(false);
         if (answer.error !== undefined) setError(answer.error);
         else onRemoved(answer);

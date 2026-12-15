@@ -573,6 +573,7 @@
             "missing": "Ese sitio ya no existe. Recarga para ver la lista actual.",
             "lastSite": "Tiene que haber al menos un sitio.",
             "duplicate": "Ya hay un sitio con ese nombre.",
+            "unknownRouter": "Ese router ya no está. Recarga para ver la lista actual.",
             "invalid": "Revisa el nombre e inténtalo de nuevo."
         }
     }
