@@ -58,10 +58,35 @@ pub const ACK: u8 = 0x14;
 pub const SCREEN_ON: [u8; 5] = [0x12, 0, 0, 0, 0];
 /// Screen off (standby).
 pub const SCREEN_OFF: [u8; 5] = [0x13, 0, 0, 0, 0];
-/// Screen configuration showing the host's own background: screen type 0,
-/// background type `0xff`, then colors and an action-zone style that a
-/// custom background does not use.
+/// Screen configuration showing the host's own background. The layout is
+/// `38 screenType bkgType [darkest u32] [lightest u32] azStyle [azColor u32]`
+/// (bytes 1, 2, 3..7, 7..11, 11, 12..16), each color `0x00RRGGBB`
+/// little-endian (New-Hera-lunx `docs/protocol/commands.md`, and its drivers'
+/// `ScreenConfig` encoders). Here: screen type 0, background type `0xff`, no
+/// gradient colors (unused by a custom background), style 0 and a zero
+/// action-zone color.
 pub const CUSTOM_BACKGROUND: [u8; 16] = [0x38, 0x00, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+/// Where the firmware draws its own action-zone separators over any
+/// background, custom ones included: a line across at `y = 208` and lines
+/// down at `x = 120, 240, 360` from there to the bottom, in the action-zone
+/// color (New-Hera-lunx `docs/app/firmware-officiel.md`, read from firmware
+/// 1.42). Nothing the host sends removes them, so they are drawn in a color.
+pub const SEPARATOR_ROW: usize = 208;
+pub const SEPARATOR_COLUMNS: [usize; 3] = [120, 240, 360];
+
+/// [`CUSTOM_BACKGROUND`] with the action-zone color (bytes 12..16) set to
+/// `separator` (`0x00RRGGBB`, little-endian, with an opaque top byte as the
+/// official software sends it: `38 00 04 ffffffff ffffffff 04 ffffffff`).
+/// With [`CUSTOM_BACKGROUND`]'s zero the separators come out black over
+/// every page, the lock page included.
+pub fn screen_configuration(separator: (u8, u8, u8)) -> [u8; 16] {
+    let (red, green, blue) = separator;
+    let color = 0xff00_0000 | u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue);
+    let mut out = CUSTOM_BACKGROUND;
+    out[12..16].copy_from_slice(&color.to_le_bytes());
+    out
+}
 /// The keep-alive the official SDK sends every 500 ms: `0x10 0x01`, the
 /// host's OS version as four `u16` (10.0.26100.712), the SDK version (1.51,
 /// BCD minor first), twelve zeros, then `0x11 0x00` ("host present"). The

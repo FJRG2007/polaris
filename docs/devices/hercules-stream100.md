@@ -79,7 +79,7 @@ whose checksum is wrong before reading it.
 | `0x31` | `31 01 00 <0-100>` | backlight brightness |
 | `0x33` | `33 00 00 <first> <count u16> 00` + RGB565 LE | palette |
 | `0x37` | `37 01 <tile u32> 00 f0 0f` + 4080 | background tile |
-| `0x38` | 16 | screen configuration; background type `0xff` = the host's own image |
+| `0x38` | 16 | screen configuration: `38 <screen type> <background type> <darkest u32> <lightest u32> <action-zone style> <action-zone color u32>` (bytes 1, 2, 3-6, 7-10, 11, 12-15), colors `0x00RRGGBB` little-endian, style 0-5; background type `0xff` = the host's own image; the action-zone color is the separators' (below). Captured from the official software: `38 00 04 ffffffff ffffffff 04 ffffffff` |
 | `0x35` / `0x36` | .. | the firmware's own 32x32 icons and 110x16 labels (not used) |
 | `0x30`, `0x32`, `0x34`, `0x40`, `0x41` | .. | LEDs, panel and meter settings (not used) |
 
@@ -181,18 +181,29 @@ both show the knobs.
 transport (WinUSB today, libusb on Linux and macOS) sends the same bytes.
 
 Sources: CataclysmX/New-Hera-lunx `docs/protocol/framing.md`, `commands.md`,
-`usb.md`, `live-tests.md` (read from the firmware's dispatcher and the
-official SDK, checked on a device); cont1nuity/hercules-stream-linux
-`docs/PROTOCOL.md`, `src/sm.py` (the sync packet and the brightness message,
-byte-matched against captures). Facts only; no code was copied.
+`usb.md`, `live-tests.md`, `docs/app/firmware-officiel.md` (read from the
+firmware's dispatcher and the official SDK, checked on a device);
+cont1nuity/hercules-stream-linux `docs/PROTOCOL.md`, `src/sm.py` (the sync
+packet and the brightness message, byte-matched against captures). Facts
+only; no code was copied.
 
 ### What is not known yet
 
 - **The firmware's own panel layers** (icons, labels, meters) are composited
   over the background. Polaris never sends them, so nothing should be drawn
   over its page; this has not been seen on a device yet.
-- **The `0x38` colors and action-zone style** for a custom background.
-  Polaris sends zeros, as New-Hera-lunx does for its background preview.
+- **Which `0x38` action-zone style draws no separators.** The firmware draws
+  its own separators over any background, the host's included: a line across
+  at `y = 208` and lines down at `x = 120, 240, 360` below it, in the
+  action-zone color (New-Hera-lunx `docs/app/firmware-officiel.md`). With the
+  zero Polaris used to send they were black lines over every page, the lock
+  page too (BUG-0393). Polaris keeps style 0 and sends as the color what its
+  pages are drawn on under those lines, averaged (`screen::separator_color`),
+  or on the lock page that page's own median color under them
+  (`screen::page_separator_color`), sent again with the palette when the look
+  changes or the lock page comes or goes: on a plain background they vanish,
+  over a picture they take its tone. The styles 0-5 are passed to
+  the firmware as they are; what each one draws has not been read.
 
 ### Other sources checked (2026-11-26)
 
