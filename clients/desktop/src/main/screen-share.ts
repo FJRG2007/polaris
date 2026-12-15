@@ -83,33 +83,38 @@ let slowUntil = 0;
  *  answered with nothing: one that never ends (seen with window icons on
  *  some Macs, nepriyatelev/tolki#135) cannot hold the picker open on it. */
 const ANSWER_MS = 8_000;
+/** How long a capture the page stopped waiting for still holds the next one
+ *  back: a late one is let finish before another starts, and one that never
+ *  ends is let go of after this. */
+const HOLD_MS = 30_000;
 /** How many sources are turned into pictures before the main process is let
  *  go for a turn: encoding forty at once held it for one long stretch. */
 const SHAPE_CHUNK = 8;
 
 /** One capture, in turn after any before it; the same question asked while it
  *  waits or runs, or answered a moment ago, shares that answer. Null when it
- *  has not answered within `ANSWER_MS` of its turn: the next capture is let go
- *  then, so one that never ends does not hold every listing after it. */
+ *  has not answered within `ANSWER_MS` of its turn; the next capture still
+ *  waits for it to end, up to `HOLD_MS`, so a late one never overlaps another
+ *  and one that never ends does not hold every listing after it. */
 function capture(options: Parameters<typeof desktopCapturer.getSources>[0], now = Date.now()): Promise<DesktopCapturerSource[] | null> {
     const key = JSON.stringify(options);
     const pending = inflight.get(key);
     if (pending) return pending;
     const answered = recent.get(key);
     if (answered && now - answered.at < RECENT_MS) return Promise.resolve(answered.sources);
-    const started = queue
-        .then(async () => {
-            const began = Date.now();
-            const sources = await within(desktopCapturer.getSources(options), ANSWER_MS);
-            if (!sources) return null;
+    const turn = queue.then(() => ({ began: Date.now(), asked: desktopCapturer.getSources(options) }));
+    queue = turn.then(({ asked }) => within(asked, HOLD_MS)).catch(() => undefined);
+    const started = turn
+        .then(async ({ began, asked }) => {
+            const sources = await within(asked, ANSWER_MS);
             const took = Date.now() - began;
             const windowPictures = options.types.includes("window") && options.thumbnailSize !== undefined && options.thumbnailSize.width > 0;
-            if (windowPictures && took >= SLOW_MS) slowUntil = Date.now() + SLOW_COOLDOWN_MS;
+            if (windowPictures && (!sources || took >= SLOW_MS)) slowUntil = Date.now() + SLOW_COOLDOWN_MS;
+            if (!sources) return null;
             recent.set(key, { at: Date.now(), sources });
             return sources;
         })
         .finally(() => inflight.delete(key));
-    queue = started.catch(() => undefined);
     inflight.set(key, started);
     return started;
 }

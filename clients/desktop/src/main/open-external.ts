@@ -266,10 +266,10 @@ export function openExternal(url: string, now: number = Date.now()): void {
         lastHanded = { address, at: now };
         rememberLink(address);
     }
-    // Whether a route was refused by the system, for the words of the notice.
+    // Whether the last route that failed was refused by Windows, for the words of the notice.
     let denied = false;
     const log = (message: string, error: unknown) => {
-        if (spawnDenied(error)) denied = true;
+        if (error !== null) denied = process.platform === "win32" && spawnDenied(error);
         deps.log(message, error);
     };
     void openOutsideOutcome(url, { ...deps, log }).then((outcome) => {

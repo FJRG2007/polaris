@@ -71,6 +71,7 @@ describe.runIf(process.platform !== "darwin")("the share picker on a slow machin
         const listed = listShareSources({ thumbnails: true, kind: "screen" });
         await vi.advanceTimersByTimeAsync(8_000);
         await expect(listed).resolves.toBeNull();
+        await vi.advanceTimersByTimeAsync(22_000);
     });
 
     it("lists the windows by name for a while after filming them held the app, and keeps the screens' pictures", async () => {
@@ -91,5 +92,23 @@ describe.runIf(process.platform !== "darwin")("the share picker on a slow machin
         expect(getSources).toHaveBeenLastCalledWith({ types: ["screen"], thumbnailSize: { width: 320, height: 180 } });
         vi.setSystemTime(Date.now() + 5 * 60_000);
         expect(windowPicturesPaused()).toBe(false);
+    });
+
+    it("marks the windows names-only when filming them runs past the answer, and starts nothing until it ends", async () => {
+        vi.setSystemTime(Date.now() + 10 * 60_000);
+        expect(windowPicturesPaused()).toBe(false);
+        let finish: (sources: typeof SOURCES) => void = () => undefined;
+        getSources.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+        const listed = listShareSources({ thumbnails: true, kind: "window" });
+        await vi.advanceTimersByTimeAsync(8_000);
+        await expect(listed).resolves.toBeNull();
+        expect(windowPicturesPaused()).toBe(true);
+        getSources.mockResolvedValue(SOURCES);
+        const next = listShareSources({ thumbnails: true, kind: "screen" });
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(getSources).toHaveBeenCalledTimes(1);
+        finish(SOURCES);
+        await expect(next).resolves.not.toBeNull();
+        expect(getSources).toHaveBeenCalledTimes(2);
     });
 });
