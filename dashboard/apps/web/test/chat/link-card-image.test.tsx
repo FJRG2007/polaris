@@ -118,7 +118,7 @@ describe("a link card's picture", () => {
         fireEvent.error(frame.querySelector("img")!);
         expect(frame.getAttribute("data-image-state")).toBe("failed");
         expect(frame.querySelector("img")).toBeNull();
-        expect(screen.getByRole("img", { name: "This picture did not load" })).toBeTruthy();
+        expect(screen.getByRole("img", { name: "This image did not load" })).toBeTruthy();
         expect(frame.className).toContain("size-16");
     });
 });
