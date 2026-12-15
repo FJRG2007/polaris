@@ -52,8 +52,7 @@ import {
     cn
 } from "@polaris/ui";
 import type { CustomFieldView, ListSummary, StatusView, TagView } from "@/lib/tasks/space-service";
-
-const statusNameKey = (value: string) => value.trim().toLocaleLowerCase();
+import { statusNameKey } from "@/lib/tasks/status-name";
 
 const TABS = ["Overview", "Statuses", "Fields", "Tags", "People", "Automations", "Forms"] as const;
 type Tab = (typeof TABS)[number];

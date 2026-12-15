@@ -10,11 +10,11 @@ the layout the browser already computed.
 
 Three pieces:
 
-| Piece | Where |
-| --- | --- |
-| Draws the recording | `BoneSkeleton` in `packages/ui/src/components/bone-skeleton.tsx` |
-| Marks the region to record, and shows it on a navigation | `apps/web/src/components/route-skeleton.tsx` |
-| The recordings, and the list of screens that have one | `apps/web/src/bones/` |
+| Piece                                                    | Where                                                            |
+| -------------------------------------------------------- | ---------------------------------------------------------------- |
+| Draws the recording                                      | `BoneSkeleton` in `packages/ui/src/components/bone-skeleton.tsx` |
+| Marks the region to record, and shows it on a navigation | `apps/web/src/components/route-skeleton.tsx`                     |
+| The recordings, and the list of screens that have one    | `apps/web/src/bones/`                                            |
 
 A screen with no recording falls back to a generic heading and a few rows, so
 adding a route never makes it worse than it was - it just does not get the
@@ -29,38 +29,38 @@ download and no session to fake.
 
 1. Build and serve the app (the dev server does not run on every machine):
 
-   ```sh
-   cd dashboard/apps/web
-   set -a && . .env.local && set +a && export NODE_ENV=production
-   npm run build && npm run start
-   ```
+    ```sh
+    cd dashboard/apps/web
+    set -a && . .env.local && set +a && export NODE_ENV=production
+    npm run build && npm run start
+    ```
 
 2. Start Chrome with a debugging port and sign in to `http://localhost:3000`:
 
-   ```sh
-   chrome --remote-debugging-port=9222 --user-data-dir=/tmp/polaris-capture
-   ```
+    ```sh
+    chrome --remote-debugging-port=9222 --user-data-dir=/tmp/polaris-capture
+    ```
 
-   The flag is what opens the port; the toggle in `chrome://inspect` does not.
+    The flag is what opens the port; the toggle in `chrome://inspect` does not.
 
 3. Record:
 
-   ```sh
-   cd dashboard/apps/web
-   npx boneyard-js build --cdp 9222 http://localhost:3000
-   ```
+    ```sh
+    cd dashboard/apps/web
+    npx boneyard-js build --cdp 9222 http://localhost:3000
+    ```
 
-   It walks the routes under `src/app`, skipping dynamic segments, and writes one
-   `<name>.bones.json` per screen at each width in `boneyard.config.json`. Its own
-   `registry.ts` output is not used - `src/bones/index.ts` is the list Polaris
-   reads, so add a line there for any new screen, and delete the `registry.ts` it
-   leaves behind.
+    It walks the routes under `src/app`, skipping dynamic segments, and writes one
+    `<name>.bones.json` per screen at each width in `boneyard.config.json`. Its own
+    `registry.ts` output is not used - `src/bones/index.ts` is the list Polaris
+    reads, so add a line there for any new screen, and delete the `registry.ts` it
+    leaves behind.
 
-   A screen is recorded in the state the signed-in account finds it in, so what
-   the database holds during the run is what the skeleton will sketch: a table
-   captured against an empty log records its empty state. Give the long ones a
-   screenful or two of rows first - and no more than that, since anything past
-   `max-h-[150vh]` is never drawn and only makes the file bigger.
+    A screen is recorded in the state the signed-in account finds it in, so what
+    the database holds during the run is what the skeleton will sketch: a table
+    captured against an empty log records its empty state. Give the long ones a
+    screenful or two of rows first - and no more than that, since anything past
+    `max-h-[150vh]` is never drawn and only makes the file bigger.
 
 ## Widths
 
@@ -88,7 +88,11 @@ painted keeps its own placeholder next to the content it replaces - see
 real columns and row heights, and follow the view mode when the content has one.
 A row of unlabeled values waiting on a list (a panel, a dialog, a settings
 section) can reach for `RowSkeletons` (`apps/web/src/components/row-skeletons.tsx`)
-instead of sketching rows by hand.
+instead of sketching rows by hand. A single picture reaches for `ReservedImage`
+(`apps/web/src/components/reserved-image.tsx`) instead: it reserves the frame
+at the picture's own aspect ratio once a size is known, or the caller's box
+otherwise, pulses while it loads, and keeps the frame in place with a
+broken-picture mark rather than the browser's own icon when the fetch fails.
 
 A loading branch that is only a centered spinner is refused here: the shape of
 what is coming replaces it, never a `Loader2` with nothing around it.

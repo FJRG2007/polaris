@@ -27,6 +27,7 @@
  */
 
 import { Composer } from "./composer";
+import { ReservedImage } from "@/components/reserved-image";
 import { knownPeopleOf } from "./known-people";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Avatar } from "@/components/avatar";
@@ -149,7 +150,10 @@ export function MeetingChat({
                 members: (call.meeting?.participants ?? [])
                     .filter((person) => person.admission === "admitted" && person.userId !== null)
                     .map((person) => ({ id: person.userId!, name: person.name })),
-                authors: (lines ?? []).map((line) => ({ authorId: line.userId, authorName: line.name }))
+                authors: (lines ?? []).map((line) => ({
+                    authorId: line.userId,
+                    authorName: line.name
+                }))
             }),
         [call.meeting, lines]
     );
@@ -245,25 +249,25 @@ export function MeetingChat({
                                     person={{ id: line.userId, name: line.name }}
                                     className="flex shrink-0 self-start rounded-full"
                                 >
-                                <Avatar
-                                    decorated
-                                    size={22}
-                                    // Here or gone from this room, never the
-                                    // presence store's answer: inside a call its
-                                    // "on a call" badge says nothing.
-                                    presence={
-                                        present.has(line.participantId) ? "online" : "offline"
-                                    }
-                                    person={{
-                                        // Null for a guest, deliberately. There
-                                        // is no account behind them, so a face
-                                        // would be one request per line that can
-                                        // only ever be refused - the initials
-                                        // and the color come off the name.
-                                        id: line.userId,
-                                        name: line.name
-                                    }}
-                                />
+                                    <Avatar
+                                        decorated
+                                        size={22}
+                                        // Here or gone from this room, never the
+                                        // presence store's answer: inside a call its
+                                        // "on a call" badge says nothing.
+                                        presence={
+                                            present.has(line.participantId) ? "online" : "offline"
+                                        }
+                                        person={{
+                                            // Null for a guest, deliberately. There
+                                            // is no account behind them, so a face
+                                            // would be one request per line that can
+                                            // only ever be refused - the initials
+                                            // and the color come off the name.
+                                            id: line.userId,
+                                            name: line.name
+                                        }}
+                                    />
                                 </PersonPressable>
                                 <span className="min-w-0 flex-1">
                                     <span className="flex items-baseline gap-1.5">
@@ -349,8 +353,10 @@ export function MeetingChat({
     );
 }
 
-/** What a picture may take up before the column it is in stops being a column. */
-const PICTURE_MAX = "max-h-48";
+/** The room a picture is given before it arrives, and keeps: the column it is
+ *  in stays a column, and the lines under it do not move when it lands. Its own
+ *  size is not kept for a meeting's files, so the box is the same for every one. */
+const PICTURE_BOX = "h-48 w-64 max-w-full";
 
 /** Whether the browser may be asked to draw this as itself. The server's list,
  *  which is images that cannot carry script - hence no SVG. */
@@ -388,12 +394,7 @@ function Files({ meetingId, files }: { meetingId: string; files: readonly Meetin
                         rel="noreferrer"
                         className="block w-fit overflow-hidden rounded border border-border"
                     >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                            src={href}
-                            alt={file.name}
-                            className={cn("h-auto w-auto max-w-full object-contain", PICTURE_MAX)}
-                        />
+                        <ReservedImage src={href} alt={file.name} box={PICTURE_BOX} fit="contain" />
                     </a>
                 ) : (
                     <a

@@ -360,6 +360,7 @@
         "spotMovedShort": "Ese sitio se ha movido. Reinténtalo",
         "pickOtherStatus": "Elige otro estado al que mover las tareas",
         "spaceNeedsStatus": "Un espacio necesita al menos un estado",
+        "statusNameTaken": "Este espacio ya tiene un estado llamado {name}",
         "checklistGone": "Esa checklist ya no existe",
         "linkGone": "Ese vínculo ya no existe",
         "stepGone": "Ese paso ya no existe",
