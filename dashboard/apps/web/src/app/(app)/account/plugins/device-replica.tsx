@@ -148,8 +148,9 @@ function fits(slot: ReplicaSlot, kind: "choice" | "action", value: string): bool
  * The settings a drop changes, or null when it cannot land there: an action
  * from the list is added after what the control already runs (a control runs
  * a list of actions), or takes the place of all of it in `replace` mode, for
- * "Nothing", and where `rules` keep it from joining them (an action that lasts
- * while held, an app that keeps one action per control); a control dropped on
+ * "Nothing", and where `rules` keep it from joining a single action (an action
+ * that lasts while held, an app that keeps one action per control) - a list of
+ * several it cannot join refuses the drop instead; a control dropped on
  * another of its kind swaps the two.
  */
 export function replicaDrop(
@@ -168,6 +169,8 @@ export function replicaDrop(
             if (appendBlock(held, rules) === "full") return null;
             const next = appendStep(held, drag.value, rules);
             if (next !== null) return { [target.key]: next };
+            // A list the action cannot join is not thrown away by a drop meant to add to it.
+            if (actionStepsOf(held).length > 1) return null;
         }
         return { [target.key]: actionStoreValue(drag.value) };
     }
