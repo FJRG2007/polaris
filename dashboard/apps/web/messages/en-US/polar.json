@@ -4689,7 +4689,37 @@
             "notConnected": "Connect a GitLab account first.",
             "unreachable": "Your GitLab account cannot reach that project any more. Check its access on GitLab, then try again.",
             "hookFailed": "GitLab refused the webhook reviews arrive through. Adding one needs the Maintainer role on the project, and Polaris must be reachable from the internet.",
-            "noModel": "Connect an AI provider first, so Polar has a model to review with."
+            "noModel": "Connect an AI provider first, so Polar has a model to review with.",
+            "adminOnly": "Only an administrator can change the App's webhook.",
+            "webhookFailed": "GitHub did not accept the new address. Check that the App is still connected, then try again.",
+            "noAgent": "Connect an AI provider first, so there is an agent to run the analysis.",
+            "tooManySchedules": "This repository already has the most schedules it can keep."
+        },
+        "health": {
+            "title": "Code review may not be reaching you",
+            "noModel": "No model to review with. Connect an <link>AI provider</link>.",
+            "pausedCredits": "Reviews are paused since <time></time> because the provider ran out of credit. Add credit or pick another model, then resume.",
+            "pausedManual": "Automatic reviews have been paused since <time></time>.",
+            "resume": "Resume reviews",
+            "webhookUrl": "GitHub sends events to {current}, not to this instance ({expected}), so no review can start.",
+            "fixWebhook": "Fix the address",
+            "webhookFailing": "This instance answered GitHub's latest event with error {code}, <time></time>. Reviews cannot start until it answers normally.",
+            "silentSince": "No events from GitHub since <time></time>. Check the App's webhook address and that it can reach this instance.",
+            "silentEver": "No event from GitHub has arrived yet. Check the App's webhook address and that it can reach this instance.",
+            "providerCredit": "The last reviews failed because {model} is out of credit. Add credit or pick another model in <link>AI providers</link>.",
+            "runsFailing": "The last {count} reviews failed. <link>See the runs</link> for the reason."
+        },
+        "security": {
+            "title": "Security analysis",
+            "intro": "Polar checks each repository for security problems on a schedule and keeps the findings in one GitHub issue.",
+            "empty": "Turn on review for a repository to schedule its analysis.",
+            "off": "Off",
+            "daily": "Every day",
+            "weekly": "Every week",
+            "monthly": "Every month",
+            "cadence": "Security analysis for {name}",
+            "custom": "A custom schedule is set in the repository's settings.",
+            "last": "Last analysis <time></time>."
         }
     }
 }

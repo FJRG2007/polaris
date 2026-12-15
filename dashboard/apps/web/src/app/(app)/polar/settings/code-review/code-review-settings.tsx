@@ -38,6 +38,7 @@ import { codeReviewRepos } from "./repos-poll";
 import { IntegrationLogo } from "@/components/logos";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AgentRepoView } from "@/lib/agents/agent-repo-service";
+import { SecurityCard, type SecurityRow } from "./security-card";
 import { RepoDialog } from "@/app/(app)/automations/code-review/repo-dialog";
 import { removeRepoAction } from "@/app/(app)/automations/code-review/actions";
 import { useAiProvidersHref, useConnectionsHref } from "@/components/use-connections-href";
@@ -104,7 +105,9 @@ export function CodeReviewSettings({
     initialPreferences,
     canManage,
     hasModel,
-    githubNotice = null
+    githubNotice = null,
+    healthNotice = null,
+    securityRows = []
 }: {
     initialPreferences: core.CodeReviewPreferences;
     canManage: boolean;
@@ -112,6 +115,9 @@ export function CodeReviewSettings({
     hasModel: boolean;
     /** What GitHub still needs before its repositories can run, shown on its tab. */
     githubNotice?: ReactNode;
+    /** Why nothing may be happening, streamed in behind the page. */
+    healthNotice?: ReactNode;
+    securityRows?: SecurityRow[];
 }) {
     const t = useTranslations("polar");
     const keysHref = useAiProvidersHref();
@@ -123,6 +129,7 @@ export function CodeReviewSettings({
                 <p className={settingType.hint}>{t("codeReview.intro")}</p>
             </div>
             {provider === "github" ? githubNotice : null}
+            {healthNotice}
             {/* GitHub's notice already says this when it is the next step. */}
             {!hasModel && provider === "gitlab" ? (
                 <p className={cn(settingType.body, "text-muted-foreground")}>
@@ -138,6 +145,7 @@ export function CodeReviewSettings({
             {!canManage ? <p className={settingType.hint}>{t("codeReview.readOnly")}</p> : null}
             <RepositoriesCard canManage={canManage} provider={provider} setProvider={setProvider} />
             <PreferencesCard initial={initialPreferences} canManage={canManage} />
+            <SecurityCard rows={securityRows} canManage={canManage} />
         </div>
     );
 }

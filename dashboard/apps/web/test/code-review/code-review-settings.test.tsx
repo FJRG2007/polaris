@@ -29,6 +29,11 @@ vi.mock("@/app/(app)/polar/settings/code-review/actions", () => ({
     saveCodeReviewPreferencesAction: mocks.save,
     codeReviewRepoDetailAction: mocks.detail
 }));
+vi.mock("@/app/(app)/polar/settings/code-review/health-actions", () => ({
+    setSecurityAnalysisAction: vi.fn(),
+    fixWebhookAddressAction: vi.fn(),
+    resumeReviewRunsAction: vi.fn()
+}));
 vi.mock("@/app/(app)/automations/code-review/repo-dialog", () => ({ RepoDialog: () => null }));
 vi.mock("@/app/(app)/automations/code-review/actions", () => ({ removeRepoAction: vi.fn() }));
 

@@ -139,7 +139,6 @@ export async function setCodeReviewRepoAction(input: unknown): Promise<{ error?:
         });
     }
     revalidatePath(CODE_REVIEW_PATH);
-    revalidatePath("/automations/code-review");
     return { on: enabled };
 }
 
