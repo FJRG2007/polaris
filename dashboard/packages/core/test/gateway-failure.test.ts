@@ -10,7 +10,6 @@ describe("isGatewayFailure", () => {
     it("never takes a page the edge guard wrote for an outage (BUG-0402)", () => {
         expect(GUARD_ANSWER_HEADER).toBe("x-polaris-guard-answer");
         expect(isGatewayFailure(503, "challenge")).toBe(false);
-        expect(isGatewayFailure(503, "signin-unavailable")).toBe(false);
         expect(isGatewayFailure(503, null)).toBe(true);
     });
 });

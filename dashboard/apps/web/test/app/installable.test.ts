@@ -107,7 +107,7 @@ describe("the service worker", () => {
     });
 
     it("shows the edge guard's own check or block page instead of the offline page (BUG-0402)", async () => {
-        for (const [status, kind] of [[503, "challenge"], [503, "signin-unavailable"], [403, "blocked"]] as const) {
+        for (const [status, kind] of [[503, "challenge"], [403, "blocked"]] as const) {
             const page = answer(status, {
                 headers: new Headers({ "content-type": "text/html", "x-polaris-guard-answer": kind })
             });

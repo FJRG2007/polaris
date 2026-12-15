@@ -193,10 +193,12 @@ export function isCertificateFailure(caught: unknown): boolean {
 }
 
 /**
- * Set by the edge guard on every response it answers itself: its browser
- * check and sign-in-unavailable page (both 503) and its block page (403). Such
- * a 503 is Polaris's own edge answering, not a gateway that cannot reach it, so
- * it is shown as it stands rather than taken for an outage (BUG-0402).
+ * Set by the edge guard on the pages it answers in place of Polaris: its
+ * browser check (503) and its block page (403). Such a 503 is Polaris's own
+ * edge answering, not a gateway that cannot reach it, so it is shown as it
+ * stands rather than taken for an outage (BUG-0402). The sign-in-unavailable
+ * 503 is left without it: that page means the Polaris behind the edge is
+ * unreachable, which is exactly when another address is worth trying.
  */
 export const GUARD_ANSWER_HEADER = "x-polaris-guard-answer";
 

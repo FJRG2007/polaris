@@ -15,7 +15,7 @@
 After switching to a demo account in the browser, every account was signed out
 again and again, including after signing in fresh, and Polaris desktop lost
 access too. The browser then said "Polaris is not reachable" and sent the
-operator to the LAN address (`lan-192-168-1-142.plr...`), where the passkey
+operator to the LAN address (`lan-192-168-x-x.<domain>`), where the passkey
 cannot work because it belongs to the public domain. Incognito could still open
 the sign-in page.
 
@@ -55,11 +55,12 @@ Two faults in a row.
   session the risk engine does not score high is on it: a household, an office
   or the operator's own line keeps working, and the stolen session itself is
   still ended.
-- The edge guard marks every response it writes itself with
-  `x-polaris-guard-answer` (`challenge`, `signin-unavailable`, `blocked`).
-  `isGatewayFailure` takes that header, and the service worker, the offline
-  page and the instance fallback show such a page as it stands instead of
-  falling back.
+- The edge guard marks its browser check and its block page with
+  `x-polaris-guard-answer` (`challenge`, `blocked`). `isGatewayFailure` takes
+  that header, and the service worker, the offline page and the instance
+  fallback show such a page as it stands instead of falling back. The
+  sign-in-unavailable 503 stays unmarked: it means the Polaris behind the edge
+  is unreachable, so falling back to another address is still right there.
 
 ## Mitigation on the affected instance
 
@@ -77,7 +78,6 @@ image with this fix is installed.
 - `dashboard/packages/core/test/gateway-failure.test.ts`: a guard-written 503
   is not a gateway failure.
 - `dashboard/apps/web/test/app/installable.test.ts`: the service worker shows
-  the guard's check, sign-in-unavailable and block pages instead of the
-  offline page.
+  the guard's check and block pages instead of the offline page.
 - `dashboard/services/edge-guard/test/block-page.test.ts`: the block page
   carries the header.

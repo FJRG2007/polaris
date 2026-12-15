@@ -9,7 +9,6 @@
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { SIGNIN_UNAVAILABLE_REFRESH_SECONDS, signInUnavailablePage } from "@polaris/core";
-import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
 
 export function sendSignInUnavailable(
     res: ServerResponse,
@@ -21,7 +20,6 @@ export function sendSignInUnavailable(
         "content-type": document ? "text/html; charset=utf-8" : "text/plain; charset=utf-8",
         "cache-control": "no-store",
         "retry-after": String(SIGNIN_UNAVAILABLE_REFRESH_SECONDS),
-        [GUARD_ANSWER_HEADER]: "signin-unavailable",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY"
     });
