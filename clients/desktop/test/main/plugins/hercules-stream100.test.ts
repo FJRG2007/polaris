@@ -418,7 +418,7 @@ describe("Hercules Stream 100 plugin", () => {
                 button4: "call.hangup",
                 brightness: 100
             });
-            expect(view.fill(view.wordsFor("en-US").caption, { display: "Off", brightness: 40 })).toBe("Screen preview: Off, 40% bright");
+            expect(view.fill(view.wordsFor("en-US").caption, { display: "Off", brightness: 40 })).toBe("Off, 40% brightness. Sample volumes: on the device each bar follows its knob.");
             expect(view.tokenEntries({ "--primary": "1 2% 3%", "color": "red", "--x": 4 })).toEqual([["--primary", "1 2% 3%"]]);
         });
         it("lays its settings out as the controller: knobs as dials, buttons as buttons", () => {
