@@ -17,12 +17,23 @@
  * nothing; only something typed that cannot be an address is marked.
  */
 
-import { X } from "lucide-react";
 import * as core from "@polaris/core";
-import { Input, cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { AlertTriangle, Copy, Pencil, Trash2, X } from "lucide-react";
 import { ContactSuggestionList, useContactSuggestions } from "./contact-suggestions";
 import { useMemo, useRef, useState } from "react";
+import {
+    cn,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+    Input,
+    useCopied,
+    useToast
+} from "@polaris/ui";
 
 export function RecipientField({
     label,
@@ -55,8 +66,17 @@ export function RecipientField({
         [left, typed]
     );
 
-    function commit(entry: { address: string; name: string }): void {
+    /** The chip last turned back into text, so finishing it again keeps its name. */
+    const editedName = useRef<{ address: string; name: string } | null>(null);
+
+    function commit(typedEntry: { address: string; name: string }): void {
+        const kept = editedName.current;
+        const entry =
+            !typedEntry.name && kept && core.sameAddress(kept.address, typedEntry.address)
+                ? { ...typedEntry, name: kept.name }
+                : typedEntry;
         if (!looksLikeAddress(entry.address)) return;
+        editedName.current = null;
         if (value.some((held) => core.sameAddress(held.address, entry.address))) {
             setTyped("");
             return;
@@ -78,32 +98,25 @@ export function RecipientField({
                     )}
                 >
                     {value.map((entry) => (
-                        <span
+                        <RecipientChip
                             key={entry.address}
-                            className="flex max-w-full items-center gap-1 rounded bg-card px-1.5 py-0.5 text-[12px] text-foreground"
-                        >
-                            <span
-                                className="truncate"
-                                title={
-                                    entry.name.trim()
-                                        ? `${entry.name.trim()} <${entry.address}>`
-                                        : entry.address
-                                }
-                            >
-                                {core.addressName(entry)}
-                            </span>
-                            <button
-                                type="button"
-                                aria-label={t("recipients.remove", { address: entry.address })}
-                                title={t("recipients.remove", { address: entry.address })}
-                                className="text-foreground-subtle hover:text-foreground"
-                                onClick={() =>
-                                    onChange(value.filter((held) => held.address !== entry.address))
-                                }
-                            >
-                                <X className="size-3 shrink-0" aria-hidden />
-                            </button>
-                        </span>
+                            entry={entry}
+                            onRemove={() => {
+                                onChange(value.filter((held) => held.address !== entry.address));
+                                box.current?.focus();
+                            }}
+                            onEdit={() => {
+                                // Back into the box as text, the name kept for
+                                // when the same address is finished again.
+                                onChange(value.filter((held) => held.address !== entry.address));
+                                editedName.current = { address: entry.address, name: entry.name };
+                                setTyped(entry.address);
+                                setLeft(false);
+                                // After the menu has handed the focus back to its
+                                // trigger, which is about to be gone.
+                                setTimeout(() => box.current?.focus(), 0);
+                            }}
+                        />
                     ))}
                     <Input
                         ref={box}
@@ -189,6 +202,126 @@ export function RecipientField({
                 />
             </div>
         </div>
+    );
+}
+
+/**
+ * One recipient, with the address it actually goes to on it.
+ *
+ * It used to draw only the name, which left nobody able to see where the mail
+ * was going: the address lived in a hover title alone and a click on the chip
+ * did nothing. Now the address sits beside the name, muted and cut off before
+ * the name is, the full value is the tooltip, and the chip is a button whose
+ * menu shows the address with Copy, Edit and Remove. Backspace or Delete on a
+ * focused chip removes it.
+ */
+function RecipientChip({
+    entry,
+    onRemove,
+    onEdit
+}: {
+    entry: core.MailAddress;
+    onRemove: () => void;
+    onEdit: () => void;
+}) {
+    const t = useTranslations("mailCompose");
+    const tMail = useTranslations("mail");
+    const toast = useToast();
+    const { copy } = useCopied();
+    const name = entry.name.trim();
+    // A name only when it says something the address does not; a chip with no
+    // name is its address.
+    const named = name.length > 0 && !core.sameAddress(name, entry.address);
+    const full = named ? `${name} <${entry.address}>` : entry.address;
+    // A reply, a forward or a saved draft can arrive with an address the field
+    // itself would never have taken.
+    const invalid = !looksLikeAddress(entry.address);
+
+    return (
+        <span
+            className={cn(
+                "flex min-w-0 max-w-full items-center gap-1 rounded bg-card px-1.5 py-0.5 text-[12px] text-foreground",
+                invalid && "bg-danger-soft text-danger ring-1 ring-danger"
+            )}
+        >
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button
+                        type="button"
+                        title={invalid ? `${full} - ${t("recipients.invalid")}` : full}
+                        aria-label={t(invalid ? "recipients.chipInvalid" : "recipients.chip", {
+                            address: full
+                        })}
+                        aria-invalid={invalid || undefined}
+                        className="flex min-w-0 items-center gap-1 rounded text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onKeyDown={(event) => {
+                            if (event.key === "Backspace" || event.key === "Delete") {
+                                event.preventDefault();
+                                onRemove();
+                            }
+                        }}
+                    >
+                        {invalid ? <AlertTriangle className="size-3 shrink-0" aria-hidden /> : null}
+                        {named ? (
+                            <>
+                                <span className="min-w-0 shrink truncate" title={name}>{name}</span>
+                                <span className="min-w-0 shrink-[2] truncate text-foreground-subtle">
+                                    {entry.address}
+                                </span>
+                            </>
+                        ) : (
+                            <span className="min-w-0 truncate" title={entry.address}>{entry.address}</span>
+                        )}
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="max-w-[min(24rem,calc(100vw-2rem))]">
+                    <DropdownMenuLabel className="normal-case tracking-normal">
+                        {named ? <span className="block truncate text-foreground" title={name}>{name}</span> : null}
+                        <span className="block select-text break-all font-normal">
+                            {entry.address}
+                        </span>
+                        {invalid ? (
+                            <span className="block font-normal text-danger">
+                                {t("recipients.invalid")}
+                            </span>
+                        ) : null}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                        onSelect={() => {
+                            void copy(entry.address).then((done) =>
+                                toast.show({
+                                    title: done
+                                        ? t("recipients.copied")
+                                        : tMail("address.copyRefused")
+                                })
+                            );
+                        }}
+                    >
+                        <Copy className="size-3.5" aria-hidden />
+                        {t("recipients.copy")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={onEdit}>
+                        <Pencil className="size-3.5" aria-hidden />
+                        {t("recipients.edit")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="danger" onSelect={onRemove}>
+                        <Trash2 className="size-3.5" aria-hidden />
+                        {t("recipients.removeOne")}
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <button
+                type="button"
+                aria-label={t("recipients.remove", { address: entry.address })}
+                title={t("recipients.remove", { address: entry.address })}
+                className="shrink-0 text-foreground-subtle hover:text-foreground"
+                onClick={onRemove}
+            >
+                <X className="size-3 shrink-0" aria-hidden />
+            </button>
+        </span>
     );
 }
 
