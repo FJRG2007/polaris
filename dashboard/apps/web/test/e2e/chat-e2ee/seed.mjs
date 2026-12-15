@@ -186,6 +186,12 @@ const settings = {
         secondFactorRiskAccepted: { by: "chat-e2ee seed", at: new Date().toISOString() }
     })
 };
+// calls.e2e.ts rings Vic from Una, who are not friends: ringing starts at
+// friends by default, so Vic lets anybody call him.
+for (const userId of [ids.vic, ids.wes]) {
+    await prisma.userPrivacy.upsert({ where: { userId }, create: { userId, calls: "everyone" }, update: { calls: "everyone" } });
+}
+
 for (const [key, value] of Object.entries(settings)) {
     await prisma.setting.upsert({ where: { key }, create: { key, value, scope: "global" }, update: { value } });
 }

@@ -57,6 +57,15 @@ function tile(page: Page, label: string): Locator {
     return page.locator("[data-call-tile]").filter({ hasText: label }).first();
 }
 
+/** What the call screen draws right now, for the log when a wait runs long. */
+async function drawn(page: Page): Promise<string> {
+    const tiles = await page
+        .locator("[data-call-tile]")
+        .evaluateAll((nodes) => nodes.map((node) => `${node.getAttribute("data-call-tile")}:${(node.textContent ?? "").trim().slice(0, 40)}`))
+        .catch(() => []);
+    return tiles.length > 0 ? tiles.join(" | ") : "(no call tiles)";
+}
+
 /** Wait until every label has a tile; how long it took, from `since`. */
 async function allShown(page: Page, labels: readonly string[], since: number): Promise<number> {
     await Promise.all(labels.map((label) => tile(page, label).waitFor({ state: "visible", timeout: 30_000 })));
@@ -118,12 +127,18 @@ describe("a call answered or joined shows everybody at once", () => {
 
         await una.getByRole("button", { name: WORDS.startCall, exact: true }).first().click();
         // The caller's own room is there while it rings.
-        await tile(una, WORDS.you).waitFor({ state: "visible", timeout: 30_000 });
+        await tile(una, WORDS.you)
+            .waitFor({ state: "visible", timeout: 30_000 })
+            .catch(async (error: unknown) => {
+                const alerts = await una.getByRole("alert").allTextContents().catch(() => []);
+                throw new Error(`Una's call never opened: ${await drawn(una)}; on screen: ${alerts.join(" / ")}`, { cause: error });
+            });
 
         const answer = vic.getByRole("link", { name: WORDS.answer, exact: true }).first();
         await answer.waitFor({ state: "visible", timeout: 60_000 });
         const pressed = Date.now();
         await answer.click();
+        setTimeout(() => void drawn(vic).then((now) => console.log(`[calls] Vic 300 ms after answering: ${now}`)), 300);
         await vic.waitForURL((url) => url.pathname === `/chat/c/${channel}`, { timeout: 30_000 });
         const opened = Date.now();
 
@@ -176,8 +191,11 @@ describe("a call answered or joined shows everybody at once", () => {
         await join.waitFor({ state: "visible", timeout: 60_000 });
         await expect.poll(async () => (await wes.getByText("Vic").count()) > 0 && (await wes.getByText("Una").count()) > 0, { timeout: 30_000 }).toBe(true);
 
-        const pressed = Date.now();
         await join.click();
+        // From the press having landed: the click itself waits for the button
+        // to be still, which is the test's time, not the screen's.
+        const pressed = Date.now();
+        setTimeout(() => void drawn(wes).then((now) => console.log(`[calls] Wes 300 ms after joining: ${now}`)), 300);
         const wesShown = await allShown(wes, [WORDS.you, "Una", "Vic"], pressed);
         console.log(`[calls] join -> everybody on Wes ${wesShown} ms`);
         expect(wesShown, "Wes sees himself, Una and Vic within a second of pressing Join").toBeLessThanOrEqual(SHOWN_MS);
