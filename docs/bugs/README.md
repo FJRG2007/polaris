@@ -388,3 +388,4 @@ row by hand when its status changes.
 | BUG-0397 | The desktop app froze for 5-12 s at a time while the screen share picker was open | Calls; Desktop | Fixed, watching | clients/desktop/src/main/screen-share.ts | 2026-12-15 |
 | BUG-0398 | Links and game detection stopped working when Windows refused every program the app started | Desktop | Fixed, watching | clients/desktop/src/main/spawn-guard.ts | 2026-12-15 |
 | BUG-0399 | A recipient in the Mail composer showed only the contact's name, never the address it goes to | Mail | Fixed, watching | dashboard/apps/web/src/app/(app)/mail/recipient-field.tsx | 2026-12-15 |
+| BUG-0399 | On the Stream 100, a dashed dark line still crossed the volume bars after the separator color fix | Device plugins - Hercules Stream 100 | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-15 |

@@ -353,12 +353,12 @@ export function ScreenPreview({
                     <img src={frame} alt="" className="absolute inset-0 size-full" data-frame />
                     {levels && meter !== "off"
                         ? names.slice(0, 4).map((_, index) => (
-                              // Beside each volume bar, where the device draws its own (480 x 272: bars 28 wide, centered in 120, from y 104).
+                              // Beside each volume bar, where the device draws its own (480 x 272: bars 28 wide, centered in 120, y 104 to 206, above the firmware's line at 208).
                               <span
                                   key={index}
                                   className="absolute"
                                   data-meter={index}
-                                  style={{ left: `${((index * 120 + 78) / 480) * 100}%`, top: `${(104 / 272) * 100}%`, width: `${(6 / 480) * 100}%`, height: `${((zone ? 114 : 148) / 272) * 100}%` }}
+                                  style={{ left: `${((index * 120 + 78) / 480) * 100}%`, top: `${(104 / 272) * 100}%`, width: `${(6 / 480) * 100}%`, height: `${(102 / 272) * 100}%` }}
                               >
                                   <LevelMeter level={levels[index] ?? null} muted={live?.knobs[index]?.muted === true} style={meter} text={text} />
                               </span>

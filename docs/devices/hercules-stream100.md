@@ -204,6 +204,13 @@ only; no code was copied.
   changes or the lock page comes or goes: on a plain background they vanish,
   over a picture they take its tone. The styles 0-5 are passed to
   the firmware as they are; what each one draws has not been read.
+  A color alone still left the line visible wherever the page drew something
+  under it (the volume bars, the meters), as a row of dashes (BUG-0399), so
+  the knobs page is laid out around it: the bars end above `y = 206`, the
+  buttons' names sit in the cells under the line and the page dots keep
+  `x = 240` in a gap. Every frame also carries the lines itself, in the color
+  sent (`screen::render`, `screen::page_separator`), so the preview in
+  Polaris shows what the panel shows on every page.
 
 ### Other sources checked (2026-11-26)
 
