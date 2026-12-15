@@ -725,7 +725,8 @@
         "pastZ": "Past Z reports",
         "pastZEmpty": "No closed shifts yet.",
         "pastZOlder": "Show older",
-        "pastZBy": "Closed {when} by {name}"
+        "pastZBy": "Closed {when} by {name}",
+        "voidedPayments": "{count, plural, one {# payment voided} other {# payments voided}}"
     },
     "pay": {
         "title": "Pay {amount}",
@@ -962,7 +963,9 @@
         "wrongPin": "That PIN is not a manager's. Try again.",
         "locked": "Too many wrong PINs. Wait 10 minutes or ask a manager.",
         "noManagers": "No manager has a PIN yet. A manager adds one in Settings > Staff.",
-        "notManager": "That PIN is not a manager's. Ask a manager."
+        "notManager": "That PIN is not a manager's. Ask a manager.",
+        "note": "Note",
+        "notePlaceholder": "Optional, kept with the reason"
     },
     "void": {
         "close": "Close table",
@@ -1020,6 +1023,26 @@
         "walkoutBadge": "Walked out",
         "tipBack": "Give back the tip too ({amount})",
         "tipOnly": "Only the tip"
+    },
+    "correction": {
+        "taken": "Charged so far",
+        "void": "Void",
+        "voidTitle": "Void {amount} paid by {method}",
+        "voidHint": "The money goes back the way it came ({method}) and the check owes it again. The payment stays in the record.",
+        "voidConfirm": "Void payment",
+        "voided": "Voided {amount}. The check owes it again.",
+        "notAllowed": "You need permission to correct a check.",
+        "wrongTable": "Wrong table",
+        "wrongTableTitle": "Charged on the wrong table: {place}, check {ticket}",
+        "wrongTableHint": "{place} goes back as it was before it was charged. Then charge the right table.",
+        "wrongTableDone": "{place} is back as it was. Charge the right table now.",
+        "afterClose": "This check was paid in a shift already closed. The correction counts in today's shift and is marked as such.",
+        "reopenBill": "Back to open",
+        "reopenBillTitle": "Reopen this check",
+        "reopenBillHint": "The bill goes back to an open check, to add to it or change it before it is charged.",
+        "billReopened": "Check open again.",
+        "paymentGone": "That payment no longer exists.",
+        "checkClosed": "This check is already closed. Reopen it from the paid checks instead."
     },
     "managerAlert": {
         "refund": {
@@ -1091,6 +1114,14 @@
             "checkNote": "Check a note",
             "correction": "Fix wrong change",
             "count": "Count the cash"
+        },
+        "correction": {
+            "wrongTable": "Wrong table",
+            "wrongMethod": "Wrong way to pay",
+            "wrongAmount": "Wrong amount",
+            "twice": "Charged twice",
+            "complaint": "Guest complaint",
+            "addMore": "Guest wants to add more"
         }
     },
     "limits": {
@@ -2401,6 +2432,8 @@
             "checkVoid": "Check voided",
             "reopen": "Paid check reopened",
             "refund": "Refund",
+            "paymentVoid": "Payment voided",
+            "billReopen": "Bill reopened",
             "comp": "Comped",
             "discount": "Discount",
             "walkout": "Walk-out"

@@ -725,7 +725,8 @@
         "pastZ": "Informes Z previos",
         "pastZEmpty": "Aún no hay cierres.",
         "pastZOlder": "Ver previos",
-        "pastZBy": "Cerrada {when} por {name}"
+        "pastZBy": "Cerrada {when} por {name}",
+        "voidedPayments": "{count, plural, one {# pago anulado} other {# pagos anulados}}"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -962,7 +963,9 @@
         "wrongPin": "Ese PIN no es de un encargado. Prueba otra vez.",
         "locked": "Demasiados PIN erróneos. Espera 10 minutos o avisa a un encargado.",
         "noManagers": "Ningún encargado tiene PIN. Un encargado lo añade en Ajustes > Personal.",
-        "notManager": "Ese PIN no es de un encargado. Pide a uno."
+        "notManager": "Ese PIN no es de un encargado. Pide a uno.",
+        "note": "Nota",
+        "notePlaceholder": "Opcional, se guarda con el motivo"
     },
     "void": {
         "close": "Cerrar mesa",
@@ -1020,6 +1023,26 @@
         "walkoutBadge": "Sin pagar",
         "tipBack": "Devolver también la propina ({amount})",
         "tipOnly": "Solo la propina"
+    },
+    "correction": {
+        "taken": "Ya cobrado",
+        "void": "Anular",
+        "voidTitle": "Anular {amount} pagados con {method}",
+        "voidHint": "El dinero vuelve por donde entró ({method}) y la cuenta lo debe de nuevo. El pago queda en el registro.",
+        "voidConfirm": "Anular pago",
+        "voided": "Anulado {amount}. La cuenta lo debe de nuevo.",
+        "notAllowed": "Necesitas permiso para corregir una cuenta.",
+        "wrongTable": "Mesa errónea",
+        "wrongTableTitle": "Cobrada en la mesa equivocada: {place}, cuenta {ticket}",
+        "wrongTableHint": "{place} vuelve a como estaba antes de cobrarla. Después cobra la mesa correcta.",
+        "wrongTableDone": "{place} vuelve a estar como estaba. Cobra ahora la mesa correcta.",
+        "afterClose": "Esta cuenta se pagó en un turno ya cerrado. La corrección cuenta en el turno de hoy y queda marcada así.",
+        "reopenBill": "Reabrir cuenta",
+        "reopenBillTitle": "Reabrir esta cuenta",
+        "reopenBillHint": "La nota vuelve a ser una cuenta abierta, para añadir o cambiar algo antes de cobrarla.",
+        "billReopened": "Cuenta abierta de nuevo.",
+        "paymentGone": "Ese pago ya no existe.",
+        "checkClosed": "Esta cuenta ya está cerrada. Reabre desde las cuentas pagadas."
     },
     "managerAlert": {
         "refund": {
@@ -1091,6 +1114,14 @@
             "checkNote": "Revisar billete",
             "correction": "Corregir un cambio",
             "count": "Contar el efectivo"
+        },
+        "correction": {
+            "wrongTable": "Mesa errónea",
+            "wrongMethod": "Pago equivocado",
+            "wrongAmount": "Importe erróneo",
+            "twice": "Cobrado dos veces",
+            "complaint": "Queja del cliente",
+            "addMore": "El cliente quiere añadir más"
         }
     },
     "limits": {
@@ -2401,6 +2432,8 @@
             "checkVoid": "Cuenta anulada",
             "reopen": "Cobro reabierto",
             "refund": "Devuelto",
+            "paymentVoid": "Cobro anulado",
+            "billReopen": "Cuenta reabierta",
             "comp": "Invitado",
             "discount": "Descuento",
             "walkout": "Sin pagar"

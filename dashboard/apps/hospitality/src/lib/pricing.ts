@@ -10,6 +10,7 @@
 import { z } from "zod";
 import { readModifiers } from "./orders";
 import { Prisma, prisma } from "@polaris/db";
+import { STANDING } from "./audit";
 import { areaItem, type AreaItem } from "../model/area-menu";
 import { channelOf, clockAt, readSchedule, venueZone, type Schedule } from "../model/availability";
 import { keepDeliveryFee } from "./delivery";
@@ -67,12 +68,18 @@ export async function areaOfOrder(
 }
 
 /** An area's own prices from its override rows: a row with no price (hours only) inherits. */
-export function pricesOf(rows: ReadonlyArray<{ readonly productId: string; readonly price: number | null }>): Record<string, number> {
-    return Object.fromEntries(rows.flatMap((o) => (o.price === null ? [] : [[o.productId, o.price]])));
+export function pricesOf(
+    rows: ReadonlyArray<{ readonly productId: string; readonly price: number | null }>
+): Record<string, number> {
+    return Object.fromEntries(
+        rows.flatMap((o) => (o.price === null ? [] : [[o.productId, o.price]]))
+    );
 }
 
 /** An area's own selling hours from its override rows, read total: an unreadable one is left out (always). */
-export function hoursOf(rows: ReadonlyArray<{ readonly productId: string; readonly schedule: unknown }>): Record<string, Schedule> {
+export function hoursOf(
+    rows: ReadonlyArray<{ readonly productId: string; readonly schedule: unknown }>
+): Record<string, Schedule> {
     return Object.fromEntries(
         rows.flatMap((o) => {
             const hours = readSchedule(o.schedule);
@@ -105,7 +112,13 @@ export async function itemsInArea(
         area
             ? db.hospitalityAreaOverride.findMany({
                   where: { areaId: area.id, productId: { in: ids } },
-                  select: { productId: true, price: true, available: true, listed: true, schedule: true }
+                  select: {
+                      productId: true,
+                      price: true,
+                      available: true,
+                      listed: true,
+                      schedule: true
+                  }
               })
             : Promise.resolve([])
     ]);
@@ -176,7 +189,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
             channel: true,
             voucherId: true,
             covers: true,
-            payments: { select: { id: true }, take: 1 },
+            payments: { where: STANDING, select: { id: true }, take: 1 },
             lines: {
                 select: {
                     id: true,
@@ -363,10 +376,7 @@ export async function previewReprice(
     // Options with a price of their own in the new area (or the venue) are repriced with the dish.
     const library = await sharedGroups(products.flatMap(setRefsOf));
     const groupsOf = new Map(
-        products.map((p) => [
-            p.id,
-            withShared(readGroups(p.modifiers), setRefsOf(p), library)
-        ])
+        products.map((p) => [p.id, withShared(readGroups(p.modifiers), setRefsOf(p), library)])
     );
     const keys = [...(to ? [to.id] : []), venueId];
     // A product priced at sale keeps the amount typed for it; only the area's surcharge can change.

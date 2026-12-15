@@ -30,7 +30,7 @@ import { firedLines } from "../model/void-approval";
 import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
-import { audit, LIVE, ownVenue, type Actor } from "./audit";
+import { audit, LIVE, ownVenue, STANDING, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
 import { hospitalityT } from "./i18n";
 import { lineTotal, orderTotals, type Discount, type PricedModifier } from "../model/pricing";
@@ -57,7 +57,11 @@ import {
     type DeliveryStatus,
     type DeliveryTerms
 } from "../model/delivery";
-import type { DeliveryDetails, DeliveryStepInput, DeliveryTermsInput } from "../model/delivery-schemas";
+import type {
+    DeliveryDetails,
+    DeliveryStepInput,
+    DeliveryTermsInput
+} from "../model/delivery-schemas";
 
 type Tx = Prisma.TransactionClient;
 
@@ -66,12 +70,29 @@ const OPEN_STATUSES: DeliveryStatus[] = ["received", "kitchen", "ready", "out"];
 /** A stored discount, read safely: anything unreadable is none (as lib/orders reads it). */
 function storedDiscount(raw: unknown): Discount | null {
     const d = raw as { kind?: unknown; value?: unknown; reason?: unknown } | null;
-    return d && (d.kind === "percent" || d.kind === "amount") && typeof d.value === "number" ? { kind: d.kind, value: d.value, reason: typeof d.reason === "string" ? d.reason : "" } : null;
+    return d && (d.kind === "percent" || d.kind === "amount") && typeof d.value === "number"
+        ? { kind: d.kind, value: d.value, reason: typeof d.reason === "string" ? d.reason : "" }
+        : null;
 }
 
-function priced<T extends { unitPrice: number; quantity: number; taxRateBp: number; modifiers: unknown; discount: unknown; status: string; promoOff: number; surcharge: number }>(line: T) {
+function priced<
+    T extends {
+        unitPrice: number;
+        quantity: number;
+        taxRateBp: number;
+        modifiers: unknown;
+        discount: unknown;
+        status: string;
+        promoOff: number;
+        surcharge: number;
+    }
+>(line: T) {
     const modifiers: PricedModifier[] = Array.isArray(line.modifiers)
-        ? (line.modifiers as Array<{ name?: unknown; price?: unknown }>).flatMap((m) => (typeof m?.name === "string" && typeof m.price === "number" ? [{ name: m.name, price: m.price }] : []))
+        ? (line.modifiers as Array<{ name?: unknown; price?: unknown }>).flatMap((m) =>
+              typeof m?.name === "string" && typeof m.price === "number"
+                  ? [{ name: m.name, price: m.price }]
+                  : []
+          )
         : [];
     return { ...line, modifiers, discount: storedDiscount(line.discount) };
 }
@@ -82,8 +103,16 @@ export function feeTaxRate(venue: { taxRates: unknown; country: string }): numbe
 }
 
 /** The venue's delivery terms as stored (0 is off for each). */
-export function termsOf(venue: { deliveryFee: number; deliveryFreeOver: number; deliveryMinimum: number }): DeliveryTerms {
-    return { fee: venue.deliveryFee, freeOver: venue.deliveryFreeOver, minimum: venue.deliveryMinimum };
+export function termsOf(venue: {
+    deliveryFee: number;
+    deliveryFreeOver: number;
+    deliveryMinimum: number;
+}): DeliveryTerms {
+    return {
+        fee: venue.deliveryFee,
+        freeOver: venue.deliveryFreeOver,
+        minimum: venue.deliveryMinimum
+    };
 }
 
 function detailsData(details: DeliveryDetails) {
@@ -104,10 +133,19 @@ function detailsData(details: DeliveryDetails) {
 }
 
 /** Opens the delivery of a new order, inside the transaction that made the order. */
-export async function openDelivery(tx: Tx, input: { orderId: string; venueId: string; details: DeliveryDetails }): Promise<void> {
+export async function openDelivery(
+    tx: Tx,
+    input: { orderId: string; venueId: string; details: DeliveryDetails }
+): Promise<void> {
     const venue = await tx.hospitalityVenue.findUnique({
         where: { id: input.venueId },
-        select: { deliveryFee: true, deliveryFreeOver: true, deliveryMinimum: true, taxRates: true, country: true }
+        select: {
+            deliveryFee: true,
+            deliveryFreeOver: true,
+            deliveryMinimum: true,
+            taxRates: true,
+            country: true
+        }
     });
     const terms = venue ? termsOf(venue) : { fee: 0, freeOver: 0, minimum: 0 };
     await tx.hospitalityDelivery.createMany({
@@ -127,12 +165,38 @@ export async function openDelivery(tx: Tx, input: { orderId: string; venueId: st
 }
 
 /** The goods of a delivery's check: every live line but the fee's. */
-function goodsTotal(lines: ReadonlyArray<{ id: string; unitPrice: number; quantity: number; taxRateBp: number; modifiers: unknown; discount: unknown; status: string; promoOff: number; surcharge: number }>, feeLineId: string | null): { count: number; subtotal: number } {
+function goodsTotal(
+    lines: ReadonlyArray<{
+        id: string;
+        unitPrice: number;
+        quantity: number;
+        taxRateBp: number;
+        modifiers: unknown;
+        discount: unknown;
+        status: string;
+        promoOff: number;
+        surcharge: number;
+    }>,
+    feeLineId: string | null
+): { count: number; subtotal: number } {
     const goods = lines.filter((l) => l.id !== feeLineId && l.status !== "void");
-    return { count: goods.length, subtotal: goods.reduce((sum, l) => sum + lineTotal(priced(l)), 0) };
+    return {
+        count: goods.length,
+        subtotal: goods.reduce((sum, l) => sum + lineTotal(priced(l)), 0)
+    };
 }
 
-const LINE_FIELDS = { id: true, unitPrice: true, quantity: true, taxRateBp: true, modifiers: true, discount: true, status: true, promoOff: true, surcharge: true } as const;
+const LINE_FIELDS = {
+    id: true,
+    unitPrice: true,
+    quantity: true,
+    taxRateBp: true,
+    modifiers: true,
+    discount: true,
+    status: true,
+    promoOff: true,
+    surcharge: true
+} as const;
 
 /**
  * Prices the fee line of a delivery's check again: the venue's fee, nothing
@@ -140,9 +204,22 @@ const LINE_FIELDS = { id: true, unitPrice: true, quantity: true, taxRateBp: true
  * nothing. Called inside every write that changes a check (`repriceOrder`).
  */
 export async function keepDeliveryFee(tx: Tx, orderId: string): Promise<void> {
-    const delivery = await tx.hospitalityDelivery.findUnique({ where: { orderId }, select: { fee: true, freeOver: true, minimum: true, feeTaxBp: true, feeLineId: true, status: true } });
+    const delivery = await tx.hospitalityDelivery.findUnique({
+        where: { orderId },
+        select: {
+            fee: true,
+            freeOver: true,
+            minimum: true,
+            feeTaxBp: true,
+            feeLineId: true,
+            status: true
+        }
+    });
     if (!delivery || delivery.fee <= 0 || deliveryDone(deliveryStatus(delivery.status))) return;
-    const lines = await tx.hospitalityOrderLine.findMany({ where: { orderId }, select: LINE_FIELDS });
+    const lines = await tx.hospitalityOrderLine.findMany({
+        where: { orderId },
+        select: LINE_FIELDS
+    });
     const goods = goodsTotal(lines, delivery.feeLineId);
     const fee = goods.count > 0 ? deliveryFee(goods.subtotal, delivery) : 0;
     const line = delivery.feeLineId ? lines.find((l) => l.id === delivery.feeLineId) : undefined;
@@ -150,11 +227,25 @@ export async function keepDeliveryFee(tx: Tx, orderId: string): Promise<void> {
         if (goods.count === 0) return;
         const id = randomUUID();
         // Claimed first: two writes racing make one fee line, never two.
-        const claimed = await tx.hospitalityDelivery.updateMany({ where: { orderId, feeLineId: null }, data: { feeLineId: id } });
+        const claimed = await tx.hospitalityDelivery.updateMany({
+            where: { orderId, feeLineId: null },
+            data: { feeLineId: id }
+        });
         if (claimed.count === 0) return;
         const t = await hospitalityT();
         await tx.hospitalityOrderLine.create({
-            data: { id, orderId, productId: null, name: t("delivery.feeLine"), unitPrice: fee, taxRateBp: delivery.feeTaxBp, quantity: 1, station: "", status: "served", byName: "" }
+            data: {
+                id,
+                orderId,
+                productId: null,
+                name: t("delivery.feeLine"),
+                unitPrice: fee,
+                taxRateBp: delivery.feeTaxBp,
+                quantity: 1,
+                station: "",
+                status: "served",
+                byName: ""
+            }
         });
         return;
     }
@@ -165,10 +256,17 @@ export async function keepDeliveryFee(tx: Tx, orderId: string): Promise<void> {
 
 /** Refuses sending a delivery below the venue's minimum order to the kitchen. */
 export async function checkMinimum(tx: Tx, orderId: string): Promise<void> {
-    const delivery = await tx.hospitalityDelivery.findUnique({ where: { orderId }, select: { minimum: true, feeLineId: true, status: true } });
+    const delivery = await tx.hospitalityDelivery.findUnique({
+        where: { orderId },
+        select: { minimum: true, feeLineId: true, status: true }
+    });
     if (!delivery || delivery.minimum <= 0 || delivery.status !== "received") return;
-    const lines = await tx.hospitalityOrderLine.findMany({ where: { orderId }, select: LINE_FIELDS });
-    if (belowMinimum(goodsTotal(lines, delivery.feeLineId).subtotal, delivery) > 0) throw new HospitalityRefusal("delivery.belowMinimum");
+    const lines = await tx.hospitalityOrderLine.findMany({
+        where: { orderId },
+        select: LINE_FIELDS
+    });
+    if (belowMinimum(goodsTotal(lines, delivery.feeLineId).subtotal, delivery) > 0)
+        throw new HospitalityRefusal("delivery.belowMinimum");
 }
 
 /**
@@ -176,7 +274,12 @@ export async function checkMinimum(tx: Tx, orderId: string): Promise<void> {
  * the kitchen, every line ready is ready, a line recalled is back in the
  * kitchen. Runs in the kitchen's own transaction. Answers whether any moved.
  */
-export async function kitchenMoves(tx: Tx, orderIds: readonly string[], actor: Actor, venueId: string): Promise<boolean> {
+export async function kitchenMoves(
+    tx: Tx,
+    orderIds: readonly string[],
+    actor: Actor,
+    venueId: string
+): Promise<boolean> {
     if (orderIds.length === 0) return false;
     const deliveries = await tx.hospitalityDelivery.findMany({
         where: { orderId: { in: [...orderIds] }, status: { in: ["received", "kitchen", "ready"] } },
@@ -184,23 +287,43 @@ export async function kitchenMoves(tx: Tx, orderIds: readonly string[], actor: A
     });
     let moved = false;
     for (const d of deliveries) {
-        const lines = await tx.hospitalityOrderLine.findMany({ where: { orderId: d.orderId }, select: { id: true, status: true } });
+        const lines = await tx.hospitalityOrderLine.findMany({
+            where: { orderId: d.orderId },
+            select: { id: true, status: true }
+        });
         const from = deliveryStatus(d.status);
-        const to = kitchenMove(from, lines.filter((l) => l.id !== d.feeLineId).map((l) => l.status));
+        const to = kitchenMove(
+            from,
+            lines.filter((l) => l.id !== d.feeLineId).map((l) => l.status)
+        );
         if (!to) continue;
         const now = new Date();
-        const stamps = from === "received" && to === "ready" ? { kitchenAt: now, readyAt: now } : stampsFor(from, to, now);
-        const done = await tx.hospitalityDelivery.updateMany({ where: { orderId: d.orderId, status: from }, data: { status: to, ...stamps } });
+        const stamps =
+            from === "received" && to === "ready"
+                ? { kitchenAt: now, readyAt: now }
+                : stampsFor(from, to, now);
+        const done = await tx.hospitalityDelivery.updateMany({
+            where: { orderId: d.orderId, status: from },
+            data: { status: to, ...stamps }
+        });
         if (done.count === 0) continue;
         moved = true;
-        await audit(tx, actor, { venueId, orderId: d.orderId, kind: `delivery.${to}`, payload: { from, auto: true } });
+        await audit(tx, actor, {
+            venueId,
+            orderId: d.orderId,
+            kind: `delivery.${to}`,
+            payload: { from, auto: true }
+        });
     }
     return moved;
 }
 
 /** A check voided: its delivery is canceled with it, in the void's transaction. */
 export async function cancelWithOrder(tx: Tx, orderId: string): Promise<void> {
-    await tx.hospitalityDelivery.updateMany({ where: { orderId, status: { in: OPEN_STATUSES } }, data: { status: "canceled", canceledAt: new Date() } });
+    await tx.hospitalityDelivery.updateMany({
+        where: { orderId, status: { in: OPEN_STATUSES } },
+        data: { status: "canceled", canceledAt: new Date() }
+    });
 }
 
 export interface DeliveryBrief {
@@ -208,7 +331,13 @@ export interface DeliveryBrief {
     readonly phone: string;
     readonly address: string;
     /** The address as typed, to correct it. */
-    readonly parts: { readonly street: string; readonly number: string; readonly floor: string; readonly postcode: string; readonly city: string };
+    readonly parts: {
+        readonly street: string;
+        readonly number: string;
+        readonly floor: string;
+        readonly postcode: string;
+        readonly city: string;
+    };
     readonly notes: string;
     readonly wantedAt: string | null;
     readonly payment: DeliveryPayment;
@@ -244,7 +373,13 @@ export function briefOf(row: DeliveryRow): DeliveryBrief {
         name: row.name,
         phone: row.phone,
         address: addressLine(row),
-        parts: { street: row.street, number: row.number, floor: row.floor, postcode: row.postcode, city: row.city },
+        parts: {
+            street: row.street,
+            number: row.number,
+            floor: row.floor,
+            postcode: row.postcode,
+            city: row.city
+        },
         notes: row.notes,
         wantedAt: row.wantedAt?.toISOString() ?? null,
         payment: deliveryPayment(row.payment),
@@ -258,7 +393,10 @@ export function briefOf(row: DeliveryRow): DeliveryBrief {
 /** The deliveries of some orders, by order id (the service screen's checks). */
 export async function briefsOf(orderIds: readonly string[]): Promise<Map<string, DeliveryBrief>> {
     if (orderIds.length === 0) return new Map();
-    const rows = await prisma.hospitalityDelivery.findMany({ where: { orderId: { in: [...orderIds] } }, take: 500 });
+    const rows = await prisma.hospitalityDelivery.findMany({
+        where: { orderId: { in: [...orderIds] } },
+        take: 500
+    });
     return new Map(rows.map((r) => [r.orderId, briefOf(r)]));
 }
 
@@ -276,7 +414,13 @@ export interface DeliveryCard {
     readonly changeFor: number;
     readonly driverId: string | null;
     readonly driverName: string;
-    readonly times: { kitchenAt: string | null; readyAt: string | null; outAt: string | null; deliveredAt: string | null; canceledAt: string | null };
+    readonly times: {
+        kitchenAt: string | null;
+        readyAt: string | null;
+        outAt: string | null;
+        deliveredAt: string | null;
+        canceledAt: string | null;
+    };
     readonly items: number;
     readonly total: number;
     /** What is still owed on the check. */
@@ -311,21 +455,38 @@ export async function readDeliveryBoard(venueId: string, now = Date.now()): Prom
             where: {
                 venueId,
                 receivedAt: { gte: new Date(now - 24 * 3_600_000) },
-                OR: [{ status: { in: OPEN_STATUSES } }, { deliveredAt: { gte: since } }, { canceledAt: { gte: since } }]
+                OR: [
+                    { status: { in: OPEN_STATUSES } },
+                    { deliveredAt: { gte: since } },
+                    { canceledAt: { gte: since } }
+                ]
             },
             orderBy: { receivedAt: "asc" },
             take: 200
         }),
-        prisma.hospitalityStaff.findMany({ where: { ...worksAt(venueId), active: true }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 200 }),
-        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { voidApproval: true, voidReasons: true } })
+        prisma.hospitalityStaff.findMany({
+            where: { ...worksAt(venueId), active: true },
+            orderBy: { name: "asc" },
+            select: { id: true, name: true },
+            take: 200
+        }),
+        prisma.hospitalityVenue.findUnique({
+            where: { id: venueId },
+            select: { voidApproval: true, voidReasons: true }
+        })
     ]);
     const orders = rows.length
         ? await prisma.hospitalityOrder.findMany({
               where: { id: { in: rows.map((r) => r.orderId) }, venueId },
               select: {
-                  id: true, status: true, discount: true, taxIncluded: true, serviceBp: true, ticketNo: true,
+                  id: true,
+                  status: true,
+                  discount: true,
+                  taxIncluded: true,
+                  serviceBp: true,
+                  ticketNo: true,
                   lines: { select: { ...LINE_FIELDS, sentAt: true } },
-                  payments: { select: { amount: true, rounding: true } }
+                  payments: { where: STANDING, select: { amount: true, rounding: true } }
               }
           })
         : [];
@@ -333,7 +494,10 @@ export async function readDeliveryBoard(venueId: string, now = Date.now()): Prom
     const cards: DeliveryCard[] = rows.map((row) => {
         const order = byId.get(row.orderId);
         const lines = (order?.lines ?? []).map(priced);
-        const total = order ? orderTotals(lines, storedDiscount(order.discount), order.taxIncluded, order.serviceBp).total : 0;
+        const total = order
+            ? orderTotals(lines, storedDiscount(order.discount), order.taxIncluded, order.serviceBp)
+                  .total
+            : 0;
         const paidSoFar = (order?.payments ?? []).reduce((s, p) => s + p.amount + p.rounding, 0);
         const paid = order?.status === "paid";
         const due = paid ? 0 : Math.max(0, total - paidSoFar);
@@ -355,8 +519,16 @@ export async function readDeliveryBoard(venueId: string, now = Date.now()): Prom
             changeFor: row.changeFor,
             driverId: row.driverId,
             driverName: row.driverName,
-            times: { kitchenAt: iso(row.kitchenAt), readyAt: iso(row.readyAt), outAt: iso(row.outAt), deliveredAt: iso(row.deliveredAt), canceledAt: iso(row.canceledAt) },
-            items: lines.filter((l) => l.id !== row.feeLineId && l.status !== "void").reduce((s, l) => s + l.quantity, 0),
+            times: {
+                kitchenAt: iso(row.kitchenAt),
+                readyAt: iso(row.readyAt),
+                outAt: iso(row.outAt),
+                deliveredAt: iso(row.deliveredAt),
+                canceledAt: iso(row.canceledAt)
+            },
+            items: lines
+                .filter((l) => l.id !== row.feeLineId && l.status !== "void")
+                .reduce((s, l) => s + l.quantity, 0),
             total,
             due,
             collect,
@@ -367,7 +539,12 @@ export async function readDeliveryBoard(venueId: string, now = Date.now()): Prom
             fired: firedLines((order?.lines ?? []).filter((l) => l.id !== row.feeLineId)).length > 0
         };
     });
-    return { cards: cards.sort(boardOrder), drivers, voidApproval: venue?.voidApproval ?? true, voidReasons: venue?.voidReasons ?? [] };
+    return {
+        cards: cards.sort(boardOrder),
+        drivers,
+        voidApproval: venue?.voidApproval ?? true,
+        voidReasons: venue?.voidReasons ?? []
+    };
 }
 
 async function deliveryOf(orderId: string, actor: Actor) {
@@ -378,17 +555,39 @@ async function deliveryOf(orderId: string, actor: Actor) {
 }
 
 /** The payment taken at the door, through the till (lib/till `pay`): the action hands it in, so this stays testable. */
-export type Collect = (payment: { orderId: string; paymentId: string; method: "cash" | "card"; due: number; changeFor: number; driverId: string | null }) => Promise<void>;
+export type Collect = (payment: {
+    orderId: string;
+    paymentId: string;
+    method: "cash" | "card";
+    due: number;
+    changeFor: number;
+    driverId: string | null;
+}) => Promise<void>;
 
 async function dueOf(orderId: string): Promise<{ status: string; due: number }> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
-        select: { status: true, discount: true, taxIncluded: true, serviceBp: true, lines: { select: LINE_FIELDS }, payments: { select: { amount: true, rounding: true } } }
+        select: {
+            status: true,
+            discount: true,
+            taxIncluded: true,
+            serviceBp: true,
+            lines: { select: LINE_FIELDS },
+            payments: { where: STANDING, select: { amount: true, rounding: true } }
+        }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     const lines = order.lines.map(priced);
-    const total = orderTotals(lines, storedDiscount(order.discount), order.taxIncluded, order.serviceBp).total;
-    return { status: order.status, due: Math.max(0, total - order.payments.reduce((s, p) => s + p.amount + p.rounding, 0)) };
+    const total = orderTotals(
+        lines,
+        storedDiscount(order.discount),
+        order.taxIncluded,
+        order.serviceBp
+    ).total;
+    return {
+        status: order.status,
+        due: Math.max(0, total - order.payments.reduce((s, p) => s + p.amount + p.rounding, 0))
+    };
 }
 
 /**
@@ -397,7 +596,11 @@ async function dueOf(orderId: string): Promise<{ status: string; due: number }> 
  * needs a driver; delivered takes what is owed at the door (`collect`) unless
  * the check is already paid, and refuses one that was to be paid before it left.
  */
-export async function moveDelivery(input: DeliveryStepInput, actor: Actor, collect: Collect): Promise<void> {
+export async function moveDelivery(
+    input: DeliveryStepInput,
+    actor: Actor,
+    collect: Collect
+): Promise<void> {
     const row = await deliveryOf(input.orderId, actor);
     const now = deliveryStatus(row.status);
     if (now === input.to) return;
@@ -412,43 +615,94 @@ export async function moveDelivery(input: DeliveryStepInput, actor: Actor, colle
             const payment = deliveryPayment(row.payment);
             if (payment === "paid") throw new HospitalityRefusal("delivery.unpaid");
             if (!input.paymentId) throw new HospitalityRefusal("delivery.unpaid");
-            await collect({ orderId: input.orderId, paymentId: input.paymentId, method: payment, due, changeFor: row.changeFor, driverId: row.driverId });
+            await collect({
+                orderId: input.orderId,
+                paymentId: input.paymentId,
+                method: payment,
+                due,
+                changeFor: row.changeFor,
+                driverId: row.driverId
+            });
             collected = { method: payment, amount: due };
         }
     }
     const at = new Date();
     const changed = await prisma.$transaction(async (tx) => {
-        const done = await tx.hospitalityDelivery.updateMany({ where: { orderId: input.orderId, status: input.from }, data: { status: input.to, ...stampsFor(input.from, input.to, at) } });
+        const done = await tx.hospitalityDelivery.updateMany({
+            where: { orderId: input.orderId, status: input.from },
+            data: { status: input.to, ...stampsFor(input.from, input.to, at) }
+        });
         if (done.count === 0) return false;
-        await audit(tx, actor, { venueId: row.venueId, orderId: input.orderId, kind: `delivery.${input.to}`, payload: { from: input.from, driver: row.driverName, collected } });
+        await audit(tx, actor, {
+            venueId: row.venueId,
+            orderId: input.orderId,
+            kind: `delivery.${input.to}`,
+            payload: { from: input.from, driver: row.driverName, collected }
+        });
         return true;
     });
-    if (changed) publishHospitalityChange({ venueId: row.venueId, actorId: actor.id, topic: "orders" });
+    if (changed)
+        publishHospitalityChange({ venueId: row.venueId, actorId: actor.id, topic: "orders" });
 }
 
 /** Who takes it out: one of the venue's active staff, or nobody. Not once it has left. */
-export async function assignDriver(orderId: string, driverId: string | null, actor: Actor): Promise<void> {
+export async function assignDriver(
+    orderId: string,
+    driverId: string | null,
+    actor: Actor
+): Promise<void> {
     const row = await deliveryOf(orderId, actor);
     const status = deliveryStatus(row.status);
-    if (deliveryDone(status) || status === "out") throw new HospitalityRefusal("delivery.driverLocked");
+    if (deliveryDone(status) || status === "out")
+        throw new HospitalityRefusal("delivery.driverLocked");
     if (row.driverId === driverId) return;
-    const driver = driverId ? await prisma.hospitalityStaff.findFirst({ where: { id: driverId, ...worksAt(row.venueId), active: true }, select: { id: true, name: true } }) : null;
+    const driver = driverId
+        ? await prisma.hospitalityStaff.findFirst({
+              where: { id: driverId, ...worksAt(row.venueId), active: true },
+              select: { id: true, name: true }
+          })
+        : null;
     if (driverId && !driver) throw new HospitalityRefusal("delivery.noSuchDriver");
     await prisma.$transaction(async (tx) => {
-        await tx.hospitalityDelivery.update({ where: { orderId }, data: { driverId: driver?.id ?? null, driverName: driver?.name ?? "" } });
-        await audit(tx, actor, { venueId: row.venueId, orderId, kind: "delivery.driver", payload: { driverId: driver?.id ?? null, name: driver?.name ?? "" } });
+        await tx.hospitalityDelivery.update({
+            where: { orderId },
+            data: { driverId: driver?.id ?? null, driverName: driver?.name ?? "" }
+        });
+        await audit(tx, actor, {
+            venueId: row.venueId,
+            orderId,
+            kind: "delivery.driver",
+            payload: { driverId: driver?.id ?? null, name: driver?.name ?? "" }
+        });
     });
     publishHospitalityChange({ venueId: row.venueId, actorId: actor.id, topic: "orders" });
 }
 
 /** The customer's details corrected (a wrong door, a later time). The check's label follows the name. */
-export async function editDelivery(orderId: string, details: DeliveryDetails, actor: Actor): Promise<void> {
+export async function editDelivery(
+    orderId: string,
+    details: DeliveryDetails,
+    actor: Actor
+): Promise<void> {
     const row = await deliveryOf(orderId, actor);
     if (deliveryDone(deliveryStatus(row.status))) throw new HospitalityRefusal("delivery.finished");
     await prisma.$transaction(async (tx) => {
         await tx.hospitalityDelivery.update({ where: { orderId }, data: detailsData(details) });
-        await tx.hospitalityOrder.updateMany({ where: { id: orderId, status: { in: LIVE } }, data: { label: details.name } });
-        await audit(tx, actor, { venueId: row.venueId, orderId, kind: "delivery.edit", payload: { name: details.name, address: addressLine(details), wantedAt: details.wantedAt, payment: details.payment } });
+        await tx.hospitalityOrder.updateMany({
+            where: { id: orderId, status: { in: LIVE } },
+            data: { label: details.name }
+        });
+        await audit(tx, actor, {
+            venueId: row.venueId,
+            orderId,
+            kind: "delivery.edit",
+            payload: {
+                name: details.name,
+                address: addressLine(details),
+                wantedAt: details.wantedAt,
+                payment: details.payment
+            }
+        });
     });
     publishHospitalityChange({ venueId: row.venueId, actorId: actor.id, topic: "orders" });
 }
@@ -456,9 +710,14 @@ export async function editDelivery(orderId: string, details: DeliveryDetails, ac
 /** A paid delivery is refunded from the paid checks, never canceled here: the money has to go back first. */
 export async function cancellable(orderId: string, actor: Actor): Promise<void> {
     const row = await deliveryOf(orderId, actor);
-    if (deliveryStatus(row.status) === "delivered") throw new HospitalityRefusal("delivery.finished");
-    const order = await prisma.hospitalityOrder.findUnique({ where: { id: orderId }, select: { status: true, _count: { select: { payments: true } } } });
-    if (order && (order.status === "paid" || order._count.payments > 0)) throw new HospitalityRefusal("delivery.paidCancel");
+    if (deliveryStatus(row.status) === "delivered")
+        throw new HospitalityRefusal("delivery.finished");
+    const order = await prisma.hospitalityOrder.findUnique({
+        where: { id: orderId },
+        select: { status: true, _count: { select: { payments: { where: STANDING } } } }
+    });
+    if (order && (order.status === "paid" || order._count.payments > 0))
+        throw new HospitalityRefusal("delivery.paidCancel");
 }
 
 export interface KnownCustomer {
@@ -480,14 +739,29 @@ export async function findCustomers(venueId: string, phone: string): Promise<Kno
     const rows = await prisma.hospitalityDelivery.findMany({
         where: { venueId, phoneKey: { contains: key } },
         orderBy: { receivedAt: "desc" },
-        select: { name: true, phone: true, street: true, number: true, floor: true, postcode: true, city: true, notes: true, receivedAt: true },
+        select: {
+            name: true,
+            phone: true,
+            street: true,
+            number: true,
+            floor: true,
+            postcode: true,
+            city: true,
+            notes: true,
+            receivedAt: true
+        },
         take: 30
     });
-    return knownAddresses(rows.map(({ receivedAt, ...r }) => ({ ...r, at: receivedAt.toISOString() })));
+    return knownAddresses(
+        rows.map(({ receivedAt, ...r }) => ({ ...r, at: receivedAt.toISOString() }))
+    );
 }
 
 export async function readTerms(venueId: string): Promise<DeliveryTerms> {
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { deliveryFee: true, deliveryFreeOver: true, deliveryMinimum: true } });
+    const venue = await prisma.hospitalityVenue.findUnique({
+        where: { id: venueId },
+        select: { deliveryFee: true, deliveryFreeOver: true, deliveryMinimum: true }
+    });
     if (!venue) throw new HospitalityRefusal("orders.gone");
     return termsOf(venue);
 }
@@ -496,8 +770,16 @@ export async function readTerms(venueId: string): Promise<DeliveryTerms> {
 export async function saveTerms(input: DeliveryTermsInput, actor: Actor): Promise<void> {
     const { venueId, fee, freeOver, minimum } = input;
     await prisma.$transaction(async (tx) => {
-        await tx.hospitalityVenue.update({ where: { id: venueId }, data: { deliveryFee: fee, deliveryFreeOver: freeOver, deliveryMinimum: minimum }, select: { id: true } });
-        await audit(tx, actor, { venueId, kind: "venue.delivery", payload: { fee, freeOver, minimum } });
+        await tx.hospitalityVenue.update({
+            where: { id: venueId },
+            data: { deliveryFee: fee, deliveryFreeOver: freeOver, deliveryMinimum: minimum },
+            select: { id: true }
+        });
+        await audit(tx, actor, {
+            venueId,
+            kind: "venue.delivery",
+            payload: { fee, freeOver, minimum }
+        });
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "menu" });
 }
