@@ -226,8 +226,6 @@ function ChatColumns({ children }: { children: ReactNode }) {
                 // account was just given keys - what was waiting on them opens now.
                 // A device of this account asked for its end-to-end key, or such a request was answered.
                 if (frame.kind === "device-key") window.dispatchEvent(new Event(DEVICE_KEY_EVENT));
-                // A device of this account is gone: the groups drop its leaves now, whoever sends next.
-                if (frame.kind === "devices") void sealedChat.sweepSealedGroups().catch(() => undefined);
                 if (frame.kind === "keys") {
                     if (frame.wanted) sealedChat.answerKeyRequest(frame.channelId);
                     else sealedChat.keysArrived(frame.channelId);

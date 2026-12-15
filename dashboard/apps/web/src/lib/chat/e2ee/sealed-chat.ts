@@ -252,6 +252,16 @@ export async function sealsSendsIn(channelId: string): Promise<boolean> {
     return held ? sealing.sealed : sealing.seals;
 }
 
+/** Whether the server holds a conversation as sealed (`conversationSealed`); false with sealed chat off here or no answer. */
+export async function conversationSealedHere(channelId: string): Promise<boolean> {
+    if (viewer === null) return false;
+    try {
+        return (await sealingIn(channelId)).sealed;
+    } catch {
+        return false;
+    }
+}
+
 /** How long a conversation's sealing answer is kept: a channel made public or private is followed within it. */
 const SEALING_TTL_MS = 60_000;
 type Sealing = { sealed: boolean; seals: boolean; open: boolean };
@@ -1229,8 +1239,19 @@ export async function openSealedVersions(channelId: string, messageId: string, v
     return bytes.map((opened) => (opened ? decodeSealedContent(opened) : null));
 }
 
-let sweeping: Promise<{ rotated: string[]; failed: string[] }> | null = null;
-let sweepAgain = false;
+type SweepResult = { rotated: string[]; failed: string[] };
+type SweepAsk = { only?: readonly string[]; limit?: number };
+
+let sweeping: Promise<SweepResult> | null = null;
+let queuedSweep: { ask: SweepAsk; run: Promise<SweepResult> } | null = null;
+
+/** Two sweep requests as one: every conversation either named, and the larger limit; absent on either side means all. */
+export function mergeSweepAsks(a: SweepAsk, b: SweepAsk): SweepAsk {
+    return {
+        only: a.only && b.only ? [...new Set([...a.only, ...b.only])] : undefined,
+        limit: a.limit !== undefined && b.limit !== undefined ? Math.max(a.limit, b.limit) : undefined
+    };
+}
 
 /**
  * Take every device that should no longer be there - removed, signed out, past the
@@ -1238,23 +1259,33 @@ let sweepAgain = false;
  * device is in, which moves each one to a new epoch (`MlsDevice.sweepRemovals`).
  * Without the user doing anything: it runs when the server says one of the
  * account's devices is gone, and now and then in the background (`scheduleSweep`).
- * Requests that arrive while one runs fold into one more run after it. A page with
- * sealed chat off or no key here does nothing.
+ * Requests that arrive while one runs fold into one more run after it, covering
+ * everything each of them asked for. A page with sealed chat off or no key here
+ * does nothing.
  */
-export function sweepSealedGroups(only?: readonly string[], limit?: number): Promise<{ rotated: string[]; failed: string[] }> {
+export function sweepSealedGroups(only?: readonly string[], limit?: number): Promise<SweepResult> {
     if (viewer === null) return Promise.resolve({ rotated: [], failed: [] });
-    if (sweeping) {
-        sweepAgain = true;
-        return sweeping;
+    if (!sweeping) return startSweep({ only, limit });
+    if (queuedSweep) {
+        queuedSweep.ask = mergeSweepAsks(queuedSweep.ask, { only, limit });
+        return queuedSweep.run;
     }
-    const run = device()
-        .then((mls) => mls.sweepRemovals(only, limit))
+    const queued: { ask: SweepAsk; run: Promise<SweepResult> } = { ask: { only, limit }, run: Promise.resolve({ rotated: [], failed: [] }) };
+    queued.run = sweeping
+        .catch(() => undefined)
+        .then(() => {
+            queuedSweep = null;
+            return startSweep(queued.ask);
+        });
+    queuedSweep = queued;
+    return queued.run;
+}
+
+function startSweep(ask: SweepAsk): Promise<SweepResult> {
+    const run: Promise<SweepResult> = device()
+        .then((mls) => mls.sweepRemovals(ask.only, ask.limit))
         .finally(() => {
-            sweeping = null;
-            if (sweepAgain) {
-                sweepAgain = false;
-                void sweepSealedGroups(only, limit).catch(() => undefined);
-            }
+            if (sweeping === run) sweeping = null;
         });
     sweeping = run;
     return run;

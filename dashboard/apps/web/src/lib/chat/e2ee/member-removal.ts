@@ -42,6 +42,15 @@ export async function rotateAfterRemoval(channelId: string, userIds: readonly st
     }
 }
 
+/** Whether taking somebody out of this group is a removal the server accepts: only a sealed one. */
+export async function groupRemovable(channelId: string): Promise<boolean> {
+    try {
+        return await (await import("./sealed-chat")).conversationSealedHere(channelId);
+    } catch {
+        return false;
+    }
+}
+
 function appDevice(): RemovalDevice {
     return {
         sealed: async (channelId) => {

@@ -43,6 +43,7 @@ const CLASSICAL = /\bEd25519\b|\bed25519\b|\bECDSA\b|RSA-PSS|ristretto|@serenity
 const LISTED: Record<string, string> = {
     "packages/chat-crypto/src/account-key.ts": "Ed25519 account signing pair (authentication); the HPKE pair is X-Wing",
     "packages/chat-crypto/src/device-handover.ts": "Ed25519 trust statements (authentication); the handover is sealed with X-Wing",
+    "packages/chat-crypto/src/hybrid-signature.ts": "Ed25519 half of the hybrid Ed25519 + ML-DSA-65 account signature, and the Ed25519-only form older records carry (authentication)",
     "packages/chat-crypto/src/drive-keys.ts": "Ed25519 Drive record signatures (authentication); keys are wrapped with X-Wing",
     "packages/chat-crypto/src/key-log.ts": "Ed25519 key transparency log heads and handovers (authentication)",
     "packages/chat-crypto/src/message-content.ts": "Ed25519 content and history-key signatures (authentication); history keys are sealed with X-Wing",
@@ -52,9 +53,9 @@ const LISTED: Record<string, string> = {
     "packages/chat-crypto/src/spake2.ts": "SPAKE2 over Ed25519 authenticates a support code; the session secret comes from X-Wing (support-session.ts)",
     "packages/chat-crypto/src/opaque-server.ts": "OPAQUE password sign-in (ristretto255); the account key under the password lock is AES-256 under Argon2id",
     "packages/chat-crypto/src/password-lock.ts": "OPAQUE export key, stretched with Argon2id into an AES-256 lock",
-    "apps/web/src/lib/chat/e2ee/account-key-client.ts": "Ed25519 account signatures (authentication)",
     "apps/web/src/lib/chat/e2ee/account-key-rotation.ts": "Ed25519 rotation statements (authentication)",
     "apps/web/src/lib/chat/e2ee/clear-password-pool.ts": "OPAQUE sign-in worker",
+    "apps/web/src/lib/chat/e2ee/key-log-client.ts": "Ed25519 or hybrid account signing keys compared against key log entries (comparison only)",
     "apps/web/src/lib/chat/e2ee/key-log-handler.ts": "Ed25519 key log (authentication)",
     "apps/web/src/lib/chat/e2ee/key-log.ts": "Ed25519 key log (authentication)",
     "apps/web/src/lib/chat/e2ee/key-rotation-client.ts": "Ed25519 rotation statements (authentication)",

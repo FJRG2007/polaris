@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { existingBrowserDeviceId } from "./mls-browser";
 
 /** What the server answers to `sign-out-risk`. */
 const serverRisk = z.object({ otherDevices: z.number().int().min(0), sealedGroups: z.boolean() });
@@ -53,13 +54,7 @@ export async function signOutLosesHistory(userId: string, sources: SignOutSource
 
 function pageSources(): SignOutSources {
     return {
-        deviceHere: (userId) => {
-            try {
-                return localStorage.getItem("polaris-mls/device/" + userId);
-            } catch {
-                return null;
-            }
-        },
+        deviceHere: existingBrowserDeviceId,
         risk: async (device) => {
             const response = await fetch("/api/e2ee/mls", {
                 method: "POST",

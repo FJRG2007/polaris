@@ -141,13 +141,16 @@ export async function previousAccountKeys(userId: string, held: HeldKey, served?
  * holds. A browser left on an older generation by a rotation on another device
  * tells that from a key somebody substituted.
  */
-async function signedSuccessors(state: KeyState, held: { akVersion: number; signPublicKey: Uint8Array }): Promise<Map<number, account.AccountPublicKeys>> {
+async function signedSuccessors(
+    state: KeyState,
+    held: { akVersion: number; signPublicKey: Uint8Array; hybridSignPublicKey?: Uint8Array }
+): Promise<Map<number, account.AccountPublicKeys>> {
     const proved = new Map<number, account.AccountPublicKeys>();
     const current = publishedOf(state);
     const currentVersion = state.accountKey?.akVersion ?? 0;
     if (!current || currentVersion <= held.akVersion) return proved;
     const rows = (await servedGenerations())?.account ?? [];
-    let signer = held.signPublicKey;
+    let signers = held.hybridSignPublicKey ? [held.signPublicKey, held.hybridSignPublicKey] : [held.signPublicKey];
     for (let version = held.akVersion; version < currentVersion; version++) {
         const row = rows.find((entry) => entry.akVersion === version);
         const nextRow = rows.find((entry) => entry.akVersion === version + 1);
@@ -159,9 +162,17 @@ async function signedSuccessors(state: KeyState, held: { akVersion: number; sign
                   : null;
         if (!row || !next) break;
         const statement = generations.rotationStatement({ userId: state.userId, fromVersion: version, toVersion: version + 1, next });
-        if (!(await verifyAsAccount(new Uint8Array(signer), new Uint8Array(statement), new Uint8Array(fromText(row.handoverSignature))))) break;
+        const signature = fromText(row.handoverSignature);
+        let signed = false;
+        for (const signer of signers) {
+            if (await verifyAsAccount(new Uint8Array(signer), new Uint8Array(statement), new Uint8Array(signature))) {
+                signed = true;
+                break;
+            }
+        }
+        if (!signed) break;
         proved.set(version + 1, next);
-        signer = next.signPublicKey;
+        signers = [next.signPublicKey];
     }
     return proved;
 }
@@ -242,7 +253,7 @@ export async function ownKeyAlarm(): Promise<{ ownId: string; foreign: ReadonlyA
         const foreign = await keyLog.foreignOwnEntries(state.userId, { akVersion: held.akVersion, ...mine });
         if (!foreign) return null;
         // A newer generation this browser's own key signed over to is a rotation, not a substitute.
-        const successors = foreign.length ? await signedSuccessors(state, { akVersion: held.akVersion, signPublicKey: mine.signPublicKey }) : new Map();
+        const successors = foreign.length ? await signedSuccessors(state, { akVersion: held.akVersion, signPublicKey: mine.signPublicKey, hybridSignPublicKey: mine.hybridSignPublicKey }) : new Map();
         const unexplained = foreign.filter((entry) => {
             const signed = entry.userId === state.userId ? successors.get(entry.akVersion) : undefined;
             return !signed || !keyLog.entryMatches(entry, entry.akVersion, signed);

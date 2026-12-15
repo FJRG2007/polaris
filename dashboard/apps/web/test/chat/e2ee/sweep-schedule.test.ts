@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { scheduleSweep, SWEEP_EVERY_MS } from "@/lib/chat/e2ee/sealed-chat";
+import { mergeSweepAsks, scheduleSweep, SWEEP_EVERY_MS } from "@/lib/chat/e2ee/sealed-chat";
 
 const USER = "0190f0a0-0000-7000-8000-0000000000a1";
 
@@ -29,5 +29,13 @@ describe("when the background sweep runs", () => {
 
     it("does nothing where nothing can be remembered", () => {
         expect(scheduleSweep(USER, 1, null)).toBe(false);
+    });
+});
+
+describe("sweeps asked for while one runs", () => {
+    it("fold into one that covers everything each asked for", () => {
+        expect(mergeSweepAsks({ limit: 200 }, {})).toEqual({ only: undefined, limit: undefined });
+        expect(mergeSweepAsks({ only: ["a"], limit: 5 }, { only: ["b", "a"], limit: 9 })).toEqual({ only: ["a", "b"], limit: 9 });
+        expect(mergeSweepAsks({ only: ["a"] }, { limit: 200 })).toEqual({ only: undefined, limit: undefined });
     });
 });

@@ -349,6 +349,18 @@ describe("rotating the account key", () => {
         await keyLogFake.append({ userId, akVersion: 3, ...(await account.accountPublicKeys(account.generateAccountKey())) });
         expect((await client.ownKeyAlarm())?.foreign.map((entry) => entry.akVersion)).toEqual([3]);
     });
+
+    it("follows rotations signed over from a hybrid generation this browser was left on", async () => {
+        await accountOnFirstKey();
+        expect(await rotationClient.rotateAccountKey()).toBe("rotated");
+        // Another browser of the account kept generation 2, published with the hybrid signing key.
+        const other = (await heldOnThisBrowser())!;
+        expect(await rotationClient.rotateAccountKey()).toBe("rotated");
+        expect(await rotationClient.rotateAccountKey()).toBe("rotated");
+        expect(currentKey().akVersion).toBe(4);
+        await deviceLock.createDeviceLock(client.deviceStore(), userId, other.accountKey, 2);
+        expect((await client.ownKeyAlarm())?.foreign).toEqual([]);
+    });
 });
 
 describe("the password lock", () => {
