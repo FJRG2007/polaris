@@ -162,6 +162,8 @@ const HELPER_SOURCE = [
     "public static string Look(bool bring){var page=Page();var before=Say(GetForegroundWindow());if(bring&&page!=IntPtr.Zero){uint p;uint ft=GetWindowThreadProcessId(GetForegroundWindow(),out p);uint me=GetCurrentThreadId();bool a=ft!=0&&ft!=me&&AttachThreadInput(me,ft,true);BringWindowToTop(page);SetForegroundWindow(page);if(a)AttachThreadInput(me,ft,false);Thread.Sleep(300);}",
     "return \"front-before=\"+before+\" | page=\"+Say(page)+\" | front-now=\"+Say(GetForegroundWindow())+\" | page-is-front=\"+(page!=IntPtr.Zero&&GetForegroundWindow()==page);}",
     "public static string Order(){var o=new StringBuilder();int n=0;for(var w=GetTopWindow(IntPtr.Zero);w!=IntPtr.Zero&&n<10;w=GetWindow(w,2)){if(!IsWindowVisible(w))continue;n++;o.Append(\" #\"+n+\" \"+Say(w));}return o.ToString();}",
+    "[DllImport(\"user32.dll\")]static extern bool IsIconic(IntPtr w);",
+    "public static string Browsers(){var o=new StringBuilder();int i=0;for(var w=GetTopWindow(IntPtr.Zero);w!=IntPtr.Zero;w=GetWindow(w,2)){i++;uint p;GetWindowThreadProcessId(w,out p);string n=\"\";try{n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName;}catch{}if(n!=\"chrome\"&&n!=\"msedge\")continue;var t=new StringBuilder(256);GetWindowText(w,t,256);if(t.Length==0)continue;o.Append(\" @\"+i+\" \"+w.ToInt64()+\" vis=\"+IsWindowVisible(w)+\" min=\"+IsIconic(w)+\" [\"+t+\"]\");}return o.ToString();}",
     "public static void Key(int vk,int scan,bool up){keybd_event((byte)vk,(byte)scan,up?2u:0u,UIntPtr.Zero);}",
     "public static void Hotkey(int gap){Key(18,0x38,false);Thread.Sleep(30);Key(32,0x39,false);Thread.Sleep(30);Key(32,0x39,true);if(gap>0)Thread.Sleep(gap);Key(18,0x38,true);}}"
 ].join("");
@@ -175,7 +177,7 @@ const HELPER_LOOP = [
     "    'hotkey' { [DeskLook]::Hotkey([int]$p[1]); 'done' }",
     "    'look' { [DeskLook]::Look($false) }",
     "    'bring' { [DeskLook]::Look($true) }",
-    "    'order' { [DeskLook]::Order() }",
+    "    'order' { [DeskLook]::Order(); [DeskLook]::Browsers() }",
     "  }",
     "  '<<end>>'",
     "}"
@@ -252,7 +254,7 @@ async function pressLauncherKey(launcher: BrowserWindow, altUpAfterMs: number): 
     };
     await ask(`hotkey ${altUpAfterMs}`);
     const shown = await until(() => fired && launcher.isFocused() && !state.focused, 3000);
-    note(`after the key: look named ${await lastHint} | order:${await desktop("order")}`);
+    note(`after the key: look named ${await lastHint} | last page report ${Date.now() - state.seen} ms ago | order:${await desktop("order")}`);
     onKey = null;
     return shown;
 }
