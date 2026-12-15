@@ -35,6 +35,17 @@ describe("control of this computer from a call", () => {
         expect(parseControlBatch([{ t: "move", x: 0, y: 0 }, { t: "nope" }])).toBeNull();
         expect(parseControlBatch(Array.from({ length: 65 }, () => ({ t: "move", x: 0, y: 0 })))).toBeNull();
         expect(parseControlBatch([])).toBeNull();
+        expect(
+            parseControlBatch([
+                { t: "key", code: "ControlLeft", down: false },
+                { t: "key", code: "Pause", down: true },
+                { t: "button", b: 0, down: false }
+            ])
+        ).toEqual([
+            { t: "key", code: "ControlLeft", down: false },
+            { t: "button", b: 0, down: false }
+        ]);
+        expect(parseControlBatch([{ t: "key", code: "toString()", down: true }])).toBeNull();
     });
 
     it("lands the pointer on the shared screen only, and types keys by their place", () => {
@@ -78,5 +89,6 @@ describe("control of this computer from a call", () => {
         expect(INPUT_HELPER_SOURCE.includes("'")).toBe(false);
         expect(inputHelperScript()).toMatch(/::Run\(\)$/);
         expect(INPUT_HELPER_SOURCE).toContain("SendInput(");
+        expect(INPUT_HELPER_SOURCE).toContain("SetProcessDpiAwarenessContext(new IntPtr(-4))");
     });
 });

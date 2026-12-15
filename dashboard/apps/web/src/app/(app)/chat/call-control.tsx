@@ -276,7 +276,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 const shareable = await desktop.available().catch(() => false);
                 return refuse(
                     shareable
-                        ? t("control.stopKeyTaken", { keys: "Ctrl+Alt+End" })
+                        ? t("control.stopKeyTaken", { keys: wire.STOP_KEYS })
                         : t("control.cannotHere")
                 );
             }
@@ -766,7 +766,7 @@ export function ControlStrip() {
                             name: control.nameOf(control.controlledBy)
                         })}
                         <span className="block text-muted-foreground">
-                            {t("control.hotkey", { keys: "Ctrl+Alt+End" })}
+                            {t("control.hotkey", { keys: wire.STOP_KEYS })}
                         </span>
                     </span>
                     <Button

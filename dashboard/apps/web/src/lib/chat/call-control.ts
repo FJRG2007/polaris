@@ -155,6 +155,9 @@ export async function openControlCode(
     }
 }
 
+/** The key on the controlled computer that ends control, as the desktop app registers it. */
+export const STOP_KEYS = "Ctrl+Alt+End";
+
 /** A key press as the controlled computer types it: by its place, so the layout never matters. */
 export function controlKey(code: string): string | null {
     return /^[A-Za-z0-9]{1,24}$/.test(code) ? code : null;

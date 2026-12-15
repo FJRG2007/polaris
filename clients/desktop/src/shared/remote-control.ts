@@ -52,14 +52,25 @@ export function parseControlInput(raw: unknown): ControlInput | null {
     }
 }
 
-/** Every event of a batch, or null when the batch or any event in it is not one. */
+/** A key event well formed but for a key this computer has no scan code for. */
+function unknownKey(raw: unknown): boolean {
+    if (!raw || typeof raw !== "object") return false;
+    const event = raw as Record<string, unknown>;
+    return event["t"] === "key" && typeof event["code"] === "string" && /^[A-Za-z0-9]{1,24}$/.test(event["code"]) && typeof event["down"] === "boolean";
+}
+
+/**
+ * Every event of a batch, or null when the batch or any event in it is not one.
+ * A key with no scan code here is skipped alone, so the key-ups and button-ups
+ * sent beside it still land.
+ */
 export function parseControlBatch(raw: unknown): ControlInput[] | null {
     if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_CONTROL_BATCH) return null;
     const events: ControlInput[] = [];
     for (const item of raw) {
         const event = parseControlInput(item);
-        if (!event) return null;
-        events.push(event);
+        if (event) events.push(event);
+        else if (!unknownKey(item)) return null;
     }
     return events;
 }
