@@ -47,6 +47,8 @@ import {
     CornerDownRight,
     Download,
     FilePlus2,
+    FileText,
+    MoreHorizontal,
     Folder,
     FolderOpen,
     FolderPlus,
@@ -1092,6 +1094,54 @@ function Branch({
     );
 }
 
+/**
+ * What a note row offers on hover: a page inside it, and the row's menu - the
+ * same one a right-click opens, so the two never drift apart. Visible on
+ * keyboard focus too, and always on a touch screen, where nothing hovers.
+ */
+function RowActions({ name, onAdd }: { name: string; onAdd: () => void }) {
+    const t = useTranslations("notes");
+    const reveal =
+        "rounded p-0.5 text-muted-foreground transition-opacity hover:bg-background hover:text-foreground md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100";
+    return (
+        <span className="ms-auto flex shrink-0 items-center">
+            <button
+                type="button"
+                aria-label={t("tree.addPageInside", { name })}
+                title={t("tree.addUnder")}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    onAdd();
+                }}
+                className={reveal}
+            >
+                <Plus className="size-3.5" />
+            </button>
+            <button
+                type="button"
+                aria-label={t("tree.moreFor", { name })}
+                title={t("tree.more")}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    // The row's own menu, opened where the button is.
+                    const box = event.currentTarget.getBoundingClientRect();
+                    event.currentTarget.dispatchEvent(
+                        new MouseEvent("contextmenu", {
+                            bubbles: true,
+                            cancelable: true,
+                            clientX: box.left,
+                            clientY: box.bottom
+                        })
+                    );
+                }}
+                className={reveal}
+            >
+                <MoreHorizontal className="size-3.5" />
+            </button>
+        </span>
+    );
+}
+
 /** Whether a note row has a write still on this device: a clock while it waits
  *  for Polaris, an alert when Polaris did not take it. */
 function OfflineMark({ state }: { state: TreeNote["offline"] }) {
@@ -1215,6 +1265,9 @@ function NoteBranch({
                                 className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 pe-1 text-start"
                             >
                                 <span className="flex min-w-0 items-center gap-1.5">
+                                    <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center text-sm leading-none">
+                                        {note.icon ?? <FileText className="size-3.5 text-muted-foreground" />}
+                                    </span>
                                     {note.pinned && (
                                         <Pin className="size-3 shrink-0 text-primary" />
                                     )}
@@ -1228,13 +1281,19 @@ function NoteBranch({
                                 </span>
                                 {note.excerpt && (
                                     <span
-                                        className="truncate text-xs text-muted-foreground"
+                                        className="truncate ps-[1.375rem] text-xs text-muted-foreground"
                                         title={note.excerpt}
                                     >
                                         {note.excerpt}
                                     </span>
                                 )}
                             </button>
+                        )}
+                        {writable && renaming !== key && (
+                            <RowActions
+                                name={note.title}
+                                onAdd={() => onCreateNote({ spaceId, folderId: note.folderId, parentId: note.id })}
+                            />
                         )}
                     </div>
                 </ContextMenuTrigger>

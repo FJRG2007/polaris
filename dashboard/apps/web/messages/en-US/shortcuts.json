@@ -186,6 +186,10 @@
             "toggleHistory": "Show or hide your sessions",
             "toggleWorkspace": "Show or hide files and changes",
             "help": "Show the shortcuts"
+        },
+        "notes": {
+            "switcher": "Jump to a note",
+            "new": "New note"
         }
     },
     "groups": {
@@ -210,7 +214,8 @@
         "officeSlideList": "Slide list",
         "codeSessions": "Sessions",
         "codeComposer": "Writing",
-        "codePanels": "Panels"
+        "codePanels": "Panels",
+        "notesPages": "Notes"
     },
     "apps": {
         "general": "Everywhere",
@@ -222,6 +227,7 @@
         "databases": "Databases",
         "vault": "Vault",
         "office": "Office",
-        "code": "Polar Code"
+        "code": "Polar Code",
+        "notes": "Notes"
     }
 }

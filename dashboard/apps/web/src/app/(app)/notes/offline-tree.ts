@@ -42,6 +42,8 @@ export interface NoteUpdatePayload {
     readonly title?: string;
     readonly pinned?: boolean;
     readonly archived?: boolean;
+    readonly icon?: string | null;
+    readonly cover?: string | null;
 }
 
 /** A row of the tree, with what this device still holds for it. */
@@ -190,11 +192,18 @@ export function localNote(
     };
 }
 
-/** The title and pin of an update, as a row takes them. */
-function changed(change: NoteUpdatePayload): { title?: string; pinned?: boolean } {
+/** The title, pin, icon and cover of an update, as a row (and the open note) takes them. */
+function changed(change: NoteUpdatePayload): {
+    title?: string;
+    pinned?: boolean;
+    icon?: string | null;
+    cover?: string | null;
+} {
     return {
         ...(change.title !== undefined ? { title: change.title } : {}),
-        ...(change.pinned !== undefined ? { pinned: change.pinned } : {})
+        ...(change.pinned !== undefined ? { pinned: change.pinned } : {}),
+        ...(change.icon !== undefined ? { icon: change.icon } : {}),
+        ...(change.cover !== undefined ? { cover: change.cover } : {})
     };
 }
 

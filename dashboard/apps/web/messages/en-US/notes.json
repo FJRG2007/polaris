@@ -35,7 +35,10 @@
         "delete": "Delete",
         "templates": "Templates",
         "waiting": "Waiting to send",
-        "notSent": "Not sent"
+        "notSent": "Not sent",
+        "addPageInside": "Add a page inside {name}",
+        "more": "More",
+        "moreFor": "More for {name}"
     },
     "notebook": {
         "roles": {
@@ -111,7 +114,7 @@
         "saving": "Saving",
         "unsaved": "Unsaved changes",
         "saved": "Saved <time></time>",
-        "editorPlaceholder": "Type / for a block, @ for somebody, # for a task.",
+        "editorPlaceholder": "Type / for a block, @ for somebody, [[ for a note, # for a task.",
         "deleteTitle": "Delete note",
         "deleteQuestion": "Delete <strong>{name}</strong>?",
         "deleteChildren": "{count, plural, one {One note sits} other {# notes sit}} under this one. They are kept, and move up to where this note was.",
@@ -235,5 +238,29 @@
         "emptyConfirmTitle": "Empty the trash?",
         "emptyConfirmQuestion": "{count, plural, one {# note is} other {# notes are}} deleted for good.",
         "emptyConfirmBody": "This cannot be undone. Notes on a notebook you can only read stay for its members."
+    },
+    "header": {
+        "addIcon": "Add icon",
+        "changeIcon": "Change icon",
+        "removeIcon": "Remove",
+        "typeIcon": "Or type an emoji",
+        "addCover": "Add cover",
+        "changeCover": "Change cover",
+        "removeCover": "Remove cover",
+        "covers": {
+            "dawn": "Dawn",
+            "ocean": "Ocean",
+            "forest": "Forest",
+            "ember": "Ember",
+            "slate": "Slate",
+            "violet": "Violet"
+        }
+    },
+    "switcher": {
+        "title": "Jump to a note",
+        "search": "Search notes by title",
+        "open": "Jump to a note",
+        "create": "New note \"{title}\"",
+        "empty": "No notes yet."
     }
 }

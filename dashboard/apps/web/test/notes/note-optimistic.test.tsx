@@ -121,6 +121,44 @@ describe("a new note", () => {
     });
 });
 
+describe("the page header", () => {
+    it("shows a chosen icon at once and takes it back when refused", async () => {
+        render(<NotesView shelves={shelves} note={note} />, { wrapper: MessagesWrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Add icon" }));
+        const pick = await screen.findByRole("button", { name: String.fromCodePoint(0x1f4a1) });
+        fireEvent.click(pick);
+        await waitFor(() => expect(answers.map((entry) => entry.op)).toEqual(["update"]));
+        expect(answers[0]!.input).toEqual({ noteId: NOTE, icon: String.fromCodePoint(0x1f4a1) });
+        expect(await screen.findByRole("button", { name: "Change icon" })).toBeTruthy();
+        await act(async () => answers[0]!.answer({ error: "Not now." }));
+        expect(await screen.findByText("Not now.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Change icon" })).toBeNull();
+    });
+});
+
+describe("the quick switcher", () => {
+    it("opens on Ctrl+P and opens the note picked by name", async () => {
+        render(<NotesView shelves={shelves} note={note} />, { wrapper: MessagesWrapper });
+        fireEvent.keyDown(window, { key: "p", code: "KeyP", ctrlKey: true });
+        const search = await screen.findByRole("combobox", { name: "Search notes by title" });
+        fireEvent.change(search, { target: { value: "relese" } });
+        expect(await screen.findByRole("option", { name: /Release notes/ })).toBeTruthy();
+        fireEvent.keyDown(search, { key: "Enter" });
+        await waitFor(() => expect(window.location.search).toBe(`?note=${OTHER}`));
+        expect(screen.queryByRole("combobox")).toBeNull();
+    });
+
+    it("makes a note with what was typed when nothing matches", async () => {
+        render(<NotesView shelves={shelves} note={note} />, { wrapper: MessagesWrapper });
+        fireEvent.keyDown(window, { key: "p", code: "KeyP", ctrlKey: true });
+        const search = await screen.findByRole("combobox", { name: "Search notes by title" });
+        fireEvent.change(search, { target: { value: "Quarterly goals" } });
+        fireEvent.keyDown(search, { key: "Enter" });
+        await waitFor(() => expect(answers.map((entry) => entry.op)).toEqual(["create"]));
+        expect((answers[0]!.input as { title: string }).title).toBe("Quarterly goals");
+    });
+});
+
 describe("shelvesAsShown", () => {
     const write = (kind: string, target: string, payload: unknown): AppWrite => ({
         key: `${kind}-${target}`,

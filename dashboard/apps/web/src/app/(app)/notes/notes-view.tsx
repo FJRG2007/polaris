@@ -30,7 +30,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Backlink } from "@/lib/notes/link-service";
 import type { NoteSummary, NoteView } from "@/lib/notes/note-service";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
-import { Badge, Button, ConfirmDeleteDialog, EmptyState, Input, Skeleton } from "@polaris/ui";
+import { NoteHeader } from "./note-header";
+import { QuickSwitcher, type SwitcherNote } from "./quick-switcher";
+import { Badge, Button, ConfirmDeleteDialog, EmptyState, matchShortcut, ShortcutHint, Skeleton } from "@polaris/ui";
 import {
     AlertCircle,
     Archive,
@@ -43,6 +45,7 @@ import {
     Pin,
     PinOff,
     Plus,
+    Search,
     Share2,
     Trash2
 } from "lucide-react";
@@ -165,6 +168,9 @@ export function NotesView({
     // on another for the frame in between.
     const [draftFor, setDraftFor] = useState(note?.id ?? null);
     const [saving, setSaving] = useState(false);
+    // Bumped to put the caret in the text: Enter in the title.
+    const [focusBody, setFocusBody] = useState(0);
+    const [switching, setSwitching] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string; children: number } | null>(null);
     // The note being deleted from this screen: its pending autosave and its
     // unsaved words must not be sent after it, or the server is asked to save a
@@ -411,11 +417,11 @@ export function NotesView({
      * copy of, it is drawn from that copy; from one it does not, the server
      * applies it and the note opens once it is made.
      */
-    const make = async (where: NewNotePlace, templateId: string | null) => {
+    const make = async (where: NewNotePlace, templateId: string | null, named?: string) => {
         setPicking(null);
         setError("");
         const start = templateId ? await keptTemplate(templateId) : null;
-        const base = { title: start?.title || t("tree.untitled"), body: start?.body ?? "", ...where };
+        const base = { title: named || start?.title || t("tree.untitled"), body: start?.body ?? "", ...where };
         if (templateId && !start) {
             const result = await writeNote(NOTE_CREATE, { ...base, templateId }, setError);
             if (result?.error) setError(result.error);
@@ -443,6 +449,20 @@ export function NotesView({
         window.addEventListener(NEW_NOTE_EVENT, onNew);
         return () => window.removeEventListener(NEW_NOTE_EVENT, onNew);
     }, []);
+    // The screen's own keys (`notes.*` in the shortcut list, movable in Settings).
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (event.defaultPrevented) return;
+            const pressed = matchShortcut(event, ["notes.switcher", "notes.new"]);
+            if (!pressed) return;
+            // A plain letter typed into a field is the field's; Ctrl/Cmd+P and Alt+N are not letters.
+            event.preventDefault();
+            if (pressed === "notes.switcher") setSwitching(true);
+            else createRef.current({ spaceId: null, folderId: null });
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, []);
     const askDelete = (noteId: string) => {
         const entry = everything.find((one) => one.id === noteId);
         setConfirmDelete({
@@ -459,9 +479,16 @@ export function NotesView({
      *  open note may be on a shelf that is not the one being browsed. */
     const everything = useMemo(() => shelves.flatMap((shelf) => shelf.notes), [shelves]);
 
+    const switcherNotes = useMemo<SwitcherNote[]>(
+        () =>
+            shelves.flatMap((shelf) =>
+                shelf.notes.map((entry) => ({ ...entry, where: shelf.space?.name ?? t("tree.myNotes") }))
+            ),
+        [shelves, t]
+    );
     const ancestors = useMemo(() => trail(everything, note?.id ?? null), [everything, note?.id]);
     const noteShelf = shelves.find((shelf) => (shelf.space?.id ?? null) === (note?.spaceId ?? null));
-    const shelfName = noteShelf?.space?.name ?? "My notes";
+    const shelfName = noteShelf?.space?.name ?? t("tree.myNotes");
     const managedShelf =
         managing === null ? null : shelves.find((shelf) => (shelf.space?.id ?? "") === managing);
 
@@ -530,40 +557,55 @@ export function NotesView({
                     <EmptyState
                         title={t("view.emptyTitle")}
                         description={t("view.emptyDescription")}
+                        action={
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                                <Button size="sm" onClick={() => create({ spaceId: null, folderId: null })}>
+                                    <Plus className="size-4" />
+                                    {t("tree.newNote")}
+                                </Button>
+                                <Button size="sm" variant="secondary" onClick={() => setSwitching(true)}>
+                                    <Search className="size-4" />
+                                    {t("switcher.open")}
+                                    <ShortcutHint id="notes.switcher" />
+                                </Button>
+                            </div>
+                        }
                     />
                 ) : (
                     <>
-                        <nav
-                            aria-label={t("view.breadcrumb")}
-                            className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
-                        >
-                            <span className="rounded px-1 py-0.5">{shelfName}</span>
-                            <ChevronRight className="size-3 shrink-0" />
-                            {ancestors.map((step) => (
-                                <span key={step.id} className="flex items-center gap-1">
-                                    <button
-                                        type="button"
-                                        title={step.title}
-                                        onClick={() => openNote(step.id)}
-                                        className="max-w-[14rem] truncate rounded px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
-                                    >
-                                        {step.title}
-                                    </button>
-                                    <ChevronRight className="size-3 shrink-0" />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <nav
+                                aria-label={t("view.breadcrumb")}
+                                className="flex min-w-0 flex-[1_1_12rem] flex-wrap items-center gap-1 text-xs text-muted-foreground"
+                            >
+                                <span className="max-w-[10rem] truncate rounded px-1 py-0.5" title={shelfName}>
+                                    {shelfName}
                                 </span>
-                            ))}
-                        </nav>
+                                {ancestors.map((step) => (
+                                    <span key={step.id} className="flex min-w-0 items-center gap-1">
+                                        <ChevronRight className="size-3 shrink-0" aria-hidden />
+                                        <button
+                                            type="button"
+                                            title={step.title}
+                                            onClick={() => openNote(step.id)}
+                                            className="max-w-[14rem] truncate rounded px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            {step.icon ? `${step.icon} ` : ""}
+                                            {step.title}
+                                        </button>
+                                    </span>
+                                ))}
+                                <ChevronRight className="size-3 shrink-0" aria-hidden />
+                                <span
+                                    aria-current="page"
+                                    className="max-w-[16rem] truncate px-1 py-0.5 text-foreground"
+                                    title={title || t("tree.untitled")}
+                                >
+                                    {title || t("tree.untitled")}
+                                </span>
+                            </nav>
 
-                        <div className="flex items-start gap-2">
-                            <Input
-                                value={title}
-                                aria-label={t("view.titleLabel")}
-                                placeholder={t("tree.untitled")}
-                                onChange={(event) => setTitle(event.target.value)}
-                                readOnly={shared === "view"}
-                                bare
-                                className="h-auto flex-1 text-2xl font-semibold"
-                            />
+                            <div className="ms-auto flex shrink-0 flex-wrap items-center gap-0.5">
                             {!shared && (
                                 <button
                                     type="button"
@@ -572,7 +614,7 @@ export function NotesView({
                                     }
                                     title={note.pinned ? t("tree.unpin") : t("tree.pin")}
                                     onClick={() => change({ pinned: !note.pinned })}
-                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     {note.pinned ? (
                                         <PinOff className="size-4" />
@@ -587,13 +629,13 @@ export function NotesView({
                                     aria-label={t("view.moveNote")}
                                     title={t("view.move")}
                                     onClick={() => setMoving(note.id)}
-                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     <Move className="size-4" />
                                 </button>
                             )}
                             {shared ? (
-                                <Badge variant="neutral" className="mt-1.5 shrink-0">
+                                <Badge variant="neutral" className="shrink-0">
                                     {t("view.sharedWithYou")}
                                 </Badge>
                             ) : null}
@@ -605,7 +647,7 @@ export function NotesView({
                                     title={needsServer ? t("view.needsPolaris") : t("view.share")}
                                     disabled={needsServer}
                                     onClick={() => setSharingPeople(note.id)}
-                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
+                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
                                 >
                                     <Share2 className="size-4" />
                                 </button>
@@ -616,7 +658,7 @@ export function NotesView({
                                     aria-label={t("templates.useAsTemplate")}
                                     title={t("templates.useAsTemplate")}
                                     onClick={() => setSavingTemplate(true)}
-                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     <LayoutTemplate className="size-4" />
                                 </button>
@@ -635,7 +677,7 @@ export function NotesView({
                                               `${note.title || "note"}.md`
                                           )
                                 }
-                                className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                                 <Download className="size-4" />
                             </button>
@@ -644,9 +686,8 @@ export function NotesView({
                                     type="button"
                                     aria-label={t("view.archiveNote")}
                                     title={t("tree.archive")}
-                                    onClick={() => change({ archived: true })})
-                                    }
-                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    onClick={() => change({ archived: true })}
+                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     <Archive className="size-4" />
                                 </button>
@@ -657,15 +698,28 @@ export function NotesView({
                                     aria-label={t("view.deleteNote")}
                                     title={t("tree.delete")}
                                     onClick={() => askDelete(note.id)}
-                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-4" />
                                 </button>
                             )}
+                            </div>
                         </div>
 
+                        <NoteHeader
+                            title={title}
+                            icon={note.icon ?? null}
+                            cover={note.cover ?? null}
+                            readOnly={shared === "view"}
+                            onTitle={setTitle}
+                            // A note shared on its own is its title and text to its reader, nothing else.
+                            onIcon={shared ? undefined : (icon) => void write(NOTE_UPDATE, { noteId: note.id, icon })}
+                            onCover={shared ? undefined : (cover) => void write(NOTE_UPDATE, { noteId: note.id, cover })}
+                            onTitleEnter={() => setFocusBody((count) => count + 1)}
+                        />
+
                         <p
-                            className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+                            className="-mt-2 flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
                             aria-live="polite"
                         >
                             {waitingOffline ? (
@@ -780,6 +834,10 @@ export function NotesView({
                             placeholder={t("view.editorPlaceholder")}
                             className="min-h-[24rem] flex-1"
                             foldableHeadings
+                            noteLinks
+                            blockHandles
+                            focusAt={focusBody}
+                            focusWhere="start"
                         />
 
                         <NoteBacklinks backlinks={backlinks} onOpen={openNote} />
@@ -787,6 +845,14 @@ export function NotesView({
                     </>
                 )}
             </div>
+
+            <QuickSwitcher
+                open={switching}
+                onOpenChange={setSwitching}
+                notes={switcherNotes}
+                onOpen={openNote}
+                onCreate={(typed) => void make({ spaceId: null, folderId: null }, null, typed)}
+            />
 
             {/* Outside the open note, so the answer that takes the note away
                 never unmounts the dialog while it is still open. */}
@@ -910,15 +976,15 @@ function placeOf(shelves: readonly ShelfData[], noteId: string) {
 function trail(
     notes: readonly NoteSummary[],
     noteId: string | null
-): { id: string; title: string }[] {
+): { id: string; title: string; icon: string | null }[] {
     if (!noteId) return [];
     const byId = new Map(notes.map((entry) => [entry.id, entry]));
-    const steps: { id: string; title: string }[] = [];
+    const steps: { id: string; title: string; icon: string | null }[] = [];
     let at = byId.get(noteId)?.parentId ?? null;
     while (at) {
         const parent = byId.get(at);
         if (!parent) break;
-        steps.unshift({ id: parent.id, title: parent.title });
+        steps.unshift({ id: parent.id, title: parent.title, icon: parent.icon ?? null });
         at = parent.parentId;
     }
     return steps;

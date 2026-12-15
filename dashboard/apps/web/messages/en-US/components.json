@@ -845,7 +845,8 @@
         "showSource": "Source",
         "showDrawing": "Preview",
         "foldSection": "Fold section",
-        "unfoldSection": "Unfold section"
+        "unfoldSection": "Unfold section",
+        "dragBlock": "Drag to move"
     },
     "picker": {
         "remove": "Remove {name}",

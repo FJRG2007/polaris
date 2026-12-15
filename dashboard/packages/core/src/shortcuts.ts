@@ -60,7 +60,8 @@ export const SHORTCUT_APPS = [
     "databases",
     "vault",
     "office",
-    "code"
+    "code",
+    "notes"
 ] as const;
 
 /** A list's name: one of `SHORTCUT_APPS`, or the list an installed app registered. */
@@ -263,6 +264,11 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
         ["toggleHistory", "codePanels", "polar.code", ["Alt+b"]],
         ["toggleWorkspace", "codePanels", "polar.code", ["Alt+w"]],
         ["help", "codePanels", "polar.code", ["?"]]
+    ]),
+    // The notes screen: jump to any note by name, and start a new one.
+    ...app("notes", [
+        ["switcher", "notesPages", "notes", ["Mod+p"]],
+        ["new", "notesPages", "notes", ["Alt+n"]]
     ])
 ];
 
