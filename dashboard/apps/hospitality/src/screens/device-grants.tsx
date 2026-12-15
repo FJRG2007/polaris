@@ -19,3 +19,20 @@ export function useDeviceCan(capability: DeviceCapability): boolean {
     const grants = useContext(Grants);
     return grants === null || grants.includes(capability);
 }
+
+/** Whether the person signed in holds `hospitality.refunds` (or `hospitality.use`, which grants it); missing reads as yes. */
+const Corrections = createContext<boolean>(true);
+
+export function PersonGrants({ corrections, children }: { corrections: boolean; children: ReactNode }) {
+    return <Corrections.Provider value={corrections}>{children}</Corrections.Provider>;
+}
+
+/**
+ * Whether this screen may correct a check - void a payment, reopen a bill -
+ * the way the server decides it: the device's role takes payments, and the
+ * person signed in may refund, void and discount. A manager's approval is
+ * still asked for on top (lib/approval).
+ */
+export function useMayCorrect(): boolean {
+    return useContext(Corrections) && useDeviceCan("pay");
+}

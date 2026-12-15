@@ -34,6 +34,7 @@ import { StockScreen } from "../../../screens/stock-screen";
 import { CustomersScreen } from "../../../screens/customers-screen";
 import { SettingsScreen } from "../../../screens/settings-screen";
 import { TabFrame } from "../../../screens/frame";
+import { PersonGrants } from "../../../screens/device-grants";
 import { hospitalityScreen } from "../../../screens/sections";
 import { ScreenSkeleton } from "../../../screens/screen-skeleton";
 import { NewVenueDialog } from "../../../screens/new-venue";
@@ -63,11 +64,16 @@ function holdsAny(user: SessionUser, keys: readonly HospitalityPermission[]): Pr
  * or anything it grants. Chained, not awaited: the page waits once, on
  * everything at once (BUG-0203).
  */
-function access(): Promise<{ user: SessionUser; manager: boolean }> {
+function access(): Promise<{ user: SessionUser; manager: boolean; corrections: boolean }> {
     return host.session.requireUser().then((user) =>
-        Promise.all([holdsAny(user, ["hospitality.use", ...BY_USE]), holdsAny(user, ["hospitality.manage", ...BY_MANAGE])]).then(([floor, manager]) =>
+        Promise.all([
+            holdsAny(user, ["hospitality.use", ...BY_USE]),
+            holdsAny(user, ["hospitality.manage", ...BY_MANAGE]),
+            // What the server asks of a correction at the checkout (actions/till), so the screen offers it only then.
+            holdsAny(user, ["hospitality.refunds", "hospitality.use"])
+        ]).then(([floor, manager, corrections]) =>
             // Sends away whoever holds none, the way the coarse check always did.
-            floor || manager ? { user, manager } : host.session.requirePermission(own("hospitality.use")).then(() => ({ user, manager }))
+            floor || manager ? { user, manager, corrections } : host.session.requirePermission(own("hospitality.use")).then(() => ({ user, manager, corrections }))
         )
     );
 }
@@ -78,7 +84,7 @@ export default async function HospitalityPage({ params, searchParams }: { params
     // Only who is asking and what they may open: everything else is the screen's
     // to fetch in the browser. The access checks run at once (BUG-0203) and send
     // away anybody who holds nothing here before anything is drawn.
-    const [{ user, manager }, raw, t, query] = await Promise.all([
+    const [{ user, manager, corrections }, raw, t, query] = await Promise.all([
         access(),
         params.then((all) => all.path),
         hospitalityT(),
@@ -97,6 +103,7 @@ export default async function HospitalityPage({ params, searchParams }: { params
     return (
         <TabFrame title={t(screen.key)} tab={tab} venueKey={venueMemoryKey(user.id)} picker={<VenuePicker manager={manager} />}>
             {creating ? <NewVenueDialog /> : null}
+            <PersonGrants corrections={corrections}>
             <Fragment key={venue}>
             {tab === "menu" ? (
                 <HospitalityScreen manager={manager} />
@@ -130,6 +137,7 @@ export default async function HospitalityPage({ params, searchParams }: { params
                 <ServiceScreen manager={manager} />
             )}
             </Fragment>
+            </PersonGrants>
             <ScreenSkeleton tab={tab} settings={tab === "settings" ? path[1] : undefined} />
         </TabFrame>
     );

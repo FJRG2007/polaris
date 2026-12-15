@@ -34,6 +34,22 @@ venue and then per area.
 | A person who works in two venues                                         | done             | A staff profile keeps its own venue and can also work at others ("Also works at" under their row). One profile, one PIN: they appear in the picker, the PIN screen, the time clock and the hand-over list of every venue they work at. Adding a venue to someone with a PIN asks for it and refuses a PIN somebody there already has, so an approval by PIN still names one person. Clock records and checks stay with the venue they were made at. Old single-venue profiles work as before                                     |
 | Verifactu / TicketBAI record signing per venue                           | deferred (owner) | Deferred until Hospitality and Finance are at 100%; not part of this page: the series and numbering are per venue, the signed record chain is the open item in [hospitality-parity.md](hospitality-parity.md). The AEAT FAQ requires one chain per pair of billing system and taxpayer, independent of series                                                                                                                                                                                                                                                                        |
 
+## Checkout corrections
+
+Everyday mistakes at the till, undone without deleting anything: a correction adds a record next to the original (a void or a refund row, an audit event), never edits or removes the payment. Each one needs a reason from a short list plus an optional note, and a manager (signed in with the refunds permission, or a manager PIN typed on the device). The audit trail keeps who, when, why and who approved. A void before the check is settled and a refund after it are two different things, as at any register: the first leaves the sale as if the payment never happened; the second is money given back on a sale that stands.
+
+| Scenario | Status | How it works here |
+| --- | --- | --- |
+| The bill was asked for and the table wants to add something | done | On the check, "Back to open" (in the bill menu). Reason and manager, then the check is open again with its items; asking for the bill again prints a new one. Audited as `order.unbilled`. |
+| A payment went to the wrong table or the wrong way to pay | done | In the charge dialog, "Charged so far" lists each payment with Void. The money goes back the way it came (cash from the drawer, card as a card refund, gift card balance restored, tab off the tab), the check owes it again and is charged again. The payment stays in the record; a void row names it, once. Audited as `payment.void` |
+| The wrong table was charged, and it is already paid | done | Paid checks -> "Wrong table": the table is restored as it was before it was charged (items, discount, service charge, offers, the tip it had offered again), then the right table is charged as usual. A reopen gives back the whole check per method. Audited as `order.reopen` |
+| A check paid in a shift that is already closed | done | The closed shift's report never changes. The correction is made in today's shift and flagged "after close" in the dialog and in the audit trail |
+| An order belongs on another table | done | Move to another table; onto a table that already has a check, the two merge. A check part-paid in a closed shift cannot merge (move the unpaid items instead) |
+| Split a bill | done | Split by items or evenly; each part is its own payment, and a part can be voided like any other |
+| The shift report after a correction | done | A voided payment counts apart from refunds ("payments voided") and goes back out of the method it was taken in, so the expected cash matches the drawer. The sale counts once, when the check is finally paid |
+| Who may correct | done | The register's role must take payments, and the person needs the refunds permission; without it the button is shown off with the reason. The approval is on top of that |
+| No network at the till | done | Reopening a paid check is queued on the device and replayed with the original ids, so a retry corrects once. Voiding a payment and reopening a bill go to the server on the venue's own network, like charging does |
+
 ## Sources
 
 - Toast, [Create and Assign Revenue Centers](https://support.toasttab.com/en/article/Creating-and-Assigning-Revenue-Centers): table, service-area and device assignment, past reports unchanged by a reassignment, no change mid-order.

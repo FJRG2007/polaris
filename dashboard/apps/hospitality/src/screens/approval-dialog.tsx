@@ -28,13 +28,18 @@ export function ApprovalDialog(props: {
     reasons?: readonly string[];
     /** The step asks no reason (closing the day): only the PIN. */
     noReason?: boolean;
+    /** A correction: an optional note under the reason, kept with it in the audit trail. */
+    withNote?: boolean;
+    /** The reason already picked when the dialog opens (the step names it), still changeable. */
+    defaultReason?: string;
     onClose: () => void;
-    run: (reason: string, pin: string | undefined) => Promise<unknown>;
+    run: (reason: string, pin: string | undefined, note: string) => Promise<unknown>;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
-    const [reason, setReason] = useState("");
+    const [reason, setReason] = useState(props.defaultReason ?? "");
     const [pin, setPin] = useState("");
+    const [note, setNote] = useState("");
     const [pending, setPending] = useState(false);
     const askPin = (props.needsApproval ?? true) && !props.manager;
     const why = props.noReason ? "-" : reason.trim();
@@ -44,7 +49,7 @@ export function ApprovalDialog(props: {
         if (!ready) return;
         setPending(true);
         props
-            .run(why, askPin ? pin : undefined)
+            .run(why, askPin ? pin : undefined, props.withNote ? note.trim() : "")
             .then(props.onClose)
             .catch((caught: Error) => {
                 setPin("");
@@ -68,6 +73,12 @@ export function ApprovalDialog(props: {
                             <Input value={reason} maxLength={120} onChange={(e) => setReason(e.target.value)} aria-required autoFocus />
                         </label>
                     )}
+                    {props.withNote ? (
+                        <label className="flex flex-col gap-1 text-sm">
+                            <span className="font-medium">{t("approval.note")}</span>
+                            <Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder={t("approval.notePlaceholder")} />
+                        </label>
+                    ) : null}
                     {askPin ? (
                         <label className="flex flex-col gap-1 text-sm">
                             <span className="font-medium">{t("approval.pin")} *</span>

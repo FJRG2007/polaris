@@ -17,7 +17,8 @@ import type { PrintOutcome } from "../lib/printing";
 import { parsePrice } from "../model/catalog-csv";
 import { ApprovalDialog } from "./approval-dialog";
 import { useHospitalityFormat } from "./format";
-import { Printer, RotateCcw, Search, Undo2 } from "lucide-react";
+import { ArrowRightLeft, Printer, RotateCcw, Search, Undo2 } from "lucide-react";
+import { useReasons } from "./reason-picker";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { Button, Input, Select, Switch, cn, settingType, useToast } from "@polaris/ui";
 import { printReceiptAction, printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
@@ -35,6 +36,11 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
     const [found, setFound] = useState<PaidCheck[] | null>(null);
     const [refunding, setRefunding] = useState<PaidCheck | null>(null);
     const [reopening, setReopening] = useState<PaidCheck | null>(null);
+    /** Reopening because it was charged on the wrong table: the same step, its reason already picked. */
+    const [wrongTable, setWrongTable] = useState(false);
+    const correctionReasons = useReasons(null, "correction");
+    /** Checks reopened here: shown reopened at once, and back if the server refuses. */
+    const [reopenedHere, setReopenedHere] = useState<ReadonlySet<string>>(new Set());
     /** Checks with a refund or reopen taken offline, waiting for the server to confirm the manager. */
     const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(new Set());
     const awaiting = (id: string) => {
@@ -93,7 +99,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                     </span>
                                 </div>
                                 {c.status === "walkout" ? <Badge>{t("refund.walkoutBadge")}</Badge> : null}
-                                {c.reopenedTo ? <Badge>{t("refund.reopenedBadge")}</Badge> : null}
+                                {c.reopenedTo || reopenedHere.has(c.id) ? <Badge>{t("refund.reopenedBadge")}</Badge> : null}
                                 {c.invoiceNo ? <Badge>{t("invoice.badge")}</Badge> : null}
                                 {unconfirmed.has(c.id) && props.queue.waiting > 0 ? <Badge>{t("offline.pendingBadge")}</Badge> : null}
                                 <span className="shrink-0 font-semibold tabular-nums">{props.money(c.total)}</span>
@@ -102,9 +108,15 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                 <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || left === 0} onClick={() => setRefunding(c)}>
                                     <Undo2 aria-hidden /> {t("refund.title")}
                                 </Button>
-                                <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || Boolean(c.reopenedTo)} onClick={() => setReopening(c)}>
+                                <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || Boolean(c.reopenedTo) || reopenedHere.has(c.id)} onClick={() => { setWrongTable(false); setReopening(c); }}>
                                     <RotateCcw aria-hidden /> {t("refund.reopen")}
                                 </Button>
+                                {/* The usual mistake at the till: this table restored as it was, then the right one charged. */}
+                                {c.place ? (
+                                    <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || Boolean(c.reopenedTo) || reopenedHere.has(c.id)} onClick={() => { setWrongTable(true); setReopening(c); }}>
+                                        <ArrowRightLeft aria-hidden /> {t("correction.wrongTable")}
+                                    </Button>
+                                ) : null}
                                 <Button
                                     className={TOUCH}
                                     variant="outline"
@@ -148,22 +160,43 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
             ) : null}
             {reopening ? (
                 <ApprovalDialog
-                    title={t("refund.reopenTitle", { ticket: reopening.ticketNo ?? "" })}
-                    body={<p className="text-sm text-muted-foreground">{t("refund.reopenHint")}</p>}
+                    title={wrongTable ? t("correction.wrongTableTitle", { place: reopening.place, ticket: reopening.ticketNo ?? "" }) : t("refund.reopenTitle", { ticket: reopening.ticketNo ?? "" })}
+                    body={
+                        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+                            <p>{wrongTable ? t("correction.wrongTableHint", { place: reopening.place }) : t("refund.reopenHint")}</p>
+                            {closedBefore(reopening, checks) ? <p>{t("correction.afterClose")}</p> : null}
+                        </div>
+                    }
                     confirmLabel={t("refund.reopen")}
                     manager={props.manager}
+                    reasons={correctionReasons}
+                    defaultReason={wrongTable ? t("reasons.correction.wrongTable") : undefined}
+                    withNote
                     onClose={() => setReopening(null)}
-                    run={(reason, pin) =>
-                        sendOrQueue(props.queue, { id: reopening.id, kind: "reopen", payload: { orderId: reopening.id, newOrderId: crypto.randomUUID(), reason } }, pin, reopenOrderAction).then((how) => {
-                            if (how === "queued") return awaiting(reopening.id);
-                            toast.show({ title: t("refund.reopened") });
-                            changed();
-                        })
-                    }
+                    run={(reason, pin, note) => {
+                        const check = reopening;
+                        setReopenedHere((all) => new Set(all).add(check.id));
+                        const undo = () => setReopenedHere((all) => { const next = new Set(all); next.delete(check.id); return next; });
+                        return sendOrQueue(props.queue, { id: check.id, kind: "reopen", payload: { orderId: check.id, newOrderId: crypto.randomUUID(), reason, note } }, pin, reopenOrderAction)
+                            .then((how) => {
+                                if (how === "queued") return awaiting(check.id);
+                                toast.show({ title: wrongTable ? t("correction.wrongTableDone", { place: check.place }) : t("refund.reopened") });
+                                changed();
+                            })
+                            .catch((caught: Error) => {
+                                undo();
+                                throw caught;
+                            });
+                    }}
                 />
             ) : null}
         </div>
     );
+}
+
+/** A check found by its ticket number that is not in this shift's list: paid before the last Z. */
+function closedBefore(check: PaidCheck, shift: readonly PaidCheck[] | undefined): boolean {
+    return shift !== undefined && !shift.some((c) => c.id === check.id);
 }
 
 function Badge({ children }: { children: string }) {
@@ -197,6 +230,7 @@ function RefundDialog(props: {
     const t = useHospitalityT();
     const toast = useToast();
     const ways = props.check.refundable;
+    const reasons = useReasons(null, "correction");
     const [way, setWay] = useState(0);
     const [byItem, setByItem] = useState(false);
     const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -221,6 +255,8 @@ function RefundDialog(props: {
             confirmLabel={ready && sum ? `${t("refund.confirm")} ${props.money(sum)}` : t("refund.confirm")}
             manager={props.manager}
             ready={ready}
+            reasons={reasons}
+            withNote
             onClose={props.onClose}
             body={
                 <div className="flex min-w-0 flex-col gap-3">
@@ -277,13 +313,13 @@ function RefundDialog(props: {
                     )}
                 </div>
             }
-            run={(reason, pin) => {
+            run={(reason, pin, note) => {
                 const w = ways[way];
                 if (!w || amount === null) return Promise.reject(new Error(t("refund.tooMuch")));
                 const lineIds = byItem ? [...chosen] : [];
                 const rollback = props.onOptimistic(w, amount, lineIds, tip);
                 const id = crypto.randomUUID();
-                const payload = { id, orderId: props.check.id, method: w.method, accountId: w.accountId, amount, tip, lineIds, reason };
+                const payload = { id, orderId: props.check.id, method: w.method, accountId: w.accountId, amount, tip, lineIds, reason, note };
                 const slip: { printed: PrintOutcome | null } = { printed: null };
                 const send = (p: Record<string, unknown>) => refundAction(p).then((answer) => ((slip.printed = answer.ok ? answer.printed : null), answer));
                 return sendOrQueue(props.queue, { id, kind: "refund", payload }, pin, send)

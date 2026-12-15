@@ -42,8 +42,8 @@ import { ORDER_SENT_EVENT } from "../model/staff-mode";
 import { CameraScanButton, Highlight, NoMatch, ProductSearch, useBarcodeScanner } from "./product-search";
 import { COURSE_KEYS, courseKey, firesNow, nextCourse } from "../model/courses";
 import { minutesSince } from "../model/floor";
-import { useDeviceCan } from "./device-grants";
-import { markBilledAction, printBillAction, printReceiptAction, reopenOrderAction, walkOutAction } from "../actions/till";
+import { useDeviceCan, useMayCorrect } from "./device-grants";
+import { markBilledAction, printBillAction, printReceiptAction, reopenBillAction, reopenOrderAction, walkOutAction } from "../actions/till";
 import type { KitchenPrint } from "../lib/printing";
 import { useKitchenPrintNotice, usePaidNotice, usePrintNotice } from "./print-notice";
 import { useInvoiceOffer } from "./invoice-dialog";
@@ -585,6 +585,13 @@ function OrderPanel(props: {
     const [reopening, setReopening] = useState(false);
     // Paid checks (reopen, walk-out) are the front desk's, not a handheld's.
     const mayChecks = useDeviceCan("checks");
+    /** A bill asked for, going back to an open check: shown open at once, billed again if the server refuses. */
+    const [unbilling, setUnbilling] = useState(false);
+    const [unbilled, setUnbilled] = useState(false);
+    // A new copy of the check from the server says how it stands now: billed again, or open.
+    useEffect(() => setUnbilled(false), [props.order?.version]);
+    const mayCorrect = useMayCorrect();
+    const correctionReasons = useReasons(venue, "correction");
     /** The check paid here a moment ago, while these guests order more: it can be reopened instead. */
     const earlier = props.table.lastPaid && (!props.order || props.order.openedAt >= props.table.lastPaid.closedAt) ? props.table.lastPaid : null;
     /** Guests at the table: the floor fills that many chairs. Kept here until the order exists. */
@@ -1487,6 +1494,15 @@ function OrderPanel(props: {
                             ) : null) : null}
                             {props.order ? (
                                 <>
+                                    {props.order.status === "billed" && !unbilled ? (
+                                        <DropdownMenuItem className={TOUCH} disabled={!mayCorrect} onSelect={() => setUnbilling(true)}>
+                                            <RotateCcw aria-hidden />
+                                            <span className="flex min-w-0 flex-col">
+                                                <span className="truncate">{t("correction.reopenBill")}</span>
+                                                {mayCorrect ? null : <span className="text-xs whitespace-normal text-muted-foreground">{t("correction.notAllowed")}</span>}
+                                            </span>
+                                        </DropdownMenuItem>
+                                    ) : null}
                                     {closable || (props.takeaway && !barTab) || !mayChecks ? null : (
                                         <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={() => setWalking(true)}>
                                             <UserX aria-hidden /> {t("walkout.title")}
@@ -1667,15 +1683,40 @@ function OrderPanel(props: {
                     }
                 />
             ) : null}
+            {unbilling && props.order ? (
+                <ApprovalDialog
+                    title={t("correction.reopenBillTitle")}
+                    body={<p className="text-sm text-muted-foreground">{t("correction.reopenBillHint")}</p>}
+                    confirmLabel={t("correction.reopenBill")}
+                    manager={props.manager}
+                    reasons={correctionReasons}
+                    withNote
+                    onClose={() => setUnbilling(false)}
+                    run={(reason, pin, note) => {
+                        setUnbilled(true);
+                        return unwrap(() => reopenBillAction({ orderId: props.order!.id, version: props.order!.version, reason, note, pin }), t("errors.saveFailed"))
+                            .then(() => {
+                                toast.show({ title: t("correction.billReopened") });
+                                props.onChanged();
+                            })
+                            .catch((caught: Error) => {
+                                setUnbilled(false);
+                                throw caught;
+                            });
+                    }}
+                />
+            ) : null}
             {reopening && earlier ? (
                 <ApprovalDialog
                     title={t("refund.reopenTitle", { ticket: earlier.ticketNo ?? "" })}
                     body={<p className="text-sm text-muted-foreground">{t("refund.reopenHint")}</p>}
                     confirmLabel={t("refund.reopen")}
                     manager={props.manager}
+                    reasons={correctionReasons}
+                    withNote
                     onClose={() => setReopening(false)}
-                    run={(reason, pin) =>
-                        sendOrQueue(queue, { id: earlier.orderId, kind: "reopen", payload: { orderId: earlier.orderId, newOrderId: crypto.randomUUID(), reason } }, pin, reopenOrderAction).then((how) => {
+                    run={(reason, pin, note) =>
+                        sendOrQueue(queue, { id: earlier.orderId, kind: "reopen", payload: { orderId: earlier.orderId, newOrderId: crypto.randomUUID(), reason, note } }, pin, reopenOrderAction).then((how) => {
                             toast.show({ title: t(how === "queued" ? "offline.pendingConfirmation" : "refund.reopened") });
                             props.onChanged();
                         })

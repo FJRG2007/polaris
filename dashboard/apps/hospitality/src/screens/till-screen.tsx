@@ -29,15 +29,17 @@ import { splitBasisKey } from "../model/cash";
 import { givesChange, methodLabel, offeredTips, tenderMethod, tipFor, type Tender } from "../model/tenders";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
-import { ReasonPicker } from "./reason-picker";
+import { ReasonPicker, useReasons } from "./reason-picker";
+import { ApprovalDialog } from "./approval-dialog";
+import { useMayCorrect } from "./device-grants";
 import { seatChosen, seatsOn, toggleSeat } from "../model/seats";
 import { discountShare, mayGive, type DiscountLimits } from "../model/discount-limits";
 import { voidOrderAction } from "../actions/orders";
 import { GiftCardPay } from "./gift-card-pay";
 import { GiftSaleButton } from "./gift-card-issue";
-import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, SplitSquareHorizontal, Wallet, X } from "lucide-react";
+import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, SplitSquareHorizontal, Undo2, Wallet, X } from "lucide-react";
 import { MIXED, chargeTotal, planCharge, type PlannedPayment } from "../model/charge";
-import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
+import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction, voidPaymentAction } from "../actions/till";
 import { usePaidNotice, paidExtras, type PaidExtras } from "./print-notice";
 import { useInvoiceOffer } from "./invoice-dialog";
 import { ClosedMethods, MethodCountFields, VoidSummary, typedCounts } from "./close-counts";
@@ -378,6 +380,7 @@ function Report({ report, money, hideExpected, tenders }: { report: NonNullable<
             ))}
             {report.refunded ? <Row label={t("till.net")} value={money(report.net)} strong /> : null}
             {report.walkouts.count ? <Row label={t("till.walkouts", { count: report.walkouts.count })} value={money(report.walkouts.lost)} /> : null}
+            {report.voidedPayments?.count ? <Row label={t("till.voidedPayments", { count: report.voidedPayments.count })} value={money(-report.voidedPayments.amount)} /> : null}
             {report.unconfirmed?.count ? <Row label={t("till.unconfirmed", { count: report.unconfirmed.count })} value={money(-report.unconfirmed.amount)} strong /> : null}
             {report.offlineRefused ? <Row label={t("till.offlineRefused", { count: report.offlineRefused })} value="" strong /> : null}
             <Row label={t("till.discounts")} value={money(report.discounts)} />
@@ -474,17 +477,28 @@ export function PayDialog(props: {
     const toast = useToast();
     const format = useHospitalityFormat();
     const money = useMoney(props.currency);
-    const left = Math.max(0, props.order.totals.total - props.order.paid);
+    /** Payments voided here: gone from the check at once, and back if the server refuses. */
+    const [voidedIds, setVoidedIds] = useState<ReadonlySet<string>>(new Set());
+    const [voiding, setVoiding] = useState<TakenPayment | null>(null);
+    const mayCorrect = useMayCorrect();
+    const correctionReasons = useReasons(null, "correction");
+    const taken = (props.order.payments ?? []).filter((p) => !voidedIds.has(p.id));
+    const gone = (props.order.payments ?? []).filter((p) => voidedIds.has(p.id));
+    const paid = props.order.paid - gone.reduce((s, p) => s + p.amount, 0);
+    const paidLineIds = props.order.paidLineIds.filter((id) => !gone.some((p) => p.lineIds?.includes(id)));
+    const left = Math.max(0, props.order.totals.total - paid);
     // A set menu's dishes are paid with its line, never as items of their own.
     const live = props.order.lines.filter((l) => l.status !== "void" && !l.setOf);
-    const open = live.filter((l) => !props.order.paidLineIds.includes(l.id));
+    const open = live.filter((l) => !paidLineIds.includes(l.id));
     const [mode, setMode] = useState<PayMode>("whole");
     const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
     // As many parts as guests at the table, the usual case; 2 when nobody counted them.
     const [parts, setParts] = useState(() => Math.min(50, Math.max(2, props.order.covers)));
-    const even = evenShare(props.order.totals.total, props.order.paid, parts);
+    const even = evenShare(props.order.totals.total, paid, parts);
     const [tipPercent, setTipPercent] = useState<number | null>(null);
-    const [tipTyped, setTipTyped] = useState("");
+    // A check reopened from a paid one is charged again with the tip it had, unless someone changes it.
+    const formerTip = props.presetDue === undefined ? (props.order.formerTip ?? 0) : 0;
+    const [tipTyped, setTipTyped] = useState(() => (formerTip > 0 ? (formerTip / 100).toFixed(2) : ""));
     const [tendered, setTendered] = useState("");
     /** The way to pay picked on the tiles; cash until another is tapped. */
     const [method, setMethod] = useState<string>("cash");
@@ -636,6 +650,35 @@ export function PayDialog(props: {
             else next.add(id);
             return next;
         });
+    // Voiding a payment takes the dialog's place (one dialog at a time) and gives it back after.
+    if (voiding) {
+        const v = voiding;
+        const way = methodLabel(v.method, props.tenders ?? [], t);
+        return (
+            <ApprovalDialog
+                title={t("correction.voidTitle", { amount: money(v.amount + v.tip), method: way })}
+                body={<p className="text-sm text-muted-foreground">{t("correction.voidHint", { method: way })}</p>}
+                confirmLabel={t("correction.voidConfirm")}
+                manager={props.manager ?? false}
+                reasons={correctionReasons}
+                withNote
+                onClose={() => setVoiding(null)}
+                run={(reason, pin, note) => {
+                    setVoidedIds((all) => new Set(all).add(v.id));
+                    return unwrap(() => voidPaymentAction({ id: crypto.randomUUID(), paymentId: v.id, reason, note, pin }), t("errors.saveFailed"))
+                        .then(() => toast.show({ title: t("correction.voided", { amount: money(v.amount + v.tip) }) }))
+                        .catch((caught: Error) => {
+                            setVoidedIds((all) => {
+                                const next = new Set(all);
+                                next.delete(v.id);
+                                return next;
+                            });
+                            throw caught;
+                        });
+                }}
+            />
+        );
+    }
     return (
         <Dialog open onOpenChange={(isOpen) => !isOpen && props.onClose()}>
             <DialogContent className="flex flex-col overflow-hidden sm:max-w-md">
@@ -664,6 +707,15 @@ export function PayDialog(props: {
                 ) : (
                 <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto">
                     <TaxRows totals={props.order.totals} money={money} />
+                    {taken.length > 0 ? (
+                        <TakenPayments
+                            payments={taken}
+                            money={money}
+                            label={(m) => methodLabel(m, props.tenders ?? [], t)}
+                            mayVoid={mayCorrect}
+                            onVoid={setVoiding}
+                        />
+                    ) : null}
                     {props.customerScreen !== false && <CustomerScreenPicker screen={screen} onChange={setScreen} />}
                     <div className={cn("grid grid-cols-3 gap-2", props.presetDue !== undefined && "hidden")} role="group" aria-label={t("pay.modeLabel")}>
                         {(["whole", "items", "even"] as const).map((m) => (
@@ -849,6 +901,45 @@ export function PayDialog(props: {
  * off. Anyone on the floor asks; above what the waiters may give alone (the
  * venue's caps), someone whose role covers it types their PIN here.
  */
+type TakenPayment = NonNullable<OrderView["payments"]>[number];
+
+/**
+ * What has been charged on the check so far, one row per payment, each with
+ * the way to take it back: the wrong table or the wrong way to pay. Without
+ * the permission to correct a check the button is there and off, and says why.
+ */
+function TakenPayments(props: { payments: readonly TakenPayment[]; money: (c: number) => string; label: (method: string) => string; mayVoid: boolean; onVoid: (p: TakenPayment) => void }) {
+    const t = useHospitalityT();
+    return (
+        <section className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2" aria-label={t("correction.taken")}>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("correction.taken")}</h3>
+            <ul className="flex min-w-0 flex-col divide-y divide-border/60">
+                {props.payments.map((p) => (
+                    <li key={p.id} className="flex min-w-0 flex-wrap items-center gap-2 py-1.5">
+                        <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate text-sm font-medium" title={props.label(p.method)}>{props.label(p.method)}</span>
+                            {p.byName ? <span className="truncate text-xs text-muted-foreground" title={p.byName}>{p.byName}</span> : null}
+                        </span>
+                        <span className="shrink-0 text-sm tabular-nums">{props.money(p.amount + p.tip)}</span>
+                        <Button
+                            className={TOUCH}
+                            size="sm"
+                            variant="outline"
+                            disabled={!props.mayVoid}
+                            aria-disabled={!props.mayVoid}
+                            title={props.mayVoid ? undefined : t("correction.notAllowed")}
+                            onClick={() => props.mayVoid && props.onVoid(p)}
+                        >
+                            <Undo2 aria-hidden /> {t("correction.void")}
+                        </Button>
+                    </li>
+                ))}
+            </ul>
+            {props.mayVoid ? null : <p className="text-xs text-muted-foreground">{t("correction.notAllowed")}</p>}
+        </section>
+    );
+}
+
 export function DiscountDialog(props: {
     orderId: string;
     version?: number;
