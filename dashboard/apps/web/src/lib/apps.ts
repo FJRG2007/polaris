@@ -3648,7 +3648,7 @@ export function pluginSubapp(id: string, nav: PluginNav | null): AppSubapp {
                 PLUGIN_GROUP_ICONS[group.look],
                 []
             ),
-            group: "Settings"
+            group: "Device"
         }))
     ];
     return {

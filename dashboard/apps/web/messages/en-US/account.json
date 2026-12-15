@@ -2943,6 +2943,8 @@
         },
         "pages": {
             "title": "Pages",
+            "menu": "Actions for {name}",
+            "hint": "Your device's pages. Open a page's menu, or right-click it, to rename, move, duplicate or delete it.",
             "numbered": "Page {page}",
             "add": "Add a page",
             "rename": "Rename",

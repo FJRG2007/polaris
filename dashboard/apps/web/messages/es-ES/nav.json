@@ -232,6 +232,7 @@
         }
     },
     "labels": {
+        "Device": "Dispositivo",
         "Device plugins": "Plugins de equipos",
         "Network filter": "Filtro de red",
         "Your terminals": "Tus terminales",

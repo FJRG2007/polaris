@@ -232,6 +232,7 @@
         }
     },
     "labels": {
+        "Device": "Device",
         "Device plugins": "Device plugins",
         "Network filter": "Network filter",
         "Your terminals": "Your terminals",

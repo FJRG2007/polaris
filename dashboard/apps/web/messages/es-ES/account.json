@@ -2943,6 +2943,8 @@
         },
         "pages": {
             "title": "Páginas",
+            "menu": "Acciones de {name}",
+            "hint": "Las páginas de tu dispositivo. Abre el menú de una página, o haz clic derecho en ella, para renombrarla, moverla, duplicarla o eliminarla.",
             "numbered": "Página {page}",
             "add": "Añadir página",
             "rename": "Renombrar",
