@@ -211,25 +211,31 @@ function methods(venueId: string, range: ReportRange): Prisma.Sql {
         SELECT p.method, COUNT(*)::int AS count, SUM(p.amount + p.rounding)::bigint AS amount, SUM(p.tip)::bigint AS tips
         FROM "HospitalityPayment" p JOIN "HospitalityOrder" o ON o.id = p."orderId"
         WHERE ${closed(venueId, ["paid"], range.start, range.end)}
+          -- A payment voided before the check was paid never paid it (lib/corrections).
+          AND NOT EXISTS (SELECT 1 FROM "HospitalityRefund" v WHERE v."paymentId" = p.id)
         GROUP BY p.method`;
 }
 
 function walkouts(venueId: string, range: ReportRange): Prisma.Sql {
     return Prisma.sql`
         SELECT COUNT(*)::int AS count,
-               COALESCE(SUM(o.total - COALESCE((SELECT SUM(p.amount + p.rounding) FROM "HospitalityPayment" p WHERE p."orderId" = o.id), 0)), 0)::bigint AS lost
+               COALESCE(SUM(o.total - COALESCE((SELECT SUM(p.amount + p.rounding) FROM "HospitalityPayment" p WHERE p."orderId" = o.id
+                   AND NOT EXISTS (SELECT 1 FROM "HospitalityRefund" v WHERE v."paymentId" = p.id)), 0)), 0)::bigint AS lost
         FROM "HospitalityOrder" o
         WHERE ${closed(venueId, ["walkout"], range.start, range.end)}`;
 }
 
-/** Money given back in `[start, end)` at the venue, whenever its check was paid. */
+/**
+ * Money given back in `[start, end)` at the venue, whenever its check was paid.
+ * A payment voided on a check still open is left out: the check's sale counts once, when it was paid.
+ */
 function refunds(venueId: string, start: Date, end: Date, cap: number): Prisma.Sql {
     return Prisma.sql`
         SELECT r.kind, r.method, r.reason, COUNT(*)::int AS count, SUM(r.amount)::bigint AS amount,
                SUM(CASE WHEN r.kind = 'reopen' THEN 0 ELSE SUM(r.amount) END) OVER ()::bigint AS "allRefunds",
                SUM(CASE WHEN r.kind = 'reopen' THEN SUM(r.amount) ELSE 0 END) OVER ()::bigint AS "allReopened"
         FROM "HospitalityRefund" r JOIN "HospitalityOrder" o ON o.id = r."orderId"
-        WHERE o."venueId" = ${venueId}::uuid AND r."createdAt" >= ${start} AND r."createdAt" < ${end}
+        WHERE o."venueId" = ${venueId}::uuid AND r."createdAt" >= ${start} AND r."createdAt" < ${end} AND r.kind <> 'void'
         GROUP BY r.kind, r.method, r.reason
         ORDER BY amount DESC
         LIMIT ${cap}`;
@@ -255,7 +261,7 @@ function summary(venueId: string, start: Date, end: Date): Prisma.Sql {
     return Prisma.sql`
         SELECT COUNT(*)::int AS orders, COALESCE(SUM(o.total), 0)::bigint AS sales, COALESCE(SUM(o.covers), 0)::bigint AS covers,
                (SELECT COALESCE(SUM(r.amount), 0) FROM "HospitalityRefund" r JOIN "HospitalityOrder" x ON x.id = r."orderId"
-                WHERE x."venueId" = ${venueId}::uuid AND r."createdAt" >= ${start} AND r."createdAt" < ${end})::bigint AS refunded
+                WHERE x."venueId" = ${venueId}::uuid AND r."createdAt" >= ${start} AND r."createdAt" < ${end} AND r.kind <> 'void')::bigint AS refunded
         FROM "HospitalityOrder" o
         WHERE ${closed(venueId, ["paid"], start, end)}`;
 }

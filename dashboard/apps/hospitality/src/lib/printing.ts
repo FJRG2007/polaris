@@ -26,7 +26,7 @@ import { loadStations } from "./stations";
 import { DIRECT, DIRECT_ROUTE, stationKindOf, stationLabel, stationPrepMode, stepsOf } from "../model/stations";
 import { noteFor, readNoteTarget } from "../model/check-note";
 import { prisma, type Prisma } from "@polaris/db";
-import type { Actor } from "./audit";
+import { STANDING, type Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -495,7 +495,7 @@ export async function printableOrder(orderId: string) {
         select: {
             venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, noteTarget: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true, channel: true, areaId: true,
             lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true, setOf: true, setName: true }, orderBy: { createdAt: "asc" } },
-            payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
+            payments: { where: STANDING, select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
     });
     if (!order) return null;

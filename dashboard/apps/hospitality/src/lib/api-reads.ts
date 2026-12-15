@@ -11,7 +11,7 @@
  */
 
 import { Prisma, prisma } from "@polaris/db";
-import { LIVE } from "./audit";
+import { LIVE, STANDING } from "./audit";
 import { lineView, readDiscount } from "./orders";
 import { channelOf } from "../model/availability";
 import { lineTotal, orderTotals } from "../model/pricing";
@@ -168,8 +168,8 @@ export async function readApiOrder(orderId: string, userId: string): Promise<Api
         where: { id: orderId },
         include: {
             lines: { orderBy: { createdAt: "asc" }, take: 2000 },
-            payments: { orderBy: { createdAt: "asc" }, take: 500 },
-            refunds: { orderBy: { createdAt: "asc" }, take: 500 },
+            payments: { where: STANDING, orderBy: { createdAt: "asc" }, take: 500 },
+            refunds: { where: { kind: { not: "void" } }, orderBy: { createdAt: "asc" }, take: 500 },
             invoices: { orderBy: { issuedAt: "asc" }, select: { id: true, kind: true, number: true }, take: 50 }
         }
     });

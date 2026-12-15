@@ -15,6 +15,7 @@ import { stationKindOf, stationLabel, stationPrepMode, type PrepMode, type Stati
 import * as till from "../lib/till";
 import * as accounts from "../lib/accounts";
 import * as refunds from "../lib/refunds";
+import * as corrections from "../lib/corrections";
 import * as printing from "../lib/printing";
 import * as pass from "../lib/kitchen-pass";
 import * as messages from "../lib/kitchen-messages";
@@ -28,7 +29,7 @@ import { venueOnly } from "../model/order-schemas";
 import { backupPrinterInput, deviceJobsInput, printerInput, printerOnly, printerUpdateInput, printRefundInput, reassignInput, settleJobInput, stationPrinterInput, tillPrinterInput, virtualOnly, virtualPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import type { RecentTicket } from "../model/recent-bumps";
-import { accountInput, cashMoveInput, closedShiftsInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, noSaleInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
+import { accountInput, cashMoveInput, closedShiftsInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, noSaleInput, orderOnly, payInput, refundInput, reopenInput, reopenBillInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, voidPaymentInput, walkOutInput } from "../model/till-schemas";
 
 export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets: till.KitchenTicket[] }>> {
     const input = kitchenInput.safeParse(raw);
@@ -230,6 +231,20 @@ export async function reopenOrderAction(raw: unknown): Promise<Outcome<{ orderId
 }
 
 /** A table that left without paying. */
+/** A payment on a check still open taken back, with a reason and a manager (lib/corrections). */
+export async function voidPaymentAction(raw: unknown): Promise<Outcome<{ due: number }>> {
+    const input = voidPaymentInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.refunds", (user) => corrections.voidPayment(input.data, user, approver(user, input.data.pin)), "pay");
+}
+
+/** A bill already asked for, back to an open check, with a reason and a manager. */
+export async function reopenBillAction(raw: unknown): Promise<Outcome<object>> {
+    const input = reopenBillInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.refunds", async (user) => (await corrections.reopenBill(input.data, user, approver(user, input.data.pin)), {}), "pay");
+}
+
 export async function walkOutAction(raw: unknown): Promise<Outcome<{ lost: number }>> {
     const input = walkOutInput.safeParse(raw);
     if (!input.success) return invalid();

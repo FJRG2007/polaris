@@ -19,11 +19,11 @@
 import { z } from "zod";
 import { lineTotal, type PricedLine } from "./pricing";
 
-export const VOID_KINDS = ["lineVoid", "checkVoid", "reopen", "refund", "comp", "discount", "walkout"] as const;
+export const VOID_KINDS = ["lineVoid", "checkVoid", "reopen", "refund", "paymentVoid", "billReopen", "comp", "discount", "walkout"] as const;
 export type VoidKind = (typeof VOID_KINDS)[number];
 
 /** The audit kinds the log is read from. */
-export const VOID_AUDIT_KINDS = ["line.remove", "order.void", "order.reopen", "order.refund", "order.discount", "order.walkout"] as const;
+export const VOID_AUDIT_KINDS = ["line.remove", "order.void", "order.reopen", "order.refund", "payment.void", "order.unbilled", "order.discount", "order.walkout"] as const;
 
 /** A discount of the whole line or check: a comp is one that takes all of it. */
 export const COMP_BP = 10_000;
@@ -85,6 +85,8 @@ const reopened = z
     .passthrough();
 const refunded = z.object({ reason: z.string().default(""), amount: int, ticketNo: z.string().nullish(), approvedBy: approved }).passthrough();
 const discounted = z.object({ discount, approvedBy: approved, off: int.optional(), gross: int.optional(), what: z.string().optional() }).passthrough();
+const paymentVoided = z.object({ reason: z.string().default(""), amount: int, tip: int.default(0), approvedBy: approved }).passthrough();
+const unbilled = z.object({ reason: z.string().default(""), approvedBy: approved }).passthrough();
 const walked = z.object({ reason: z.string().default(""), lost: int, approvedBy: approved }).passthrough();
 
 /** What a removed line was worth: the one pricing function, on the line as it was stored. */
@@ -139,6 +141,16 @@ export function voidEntry(row: AuditRow): VoidEntry | null {
             const p = refunded.safeParse(row.payload);
             if (!p.success) return null;
             return { ...base, kind: "refund", approvedBy: p.data.approvedBy?.name ?? null, what: "", reason: p.data.reason, amount: p.data.amount, ticketNo: p.data.ticketNo ?? null };
+        }
+        case "payment.void": {
+            const p = paymentVoided.safeParse(row.payload);
+            if (!p.success) return null;
+            return { ...base, kind: "paymentVoid", approvedBy: p.data.approvedBy?.name ?? null, what: "", reason: p.data.reason, amount: p.data.amount + p.data.tip, ticketNo: null };
+        }
+        case "order.unbilled": {
+            const p = unbilled.safeParse(row.payload);
+            if (!p.success) return null;
+            return { ...base, kind: "billReopen", approvedBy: p.data.approvedBy?.name ?? null, what: "", reason: p.data.reason, amount: 0, ticketNo: null };
         }
         case "order.discount": {
             const p = discounted.safeParse(row.payload);

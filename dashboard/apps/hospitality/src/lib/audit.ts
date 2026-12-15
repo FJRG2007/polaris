@@ -36,6 +36,14 @@ export function ownVenue(actor: Actor, venueId: string | null | undefined): void
 
 export const LIVE = ["open", "billed"];
 
+/**
+ * The payments that still stand on a check: a payment voided while the check
+ * was open (lib/corrections) stays as it was written and is left out of what
+ * the check has been paid. The shift's report reads every payment and every
+ * void, so the money of both is counted where it moved.
+ */
+export const STANDING = { voided: { is: null } } satisfies Prisma.HospitalityPaymentWhereInput;
+
 export interface AuditEntry {
     readonly venueId: string;
     readonly kind: string;

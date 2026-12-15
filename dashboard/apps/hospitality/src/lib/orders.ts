@@ -32,7 +32,7 @@ import { effectiveRate, readRates } from "../model/tax-presets";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import type { HospitalityKey } from "../../messages";
-import { audit, LIVE, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
+import { audit, LIVE, nextNumber, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
 import { pickupKey, pickupLabel } from "../model/pickup";
 import {
     heldTables,
@@ -191,6 +191,10 @@ export interface OrderView {
     readonly paid: number;
     /** Lines already paid for by item, so a split shows only what is left. */
     readonly paidLineIds: string[];
+    /** The payments taken on it so far (a voided one is left out); absent on a cached copy. */
+    readonly payments?: ReadonlyArray<{ id: string; method: string; amount: number; tip: number; lineIds?: string[]; byName: string; at: string }>;
+    /** Reopened from a paid check: the tip that check was paid with (0 for none); absent on a cached copy. */
+    readonly formerTip?: number;
     /** Sent back with a change, so a change made on a stale view is refused. */
     readonly version: number;
     readonly updatedByName: string;
@@ -335,7 +339,12 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 orderBy: { openedAt: "asc" },
                 include: {
                     lines: { orderBy: { createdAt: "asc" } },
-                    payments: { select: { amount: true, rounding: true, lineIds: true } }
+                    // The payments that stand: one voided on the check (lib/corrections) no longer pays it.
+                    payments: {
+                        where: STANDING,
+                        select: { id: true, method: true, amount: true, rounding: true, tip: true, lineIds: true, byName: true, createdAt: true },
+                        orderBy: { createdAt: "asc" }
+                    }
                 },
                 take: 500
             }),
@@ -430,6 +439,18 @@ export async function readService(venueId: string): Promise<ServiceView> {
     const deliveries = await briefsOf(
         orders.filter((o) => o.channel === "delivery").map((o) => o.id)
     );
+    // A check reopened from a paid one: the tip it was paid with, offered again when it is charged.
+    const reopenedFrom = orders.flatMap((o) => (o.reopenedFrom ? [o.reopenedFrom] : []));
+    const formerTips = new Map(
+        (reopenedFrom.length > 0
+            ? await prisma.hospitalityPayment.groupBy({
+                  by: ["orderId"],
+                  where: { orderId: { in: reopenedFrom }, ...STANDING },
+                  _sum: { tip: true }
+              })
+            : []
+        ).map((r) => [r.orderId, r._sum.tip ?? 0])
+    );
     // The customers named on open checks, for the name on each (a venue with none asks nothing).
     const customerIds = [...new Set(orders.flatMap((o) => (o.customerId ? [o.customerId] : [])))];
     const customers =
@@ -515,6 +536,16 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 // A cash rounding settles its part of the check like money does.
                 paid: order.payments.reduce((sum, p) => sum + p.amount + p.rounding, 0),
                 paidLineIds: order.payments.flatMap((p) => p.lineIds),
+                payments: order.payments.map((p) => ({
+                    id: p.id,
+                    method: p.method,
+                    amount: p.amount + p.rounding,
+                    tip: p.tip,
+                    lineIds: p.lineIds,
+                    byName: p.byName,
+                    at: p.createdAt.toISOString()
+                })),
+                formerTip: order.reopenedFrom ? (formerTips.get(order.reopenedFrom) ?? 0) : 0,
                 version: order.version,
                 updatedByName: order.updatedByName,
                 pickupNo: order.pickupNo ?? null,
@@ -2219,7 +2250,7 @@ export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve
             status: true,
             total: true,
             lines: { where: { status: { not: "void" } } },
-            _count: { select: { payments: true } },
+            _count: { select: { payments: { where: STANDING } } },
             channel: true
         }
     });

@@ -22,7 +22,7 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { readDiscount, readModifiers } from "./orders";
-import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
+import { audit, LIVE, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
 import { venueOnShelf } from "./shelf";
 import { orderTotals, type Discount } from "../model/pricing";
 import type { GroupInput, ProgramInput, RedeemInput } from "../model/customer-schemas";
@@ -144,7 +144,7 @@ export async function setLoyaltyGroup(input: GroupInput, actor: Actor): Promise<
 const REWARD_ORDER = {
     id: true, venueId: true, status: true, customerId: true, discount: true, taxIncluded: true, serviceBp: true,
     rewardKind: true, rewardLineId: true, rewardUnits: true,
-    payments: { select: { id: true }, take: 1 },
+    payments: { where: STANDING, select: { id: true }, take: 1 },
     lines: { select: { id: true, productId: true, unitPrice: true, quantity: true, taxRateBp: true, modifiers: true, discount: true, status: true, promoOff: true, surcharge: true } }
 } as const;
 

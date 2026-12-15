@@ -171,6 +171,8 @@ export const refundInput = z
         tip: cents.default(0),
         lineIds: z.array(id).max(200).default([]),
         reason: approvalReason,
+        /** What the reason picked does not say; kept in the audit trail with it. */
+        note: z.string().trim().max(200).default(""),
         pin: approvalPin,
         offlineAt
     })
@@ -180,8 +182,22 @@ export const refundInput = z
 export type RefundInput = z.infer<typeof refundInput>;
 
 /** A paid check opened again: its money given back, its lines on a new check (`newOrderId`, the device's). */
-export const reopenInput = z.object({ orderId: id, newOrderId: id, reason: approvalReason, pin: approvalPin, offlineAt });
+export const reopenInput = z.object({ orderId: id, newOrderId: id, reason: approvalReason, note: z.string().trim().max(200).default(""), pin: approvalPin, offlineAt });
 export type ReopenInput = z.infer<typeof reopenInput>;
+
+/** What a correction adds to its reason: optional, kept in the audit trail with it. */
+const correctionNote = z.string().trim().max(200).default("");
+
+/**
+ * A payment on a check still open taken back (the wrong table, the wrong way
+ * to pay): `id` is the device's, so a retry voids once.
+ */
+export const voidPaymentInput = z.object({ id, paymentId: id, reason: approvalReason, note: correctionNote, pin: approvalPin });
+export type VoidPaymentInput = z.infer<typeof voidPaymentInput>;
+
+/** A bill already asked for, back to an open check. */
+export const reopenBillInput = z.object({ orderId: id, version: z.number().int().min(0).optional(), reason: approvalReason, note: correctionNote, pin: approvalPin });
+export type ReopenBillInput = z.infer<typeof reopenBillInput>;
 
 /** A table that left without paying (or paying part): what is left is written off. */
 export const walkOutInput = z.object({ orderId: id, version: z.number().int().min(0).optional(), reason: approvalReason, pin: approvalPin });

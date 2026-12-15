@@ -25,7 +25,7 @@ import { allergenClash, allergenList, type Allergen } from "../model/allergens";
 import type { Approver, ApproveDiscount } from "./approval";
 import { discountShare, readLimits } from "../model/discount-limits";
 import { HospitalityRefusal } from "./outcome";
-import { audit, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
+import { audit, nextNumber, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
 import * as events from "./events";
 import { tellZClosed } from "./manager-alerts";
 import { publishHospitalityChange } from "./live";
@@ -485,7 +485,8 @@ export async function pay(
         await touchOrder(tx, input.orderId, actor);
         const order = await tx.hospitalityOrder.findUniqueOrThrow({
             where: { id: input.orderId },
-            include: { lines: true, payments: true }
+            // A payment voided while the check was open is no longer part of what it was paid.
+            include: { lines: true, payments: { where: STANDING } }
         });
         const totals = orderTotals(
             order.lines.map((l) => ({
@@ -631,7 +632,7 @@ export async function pay(
     // Nothing new: answer the order as it stands.
     const now = await prisma.hospitalityOrder.findUniqueOrThrow({
         where: { id: input.orderId },
-        include: { lines: true, payments: { select: { amount: true, rounding: true } } }
+        include: { lines: true, payments: { where: STANDING, select: { amount: true, rounding: true } } }
     });
     const totals = orderTotals(
         now.lines.map((l) => ({
@@ -897,7 +898,7 @@ async function reportOf(shift: {
     ] = await Promise.all([
         prisma.hospitalityOrder.findMany({
             where: { shiftId: shift.id },
-            include: { lines: true, payments: { select: { amount: true, rounding: true } } },
+            include: { lines: true, payments: { where: STANDING, select: { amount: true, rounding: true } } },
             take: 10_000
         }),
         prisma.hospitalityPayment.findMany({
@@ -923,7 +924,7 @@ async function reportOf(shift: {
         }),
         prisma.hospitalityRefund.findMany({
             where: { shiftId: shift.id },
-            select: { method: true, amount: true, tip: true, confirmation: true }
+            select: { kind: true, method: true, amount: true, tip: true, confirmation: true }
         }),
         prisma.hospitalityAuditEvent.count({
             where: { shiftId: shift.id, kind: "offline.refused" }
@@ -1049,7 +1050,7 @@ export async function carriedOver(venueId: string): Promise<{ count: number; due
             taxIncluded: true,
             serviceBp: true,
             lines: true,
-            payments: { select: { amount: true, rounding: true } }
+            payments: { where: STANDING, select: { amount: true, rounding: true } }
         },
         take: 10_000
     });

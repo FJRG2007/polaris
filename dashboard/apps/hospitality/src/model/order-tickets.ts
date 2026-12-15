@@ -598,6 +598,7 @@ function reportRows(report: ShiftReport, say: ShiftSay, locale: string, named?: 
         ...report.refunds.map((r) => ({ label: say("till.refunds", { method: method(r.method) }), amount: -r.amount })),
         ...(report.refunded ? [{ label: say("till.net"), amount: report.net, bold: true }] : []),
         ...(report.walkouts.count ? [{ label: say("till.walkouts", { count: report.walkouts.count }), amount: report.walkouts.lost }] : []),
+        ...(report.voidedPayments?.count ? [{ label: say("till.voidedPayments", { count: report.voidedPayments.count }), amount: -report.voidedPayments.amount }] : []),
         ...(report.unconfirmed.count ? [{ label: say("till.unconfirmed", { count: report.unconfirmed.count }), amount: -report.unconfirmed.amount, bold: true }] : []),
         ...(report.offlineRefused ? [{ label: say("till.offlineRefused", { count: report.offlineRefused }), bold: true }] : []),
         { label: say("till.discounts"), amount: report.discounts },

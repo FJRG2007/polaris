@@ -10,6 +10,7 @@
 import { z } from "zod";
 import { readModifiers } from "./orders";
 import { Prisma, prisma } from "@polaris/db";
+import { STANDING } from "./audit";
 import { areaItem, type AreaItem } from "../model/area-menu";
 import { channelOf, clockAt, readSchedule, venueZone, type Schedule } from "../model/availability";
 import { keepDeliveryFee } from "./delivery";
@@ -176,7 +177,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
             channel: true,
             voucherId: true,
             covers: true,
-            payments: { select: { id: true }, take: 1 },
+            payments: { where: STANDING, select: { id: true }, take: 1 },
             lines: {
                 select: {
                     id: true,

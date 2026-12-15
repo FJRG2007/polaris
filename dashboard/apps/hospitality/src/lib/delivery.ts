@@ -30,7 +30,7 @@ import { firedLines } from "../model/void-approval";
 import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
-import { audit, LIVE, ownVenue, type Actor } from "./audit";
+import { audit, LIVE, ownVenue, STANDING, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
 import { hospitalityT } from "./i18n";
 import { lineTotal, orderTotals, type Discount, type PricedModifier } from "../model/pricing";
@@ -325,7 +325,7 @@ export async function readDeliveryBoard(venueId: string, now = Date.now()): Prom
               select: {
                   id: true, status: true, discount: true, taxIncluded: true, serviceBp: true, ticketNo: true,
                   lines: { select: { ...LINE_FIELDS, sentAt: true } },
-                  payments: { select: { amount: true, rounding: true } }
+                  payments: { where: STANDING, select: { amount: true, rounding: true } }
               }
           })
         : [];
@@ -383,7 +383,7 @@ export type Collect = (payment: { orderId: string; paymentId: string; method: "c
 async function dueOf(orderId: string): Promise<{ status: string; due: number }> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
-        select: { status: true, discount: true, taxIncluded: true, serviceBp: true, lines: { select: LINE_FIELDS }, payments: { select: { amount: true, rounding: true } } }
+        select: { status: true, discount: true, taxIncluded: true, serviceBp: true, lines: { select: LINE_FIELDS }, payments: { where: STANDING, select: { amount: true, rounding: true } } }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     const lines = order.lines.map(priced);
@@ -457,7 +457,7 @@ export async function editDelivery(orderId: string, details: DeliveryDetails, ac
 export async function cancellable(orderId: string, actor: Actor): Promise<void> {
     const row = await deliveryOf(orderId, actor);
     if (deliveryStatus(row.status) === "delivered") throw new HospitalityRefusal("delivery.finished");
-    const order = await prisma.hospitalityOrder.findUnique({ where: { id: orderId }, select: { status: true, _count: { select: { payments: true } } } });
+    const order = await prisma.hospitalityOrder.findUnique({ where: { id: orderId }, select: { status: true, _count: { select: { payments: { where: STANDING } } } } });
     if (order && (order.status === "paid" || order._count.payments > 0)) throw new HospitalityRefusal("delivery.paidCancel");
 }
 

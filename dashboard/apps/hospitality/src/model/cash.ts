@@ -64,8 +64,10 @@ export interface ShiftSettlement {
     readonly amount: number;
 }
 
-/** Money given back during the shift (a refund, or a check reopened), per method. */
+/** Money given back during the shift (a refund, a check reopened, a payment voided on an open check), per method. */
 export interface ShiftRefund {
+    /** "refund", "reopen" or "void" (a payment taken back before its check was paid); missing reads as a refund. */
+    readonly kind?: string;
     readonly method: string;
     readonly amount: number;
     /** "unconfirmed": taken offline, and the manager's say-so did not check out when it arrived. */
@@ -189,6 +191,12 @@ export interface ShiftReport {
     /** Money given back this shift, per method (also for checks paid in an earlier shift). */
     readonly refunds: ReadonlyArray<{ method: string; amount: number; count: number }>;
     readonly refunded: number;
+    /**
+     * Payments voided on a check still open: the money went back the way it came and
+     * the check was charged again, so the sales are untouched; the drawer and each
+     * method's expected total count it. Missing on an older report.
+     */
+    readonly voidedPayments?: { readonly count: number; readonly amount: number };
     /** Sales less what was given back. */
     readonly net: number;
     /** Tables that left without paying: how many, and what was not collected. */
@@ -365,7 +373,10 @@ export function shiftReport(input: {
     pool?: { rule: TipPool; members: readonly PoolMember[] };
 }): ShiftReport {
     const settlements = input.settlements ?? [];
-    const refunds = input.refunds ?? [];
+    const every = input.refunds ?? [];
+    // A void takes a payment back before its check was paid: it is not money given back on a sale.
+    const voids = every.filter((r) => r.kind === "void");
+    const refunds = every.filter((r) => r.kind !== "void");
     const back = new Map<string, { amount: number; count: number }>();
     for (const r of refunds) {
         const row = back.get(r.method) ?? { amount: 0, count: 0 };
@@ -384,6 +395,13 @@ export function shiftReport(input: {
         row.amount += p.amount;
         row.count += 1;
         methods.set(p.method, row);
+    }
+    // Taken that way, net of what was voided that way.
+    for (const v of voids) {
+        const row = methods.get(v.method) ?? { amount: 0, count: 0 };
+        row.amount -= v.amount;
+        row.count = Math.max(0, row.count - 1);
+        methods.set(v.method, row);
     }
     const rates = new Map<number, number>();
     const exact = new Map<number, { base: number; amount: number }>();
@@ -419,7 +437,7 @@ export function shiftReport(input: {
     }
     const dropped = input.moves.filter((m) => m.kind === "drop");
     const tips = input.payments.reduce((s, p) => s + p.tip, 0);
-    const tipsRefunded = refunds.reduce((s, r) => s + (r.tip ?? 0), 0);
+    const tipsRefunded = every.reduce((s, r) => s + (r.tip ?? 0), 0);
     const tipMethods = new Map<string, number>();
     for (const p of input.payments) if (p.tip > 0) tipMethods.set(p.method, (tipMethods.get(p.method) ?? 0) + p.tip);
     const named = [...new Set(input.payments.map((p) => p.staff?.trim() ?? "").filter((n) => n !== ""))].map((name) => ({ name }));
@@ -468,11 +486,12 @@ export function shiftReport(input: {
         giftSales: input.giftSales ?? [],
         refunds: [...back.entries()].map(([method, row]) => ({ method, ...row })),
         refunded,
+        voidedPayments: { count: voids.length, amount: voids.reduce((s, v) => s + v.amount + (v.tip ?? 0), 0) },
         net: sales - refunded,
         unconfirmed: refunds.filter((r) => r.confirmation === "unconfirmed").reduce((u, r) => ({ count: u.count + 1, amount: u.amount + r.amount }), { count: 0, amount: 0 }),
         offlineRefused: input.offlineRefused ?? 0,
         walkouts: { count: walkouts.length, lost: walkouts.reduce((s, o) => s + Math.max(0, o.total - (o.paid ?? 0)), 0) },
-        expected: expectedCash(input.float, input.payments, input.moves, [...settlements, ...(input.giftSales ?? [])], refunds, input.drawer),
+        expected: expectedCash(input.float, input.payments, input.moves, [...settlements, ...(input.giftSales ?? [])], every, input.drawer),
         channels: channelSales(input.orders),
         deliveryFees: paid.reduce((s, o) => s + (o.deliveryFee ?? 0), 0),
         drivers: driverTakings(input.payments, input.drawer)
