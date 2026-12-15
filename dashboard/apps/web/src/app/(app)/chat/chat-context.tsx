@@ -37,6 +37,7 @@ import {
 import { useRouter } from "next/navigation";
 import { pollWhileVisible, useToast } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
+import { anySignal } from "@/lib/any-signal";
 import { ConversationList } from "@/lib/chat/conversation-list";
 import * as polls from "./chat-reads";
 import * as readMarks from "@/lib/chat/read-marks";
@@ -194,7 +195,7 @@ const keptListsKey = (viewerId: string): string => `chat.lists.${viewerId}`;
  */
 async function fetchChatLists(signal: AbortSignal): Promise<ChatLists | null> {
     const response = await fetch("/api/chat/lists", {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)])
+        signal: anySignal([signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)])
     });
     if (response.status === 401 || response.status === 403) return null;
     if (!response.ok) throw new Error(`chat lists answered ${response.status}`);
@@ -369,7 +370,7 @@ export function ChatProvider({
                         backoff.current = new AbortController();
                         await waitToRetry(
                             failures,
-                            AbortSignal.any([current.signal, backoff.current.signal])
+                            anySignal([current.signal, backoff.current.signal])
                         );
                     }
                     failures += 1;
@@ -409,9 +410,7 @@ export function ChatProvider({
             const current = new AbortController();
             channelsRead.current = current;
             void polls
-                .channelList(
-                    AbortSignal.any([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)])
-                )
+                .channelList(anySignal([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)]))
                 .then((result) => {
                     if (current.signal.aborted) return;
                     if (!receiveChannels(result.channels, ticket)) return;

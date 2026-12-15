@@ -2501,13 +2501,21 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         // Nobody sent a thing, yet the lost phone is out and cannot read what is said next.
         await say(alice, "after the removal");
         expect(await heard(bob)).toEqual(["alice-laptop: after the removal"]);
-        expect(await heard(bobLost)).toEqual([]);
-        expect(bobLost.groupOf(CHANNEL)).toBeNull();
+        // The server no longer serves the retired phone the log at all.
+        await expect(bobLost.sync(CHANNEL)).rejects.toMatchObject({
+            status: 403,
+            reason: "refused"
+        });
 
         // Nothing left to take out: a second sweep commits nothing.
         const settled = epoch();
         expect(await alice.sweepRemovals()).toEqual({ rotated: [], failed: [] });
         expect(epoch()).toBe(settled);
+
+        // Served the log again, the phone reads its own removal and opens nothing said after it.
+        await bobLost.register();
+        expect(await heard(bobLost)).toEqual([]);
+        expect(bobLost.groupOf(CHANNEL)).toBeNull();
     });
 
     it("takes a removed member out of a sealed group and moves its keys on, so the person reads nothing sent after", async () => {

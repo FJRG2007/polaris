@@ -201,8 +201,8 @@ export async function handleMls(request: Request): Promise<Response> {
     // A Polaris app too old for sealed chat gets no device here, and its page says
     // to update instead (owner decision 5: no plaintext copy for old clients).
     const outdated = sealedAppOutdated(request.headers.get("user-agent"));
-    // i18n-ignore: a reason code the client reads, never shown as it is
     if (outdated)
+        // i18n-ignore: a reason code the client reads, never shown as it is
         return json({ error: "updateApp", app: outdated.app, minimum: outdated.minimum }, 426);
     const parsed = mlsBody.safeParse(await readBody(request));
     if (!parsed.success) return json({ error: "invalid" }, 400);
@@ -490,11 +490,11 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             )
                 return json({ error: "held" }, 409);
             // A public channel is not end-to-end encrypted (`encryption-policy.ts`): nobody makes it a group.
-            // i18n-ignore: a reason code the client reads, never shown as it is
             if ((await channelEncryptionMode(body.channelId)) === "open")
+                // i18n-ignore: a reason code the client reads, never shown as it is
                 return json({ error: "openChannel" }, 409);
-            // i18n-ignore: a reason code the client reads, never shown as it is
             if (!(await fitsCap(body.channelId)))
+                // i18n-ignore: a reason code the client reads, never shown as it is
                 return json({ error: "sealedGroupFull", cap: SEALED_MEMBER_CAP }, 409);
             await delivery.createGroup(
                 body.channelId,
@@ -558,8 +558,8 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             if (!(await allReach(body.channelId, accounts))) return json(REFUSED, 403);
             if (!envelopes.length) return json({ ok: true });
             const epoch = BigInt(body.epoch);
-            // i18n-ignore: a reason code the client reads, never shown as it is
             if (!(await historyKeysTaken(userId, body.channelId, epoch, envelopes)))
+                // i18n-ignore: a reason code the client reads, never shown as it is
                 return json({ error: "historyKeyRefused" }, 409);
             const written = await delivery.putHistoryKeys(
                 body.channelId,
@@ -653,16 +653,16 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                         body.current.ciphersuite
                     )
                 ]);
-                // i18n-ignore: a reason code the client reads, never shown as it is
                 if (current === null || current !== BigInt(body.epoch))
+                    // i18n-ignore: a reason code the client reads, never shown as it is
                     return json({ error: "staleEpoch" }, 409);
-                // i18n-ignore: a reason code the client reads, never shown as it is
                 if (
                     roster.departed.length ||
                     roster.joinable.length ||
                     roster.retired.length ||
                     roster.rekey
                 )
+                    // i18n-ignore: a reason code the client reads, never shown as it is
                     return json({ error: "rosterChanged" }, 409);
             }
             const id = await sealed.sendSealed(userId, {

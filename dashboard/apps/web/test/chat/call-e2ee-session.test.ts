@@ -37,7 +37,26 @@ function network() {
     const seats = new Map<string, Seat>();
     /** Every key message the server relayed, so a test can play one again. */
     const relayed: { payload: Uint8Array; from: Seat; to: string; topic: string }[] = [];
-    const settle = () => new Promise((done) => setTimeout(done, 30));
+    /** Everything the seats have done so far: a key handed over, a message relayed, an attribute said. */
+    let said = 0;
+    const activity = () =>
+        said +
+        relayed.length +
+        [...seats.values()].reduce((sum, seat) => sum + seat.puts.length, 0);
+    const pause = () => new Promise((done) => setTimeout(done, 30));
+    /**
+     * Waits until the exchange has gone quiet: the hybrid wrap is slow on a
+     * loaded runner, so a fixed pause could end before the last key landed.
+     */
+    async function settle() {
+        let seen = -1;
+        for (let quiet = 0, round = 0; quiet < 3 && round < 100; round++) {
+            await pause();
+            const now = activity();
+            quiet = now === seen ? quiet + 1 : 0;
+            seen = now;
+        }
+    }
 
     async function join(
         identity: string,
@@ -62,6 +81,7 @@ function network() {
             identity,
             async setAttributes(next: Record<string, string>) {
                 Object.assign(seat.attributes, next);
+                said++;
                 for (const other of seats.values())
                     if (other !== seat)
                         other.room.emit(RoomEvent.ParticipantAttributesChanged, next, seat);

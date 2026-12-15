@@ -137,8 +137,8 @@ const sealedContent = z
          */
         forwarded: z.literal(true).optional()
     })
-    // i18n-ignore: a decode refusal no screen shows (`decodeSealedContent` answers null)
     .refine((content) => content.body !== "" || (content.files?.length ?? 0) > 0, {
+        // i18n-ignore: a decode refusal no screen shows (`decodeSealedContent` answers null)
         message: "a sealed message says something or carries a file"
     });
 
