@@ -12,8 +12,19 @@ import { scopeOffered, searchScope } from "@/lib/search/scopes";
 import { noticeOpenLabel } from "@/lib/notifications/notice-target";
 import { detectCommand, commandSuggestions } from "@/lib/search/parse";
 import { referenceFromUrl, referenceHref } from "@/components/rich-text/references";
-import { appPackages, packageIntegrationViews, registerPackageIntegrations } from "../helpers/app-integrations";
-import { appIntegrations, callControlRoute, integrationsView, launcherParsersOf, recordSearchApps, registerAppIntegrations } from "@/lib/apps/app-integrations";
+import {
+    appPackages,
+    packageIntegrationViews,
+    registerPackageIntegrations
+} from "../helpers/app-integrations";
+import {
+    appIntegrations,
+    callControlRoute,
+    integrationsView,
+    launcherParsersOf,
+    recordSearchApps,
+    registerAppIntegrations
+} from "@/lib/apps/app-integrations";
 
 const EVENT = "0193a0b2-7c1d-7e2f-8a3b-4c5d6e7f8091";
 const open = (key: string) => `core:${key.replace("notice.open.", "")}`;
@@ -28,8 +39,15 @@ describe("every app package's integrations", () => {
             expect(view, app.id).toBeDefined();
             const declared = app.integrations as Record<string, unknown[] | undefined>;
             // Nothing declared was dropped as not the app's own.
-            for (const field of ["opens", "screenKinds", "references", "launcherParsers"] as const) {
-                expect(view![field].length, `${app.id} ${field}`).toBe(declared[field]?.length ?? 0);
+            for (const field of [
+                "opens",
+                "screenKinds",
+                "references",
+                "launcherParsers"
+            ] as const) {
+                expect(view![field].length, `${app.id} ${field}`).toBe(
+                    declared[field]?.length ?? 0
+                );
             }
         }
     });
@@ -74,7 +92,10 @@ describe("with the apps installed", () => {
 
     it("tells Polar what the id in an app's screen is", () => {
         registerPackageIntegrations();
-        expect(screenFor("/calendar/booking/b1").record).toEqual({ kind: "booking page", id: "b1" });
+        expect(screenFor("/calendar/booking/b1").record).toEqual({
+            kind: "booking page",
+            id: "b1"
+        });
         expect(screenFor("/places/panels/p1").record).toEqual({ kind: "places panel", id: "p1" });
         expect(screenFor("/wall/w1").record).toEqual({ kind: "wall panel", id: "w1" });
         expect(screenRecordFor("/apps/servers/cloud/new")?.kind).toBeNull();
@@ -84,8 +105,16 @@ describe("with the apps installed", () => {
 
     it("turns a pasted link to an app's page into a chip, and the chip back into its page", () => {
         registerPackageIntegrations();
-        expect(referenceFromUrl(`/calendar/e/${EVENT}`, null)).toEqual({ kind: "event", id: EVENT });
-        expect(referenceFromUrl(`https://polaris.example/calendar/e/${EVENT.toUpperCase()}?x=1`, "https://polaris.example")).toEqual({
+        expect(referenceFromUrl(`/calendar/e/${EVENT}`, null)).toEqual({
+            kind: "event",
+            id: EVENT
+        });
+        expect(
+            referenceFromUrl(
+                `https://polaris.example/calendar/e/${EVENT.toUpperCase()}?x=1`,
+                "https://polaris.example"
+            )
+        ).toEqual({
             kind: "event",
             id: EVENT
         });
@@ -98,7 +127,10 @@ describe("with the apps installed", () => {
         expect(recordSearchApps()).toEqual(["crm"]);
         expect(scopeOffered(searchScope("records"), ["tasks"])).toBe(false);
         expect(scopeOffered(searchScope("records"), ["tasks", "crm"])).toBe(true);
-        expect(detectCommand("/crm acme")).toMatchObject({ scope: { id: "records" }, term: "acme" });
+        expect(detectCommand("/crm acme")).toMatchObject({
+            scope: { id: "records" },
+            term: "acme"
+        });
         expect(detectCommand("/crm")).toMatchObject({ scope: { id: "records" }, term: "" });
         expect(commandSuggestions("/cr").map((scope) => scope.id)).toContain("records");
     });
@@ -135,7 +167,11 @@ describe("an app's declaration", () => {
                 ],
                 references: [{ kind: "event", route: "/chat/c/[id]" }],
                 launcherParsers: [
-                    { parser: "clock", post: "/api/tasks/x", opens: { alarm: "/bakery", timer: "/bakery", stopwatch: "/bakery" } }
+                    {
+                        parser: "clock",
+                        post: "/api/tasks/x",
+                        opens: { alarm: "/bakery", timer: "/bakery", stopwatch: "/bakery" }
+                    }
                 ]
             },
             prefixes,
@@ -149,14 +185,40 @@ describe("an app's declaration", () => {
 
     it("keeps a call control route only when it is one of its own", () => {
         const own = new Set(["/bakery", "/api/bakery/control"]);
-        expect(integrationsView("bakery", { callControl: { route: "/api/bakery/control" } }, own, "en-US")?.callControl).toBe("/api/bakery/control");
-        expect(integrationsView("bakery", { callControl: { route: "/api/chat/control" } }, own, "en-US")?.callControl).toBeUndefined();
+        expect(
+            integrationsView(
+                "bakery",
+                { callControl: { route: "/api/bakery/control" } },
+                own,
+                "en-US"
+            )?.callControl
+        ).toBe("/api/bakery/control");
+        expect(
+            integrationsView(
+                "bakery",
+                { callControl: { route: "/api/chat/control" } },
+                own,
+                "en-US"
+            )?.callControl
+        ).toBeUndefined();
         expect(integrationsView("bakery", {}, own, "en-US")?.callControl).toBeUndefined();
     });
 
     it("is refused whole when malformed, and adds record words only to an app that searches records", () => {
-        expect(integrationsView("bakery", { opens: [{ route: "no-slash", label: { "en-US": "x" } }] }, prefixes, "en-US")).toBeNull();
-        expect(integrationsView("bakery", { recordWords: ["bake"] }, prefixes, "en-US")?.recordWords).toEqual([]);
-        expect(integrationsView("bakery", { recordWords: ["bake"] }, prefixes, "en-US", true)?.recordWords).toEqual(["bake"]);
+        expect(
+            integrationsView(
+                "bakery",
+                { opens: [{ route: "no-slash", label: { "en-US": "x" } }] },
+                prefixes,
+                "en-US"
+            )
+        ).toBeNull();
+        expect(
+            integrationsView("bakery", { recordWords: ["bake"] }, prefixes, "en-US")?.recordWords
+        ).toEqual([]);
+        expect(
+            integrationsView("bakery", { recordWords: ["bake"] }, prefixes, "en-US", true)
+                ?.recordWords
+        ).toEqual(["bake"]);
     });
 });

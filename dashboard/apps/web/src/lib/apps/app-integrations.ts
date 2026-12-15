@@ -21,16 +21,23 @@ import { z } from "zod";
 import * as core from "@polaris/core";
 
 const localized = (max: number) =>
-    z.object({ "en-US": z.string().trim().min(1).max(max) }).catchall(z.string().trim().min(1).max(max));
+    z
+        .object({ "en-US": z.string().trim().min(1).max(max) })
+        .catchall(z.string().trim().min(1).max(max));
 
 /** A route as the file tree spells it: `/calendar/e/[id]`, `/places/[[...path]]`. */
 const ROUTE = z
     .string()
     .max(200)
-    .regex(/^\/[a-z0-9][a-z0-9-]*(\/(?:[a-z0-9][a-z0-9-]*|\[[a-zA-Z]\w{0,39}\]|\[\[\.\.\.[a-zA-Z]\w{0,39}\]\]))*$/);
+    .regex(
+        /^\/[a-z0-9][a-z0-9-]*(\/(?:[a-z0-9][a-z0-9-]*|\[[a-zA-Z]\w{0,39}\]|\[\[\.\.\.[a-zA-Z]\w{0,39}\]\]))*$/
+    );
 
 /** One of the app's own API routes. */
-const API_ROUTE = z.string().max(200).regex(/^\/api(\/[a-z0-9][a-z0-9-]*){1,8}$/);
+const API_ROUTE = z
+    .string()
+    .max(200)
+    .regex(/^\/api(\/[a-z0-9][a-z0-9-]*){1,8}$/);
 
 /** The reference kinds an app's page may stand for; the others are core's own screens. */
 export const APP_REFERENCE_KINDS = ["event"] as const;
@@ -41,7 +48,10 @@ export const LAUNCHER_PARSERS = ["clock"] as const;
 export type LauncherParser = (typeof LAUNCHER_PARSERS)[number];
 
 /** One of the app's pages, with at most one fixed query value: `/calendar/time?tab=alarms`. */
-const PAGE = z.string().max(200).regex(/^\/[a-z0-9][a-z0-9/-]*(\?[a-z][a-zA-Z0-9]*=[a-z0-9-]+)?$/);
+const PAGE = z
+    .string()
+    .max(200)
+    .regex(/^\/[a-z0-9][a-z0-9/-]*(\?[a-z][a-zA-Z0-9]*=[a-z0-9-]+)?$/);
 
 /** A notification group's id, and the first part of a kind's (`calendar.reminder`). */
 const NOTIFICATION_GROUP = z.string().regex(/^[a-z][a-z0-9-]{1,47}$/);
@@ -80,18 +90,25 @@ export const appIntegrationsSchema = z.object({
             z.object({
                 route: ROUTE,
                 kind: z.string().trim().min(1).max(60).nullable(),
-                id: z.string().regex(/^\w{1,40}$/).optional()
+                id: z
+                    .string()
+                    .regex(/^\w{1,40}$/)
+                    .optional()
             })
         )
         .max(64)
         .default([]),
     /** Its pages that stand for a reference kind, so a pasted link to one becomes a chip. */
     references: z
-        .array(z.object({
-                    kind: z.enum(APP_REFERENCE_KINDS),
-                    // One `[id]`, the uuid the chip stands for; no catch-all.
-                    route: ROUTE.refine((route) => route.split("[id]").length === 2 && !route.includes("[[..."))
-                }))
+        .array(
+            z.object({
+                kind: z.enum(APP_REFERENCE_KINDS),
+                // One `[id]`, the uuid the chip stands for; no catch-all.
+                route: ROUTE.refine(
+                    (route) => route.split("[id]").length === 2 && !route.includes("[[...")
+                )
+            })
+        )
         .max(8)
         .default([]),
     /** Extra words that narrow search to records, for an app that answers record search. */
@@ -114,7 +131,13 @@ export const appIntegrationsSchema = z.object({
         .default([]),
     /** The sections of its own it lists its notifications under, after the group each names. */
     notificationGroups: z
-        .array(z.object({ id: NOTIFICATION_GROUP, label: localized(40), after: NOTIFICATION_GROUP.optional() }))
+        .array(
+            z.object({
+                id: NOTIFICATION_GROUP,
+                label: localized(40),
+                after: NOTIFICATION_GROUP.optional()
+            })
+        )
         .max(4)
         .default([]),
     /** The kinds of notification it sends. */
@@ -165,10 +188,15 @@ export const appIntegrationsSchema = z.object({
                     .array(z.number().int().positive())
                     .min(1)
                     .max(10)
-                    .refine((steps) => steps.every((step, at) => at === 0 || step > steps[at - 1]!)),
+                    .refine((steps) =>
+                        steps.every((step, at) => at === 0 || step > steps[at - 1]!)
+                    ),
                 name: localized(40),
                 description: localized(160),
-                glyph: z.string().max(400).regex(/^[MmLlHhVvCcSsQqTtAaZz0-9 .,-]+$/)
+                glyph: z
+                    .string()
+                    .max(400)
+                    .regex(/^[MmLlHhVvCcSsQqTtAaZz0-9 .,-]+$/)
             })
         )
         .max(4)
@@ -209,7 +237,11 @@ export interface AppBadgeView {
 export interface AppIntegrationsView {
     readonly app: string;
     readonly opens: readonly { readonly route: string; readonly label: string }[];
-    readonly screenKinds: readonly { readonly route: string; readonly kind: string | null; readonly id?: string }[];
+    readonly screenKinds: readonly {
+        readonly route: string;
+        readonly kind: string | null;
+        readonly id?: string;
+    }[];
     readonly references: readonly { readonly kind: AppReferenceKind; readonly route: string }[];
     /** Whether search's records command asks it (its extension answers `searchRecords`, and a
      *  catalog-delivered app's manifest says so in `provides`). Worked out by the server. */
@@ -223,7 +255,9 @@ export interface AppIntegrationsView {
     readonly namespaces?: readonly string[];
     /** Its notification groups and kinds, in every language it wrote (core picks the reader's). */
     readonly notificationGroups?: readonly AppIntegrations["notificationGroups"][number][];
-    readonly notificationKinds?: readonly (AppIntegrations["notificationKinds"][number] & { readonly group: string })[];
+    readonly notificationKinds?: readonly (AppIntegrations["notificationKinds"][number] & {
+        readonly group: string;
+    })[];
     /** Its keyboard shortcuts; only ids under its own list. */
     readonly shortcuts?: AppShortcutsView;
     /** Its progress badges. */
@@ -239,7 +273,8 @@ export function textIn(words: Readonly<Record<string, string>>, locale: string):
 
 /** Whether `route` is at or under one of `prefixes`. */
 function under(route: string, prefixes: ReadonlySet<string>): boolean {
-    for (const prefix of prefixes) if (route === prefix || route.startsWith(`${prefix}/`)) return true;
+    for (const prefix of prefixes)
+        if (route === prefix || route.startsWith(`${prefix}/`)) return true;
     return false;
 }
 
@@ -264,27 +299,38 @@ export function integrationsView(
 ): AppIntegrationsView | null {
     const parsed = appIntegrationsSchema.safeParse(raw ?? {});
     if (!parsed.success) return null;
-    const own = (route: string) => under(route, prefixes) || route === `/x/${app}` || route.startsWith(`/x/${app}/`);
+    const own = (route: string) =>
+        under(route, prefixes) || route === `/x/${app}` || route.startsWith(`/x/${app}/`);
     const block = parsed.data;
     // `/x/<id>` and the API are every app's; the shared `/apps` area is core's.
-    const namespaces = [...new Set([...prefixes].map((prefix) => prefix.split("/")[1] ?? ""))].filter(
-        (segment) => segment && !["x", "api", "apps"].includes(segment)
-    );
+    const namespaces = [
+        ...new Set([...prefixes].map((prefix) => prefix.split("/")[1] ?? ""))
+    ].filter((segment) => segment && !["x", "api", "apps"].includes(segment));
     const fallbackGroup = block.notificationGroups[0]?.id;
     return {
         app,
-        opens: block.opens.filter((entry) => own(entry.route)).map((entry) => ({ route: entry.route, label: textIn(entry.label, locale) })),
+        opens: block.opens
+            .filter((entry) => own(entry.route))
+            .map((entry) => ({ route: entry.route, label: textIn(entry.label, locale) })),
         screenKinds: block.screenKinds
             .filter((entry) => own(entry.route))
-            .filter((entry) => entry.kind === null || (entry.id !== undefined && entry.route.includes(`[${entry.id}]`))),
+            .filter(
+                (entry) =>
+                    entry.kind === null ||
+                    (entry.id !== undefined && entry.route.includes(`[${entry.id}]`))
+            ),
         references: block.references.filter((entry) => own(entry.route)),
         searchesRecords,
         recordWords: searchesRecords ? block.recordWords : [],
         launcherParsers: block.launcherParsers.filter(
-            (entry) => own(entry.post) && Object.values(entry.opens).every((page) => own(page.split("?")[0]!))
+            (entry) =>
+                own(entry.post) &&
+                Object.values(entry.opens).every((page) => own(page.split("?")[0]!))
         ),
         namespaces,
-        ...(block.callControl && own(block.callControl.route) ? { callControl: block.callControl.route } : {}),
+        ...(block.callControl && own(block.callControl.route)
+            ? { callControl: block.callControl.route }
+            : {}),
         notificationGroups: block.notificationGroups,
         notificationKinds: block.notificationKinds.flatMap((kind) => {
             const group = kind.group ?? fallbackGroup;
@@ -294,7 +340,9 @@ export function integrationsView(
             ? {
                   shortcuts: {
                       ...block.shortcuts,
-                      actions: block.shortcuts.actions.filter((action) => action.id.startsWith(`${block.shortcuts!.list}.`))
+                      actions: block.shortcuts.actions.filter((action) =>
+                          action.id.startsWith(`${block.shortcuts!.list}.`)
+                      )
                   }
               }
             : {}),
@@ -319,12 +367,27 @@ export function registerAppIntegrations(views: readonly AppIntegrationsView[]): 
     core.registerAppShortcuts(
         views.flatMap((view) =>
             view.shortcuts
-                ? [{ app: view.app, list: view.shortcuts.list, definitions: view.shortcuts.actions.map(({ label: _label, ...action }) => action) }]
+                ? [
+                      {
+                          app: view.app,
+                          list: view.shortcuts.list,
+                          definitions: view.shortcuts.actions.map(
+                              ({ label: _label, ...action }) => action
+                          )
+                      }
+                  ]
                 : []
         )
     );
     core.registerAppBadgeLadders(
-        views.flatMap((view) => (view.badges ?? []).map((badge) => ({ app: view.app, id: badge.id, unit: badge.unit, thresholds: badge.thresholds })))
+        views.flatMap((view) =>
+            (view.badges ?? []).map((badge) => ({
+                app: view.app,
+                id: badge.id,
+                unit: badge.unit,
+                thresholds: badge.thresholds
+            }))
+        )
     );
 }
 
@@ -336,7 +399,10 @@ const INTEGRATIONS_SOURCE = "integrations";
  * (`runtime-apps`) retains only its own, so neither wipes the other.
  */
 function registerNotificationKinds(views: readonly AppIntegrationsView[]): void {
-    core.retainAppNotificationKinds(views.map((view) => view.app), INTEGRATIONS_SOURCE);
+    core.retainAppNotificationKinds(
+        views.map((view) => view.app),
+        INTEGRATIONS_SOURCE
+    );
     for (const view of views) {
         const namespaces = new Set(view.namespaces ?? []);
         core.registerAppNotificationKinds(
@@ -363,7 +429,9 @@ function registerNotificationKinds(views: readonly AppIntegrationsView[]): void 
                 own: {
                     namespaces: [...namespaces],
                     // Its routes were already held to the ones its bundle serves (`integrationsView`).
-                    ownsTarget: (target) => namespaces.has(target.split("/")[1] ?? "") || target.startsWith(`/x/${view.app}/`),
+                    ownsTarget: (target) =>
+                        namespaces.has(target.split("/")[1] ?? "") ||
+                        target.startsWith(`/x/${view.app}/`),
                     groups: (view.notificationGroups ?? []).map((group) => ({
                         id: group.id,
                         label: group.label["en-US"],
@@ -382,11 +450,16 @@ export function appShortcutWords(): {
     group: (list: string, group: string) => LocalizedWords | null;
     action: (id: string) => LocalizedWords | null;
 } {
-    const lists = new Map(state.views.flatMap((view) => (view.shortcuts ? [[view.shortcuts.list, view.shortcuts] as const] : [])));
+    const lists = new Map(
+        state.views.flatMap((view) =>
+            view.shortcuts ? [[view.shortcuts.list, view.shortcuts] as const] : []
+        )
+    );
     return {
         list: (list) => lists.get(list)?.label ?? null,
         group: (list, group) => lists.get(list)?.groups[group] ?? null,
-        action: (id) => lists.get(id.split(".")[0]!)?.actions.find((action) => action.id === id)?.label ?? null
+        action: (id) =>
+            lists.get(id.split(".")[0]!)?.actions.find((action) => action.id === id)?.label ?? null
     };
 }
 
@@ -410,7 +483,10 @@ export function appIntegrations(): readonly AppIntegrationsView[] {
 }
 
 /** A route as a pattern over addresses, with the names of the segments it captures. */
-export function compileRoute(route: string, open: "exact" | "prefix"): { pattern: RegExp; names: string[] } {
+export function compileRoute(
+    route: string,
+    open: "exact" | "prefix"
+): { pattern: RegExp; names: string[] } {
     const names: string[] = [];
     let source = "";
     for (const segment of route.split("/").filter(Boolean)) {
@@ -426,13 +502,17 @@ export function compileRoute(route: string, open: "exact" | "prefix"): { pattern
             source += `/${segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
         }
     }
-    return { pattern: new RegExp(open === "exact" ? `^${source || "/"}/?$` : `^${source}(?:[/?#]|$)`), names };
+    return {
+        pattern: new RegExp(open === "exact" ? `^${source || "/"}/?$` : `^${source}(?:[/?#]|$)`),
+        names
+    };
 }
 
 /** The label an installed app gives a notice link, or null when none claims it. */
 export function appNoticeOpens(href: string): string | null {
     for (const view of state.views) {
-        for (const entry of view.opens) if (compileRoute(entry.route, "prefix").pattern.test(href)) return entry.label;
+        for (const entry of view.opens)
+            if (compileRoute(entry.route, "prefix").pattern.test(href)) return entry.label;
     }
     return null;
 }
@@ -448,6 +528,12 @@ export function recordWords(): readonly string[] {
 }
 
 /** The launcher commands of one parser the installed apps answer, with their app. */
-export function launcherParsersOf(parser: LauncherParser): readonly (AppIntegrationsView["launcherParsers"][number] & { app: string })[] {
-    return state.views.flatMap((view) => view.launcherParsers.filter((entry) => entry.parser === parser).map((entry) => ({ ...entry, app: view.app })));
+export function launcherParsersOf(
+    parser: LauncherParser
+): readonly (AppIntegrationsView["launcherParsers"][number] & { app: string })[] {
+    return state.views.flatMap((view) =>
+        view.launcherParsers
+            .filter((entry) => entry.parser === parser)
+            .map((entry) => ({ ...entry, app: view.app }))
+    );
 }

@@ -78,7 +78,9 @@ describe("the sharer's consent dialog", () => {
         // an incoming ask is queued rather than denied outright.
         await waitFor(() => expect(call.setControlOffer).toHaveBeenCalledWith(true));
 
-        act(() => deliver("seat-asker", { kind: "control-ask", id: controlRequestId(), pub: "AAAA" }));
+        act(() =>
+            deliver("seat-asker", { kind: "control-ask", id: controlRequestId(), pub: "AAAA" })
+        );
         await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
         expect(call.sendControl).not.toHaveBeenCalled();
 
@@ -103,7 +105,9 @@ describe("the sharer's consent dialog", () => {
         });
         expect(call.setControlOffer).toHaveBeenCalledWith(true);
 
-        act(() => deliver("seat-asker", { kind: "control-ask", id: controlRequestId(), pub: "AAAA" }));
+        act(() =>
+            deliver("seat-asker", { kind: "control-ask", id: controlRequestId(), pub: "AAAA" })
+        );
         expect(screen.getByRole("dialog")).toBeTruthy();
 
         await act(async () => {
