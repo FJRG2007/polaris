@@ -118,7 +118,11 @@
         "deleteAlone": "Nada más enlaza con ella.",
         "backlinksTitle": "{count, plural, =0 {Enlazada desde} one {Enlazada desde # nota} other {Enlazada desde # notas}}",
         "backlinksEmpty": "Ninguna nota enlaza aquí todavía. Menciona esta nota en otra para conectarlas.",
-        "needsPolaris": "Disponible cuando la nota llegue a Polaris"
+        "needsPolaris": "Disponible cuando la nota llegue a Polaris",
+        "missingTitle": "Esta nota no está aquí",
+        "missingDescription": "Se eliminó o se archivó, o no está compartida contigo. Elige otra a la izquierda.",
+        "openFailed": "No se pudo abrir esta nota. Comprueba la conexión y vuelve a intentarlo.",
+        "loadingNote": "Abriendo la nota"
     },
     "errors": {
         "linkUnavailable": "Este enlace no está disponible.",

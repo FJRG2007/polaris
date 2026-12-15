@@ -22,7 +22,6 @@ import { saveFile } from "@/components/transfers/move-file";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import * as actions from "./actions";
-import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import type { NoteSummary } from "@/lib/notes/note-service";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -63,9 +62,8 @@ import {
     Users,
     LayoutTemplate
 } from "lucide-react";
-import { TemplatePickerDialog } from "./note-templates";
 import type { TreeNote } from "./offline-tree";
-import { NOTE_CREATE, NOTE_MOVE, NOTE_UPDATE, writeNote } from "./offline-writes";
+import { NOTE_MOVE, NOTE_UPDATE } from "./offline-writes";
 import type { NoteTemplateSummary } from "@/lib/notes/template-service";
 
 /** One shelf, as the page read it. */
@@ -86,15 +84,10 @@ export interface ShelfData {
 }
 
 /** Where a new note goes. */
-interface NewNotePlace {
+export interface NewNotePlace {
     readonly spaceId: string | null;
     readonly folderId: string | null;
     readonly parentId?: string | null;
-}
-
-/** The templates of the shelf a new note is going onto. */
-function templatesOf(shelves: readonly ShelfData[], spaceId: string | null): readonly NoteTemplateSummary[] {
-    return shelves.find((shelf) => (shelf.space?.id ?? null) === spaceId)?.templates ?? [];
 }
 
 /** What is being dragged, as the drop targets need to know it. */
@@ -175,19 +168,6 @@ export function showNote(router: { push(href: string): void }, noteId: string | 
     else router.push(href);
 }
 
-/** A note write answered with an error, for a caller that shows one. Kept
- *  offline answers no error, and the screen draws it from the device. */
-async function placeNote(
-    kind: typeof NOTE_MOVE | typeof NOTE_UPDATE,
-    payload: Record<string, unknown>
-): Promise<{ error?: string; queued?: true }> {
-    let failed = "";
-    const result = await writeNote(kind, payload, (message) => {
-        failed = message;
-    });
-    return result ?? { error: failed };
-}
-
 /** Whether a role may change what is on a shelf. The private one is always
  *  yours; a space's guests read and no more. */
 export function canWrite(shelf: ShelfData): boolean {
@@ -204,12 +184,15 @@ function canAdminister(shelf: ShelfData): boolean {
 }
 
 export function NoteTree({
-    shelves,
+    shelves: given,
     activeNoteId,
     onNewNotebook,
     onPeople,
     onImport,
     onTemplates,
+    onOpen,
+    onCreate,
+    onWrite,
     onMoveNote,
     onShareNote,
     onDeleteNote
@@ -220,16 +203,40 @@ export function NoteTree({
     onPeople: (spaceId: string) => void;
     onTemplates: (spaceId: string | null) => void;
     onImport: (shelf: { spaceId: string | null; folderId: string | null }) => void;
+    /** Open a note in place. */
+    onOpen: (noteId: string) => void;
+    /** Make a note there; the screen asks which template when the shelf has any. */
+    onCreate: (where: NewNotePlace) => void;
+    /** Rename, pin, archive or move a note: drawn at once by the screen, sent in the background. */
+    onWrite: (
+        kind: typeof NOTE_MOVE | typeof NOTE_UPDATE,
+        payload: Record<string, unknown>
+    ) => Promise<{ error?: string } | null>;
     onMoveNote: (noteId: string) => void;
     onShareNote: (noteId: string) => void;
     /** Delete a note: the screen owns it, because the open note has to be let go of first. */
     onDeleteNote: (noteId: string) => void;
 }) {
     const t = useTranslations("notes");
-    const router = useRouter();
     const [query, setQuery] = useState("");
     const [error, setError] = useState("");
     const [collapsed, setCollapsed] = useState<readonly string[]>([]);
+    // Folder names typed here, drawn before the server answers. The page that
+    // answer brings has them, so they are let go of when it arrives.
+    const [folderNames, setFolderNames] = useState<Readonly<Record<string, string>>>({});
+    useEffect(() => setFolderNames({}), [given]);
+    const shelves = useMemo(
+        () =>
+            Object.keys(folderNames).length === 0
+                ? given
+                : given.map((shelf) => ({
+                      ...shelf,
+                      folders: shelf.folders.map((folder) =>
+                          folderNames[folder.id] ? { ...folder, name: folderNames[folder.id]! } : folder
+                      )
+                  })),
+        [given, folderNames]
+    );
     const [renaming, setRenaming] = useState<string | null>(null);
     const [dragged, setDragged] = useState<Dragged | null>(null);
     const [over, setOver] = useState<string | null>(null);
@@ -263,40 +270,19 @@ export function NoteTree({
         });
     };
 
+    /** A folder or shelf action. Each revalidates the page itself, so its
+     *  answer already carries the new tree: no second fetch after it. */
     const act = async (run: () => Promise<{ error?: string; queued?: true }>) => {
         const result = await runAction(run, setError);
         if (result?.error) setError(result.error);
-        // Kept on this device: drawn from there, nothing new to fetch.
-        else if (result && !result.queued) router.refresh();
         return result;
     };
+    /** A note write, drawn by the screen; its errors are shown there. */
+    const place = async (kind: typeof NOTE_MOVE | typeof NOTE_UPDATE, payload: Record<string, unknown>) =>
+        (await onWrite(kind, payload)) ?? { error: "" };
 
-    const unsent = useMemo(
-        () => new Set(shelves.flatMap((shelf) => shelf.notes.filter((note) => (note as TreeNote).unsent).map((note) => note.id))),
-        [shelves]
-    );
-    const open = (id: string) => showNote(router, id, unsent.has(id));
-
-    const [picking, setPicking] = useState<NewNotePlace | null>(null);
-
-    const write = async (where: NewNotePlace, templateId: string | null) => {
-        const result = await writeNote(
-            NOTE_CREATE,
-            { title: t("tree.untitled"), body: "", ...where, ...(templateId ? { templateId } : {}) },
-            setError
-        );
-        setPicking(null);
-        if (result?.error) setError(result.error);
-        if (result?.id) showNote(router, result.id, Boolean(result.queued));
-        else if (!result?.queued) router.refresh();
-    };
-
-    /** A shelf with templates asks which to start from; one without writes a
-     *  blank note at once. */
-    const create = async (where: NewNotePlace) => {
-        if (templatesOf(shelves, where.spaceId).length > 0) setPicking(where);
-        else await write(where, null);
-    };
+    const open = onOpen;
+    const create = (where: NewNotePlace) => onCreate(where);
 
     const addFolder = async (where: { spaceId: string | null; parentId: string | null }) => {
         const result = await runAction(
@@ -304,7 +290,6 @@ export function NoteTree({
             setError
         );
         if (!result?.error) {
-            router.refresh();
             // Straight into a rename, because "New folder" is not what anybody
             // wanted it called.
             if (result?.id) setRenaming(`folder:${result.id}`);
@@ -317,19 +302,14 @@ export function NoteTree({
         setOver(null);
         if (!moving) return;
         if (moving.kind === "note") {
-            await act(() =>
-                placeNote(
-                    NOTE_MOVE,
-                    {
-                        noteId: moving.id,
-                        // Out to the top of wherever it landed: a note dropped into a
-                        // folder is filed there, not nested under whatever was.
-                        parentId: null,
-                        spaceId: target.spaceId,
-                        folderId: target.folderId
-                    }
-                )
-            );
+            await place(NOTE_MOVE, {
+                noteId: moving.id,
+                // Out to the top of wherever it landed: a note dropped into a
+                // folder is filed there, not nested under whatever was.
+                parentId: null,
+                spaceId: target.spaceId,
+                folderId: target.folderId
+            });
             return;
         }
         await act(() =>
@@ -346,15 +326,6 @@ export function NoteTree({
         () => shelves.flatMap((shelf) => shelf.notes.map((note) => ({ ...note, shelf }))),
         [shelves]
     );
-    const picker = picking && (
-        <TemplatePickerDialog
-            open
-            onOpenChange={(next) => !next && setPicking(null)}
-            templates={templatesOf(shelves, picking.spaceId)}
-            onPick={(templateId) => write(picking, templateId)}
-        />
-    );
-
     if (term) {
         // Ranked rather than filtered: somebody looking for a note is typing a
         // title from memory, so the title counts for more than the excerpt, and
@@ -362,7 +333,6 @@ export function NoteTree({
         const hits = searchItems(everything, term, NOTE_FIELDS);
         return (
             <aside className="flex w-full flex-col gap-2 md:w-72 md:shrink-0">
-                {picker}
                 <TreeSearch
                     query={query}
                     onQuery={setQuery}
@@ -403,7 +373,6 @@ export function NoteTree({
 
     return (
         <aside className="flex w-full flex-col gap-3 md:w-72 md:shrink-0">
-            {picker}
             <TreeSearch
                 query={query}
                 onQuery={setQuery}
@@ -493,17 +462,19 @@ export function NoteTree({
                                     onStartRename={setRenaming}
                                     onRenameFolder={(folderId, name) => {
                                         setRenaming(null);
-                                        if (name)
-                                            void act(() =>
-                                                actions.updateFolderAction({ folderId, name })
+                                        if (!name) return;
+                                        setFolderNames((names) => ({ ...names, [folderId]: name }));
+                                        void act(() => actions.updateFolderAction({ folderId, name })).then((result) => {
+                                            if (result && !result.error) return;
+                                            setFolderNames((names) =>
+                                                Object.fromEntries(Object.entries(names).filter(([id]) => id !== folderId))
                                             );
+                                        });
                                     }}
                                     onRenameNote={(noteId, title) => {
                                         setRenaming(null);
                                         if (title)
-                                            void act(() =>
-                                                placeNote(NOTE_UPDATE, { noteId, title })
-                                            );
+                                            void place(NOTE_UPDATE, { noteId, title });
                                     }}
                                     onCreateNote={create}
                                     onCreateFolder={addFolder}
@@ -512,6 +483,7 @@ export function NoteTree({
                                     onShareNote={onShareNote}
                                     onDeleteNote={onDeleteNote}
                                     onAct={act}
+                                    onPlace={place}
                                     onRemove={setRemoving}
                                     onDragStart={setDragged}
                                     onDragEnd={() => {
@@ -853,6 +825,7 @@ function Branch({
     onShareNote,
     onDeleteNote,
     onAct,
+    onPlace,
     onRemove,
     onDragStart,
     onDragEnd,
@@ -882,6 +855,7 @@ function Branch({
     onShareNote: (noteId: string) => void;
     onDeleteNote: (noteId: string) => void;
     onAct: (run: () => Promise<{ error?: string; queued?: true }>) => Promise<{ error?: string } | null>;
+    onPlace: (kind: typeof NOTE_MOVE | typeof NOTE_UPDATE, payload: Record<string, unknown>) => Promise<{ error?: string }>;
     onRemove: (target: {
         kind: "folder" | "space";
         id: string;
@@ -1080,6 +1054,7 @@ function Branch({
                                 onShareNote={onShareNote}
                                 onDeleteNote={onDeleteNote}
                                 onAct={onAct}
+                                onPlace={onPlace}
                                 onRemove={onRemove}
                                 onDragStart={onDragStart}
                                 onDragEnd={onDragEnd}
@@ -1108,7 +1083,7 @@ function Branch({
                     onMoveNote={onMoveNote}
                     onShareNote={onShareNote}
                     onDeleteNote={onDeleteNote}
-                    onAct={onAct}
+                    onPlace={onPlace}
                     onDragStart={onDragStart}
                     onDragEnd={onDragEnd}
                 />
@@ -1148,7 +1123,7 @@ function NoteBranch({
     onMoveNote,
     onShareNote,
     onDeleteNote,
-    onAct,
+    onPlace,
     onDragStart,
     onDragEnd
 }: {
@@ -1170,7 +1145,7 @@ function NoteBranch({
     onMoveNote: (noteId: string) => void;
     onShareNote: (noteId: string) => void;
     onDeleteNote: (noteId: string) => void;
-    onAct: (run: () => Promise<{ error?: string; queued?: true }>) => Promise<{ error?: string } | null>;
+    onPlace: (kind: typeof NOTE_MOVE | typeof NOTE_UPDATE, payload: Record<string, unknown>) => Promise<{ error?: string }>;
     onDragStart: (dragged: Dragged) => void;
     onDragEnd: () => void;
 }) {
@@ -1285,12 +1260,7 @@ function NoteBranch({
                         </ContextMenuItem>
                         <ContextMenuItem
                             onSelect={() =>
-                                void onAct(() =>
-                                    placeNote(NOTE_UPDATE, {
-                                        noteId: note.id,
-                                        pinned: !note.pinned
-                                    })
-                                )
+                                void onPlace(NOTE_UPDATE, { noteId: note.id, pinned: !note.pinned })
                             }
                         >
                             {note.pinned ? (
@@ -1325,9 +1295,7 @@ function NoteBranch({
                         <ContextMenuSeparator />
                         <ContextMenuItem
                             onSelect={() =>
-                                void onAct(() =>
-                                    placeNote(NOTE_UPDATE, { noteId: note.id, archived: true })
-                                )
+                                void onPlace(NOTE_UPDATE, { noteId: note.id, archived: true })
                             }
                         >
                             <Archive className="size-3.5" />
@@ -1366,7 +1334,7 @@ function NoteBranch({
                             onMoveNote={onMoveNote}
                             onShareNote={onShareNote}
                             onDeleteNote={onDeleteNote}
-                            onAct={onAct}
+                            onPlace={onPlace}
                             onDragStart={onDragStart}
                             onDragEnd={onDragEnd}
                         />

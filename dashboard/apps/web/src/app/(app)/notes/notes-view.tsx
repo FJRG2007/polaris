@@ -15,21 +15,22 @@
 import { saveFile } from "@/components/transfers/move-file";
 import * as core from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { runAction } from "@/lib/run-action";
 import { NoteMoveDialog } from "./note-move-dialog";
 import { NoteShareDialog } from "./note-share-dialog";
 import { ShareDialog } from "@/components/access/share-dialog";
 import { canWrite, NoteTree, showNote, type ShelfData } from "./note-tree";
 import { ManageTemplatesDialog, SaveAsTemplateDialog, TemplatePickerDialog } from "./note-templates";
-import type { NoteTemplateSummary } from "@/lib/notes/template-service";
+import { newClientKey } from "@/lib/offline/outbox";
+import type { OpenedNote } from "@/lib/notes/open-note";
+import { useOptimisticNotes, type NoteWriteKind } from "./optimistic-notes";
+import { forgetOpened, rememberOpened, rememberText, useOpenNote } from "./use-open-note";
 import { RelativeTime } from "@/components/relative-time";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Backlink } from "@/lib/notes/link-service";
 import type { NoteSummary, NoteView } from "@/lib/notes/note-service";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
-import { Badge, Button, ConfirmDeleteDialog, EmptyState, Input } from "@polaris/ui";
+import { Badge, Button, ConfirmDeleteDialog, EmptyState, Input, Skeleton } from "@polaris/ui";
 import {
     AlertCircle,
     Archive,
@@ -45,7 +46,7 @@ import {
     Share2,
     Trash2
 } from "lucide-react";
-import { useKeptTemplates } from "./offline-templates";
+import { keptTemplate, useKeptTemplates } from "./offline-templates";
 import { ImportNotesDialog, NewNotebookDialog, NotebookPeopleDialog } from "./notebook-dialogs";
 import { appWrites, forgetWrites, type AppWrite } from "@/lib/offline/app-writes";
 import { reachability, subscribeReachability } from "@/lib/reachability";
@@ -69,13 +70,19 @@ import {
     failedPlacement,
     localNote,
     noteAsHere,
-    pendingUpdate,
-    withNoteWrites
+    pendingUpdate
 } from "./offline-tree";
 
 /** How long a note sits untouched before it is written. Long enough not to
  *  write on every keystroke, short enough that closing the tab is safe. */
 const SAVE_AFTER = 800;
+
+/** Where a new note goes. */
+interface NewNotePlace {
+    readonly spaceId: string | null;
+    readonly folderId: string | null;
+    readonly parentId?: string | null;
+}
 
 /** A note this device has and Polaris does not yet, saved as its Markdown file. */
 function saveHere(title: string, body: string): void {
@@ -103,55 +110,61 @@ export function NotesView({
 }) {
     const t = useTranslations("notes");
     const router = useRouter();
-    // What this device still holds for notes, laid over what the server sent:
-    // a note made, moved or deleted offline is drawn that way until it is sent.
+    const [error, setError] = useState("");
     // A note's text being taken changes nothing in the tree the screen does not
-    // already draw, so only a placement (made, moved, changed, deleted) asks the
-    // server for the page again: a refresh per autosave re-rendered every shelf
-    // and queued behind every other action, a delete included.
+    // already draw, so only a placement kept offline and sent later asks the
+    // server for the page again (BUG-0399).
     const writes = useNoteWrites((entry) => {
         if (entry.kind !== NOTE_TEXT) router.refresh();
     });
-    // The title a save sent, drawn in the tree until the page next comes from
-    // the server with it: a save no longer fetches the page.
-    const [savedTitle, setSavedTitle] = useState<{ id: string; title: string } | null>(null);
-    useEffect(() => setSavedTitle(null), [served]);
-    const shelves = useMemo(() => {
-        const overlaid = withNoteWrites(served, writes.entries);
-        if (!savedTitle) return overlaid;
-        return overlaid.map((shelf) => ({
-            ...shelf,
-            notes: shelf.notes.map((entry) =>
-                entry.id === savedTitle.id ? { ...entry, title: savedTitle.title } : entry
-            )
-        }));
-    }, [served, writes.entries, savedTitle]);
+    // Every change made here is drawn at once and sent in the background.
+    const optimistic = useOptimisticNotes(served, writes.entries, setError);
+    const shelves = optimistic.shelves;
     // Every template in reach, kept here so a note made offline starts from one.
     useKeptTemplates(useMemo(() => served.flatMap((shelf) => shelf.templates ?? []), [served]));
-    // The note in the address. One made on this device and not on the server
-    // yet is opened from what it was made with: the page the server sent (or
-    // the one the device kept) has some other note, or none.
+    // The note in the address, read on its own when it is not the one the page
+    // arrived with. One made here and not on the server yet is drawn from what
+    // it was made with.
     const wanted = useSearchParams()?.get("note") ?? null;
-    const local = wanted && wanted !== servedNote?.id ? localNote(writes.entries, writes.made, wanted) : null;
-    const opened = local ?? servedNote;
-    // Deleted or archived here and not sent: gone from this screen already.
-    // Left for another address in place (a delete, `showNote` on the device):
-    // the page the server sent still holds it, and it is not the open note.
+    const placed = useMemo(
+        () => [...optimistic.sent, ...writes.entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+        [optimistic.sent, writes.entries]
+    );
+    const unplaced = (noteId: string | null) =>
+        noteId !== null &&
+        (optimistic.creating(noteId) ||
+            writes.entries.some(
+                (entry) => entry.kind === NOTE_CREATE && entry.target === noteId && entry.state === "pending"
+            ));
+    const servedOpen = useMemo<OpenedNote | null>(
+        () => (servedNote ? { view: servedNote, shared: servedShared, backlinks: servedBacklinks } : null),
+        [servedNote, servedShared, servedBacklinks]
+    );
+    const opening = useOpenNote(servedOpen, wanted, unplaced(wanted));
+    const fromServer = opening.current;
+    const local = useMemo(
+        () => (!fromServer && wanted ? localNote(placed, writes.made, wanted) : null),
+        [fromServer, wanted, placed, writes.made]
+    );
+    const opened = fromServer?.view ?? local;
+    // Deleted or archived here: gone from this screen already, whatever the
+    // address still says.
     const gone =
         !opened ||
-        (!local && wanted !== opened.id) ||
-        deletedHere(writes.entries, opened.id) ||
-        pendingUpdate(writes.entries, opened.id).archived === true;
-    const note = useMemo(
-        () => (gone || !opened ? null : noteAsHere(opened, writes.entries)),
-        [gone, opened, writes.entries]
-    );
-    const shared = local || !note ? null : servedShared;
-    const backlinks = local || !note ? [] : servedBacklinks;
+        wanted !== opened.id ||
+        deletedHere(placed, opened.id) ||
+        pendingUpdate(placed, opened.id).archived === true;
+    const note = useMemo(() => (gone || !opened ? null : noteAsHere(opened, placed)), [gone, opened, placed]);
+    const shared = note && fromServer ? fromServer.shared : null;
+    const backlinks = useMemo(() => (note && fromServer ? fromServer.backlinks : []), [note, fromServer]);
+    // Not on Polaris yet: a share, a template or an export of it is Polaris's to make.
+    const needsServer = Boolean(note) && unplaced(note?.id ?? null);
     const [title, setTitle] = useState(note?.title ?? "");
     const [body, setBody] = useState(note?.body ?? "");
+    // Which note `title` belongs to, so the tree never draws one note's title
+    // on another for the frame in between.
+    const [draftFor, setDraftFor] = useState(note?.id ?? null);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState("");
     const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string; children: number } | null>(null);
     // The note being deleted from this screen: its pending autosave and its
     // unsaved words must not be sent after it, or the server is asked to save a
@@ -177,6 +190,11 @@ export function NotesView({
     // What was last written, so an unchanged note is never saved and the
     // "Saved" line is not a guess.
     const stored = useRef({ title: note?.title ?? "", body: note?.body ?? "" });
+    // What the editor holds now, for the effects that must not depend on it.
+    const titleNow = useRef(title);
+    const bodyNow = useRef(body);
+    titleNow.current = title;
+    bodyNow.current = body;
 
     // The newest save of this note still on this device: waiting for Polaris,
     // or refused and waiting for the reader (`offline-writes`).
@@ -190,11 +208,19 @@ export function NotesView({
         setSavedAt(null);
     }, [note?.id]);
 
+    const openedFor = useRef(note?.id ?? null);
     useEffect(() => {
         const incoming = { title: note?.title ?? "", body: note?.body ?? "" };
+        const another = openedFor.current !== (note?.id ?? null);
+        openedFor.current = note?.id ?? null;
+        setDraftFor(note?.id ?? null);
         // The server answering with what this device wrote: the editor may
         // already hold what was typed since, which must not be put back.
         if (incoming.title === stored.current.title && incoming.body === stored.current.body) return;
+        // Nor is what is being typed and not saved yet replaced by a copy read
+        // in the background: only another note, or a note at rest, takes it.
+        const typing = titleNow.current !== stored.current.title || bodyNow.current !== stored.current.body;
+        if (!another && typing) return;
         setTitle(incoming.title);
         setBody(incoming.body);
         stored.current = incoming;
@@ -240,9 +266,23 @@ export function NotesView({
     }, [noteId, reloadWaiting, router]);
 
     const dirty = Boolean(note) && (title !== stored.current.title || body !== stored.current.body);
+    const creating = note ? optimistic.creating(note.id) : false;
+    // The open note's title in the tree follows what is typed, not the last save.
+    const typedTitle = note && draftFor === note.id ? title.trim() : "";
+    const treeShelves = useMemo(
+        () =>
+            !note || !typedTitle
+                ? shelves
+                : shelves.map((shelf) => ({
+                      ...shelf,
+                      notes: shelf.notes.map((entry) => (entry.id === note.id ? { ...entry, title: typedTitle } : entry))
+                  })),
+        [shelves, note, typedTitle]
+    );
 
     useEffect(() => {
-        if (!note || !dirty || shared === "view") return;
+        // Nothing is saved into a note whose create is still on its way.
+        if (!note || !dirty || shared === "view" || creating) return;
         const timer = setTimeout(async () => {
             if (leaving.current === note.id) return;
             const before = stored.current;
@@ -250,7 +290,7 @@ export function NotesView({
             // Kept on this device before anything is sent: from here on, closing
             // the tab or losing the network loses nothing.
             stored.current = { title, body };
-            setSavedTitle({ id: note.id, title: written.title });
+            rememberOpened({ view: { ...note, ...written }, shared, backlinks });
             setSaving(true);
             setError("");
             const outcome = await saveNoteText({ noteId: note.id, ...written, base: local ? null : note.updatedAt });
@@ -277,7 +317,7 @@ export function NotesView({
             void reloadWaiting();
         }, SAVE_AFTER);
         return () => clearTimeout(timer);
-    }, [note, local, dirty, title, body, router, shared, reloadWaiting]);
+    }, [note, local, dirty, title, body, router, shared, backlinks, creating, reloadWaiting]);
 
     // What the editor holds and has not saved, as of the last render: read when
     // the page goes away or another note opens, inside the pause before a save.
@@ -298,7 +338,9 @@ export function NotesView({
         () => () => {
             // Leaving this note (another one, another screen) before it saved.
             const payload = unsaved.current();
-            if (payload) void saveNoteText(payload);
+            if (!payload) return;
+            rememberText(payload.noteId, payload.title, payload.body);
+            void saveNoteText(payload);
         },
         [noteId]
     );
@@ -325,40 +367,82 @@ export function NotesView({
             (waiting.attempts > 0 ||
                 !reach.reachable ||
                 (typeof navigator !== "undefined" && navigator.onLine === false)));
-    const act = async (run: () => Promise<{ error?: string; queued?: true } | null>) => {
-        const result = await runAction(run, setError);
-        // Kept on this device: drawn from there, nothing new to fetch.
-        if (result && !result.error && !result.queued) router.refresh();
-    };
+    /** Open a note, or none, in place: the page is not fetched again for it. */
+    const openNote = useCallback((noteId: string | null) => showNote(router, noteId, true), [router]);
+
     /**
-     * Delete a note from anywhere on this screen - its own button, the tree's
-     * menu or the Delete key.
+     * Every change to a note made on this screen - the tree's menus, drags and
+     * renames, the open note's own buttons, the Delete key.
      *
-     * The open one is let go of first: what it had waiting to be saved is
-     * dropped rather than sent behind the delete, and the screen leaves it in
-     * place before the server answers, so nothing waits on the round trip.
-     * Refused, it is opened again with why.
+     * Drawn at once and sent in the background (`useOptimisticNotes`). A delete
+     * or an archive of the open note leaves it first: a delete drops what it had
+     * waiting to be saved rather than sending that behind it (BUG-0399), an
+     * archive saves it first. Refused, the note is opened again with why.
      */
-    const removeNote = async (noteId: string) => {
-        setConfirmDelete(null);
+    const write = async (kind: NoteWriteKind, payload: Record<string, unknown>) => {
         setError("");
-        const open = noteId === note?.id;
-        if (open) {
-            leaving.current = noteId;
-            await forgetWrites(NOTE_TEXT, noteId);
-            showNote(router, null, true);
+        const target = String(kind === NOTE_CREATE ? payload.id : payload.noteId);
+        const leaves =
+            target === note?.id && (kind === NOTE_DELETE || (kind === NOTE_UPDATE && payload.archived === true));
+        if (leaves) {
+            const pending = unsaved.current();
+            leaving.current = target;
+            if (kind === NOTE_DELETE) await forgetWrites(NOTE_TEXT, target);
+            else if (pending) void saveNoteText(pending);
+            openNote(null);
         }
-        const result = await writeNote(NOTE_DELETE, { noteId }, setError);
-        if (result && !result.error) {
-            if (!result.queued) router.refresh();
+        const result = await optimistic.send(kind, payload);
+        if (leaves) {
+            leaving.current = null;
+            if (result) forgetOpened(target);
+            else openNote(target);
+        }
+        return result;
+    };
+    const removeNote = (noteId: string) => {
+        setConfirmDelete(null);
+        void write(NOTE_DELETE, { noteId });
+    };
+
+    // Where a new note goes, while its shelf's templates are being chosen from.
+    const [picking, setPicking] = useState<NewNotePlace | null>(null);
+    /**
+     * A new note, opened at once. Started from a template this device keeps a
+     * copy of, it is drawn from that copy; from one it does not, the server
+     * applies it and the note opens once it is made.
+     */
+    const make = async (where: NewNotePlace, templateId: string | null) => {
+        setPicking(null);
+        setError("");
+        const start = templateId ? await keptTemplate(templateId) : null;
+        const base = { title: start?.title || t("tree.untitled"), body: start?.body ?? "", ...where };
+        if (templateId && !start) {
+            const result = await writeNote(NOTE_CREATE, { ...base, templateId }, setError);
+            if (result?.error) setError(result.error);
+            if (result?.id) {
+                if (!result.queued) router.refresh();
+                openNote(result.id);
+            }
             return;
         }
-        if (result?.error) setError(result.error);
-        if (open) {
-            leaving.current = null;
-            showNote(router, noteId, true);
-        }
+        const id = newClientKey();
+        void write(NOTE_CREATE, { id, ...base, ...(templateId ? { templateId } : {}) });
+        openNote(id);
     };
+    /** A shelf with templates asks which to start from; one without makes a blank note at once. */
+    const create = (where: NewNotePlace) => {
+        const templates = served.find((shelf) => (shelf.space?.id ?? null) === where.spaceId)?.templates ?? [];
+        if (templates.length > 0) setPicking(where);
+        else void make(where, null);
+    };
+    // The header's New note button sits outside this screen and asks through an event.
+    const createRef = useRef(create);
+    createRef.current = create;
+    useEffect(() => {
+        const onNew = () => createRef.current({ spaceId: null, folderId: null });
+        window.addEventListener(NEW_NOTE_EVENT, onNew);
+        return () => window.removeEventListener(NEW_NOTE_EVENT, onNew);
+    }, []);
     const askDelete = (noteId: string) => {
         const entry = everything.find((one) => one.id === noteId);
         setConfirmDelete({
@@ -367,9 +451,9 @@ export function NotesView({
             children: everything.filter((one) => one.parentId === noteId).length
         });
     };
-    /** Rename, pin or archive the open note now, or keep it for later. */
+    /** Pin or archive the open note. */
     const change = (payload: { pinned?: boolean; archived?: boolean }) =>
-        note ? writeNote(NOTE_UPDATE, { noteId: note.id, ...payload }, setError) : Promise.resolve(null);
+        note ? void write(NOTE_UPDATE, { noteId: note.id, ...payload }) : undefined;
 
     /** Every note on every shelf, which is what a breadcrumb is read from - the
      *  open note may be on a shelf that is not the one being browsed. */
@@ -384,7 +468,7 @@ export function NotesView({
     return (
         <div className="flex w-full flex-col gap-6 md:flex-row">
             <NoteTree
-                shelves={shelves}
+                shelves={treeShelves}
                 activeNoteId={note?.id ?? null}
                 onNewNotebook={() => setNewNotebook(true)}
                 onPeople={setPeople}
@@ -397,10 +481,21 @@ export function NotesView({
                                 ?.space?.name ?? "My notes"
                     })
                 }
+                onOpen={openNote}
+                onCreate={create}
+                onWrite={write}
                 onMoveNote={setMoving}
                 onShareNote={setSharing}
-                onDeleteNote={(noteId) => void removeNote(noteId)}
+                onDeleteNote={removeNote}
             />
+            {picking && (
+                <TemplatePickerDialog
+                    open
+                    onOpenChange={(next) => !next && setPicking(null)}
+                    templates={served.find((shelf) => (shelf.space?.id ?? null) === picking.spaceId)?.templates ?? []}
+                    onPick={(templateId) => make(picking, templateId)}
+                />
+            )}
 
             <div className="flex min-w-0 flex-1 flex-col gap-3">
                 {error && (
@@ -411,7 +506,27 @@ export function NotesView({
                         {error}
                     </p>
                 )}
-                {!note ? (
+                {!note && opening.loading ? (
+                    // Only the note waits: the tree beside it is already drawn.
+                    <div aria-busy="true" aria-label={t("view.loadingNote")} className="flex flex-col gap-3">
+                        <Skeleton className="h-3 w-40" />
+                        <Skeleton className="h-8 w-2/3" />
+                        <Skeleton className="h-3 w-24" />
+                        <Skeleton className="mt-2 h-4 w-full" />
+                        <Skeleton className="h-4 w-11/12" />
+                        <Skeleton className="h-4 w-3/4" />
+                    </div>
+                ) : !note && opening.failed ? (
+                    <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                        <AlertCircle className="size-4 shrink-0" />
+                        <span className="min-w-0 flex-[1_1_16rem]">{t("view.openFailed")}</span>
+                        <Button className="ms-auto" size="sm" variant="ghost" onClick={opening.retry}>
+                            {t("offline.retry")}
+                        </Button>
+                    </div>
+                ) : !note && opening.missing ? (
+                    <EmptyState title={t("view.missingTitle")} description={t("view.missingDescription")} />
+                ) : !note ? (
                     <EmptyState
                         title={t("view.emptyTitle")}
                         description={t("view.emptyDescription")}
@@ -429,7 +544,7 @@ export function NotesView({
                                     <button
                                         type="button"
                                         title={step.title}
-                                        onClick={() => router.push(`/notes?note=${step.id}`)}
+                                        onClick={() => openNote(step.id)}
                                         className="max-w-[14rem] truncate rounded px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         {step.title}
@@ -456,7 +571,7 @@ export function NotesView({
                                         note.pinned ? t("view.unpinNote") : t("view.pinNote")
                                     }
                                     title={note.pinned ? t("tree.unpin") : t("tree.pin")}
-                                    onClick={() => void act(() => change({ pinned: !note.pinned }))}
+                                    onClick={() => change({ pinned: !note.pinned })}
                                     className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     {note.pinned ? (
@@ -487,15 +602,15 @@ export function NotesView({
                                     type="button"
                                     aria-label={t("view.shareNote")}
                                     // Not on Polaris yet: sharing it is Polaris's to do.
-                                    title={local ? t("view.needsPolaris") : t("view.share")}
-                                    disabled={Boolean(local)}
+                                    title={needsServer ? t("view.needsPolaris") : t("view.share")}
+                                    disabled={needsServer}
                                     onClick={() => setSharingPeople(note.id)}
                                     className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
                                 >
                                     <Share2 className="size-4" />
                                 </button>
                             )}
-                            {!shared && !local && noteShelf && canWrite(noteShelf) && (
+                            {!shared && !needsServer && noteShelf && canWrite(noteShelf) && (
                                 <button
                                     type="button"
                                     aria-label={t("templates.useAsTemplate")}
@@ -513,7 +628,7 @@ export function NotesView({
                                 onClick={() =>
                                     // A note Polaris does not have yet is written
                                     // out from this device, as the one file it is.
-                                    local
+                                    needsServer
                                         ? saveHere(title || note.title, body)
                                         : saveFile(
                                               `/api/notes/export?scope=note&id=${note.id}`,
@@ -529,12 +644,7 @@ export function NotesView({
                                     type="button"
                                     aria-label={t("view.archiveNote")}
                                     title={t("tree.archive")}
-                                    onClick={() =>
-                                        void act(async () => {
-                                            const result = await change({ archived: true });
-                                            if (result && !result.error) showNote(router, null, Boolean(result.queued));
-                                            return result;
-                                        })
+                                    onClick={() => change({ archived: true })})
                                     }
                                     className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
@@ -650,12 +760,13 @@ export function NotesView({
                             <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
                                 {t.rich("offline.keptCopy", {
                                     link: (chunks) => (
-                                        <NextLink
-                                            href={`/notes?note=${keptCopy}`}
+                                        <NoteLink
+                                            noteId={keptCopy}
+                                            onOpen={openNote}
                                             className="underline"
                                         >
                                             {chunks}
-                                        </NextLink>
+                                        </NoteLink>
                                     )
                                 })}
                             </p>
@@ -671,7 +782,7 @@ export function NotesView({
                             foldableHeadings
                         />
 
-                        <NoteBacklinks backlinks={backlinks} />
+                        <NoteBacklinks backlinks={backlinks} onOpen={openNote} />
 
                     </>
                 )}
@@ -711,10 +822,8 @@ export function NotesView({
                     noteId={moving}
                     from={placeOf(shelves, moving)}
                     onMove={async (target) => {
-                        const result = await writeNote(NOTE_MOVE, { noteId: moving, ...target }, setError);
-                        if (!result) return {};
-                        if (!result.error && !result.queued) router.refresh();
-                        return result;
+                        const result = await write(NOTE_MOVE, { noteId: moving, ...target });
+                        return result ?? {};
                     }}
                 />
             )}
@@ -815,43 +924,63 @@ function trail(
     return steps;
 }
 
-/** The button the page header offers, kept out of the tree so the header can
- *  place one as well. */
-export function NewNoteButton({ templates = [] }: { templates?: readonly NoteTemplateSummary[] }) {
+/** Asks the notes screen for a new note, from outside it (the page header). */
+export const NEW_NOTE_EVENT = "polaris:notes:new";
+
+/** The button the page header offers. The screen makes the note, so it opens
+ *  at once and is drawn in the tree before the server answers. */
+export function NewNoteButton() {
     const t = useTranslations("notes");
-    const router = useRouter();
-    const [error, setError] = useState("");
-    const [picking, setPicking] = useState(false);
-    const write = async (templateId: string | null) => {
-        const result = await writeNote(
-            NOTE_CREATE,
-            { title: t("tree.untitled"), body: "", ...(templateId ? { templateId } : {}) },
-            setError
-        );
-        setPicking(false);
-        if (result?.error) setError(result.error);
-        if (result?.id) showNote(router, result.id, Boolean(result.queued));
-        else if (!result?.queued) router.refresh();
-    };
     return (
-        <>
-            {picking && (
-                <TemplatePickerDialog open onOpenChange={setPicking} templates={templates} onPick={write} />
-            )}
-            <Button
-                size="sm"
-                onClick={() => (templates.length > 0 ? setPicking(true) : void write(null))}
-            >
-                <Plus className="size-4" />
-                {t("tree.newNote")}
-            </Button>
-            {error && <span className="text-xs text-danger">{error}</span>}
-        </>
+        <Button size="sm" onClick={() => window.dispatchEvent(new Event(NEW_NOTE_EVENT))}>
+            <Plus className="size-4" />
+            {t("tree.newNote")}
+        </Button>
+    );
+}
+
+/**
+ * A link to a note that opens it in place. Still a real link, so it can be
+ * opened in a new tab or copied; a plain click opens it here without fetching
+ * the page again.
+ */
+export function NoteLink({
+    noteId,
+    onOpen,
+    className,
+    title,
+    children
+}: {
+    noteId: string;
+    onOpen: (noteId: string) => void;
+    className?: string;
+    title?: string;
+    children: ReactNode;
+}) {
+    return (
+        <a
+            href={`/notes?note=${noteId}`}
+            className={className}
+            title={title}
+            onClick={(event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                onOpen(noteId);
+            }}
+        >
+            {children}
+        </a>
     );
 }
 
 /** Which notes link here, under the text - the other half of every link. */
-function NoteBacklinks({ backlinks }: { backlinks: readonly Backlink[] }) {
+function NoteBacklinks({
+    backlinks,
+    onOpen
+}: {
+    backlinks: readonly Backlink[];
+    onOpen: (noteId: string) => void;
+}) {
     const t = useTranslations("notes");
     return (
         <section aria-labelledby="note-backlinks" className="flex flex-col gap-2 border-t pt-3">
@@ -865,8 +994,9 @@ function NoteBacklinks({ backlinks }: { backlinks: readonly Backlink[] }) {
                 <ul className="flex flex-col">
                     {backlinks.map((link) => (
                         <li key={link.id} className="min-w-0">
-                            <NextLink
-                                href={`/notes?note=${link.id}`}
+                            <NoteLink
+                                noteId={link.id}
+                                onOpen={onOpen}
                                 className="flex min-w-0 items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
                             >
                                 <span className="min-w-0 truncate" title={link.title}>
@@ -875,7 +1005,7 @@ function NoteBacklinks({ backlinks }: { backlinks: readonly Backlink[] }) {
                                 <span className="shrink-0 text-xs text-muted-foreground">
                                     <RelativeTime iso={link.updatedAt} />
                                 </span>
-                            </NextLink>
+                            </NoteLink>
                         </li>
                     ))}
                 </ul>

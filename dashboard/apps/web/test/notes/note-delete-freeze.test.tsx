@@ -46,6 +46,7 @@ const deleteNoteAction = vi.fn(
 );
 // Every note write goes through one route (`/api/notes/write`).
 vi.mock("@/lib/poll-fetch", () => ({
+    readPoll: vi.fn(async () => null),
     sendAction: vi.fn(async (path: string, body: { op: string; input: unknown }) => {
         if (path !== "/api/notes/write") return {};
         if (body.op === "text") return saveNoteTextAction();
