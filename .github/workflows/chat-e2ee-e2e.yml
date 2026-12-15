@@ -20,8 +20,9 @@ name: Chat E2EE in two browsers
 #
 # The paths are what the two browsers exercise: the chat's screens and code,
 # its crypto, the MLS store and the Rust MLS core under it, the sign-in both
-# accounts go through, and the scenarios. dashboard-ci.yml's CHAT_PATHS is the
-# same list for pull requests (a change to the Rust core alone does not start
+# accounts go through, encrypted Drive, the desktop and Android apps, and the
+# scenarios. dashboard-ci.yml's CHAT_PATHS is the
+# same list for pull requests (a change to the Rust core or a native app alone does not start
 # Dashboard CI, so that one is caught here, on main).
 
 on:
@@ -46,6 +47,9 @@ on:
       - "dashboard/packages/core-rs/src/mls-store.ts"
       - "crates/polaris-core/src/mls/**"
       - "dashboard/packages/auth/src/**"
+      - "dashboard/apps/web/src/lib/drive/e2ee/**"
+      - "clients/desktop/**"
+      - "mobile/android/**"
       - "dashboard/apps/web/test/e2e/chat-e2ee/**"
       - "dashboard/apps/web/src/components/device-key-handover.tsx"
       - "dashboard/apps/web/src/app/(app)/account/security/device-trust-card.tsx"
