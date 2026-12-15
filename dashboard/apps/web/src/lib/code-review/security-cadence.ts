@@ -45,7 +45,9 @@ export function cadenceOfCron(cron: string): SecurityCadence | null {
  * is off, or on a cron this screen did not write, reads as the closest honest
  * answer: off for the first, null (custom) for the second.
  */
-export function choiceOf(schedule: { schedule: string; enabled: boolean } | null): SecurityChoice | null {
+export function choiceOf(
+    schedule: { schedule: string; enabled: boolean } | null
+): SecurityChoice | null {
     if (!schedule || !schedule.enabled) return "off";
     return cadenceOfCron(schedule.schedule);
 }

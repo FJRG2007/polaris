@@ -27,6 +27,9 @@ export async function readCodeReviewPreferences(userId: string): Promise<{
             core.resolveReview(defaults.review, defaults.platform.review),
             defaults.pullRequests ?? platformPullRequests
         ),
-        inherited: core.codeReviewPreferencesOf(core.resolveReview(defaults.platform.review), platformPullRequests)
+        inherited: core.codeReviewPreferencesOf(
+            core.resolveReview(defaults.platform.review),
+            platformPullRequests
+        )
     };
 }

@@ -1962,7 +1962,15 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             needs: "agents.read",
             icon: FolderGit2,
             hidden: true,
-            keywords: ["code review", "repositories", "repos", "pull requests", "merge requests", "github", "gitlab"]
+            keywords: [
+                "code review",
+                "repositories",
+                "repos",
+                "pull requests",
+                "merge requests",
+                "github",
+                "gitlab"
+            ]
         },
         // What Polar may do without asking first: the "Always allow" answers
         // from its approval card, each with Revoke.

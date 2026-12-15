@@ -30,7 +30,11 @@ export interface HealthFacts {
     readonly webhook: {
         readonly url: string | null;
         readonly expectedUrl: string | null;
-        readonly recent: readonly { readonly at: string; readonly statusCode: number; readonly ok: boolean }[];
+        readonly recent: readonly {
+            readonly at: string;
+            readonly statusCode: number;
+            readonly ok: boolean;
+        }[];
     } | null;
     readonly pause: { readonly reason: "manual" | "credits"; readonly since: string } | null;
     /** Newest first. */
@@ -58,26 +62,38 @@ export function codeReviewIssues(facts: HealthFacts): HealthIssue[] {
     if (hook && hook.expectedUrl && urlWrong) {
         out.push({ kind: "webhook-url", current: hook.url, expected: hook.expectedUrl });
     } else if (hook?.recent[0] && !hook.recent[0].ok) {
-        out.push({ kind: "webhook-failing", statusCode: hook.recent[0].statusCode, at: hook.recent[0].at });
+        out.push({
+            kind: "webhook-failing",
+            statusCode: hook.recent[0].statusCode,
+            at: hook.recent[0].at
+        });
     }
 
     // Silence only counts once the repository has had time to hear something, and
     // is not repeated when GitHub's own record already explains it.
-    const waited = facts.enabledSince && facts.now.getTime() - facts.enabledSince.getTime() > SILENT_AFTER_MS;
+    const waited =
+        facts.enabledSince && facts.now.getTime() - facts.enabledSince.getTime() > SILENT_AFTER_MS;
     const quiet = facts.lastEventAt
         ? facts.now.getTime() - facts.lastEventAt.getTime() > SILENT_AFTER_MS
         : true;
-    if (waited && quiet && !out.some((i) => i.kind === "webhook-url" || i.kind === "webhook-failing"))
+    if (
+        waited &&
+        quiet &&
+        !out.some((i) => i.kind === "webhook-url" || i.kind === "webhook-failing")
+    )
         out.push({ kind: "silent", since: facts.lastEventAt });
 
     const latest = facts.runs.slice(0, FAILED_RUNS_BLAMED);
     const newest = latest[0];
-    if (newest && latest.length === FAILED_RUNS_BLAMED && latest.every((run) => run.state === "failed")) {
+    if (
+        newest &&
+        latest.length === FAILED_RUNS_BLAMED &&
+        latest.every((run) => run.state === "failed")
+    ) {
         if (latest.every((run) => CREDIT_FAILURE_KINDS.includes(run.failureKind ?? ""))) {
             // The pause above already says it; naming the model is what is new.
             out.push({ kind: "provider-credit", model: newest.model });
-        }
-        else out.push({ kind: "runs-failing", count: latest.length });
+        } else out.push({ kind: "runs-failing", count: latest.length });
     }
     return out;
 }

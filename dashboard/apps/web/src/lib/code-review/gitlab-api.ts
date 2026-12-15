@@ -59,13 +59,18 @@ async function call(token: string, path: string, init: RequestInit = {}): Promis
     } catch {
         throw new GitlabApiError("gitlab.com could not be reached.", null);
     }
-    if (!response.ok) throw new GitlabApiError(`gitlab.com answered ${response.status}.`, response.status);
+    if (!response.ok)
+        throw new GitlabApiError(`gitlab.com answered ${response.status}.`, response.status);
     return response;
 }
 
 async function read<S extends z.ZodType>(response: Response, schema: S): Promise<z.output<S>> {
     const parsed = schema.safeParse(await response.json().catch(() => null));
-    if (!parsed.success) throw new GitlabApiError("gitlab.com sent an answer that could not be read.", response.status);
+    if (!parsed.success)
+        throw new GitlabApiError(
+            "gitlab.com sent an answer that could not be read.",
+            response.status
+        );
     return parsed.data;
 }
 
@@ -149,7 +154,11 @@ export async function addGitlabHook(
 }
 
 /** Take a webhook out. One already gone is not an error. */
-export async function removeGitlabHook(token: string, projectId: number, hookId: number): Promise<void> {
+export async function removeGitlabHook(
+    token: string,
+    projectId: number,
+    hookId: number
+): Promise<void> {
     try {
         await call(token, `/projects/${projectId}/hooks/${hookId}`, { method: "DELETE" });
     } catch (error) {
@@ -190,7 +199,13 @@ export function diffLineCounts(diff: string): { additions: number; deletions: nu
 function toChange(row: z.infer<typeof changeSchema>): GitlabChange {
     return {
         path: row.new_path || row.old_path,
-        status: row.new_file ? "added" : row.deleted_file ? "removed" : row.renamed_file ? "renamed" : "modified",
+        status: row.new_file
+            ? "added"
+            : row.deleted_file
+              ? "removed"
+              : row.renamed_file
+                ? "renamed"
+                : "modified",
         diff: row.diff,
         ...diffLineCounts(row.diff)
     };
@@ -205,7 +220,10 @@ export async function gitlabMergeRequestChanges(
     const response = await call(token, `/projects/${projectId}/merge_requests/${iid}/changes`);
     const body = await read(
         response,
-        z.object({ changes: z.array(changeSchema).default([]), overflow: z.boolean().default(false) })
+        z.object({
+            changes: z.array(changeSchema).default([]),
+            overflow: z.boolean().default(false)
+        })
     );
     return { changes: body.changes.map(toChange), truncated: body.overflow };
 }
@@ -218,10 +236,16 @@ export async function gitlabCompare(
     to: string
 ): Promise<{ changes: GitlabChange[]; truncated: boolean }> {
     const params = new URLSearchParams({ from, to, straight: "true" });
-    const response = await call(token, `/projects/${projectId}/repository/compare?${params.toString()}`);
+    const response = await call(
+        token,
+        `/projects/${projectId}/repository/compare?${params.toString()}`
+    );
     const body = await read(
         response,
-        z.object({ diffs: z.array(changeSchema).default([]), compare_timeout: z.boolean().default(false) })
+        z.object({
+            diffs: z.array(changeSchema).default([]),
+            compare_timeout: z.boolean().default(false)
+        })
     );
     return { changes: body.diffs.map(toChange), truncated: body.compare_timeout };
 }
@@ -230,7 +254,12 @@ export async function gitlabCompare(
 const NOTE_MAX = 900_000;
 
 /** Post a note on a merge request, as the linked account. */
-export async function postGitlabNote(token: string, projectId: number, iid: number, body: string): Promise<void> {
+export async function postGitlabNote(
+    token: string,
+    projectId: number,
+    iid: number,
+    body: string
+): Promise<void> {
     await call(token, `/projects/${projectId}/merge_requests/${iid}/notes`, {
         method: "POST",
         body: JSON.stringify({ body: body.slice(0, NOTE_MAX) })
@@ -243,7 +272,11 @@ export async function readGitlabAccount(
 ): Promise<{ id: string; username: string; avatarUrl: string | null }> {
     const user = await read(
         await call(token, "/user"),
-        z.object({ id: z.number().int(), username: z.string().min(1), avatar_url: z.string().nullable().optional() })
+        z.object({
+            id: z.number().int(),
+            username: z.string().min(1),
+            avatar_url: z.string().nullable().optional()
+        })
     );
     return { id: String(user.id), username: user.username, avatarUrl: user.avatar_url ?? null };
 }

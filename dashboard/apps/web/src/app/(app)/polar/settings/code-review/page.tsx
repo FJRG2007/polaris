@@ -18,7 +18,11 @@ import { getCapabilities } from "@polaris/config";
 import { appBaseUrl } from "@/lib/domain-service";
 import { isPublicUrl } from "@/lib/agents/agent-repo-service";
 import { listUsageLimits } from "@/lib/agents/agent-usage-limits";
-import { getPlatformAgentDefaults, listAgentDefaults, GENERAL_SCOPE } from "@/lib/agents/agent-defaults-service";
+import {
+    getPlatformAgentDefaults,
+    listAgentDefaults,
+    GENERAL_SCOPE
+} from "@/lib/agents/agent-defaults-service";
 import { UsageLimitsCard } from "@/app/(app)/admin/apps/[appId]/settings/_polar/usage-limits-card";
 import { ReviewSetup } from "./review-setup";
 import { HealthSection } from "./health-section";
@@ -31,7 +35,11 @@ export const dynamic = "force-dynamic";
 
 export const generateMetadata = () => sectionMetadata("code-review");
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ repo?: string | string[] }> }) {
+export default async function Page({
+    searchParams
+}: {
+    searchParams: Promise<{ repo?: string | string[] }>;
+}) {
     const user = await requireUser();
     const [canRead, canManage] = await Promise.all([
         sessionCan(user, "agents.read"),
@@ -84,10 +92,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
                 }))}
                 setup={
                     canManage && !user.viewingAs ? (
-                    <>
-                        <ReviewSetup tier={tier} platform={platform} pools={pools} providers={providers} notes={notes} />
-                        {limits ? <UsageLimitsCard limits={limits} /> : null}
-                    </>
+                        <>
+                            <ReviewSetup
+                                tier={tier}
+                                platform={platform}
+                                pools={pools}
+                                providers={providers}
+                                notes={notes}
+                            />
+                            {limits ? <UsageLimitsCard limits={limits} /> : null}
+                        </>
                     ) : null
                 }
                 healthNotice={

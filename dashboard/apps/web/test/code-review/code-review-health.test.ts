@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { codeReviewIssues, SILENT_AFTER_MS, type HealthFacts, type HealthRun } from "@/lib/code-review/health";
+import {
+    codeReviewIssues,
+    SILENT_AFTER_MS,
+    type HealthFacts,
+    type HealthRun
+} from "@/lib/code-review/health";
 import {
     SECURITY_CRON,
     SECURITY_PROMPT,
@@ -29,7 +34,8 @@ const facts = (over: Partial<HealthFacts> = {}): HealthFacts => ({
     hasModel: true,
     ...over
 });
-const kinds = (over?: Partial<HealthFacts>) => codeReviewIssues(facts(over)).map((issue) => issue.kind);
+const kinds = (over?: Partial<HealthFacts>) =>
+    codeReviewIssues(facts(over)).map((issue) => issue.kind);
 
 describe("what is wrong with code review", () => {
     it("says nothing when it is healthy, or when no repository is on", () => {
@@ -50,9 +56,17 @@ describe("what is wrong with code review", () => {
     });
 
     it("blames the webhook address before the silence it causes", () => {
-        const webhook = { url: "https://old.example/hook", expectedUrl: "https://new.example/hook", recent: [] };
+        const webhook = {
+            url: "https://old.example/hook",
+            expectedUrl: "https://new.example/hook",
+            recent: []
+        };
         expect(codeReviewIssues(facts({ lastEventAt: null, webhook }))).toEqual([
-            { kind: "webhook-url", current: "https://old.example/hook", expected: "https://new.example/hook" }
+            {
+                kind: "webhook-url",
+                current: "https://old.example/hook",
+                expected: "https://new.example/hook"
+            }
         ]);
     });
 
@@ -62,8 +76,14 @@ describe("what is wrong with code review", () => {
             expectedUrl: "https://new.example/hook",
             recent: [{ at: ago(1000).toISOString(), statusCode: 502, ok: false }]
         };
-        expect(codeReviewIssues(facts({ webhook }))[0]).toMatchObject({ kind: "webhook-failing", statusCode: 502 });
-        const healthy = { ...webhook, recent: [{ ...webhook.recent[0], ok: true, statusCode: 200 }] };
+        expect(codeReviewIssues(facts({ webhook }))[0]).toMatchObject({
+            kind: "webhook-failing",
+            statusCode: 502
+        });
+        const healthy = {
+            ...webhook,
+            recent: [{ ...webhook.recent[0], ok: true, statusCode: 200 }]
+        };
         expect(kinds({ webhook: healthy })).toEqual([]);
     });
 
@@ -72,7 +92,9 @@ describe("what is wrong with code review", () => {
             { kind: "provider-credit", model: "provider/model" }
         ]);
         expect(kinds({ runs: [run({ failureKind: "timeout" }), run()] })).toEqual(["runs-failing"]);
-        expect(kinds({ runs: [run({ state: "succeeded", failureKind: null }), run()] })).toEqual([]);
+        expect(kinds({ runs: [run({ state: "succeeded", failureKind: null }), run()] })).toEqual(
+            []
+        );
         expect(kinds({ runs: [run()] })).toEqual([]);
     });
 });

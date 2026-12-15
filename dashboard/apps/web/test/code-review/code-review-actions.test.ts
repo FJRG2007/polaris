@@ -25,7 +25,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/session", () => ({ requirePermission: async () => ({ id: "user-1", isAdmin: false }) }));
+vi.mock("@/lib/session", () => ({
+    requirePermission: async () => ({ id: "user-1", isAdmin: false })
+}));
 vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => undefined }));
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -51,14 +53,22 @@ vi.mock("@/lib/agents/agent-repo-service", () => ({
     getAgentRepo: vi.fn(),
     setAgentRepoEnabled: mocks.setAgentRepoEnabled
 }));
-vi.mock("@/app/(app)/automations/code-review/actions", () => ({ enableRepoAction: mocks.enableRepoAction }));
-vi.mock("@/lib/code-review/repo-listing", () => ({ forgetGithubList: vi.fn(), listCodeReviewRepos: vi.fn() }));
+vi.mock("@/app/(app)/automations/code-review/actions", () => ({
+    enableRepoAction: mocks.enableRepoAction
+}));
+vi.mock("@/lib/code-review/repo-listing", () => ({
+    forgetGithubList: vi.fn(),
+    listCodeReviewRepos: vi.fn()
+}));
 vi.mock("@/lib/code-review/gitlab-review", () => ({
     GitlabReviewError: class extends Error {},
     setGitlabReview: mocks.setGitlabReview
 }));
 
-import { saveCodeReviewPreferencesAction, setCodeReviewRepoAction } from "@/app/(app)/polar/settings/code-review/actions";
+import {
+    saveCodeReviewPreferencesAction,
+    setCodeReviewRepoAction
+} from "@/app/(app)/polar/settings/code-review/actions";
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -86,21 +96,33 @@ beforeEach(() => {
 
 describe("saving preferences", () => {
     it("refuses what the schema refuses", async () => {
-        const answer = await saveCodeReviewPreferencesAction({ autoReview: "yes", trigger: "open", exhaustive: false });
+        const answer = await saveCodeReviewPreferencesAction({
+            autoReview: "yes",
+            trigger: "open",
+            exhaustive: false
+        });
         expect(answer.error).toBeTruthy();
         expect(mocks.saveOwnReviewDefaults).not.toHaveBeenCalled();
     });
 
     it("skips a save that changes nothing", async () => {
         // Nothing stored: review on by the deployment's default, first-open trigger.
-        const answer = await saveCodeReviewPreferencesAction({ autoReview: true, trigger: "open", exhaustive: false });
+        const answer = await saveCodeReviewPreferencesAction({
+            autoReview: true,
+            trigger: "open",
+            exhaustive: false
+        });
         expect(answer).toEqual({ saved: { autoReview: true, trigger: "open", exhaustive: false } });
         expect(mocks.saveOwnReviewDefaults).not.toHaveBeenCalled();
     });
 
     it("writes only the page's fields, keeping the rest of the tier", async () => {
         state.own.review = { drafts: true, labels: ["review"] };
-        await saveCodeReviewPreferencesAction({ autoReview: true, trigger: "smart", exhaustive: true });
+        await saveCodeReviewPreferencesAction({
+            autoReview: true,
+            trigger: "smart",
+            exhaustive: true
+        });
         expect(mocks.saveOwnReviewDefaults).toHaveBeenCalledWith("user-1", {
             // Still the deployment's answer, so still inherited.
             pullRequests: null,
@@ -116,7 +138,11 @@ describe("saving preferences", () => {
     });
 
     it("stores a default that differs from the deployment's", async () => {
-        await saveCodeReviewPreferencesAction({ autoReview: false, trigger: "open", exhaustive: false });
+        await saveCodeReviewPreferencesAction({
+            autoReview: false,
+            trigger: "open",
+            exhaustive: false
+        });
         expect(mocks.saveOwnReviewDefaults).toHaveBeenCalledWith(
             "user-1",
             expect.objectContaining({ pullRequests: false })
@@ -137,22 +163,37 @@ describe("a repository's switch", () => {
             expect.objectContaining({
                 repoFullName: "acme/app",
                 installationId: "acme",
-                config: expect.objectContaining({ pullRequests: true, model: "anthropic/fixture-model" })
+                config: expect.objectContaining({
+                    pullRequests: true,
+                    model: "anthropic/fixture-model"
+                })
             })
         );
         expect(mocks.enableRepoAction.mock.calls[0]?.[0].config).not.toHaveProperty("advice");
     });
 
     it("passes on why GitHub refused the repository", async () => {
-        mocks.enableRepoAction.mockResolvedValue({ error: "The GitHub App is not installed on acme." });
+        mocks.enableRepoAction.mockResolvedValue({
+            error: "The GitHub App is not installed on acme."
+        });
         expect(
-            await setCodeReviewRepoAction({ provider: "github", fullName: "acme/app", isPrivate: true, enabled: true })
+            await setCodeReviewRepoAction({
+                provider: "github",
+                fullName: "acme/app",
+                isPrivate: true,
+                enabled: true
+            })
         ).toEqual({ error: "The GitHub App is not installed on acme." });
     });
 
     it("does nothing to turn off a repository the bot is not on", async () => {
         expect(
-            await setCodeReviewRepoAction({ provider: "github", fullName: "acme/app", isPrivate: true, enabled: false })
+            await setCodeReviewRepoAction({
+                provider: "github",
+                fullName: "acme/app",
+                isPrivate: true,
+                enabled: false
+            })
         ).toEqual({ on: false });
         expect(mocks.enableRepoAction).not.toHaveBeenCalled();
         expect(mocks.agentRepoUpdate).not.toHaveBeenCalled();
@@ -167,19 +208,39 @@ describe("a repository's switch", () => {
             poolId: null,
             repoFullName: "acme/app"
         };
-        await setCodeReviewRepoAction({ provider: "github", fullName: "acme/app", isPrivate: true, enabled: true });
+        await setCodeReviewRepoAction({
+            provider: "github",
+            fullName: "acme/app",
+            isPrivate: true,
+            enabled: true
+        });
         expect(mocks.agentRepoUpdate).toHaveBeenCalledWith({
             where: { id: "11111111-1111-4111-8111-111111111111" },
             data: { pullRequests: true }
         });
-        expect(mocks.setAgentRepoEnabled).toHaveBeenCalledWith("user-1", "11111111-1111-4111-8111-111111111111", true, undefined);
-        expect(mocks.syncRepoWorkflow).toHaveBeenCalledWith(expect.objectContaining({ enabled: true }));
+        expect(mocks.setAgentRepoEnabled).toHaveBeenCalledWith(
+            "user-1",
+            "11111111-1111-4111-8111-111111111111",
+            true,
+            undefined
+        );
+        expect(mocks.syncRepoWorkflow).toHaveBeenCalledWith(
+            expect.objectContaining({ enabled: true })
+        );
     });
 
     it("switches a GitLab project through its webhook, and needs its id", async () => {
-        const toggle = { provider: "gitlab", fullName: "group/sub/app", isPrivate: true, enabled: true };
+        const toggle = {
+            provider: "gitlab",
+            fullName: "group/sub/app",
+            isPrivate: true,
+            enabled: true
+        };
         expect((await setCodeReviewRepoAction(toggle)).error).toBeTruthy();
         expect(await setCodeReviewRepoAction({ ...toggle, projectId: 42 })).toEqual({ on: true });
-        expect(mocks.setGitlabReview).toHaveBeenCalledWith("user-1", { projectId: 42, enabled: true });
+        expect(mocks.setGitlabReview).toHaveBeenCalledWith("user-1", {
+            projectId: 42,
+            enabled: true
+        });
     });
 });

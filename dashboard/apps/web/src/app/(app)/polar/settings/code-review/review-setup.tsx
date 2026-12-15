@@ -14,7 +14,10 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { AgentDefaultsCard, emptyTier } from "@/components/agent-defaults-card";
 import type { AgentDefaultsView } from "@/lib/agents/agent-defaults-service";
 import { Badge, Card, CardBody, CardHeader, CardTitle, cn, settingType } from "@polaris/ui";
-import { agentModelChoices, saveAgentDefaultsAction } from "@/app/(app)/automations/code-review/actions";
+import {
+    agentModelChoices,
+    saveAgentDefaultsAction
+} from "@/app/(app)/automations/code-review/actions";
 
 export interface ExecutionNote {
     readonly visibility: "private" | "public";
@@ -80,14 +83,19 @@ export function ReviewSetup({
                         <div key={note.visibility} className="flex flex-col gap-1">
                             <p className={settingType.small}>
                                 <Badge variant="neutral" className="me-1.5">
-                                    {note.visibility === "private" ? tp("codeReview.setup.private") : tp("codeReview.setup.public")}
+                                    {note.visibility === "private"
+                                        ? tp("codeReview.setup.private")
+                                        : tp("codeReview.setup.public")}
                                 </Badge>
                                 {agentWord(t, "execution", note.advice.execution)}
                                 {": "}
                                 {agentText(t, note.advice.reason)}
                             </p>
                             {Object.entries(note.advice.unavailable).map(([execution, reason]) => (
-                                <p key={execution} className={cn(settingType.small, "text-muted-foreground")}>
+                                <p
+                                    key={execution}
+                                    className={cn(settingType.small, "text-muted-foreground")}
+                                >
                                     {agentWord(t, "execution", execution)}
                                     {": "}
                                     {agentText(t, reason ?? "")}

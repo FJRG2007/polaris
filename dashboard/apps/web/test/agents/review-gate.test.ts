@@ -25,7 +25,9 @@ vi.mock("@/lib/agents/agent-run-service", () => ({
 }));
 vi.mock("@/lib/agents/agent-dispatch", () => ({ dispatchRun: mocks.dispatchRun }));
 vi.mock("@/lib/agents/agent-fallback", () => ({ considerFallback: vi.fn(async () => undefined) }));
-vi.mock("@/lib/github-service", () => ({ githubAppInstallationToken: vi.fn(async () => "token-1") }));
+vi.mock("@/lib/github-service", () => ({
+    githubAppInstallationToken: vi.fn(async () => "token-1")
+}));
 vi.mock("@/lib/agents/agent-defaults-service", () => ({
     policyForRepo: vi.fn(async () => ({
         privateRepos: true,
@@ -34,7 +36,9 @@ vi.mock("@/lib/agents/agent-defaults-service", () => ({
         pullRequests: true
     }))
 }));
-vi.mock("@/lib/agents/agent-repo-service", () => ({ agentRepoByFullName: mocks.agentRepoByFullName }));
+vi.mock("@/lib/agents/agent-repo-service", () => ({
+    agentRepoByFullName: mocks.agentRepoByFullName
+}));
 vi.mock("@/lib/agents/issue-sessions", () => ({ startIssueSession: vi.fn() }));
 vi.mock("@/lib/agents/review-gate", () => ({
     reviewSettingsFor: mocks.reviewSettingsFor,
@@ -54,7 +58,11 @@ const rule = (trigger: string) => ({
     enabled: true
 });
 
-function prEvent(action: string, pr: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
+function prEvent(
+    action: string,
+    pr: Record<string, unknown> = {},
+    extra: Record<string, unknown> = {}
+) {
     return handleAgentWebhook({
         event: "pull_request",
         appHandle: "polaris",
@@ -158,13 +166,17 @@ describe("automatic reviews", () => {
         expect(await prEvent("synchronize")).toEqual([]);
         mocks.reviewSettingsFor.mockResolvedValue(settings({ incremental: true, pauseAfter: 2 }));
         expect(await prEvent("synchronize")).toEqual(["run-1"]);
-        expect(mocks.dispatchRun).toHaveBeenLastCalledWith(expect.objectContaining({ trigger: "pr.updated" }));
+        expect(mocks.dispatchRun).toHaveBeenLastCalledWith(
+            expect.objectContaining({ trigger: "pr.updated" })
+        );
         mocks.reviewedPushes.mockResolvedValue(2);
         expect(await prEvent("synchronize")).toEqual([]);
     });
 
     it("reviews a push under Smart detect only when it changed enough", async () => {
-        mocks.reviewSettingsFor.mockResolvedValue(settings({ incremental: true, pushMode: "smart" }));
+        mocks.reviewSettingsFor.mockResolvedValue(
+            settings({ incremental: true, pushMode: "smart" })
+        );
         const push = { before: "1111111", after: "2222222" };
         mocks.pushedFiles.mockResolvedValue({
             files: [{ path: "README.md", additions: 40, deletions: 0, status: "modified" }],
@@ -184,7 +196,9 @@ describe("automatic reviews", () => {
 
     it("never asks what a push changed when every push is reviewed", async () => {
         mocks.reviewSettingsFor.mockResolvedValue(settings({ incremental: true, pushMode: "all" }));
-        expect(await prEvent("synchronize", {}, { before: "1111111", after: "2222222" })).toEqual(["run-1"]);
+        expect(await prEvent("synchronize", {}, { before: "1111111", after: "2222222" })).toEqual([
+            "run-1"
+        ]);
         expect(mocks.pushedFiles).not.toHaveBeenCalled();
     });
 
@@ -199,7 +213,9 @@ describe("automatic reviews", () => {
         });
         expect(await prEvent("closed", { merged: false })).toEqual([]);
         expect(await prEvent("closed", { merged: true })).toEqual(["run-1"]);
-        expect(mocks.dispatchRun).toHaveBeenLastCalledWith(expect.objectContaining({ trigger: "pr.merged" }));
+        expect(mocks.dispatchRun).toHaveBeenLastCalledWith(
+            expect.objectContaining({ trigger: "pr.merged" })
+        );
     });
 
     it("never filters a review somebody asked for", async () => {
@@ -239,7 +255,9 @@ describe("who is answered", () => {
         mocks.reviewSettingsFor.mockResolvedValue(settings({ autoReply: true }));
         expect(await commentEvent("why?", { in_reply_to_id: 55 })).toEqual(["run-1"]);
         expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain("/pulls/comments/55");
-        fetchMock.mockResolvedValue(new Response(JSON.stringify({ user: { login: "dana", type: "User" } })));
+        fetchMock.mockResolvedValue(
+            new Response(JSON.stringify({ user: { login: "dana", type: "User" } }))
+        );
         expect(await commentEvent("why?", { in_reply_to_id: 56 })).toEqual([]);
     });
 });

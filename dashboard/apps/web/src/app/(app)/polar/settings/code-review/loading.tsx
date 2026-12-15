@@ -10,5 +10,13 @@ export default async function Loading() {
             <p className={settingType.hint}>{t("codeReview.intro")}</p>
         </div>
     );
-    return <SectionSkeleton head={head} parts={[{ kind: "rows", count: 5 }, { kind: "rows", count: 3 }]} />;
+    return (
+        <SectionSkeleton
+            head={head}
+            parts={[
+                { kind: "rows", count: 5 },
+                { kind: "rows", count: 3 }
+            ]}
+        />
+    );
 }

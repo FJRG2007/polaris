@@ -14,7 +14,13 @@ vi.mock("@polaris/db", () => ({
                 const value = rows.get(where.key);
                 return value === undefined ? null : { value };
             },
-            upsert: async ({ where, update }: { where: { key: string }; update: { value: string } }) => {
+            upsert: async ({
+                where,
+                update
+            }: {
+                where: { key: string };
+                update: { value: string };
+            }) => {
                 rows.set(where.key, update.value);
                 return { key: where.key };
             }

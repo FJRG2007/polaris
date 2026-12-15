@@ -24,10 +24,19 @@ const KnownRequestError = vi.hoisted(
 
 const db = vi.hoisted(() => ({
     repos: [] as Array<Record<string, unknown>>,
-    runs: [] as Array<{ repoId: string; mrIid: number; headSha: string; trigger: string; state: string }>,
+    runs: [] as Array<{
+        repoId: string;
+        mrIid: number;
+        headSha: string;
+        trigger: string;
+        state: string;
+    }>,
     updates: [] as Array<Record<string, unknown>>
 }));
-const defaults = vi.hoisted(() => ({ pullRequests: null as boolean | null, review: {} as Record<string, unknown> }));
+const defaults = vi.hoisted(() => ({
+    pullRequests: null as boolean | null,
+    review: {} as Record<string, unknown>
+}));
 const ask = vi.hoisted(() => vi.fn());
 
 vi.mock("@polaris/db", () => ({
@@ -35,22 +44,40 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         gitlabReviewRepo: {
             findMany: vi.fn(async ({ where }: { where: { projectId: number } }) =>
-                db.repos.filter((repo) => repo.projectId === where.projectId && repo.hookId !== null)
+                db.repos.filter(
+                    (repo) => repo.projectId === where.projectId && repo.hookId !== null
+                )
             )
         },
         gitlabReviewRun: {
             count: vi.fn(
                 async ({ where }: { where: { repoId: string; mrIid: number; trigger: string } }) =>
                     db.runs.filter(
-                        (run) => run.repoId === where.repoId && run.mrIid === where.mrIid && run.trigger === where.trigger
+                        (run) =>
+                            run.repoId === where.repoId &&
+                            run.mrIid === where.mrIid &&
+                            run.trigger === where.trigger
                     ).length
             ),
-            create: vi.fn(async ({ data }: { data: { repoId: string; mrIid: number; headSha: string; trigger: string } }) => {
-                if (db.runs.some((run) => run.repoId === data.repoId && run.mrIid === data.mrIid && run.headSha === data.headSha))
-                    throw new KnownRequestError("P2002");
-                db.runs.push({ ...data, state: "running" });
-                return { id: `run-${db.runs.length}` };
-            }),
+            create: vi.fn(
+                async ({
+                    data
+                }: {
+                    data: { repoId: string; mrIid: number; headSha: string; trigger: string };
+                }) => {
+                    if (
+                        db.runs.some(
+                            (run) =>
+                                run.repoId === data.repoId &&
+                                run.mrIid === data.mrIid &&
+                                run.headSha === data.headSha
+                        )
+                    )
+                        throw new KnownRequestError("P2002");
+                    db.runs.push({ ...data, state: "running" });
+                    return { id: `run-${db.runs.length}` };
+                }
+            ),
             update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
                 db.updates.push(data);
                 return {};
@@ -58,7 +85,9 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
-vi.mock("@/lib/domain-service", () => ({ publicAppUrl: async () => "https://polaris.example.test" }));
+vi.mock("@/lib/domain-service", () => ({
+    publicAppUrl: async () => "https://polaris.example.test"
+}));
 vi.mock("@/lib/connections/store", () => ({
     listConnections: async () => [{ id: "link-1", method: "token" }],
     readCredential: async () => ({ token: "glpat-fixture" })
@@ -67,7 +96,12 @@ vi.mock("@/lib/agents/agent-defaults-service", () => ({
     ownReviewDefaults: async () => ({
         pullRequests: defaults.pullRequests,
         review: { ...core.INHERIT_REVIEW, ...defaults.review },
-        platform: { publicRepos: null, privateRepos: null, pullRequests: null, review: core.INHERIT_REVIEW }
+        platform: {
+            publicRepos: null,
+            privateRepos: null,
+            pullRequests: null,
+            review: core.INHERIT_REVIEW
+        }
     })
 }));
 vi.mock("@/lib/automations/nodes/polar-model", () => ({
@@ -78,7 +112,11 @@ import { POST } from "@/app/api/code-review/gitlab/webhook/route";
 
 const fetchMock = vi.fn();
 
-function deliver(attrs: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, secret = SECRET) {
+function deliver(
+    attrs: Record<string, unknown> = {},
+    extra: Record<string, unknown> = {},
+    secret = SECRET
+) {
     return POST(
         new Request("https://polaris.example.test/api/code-review/gitlab/webhook", {
             method: "POST",
@@ -110,21 +148,44 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
     vi.clearAllMocks();
-    db.repos = [{ id: "repo-1", ownerId: "owner-1", projectId: 42, isPrivate: true, pullRequests: true, hookId: 9, hookTokenHash: HASH }];
+    db.repos = [
+        {
+            id: "repo-1",
+            ownerId: "owner-1",
+            projectId: 42,
+            isPrivate: true,
+            pullRequests: true,
+            hookId: 9,
+            hookTokenHash: HASH
+        }
+    ];
     db.runs = [];
     db.updates = [];
     defaults.pullRequests = null;
     defaults.review = {};
-    ask.mockResolvedValue({ text: "Looks right; one null check is missing in export.ts.", steps: 1, model: "m" });
+    ask.mockResolvedValue({
+        text: "Looks right; one null check is missing in export.ts.",
+        steps: 1,
+        model: "m"
+    });
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
         if (url.includes("/merge_requests/7/changes"))
             return Response.json({
-                changes: [{ old_path: "src/export.ts", new_path: "src/export.ts", diff: "@@\n+const a = 1;\n" }]
+                changes: [
+                    {
+                        old_path: "src/export.ts",
+                        new_path: "src/export.ts",
+                        diff: "@@\n+const a = 1;\n"
+                    }
+                ]
             });
         if (url.includes("/repository/compare"))
-            return Response.json({ diffs: [{ old_path: "README.md", new_path: "README.md", diff: "+docs\n" }] });
-        if (url.endsWith("/merge_requests/7/notes") && init?.method === "POST") return Response.json({ id: 1 });
+            return Response.json({
+                diffs: [{ old_path: "README.md", new_path: "README.md", diff: "+docs\n" }]
+            });
+        if (url.endsWith("/merge_requests/7/notes") && init?.method === "POST")
+            return Response.json({ id: 1 });
         return new Response(null, { status: 404 });
     });
 });
@@ -137,7 +198,9 @@ describe("the GitLab webhook", () => {
         const note = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/notes"));
         expect(note?.[0]).toBe("https://gitlab.com/api/v4/projects/42/merge_requests/7/notes");
         expect(JSON.parse(String(note?.[1]?.body)).body).toContain("one null check is missing");
-        expect((note?.[1]?.headers as Record<string, string>)["PRIVATE-TOKEN"]).toBe("glpat-fixture");
+        expect((note?.[1]?.headers as Record<string, string>)["PRIVATE-TOKEN"]).toBe(
+            "glpat-fixture"
+        );
         expect(ask.mock.calls[0]?.[0].prompt).toContain("src/export.ts");
         expect(db.updates).toContainEqual({ state: "succeeded", error: null });
     });
@@ -165,10 +228,16 @@ describe("the GitLab webhook", () => {
 
     it("skips a push of docs under Smart detect", async () => {
         defaults.review = { incremental: true, pushMode: "smart" };
-        expect(await deliver({ action: "update", oldrev: "0000001", last_commit: { id: "def5678" } })).toEqual({
+        expect(
+            await deliver({ action: "update", oldrev: "0000001", last_commit: { id: "def5678" } })
+        ).toEqual({
             started: 0
         });
-        expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/repository/compare?from=0000001"))).toBe(true);
+        expect(
+            fetchMock.mock.calls.some(([url]) =>
+                String(url).includes("/repository/compare?from=0000001")
+            )
+        ).toBe(true);
     });
 
     it("follows the personal default when the project has no switch of its own", async () => {
@@ -189,7 +258,10 @@ describe("the GitLab webhook", () => {
         expect(await deliver({ draft: true })).toEqual({ started: 0 });
         expect(await deliver({ source_project_id: 99 })).toEqual({ started: 0 });
         expect(
-            await deliver({ action: "update" }, { changes: { draft: { previous: true, current: false } } })
+            await deliver(
+                { action: "update" },
+                { changes: { draft: { previous: true, current: false } } }
+            )
         ).toEqual({ started: 1 });
     });
 

@@ -16,7 +16,11 @@ import type { GithubRepo } from "@/lib/github-service";
 import { gitlabReviewOn, gitlabReviewRows } from "@/lib/code-review/gitlab-review";
 import { githubCredentialsForUser, listReposForUser } from "@/lib/github-access";
 import { gitlabTokenForUser, listGitlabProjects } from "@/lib/code-review/gitlab-api";
-import { getPlatformAgentDefaults, GENERAL_SCOPE, scopeOf } from "@/lib/agents/agent-defaults-service";
+import {
+    getPlatformAgentDefaults,
+    GENERAL_SCOPE,
+    scopeOf
+} from "@/lib/agents/agent-defaults-service";
 
 /** Repositories on one page. */
 export const CODE_REVIEW_PAGE = 20;
@@ -60,7 +64,8 @@ async function githubList(userId: string, fresh: boolean): Promise<GithubRepo[]>
     }
     githubLists.set(userId, { at: Date.now(), repos });
     // Bounded: one entry per person who opened the page in the last minute.
-    for (const [key, entry] of githubLists) if (Date.now() - entry.at > LIST_TTL_MS) githubLists.delete(key);
+    for (const [key, entry] of githubLists)
+        if (Date.now() - entry.at > LIST_TTL_MS) githubLists.delete(key);
     return repos;
 }
 
@@ -85,9 +90,14 @@ export function pageOf<T extends { fullName: string }>(
 
 /** Whether pull requests start runs, for each repository: its own switch, its
  *  account's tier, the person's own, then the deployment's. */
-async function githubPullRequestsResolver(ownerId: string): Promise<(fullName: string, own: boolean | null) => boolean> {
+async function githubPullRequestsResolver(
+    ownerId: string
+): Promise<(fullName: string, own: boolean | null) => boolean> {
     const [tiers, platform] = await Promise.all([
-        prisma.agentDefaults.findMany({ where: { ownerId }, select: { scope: true, pullRequests: true } }),
+        prisma.agentDefaults.findMany({
+            where: { ownerId },
+            select: { scope: true, pullRequests: true }
+        }),
         getPlatformAgentDefaults()
     ]);
     const byScope = new Map(tiers.map((tier) => [tier.scope, tier.pullRequests]));
@@ -100,7 +110,10 @@ async function githubPullRequestsResolver(ownerId: string): Promise<(fullName: s
         ).pullRequests;
 }
 
-async function githubPage(userId: string, query: core.CodeReviewRepoQuery): Promise<CodeReviewRepoPage> {
+async function githubPage(
+    userId: string,
+    query: core.CodeReviewRepoQuery
+): Promise<CodeReviewRepoPage> {
     const credentials = await githubCredentialsForUser(userId);
     if (credentials.length === 0) return { connected: false, repos: [], next: null };
     // A fresh read on the first page of a new search, so a repository created a
@@ -135,14 +148,20 @@ async function githubPage(userId: string, query: core.CodeReviewRepoQuery): Prom
     };
 }
 
-async function gitlabPage(userId: string, query: core.CodeReviewRepoQuery): Promise<CodeReviewRepoPage> {
+async function gitlabPage(
+    userId: string,
+    query: core.CodeReviewRepoQuery
+): Promise<CodeReviewRepoPage> {
     const token = await gitlabTokenForUser(userId);
     if (!token) return { connected: false, repos: [], next: null };
     const page = Math.max(1, Number.parseInt(query.cursor ?? "1", 10) || 1);
     const { projects, next } = await listGitlabProjects(token, { search: query.search, page });
     // The default is the same for every project of one owner: asked once.
     const [rows, byDefault] = await Promise.all([
-        gitlabReviewRows(userId, projects.map((project) => project.id)),
+        gitlabReviewRows(
+            userId,
+            projects.map((project) => project.id)
+        ),
         gitlabReviewOn(userId, null)
     ]);
     return {
@@ -167,6 +186,9 @@ async function gitlabPage(userId: string, query: core.CodeReviewRepoQuery): Prom
 }
 
 /** One page of one provider's repositories for this person. */
-export function listCodeReviewRepos(userId: string, query: core.CodeReviewRepoQuery): Promise<CodeReviewRepoPage> {
+export function listCodeReviewRepos(
+    userId: string,
+    query: core.CodeReviewRepoQuery
+): Promise<CodeReviewRepoPage> {
     return query.provider === "gitlab" ? gitlabPage(userId, query) : githubPage(userId, query);
 }

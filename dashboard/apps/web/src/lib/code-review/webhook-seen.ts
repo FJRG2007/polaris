@@ -23,7 +23,10 @@ async function stamp(key: string, now: number): Promise<void> {
 }
 
 /** Note that an event arrived, and for which enabled repository when it did. */
-export async function recordWebhookSeen(repoFullName: string | null, now = Date.now()): Promise<void> {
+export async function recordWebhookSeen(
+    repoFullName: string | null,
+    now = Date.now()
+): Promise<void> {
     try {
         await stamp(ANY_KEY, now);
         if (repoFullName) await stamp(repoKey(repoFullName), now);

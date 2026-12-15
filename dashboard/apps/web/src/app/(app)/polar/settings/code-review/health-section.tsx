@@ -9,5 +9,11 @@ export async function HealthSection() {
         readCodeReviewIssues(user).catch(() => []),
         sessionCan(user, "agents.manage")
     ]);
-    return <CodeReviewHealth issues={issues} canManage={canManage && !user.viewingAs} isAdmin={user.isAdmin && !user.viewingAs} />;
+    return (
+        <CodeReviewHealth
+            issues={issues}
+            canManage={canManage && !user.viewingAs}
+            isAdmin={user.isAdmin && !user.viewingAs}
+        />
+    );
 }

@@ -51,7 +51,10 @@ const repoPathSchema = z
     .min(3)
     .max(255)
     .regex(/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)+$/, "Pick a repository")
-    .refine((value) => value.split("/").every((part) => part !== "." && part !== ".."), "Pick a repository");
+    .refine(
+        (value) => value.split("/").every((part) => part !== "." && part !== ".."),
+        "Pick a repository"
+    );
 
 /** Turning review on or off for one repository. */
 export const codeReviewRepoToggleSchema = z
@@ -71,7 +74,9 @@ export const codeReviewRepoToggleSchema = z
 export type CodeReviewRepoToggle = z.infer<typeof codeReviewRepoToggleSchema>;
 
 /** The trigger a resolved tier amounts to. Pure. */
-export function reviewTriggerOf(settings: Pick<ResolvedReview, "incremental" | "pushMode">): ReviewTrigger {
+export function reviewTriggerOf(
+    settings: Pick<ResolvedReview, "incremental" | "pushMode">
+): ReviewTrigger {
     if (!settings.incremental) return "open";
     return settings.pushMode === "smart" ? "smart" : "push";
 }
@@ -98,7 +103,9 @@ export function codeReviewPreferencesOf(
 
 /** Whether two sets of preferences say the same thing, so an unchanged save is skipped. Pure. */
 export function samePreferences(a: CodeReviewPreferences, b: CodeReviewPreferences): boolean {
-    return a.autoReview === b.autoReview && a.trigger === b.trigger && a.exhaustive === b.exhaustive;
+    return (
+        a.autoReview === b.autoReview && a.trigger === b.trigger && a.exhaustive === b.exhaustive
+    );
 }
 
 /**
@@ -112,7 +119,11 @@ export function withCodeReviewPreferences(
     return {
         ...own,
         ...reviewTriggerSettings(prefs.trigger),
-        profile: prefs.exhaustive ? "assertive" : own.profile === "assertive" ? "default" : own.profile
+        profile: prefs.exhaustive
+            ? "assertive"
+            : own.profile === "assertive"
+              ? "default"
+              : own.profile
     };
 }
 
@@ -171,7 +182,10 @@ const SENSITIVE = [
  */
 export function pathMatchesAny(globs: readonly string[], path: string): boolean {
     const lower = path.toLowerCase();
-    const suffixes = [lower, ...[...lower.matchAll(/\//g)].map((match) => lower.slice((match.index ?? 0) + 1))];
+    const suffixes = [
+        lower,
+        ...[...lower.matchAll(/\//g)].map((match) => lower.slice((match.index ?? 0) + 1))
+    ];
     return globs.some((glob) => {
         const pattern = glob.trim().toLowerCase();
         if (!pattern.startsWith("**/")) return branchMatches(pattern, lower);
@@ -194,10 +208,17 @@ export function pushWorthReview(
     truncated = false
 ): boolean {
     if (truncated) return true;
-    const counted = files.filter((file) => !pathMatchesAny(NOISE, file.path) && !pathMatchesAny(pathFilters, file.path));
+    const counted = files.filter(
+        (file) => !pathMatchesAny(NOISE, file.path) && !pathMatchesAny(pathFilters, file.path)
+    );
     if (counted.length === 0) return false;
     if (counted.some((file) => pathMatchesAny(SENSITIVE, file.path))) return true;
-    if (counted.some((file) => file.status === "added" || file.status === "removed" || file.status === "renamed"))
+    if (
+        counted.some(
+            (file) =>
+                file.status === "added" || file.status === "removed" || file.status === "renamed"
+        )
+    )
         return true;
     const lines = counted.reduce((sum, file) => sum + file.additions + file.deletions, 0);
     return lines >= SMART_PUSH_MIN_LINES;

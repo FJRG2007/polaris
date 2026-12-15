@@ -18,8 +18,14 @@ vi.mock("@/lib/github-access", () => ({
     githubCredentialsForUser: async () => [{ id: "cred-1" }],
     listReposForUser: github.list
 }));
-vi.mock("@/lib/code-review/gitlab-review", () => ({ gitlabReviewOn: async () => false, gitlabReviewRows: async () => new Map() }));
-vi.mock("@/lib/code-review/gitlab-api", () => ({ gitlabTokenForUser: async () => null, listGitlabProjects: async () => ({}) }));
+vi.mock("@/lib/code-review/gitlab-review", () => ({
+    gitlabReviewOn: async () => false,
+    gitlabReviewRows: async () => new Map()
+}));
+vi.mock("@/lib/code-review/gitlab-api", () => ({
+    gitlabTokenForUser: async () => null,
+    listGitlabProjects: async () => ({})
+}));
 vi.mock("@/lib/agents/agent-defaults-service", () => ({
     getPlatformAgentDefaults: async () => ({ pullRequests: null }),
     GENERAL_SCOPE: "*",

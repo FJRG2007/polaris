@@ -58,22 +58,26 @@ describe("adding a GitLab project's webhook", () => {
     it("hands GitLab the public address", async () => {
         await setGitlabReview("user-1", { projectId: 7, enabled: true });
         expect(state.hooks).toEqual([
-            expect.objectContaining({ url: "https://polaris.example.test/api/code-review/gitlab/webhook" })
+            expect.objectContaining({
+                url: "https://polaris.example.test/api/code-review/gitlab/webhook"
+            })
         ]);
     });
 
     it("refuses before saving anything when this instance has no public address", async () => {
         state.publicUrl = null;
-        await expect(setGitlabReview("user-1", { projectId: 7, enabled: true })).rejects.toBeInstanceOf(
-            GitlabReviewError
-        );
+        await expect(
+            setGitlabReview("user-1", { projectId: 7, enabled: true })
+        ).rejects.toBeInstanceOf(GitlabReviewError);
         expect(state.upserts).toBe(0);
         expect(state.hooks).toEqual([]);
     });
 
     it("stores a reason key, never GitLab's own message", async () => {
         state.hookFails = true;
-        await expect(setGitlabReview("user-1", { projectId: 7, enabled: true })).rejects.toMatchObject({
+        await expect(
+            setGitlabReview("user-1", { projectId: 7, enabled: true })
+        ).rejects.toMatchObject({
             reason: "hookFailed"
         });
         expect(state.updates).toEqual([{ error: "hookFailed" }]);

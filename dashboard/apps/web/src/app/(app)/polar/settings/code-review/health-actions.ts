@@ -29,7 +29,8 @@ export async function fixWebhookAddressAction(): Promise<{ error?: string }> {
     const user = await requireUser();
     if (!user.isAdmin) return { error: await say("adminOnly") };
     const base = await publicAppUrl().catch(() => null);
-    if (!base || !(await setAppWebhookUrl(githubWebhookUrl(base)))) return { error: await say("webhookFailed") };
+    if (!base || !(await setAppWebhookUrl(githubWebhookUrl(base))))
+        return { error: await say("webhookFailed") };
     revalidatePath(CODE_REVIEW_PATH);
     return {};
 }
@@ -54,7 +55,8 @@ export async function setSecurityAnalysisAction(input: unknown): Promise<{ error
     const repo = await getAgentRepo(user.id, parsed.data.repoId, await polarShelfOrg(user));
     if (!repo) return { error: await say("checkRequest") };
     const done = await setSecurityChoice(repo.id, user.id, parsed.data.choice);
-    if ("error" in done) return { error: await say(done.error === "tooMany" ? "tooManySchedules" : "noAgent") };
+    if ("error" in done)
+        return { error: await say(done.error === "tooMany" ? "tooManySchedules" : "noAgent") };
     revalidatePath(CODE_REVIEW_PATH);
     return {};
 }

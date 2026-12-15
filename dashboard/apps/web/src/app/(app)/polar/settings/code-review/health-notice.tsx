@@ -43,7 +43,9 @@ export function CodeReviewHealth({
     const run = (kind: string, action: () => Promise<{ error?: string }>) =>
         start(async () => {
             setError(null);
-            const result = await action().catch(() => ({ error: t("codeReview.errors.saveFailed") }));
+            const result = await action().catch(() => ({
+                error: t("codeReview.errors.saveFailed")
+            }));
             if (result.error) setError(result.error);
             else setGone((held) => new Set(held).add(kind));
         });
@@ -66,7 +68,11 @@ export function CodeReviewHealth({
                 {shown.map((issue) => {
                     switch (issue.kind) {
                         case "no-model":
-                            return <Row key={issue.kind}>{t.rich("codeReview.health.noModel", link(keysHref))}</Row>;
+                            return (
+                                <Row key={issue.kind}>
+                                    {t.rich("codeReview.health.noModel", link(keysHref))}
+                                </Row>
+                            );
                         case "paused":
                             return (
                                 <Row
@@ -76,7 +82,9 @@ export function CodeReviewHealth({
                                             <Button
                                                 size="sm"
                                                 disabled={pending}
-                                                onClick={() => run(issue.kind, resumeReviewRunsAction)}
+                                                onClick={() =>
+                                                    run(issue.kind, resumeReviewRunsAction)
+                                                }
                                             >
                                                 {t("codeReview.health.resume")}
                                             </Button>
@@ -100,7 +108,9 @@ export function CodeReviewHealth({
                                             <Button
                                                 size="sm"
                                                 disabled={pending}
-                                                onClick={() => run(issue.kind, fixWebhookAddressAction)}
+                                                onClick={() =>
+                                                    run(issue.kind, fixWebhookAddressAction)
+                                                }
                                             >
                                                 {t("codeReview.health.fixWebhook")}
                                             </Button>
@@ -132,7 +142,11 @@ export function CodeReviewHealth({
                                                   : "codeReview.health.silentSinceMember",
                                               when(issue.since.toISOString())
                                           )
-                                        : t(isAdmin ? "codeReview.health.silentEver" : "codeReview.health.silentEverMember")}
+                                        : t(
+                                              isAdmin
+                                                  ? "codeReview.health.silentEver"
+                                                  : "codeReview.health.silentEverMember"
+                                          )}
                                 </Row>
                             );
                         case "provider-credit":

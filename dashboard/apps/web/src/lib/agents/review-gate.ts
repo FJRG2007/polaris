@@ -73,9 +73,12 @@ export async function reviewSettingsFor(
     if (saved.configSource === "saved") return saved;
     // Without a pull request's head (a run asking for its context knows only
     // the repository), the branch source falls back to the default branch.
-    const ref = saved.configSource === "branch" ? (refs.head ?? refs.defaultBranch) : refs.defaultBranch;
+    const ref =
+        saved.configSource === "branch" ? (refs.head ?? refs.defaultBranch) : refs.defaultBranch;
     const file = await readReviewFile(repo.repoFullName, ref);
-    return file ? { ...core.resolveReview(file, ...tiers), configSource: saved.configSource } : saved;
+    return file
+        ? { ...core.resolveReview(file, ...tiers), configSource: saved.configSource }
+        : saved;
 }
 
 /** How many times new pushes to this pull request have already been reviewed. */
@@ -90,7 +93,9 @@ export async function reviewedPushes(repoId: string, prNumber: number): Promise<
  */
 export async function mentionsThisHour(repoId: string): Promise<number> {
     const since = new Date(Date.now() - 60 * 60 * 1000);
-    return prisma.agentRun.count({ where: { repoId, trigger: "mention", createdAt: { gte: since } } });
+    return prisma.agentRun.count({
+        where: { repoId, trigger: "mention", createdAt: { gte: since } }
+    });
 }
 
 /** The most files GitHub's compare lists; a push at the cap may have more. */
@@ -121,7 +126,8 @@ export async function pushedFiles(
     after: string
 ): Promise<{ files: core.PushedFile[]; truncated: boolean } | null> {
     const [owner, name] = repoFullName.split("/");
-    if (!owner || !name || !/^[0-9a-f]{7,64}$/i.test(before) || !/^[0-9a-f]{7,64}$/i.test(after)) return null;
+    if (!owner || !name || !/^[0-9a-f]{7,64}$/i.test(before) || !/^[0-9a-f]{7,64}$/i.test(after))
+        return null;
     const token = await githubAppInstallationToken(owner, {
         repositories: [name],
         permissions: { contents: "read" }

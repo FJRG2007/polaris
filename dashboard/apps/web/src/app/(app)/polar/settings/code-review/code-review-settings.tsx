@@ -217,7 +217,10 @@ function RepositoriesCard({
             }
             setError(null);
             try {
-                const answer = await codeReviewRepos({ provider, search, cursor }, controller.signal);
+                const answer = await codeReviewRepos(
+                    { provider, search, cursor },
+                    controller.signal
+                );
                 if (controller.signal.aborted) return;
                 if (answer.error) {
                     setError(answer.error);
@@ -253,7 +256,12 @@ function RepositoriesCard({
     const patchRow = (key: string, patch: Partial<CodeReviewRepoRow>) =>
         setPage((current) =>
             current
-                ? { ...current, repos: current.repos.map((row) => (rowKey(row) === key ? { ...row, ...patch } : row)) }
+                ? {
+                      ...current,
+                      repos: current.repos.map((row) =>
+                          rowKey(row) === key ? { ...row, ...patch } : row
+                      )
+                  }
                 : current
         );
 
@@ -361,7 +369,9 @@ function RepositoriesCard({
                         description={t("codeReview.repos.notConnectedHint")}
                         action={
                             <Button asChild size="sm">
-                                <Link href={connectHref}>{t("codeReview.repos.connect", { provider: name })}</Link>
+                                <Link href={connectHref}>
+                                    {t("codeReview.repos.connect", { provider: name })}
+                                </Link>
                             </Button>
                         }
                     />
@@ -375,16 +385,24 @@ function RepositoriesCard({
                             const key = rowKey(row);
                             const rowError =
                                 rowErrors[key] ??
-                                (row.error && row.provider === "gitlab" ? t("codeReview.errors.hookFailed") : row.error);
+                                (row.error && row.provider === "gitlab"
+                                    ? t("codeReview.errors.hookFailed")
+                                    : row.error);
                             return (
-                                <li key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                                <li
+                                    key={key}
+                                    className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
+                                >
                                     <div className="flex min-w-0 flex-[1_1_14rem] flex-col">
                                         <div className="flex min-w-0 items-center gap-2">
                                             <a
                                                 href={`${HOSTS[row.provider]}/${row.fullName}`}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className={cn(settingType.body, "min-w-0 truncate hover:underline")}
+                                                className={cn(
+                                                    settingType.body,
+                                                    "min-w-0 truncate hover:underline"
+                                                )}
                                                 title={row.fullName}
                                             >
                                                 {row.fullName}
@@ -396,10 +414,15 @@ function RepositoriesCard({
                                             ) : null}
                                         </div>
                                         {row.on && row.own === null ? (
-                                            <span className={settingType.hint}>{t("codeReview.repos.followsDefault")}</span>
+                                            <span className={settingType.hint}>
+                                                {t("codeReview.repos.followsDefault")}
+                                            </span>
                                         ) : null}
                                         {rowError ? (
-                                            <span role="alert" className={cn(settingType.error, "break-words")}>
+                                            <span
+                                                role="alert"
+                                                className={cn(settingType.error, "break-words")}
+                                            >
                                                 {rowError}
                                             </span>
                                         ) : null}
@@ -435,8 +458,12 @@ function RepositoriesCard({
                                             onChange={(next: boolean) => void toggle(row, next)}
                                             aria-label={
                                                 row.on
-                                                    ? t("codeReview.repos.turnOff", { name: row.fullName })
-                                                    : t("codeReview.repos.turnOn", { name: row.fullName })
+                                                    ? t("codeReview.repos.turnOff", {
+                                                          name: row.fullName
+                                                      })
+                                                    : t("codeReview.repos.turnOn", {
+                                                          name: row.fullName
+                                                      })
                                             }
                                         />
                                     </div>
@@ -448,7 +475,12 @@ function RepositoriesCard({
 
                 {page?.next ? (
                     <div className="flex justify-center">
-                        <Button variant="ghost" size="sm" disabled={more} onClick={() => void load(page.next)}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={more}
+                            onClick={() => void load(page.next)}
+                        >
                             {t("codeReview.repos.more")}
                         </Button>
                     </div>
@@ -478,7 +510,10 @@ function RepositoriesCard({
                         const target = removing;
                         const report = (message: string) =>
                             setRowErrors((current) => ({ ...current, [rowKey(target)]: message }));
-                        const result = await runAction(() => removeRepoAction({ repoId: target.repoId }), report);
+                        const result = await runAction(
+                            () => removeRepoAction({ repoId: target.repoId }),
+                            report
+                        );
                         if (result?.error) report(result.error);
                         setRemoving(null);
                         clearCache();
@@ -490,7 +525,13 @@ function RepositoriesCard({
     );
 }
 
-function PreferencesCard({ initial, canManage }: { initial: core.CodeReviewPreferences; canManage: boolean }) {
+function PreferencesCard({
+    initial,
+    canManage
+}: {
+    initial: core.CodeReviewPreferences;
+    canManage: boolean;
+}) {
     const t = useTranslations("polar");
     const [value, setValue] = useState(initial);
     const saved = useRef(initial);
@@ -556,7 +597,9 @@ function PreferencesCard({ initial, canManage }: { initial: core.CodeReviewPrefe
                     <Select
                         value={value.trigger}
                         disabled={!canManage}
-                        onValueChange={(next) => void change({ trigger: next as core.ReviewTrigger })}
+                        onValueChange={(next) =>
+                            void change({ trigger: next as core.ReviewTrigger })
+                        }
                         aria-label={t("codeReview.prefs.trigger")}
                         className="w-56 max-w-full"
                         options={[
@@ -579,7 +622,10 @@ function PreferencesCard({ initial, canManage }: { initial: core.CodeReviewPrefe
                         aria-describedby="code-review-exhaustive-hint"
                     />
                 </SettingRow>
-                <Link href="/automations/code-review/settings" className={cn(settingType.small, "text-primary hover:underline")}>
+                <Link
+                    href="/automations/code-review/settings"
+                    className={cn(settingType.small, "text-primary hover:underline")}
+                >
                     {t("codeReview.prefs.more")}
                 </Link>
             </CardBody>

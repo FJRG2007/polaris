@@ -22,7 +22,10 @@ export function executionFor(input: {
     return input.queued !== null && input.queued >= ACTIONS_BUSY_AT ? "server" : input.configured;
 }
 
-export async function effectiveExecution(repo: { execution: string; repoFullName: string }): Promise<AgentExecution> {
+export async function effectiveExecution(repo: {
+    execution: string;
+    repoFullName: string;
+}): Promise<AgentExecution> {
     const configured = repo.execution as AgentExecution;
     if (configured !== "actions" || !getCapabilities().docker) return configured;
     return executionFor({

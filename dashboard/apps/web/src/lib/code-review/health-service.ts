@@ -21,27 +21,30 @@ export async function readCodeReviewIssues(
     const repos = (await listAgentRepos(user.id, org)).filter((repo) => repo.enabled);
     if (repos.length === 0) return [];
     const ids = repos.map((repo) => repo.id);
-    const [oldest, runs, pause, lastEventAt, watchingSince, providers, hook, base] = await Promise.all([
-        prisma.agentRepo.aggregate({ where: { id: { in: ids } }, _min: { createdAt: true } }),
-        prisma.agentRun.findMany({
-            where: { repoId: { in: ids }, trigger: { not: "manual" } },
-            orderBy: { createdAt: "desc" },
-            take: 5,
-            select: { state: true, failureKind: true, createdAt: true, model: true }
-        }),
-        readAgentPause(user.id),
-        readWebhookSeen(),
-        readWebhookWatchingSince().catch(() => new Date()),
-        providersFor(user.id).catch(() => []),
-        // The App's webhook is the instance's, so only its administrator is told about it.
-        user.isAdmin ? appWebhookStatus() : Promise.resolve(null),
-        publicAppUrl().catch(() => null)
-    ]);
+    const [oldest, runs, pause, lastEventAt, watchingSince, providers, hook, base] =
+        await Promise.all([
+            prisma.agentRepo.aggregate({ where: { id: { in: ids } }, _min: { createdAt: true } }),
+            prisma.agentRun.findMany({
+                where: { repoId: { in: ids }, trigger: { not: "manual" } },
+                orderBy: { createdAt: "desc" },
+                take: 5,
+                select: { state: true, failureKind: true, createdAt: true, model: true }
+            }),
+            readAgentPause(user.id),
+            readWebhookSeen(),
+            readWebhookWatchingSince().catch(() => new Date()),
+            providersFor(user.id).catch(() => []),
+            // The App's webhook is the instance's, so only its administrator is told about it.
+            user.isAdmin ? appWebhookStatus() : Promise.resolve(null),
+            publicAppUrl().catch(() => null)
+        ]);
     return codeReviewIssues({
         now: new Date(),
         enabledRepos: repos.length,
         enabledSince:
-            oldest._min.createdAt && oldest._min.createdAt > watchingSince ? oldest._min.createdAt : watchingSince,
+            oldest._min.createdAt && oldest._min.createdAt > watchingSince
+                ? oldest._min.createdAt
+                : watchingSince,
         lastEventAt,
         webhook: hook ? { ...hook, expectedUrl: base ? githubWebhookUrl(base) : null } : null,
         pause,

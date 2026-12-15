@@ -21,10 +21,18 @@ import { firstModelOf } from "@/lib/agents/model-default";
 import { syncRepoWorkflow } from "@/lib/agents/agent-workflow";
 import { enableRepoAction } from "@/app/(app)/automations/code-review/actions";
 import { GitlabReviewError, setGitlabReview } from "@/lib/code-review/gitlab-review";
-import { defaultConfigFor, getAgentRepo, setAgentRepoEnabled } from "@/lib/agents/agent-repo-service";
+import {
+    defaultConfigFor,
+    getAgentRepo,
+    setAgentRepoEnabled
+} from "@/lib/agents/agent-repo-service";
 import { ownReviewDefaults, saveOwnReviewDefaults } from "@/lib/agents/agent-defaults-service";
 import { CODE_REVIEW_PATH, readCodeReviewPreferences } from "@/lib/code-review/preferences";
-import { forgetGithubList, listCodeReviewRepos, type CodeReviewRepoPage } from "@/lib/code-review/repo-listing";
+import {
+    forgetGithubList,
+    listCodeReviewRepos,
+    type CodeReviewRepoPage
+} from "@/lib/code-review/repo-listing";
 
 async function say(key: string): Promise<string> {
     const t = await getTranslations("polar");
@@ -37,7 +45,8 @@ export async function listCodeReviewReposAction(
 ): Promise<CodeReviewRepoPage & { error?: string }> {
     const user = await requirePermission("agents.read");
     const parsed = core.codeReviewRepoQuerySchema.safeParse(input);
-    if (!parsed.success) return { connected: true, repos: [], next: null, error: await say("checkRequest") };
+    if (!parsed.success)
+        return { connected: true, repos: [], next: null, error: await say("checkRequest") };
     try {
         return await listCodeReviewRepos(user.id, parsed.data);
     } catch {
@@ -63,7 +72,8 @@ export async function saveCodeReviewPreferencesAction(
             // The deployment's answer is left to it while the person agrees
             // with it; a choice that differs is theirs and is stored.
             pullRequests:
-                defaults.pullRequests === null && parsed.data.autoReview === current.inherited.autoReview
+                defaults.pullRequests === null &&
+                parsed.data.autoReview === current.inherited.autoReview
                     ? null
                     : parsed.data.autoReview,
             review: core.withCodeReviewPreferences(defaults.review, parsed.data)
@@ -77,7 +87,9 @@ export async function saveCodeReviewPreferencesAction(
 }
 
 /** Turn automatic review on or off for one repository. */
-export async function setCodeReviewRepoAction(input: unknown): Promise<{ error?: string; on?: boolean }> {
+export async function setCodeReviewRepoAction(
+    input: unknown
+): Promise<{ error?: string; on?: boolean }> {
     const user = await requirePermission("agents.manage");
     const parsed = core.codeReviewRepoToggleSchema.safeParse(input);
     if (!parsed.success) return { error: await say("checkRequest") };
@@ -87,7 +99,9 @@ export async function setCodeReviewRepoAction(input: unknown): Promise<{ error?:
         try {
             await setGitlabReview(user.id, { projectId: projectId!, enabled });
         } catch (error) {
-            return { error: await say(error instanceof GitlabReviewError ? error.reason : "saveFailed") };
+            return {
+                error: await say(error instanceof GitlabReviewError ? error.reason : "saveFailed")
+            };
         }
         revalidatePath(CODE_REVIEW_PATH);
         return { on: enabled };
@@ -96,7 +110,14 @@ export async function setCodeReviewRepoAction(input: unknown): Promise<{ error?:
     const org = await polarShelfOrg(user);
     const existing = await prisma.agentRepo.findUnique({
         where: { ownerId_repoFullName: { ownerId: user.id, repoFullName: fullName } },
-        select: { id: true, enabled: true, pullRequests: true, execution: true, poolId: true, repoFullName: true }
+        select: {
+            id: true,
+            enabled: true,
+            pullRequests: true,
+            execution: true,
+            poolId: true,
+            repoFullName: true
+        }
     });
 
     if (!existing) {

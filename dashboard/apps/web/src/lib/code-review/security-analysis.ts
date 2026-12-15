@@ -18,8 +18,20 @@ import {
 
 async function securityRow(repoId: string) {
     return prisma.agentSessionSchedule.findFirst({
-        where: { repoId, runOnceAt: null, targetSessionId: null, prompt: { startsWith: SECURITY_MARKER } },
-        select: { id: true, cli: true, schedule: true, enabled: true, lastRunAt: true, nextRunAt: true }
+        where: {
+            repoId,
+            runOnceAt: null,
+            targetSessionId: null,
+            prompt: { startsWith: SECURITY_MARKER }
+        },
+        select: {
+            id: true,
+            cli: true,
+            schedule: true,
+            enabled: true,
+            lastRunAt: true,
+            nextRunAt: true
+        }
     });
 }
 
@@ -31,7 +43,9 @@ export interface SecurityState {
 }
 
 /** The security analysis state of each repository, by id. */
-export async function securityStates(repoIds: readonly string[]): Promise<Record<string, SecurityState>> {
+export async function securityStates(
+    repoIds: readonly string[]
+): Promise<Record<string, SecurityState>> {
     const rows = await prisma.agentSessionSchedule.findMany({
         where: {
             repoId: { in: [...repoIds] },

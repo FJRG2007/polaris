@@ -20,7 +20,8 @@ const BODY_MAX = 1024 * 1024;
 export async function POST(request: Request): Promise<Response> {
     const secret = request.headers.get("x-gitlab-token") ?? "";
     if (!secret || secret.length > 256) return new Response(null, { status: 401 });
-    if (request.headers.get("x-gitlab-event") !== "Merge Request Hook") return Response.json({ started: 0 });
+    if (request.headers.get("x-gitlab-event") !== "Merge Request Hook")
+        return Response.json({ started: 0 });
     const text = await request.text();
     if (text.length > BODY_MAX) return new Response(null, { status: 413 });
     let payload: unknown;

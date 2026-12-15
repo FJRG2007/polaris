@@ -424,7 +424,12 @@ export async function savedReviewTiers(
     ]);
     const tier = (name: string) =>
         core.parseReviewSettings(rows.find((row) => row.scope === name)?.review ?? null);
-    return [core.parseReviewSettings(repo.review), tier(scope), tier(GENERAL_SCOPE), platform.review];
+    return [
+        core.parseReviewSettings(repo.review),
+        tier(scope),
+        tier(GENERAL_SCOPE),
+        platform.review
+    ];
 }
 
 /**

@@ -22,7 +22,12 @@ import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { agentRepoByFullName } from "@/lib/agents/agent-repo-service";
 import { recordWebhookSeen } from "@/lib/code-review/webhook-seen";
 import { noticePullEvent } from "@/lib/agents/session-pull-notices";
-import { mentionsThisHour, pushedFiles, reviewedPushes, reviewSettingsFor } from "@/lib/agents/review-gate";
+import {
+    mentionsThisHour,
+    pushedFiles,
+    reviewedPushes,
+    reviewSettingsFor
+} from "@/lib/agents/review-gate";
 import { startIssueSession } from "@/lib/agents/issue-sessions";
 import { finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
 import {
@@ -161,7 +166,11 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     // A reply in a review thread, without the app's name. Whether the thread is
     // the app's own needs GitHub, so it is settled by the handler.
     const replyTo = payload.comment?.in_reply_to_id;
-    if (event === "pull_request_review_comment" && payload.action === "created" && typeof replyTo === "number")
+    if (
+        event === "pull_request_review_comment" &&
+        payload.action === "created" &&
+        typeof replyTo === "number"
+    )
         return { ...base, trigger: ALWAYS_ON_TRIGGER, body: payload.comment?.body ?? "", replyTo };
 
     switch (event) {
@@ -526,14 +535,24 @@ async function reviewWanted(
     // Reviewed as a draft already, so being made ready is not new.
     if (incident.readied && settings.drafts) return false;
     if (reviewSkip(settings, incident.pr)) return false;
-    if (incident.trigger === "pr.updated" && settings.pauseAfter > 0 && incident.prNumber !== null) {
+    if (
+        incident.trigger === "pr.updated" &&
+        settings.pauseAfter > 0 &&
+        incident.prNumber !== null
+    ) {
         if ((await reviewedPushes(repo.id, incident.prNumber)) >= settings.pauseAfter) return false;
     }
     // Smart detect: a push that changed too little to matter waits for the next
     // one. A push GitHub will not describe is reviewed rather than skipped.
-    if (incident.trigger === "pr.updated" && settings.pushMode === "smart" && payload.before && payload.after) {
+    if (
+        incident.trigger === "pr.updated" &&
+        settings.pushMode === "smart" &&
+        payload.before &&
+        payload.after
+    ) {
         const pushed = await pushedFiles(repo.repoFullName, payload.before, payload.after);
-        if (pushed && !pushWorthReview(pushed.files, settings.pathFilters, pushed.truncated)) return false;
+        if (pushed && !pushWorthReview(pushed.files, settings.pathFilters, pushed.truncated))
+            return false;
     }
     return true;
 }
@@ -546,7 +565,13 @@ async function reviewWanted(
  * comment it answers is the app's.
  */
 async function mentionAnswered(
-    repo: { id: string; ownerId: string; repoFullName: string; review: string | null; isPrivate: boolean },
+    repo: {
+        id: string;
+        ownerId: string;
+        repoFullName: string;
+        review: string | null;
+        isPrivate: boolean;
+    },
     incident: Incident,
     payload: Payload,
     appHandle: string
@@ -559,11 +584,18 @@ async function mentionAnswered(
         if (!settings.autoReply) return false;
         if (!(await repliesToApp(repo.repoFullName, incident.replyTo, appHandle))) return false;
     }
-    const base = { actor: incident.actor, publicRepo: !repo.isPrivate, canWrite: null, answeredThisHour: 0 };
+    const base = {
+        actor: incident.actor,
+        publicRepo: !repo.isPrivate,
+        canWrite: null,
+        answeredThisHour: 0
+    };
     // The cheap refusal first, so an ignored login never costs a GitHub call.
     if (mentionRefusal(settings, { ...base, publicRepo: false }) === "ignored") return false;
     const canWrite =
-        base.publicRepo && !settings.mentionsFromAnyone ? await canWriteToRepo(repo.repoFullName, incident.actor) : null;
+        base.publicRepo && !settings.mentionsFromAnyone
+            ? await canWriteToRepo(repo.repoFullName, incident.actor)
+            : null;
     const answeredThisHour = settings.mentionsPerHour > 0 ? await mentionsThisHour(repo.id) : 0;
     return mentionRefusal(settings, { ...base, canWrite, answeredThisHour }) === null;
 }

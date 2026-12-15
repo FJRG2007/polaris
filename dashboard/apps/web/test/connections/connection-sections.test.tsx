@@ -23,9 +23,8 @@ vi.mock("../../src/app/(app)/account/connections/actions", () => ({
     saveMinecraftNameAction: async () => ({})
 }));
 
-const { ConnectionsView } = await import(
-    "../../src/app/(app)/account/connections/connections-view"
-);
+const { ConnectionsView } =
+    await import("../../src/app/(app)/account/connections/connections-view");
 
 type Card = Parameters<typeof ConnectionsView>[0]["providers"][number];
 

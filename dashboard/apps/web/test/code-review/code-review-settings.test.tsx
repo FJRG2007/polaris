@@ -23,7 +23,9 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, refresh: () => undefined })
 }));
 vi.mock("@/components/polar/polar-state", () => ({ usePolarAllowed: () => true }));
-vi.mock("@/app/(app)/polar/settings/code-review/repos-poll", () => ({ codeReviewRepos: mocks.repos }));
+vi.mock("@/app/(app)/polar/settings/code-review/repos-poll", () => ({
+    codeReviewRepos: mocks.repos
+}));
 vi.mock("@/app/(app)/polar/settings/code-review/actions", () => ({
     setCodeReviewRepoAction: mocks.toggle,
     saveCodeReviewPreferencesAction: mocks.save,
@@ -67,7 +69,11 @@ beforeEach(() => {
     mocks.repos.mockImplementation(async (input: { provider: string }) =>
         input.provider === "gitlab"
             ? { connected: false, repos: [], next: null }
-            : { connected: true, repos: [row("acme/app"), row("acme/api", { on: true })], next: "20" }
+            : {
+                  connected: true,
+                  repos: [row("acme/app"), row("acme/api", { on: true })],
+                  next: "20"
+              }
     );
     mocks.toggle.mockResolvedValue({ on: true });
     mocks.save.mockImplementation(async (value: unknown) => ({ saved: value }));
@@ -81,7 +87,10 @@ describe("the Code review page", () => {
     it("lists the first page of GitHub repositories and offers the next", async () => {
         draw();
         expect(await screen.findByText("acme/app")).toBeTruthy();
-        expect(mocks.repos).toHaveBeenCalledWith({ provider: "github", search: "", cursor: null }, expect.any(AbortSignal));
+        expect(mocks.repos).toHaveBeenCalledWith(
+            { provider: "github", search: "", cursor: null },
+            expect.any(AbortSignal)
+        );
         fireEvent.click(screen.getByRole("button", { name: "Load more" }));
         await waitFor(() =>
             expect(mocks.repos).toHaveBeenLastCalledWith(
@@ -94,7 +103,9 @@ describe("the Code review page", () => {
     it("searches on the server once typing rests", async () => {
         draw();
         await screen.findByText("acme/app");
-        fireEvent.change(screen.getByRole("searchbox", { name: "Search repositories" }), { target: { value: " api " } });
+        fireEvent.change(screen.getByRole("searchbox", { name: "Search repositories" }), {
+            target: { value: " api " }
+        });
         await waitFor(() =>
             expect(mocks.repos).toHaveBeenLastCalledWith(
                 { provider: "github", search: "api", cursor: null },
@@ -128,7 +139,9 @@ describe("the Code review page", () => {
             enabled: true
         });
         await act(async () => refuse({ error: "The GitHub App is not installed on acme." }));
-        expect(screen.getByRole("switch", { name: "Review acme/app" }).getAttribute("aria-checked")).toBe("false");
+        expect(
+            screen.getByRole("switch", { name: "Review acme/app" }).getAttribute("aria-checked")
+        ).toBe("false");
         expect(screen.getByText("The GitHub App is not installed on acme.")).toBeTruthy();
     });
 
@@ -141,18 +154,28 @@ describe("the Code review page", () => {
         draw();
         fireEvent.click(screen.getByRole("switch", { name: "Exhaustive review" }));
         await waitFor(() =>
-            expect(mocks.save).toHaveBeenCalledWith({ autoReview: true, trigger: "open", exhaustive: true })
+            expect(mocks.save).toHaveBeenCalledWith({
+                autoReview: true,
+                trigger: "open",
+                exhaustive: true
+            })
         );
         mocks.save.mockResolvedValueOnce({ error: "That change could not be saved. Try again." });
         fireEvent.click(screen.getByRole("switch", { name: "Automatic review" }));
         expect(await screen.findByText("That change could not be saved. Try again.")).toBeTruthy();
-        expect(screen.getByRole("switch", { name: "Automatic review" }).getAttribute("aria-checked")).toBe("true");
-        expect(screen.getByText(/A repository's own switch above wins over this default/)).toBeTruthy();
+        expect(
+            screen.getByRole("switch", { name: "Automatic review" }).getAttribute("aria-checked")
+        ).toBe("true");
+        expect(
+            screen.getByText(/A repository's own switch above wins over this default/)
+        ).toBeTruthy();
     });
 
     it("shows the settings but does not let them change without permission", async () => {
         draw(false);
-        expect((screen.getByRole("switch", { name: "Automatic review" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(
+            (screen.getByRole("switch", { name: "Automatic review" }) as HTMLButtonElement).disabled
+        ).toBe(true);
         const toggle = await screen.findByRole("switch", { name: "Review acme/app" });
         expect((toggle as HTMLButtonElement).disabled).toBe(true);
     });

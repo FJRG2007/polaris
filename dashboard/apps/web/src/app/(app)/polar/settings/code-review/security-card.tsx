@@ -8,7 +8,16 @@ import { RelativeTime } from "@/components/relative-time";
 import { setSecurityAnalysisAction } from "./health-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SECURITY_CADENCES, type SecurityChoice } from "@/lib/code-review/security-cadence";
-import { Card, CardBody, CardHeader, CardTitle, EmptyState, Select, SettingRow, settingType } from "@polaris/ui";
+import {
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    EmptyState,
+    Select,
+    SettingRow,
+    settingType
+} from "@polaris/ui";
 
 export interface SecurityRow {
     readonly id: string;
@@ -35,7 +44,10 @@ export function SecurityCard({ rows, canManage }: { rows: SecurityRow[]; canMana
         if (values[id] === choice) return;
         setError(null);
         setValues((held) => ({ ...held, [id]: choice }));
-        const result = await runAction(() => setSecurityAnalysisAction({ repoId: id, choice }), setError);
+        const result = await runAction(
+            () => setSecurityAnalysisAction({ repoId: id, choice }),
+            setError
+        );
         if (!result || result.error) {
             setValues((held) => ({ ...held, [id]: saved.current[id] ?? null }));
             if (result?.error) setError(result.error);
@@ -69,7 +81,9 @@ export function SecurityCard({ rows, canManage }: { rows: SecurityRow[]; canMana
                                     ? t("codeReview.security.custom")
                                     : row.lastRunAt
                                       ? t.rich("codeReview.security.last", {
-                                            time: () => <RelativeTime iso={row.lastRunAt as string} />
+                                            time: () => (
+                                                <RelativeTime iso={row.lastRunAt as string} />
+                                            )
                                         })
                                       : undefined
                             }
@@ -77,12 +91,17 @@ export function SecurityCard({ rows, canManage }: { rows: SecurityRow[]; canMana
                             <Select
                                 value={values[row.id] ?? "off"}
                                 disabled={!canManage || values[row.id] === null}
-                                onValueChange={(next) => void change(row.id, next as SecurityChoice)}
+                                onValueChange={(next) =>
+                                    void change(row.id, next as SecurityChoice)
+                                }
                                 aria-label={t("codeReview.security.cadence", { name: row.name })}
                                 className="w-44 max-w-full"
                                 options={[
                                     { value: "off", label: t("codeReview.security.off") },
-                                    ...SECURITY_CADENCES.map((cadence) => ({ value: cadence, label: labels[cadence] }))
+                                    ...SECURITY_CADENCES.map((cadence) => ({
+                                        value: cadence,
+                                        label: labels[cadence]
+                                    }))
                                 ]}
                             />
                         </SettingRow>

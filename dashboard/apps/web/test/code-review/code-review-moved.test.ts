@@ -14,7 +14,11 @@ import { POLAR_SETTINGS_SECTIONS, settingsSection } from "@/lib/polar/settings-p
 describe("code review in Polar settings", () => {
     it("leaves no redirect behind: moved pages get their links fixed", async () => {
         const rules = await config.redirects();
-        expect(rules.some((rule: { source: string }) => rule.source.startsWith("/automations/code-review"))).toBe(false);
+        expect(
+            rules.some((rule: { source: string }) =>
+                rule.source.startsWith("/automations/code-review")
+            )
+        ).toBe(false);
     });
 
     it("has no old repositories page, and the new one exists", () => {
@@ -27,7 +31,9 @@ describe("code review in Polar settings", () => {
 
     it("is a Polar settings page, found by search, and the screens beside it stay in Automations", () => {
         expect(POLAR_SETTINGS_SECTIONS).toContain("code-review");
-        expect(APP_SECTIONS.polar?.map((section) => section.href)).toContain(settingsSection("code-review"));
+        expect(APP_SECTIONS.polar?.map((section) => section.href)).toContain(
+            settingsSection("code-review")
+        );
         const hrefs = APP_SECTIONS.automations?.map((section) => section.href) ?? [];
         expect(hrefs).not.toContain("/automations/code-review");
         expect(hrefs).toContain("/automations/code-review/runs");

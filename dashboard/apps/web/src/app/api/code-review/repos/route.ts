@@ -7,4 +7,6 @@ import { listCodeReviewReposAction } from "@/app/(app)/polar/settings/code-revie
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export const GET = pollRoute(z.object({ input: jsonParam }), ({ input }) => listCodeReviewReposAction(input));
+export const GET = pollRoute(z.object({ input: jsonParam }), ({ input }) =>
+    listCodeReviewReposAction(input)
+);

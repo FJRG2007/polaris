@@ -28,7 +28,9 @@ const file = (path: string, lines = 1, status = "modified"): PushedFile => ({
 describe("what a saved configuration reads as", () => {
     it("reads a tier saved before the page existed as the same choice", () => {
         // Stored JSON from before `pushMode` existed: incremental on means every push.
-        const before = parseReviewSettings(JSON.stringify({ incremental: true, profile: "assertive" }));
+        const before = parseReviewSettings(
+            JSON.stringify({ incremental: true, profile: "assertive" })
+        );
         expect(before.pushMode).toBeNull();
         const prefs = codeReviewPreferencesOf(resolveReview(before), true);
         expect(prefs).toEqual({ autoReview: true, trigger: "push", exhaustive: true });
@@ -42,7 +44,12 @@ describe("what a saved configuration reads as", () => {
 });
 
 describe("saving the page's choices", () => {
-    const own: ReviewSettings = { ...INHERIT_REVIEW, drafts: true, labels: ["review"], profile: "chill" };
+    const own: ReviewSettings = {
+        ...INHERIT_REVIEW,
+        drafts: true,
+        labels: ["review"],
+        profile: "chill"
+    };
 
     it("writes only the fields the page shows", () => {
         const next = withCodeReviewPreferences(own, { trigger: "smart", exhaustive: false });
@@ -50,18 +57,24 @@ describe("saving the page's choices", () => {
     });
 
     it("maps every trigger and leaves a chill profile alone when exhaustive stays off", () => {
-        expect(withCodeReviewPreferences(own, { trigger: "open", exhaustive: false })).toMatchObject({
+        expect(
+            withCodeReviewPreferences(own, { trigger: "open", exhaustive: false })
+        ).toMatchObject({
             incremental: false,
             pushMode: null,
             profile: "chill"
         });
-        expect(withCodeReviewPreferences(own, { trigger: "push", exhaustive: true })).toMatchObject({
-            incremental: true,
-            pushMode: "all",
-            profile: "assertive"
-        });
+        expect(withCodeReviewPreferences(own, { trigger: "push", exhaustive: true })).toMatchObject(
+            {
+                incremental: true,
+                pushMode: "all",
+                profile: "assertive"
+            }
+        );
         const assertive = { ...own, profile: "assertive" as const };
-        expect(withCodeReviewPreferences(assertive, { trigger: "open", exhaustive: false }).profile).toBe("default");
+        expect(
+            withCodeReviewPreferences(assertive, { trigger: "open", exhaustive: false }).profile
+        ).toBe("default");
     });
 
     it("knows an unchanged save", () => {
@@ -73,9 +86,20 @@ describe("saving the page's choices", () => {
 
 describe("the page's schemas", () => {
     it("refuses a trigger it does not know and extra fields", () => {
-        expect(codeReviewPreferencesSchema.safeParse({ autoReview: true, trigger: "nightly", exhaustive: false }).success).toBe(false);
         expect(
-            codeReviewPreferencesSchema.safeParse({ autoReview: true, trigger: "open", exhaustive: false, x: 1 }).success
+            codeReviewPreferencesSchema.safeParse({
+                autoReview: true,
+                trigger: "nightly",
+                exhaustive: false
+            }).success
+        ).toBe(false);
+        expect(
+            codeReviewPreferencesSchema.safeParse({
+                autoReview: true,
+                trigger: "open",
+                exhaustive: false,
+                x: 1
+            }).success
         ).toBe(false);
     });
 
@@ -85,18 +109,28 @@ describe("the page's schemas", () => {
             search: "app",
             cursor: null
         });
-        const gitlab = { provider: "gitlab", fullName: "group/sub/app", isPrivate: true, enabled: true };
+        const gitlab = {
+            provider: "gitlab",
+            fullName: "group/sub/app",
+            isPrivate: true,
+            enabled: true
+        };
         expect(codeReviewRepoToggleSchema.safeParse(gitlab).success).toBe(false);
-        expect(codeReviewRepoToggleSchema.safeParse({ ...gitlab, projectId: 42 }).success).toBe(true);
-        expect(codeReviewRepoToggleSchema.safeParse({ ...gitlab, projectId: 42, fullName: "../etc" }).success).toBe(
-            false
+        expect(codeReviewRepoToggleSchema.safeParse({ ...gitlab, projectId: 42 }).success).toBe(
+            true
         );
+        expect(
+            codeReviewRepoToggleSchema.safeParse({ ...gitlab, projectId: 42, fullName: "../etc" })
+                .success
+        ).toBe(false);
     });
 });
 
 describe("Smart detect", () => {
     it("waits on a push of docs, lockfiles or filtered paths", () => {
-        expect(pushWorthReview([file("README.md", 80), file("package-lock.json", 400)], [])).toBe(false);
+        expect(pushWorthReview([file("README.md", 80), file("package-lock.json", 400)], [])).toBe(
+            false
+        );
         expect(pushWorthReview([file("generated/api.ts", 300)], ["generated/**"])).toBe(false);
     });
 

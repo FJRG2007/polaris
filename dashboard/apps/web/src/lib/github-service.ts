@@ -1858,7 +1858,9 @@ function issueOf(raw: unknown): RepoIssueDetail | null {
     if (!row || row.pull_request || typeof row.number !== "number") return null;
     const labels = Array.isArray(row.labels)
         ? row.labels
-              .map((label) => (typeof label === "string" ? label : (label as { name?: unknown })?.name))
+              .map((label) =>
+                  typeof label === "string" ? label : (label as { name?: unknown })?.name
+              )
               .filter((name): name is string => typeof name === "string" && name.length > 0)
         : [];
     return {
@@ -2089,13 +2091,19 @@ export async function pullRequestChecks(
                     status?: string;
                     conclusion?: string | null;
                     html_url?: string | null;
-                    output?: { title?: string | null; summary?: string | null; text?: string | null };
+                    output?: {
+                        title?: string | null;
+                        summary?: string | null;
+                        text?: string | null;
+                    };
                 }>;
             };
             for (const run of body.check_runs ?? []) {
                 if (typeof run.name !== "string") continue;
                 const said = [run.output?.title, run.output?.summary, run.output?.text]
-                    .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+                    .filter(
+                        (part): part is string => typeof part === "string" && part.trim() !== ""
+                    )
                     .join("\n\n");
                 checks.push({
                     name: run.name,
@@ -2121,11 +2129,7 @@ export async function pullRequestChecks(
                 checks.push({
                     name: status.context,
                     status: pending ? "pending" : "completed",
-                    conclusion: pending
-                        ? null
-                        : status.state === "success"
-                          ? "success"
-                          : "failure",
+                    conclusion: pending ? null : status.state === "success" ? "success" : "failure",
                     url: status.target_url ?? null,
                     summary: (status.description ?? "").slice(0, CHECK_SUMMARY_MAX)
                 });
@@ -2531,7 +2535,10 @@ export async function setAppWebhookUrl(url: string): Promise<boolean> {
     try {
         const res = await fetch(`${API}/app/hook/config`, {
             method: "PATCH",
-            headers: { ...apiHeaders(appJwt(secrets.appId, secrets.pem)), "Content-Type": "application/json" },
+            headers: {
+                ...apiHeaders(appJwt(secrets.appId, secrets.pem)),
+                "Content-Type": "application/json"
+            },
             body: JSON.stringify({ url }),
             cache: "no-store"
         });
@@ -2553,7 +2560,10 @@ const queueCache = new Map<string, { at: number; queued: number | null }>();
  * for a minute and bounded to a few hundred repositories, so a burst of events
  * costs one call, not one each.
  */
-export async function queuedActionsRuns(repoFullName: string, now = Date.now()): Promise<number | null> {
+export async function queuedActionsRuns(
+    repoFullName: string,
+    now = Date.now()
+): Promise<number | null> {
     const key = repoFullName.toLowerCase();
     const held = queueCache.get(key);
     if (held && now - held.at < QUEUE_TTL_MS) return held.queued;
@@ -2561,11 +2571,14 @@ export async function queuedActionsRuns(repoFullName: string, now = Date.now()):
     try {
         const token = await apiToken(repoFullName.split("/")[0]);
         if (token) {
-            const res = await fetch(`${API}/repos/${repoFullName}/actions/runs?status=queued&per_page=1`, {
-                headers: apiHeaders(token),
-                cache: "no-store",
-                signal: AbortSignal.timeout(5000)
-            });
+            const res = await fetch(
+                `${API}/repos/${repoFullName}/actions/runs?status=queued&per_page=1`,
+                {
+                    headers: apiHeaders(token),
+                    cache: "no-store",
+                    signal: AbortSignal.timeout(5000)
+                }
+            );
             if (res.ok) {
                 const body = (await res.json()) as { total_count?: unknown };
                 if (typeof body.total_count === "number") queued = body.total_count;
@@ -2574,7 +2587,8 @@ export async function queuedActionsRuns(repoFullName: string, now = Date.now()):
     } catch {
         queued = null;
     }
-    if (queueCache.size >= QUEUE_CACHE_MAX) queueCache.delete(queueCache.keys().next().value as string);
+    if (queueCache.size >= QUEUE_CACHE_MAX)
+        queueCache.delete(queueCache.keys().next().value as string);
     queueCache.set(key, { at: now, queued });
     return queued;
 }
