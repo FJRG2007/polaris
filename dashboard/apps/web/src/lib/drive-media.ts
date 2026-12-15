@@ -22,9 +22,31 @@ export function mediaKindOf(name: string): MediaKind | null {
     return thumbnailKind(name) === "image" ? "image" : null;
 }
 
-/** The fewest files a folder needs before it is called a folder of photos:
- *  three screenshots next to a document are not an album. */
+/** The fewest files a mixed folder needs before it is called a folder of
+ *  photos: three screenshots next to a document are not an album. A folder
+ *  holding nothing but pictures and videos is one at any size, as Windows
+ *  shows a folder of only videos as one. */
 export const MEDIA_FOLDER_MIN_FILES = 6;
+
+/** Video formats a browser may not play, so they get no moving tile, but that
+ *  still make a folder of nothing else a folder of videos. */
+const OTHER_VIDEO = new Set([
+    ".mkv",
+    ".avi",
+    ".wmv",
+    ".flv",
+    ".3gp",
+    ".mpg",
+    ".mpeg",
+    ".mts",
+    ".m2ts"
+]);
+
+function countsAsMedia(name: string): boolean {
+    if (mediaKindOf(name)) return true;
+    const dot = name.lastIndexOf(".");
+    return dot >= 0 && OTHER_VIDEO.has(name.slice(dot).toLowerCase());
+}
 
 /** The share of a folder's files that must be pictures or videos. */
 export const MEDIA_FOLDER_SHARE = 0.7;
@@ -34,16 +56,18 @@ interface Listed {
     readonly kind: "file" | "dir" | "symlink";
 }
 
-/** Whether a folder is mostly pictures and videos. Subfolders are not counted:
- *  an album that keeps its edits in a folder of their own is still an album. */
+/** Whether a folder is only, or mostly, pictures and videos. Subfolders are not
+ *  counted: an album that keeps its edits in a folder of their own is still an
+ *  album. */
 export function isMediaFolder(entries: readonly Listed[]): boolean {
     let files = 0;
     let media = 0;
     for (const entry of entries) {
         if (entry.kind !== "file") continue;
         files++;
-        if (mediaKindOf(entry.name)) media++;
+        if (countsAsMedia(entry.name)) media++;
     }
+    if (files > 0 && media === files) return true;
     return files >= MEDIA_FOLDER_MIN_FILES && media / files >= MEDIA_FOLDER_SHARE;
 }
 
