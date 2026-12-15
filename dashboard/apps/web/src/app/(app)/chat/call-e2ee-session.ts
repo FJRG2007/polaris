@@ -173,7 +173,7 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
         const leaderEpoch = message.epoch ?? peers().get(from.identity)?.epoch ?? null;
         if (leaderEpoch !== null && leaderEpoch !== bind?.epoch) {
             const fresh = await options.binding().catch(() => null);
-            if (fresh?.epoch !== bind?.epoch) {
+            if (fresh && fresh.epoch !== bind?.epoch) {
                 bind = fresh;
                 await announce();
             }
