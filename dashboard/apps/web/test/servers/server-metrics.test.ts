@@ -67,8 +67,12 @@ describe("parseProbe", () => {
     // on the same axis as a process's KiB-based resident set.
     it("converts each side's memory units into bytes", () => {
         const consumers = parseProbe(LINUX).consumers;
-        expect(consumers.find((entry) => entry.name === "polaris-web-56")?.memoryBytes).toBe(536870912);
-        expect(consumers.find((entry) => entry.name === "polaris-postgres-1")?.memoryBytes).toBe(134742016);
+        expect(consumers.find((entry) => entry.name === "polaris-web-56")?.memoryBytes).toBe(
+            536870912
+        );
+        expect(consumers.find((entry) => entry.name === "polaris-postgres-1")?.memoryBytes).toBe(
+            134742016
+        );
         expect(consumers.find((entry) => entry.name === "sshd")?.memoryBytes).toBe(1048576);
     });
 
@@ -104,7 +108,9 @@ describe("parseProbe", () => {
     });
 
     it("ignores lines that are not a field", () => {
-        const metrics = parseProbe("sh: 1: docker: not found\n=orphan\nos=Debian GNU/Linux 12 (bookworm)");
+        const metrics = parseProbe(
+            "sh: 1: docker: not found\n=orphan\nos=Debian GNU/Linux 12 (bookworm)"
+        );
         expect(metrics.os).toBe("Debian GNU/Linux 12 (bookworm)");
     });
 });
