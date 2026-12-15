@@ -18,15 +18,15 @@ const workspaceRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const coreRoot = join(workspaceRoot, "packages", "core");
 const coreSourceTest = new RegExp(`${join(coreRoot, "src").replace(/[\\/]/g, "[\\\\/]")}[\\\\/]`);
 const coreSourceAliases = Object.fromEntries(
-    Object.entries(JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8")).exports).flatMap(
-        ([subpath, target]) => {
-            const built = typeof target === "string" ? target : target?.import;
-            const match = typeof built === "string" ? /^\.\/dist\/(.+)\.js$/.exec(built) : null;
-            const source = match ? join(coreRoot, "src", `${match[1]}.ts`) : null;
-            if (!source || !existsSync(source)) return [];
-            return [[`@polaris/core${subpath.slice(1)}$`, source]];
-        }
-    )
+    Object.entries(
+        JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8")).exports
+    ).flatMap(([subpath, target]) => {
+        const built = typeof target === "string" ? target : target?.import;
+        const match = typeof built === "string" ? /^\.\/dist\/(.+)\.js$/.exec(built) : null;
+        const source = match ? join(coreRoot, "src", `${match[1]}.ts`) : null;
+        if (!source || !existsSync(source)) return [];
+        return [[`@polaris/core${subpath.slice(1)}$`, source]];
+    })
 );
 
 /** Every path except a published calendar's embed, a shared analytics link's
@@ -534,8 +534,16 @@ const nextConfig = {
         // global Web Crypto is missing. A tab always has it, but webpack cannot
         // read a `node:` URL for the browser and fails the whole build on it.
         if (!isServer) {
-            const browserCrypto = join(dirname(fileURLToPath(import.meta.url)), "scripts", "browser-node-crypto.mjs");
-            config.plugins.push(new webpack.NormalModuleReplacementPlugin(/^node:crypto$/, (resource) => { resource.request = browserCrypto; }));
+            const browserCrypto = join(
+                dirname(fileURLToPath(import.meta.url)),
+                "scripts",
+                "browser-node-crypto.mjs"
+            );
+            config.plugins.push(
+                new webpack.NormalModuleReplacementPlugin(/^node:crypto$/, (resource) => {
+                    resource.request = browserCrypto;
+                })
+            );
         }
         // The production compile cache is carried from one CI build to the next
         // (dashboard-ci.yml), and webpack keeps an entry it has not used for 60

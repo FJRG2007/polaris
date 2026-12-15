@@ -400,8 +400,7 @@ function routeMiddlewares(
             // the guard cannot merge for gets the fallback header instead.
             frameAncestors:
                 isProxied && framedByGuard(route, options) ? route.frameAncestors : undefined,
-            frameRules:
-                isProxied && framedByGuard(route, options) ? route.frameRules : undefined,
+            frameRules: isProxied && framedByGuard(route, options) ? route.frameRules : undefined,
             presets: route.presets ?? [],
             rules: route.rules ?? []
         });
@@ -711,7 +710,8 @@ function vacantRouters(
     const ruleOf = (list: readonly string[]): string =>
         list
             .map(
-                (zone) => `HostRegexp(\`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]${hostPattern(zone)}$\`)`
+                (zone) =>
+                    `HostRegexp(\`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]${hostPattern(zone)}$\`)`
             )
             .join(" || ");
     // An empty rule: no denylist, no login, no inspection. It exists so the guard runs
@@ -890,7 +890,8 @@ export function renderDynamicConfig(
         else services.push(serviceBlock(name, route, upstream));
     }
     // Last, so it loses the length-ranked tie to every app router above it.
-    if (zones.length > 0) routers.push(...vacantRouters(zones, defs, new Set(options.vacantSecureZones ?? [])));
+    if (zones.length > 0)
+        routers.push(...vacantRouters(zones, defs, new Set(options.vacantSecureZones ?? [])));
     if (routers.length === 0) return NO_ROUTES_FILE;
     const middlewares = [...defs.values()].join("\n");
     return `http:\n  routers:\n${routers.join("\n")}\n  services:\n${services.join("\n")}\n  middlewares:\n${middlewares}\n`;

@@ -17,16 +17,21 @@ fix_commit:
 ---
 
 ## Summary
+
 Every response carried `X-Powered-By: Next.js`, and responses without their own header could be content-sniffed by a browser.
 
 ## Root cause / data flow
+
 Framework defaults.
 
 ## Impact
+
 Stack fingerprinting for targeted probes; sniffing of a file served with a loose type.
 
 ## Fix
+
 `poweredByHeader: false`, and `X-Content-Type-Options: nosniff` on every path from `headers()`.
 
 ## Test
+
 `dashboard/apps/web/test/security/response-headers.test.ts`.

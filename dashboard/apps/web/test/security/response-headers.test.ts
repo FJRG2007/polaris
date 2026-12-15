@@ -9,7 +9,10 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const config = readFileSync(fileURLToPath(new URL("../../next.config.mjs", import.meta.url)), "utf8");
+const config = readFileSync(
+    fileURLToPath(new URL("../../next.config.mjs", import.meta.url)),
+    "utf8"
+);
 
 describe("the response headers", () => {
     it("does not name the framework", () => {

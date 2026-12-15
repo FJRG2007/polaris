@@ -28,9 +28,18 @@ export async function GET(request: Request): Promise<Response> {
     // stranger to learn.
     const reader = (await authenticateApiKey(request)) ?? (await backgroundUser());
     const apps = reader
-        ? await import("@/lib/app-extensions/registry").then((registry) => registry.appApiRoutes()).catch(() => [])
+        ? await import("@/lib/app-extensions/registry")
+              .then((registry) => registry.appApiRoutes())
+              .catch(() => [])
         : [];
-    return Response.json(buildOpenApi(api ?? dashboard, DOCUMENTED_ROUTES, apps, api ? [dashboard] : []), {
-        headers: { "cache-control": "private, max-age=300", vary: "cookie, authorization", "access-control-allow-origin": "*" }
-    });
+    return Response.json(
+        buildOpenApi(api ?? dashboard, DOCUMENTED_ROUTES, apps, api ? [dashboard] : []),
+        {
+            headers: {
+                "cache-control": "private, max-age=300",
+                vary: "cookie, authorization",
+                "access-control-allow-origin": "*"
+            }
+        }
+    );
 }

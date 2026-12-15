@@ -15,11 +15,11 @@ node dashboard/apps/web/scripts/exposure-inventory.mjs          # counts and the
 node dashboard/apps/web/scripts/exposure-inventory.mjs --json   # every entry point
 ```
 
-| Kind | Session | API key / bearer / run token | Signed token or link | Webhook signature | Local secret (cron, internal) | Delegates | Public, listed |
-|------|--------:|-----------------------------:|---------------------:|------------------:|------------------------------:|----------:|---------------:|
-| API routes | 556 | 108 | 38 | 3 | 137 | 10 | 60 |
-| App bundle routes | 65 | 22 | 1 | 0 | 0 | 0 | 26 |
-| Pages | 340 | 0 | 0 | 0 | 0 | 0 | 34 |
+| Kind              | Session | API key / bearer / run token | Signed token or link | Webhook signature | Local secret (cron, internal) | Delegates | Public, listed |
+| ----------------- | ------: | ---------------------------: | -------------------: | ----------------: | ----------------------------: | --------: | -------------: |
+| API routes        |     556 |                          108 |                   38 |                 3 |                           137 |        10 |             60 |
+| App bundle routes |      65 |                           22 |                    1 |                 0 |                             0 |         0 |             26 |
+| Pages             |     340 |                            0 |                    0 |                 0 |                             0 |         0 |             34 |
 
 The classifier reads source: a route is tied to a gate when it, or the one local
 module it imports, calls a known guard (`apiUser`, `pollRoute`, `authenticateApiKey`,
@@ -40,15 +40,15 @@ file, with a one-line reason. `test/security/exposure-inventory.test.ts` fails w
 
 Why the entries are public, grouped:
 
-| Group | Credential or bound |
-|-------|---------------------|
-| Share, key and feed links (`/s`, `/c`, `/p`, `/api/s/*`, `/api/home/keys/*`, calendar and finance feeds, kiosk links) | Unguessable token in the path; per-address limits where the token is looked up |
-| Game server and mod callbacks and downloads | Per-server token or download key; counted per address |
-| Device sign-in (`/api/{cli,deck,terminal,tv}/authorize*`, computer pairing) | One-time code a signed-in person approves; limited per address |
-| Webhooks and inbound addresses (alerts, automations, deploy hooks, CRM, UniFi inform) | Secret in the address or the device key |
-| Pre-sign-in pages and polls (`/oauth/*`, setup, recovery, i18n, tours) | Half-signed-in state, ticket or one-time token; polled actions answer nothing unless the caller qualifies |
-| Machine reports (client error, CSP report, analytics and telemetry ingest) | Capped body, capped rate, masked fields |
-| Public identity and artifacts (health, instance identity, local CA root, agent runtime bundle, extension metadata, OpenAPI, breached-password range) | Public data by design; limited per address |
+| Group                                                                                                                                                | Credential or bound                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Share, key and feed links (`/s`, `/c`, `/p`, `/api/s/*`, `/api/home/keys/*`, calendar and finance feeds, kiosk links)                                | Unguessable token in the path; per-address limits where the token is looked up                            |
+| Game server and mod callbacks and downloads                                                                                                          | Per-server token or download key; counted per address                                                     |
+| Device sign-in (`/api/{cli,deck,terminal,tv}/authorize*`, computer pairing)                                                                          | One-time code a signed-in person approves; limited per address                                            |
+| Webhooks and inbound addresses (alerts, automations, deploy hooks, CRM, UniFi inform)                                                                | Secret in the address or the device key                                                                   |
+| Pre-sign-in pages and polls (`/oauth/*`, setup, recovery, i18n, tours)                                                                               | Half-signed-in state, ticket or one-time token; polled actions answer nothing unless the caller qualifies |
+| Machine reports (client error, CSP report, analytics and telemetry ingest)                                                                           | Capped body, capped rate, masked fields                                                                   |
+| Public identity and artifacts (health, instance identity, local CA root, agent runtime bundle, extension metadata, OpenAPI, breached-password range) | Public data by design; limited per address                                                                |
 
 ## Edge for deployed apps
 
@@ -83,7 +83,7 @@ the edge.
 - Debug and status endpoints: every `*status*` and `*metrics*` route is behind a
   session or key; `/api/health` returns a boolean and no detail.
 - Private responses: dynamic routes carry Next's `no-store` default; the `public,
-  max-age` answers are the public ones above.
+max-age` answers are the public ones above.
 
 ## Not verified on a real deployment
 

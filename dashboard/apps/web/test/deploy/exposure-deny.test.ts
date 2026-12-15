@@ -120,9 +120,16 @@ describe("the router in the edge file", async () => {
     };
 
     it("is written for every route, on its host, with an explicit rank above the app's", () => {
-        const config = renderDynamicConfig([route, { ...route, id: "d2", hostname: "blog.example.com" }]);
+        const config = renderDynamicConfig([
+            route,
+            { ...route, id: "d2", hostname: "blog.example.com" }
+        ]);
         for (const id of ["d1", "d2"]) {
-            const block = config.slice(config.indexOf(`    polaris-app-${id}-exposure:`)).split("\n").slice(0, 8).join("\n");
+            const block = config
+                .slice(config.indexOf(`    polaris-app-${id}-exposure:`))
+                .split("\n")
+                .slice(0, 8)
+                .join("\n");
             expect(block).toContain("PathRegexp(");
             expect(block).toContain("service: noop@internal");
             expect(block).toContain(`middlewares: [${EXPOSURE_DENY_MIDDLEWARE}]`);
@@ -134,21 +141,38 @@ describe("the router in the edge file", async () => {
     });
 
     it("defines the refusing middleware once in the file", () => {
-        const config = renderDynamicConfig([route, { ...route, id: "d2", hostname: "blog.example.com" }]);
+        const config = renderDynamicConfig([
+            route,
+            { ...route, id: "d2", hostname: "blog.example.com" }
+        ]);
         expect(config.split(`    ${EXPOSURE_DENY_MIDDLEWARE}:\n      ipAllowList:`).length).toBe(2);
     });
 
     it("outranks every router of the app on the same host and stays under the reserved bands", () => {
         const ranksOf = (config: string, id: string): number[] =>
-            [...config.matchAll(new RegExp(`    polaris-app-${id}(-[a-z0-9-]+)?:\\n[\\s\\S]*?priority: (\\d+)`, "g"))]
+            [
+                ...config.matchAll(
+                    new RegExp(
+                        `    polaris-app-${id}(-[a-z0-9-]+)?:\\n[\\s\\S]*?priority: (\\d+)`,
+                        "g"
+                    )
+                )
+            ]
                 .filter((m) => m[1] !== "-exposure")
                 .map((m) => Number(m[2]));
         const deny = (config: string, id: string): number =>
-            Number(new RegExp(`    polaris-app-${id}-exposure:\\n[\\s\\S]*?priority: (\\d+)`).exec(config)?.[1]);
+            Number(
+                new RegExp(`    polaris-app-${id}-exposure:\\n[\\s\\S]*?priority: (\\d+)`).exec(
+                    config
+                )?.[1]
+            );
         const local = renderDynamicConfig([route, { ...route, id: "d3", pathPrefix: "/app" }]);
-        for (const id of ["d1", "d3"]) expect(deny(local, "d1")).toBeGreaterThan(Math.max(...ranksOf(local, id)));
+        for (const id of ["d1", "d3"])
+            expect(deny(local, "d1")).toBeGreaterThan(Math.max(...ranksOf(local, id)));
         expect(deny(local, "d3")).toBeLessThan(60);
-        const pushed = renderDynamicConfig([{ ...route, pathPrefix: "/app" }], { routePriority: 100 });
+        const pushed = renderDynamicConfig([{ ...route, pathPrefix: "/app" }], {
+            routePriority: 100
+        });
         expect(deny(pushed, "d1")).toBeLessThan(150);
     });
 
@@ -159,20 +183,31 @@ describe("the router in the edge file", async () => {
 
     it("strips the source-map headers on the app's own chain and not on the redirect", () => {
         const config = renderDynamicConfig([route]);
-        expect(config).toMatch(/polaris-app-d1:\n[\s\S]*?middlewares: \[[^\]]*polaris-exposure-headers\]/);
+        expect(config).toMatch(
+            /polaris-app-d1:\n[\s\S]*?middlewares: \[[^\]]*polaris-exposure-headers\]/
+        );
         expect(config).toContain(`    ${EXPOSURE_HEADERS_MIDDLEWARE}:\n      headers:`);
-        const http = config.slice(config.indexOf("    polaris-app-d1-http:")).split("\n").slice(0, 6).join("\n");
+        const http = config
+            .slice(config.indexOf("    polaris-app-d1-http:"))
+            .split("\n")
+            .slice(0, 6)
+            .join("\n");
         expect(http).not.toContain(EXPOSURE_HEADERS_MIDDLEWARE);
     });
 
     it("gives every router in the file an explicit priority", () => {
         const config = renderDynamicConfig([route]);
-        const routers = config.slice(config.indexOf("  routers:"), config.indexOf("  services:")).split(/\n(?=    \S)/).slice(1);
+        const routers = config
+            .slice(config.indexOf("  routers:"), config.indexOf("  services:"))
+            .split(/\n(?=    \S)/)
+            .slice(1);
         expect(routers.length).toBeGreaterThan(1);
         for (const block of routers) expect(block).toContain("priority:");
     });
 
     it("renders nothing for a name that is not a hostname, as before", () => {
-        expect(renderDynamicConfig([{ ...route, hostname: "not a host" }])).toBe(renderDynamicConfig([]));
+        expect(renderDynamicConfig([{ ...route, hostname: "not a host" }])).toBe(
+            renderDynamicConfig([])
+        );
     });
 });

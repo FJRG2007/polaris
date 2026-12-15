@@ -36,8 +36,13 @@ describe("the unauthenticated entry points", () => {
     });
 
     it("has no route that is public without being listed", () => {
-        const unlisted = open.filter((row) => !(row.file in allowed)).map((row) => `${row.url}  (${row.file})`);
-        expect(unlisted, "add a gate, or list it in scripts/exposure-allowlist.json with a reason").toEqual([]);
+        const unlisted = open
+            .filter((row) => !(row.file in allowed))
+            .map((row) => `${row.url}  (${row.file})`);
+        expect(
+            unlisted,
+            "add a gate, or list it in scripts/exposure-allowlist.json with a reason"
+        ).toEqual([]);
     });
 
     it("lists only entries that are still public", () => {

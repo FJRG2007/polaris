@@ -7,7 +7,19 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-const apps = [{ app: "crm", routes: [{ method: "GET" as const, path: "/api/apps/crm/deals", summary: "List deals", scope: "crm.read" }] }];
+const apps = [
+    {
+        app: "crm",
+        routes: [
+            {
+                method: "GET" as const,
+                path: "/api/apps/crm/deals",
+                summary: "List deals",
+                scope: "crm.read"
+            }
+        ]
+    }
+];
 
 vi.mock("@/lib/domain-service", () => ({
     apiHostUrl: async () => "https://api.polaris.example.test",
@@ -42,9 +54,15 @@ describe("GET /api/openapi.json", () => {
     it("lists the installed app's routes to a valid API key, with no session", async () => {
         vi.resetModules();
         vi.doMock("@/lib/session", () => ({ backgroundUser: async () => null }));
-        vi.doMock("@/lib/api-key-auth", () => ({ authenticateApiKey: async () => ({ keyId: "k1" }) }));
+        vi.doMock("@/lib/api-key-auth", () => ({
+            authenticateApiKey: async () => ({ keyId: "k1" })
+        }));
         const { GET } = await import("@/app/api/openapi.json/route");
-        const response = await GET(new Request("https://polaris.example.test/api/openapi.json", { headers: { authorization: "Bearer pk_test" } }));
+        const response = await GET(
+            new Request("https://polaris.example.test/api/openapi.json", {
+                headers: { authorization: "Bearer pk_test" }
+            })
+        );
         const body = await response.json();
         expect(body.paths["/api/apps/crm/deals"]?.get?.tags).toEqual(["crm"]);
     });

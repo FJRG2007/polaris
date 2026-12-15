@@ -20,6 +20,9 @@ export async function publicLimit(
     if (result.ok) return null;
     return new Response(null, {
         status: 429,
-        headers: { "retry-after": String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))), "cache-control": "no-store" }
+        headers: {
+            "retry-after": String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))),
+            "cache-control": "no-store"
+        }
     });
 }
