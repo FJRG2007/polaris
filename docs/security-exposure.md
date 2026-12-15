@@ -17,8 +17,8 @@ node dashboard/apps/web/scripts/exposure-inventory.mjs --json   # every entry po
 
 | Kind | Session | API key / bearer / run token | Signed token or link | Webhook signature | Local secret (cron, internal) | Delegates | Public, listed |
 |------|--------:|-----------------------------:|---------------------:|------------------:|------------------------------:|----------:|---------------:|
-| API routes | 575 | 106 | 26 | 4 | 136 | 10 | 55 |
-| App bundle routes | 66 | 21 | 2 | 0 | 0 | 0 | 25 |
+| API routes | 556 | 108 | 38 | 3 | 137 | 10 | 60 |
+| App bundle routes | 65 | 22 | 1 | 0 | 0 | 0 | 26 |
 | Pages | 340 | 0 | 0 | 0 | 0 | 0 | 34 |
 
 The classifier reads source: a route is tied to a gate when it, or the one local
