@@ -62,8 +62,12 @@ function keepable(answer) {
     return answer.ok && !answer.redirected && answer.type === "basic" && type.includes("text/html");
 }
 
-/* The same statuses as `isGatewayFailure` in `@polaris/core/instance-fallback`. */
-function isGatewayFailure(status) {
+/* The same rule as `isGatewayFailure` in `@polaris/core/instance-fallback`: a page
+   the edge guard wrote (its browser check, its block page) is an answer, shown as
+   it stands, never the offline page. */
+function isGatewayFailure(answer) {
+    if (answer.headers.get("x-polaris-guard-answer")) return false;
+    const status = answer.status;
     return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
 }
 
@@ -296,7 +300,7 @@ self.addEventListener("fetch", (event) => {
                         keepPage(url.pathname, answer.clone());
                         return answer;
                     }
-                    return isGatewayFailure(answer.status) ? keptPage(url, answer) : answer;
+                    return isGatewayFailure(answer) ? keptPage(url, answer) : answer;
                 })
                 .catch(() => keptPage(url))
         );
@@ -304,7 +308,7 @@ self.addEventListener("fetch", (event) => {
     }
     event.respondWith(
         fetch(event.request)
-            .then((answer) => (isGatewayFailure(answer.status) ? offlinePage(answer) : answer))
+            .then((answer) => (isGatewayFailure(answer) ? offlinePage(answer) : answer))
             .catch(() => offlinePage())
     );
 });

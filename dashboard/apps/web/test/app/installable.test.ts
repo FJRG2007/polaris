@@ -106,6 +106,16 @@ describe("the service worker", () => {
         }
     });
 
+    it("shows the edge guard's own check or block page instead of the offline page (BUG-0402)", async () => {
+        for (const [status, kind] of [[503, "challenge"], [503, "signin-unavailable"], [403, "blocked"]] as const) {
+            const page = answer(status, {
+                headers: new Headers({ "content-type": "text/html", "x-polaris-guard-answer": kind })
+            });
+            const worker = boot(async () => page);
+            expect(await worker.request("/login"), kind).toBe(page);
+        }
+    });
+
     it("keeps an app page that loaded, and uses it only when the network cannot answer", async () => {
         let online = true;
         const page = answer(200);

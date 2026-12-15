@@ -27,6 +27,7 @@ import {
     type WafBlockCause
 } from "@polaris/core";
 import { createWafBlockLog } from "@polaris/core/waf";
+import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
 import type { ServerResponse } from "node:http";
 
 /** The request facts the page shows. All of them arrive in headers. */
@@ -115,6 +116,7 @@ export function sendBlocked(res: ServerResponse, ctx: BlockContext): void {
     // nothing else.
     const nonce = randomBytes(16).toString("base64");
     res.writeHead(403, {
+        [GUARD_ANSWER_HEADER]: "blocked",
         "content-type": document
             ? "text/html; charset=utf-8"
             : json

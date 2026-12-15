@@ -501,7 +501,6 @@ export async function judgeSessionRisk(input: {
                 await requestDbscCookie(),
                 now.getTime()
             );
-            if (held === "invalid") return { breach: "device-key", detail: { via: "dbsc" } };
             if (held === "valid" && risk.dbscOverdueSince) data.dbscOverdueSince = null;
             if (held === "missing") {
                 const dbsc = proofVerdict({

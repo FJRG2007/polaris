@@ -33,6 +33,7 @@ describe("sendBlocked", () => {
 
         expect(written.status).toBe(403);
         expect(written.headers["content-type"]).toContain("text/html");
+        expect(written.headers["x-polaris-guard-answer"]).toBe("blocked");
         expect(written.body).toContain("you have been blocked");
         expect(written.body).toContain("app.example.com");
         expect(written.body).toContain("203.0.113.5");
