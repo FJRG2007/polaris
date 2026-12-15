@@ -1100,8 +1100,11 @@ proposal: 30 days by default, 7 to 90 adjustable.
   (`retireBrowserDevice` in `mls-browser.ts`, called by `signOut` before the
   sign-out request; op `retire-device`): the server deletes the device and its
   key packages. It waits at most 3 seconds and never fails the sign-out; a
-  device it did not reach is retired by the limit instead. "Sign out of all"
-  and a session ended from another device are covered by the limit only.
+  device it did not reach is retired by the limit instead. Every retirement -
+  this one, "Sign out of all", a session ended from another device, a
+  compromised-device report - now also takes the leaf out of every sealed
+  group at once (`MlsDevice.sweepRemovals`, "Removing a member and a device"
+  below), with the limit as the fallback for whoever is offline.
 - **Use keeps a device in.** Registering sets `lastSeenAt`; every op a device
   makes as itself (`events`, `commit`, `application` - a send reads the log first) moves it at most
   once an hour (`touchDevice`), so a tab left open for weeks stays in.
