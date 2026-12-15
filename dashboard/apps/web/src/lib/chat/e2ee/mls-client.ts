@@ -1413,7 +1413,7 @@ export class MlsDevice {
     private pull(channelId: string): Promise<void> {
         const before = this.pulling.get(channelId) ?? Promise.resolve();
         const next = before.catch(() => undefined).then(() => this.pullOnce(channelId));
-        const tracked = next.finally(() => {
+        const tracked = next.catch(() => undefined).finally(() => {
             if (this.pulling.get(channelId) === tracked) this.pulling.delete(channelId);
         });
         this.pulling.set(channelId, tracked);
@@ -1544,12 +1544,6 @@ export class MlsDevice {
     }
 
     /**
-     * The secret one call in this conversation is bound to: the group's exporter
-     * at its current epoch, labeled for calls and bound to the room. Every
-     * member at that epoch derives the same bytes and the server never can.
-     * Null without a group, or on a member that cannot export.
-     */
-    /**
      * The call secret once this device has read the group's log, so it is the
      * epoch the others in the call are at and not the one it last stopped at.
      * The log is only applied here: application messages stay for `sync`.
@@ -1560,6 +1554,12 @@ export class MlsDevice {
         return this.callSecret(channelId, room);
     }
 
+    /**
+     * The secret one call in this conversation is bound to: the group's exporter
+     * at its current epoch, labeled for calls and bound to the room. Every
+     * member at that epoch derives the same bytes and the server never can.
+     * Null without a group, or on a member that cannot export.
+     */
     callSecret(channelId: string, room: string): { epoch: string; secret: Uint8Array } | null {
         try {
             const groupId = this.requireGroup(channelId);

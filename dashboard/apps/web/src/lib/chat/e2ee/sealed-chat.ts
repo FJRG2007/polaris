@@ -345,6 +345,27 @@ export async function publicUnsealed(channelId: string): Promise<boolean> {
     return (await sealingIn(channelId).catch(() => null))?.open ?? false;
 }
 
+/** The calls whose group was already brought in line with its roster, by `${channelId}/${room}`. */
+const reconciledCalls = new Map<string, Promise<void>>();
+const RECONCILED_CALLS_MAX = 64;
+
+/**
+ * Bring the conversation's group in line with its roster once per call, not
+ * on every rekey: each later read of the binding only follows the epoch. A
+ * failed attempt is forgotten so the next read of the binding tries again.
+ */
+function reconcileForCall(mls: { reconcile(channelId: string): Promise<void> }, channelId: string, room: string): Promise<void> {
+    const key = `${channelId}/${room}`;
+    const held = reconciledCalls.get(key);
+    if (held) return held;
+    if (reconciledCalls.size >= RECONCILED_CALLS_MAX) reconciledCalls.delete(reconciledCalls.keys().next().value!);
+    const run = mls.reconcile(channelId).catch(() => {
+        if (reconciledCalls.get(key) === run) reconciledCalls.delete(key);
+    });
+    reconciledCalls.set(key, run);
+    return run;
+}
+
 /**
  * The conversation's MLS secret one call is bound to, or null when this browser
  * holds no group for it (sealed chat off, a public channel, a guest). See
@@ -360,7 +381,7 @@ export async function callBinding(channelId: string, room: string): Promise<{ ep
     // the group adds the people missing from it now, as the next send would,
     // so the other end finds its Welcome when it reads its group again (seen
     // in the call e2e: one end at epoch 0, the other at none, never bound).
-    if (mls.hasGroup(channelId)) await mls.reconcile(channelId).catch(() => undefined);
+    if (mls.hasGroup(channelId)) await reconcileForCall(mls, channelId, room);
     // A conversation opened before anything in it was sealed has no group on
     // this device until the next open: the group made since is joined now, or
     // the call can never be bound to it (the other end announces its epoch,
