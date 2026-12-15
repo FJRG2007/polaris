@@ -15,6 +15,7 @@ const release = vi.hoisted(() => ({ value: null as AppDownload | null }));
 
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_REPO: "example/polaris" }) }));
 vi.mock("@/lib/app-releases", () => ({ extensionDownload: async () => release.value }));
+vi.mock("@/lib/public-limit", () => ({ publicLimit: async () => null }));
 
 const { GET } = await import("@/app/api/polaris/extension/firefox/route");
 const { forgetPackage, XPI_CONTENT_TYPE, XPI_MAX_BYTES } = await import("@/lib/extension-package");

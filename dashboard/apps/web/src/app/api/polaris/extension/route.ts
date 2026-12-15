@@ -21,6 +21,7 @@
 
 import { loadEnv } from "@polaris/config";
 import { extensionDownload } from "@/lib/app-releases";
+import { publicLimit } from "@/lib/public-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,8 @@ export const dynamic = "force-dynamic";
 const CACHE_SECONDS = 600;
 
 export async function GET(): Promise<Response> {
+    const limited = await publicLimit("extension-release", 60);
+    if (limited) return limited;
     const found = await extensionDownload(loadEnv().POLARIS_REPO);
     return Response.json(
         { version: found?.version ?? null, url: found?.url ?? null },

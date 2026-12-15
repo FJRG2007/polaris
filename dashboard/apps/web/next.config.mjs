@@ -119,6 +119,8 @@ const WEBPACK_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
+    // No `X-Powered-By: Next.js` on every response: it names the stack for nothing.
+    poweredByHeader: false,
     output: "standalone",
     reactStrictMode: true,
     // A Code session's preview (`/api/agents/preview/...`) is somebody's web
@@ -422,6 +424,9 @@ const nextConfig = {
             source,
             headers: [
                 { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+                // A response is read as the type it declares: a file served here is
+                // never taken for a script because of what it looks like.
+                { key: "X-Content-Type-Options", value: "nosniff" },
                 { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }
             ]
         })),

@@ -9,6 +9,7 @@
  * hostname when the owner set one in Domains.
  */
 
+import { backgroundUser } from "@/lib/session";
 import { buildOpenApi } from "@/lib/api-docs/openapi";
 import { DOCUMENTED_ROUTES } from "@/lib/api-docs/routes";
 import { apiHostUrl, appBaseUrl } from "@/lib/domain-service";
@@ -21,10 +22,12 @@ export async function GET(): Promise<Response> {
     // it; the dashboard's address after it, since the same paths still answer there.
     const [api, app] = await Promise.all([apiHostUrl(), appBaseUrl()]);
     const dashboard = app.replace(/\/+$/, "");
-    // The installed apps' own routes, only while each is installed.
-    const { appApiRoutes } = await import("@/lib/app-extensions/registry");
-    const apps = await appApiRoutes().catch(() => []);
+    // The installed apps' own routes, only while each is installed - and only to a
+    // signed-in reader: which apps an instance runs is not for a stranger to learn.
+    const apps = (await backgroundUser())
+        ? await import("@/lib/app-extensions/registry").then((registry) => registry.appApiRoutes()).catch(() => [])
+        : [];
     return Response.json(buildOpenApi(api ?? dashboard, DOCUMENTED_ROUTES, apps, api ? [dashboard] : []), {
-        headers: { "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }
+        headers: { "cache-control": "private, max-age=300", vary: "cookie", "access-control-allow-origin": "*" }
     });
 }
