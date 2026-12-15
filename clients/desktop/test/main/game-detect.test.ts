@@ -471,7 +471,7 @@ describe("listing programs on Windows", () => {
     // BUG-0398: Windows refused every start for an hour; the shell is started
     // once more with a fresh environment, and a second refusal is said on screen.
     it("starts a refused shell once more with a fresh environment", async () => {
-        const denied = fakeShell({ names: [] });
+        const denied = fakeShell({ silent: true });
         const shell = fakeShell({ names: ["Celeste\tC:\\Games\\Celeste\\Celeste.exe"] });
         const start = vi.fn((fresh: boolean) => {
             if (fresh) return shell.child as unknown as ChildProcessWithoutNullStreams;
@@ -489,7 +489,7 @@ describe("listing programs on Windows", () => {
 
     it("says once that detection is paused when the fresh start is refused too, and not again until it works", async () => {
         const refused = () => {
-            const shell = fakeShell({ names: [] });
+            const shell = fakeShell({ silent: true });
             setImmediate(() => shell.child.emit("error", Object.assign(new Error("spawn EPERM"), { code: "EPERM" })));
             return shell.child as unknown as ChildProcessWithoutNullStreams;
         };
