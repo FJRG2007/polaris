@@ -22,6 +22,7 @@ import { readGithubAccount } from "@/lib/github-service";
 import { awsIdentity } from "@/lib/integrations/aws-api";
 import { vercelUser } from "@/lib/integrations/vercel-api";
 import { railwayAccount } from "@/lib/integrations/railway-api";
+import { readGitlabAccount } from "@/lib/code-review/gitlab-api";
 import {
     ConnectionClaimedError,
     ConnectionLimitError,
@@ -70,6 +71,10 @@ const TOKEN_ACCOUNTS: Readonly<
             avatarUrl: account.avatarUrl,
             email: account.email
         };
+    },
+    gitlab: async (token) => {
+        const account = await readGitlabAccount(token);
+        return { accountId: account.id, label: account.username, avatarUrl: account.avatarUrl };
     },
     vercel: async (token) => {
         const account = await vercelUser(token);

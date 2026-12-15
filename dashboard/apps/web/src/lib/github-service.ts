@@ -1858,7 +1858,9 @@ function issueOf(raw: unknown): RepoIssueDetail | null {
     if (!row || row.pull_request || typeof row.number !== "number") return null;
     const labels = Array.isArray(row.labels)
         ? row.labels
-              .map((label) => (typeof label === "string" ? label : (label as { name?: unknown })?.name))
+              .map((label) =>
+                  typeof label === "string" ? label : (label as { name?: unknown })?.name
+              )
               .filter((name): name is string => typeof name === "string" && name.length > 0)
         : [];
     return {
@@ -2089,13 +2091,19 @@ export async function pullRequestChecks(
                     status?: string;
                     conclusion?: string | null;
                     html_url?: string | null;
-                    output?: { title?: string | null; summary?: string | null; text?: string | null };
+                    output?: {
+                        title?: string | null;
+                        summary?: string | null;
+                        text?: string | null;
+                    };
                 }>;
             };
             for (const run of body.check_runs ?? []) {
                 if (typeof run.name !== "string") continue;
                 const said = [run.output?.title, run.output?.summary, run.output?.text]
-                    .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+                    .filter(
+                        (part): part is string => typeof part === "string" && part.trim() !== ""
+                    )
                     .join("\n\n");
                 checks.push({
                     name: run.name,
@@ -2121,11 +2129,7 @@ export async function pullRequestChecks(
                 checks.push({
                     name: status.context,
                     status: pending ? "pending" : "completed",
-                    conclusion: pending
-                        ? null
-                        : status.state === "success"
-                          ? "success"
-                          : "failure",
+                    conclusion: pending ? null : status.state === "success" ? "success" : "failure",
                     url: status.target_url ?? null,
                     summary: (status.description ?? "").slice(0, CHECK_SUMMARY_MAX)
                 });
@@ -2465,4 +2469,126 @@ export function verifyWebhookSignature(
     const a = Buffer.from(signature);
     const b = Buffer.from(expected);
     return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// --- The App's webhook ---------------------------------------------------------
+
+/** One recent delivery GitHub tried to make to the App's webhook. */
+export interface WebhookDelivery {
+    readonly at: string;
+    readonly event: string;
+    readonly statusCode: number;
+    readonly ok: boolean;
+}
+
+/** How the App's webhook stands on GitHub's side. Never carries the secret. */
+export interface AppWebhookStatus {
+    /** The address GitHub posts to now, or null when none is set. */
+    readonly url: string | null;
+    /** Newest first. */
+    readonly recent: readonly WebhookDelivery[];
+}
+
+/**
+ * What GitHub holds for the App's webhook: its address and the last deliveries
+ * with the answer each got. Read with the App's own JWT. Null when the App
+ * method is not in use or GitHub cannot be asked, which the callers read as
+ * "unknown" and never as a fault.
+ */
+export async function appWebhookStatus(): Promise<AppWebhookStatus | null> {
+    const secrets = await getAppSecrets();
+    if (!secrets) return null;
+    const headers = apiHeaders(appJwt(secrets.appId, secrets.pem));
+    try {
+        const [config, deliveries] = await Promise.all([
+            fetch(`${API}/app/hook/config`, { headers, cache: "no-store" }),
+            fetch(`${API}/app/hook/deliveries?per_page=10`, { headers, cache: "no-store" })
+        ]);
+        if (!config.ok) return null;
+        const body = (await config.json()) as { url?: unknown };
+        const rows = deliveries.ok
+            ? ((await deliveries.json()) as Array<{
+                  delivered_at?: string;
+                  event?: string;
+                  status_code?: number;
+              }>)
+            : [];
+        return {
+            url: typeof body.url === "string" && body.url ? body.url : null,
+            recent: rows.map((row) => ({
+                at: row.delivered_at ?? "",
+                event: row.event ?? "",
+                statusCode: row.status_code ?? 0,
+                ok: (row.status_code ?? 0) >= 200 && (row.status_code ?? 0) < 300
+            }))
+        };
+    } catch {
+        return null;
+    }
+}
+
+/** Point the App's webhook at this instance. Keeps the secret and the content
+ *  type as they are; only the address changes. */
+export async function setAppWebhookUrl(url: string): Promise<boolean> {
+    const secrets = await getAppSecrets();
+    if (!secrets) return false;
+    try {
+        const res = await fetch(`${API}/app/hook/config`, {
+            method: "PATCH",
+            headers: {
+                ...apiHeaders(appJwt(secrets.appId, secrets.pem)),
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ url }),
+            cache: "no-store"
+        });
+        return res.ok;
+    } catch {
+        return false;
+    }
+}
+
+// --- The Actions queue ---------------------------------------------------------
+
+const QUEUE_TTL_MS = 60_000;
+const QUEUE_CACHE_MAX = 200;
+const queueCache = new Map<string, { at: number; queued: number | null }>();
+
+/**
+ * How many workflow runs wait for a runner in a repository, or null when GitHub
+ * cannot be asked. One request for a single row (only its total is read), kept
+ * for a minute and bounded to a few hundred repositories, so a burst of events
+ * costs one call, not one each.
+ */
+export async function queuedActionsRuns(
+    repoFullName: string,
+    now = Date.now()
+): Promise<number | null> {
+    const key = repoFullName.toLowerCase();
+    const held = queueCache.get(key);
+    if (held && now - held.at < QUEUE_TTL_MS) return held.queued;
+    let queued: number | null = null;
+    try {
+        const token = await apiToken(repoFullName.split("/")[0]);
+        if (token) {
+            const res = await fetch(
+                `${API}/repos/${repoFullName}/actions/runs?status=queued&per_page=1`,
+                {
+                    headers: apiHeaders(token),
+                    cache: "no-store",
+                    signal: AbortSignal.timeout(5000)
+                }
+            );
+            if (res.ok) {
+                const body = (await res.json()) as { total_count?: unknown };
+                if (typeof body.total_count === "number") queued = body.total_count;
+            }
+        }
+    } catch {
+        queued = null;
+    }
+    if (queueCache.size >= QUEUE_CACHE_MAX)
+        queueCache.delete(queueCache.keys().next().value as string);
+    queueCache.set(key, { at: now, queued });
+    return queued;
 }

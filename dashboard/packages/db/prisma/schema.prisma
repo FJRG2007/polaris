@@ -370,6 +370,7 @@ model User {
     enrollments         Enrollment[]
     runnerPools         RunnerPool[]
     agentRepos          AgentRepo[]
+    gitlabReviewRepos   GitlabReviewRepo[]
     agentSessionSchedules AgentSessionSchedule[]
     agentDefaults       AgentDefaults[]
     modelKeys           UserModelKey[]
@@ -9637,6 +9638,64 @@ model AgentRepo {
     @@index([ownerId])
     @@index([poolId])
     @@index([orgId])
+}
+
+// A gitlab.com project somebody turned Polar's automatic review on or off for,
+// from Polar > Settings > Code review. Kept apart from AgentRepo: that table is
+// the GitHub App's repository bot (installations, workflow files, sessions),
+// none of which a GitLab project has.
+model GitlabReviewRepo {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    ownerId       String    @db.Uuid
+    // GitLab's numeric project id: what its webhooks carry, and stable across a
+    // rename or a transfer, which the path is not.
+    projectId     Int
+    // The project's path with its namespace, as last seen ("group/sub/name").
+    fullName      String
+    isPrivate     Boolean   @default(true)
+    // Whether merge requests here are reviewed on their own. Null follows the
+    // owner's own Automatic review default, the same tiering AgentRepo's
+    // `pullRequests` has.
+    pullRequests  Boolean?
+    // The project webhook Polaris added, so it can be taken out again. Null when
+    // none is in place.
+    hookId        Int?
+    // SHA-256 of the secret GitLab sends back as X-Gitlab-Token on every
+    // delivery. Only the hash is kept: the secret itself is GitLab's to hold.
+    hookTokenHash String?
+    // Why the last attempt to add the webhook or post a review failed, shown on
+    // the project's row.
+    error         String?
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    owner   User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    reviews GitlabReviewRun[]
+
+    @@unique([ownerId, projectId])
+    @@index([projectId])
+}
+
+// One automatic review of a merge request head. Unique per head, so a webhook
+// GitLab delivers twice reviews once; counted per merge request for the
+// review settings' pause after N pushes.
+model GitlabReviewRun {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    repoId    String   @db.Uuid
+    mrIid     Int
+    headSha   String
+    // pr.opened | pr.updated, the AgentRun trigger names.
+    trigger   String
+    // running | succeeded | failed | skipped
+    state     String   @default("running")
+    error     String?
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    repo GitlabReviewRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+    @@unique([repoId, mrIid, headSha])
+    @@index([repoId, mrIid])
 }
 
 // What repositories inherit, decided once instead of on every repository.

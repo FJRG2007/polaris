@@ -32,16 +32,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PolarSettingsLayout({ children }: { children: ReactNode }) {
     const user = await requireUser();
-    const [access, computers] = await Promise.all([
+    const [access, computers, codeReview] = await Promise.all([
         polarAccessFor(user.id),
-        sessionCan(user, "agents.manage")
+        sessionCan(user, "agents.manage"),
+        sessionCan(user, "agents.read")
     ]);
     if (!access.use) redirect(await homePathForUser(user));
     const connectorsListed = access.connectors && !user.viewingAs;
     const sections = POLAR_SETTINGS_SECTIONS.filter(
         (id) =>
             (connectorsListed || id !== "connectors") &&
-            (access.servers || computers || id !== "local-models")
+            (access.servers || computers || id !== "local-models") &&
+            (codeReview || id !== "code-review")
     );
     return (
         <div className={cn(PAGE_BLEED, "flex")}>

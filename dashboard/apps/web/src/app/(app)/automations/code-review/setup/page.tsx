@@ -60,7 +60,7 @@ export default async function AgentSetupPage() {
                         done={repoReady}
                         title={t("repos.add")}
                         body={t("setup.repo.body")}
-                        href="/automations/code-review"
+                        href="/polar/settings/code-review"
                         action={t("repos.add")}
                     />
                 </div>

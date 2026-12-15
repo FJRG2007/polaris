@@ -1888,25 +1888,9 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["tokens", "webhook urls", "credentials", "passwords"]
         },
         // The repository bot: an agent that reviews pull requests and works
-        // issues when GitHub says something happened. Its rules are ordinary
-        // automations; these are the repositories it is on and how it runs.
-        {
-            label: "Repositories", // i18n-ignore
-            href: "/automations/code-review",
-            needs: "agents.read",
-            icon: FolderGit2,
-            group: CODE_REVIEW_GROUP,
-            keywords: [
-                "code review",
-                "coding agent",
-                "repos",
-                "pull requests",
-                "issues",
-                "github",
-                "where it runs",
-                "runners"
-            ]
-        },
+        // issues when GitHub says something happened. Which repositories it is
+        // on moved to Polar's settings (the "Code review" entry under Polar);
+        // its runs and detailed settings stay here.
         {
             label: "Agent runs", // i18n-ignore
             href: "/automations/code-review/runs",
@@ -1969,6 +1953,24 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             icon: Settings,
             hidden: true,
             keywords: ["memory", "tools", "mcp", "connectors", "web search", "polar"]
+        },
+        // Which repositories Polar reviews on its own, moved here from
+        // Automations (the old address redirects).
+        {
+            label: "Code review", // i18n-ignore
+            href: "/polar/settings/code-review",
+            needs: "agents.read",
+            icon: FolderGit2,
+            hidden: true,
+            keywords: [
+                "code review",
+                "repositories",
+                "repos",
+                "pull requests",
+                "merge requests",
+                "github",
+                "gitlab"
+            ]
         },
         // What Polar may do without asking first: the "Always allow" answers
         // from its approval card, each with Revoke.
