@@ -33,6 +33,7 @@ import { crumbEntry } from "./crumb-entry";
 import { PhotoGrid, type PhotoGridHandle } from "./photo-grid";
 import { ViewerStepper, useSwipeToStep } from "./viewer-stepper";
 import { isMediaFolder, fileSteps, steppedFile } from "@/lib/drive-media";
+import { useSettledPerFolder } from "./use-settled-per-folder";
 import { rememberViewMode, rememberedViewMode, type DriveViewMode } from "./view-mode";
 import { usePolarContext } from "@/components/polar/polar-state";
 import * as flying from "@polaris/ui/image-flight";
@@ -1849,13 +1850,19 @@ export function FilesView({
      * videos, else whichever of list and grid they were last using.
      */
     const mediaFolder = useMemo(() => !inTrash && isMediaFolder(entries), [inTrash, entries]);
+    const openedAsMedia = useSettledPerFolder(
+        `${connectionId ?? ""}\u0000${path}`,
+        entries,
+        loading,
+        mediaFolder
+    );
     const lastPlainView = useRef<DriveViewMode>("list");
     const photoGrid = useRef<PhotoGridHandle>(null);
     useEffect(() => {
         if (loading) return;
         const remembered = rememberedViewMode(connectionId, path);
-        setViewMode(remembered ?? (mediaFolder ? "photos" : lastPlainView.current));
-    }, [connectionId, path, loading, mediaFolder]);
+        setViewMode(remembered ?? (openedAsMedia ? "photos" : lastPlainView.current));
+    }, [connectionId, path, loading, openedAsMedia]);
 
     useEffect(() => {
         if (inTrash || sortChosen.current) return;

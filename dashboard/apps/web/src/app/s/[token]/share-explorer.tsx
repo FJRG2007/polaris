@@ -38,6 +38,7 @@ import { PhotoGrid, type PhotoGridHandle } from "@/app/(app)/drive/photo-grid";
 import { EntryThumbnail, type ThumbnailUrls } from "@/app/(app)/drive/entry-thumbnail";
 import { drawsItsOwnFrame, thumbnailKind } from "@/lib/drive-thumbnail-kind";
 import { fileSteps, isMediaFolder, steppedFile } from "@/lib/drive-media";
+import { useSettledPerFolder } from "@/app/(app)/drive/use-settled-per-folder";
 import {
     rememberViewMode,
     rememberedViewMode,
@@ -491,13 +492,19 @@ export function ShareExplorer({
     /** Where the keyboard is in the photo view, apart from the range anchor. */
     const photoCursor = useRef<number | null>(null);
     const viewKey = `share:${token}`;
+    const openedAsMedia = useSettledPerFolder(
+        `${viewKey}\u0000${path}`,
+        entries,
+        loading,
+        mediaFolder
+    );
     useEffect(() => {
         if (loading) return;
         photoCursor.current = null;
         const remembered = rememberedViewMode(viewKey, path);
-        const mode = remembered ?? (mediaFolder ? "photos" : lastPlainView.current);
+        const mode = remembered ?? (openedAsMedia ? "photos" : lastPlainView.current);
         setViewMode(mode === "photos" && !allowPreview ? lastPlainView.current : mode);
-    }, [viewKey, path, loading, mediaFolder, allowPreview]);
+    }, [viewKey, path, loading, openedAsMedia, allowPreview]);
 
     useEffect(() => {
         if (sortChosen.current) return;

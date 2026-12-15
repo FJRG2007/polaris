@@ -20,6 +20,7 @@
  */
 
 import Link from "next/link";
+import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
 import { FilesView } from "./files-view";
 import { EncryptedView } from "./encrypted/encrypted-view";
 import { useEncryptedLocation } from "./encrypted/use-encrypted-location";
@@ -523,7 +524,7 @@ export function DriveExplorer({
                     setEntries([]);
                     setError({
                         reason: t(
-                            res.headers.get("x-polaris-guard-answer")
+                            res.headers.get(GUARD_ANSWER_HEADER)
                                 ? "explorer.guardAnswered"
                                 : "explorer.readFailed"
                         ),
@@ -693,7 +694,7 @@ export function DriveExplorer({
         if (uploadRefresh.current) return;
         uploadRefresh.current = setTimeout(() => {
             uploadRefresh.current = null;
-            void load();
+            void latestLoad.current();
         }, UPLOAD_REFRESH_MS);
     }
     useEffect(
@@ -718,7 +719,11 @@ export function DriveExplorer({
         } finally {
             setUploading(false);
             if (fileInput.current) fileInput.current.value = "";
-            void load();
+            if (uploadRefresh.current) {
+                clearTimeout(uploadRefresh.current);
+                uploadRefresh.current = null;
+            }
+            void latestLoad.current();
         }
     }
 
