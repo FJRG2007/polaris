@@ -9,9 +9,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = fs.readFileSync(
-    path.resolve(__dirname, "../../../../hospitality/src/screens/service-screen.tsx"),
-    "utf8"
+// Compared with line breaks and indentation collapsed, so wrapping a long line to
+// the formatter's printWidth does not read as a layout change.
+const flat = (code: string) =>
+    code
+        .replace(/\s+/g, " ")
+        .replace(/([([]) /g, "$1")
+        .replace(/ ([)\]])/g, "$1")
+        .replace(/(["}]) >/g, "$1>")
+        .replace(/> \{/g, ">{")
+        .replace(/\} </g, "}<");
+const source = flat(
+    fs.readFileSync(
+        path.resolve(__dirname, "../../../../hospitality/src/screens/service-screen.tsx"),
+        "utf8"
+    )
 );
 const browse = fs.readFileSync(
     path.resolve(__dirname, "../../../../hospitality/src/screens/pda-browse.tsx"),
