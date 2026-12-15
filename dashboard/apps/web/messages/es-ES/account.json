@@ -3273,9 +3273,19 @@
                 "tools": "Herramientas"
             }
         },
+        "steps": {
+            "add": "Añadir una acción",
+            "full": "Hasta {count} acciones",
+            "drag": "Arrastra para ordenar",
+            "step": "Acción {index}",
+            "wait": "Segundos de espera antes de la acción {index}",
+            "up": "Subir la acción {index}",
+            "down": "Bajar la acción {index}",
+            "remove": "Quitar la acción {index}"
+        },
         "replica": {
             "library": "Acciones",
-            "libraryHint": "Arrástrala a una rueda o un botón, o elige un control y pulsa una.",
+            "libraryHint": "Arrástrala a una rueda o un botón, o elige un control y pulsa una. Se añade después de las demás.",
             "find": "Buscar una acción",
             "volume": "Volumen",
             "call": "En llamada",
@@ -3287,6 +3297,8 @@
             "screen": "Pantalla",
             "target": "La acción que elijas de la lista va aquí",
             "swap": "Cambiar con",
+            "added": "{name} añadida a {control}.",
+            "replaceInstead": "Dejar solo esta",
             "holds": "{name}: {value}",
             "page": "Página {index} de {count}, como en el aparato",
             "programs": {

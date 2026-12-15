@@ -28,6 +28,7 @@ import {
     profiledPluginSettings,
     readPluginSettingChange,
     readPluginSettingValues,
+    sameSettingValue,
     type PluginManifest,
     type PluginProfileFile,
     type PluginSetting,
@@ -157,7 +158,7 @@ export function settingsChanges(settings: readonly PluginSetting[], current: Val
             return;
         }
         const before = pluginPageValue(setting, current as Record<string, PluginSettingValue>, page);
-        if (before !== fitted.value) changes.push({ key, page, setting, before, after: fitted.value });
+        if (!sameSettingValue(before, fitted.value)) changes.push({ key, page, setting, before, after: fitted.value });
     };
     for (const setting of transferable) consider(setting, setting.key, 1, incoming);
     const paged = transferable.filter((setting) => setting.paged === true);

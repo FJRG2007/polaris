@@ -65,6 +65,7 @@ import {
     pluginSettingAnchor,
     pluginSettingSections,
     readPluginSettingValues,
+    sameSettingValue,
     readPluginsSnapshot,
     type PluginEntry,
     type PluginHostAction,
@@ -119,7 +120,7 @@ import {
 import { useOfficialChoice } from "./official-choice-dialog";
 import { PluginSettingsTransfer } from "./plugin-settings-transfer";
 import { pluginNavOf } from "./plugin-nav";
-import { ActionPicker } from "./action-picker";
+import { ActionStepsEditor } from "./action-steps-editor";
 import { SeedPluginNav } from "@/components/rail-nav-seed";
 import { pluginHref, type PluginNav } from "@/lib/apps";
 import {
@@ -1000,7 +1001,7 @@ function SettingControl({
             break;
         case "action":
             control = (
-                <ActionPicker
+                <ActionStepsEditor
                     value={value}
                     extra={extraActions}
                     label={label}
@@ -1266,7 +1267,7 @@ function PluginSettings({
      */
     const change = (patch: Record<string, PluginSettingValue>) => {
         const before = current();
-        const keys = Object.keys(patch).filter((key) => (before[key] ?? null) !== patch[key]);
+        const keys = Object.keys(patch).filter((key) => !sameSettingValue(before[key] ?? null, patch[key] ?? null));
         if (keys.length === 0) return;
         setValues({ ...before, ...patch });
         const taken: string[] = [];

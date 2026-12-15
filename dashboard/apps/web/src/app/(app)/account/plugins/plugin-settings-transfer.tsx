@@ -16,7 +16,7 @@ import { useDeviceActionOptions } from "./plugin-actions";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { lookOfficial, parseOfficialFile, type OfficialControl, type OfficialLook, type PluginsBridge } from "@/lib/device-plugins-client";
-import { PLUGIN_PAGE_MAX, pluginPageCount, pluginPageName, pluginText, type PluginManifest, type PluginPageRequest, type PluginSetting, type PluginSettingValue } from "@polaris/core/device-plugins";
+import { actionStepsOf, PLUGIN_PAGE_MAX, pluginPageCount, pluginPageName, pluginText, type PluginManifest, type PluginPageRequest, type PluginSetting, type PluginSettingValue } from "@polaris/core/device-plugins";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, settingType, useToast } from "@polaris/ui";
 import { changesPatch, MAX_SETTINGS_FILE_BYTES, readSettingsFile, settingsChanges, settingsFile, type IncomingPages, type SettingChange } from "@/lib/device-plugin-settings-file";
 
@@ -132,9 +132,15 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange, onP
             case "choice":
                 return pluginText(setting.options.find((option) => option.value === value)?.label ?? { "en-US": String(value) }, locale);
             case "action": {
-                const options = actionOptions(t, actions, value);
-                const picked = typeof value === "string" ? (value === "call.leave" ? "call.hangup" : value) : null;
-                return picked === null ? say(t, "nothing") : (options.find((option) => option.value === picked)?.label ?? picked);
+                const steps = actionStepsOf(value);
+                if (steps.length === 0) return say(t, "nothing");
+                // A list of actions is named step by step, in the order it runs.
+                return steps
+                    .map(({ action }) => {
+                        const picked = action === "call.leave" ? "call.hangup" : action;
+                        return actionOptions(t, actions, picked).find((option) => option.value === picked)?.label ?? picked;
+                    })
+                    .join(", ");
             }
             case "image":
                 return say(t, value ? "image" : "noImage");

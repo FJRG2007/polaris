@@ -200,7 +200,7 @@ describe("the device replica", () => {
         ).toBeNull();
     });
 
-    it("saves an action dragged from the list onto a button", async () => {
+    it("adds an action dragged from the list after the ones a button already runs", async () => {
         const setSetting = app();
         const view = open(setSetting);
         await screen.findByRole("region", { name: "Ruedas" });
@@ -209,8 +209,12 @@ describe("the device replica", () => {
             within(library).getByRole("button", { name: "plugins.action.share" }),
             view.container.querySelector("#setting-button4")!
         );
+        // Button 4 already hangs up: the dropped action runs after it, it does not take its place.
         await waitFor(() =>
-            expect(setSetting).toHaveBeenCalledWith(manifest.id, "button4", "call.share")
+            expect(setSetting).toHaveBeenCalledWith(manifest.id, "button4", [
+                { action: "call.hangup" },
+                { action: "call.share" }
+            ])
         );
         expect(setSetting).toHaveBeenCalledTimes(1);
     });
@@ -416,5 +420,130 @@ describe("the device replica", () => {
             target: { value: "zzz" }
         });
         expect(within(library).getByText("plugins.replica.noMatch")).toBeTruthy();
+    });
+});
+
+
+describe("a control that runs a list of actions", () => {
+    const values = readPluginSettingValues(manifest.settings, {});
+    const slots = new Map(
+        manifest.settings
+            .filter((setting) => setting.kind === "choice" || setting.kind === "action")
+            .map((setting) => [setting.key, setting] as const)
+    );
+    const slot = (key: string) => slots.get(key) as Parameters<typeof replicaDrop>[1];
+    const library = (value: string) => ({ from: "library", kind: "action", value }) as const;
+
+    it("takes a dropped action after the others, keeps one as plain text, and replaces on request", () => {
+        // Nothing held: the action alone, as before.
+        expect(replicaDrop(library("call.share"), slot("press2"), slots, values)).toEqual({
+            press2: "call.share"
+        });
+        // Something held: appended.
+        expect(replicaDrop(library("call.share"), slot("button1"), slots, values)).toEqual({
+            button1: [{ action: "call.mic" }, { action: "call.share" }]
+        });
+        const two = { ...values, button1: [{ action: "call.mic" }, { action: "call.share" }] };
+        expect(replicaDrop(library("call.camera"), slot("button1"), slots, two)).toEqual({
+            button1: [{ action: "call.mic" }, { action: "call.share" }, { action: "call.camera" }]
+        });
+        // Replace takes the place of the whole list; Nothing always clears it.
+        expect(
+            replicaDrop(library("call.camera"), slot("button1"), slots, two, "replace")
+        ).toEqual({ button1: "call.camera" });
+        expect(replicaDrop(library("none"), slot("button1"), slots, two)).toEqual({
+            button1: null
+        });
+        // A full list takes no more.
+        const full = {
+            ...values,
+            button1: Array.from({ length: 8 }, () => ({ action: "call.mic" }))
+        };
+        expect(replicaDrop(library("call.share"), slot("button1"), slots, full)).toBeNull();
+        // A list moves whole when two controls swap.
+        expect(replicaDrop({ from: "slot", key: "button1" }, slot("press1"), slots, two)).toEqual({
+            button1: null,
+            press1: two.button1
+        });
+    });
+
+    it("adds from the list to what the selected control runs, and offers to use only that one", async () => {
+        const setSetting = app();
+        const view = open(setSetting, null, {}, { kind: "general" });
+        await screen.findByRole("region", { name: "Botones iluminados" });
+        fireEvent.click(view.container.querySelector("#setting-button1")!);
+        const shelf = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        fireEvent.click(within(shelf).getByRole("button", { name: "plugins.action.camera" }));
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenCalledWith(manifest.id, "button1", [
+                { action: "call.mic" },
+                { action: "call.camera" }
+            ])
+        );
+        // Both are shown on the control, and the editor lists them in order.
+        expect(view.container.querySelector("#setting-button1")?.textContent).toContain("+1");
+        expect(await screen.findByLabelText("plugins.steps.step(2)")).toBeTruthy();
+        fireEvent.click(
+            await screen.findByRole("button", { name: "plugins.replica.replaceInstead" })
+        );
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenLastCalledWith(manifest.id, "button1", "call.camera")
+        );
+    });
+
+    it("reorders, removes and sets the wait of a control's steps, saving each change", async () => {
+        const setSetting = app();
+        const list = [{ action: "call.mic" }, { action: "call.camera" }, { action: "call.share" }];
+        const view = open(setSetting, null, { button1: list }, { kind: "general" });
+        await screen.findByRole("region", { name: "Botones iluminados" });
+        fireEvent.click(view.container.querySelector("#setting-button1")!);
+
+        fireEvent.click(await screen.findByRole("button", { name: "plugins.steps.down(1)" }));
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenLastCalledWith(manifest.id, "button1", [
+                { action: "call.camera" },
+                { action: "call.mic" },
+                { action: "call.share" }
+            ])
+        );
+        // The first step has nothing to wait for; the others have a wait in seconds.
+        expect(screen.queryByLabelText("plugins.steps.wait(1)")).toBeNull();
+        fireEvent.change(await screen.findByLabelText("plugins.steps.wait(2)"), {
+            target: { value: "1.5" }
+        });
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenLastCalledWith(manifest.id, "button1", [
+                { action: "call.camera" },
+                { action: "call.mic", delay: 1500 },
+                { action: "call.share" }
+            ])
+        );
+        // Removing the first step makes the next one first, which has nothing to wait for.
+        fireEvent.click(await screen.findByRole("button", { name: "plugins.steps.remove(1)" }));
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenLastCalledWith(manifest.id, "button1", [
+                { action: "call.mic" },
+                { action: "call.share" }
+            ])
+        );
+    });
+
+    it("moves a step with the pointer too, by its grip", async () => {
+        const setSetting = app();
+        const list = [{ action: "call.mic" }, { action: "call.camera" }];
+        const view = open(setSetting, null, { button1: list }, { kind: "general" });
+        await screen.findByRole("region", { name: "Botones iluminados" });
+        fireEvent.click(view.container.querySelector("#setting-button1")!);
+        const rows = (await screen.findAllByRole("listitem")).filter((item) =>
+            item.querySelector(":scope > span[draggable=true]")
+        );
+        expect(rows).toHaveLength(2);
+        dragOnto(rows[0]!.querySelector(":scope > span[draggable=true]")!, rows[1]!);
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenLastCalledWith(manifest.id, "button1", [
+                { action: "call.camera" },
+                { action: "call.mic" }
+            ])
+        );
     });
 });

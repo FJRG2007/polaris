@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useMemo, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { ActionCategoryMark } from "./action-marks";
 import type { DeviceActionOption } from "./plugin-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -39,7 +39,12 @@ function matches(choice: ActionChoice, title: string, query: string): boolean {
     return menuSearchMatches(`${choice.label} ${title}`, query);
 }
 
-export function ActionPicker({ value, extra, label, className, onChange }: { value: PluginSettingValue; extra: readonly DeviceActionOption[]; label: string; className?: string; onChange: (value: string | null) => void }) {
+/**
+ * The picker of one action. With `placeholder` it picks the next action to add
+ * to a list: nothing is held, "Nothing" is not offered, and the trigger says
+ * what it does instead of what it holds.
+ */
+export function ActionPicker({ value, extra, label, className, placeholder, onChange }: { value: PluginSettingValue; extra: readonly DeviceActionOption[]; label: string; className?: string; placeholder?: string; onChange: (value: string | null) => void }) {
     const say = usePluginWords();
     const [query, setQuery] = useState("");
     const { none, categories, title } = useActionCatalog(extra, value);
@@ -47,7 +52,7 @@ export function ActionPicker({ value, extra, label, className, onChange }: { val
     const selected = held === NO_ACTION ? none : (categories.flatMap((category) => category.items).find((choice) => choice.value === held) ?? none);
     const SelectedIcon = selected.icon;
     const shown = categories.map((category) => ({ ...category, items: category.items.filter((choice) => matches(choice, title(category.id), query)) })).filter((category) => category.items.length > 0);
-    const showNone = matches(none, "", query);
+    const showNone = placeholder === undefined && matches(none, "", query);
 
     const row = (choice: ActionChoice) => {
         const Icon = choice.icon;
@@ -74,9 +79,9 @@ export function ActionPicker({ value, extra, label, className, onChange }: { val
                 )}
             >
                 <span className="flex min-w-0 items-center gap-2">
-                    {selected === none ? <SelectedIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <ActionCategoryMark id={selected.category} />}
-                    <span className="truncate" title={selected.label}>
-                        {selected.label}
+                    {placeholder !== undefined ? <Plus aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : selected === none ? <SelectedIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <ActionCategoryMark id={selected.category} />}
+                    <span className={cn("truncate", placeholder !== undefined && "text-muted-foreground")} title={placeholder ?? selected.label}>
+                        {placeholder ?? selected.label}
                     </span>
                 </span>
                 <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-data-[state=open]:rotate-180" />

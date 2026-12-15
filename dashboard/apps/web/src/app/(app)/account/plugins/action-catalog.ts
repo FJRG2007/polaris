@@ -11,7 +11,7 @@
  */
 
 import type { DeviceActionOption } from "./plugin-actions";
-import { PLUGIN_ACTIONS, type PluginSettingValue } from "@polaris/core/device-plugins";
+import { actionStepsOf, PLUGIN_ACTIONS, type PluginSettingValue } from "@polaris/core/device-plugins";
 import {
     Ban,
     ChevronsLeft,
@@ -48,9 +48,15 @@ export const NO_ACTION = "none";
 /** The picker's list: `call.leave` reads as hang up, so it is offered once, as `call.hangup`. */
 export const PICKABLE_ACTIONS = PLUGIN_ACTIONS.filter((action) => action !== "call.leave");
 
-/** What an `action` setting's value is shown as in its picker: `call.leave` as hang up, nothing as "none". */
+/** What one action is shown as in a picker: `call.leave` as hang up. */
+export function actionPick(action: string): string {
+    return action === "call.leave" ? "call.hangup" : action;
+}
+
+/** What an `action` setting's value is shown as in its picker: its first action, `call.leave` as hang up, nothing as "none". */
 export function actionPickValue(value: PluginSettingValue): string {
-    return typeof value === "string" ? (value === "call.leave" ? "call.hangup" : value) : NO_ACTION;
+    const first = actionStepsOf(value)[0];
+    return first ? actionPick(first.action) : NO_ACTION;
 }
 
 /** The value an `action` setting keeps for what its picker shows. */
@@ -170,8 +176,11 @@ export function actionCatalog(
         return { value: option.value, label: option.label, category, icon: actionIcon(option.value, category) };
     });
     const all = [...calls, ...offered];
-    const held = actionPickValue(value);
-    if (held !== NO_ACTION && !all.some((choice) => choice.value === held)) all.push({ value: held, label: words.missing, category: "missing", icon: CircleHelp });
+    // Every step the setting runs is kept, even when nothing offers it any more.
+    for (const step of actionStepsOf(value)) {
+        const held = actionPick(step.action);
+        if (!all.some((choice) => choice.value === held)) all.push({ value: held, label: words.missing, category: "missing", icon: CircleHelp });
+    }
     const categories = ACTION_CATEGORIES.map((id) => ({ id, items: all.filter((choice) => choice.category === id) })).filter((category) => category.items.length > 0);
     return { none: { value: NO_ACTION, label: words.none, category: "device", icon: Ban }, categories };
 }
