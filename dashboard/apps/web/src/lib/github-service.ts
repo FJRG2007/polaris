@@ -2466,3 +2466,77 @@ export function verifyWebhookSignature(
     const b = Buffer.from(expected);
     return a.length === b.length && timingSafeEqual(a, b);
 }
+
+// --- The App's webhook ---------------------------------------------------------
+
+/** One recent delivery GitHub tried to make to the App's webhook. */
+export interface WebhookDelivery {
+    readonly at: string;
+    readonly event: string;
+    readonly statusCode: number;
+    readonly ok: boolean;
+}
+
+/** How the App's webhook stands on GitHub's side. Never carries the secret. */
+export interface AppWebhookStatus {
+    /** The address GitHub posts to now, or null when none is set. */
+    readonly url: string | null;
+    /** Newest first. */
+    readonly recent: readonly WebhookDelivery[];
+}
+
+/**
+ * What GitHub holds for the App's webhook: its address and the last deliveries
+ * with the answer each got. Read with the App's own JWT. Null when the App
+ * method is not in use or GitHub cannot be asked, which the callers read as
+ * "unknown" and never as a fault.
+ */
+export async function appWebhookStatus(): Promise<AppWebhookStatus | null> {
+    const secrets = await getAppSecrets();
+    if (!secrets) return null;
+    const headers = apiHeaders(appJwt(secrets.appId, secrets.pem));
+    try {
+        const [config, deliveries] = await Promise.all([
+            fetch(`${API}/app/hook/config`, { headers, cache: "no-store" }),
+            fetch(`${API}/app/hook/deliveries?per_page=10`, { headers, cache: "no-store" })
+        ]);
+        if (!config.ok) return null;
+        const body = (await config.json()) as { url?: unknown };
+        const rows = deliveries.ok
+            ? ((await deliveries.json()) as Array<{
+                  delivered_at?: string;
+                  event?: string;
+                  status_code?: number;
+              }>)
+            : [];
+        return {
+            url: typeof body.url === "string" && body.url ? body.url : null,
+            recent: rows.map((row) => ({
+                at: row.delivered_at ?? "",
+                event: row.event ?? "",
+                statusCode: row.status_code ?? 0,
+                ok: (row.status_code ?? 0) >= 200 && (row.status_code ?? 0) < 300
+            }))
+        };
+    } catch {
+        return null;
+    }
+}
+
+/** Point the App's webhook at this instance. Keeps the secret and the content
+ *  type as they are; only the address changes. */
+export async function setAppWebhookUrl(url: string): Promise<boolean> {
+    const secrets = await getAppSecrets();
+    if (!secrets) return false;
+    try {
+        const res = await fetch(`${API}/app/hook/config`, {
+            method: "PATCH",
+            headers: { ...apiHeaders(appJwt(secrets.appId, secrets.pem)), "Content-Type": "application/json" },
+            body: JSON.stringify({ url }),
+            cache: "no-store"
+        });
+        return res.ok;
+    } catch {
+        return false;
+    }
+}

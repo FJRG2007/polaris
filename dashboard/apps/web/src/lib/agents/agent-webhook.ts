@@ -20,6 +20,7 @@ import { considerFallback } from "@/lib/agents/agent-fallback";
 import { githubAppInstallationToken } from "@/lib/github-service";
 import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { agentRepoByFullName } from "@/lib/agents/agent-repo-service";
+import { recordWebhookSeen } from "@/lib/code-review/webhook-seen";
 import { noticePullEvent } from "@/lib/agents/session-pull-notices";
 import { mentionsThisHour, pushedFiles, reviewedPushes, reviewSettingsFor } from "@/lib/agents/review-gate";
 import { startIssueSession } from "@/lib/agents/issue-sessions";
@@ -361,6 +362,8 @@ export async function handleAgentWebhook(params: {
 
     const payload = params.payload as Payload;
     const repoFullName = payload.repository?.full_name;
+    // Code review's settings tell "nothing arrives" from "nothing happened".
+    void recordWebhookSeen(null);
     if (!repoFullName) return [];
 
     // A workflow finishing is the one event we send to ourselves that we must
@@ -383,6 +386,7 @@ export async function handleAgentWebhook(params: {
 
     const repo = await agentRepoByFullName(repoFullName);
     if (!repo) return [];
+    void recordWebhookSeen(repoFullName);
 
     const incident = classify(params.event, payload, params.appHandle);
     if (!incident) return [];
