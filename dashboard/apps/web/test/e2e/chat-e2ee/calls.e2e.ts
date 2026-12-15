@@ -199,6 +199,7 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
                 .toBe(WORDS.boundHint);
         }
         await decodes(cal, "Cal sees Dan");
+        await session.uxShot(cal, "call-lock-desktop");
         await decodes(dan, "Dan sees Cal");
         await tracksEncrypted(2);
 
@@ -219,6 +220,7 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
         // call from the computer (the switch), under the key drawn for it.
         await decodes(phone, "Dan's phone sees Cal");
         await decodes(cal, "Cal sees Dan's phone");
+        await session.uxShot(phone, "call-lock-phone");
         await tracksEncrypted(2);
     }, 900_000);
 });
