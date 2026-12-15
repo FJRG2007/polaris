@@ -38,6 +38,7 @@ const WORDS = {
     startVideo: session.text("channelHeader.startAVideoCall"),
     joinCall: session.text("channelHeader.joinTheCall"),
     joinWithVideo: session.text("callStage.joinWithVideo"),
+    cameraOn: session.text("callRoom.startVideo"),
     leave: session.text("callRoom.leaveTheCall"),
     encrypted: session.text("callRoom.lock.bound"),
     boundHint: session.text("callRoom.lock.boundHint"),
@@ -211,6 +212,9 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
             .poll(async () => [WORDS.boundHint, WORDS.onHint].includes((await lockOf(phone)).hint), { timeout: 30_000, interval: 500, message: "the phone's lock" })
             .toBe(true);
         console.log(`Phone: lock "${(await lockOf(phone)).hint === WORDS.boundHint ? "bound" : "on"}", announced epochs ${await announcedEpochs()}`);
+        // Joining a running call opens no camera (channel-header.tsx): the
+        // phone turns its own on, so there is a picture of it for Cal to decode.
+        await phone.getByRole("button", { name: WORDS.cameraOn, exact: true }).first().click();
         // b-c. One seat per account: the phone joining takes Dan's place in the
         // call from the computer (the switch), under the key drawn for it.
         await decodes(phone, "Dan's phone sees Cal");
