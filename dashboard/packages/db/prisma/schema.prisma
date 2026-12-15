@@ -21610,7 +21610,9 @@ model HospitalityPayment {
     driverId  String?  @db.Uuid
     createdAt DateTime @default(now())
 
-    order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+    order HospitalityOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+    // Its void, when it was taken back on a check still open (HospitalityRefund of kind "void").
+    voided HospitalityRefund?
 
     @@index([orderId])
     @@index([shiftId, method])
@@ -21629,7 +21631,8 @@ model HospitalityRefund {
     id             String   @id @db.Uuid
     orderId        String   @db.Uuid
     shiftId        String   @db.Uuid
-    // refund (money back), or reopen (the whole check given back to be charged again).
+    // refund (money back), reopen (the whole check given back to be charged again), or
+    // void (a payment on a check still open, taken back: paymentId names it).
     kind           String   @default("refund")
     // cash, card, other, account (taken off the tab: accountId).
     method         String
@@ -21649,8 +21652,11 @@ model HospitalityRefund {
     confirmation   String   @default("confirmed")
     // When the device took it, if it had no network then.
     offlineAt      DateTime?
+    // The payment a void takes back; null for a refund or a reopen. A payment is voided once.
+    paymentId      String?  @unique @db.Uuid
 
-    order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+    order   HospitalityOrder    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+    payment HospitalityPayment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
     @@index([orderId])
     @@index([shiftId, method])
