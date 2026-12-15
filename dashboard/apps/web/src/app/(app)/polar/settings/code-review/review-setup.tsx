@@ -11,7 +11,7 @@ import { useState } from "react";
 import * as core from "@polaris/core";
 import { agentText, agentWord } from "@/lib/agents/words";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { AgentDefaultsCard } from "@/components/agent-defaults-card";
+import { AgentDefaultsCard, emptyTier } from "@/components/agent-defaults-card";
 import type { AgentDefaultsView } from "@/lib/agents/agent-defaults-service";
 import { Badge, Card, CardBody, CardHeader, CardTitle, cn, settingType } from "@polaris/ui";
 import { agentModelChoices, saveAgentDefaultsAction } from "@/app/(app)/automations/code-review/actions";
@@ -38,7 +38,8 @@ export function ReviewSetup({
     providers,
     notes
 }: {
-    tier: AgentDefaultsView;
+    /** Null when this person never saved one: everything inherits. */
+    tier: AgentDefaultsView | null;
     platform: AgentDefaultsView;
     pools: Array<{ id: string; name: string }>;
     providers: string[];
@@ -46,7 +47,7 @@ export function ReviewSetup({
 }) {
     const t = useTranslations("agents");
     const tp = useTranslations("polar");
-    const [row, setRow] = useState(tier);
+    const [row, setRow] = useState(tier ?? emptyTier(""));
     const [error, setError] = useState<string | null>(null);
 
     return (

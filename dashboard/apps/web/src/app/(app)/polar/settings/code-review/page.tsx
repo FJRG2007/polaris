@@ -20,7 +20,6 @@ import { isPublicUrl } from "@/lib/agents/agent-repo-service";
 import { listUsageLimits } from "@/lib/agents/agent-usage-limits";
 import { getPlatformAgentDefaults, listAgentDefaults, GENERAL_SCOPE } from "@/lib/agents/agent-defaults-service";
 import { UsageLimitsCard } from "@/app/(app)/admin/apps/[appId]/settings/_polar/usage-limits-card";
-import { emptyTier } from "@/components/agent-defaults-card";
 import { ReviewSetup } from "./review-setup";
 import { HealthSection } from "./health-section";
 import { listAgentRepos } from "@/lib/agents/agent-repo-service";
@@ -55,7 +54,7 @@ export default async function Page() {
         appBaseUrl().catch(() => null),
         user.isAdmin && !user.viewingAs ? listUsageLimits() : Promise.resolve(null)
     ]);
-    const tier = tiers.find((row) => row.scope === GENERAL_SCOPE) ?? emptyTier(GENERAL_SCOPE);
+    const tier = tiers.find((row) => row.scope === GENERAL_SCOPE) ?? null;
     const notes = (["private", "public"] as const).map((visibility) => ({
         visibility,
         advice: core.recommendExecution({

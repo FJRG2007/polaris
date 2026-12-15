@@ -8,6 +8,7 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({ fix: vi.fn(), resume: vi.fn(), security: vi.fn() }));
@@ -74,11 +75,11 @@ describe("the security analysis card", () => {
         mocks.security.mockResolvedValueOnce({}).mockResolvedValueOnce({ error: "Connect an AI provider first." });
         render(<SecurityCard rows={rows} canManage />, { wrapper: MessagesWrapper });
         const trigger = screen.getByRole("combobox", { name: "Security analysis for acme/app" });
-        fireEvent.click(trigger);
-        fireEvent.click(await screen.findByRole("option", { name: "Every week" }));
+        await userEvent.click(trigger);
+        await userEvent.click(await screen.findByRole("option", { name: "Every week" }));
         await waitFor(() => expect(mocks.security).toHaveBeenCalledWith({ repoId: rows[0].id, choice: "weekly" }));
-        fireEvent.click(trigger);
-        fireEvent.click(await screen.findByRole("option", { name: "Every day" }));
+        await userEvent.click(trigger);
+        await userEvent.click(await screen.findByRole("option", { name: "Every day" }));
         expect((await screen.findByRole("alert")).textContent).toContain("AI provider");
         await waitFor(() => expect(trigger.textContent).toContain("Every week"));
     });
