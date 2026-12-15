@@ -2943,6 +2943,8 @@
         },
         "pages": {
             "title": "Páginas",
+            "menu": "Acciones de {name}",
+            "hint": "Las páginas de tu dispositivo. Abre el menú de una página, o haz clic derecho en ella, para renombrarla, moverla, duplicarla o eliminarla.",
             "numbered": "Página {page}",
             "add": "Añadir página",
             "rename": "Renombrar",
@@ -3271,9 +3273,21 @@
                 "tools": "Herramientas"
             }
         },
+        "steps": {
+            "add": "Añadir una acción",
+            "full": "Hasta {count} acciones",
+            "held": "Esta acción dura mientras se mantiene, así que va sola.",
+            "update": "Actualiza Polaris para escritorio para añadir más acciones.",
+            "drag": "Arrastra y mueve",
+            "step": "Acción {index}",
+            "wait": "Segundos de espera antes de la acción {index}",
+            "up": "Subir la acción {index}",
+            "down": "Bajar la acción {index}",
+            "remove": "Quitar la acción {index}"
+        },
         "replica": {
             "library": "Acciones",
-            "libraryHint": "Arrástrala a una rueda o un botón, o elige un control y pulsa una.",
+            "libraryHint": "Arrástrala a una rueda o un botón, o elige un control y pulsa una. Se añade después de las demás.",
             "find": "Buscar una acción",
             "volume": "Volumen",
             "call": "En llamada",
@@ -3285,6 +3299,8 @@
             "screen": "Pantalla",
             "target": "La acción que elijas de la lista va aquí",
             "swap": "Cambiar con",
+            "added": "{name} añadida a {control}.",
+            "replaceInstead": "Dejar solo esta",
             "holds": "{name}: {value}",
             "page": "Página {index} de {count}, como en el aparato",
             "programs": {

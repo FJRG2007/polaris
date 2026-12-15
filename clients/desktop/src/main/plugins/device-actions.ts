@@ -26,7 +26,7 @@
 
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import { deviceActionSchema, MAX_DEVICE_ACTIONS, readActionRef, type DeviceAction, type DeviceActionStep, type PolarisStep } from "@polaris/core/device-plugins";
+import { actionStepsOf, deviceActionSchema, MAX_DEVICE_ACTIONS, readActionRef, type DeviceAction, type DeviceActionStep, type PolarisStep } from "@polaris/core/device-plugins";
 
 /** What the store file holds. */
 export interface ActionStore {
@@ -75,11 +75,14 @@ export function readActionStore(raw: unknown): ActionStore {
  */
 export function heldActionNames(values: Readonly<Record<string, unknown>>, actions: readonly Pick<DeviceAction, "id" | "name">[], launcherLabel: (entry: string) => string | undefined): Record<string, string> {
     const names: Record<string, string> = {};
-    for (const value of Object.values(values)) {
-        if (typeof value !== "string" || Object.hasOwn(names, value)) continue;
-        const ref = readActionRef(value);
-        const name = ref?.kind === "custom" ? actions.find((action) => action.id === ref.id)?.name : ref?.kind === "launcher" ? launcherLabel(ref.entry) : undefined;
-        if (name) names[value] = name;
+    // A control holds a list of steps (or, from before lists, one action as text): every step's action is named.
+    for (const held of Object.values(values)) {
+        for (const { action: value } of actionStepsOf(held)) {
+            if (Object.hasOwn(names, value)) continue;
+            const ref = readActionRef(value);
+            const name = ref?.kind === "custom" ? actions.find((action) => action.id === ref.id)?.name : ref?.kind === "launcher" ? launcherLabel(ref.entry) : undefined;
+            if (name) names[value] = name;
+        }
     }
     return names;
 }

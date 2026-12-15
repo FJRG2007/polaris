@@ -15,6 +15,7 @@ import type { PolarisDesktop } from "@/lib/desktop-bridge";
 import { useDesktopBridge } from "@/components/desktop-app";
 import {
     pluginInstallResultSchema,
+    pluginSettingValuesSchema,
     PLUGIN_PAGE_MAX,
     comparePluginVersions,
     readPluginsSnapshot,
@@ -557,7 +558,7 @@ const pageAnswerSchema = z.union([
     z.object({
         ok: z.literal(true),
         page: z.number().int().min(1),
-        values: z.record(z.string(), z.union([z.boolean(), z.string(), z.number(), z.null()]))
+        values: pluginSettingValuesSchema
     }),
     z.object({ ok: z.literal(false), error: z.string() })
 ]);

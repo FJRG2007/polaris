@@ -156,6 +156,40 @@ Polaris pages and system commands. A plugin's own action is listed under an app
 by its value, `device:<app>.<name>` - `discord`, `media` (or `spotify`),
 `stream` (or `obs`, `streamlabs`) - and under the device otherwise.
 
+An `action` setting's value can be more than one step: up to
+`PLUGIN_ACTION_STEPS_MAX` (8) actions run in order, each after an optional
+wait of up to `PLUGIN_ACTION_DELAY_MAX_MS` (10 s) - picked, reordered, timed
+and removed the same way as one, in `action-steps-editor.tsx` on the device
+replica's selected control. The value is stored compactly
+(`device-plugins.ts`): nothing, the one action's id (what every file and page
+from before this still writes and reads), or the list; `readActionSteps`,
+`actionStepsOf` and `actionStepsValue` are what a caller reads and writes it
+through, so a control with one action is unchanged on disk. Dragging another
+action from the list onto a control that already runs one adds it after what
+is there; holding Alt while dropping replaces the list instead. A longer or
+branching sequence still needs a custom action (below; up to 50 steps, two
+states) - a control's own list is for a short, fixed order, such as muting in
+Discord and in Polaris with one press.
+
+A plugin action marked `held` in the manifest (push to talk, hold to mute)
+lasts while the control is held and ends when it is let go, which nothing in
+a list does: it is only ever a control's sole action, so the editor and a
+drop never put it beside others (`appendBlock`/`listable`, `action-steps.ts`).
+A desktop app older than lists refuses a list when it is saved, and the page
+says to update Polaris for desktop rather than that the save failed.
+
+On the Hercules Stream 100 the firmware only ever names one action per
+control, so a control holding more than one step is sent as one id of the
+host's own (`custom:stack.<key>`, `steps.cjs`), named on the screen after its
+first step and how many more follow (or just the count when that step has no
+name the app gave). Its steps run in order, awaiting each one and its wait; a
+step that fails is logged and shown for 15 s on the page under the drawing of
+the device, and the steps after it still run. A step that is one of the
+device's own actions (a media key, a page, mute all, solo, a preset) runs on
+the controller as a press would (`Controller.runAction`, `Engine::run_step`);
+Discord's and the streaming app's run in the plugin, and the app's through
+the app. A held one in a list is refused there too, as a failed step.
+
 A plugin may also name a `view` for what plain settings cannot draw, such as a
 preview of the device's screen.
 

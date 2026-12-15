@@ -11,7 +11,11 @@
  */
 
 import type { DeviceActionOption } from "./plugin-actions";
-import { PLUGIN_ACTIONS, type PluginSettingValue } from "@polaris/core/device-plugins";
+import {
+    actionStepsOf,
+    PLUGIN_ACTIONS,
+    type PluginSettingValue
+} from "@polaris/core/device-plugins";
 import {
     Ban,
     ChevronsLeft,
@@ -48,9 +52,15 @@ export const NO_ACTION = "none";
 /** The picker's list: `call.leave` reads as hang up, so it is offered once, as `call.hangup`. */
 export const PICKABLE_ACTIONS = PLUGIN_ACTIONS.filter((action) => action !== "call.leave");
 
-/** What an `action` setting's value is shown as in its picker: `call.leave` as hang up, nothing as "none". */
+/** What one action is shown as in a picker: `call.leave` as hang up. */
+export function actionPick(action: string): string {
+    return action === "call.leave" ? "call.hangup" : action;
+}
+
+/** What an `action` setting's value is shown as in its picker: its first action, `call.leave` as hang up, nothing as "none". */
 export function actionPickValue(value: PluginSettingValue): string {
-    return typeof value === "string" ? (value === "call.leave" ? "call.hangup" : value) : NO_ACTION;
+    const first = actionStepsOf(value)[0];
+    return first ? actionPick(first.action) : NO_ACTION;
 }
 
 /** The value an `action` setting keeps for what its picker shows. */
@@ -59,7 +69,17 @@ export function actionStoreValue(picked: string): string | null {
 }
 
 /** The categories, in the order they are drawn. */
-export const ACTION_CATEGORIES = ["calls", "device", "discord", "media", "stream", "custom", "pages", "system", "missing"] as const;
+export const ACTION_CATEGORIES = [
+    "calls",
+    "device",
+    "discord",
+    "media",
+    "stream",
+    "custom",
+    "pages",
+    "system",
+    "missing"
+] as const;
 
 export type ActionCategoryId = (typeof ACTION_CATEGORIES)[number];
 
@@ -142,14 +162,16 @@ export function actionIcon(value: string, category: ActionCategoryId): LucideIco
     if (category === "missing") return CircleHelp;
     const name = value.toLowerCase();
     // Muting in Discord is the microphone; muting anywhere else is a sound.
-    if (/mute/.test(name) && !/selected/.test(name)) return category === "discord" && !/source/.test(name) ? MicOff : VolumeX;
+    if (/mute/.test(name) && !/selected/.test(name))
+        return category === "discord" && !/source/.test(name) ? MicOff : VolumeX;
     return NAMED_ICONS.find(([pattern]) => pattern.test(name))?.[1] ?? CATEGORY_ICONS[category];
 }
 
 /** Where an option the desktop or the plugin offers is listed. */
 function categoryOf(option: DeviceActionOption): ActionCategoryId {
     if (option.source === "custom") return "custom";
-    if (option.source === "launcher") return option.value.startsWith("launcher:system:") ? "system" : "pages";
+    if (option.source === "launcher")
+        return option.value.startsWith("launcher:system:") ? "system" : "pages";
     return deviceActionCategory(option.value);
 }
 
@@ -164,14 +186,34 @@ export function actionCatalog(
     extra: readonly DeviceActionOption[],
     value: PluginSettingValue
 ): { none: ActionChoice; categories: ActionCategory[] } {
-    const calls: ActionChoice[] = PICKABLE_ACTIONS.map((action) => ({ value: action, label: words.call(action.slice("call.".length)), category: "calls", icon: actionIcon(action, "calls") }));
+    const calls: ActionChoice[] = PICKABLE_ACTIONS.map((action) => ({
+        value: action,
+        label: words.call(action.slice("call.".length)),
+        category: "calls",
+        icon: actionIcon(action, "calls")
+    }));
     const offered: ActionChoice[] = extra.map((option) => {
         const category = categoryOf(option);
-        return { value: option.value, label: option.label, category, icon: actionIcon(option.value, category) };
+        return {
+            value: option.value,
+            label: option.label,
+            category,
+            icon: actionIcon(option.value, category)
+        };
     });
     const all = [...calls, ...offered];
-    const held = actionPickValue(value);
-    if (held !== NO_ACTION && !all.some((choice) => choice.value === held)) all.push({ value: held, label: words.missing, category: "missing", icon: CircleHelp });
-    const categories = ACTION_CATEGORIES.map((id) => ({ id, items: all.filter((choice) => choice.category === id) })).filter((category) => category.items.length > 0);
-    return { none: { value: NO_ACTION, label: words.none, category: "device", icon: Ban }, categories };
+    // Every step the setting runs is kept, even when nothing offers it any more.
+    for (const step of actionStepsOf(value)) {
+        const held = actionPick(step.action);
+        if (!all.some((choice) => choice.value === held))
+            all.push({ value: held, label: words.missing, category: "missing", icon: CircleHelp });
+    }
+    const categories = ACTION_CATEGORIES.map((id) => ({
+        id,
+        items: all.filter((choice) => choice.category === id)
+    })).filter((category) => category.items.length > 0);
+    return {
+        none: { value: NO_ACTION, label: words.none, category: "device", icon: Ban },
+        categories
+    };
 }

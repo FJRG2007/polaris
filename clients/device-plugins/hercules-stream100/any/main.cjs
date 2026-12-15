@@ -33,6 +33,7 @@
 
 const { createStreamControl, PREFIX: STREAM_PREFIX } = require("./stream-control.cjs");
 const { createDiscord, PREFIX: DISCORD_PREFIX } = require("./discord.cjs");
+const steps = require("./steps.cjs");
 
 /** Deck ids the engine emits that an app knows by another name. */
 const RENAMED = { "call.hangup": "call.leave" };
@@ -57,6 +58,8 @@ const KNOBS = ["knob1", "knob2", "knob3", "knob4"];
 const BUTTONS = ["button1", "button2", "button3", "button4"];
 /** A renamed action shows its new name on the screen within this long. */
 const NAMES_EVERY_MS = 10_000;
+/** How long the page keeps saying that some steps of a control did not run. */
+const STEP_NOTE_MS = 15_000;
 const MAX_NAMES = 256;
 /** How often the running programs are listed for the settings page: a program opened shows within this long. */
 const PROGRAMS_EVERY_MS = 2_000;
@@ -82,7 +85,7 @@ function actionNamesOf(value) {
  * name only the app knows - on any page (`button1@2`), not only the first.
  */
 function holdsOwnAction(values) {
-    return Object.entries(values).some(([key, value]) => /^(button|press)[1-4](@\d+)?$/.test(key) && typeof value === "string" && /^(custom|launcher):/.test(value));
+    return Object.entries(values).some(([key, value]) => /^(button|press)[1-4](@\d+)?$/.test(key) && steps.readSteps(value).some((step) => /^(custom|launcher):/.test(step.action)));
 }
 
 /** The program keys in a `polaris.state` answer's `games`, or null when it sends none. */
@@ -375,7 +378,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     }
 
     function settingsJson() {
-        return native.settingsFromPlugin(JSON.stringify(values));
+        return native.settingsFromPlugin(JSON.stringify(steps.nativeValues(values)));
     }
 
     function call(method, params) {
@@ -431,21 +434,75 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     /** Discord's buttons: its local RPC through the app, the keybind keys as the fallback (`discord.cjs`). */
     const discord = createDiscord({ call, pressKeys: typeof native.pressDiscordKeys === "function" ? (which) => native.pressDiscordKeys(which) : null, log, now });
 
-    async function act(id) {
-        if (id.startsWith(STREAM_PREFIX)) {
-            await stream.run(id);
-            return;
-        }
+    /** Runs one action; true when it went through. */
+    async function runOne(id) {
+        if (id.startsWith(STREAM_PREFIX)) return (await stream.run(id))?.ok === true;
         if (id.startsWith(DISCORD_PREFIX)) {
-            await discord.run(id);
+            const done = await discord.run(id);
             pushLive();
-            return;
+            return done === true;
         }
         const action = RENAMED[id] ?? id;
         const reply = await call("polaris.action", { action });
-        if (!reply.ok) log("warn", `the app did not run ${action}: ${reply.error}`);
+        if (!reply.ok) {
+            log("warn", `the app did not run ${action}: ${reply.error}`);
+            return false;
+        }
         // A mute or deafen shows on the call page now, not at the next read.
-        else if (action.startsWith("call.")) void watch();
+        if (action.startsWith("call.")) void watch();
+        return reply.value !== false;
+    }
+
+    /**
+     * One step of a list. The device's own actions (a media key, a page, mute
+     * all) are run by the controller as a press would run them; Discord, the
+     * streaming app and the app's actions as ever. One that lasts while held
+     * cannot be a step: nothing lets it go.
+     */
+    async function runStep(id) {
+        if (steps.isHeld(id)) return false;
+        if (id.startsWith(steps.DEVICE_PREFIX) && !id.startsWith(STREAM_PREFIX) && !id.startsWith(DISCORD_PREFIX)) {
+            if (typeof controller?.runAction !== "function") return false;
+            return controller.runAction(id) === true;
+        }
+        return runOne(id);
+    }
+
+    /** What the page says about the last control whose steps did not all run, and when. */
+    let stepNote = null;
+    let stepNoteAt = -Infinity;
+
+    /**
+     * What the controller reported: one action, or a control that holds a list
+     * of them (`steps.cjs`), run in order and awaited one by one. A step that
+     * fails is logged and shown on the page, and the ones after it still run:
+     * a mute in Discord that cannot reach Discord must not stop the mute in Polaris.
+     */
+    async function act(id) {
+        const key = steps.stackKeyOf(id);
+        if (key === null) {
+            await runOne(id);
+            return;
+        }
+        const list = steps.readSteps(values[key]);
+        const failures = await steps.runSteps(list, (action) => (running ? runStep(action) : Promise.resolve(false)), sleep, (step, index) => log("warn", `${steps.controlName(key, "en-US")}: step ${index + 1} (${step.action}) did not run`));
+        stepNote = steps.failureNote(key, failures, list.length, locale);
+        stepNoteAt = now();
+        if (stepNote) pushLive();
+    }
+
+    /** What the app named its own actions, last time it said. */
+    let appNames = {};
+    let namesSent = "{}";
+
+    /** The names the controller draws: the app's, and one for each control that runs several steps. */
+    function sendNames() {
+        if (typeof controller?.setActionNames !== "function") return;
+        const names = JSON.stringify({ ...appNames, ...steps.stackNames(values, appNames, locale) });
+        // Only a change goes to the controller; nothing named stays as it starts.
+        if (names === namesSent) return;
+        namesSent = names;
+        controller.setActionNames(names);
     }
 
     /** Hands the app's running games to the native module, when the app sent them. */
@@ -471,7 +528,10 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                 if (values.display === "call" && running) ensureController().setCall(JSON.stringify(reply.ok ? reply.value?.call ?? null : null));
                 if (reply.ok) followGames(reply.value);
                 const names = reply.ok ? actionNamesOf(reply.value) : null;
-                if (names !== null && running && typeof controller?.setActionNames === "function") controller.setActionNames(names);
+                if (names !== null && running) {
+                    appNames = JSON.parse(names);
+                    sendNames();
+                }
             }
             if (values.display === "nowPlaying") {
                 let playing = "null";
@@ -644,6 +704,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             locked = message.locked === true;
             locale = typeof message.locale === "string" && message.locale ? message.locale : systemLocale();
             ensureController();
+            sendNames();
             reader = new native.Reader();
             send({ type: "ready" });
             void loop();
@@ -676,7 +737,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                     lastRead = read;
                     // An app older than `notes` drops the field; the knobs still go.
                     const discordLine = discord.note(values, locale);
-                    const notes = [...(streamNote ? [{ group: "stream", ...streamNote }] : []), ...(discordLine ? [discordLine] : [])];
+                    const stepLine = stepNote && now() - stepNoteAt < STEP_NOTE_MS ? { group: "buttons", ...stepNote } : null;
+                    const notes = [...(streamNote ? [{ group: "stream", ...streamNote }] : []), ...(discordLine ? [discordLine] : []), ...(stepLine ? [stepLine] : [])];
                     // The running programs for the settings page; an app older than `programs` drops the field.
                     if (now() - programsAt >= PROGRAMS_EVERY_MS) {
                         programsAt = now();
@@ -732,6 +794,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         } else if (message.type === "settings") {
             values = message.settings ?? {};
             controller?.setSettings(settingsJson());
+            sendNames();
             stream.configure(values, locale);
             syncLevels();
             // A button just given one of the app's actions shows its name now, not in ten seconds.

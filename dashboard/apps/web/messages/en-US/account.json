@@ -2943,6 +2943,8 @@
         },
         "pages": {
             "title": "Pages",
+            "menu": "Actions for {name}",
+            "hint": "Your device's pages. Open a page's menu, or right-click it, to rename, move, duplicate or delete it.",
             "numbered": "Page {page}",
             "add": "Add a page",
             "rename": "Rename",
@@ -3271,9 +3273,21 @@
                 "tools": "Other tools"
             }
         },
+        "steps": {
+            "add": "Add an action",
+            "full": "Up to {count} actions",
+            "held": "This action lasts while held, so it runs alone.",
+            "update": "Update Polaris for desktop to add more actions.",
+            "drag": "Drag to reorder",
+            "step": "Action {index}",
+            "wait": "Seconds to wait before action {index}",
+            "up": "Move action {index} up",
+            "down": "Move action {index} down",
+            "remove": "Remove action {index}"
+        },
         "replica": {
             "library": "Actions",
-            "libraryHint": "Drag one onto a knob or button, or select a control and press one.",
+            "libraryHint": "Drag one onto a knob or button, or select a control and press one. It is added after the others.",
             "find": "Find an action",
             "volume": "Volume",
             "call": "In a call",
@@ -3285,6 +3299,8 @@
             "screen": "Screen",
             "target": "The action picked from the list goes here",
             "swap": "Swap with",
+            "added": "{name} added to {control}.",
+            "replaceInstead": "Use only this one",
             "holds": "{name}: {value}",
             "page": "Page {index} of {count}, as on the device",
             "programs": {
