@@ -834,11 +834,6 @@ export class WindowsLister {
         }
     }
 
-    /** While Alt is held, a press of an unassigned key so the program in front does not see a lone Alt. */
-    async maskAlt(): Promise<void> {
-        await this.ask(pasteCommand(`[${PASTE_TYPE}]::Mask()`, LIST_END), (answer) => answer.trim()).catch(() => undefined);
-    }
-
     stop(): void {
         this.child?.kill();
         this.child = null;

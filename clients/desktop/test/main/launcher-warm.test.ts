@@ -90,7 +90,7 @@ vi.mock("../../src/main/launcher-apps", () => ({
     installedGames: vi.fn(() => [])
 }));
 // The look at what is in front before the launcher shows (Windows) answers at once here, and never starts a shell.
-const lister = { front: vi.fn(async () => 0n), maskAlt: vi.fn(async () => undefined), paste: vi.fn(async () => "sent") };
+const lister = { front: vi.fn(async () => 0n), paste: vi.fn(async () => "sent") };
 vi.mock("../../src/main/game-detect", async (original) => ({ ...(await original<typeof import("../../src/main/game-detect")>()), runningPrograms: vi.fn(() => Promise.resolve([])), sharedWindowsLister: () => lister }));
 vi.mock("../../src/main/open-external", () => ({ openExternal: vi.fn() }));
 

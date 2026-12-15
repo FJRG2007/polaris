@@ -3,7 +3,7 @@
  * real Windows desktop: a browser is started on a page with a focused text
  * box, a window built the way the launcher's is comes up over it the way the
  * launcher key brings it up, and the answer is pasted back through the same
- * calls `launcher.ts` makes (`WindowsLister.front`, `maskAlt`, `paste`, the
+ * calls `launcher.ts` makes (`openLauncherOver`, `WindowsLister.paste`, the
  * asynchronous clipboard). The page reports what its text box holds, and
  * whether it has the focus, to a local server here.
  *
@@ -241,7 +241,7 @@ async function shot(name: string): Promise<void> {
     }
 }
 
-/** What the launcher key's handler does here, as `toggleLauncher` does: look at what is in front, mask Alt, show. */
+/** What the launcher key's handler does here, as `toggleLauncher` does: look at what is in front, then show. */
 let onKey: (() => void) | null = null;
 let lastHint: Promise<bigint> = Promise.resolve(0n);
 

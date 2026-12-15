@@ -826,8 +826,7 @@ export function showLauncher(query: string): boolean {
 
 /**
  * Windows: look at which window is in front before the launcher comes up, for
- * the paste to go back to, and keep the Alt of Alt+Space from reaching that
- * program as a lone Alt (see `openLauncherOver`). Elsewhere it opens at once.
+ * the paste to go back to (see `openLauncherOver`). Elsewhere it opens at once.
  */
 function noteOpenedOver(open: () => void): void {
     if (process.platform !== "win32") return open();

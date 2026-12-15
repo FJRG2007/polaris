@@ -84,10 +84,6 @@ export const PASTE_TYPE = "PolarisPaste";
  * - `Front()`: the window in front now, asked as the launcher opens so the
  *   paste knows where it came from. Asked in a race with the launcher's own
  *   show, so it may name the launcher; `Paste` then ignores it.
- * - `Mask()`: while Alt is held, a tap of Ctrl - AutoHotkey's menu mask for
- *   the same reason; Chromium ignores the unassigned 0xE8 - so the browser that saw Alt go down
- *   does not take the Alt of Alt+Space as a lone Alt and move its focus to its
- *   menu button, where the pasted text would then land.
  * - `Paste(hint, self)`: the window to go back to is `hint` when it is a usable
  *   window other than the launcher (`self`); otherwise the first usable window
  *   under the launcher, an ordinary one before an always-on-top one. Usable:
@@ -145,7 +141,6 @@ export const PASTE_SOURCE = [
     "static Input K(int vk,bool up){var i=new Input();i.Type=1;i.U.K.Vk=(ushort)vk;i.U.K.Scan=(ushort)MapVirtualKey((uint)vk,0);i.U.K.Flags=up?2u:0u;return i;}",
     "static uint Send(Input[] keys){return SendInput((uint)keys.Length,keys,Marshal.SizeOf(typeof(Input)));}",
     "public static long Front(){return GetForegroundWindow().ToInt64();}",
-    "public static string Mask(){if(!Down(18))return \"free\";return Send(new[]{K(17,false),K(17,true)})==2?\"masked\":\"blocked\";}",
     "public static string Paste(long hint,long self){var t=Pick(new IntPtr(hint),new IntPtr(self));if(t==IntPtr.Zero)return \"none\";",
     "if(!Up(2000))return \"held\";if(!Bring(t))return \"focus\";",
     // The window takes the focus back to its own field (a browser restores the page's) before any key arrives.
@@ -156,23 +151,23 @@ export const PASTE_SOURCE = [
 /** What `openLauncherOver` needs of the open shell (`WindowsLister`). */
 export interface ForegroundLook {
     front(): Promise<bigint>;
-    maskAlt(): Promise<void>;
 }
 
 /** Longest the launcher waits for the look at what is in front before it shows anyway. */
 export const LOOK_BEFORE_SHOW_MS = 150;
 
 /**
- * Open the launcher from its key (Windows): ask which window is in front, and
- * mask a held Alt, then `show` - once the look has answered, or after
- * `LOOK_BEFORE_SHOW_MS` at most. Asked after the show, the look would race the
- * launcher's own activation and name the launcher; asked before, it names the
- * window the person was typing in. Answers that window, or what a late look
- * saw (which `Paste` ignores when it is the launcher), or 0.
+ * Open the launcher from its key (Windows): ask which window is in front, then
+ * `show` - once the look has answered, or after `LOOK_BEFORE_SHOW_MS` at most.
+ * Asked after the show, the look races the launcher's own activation and names
+ * the launcher; asked before, it names the window the person was typing in.
+ * Nothing is pressed here: a key sent before the show would take away the
+ * foreground right the hotkey gave the launcher, and it would open behind.
+ * Answers that window, or what a late look saw (which `Paste` ignores when it
+ * is the launcher), or 0.
  */
 export async function openLauncherOver(look: ForegroundLook, show: () => void, waitMs = LOOK_BEFORE_SHOW_MS): Promise<bigint> {
     const front = look.front().catch(() => 0n);
-    void look.maskAlt().catch(() => undefined);
     let timer: NodeJS.Timeout | undefined;
     const seen = await Promise.race([front, new Promise<null>((done) => (timer = setTimeout(() => done(null), waitMs)))]);
     clearTimeout(timer);
