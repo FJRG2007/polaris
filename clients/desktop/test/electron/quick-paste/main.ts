@@ -155,6 +155,41 @@ function holdKey(vk: number, scan: number, ms: number): Promise<ChildProcess> {
 
 const exited = (child: ChildProcess) => new Promise<void>((done) => (child.exitCode !== null ? done() : child.once("exit", () => done())));
 
+/**
+ * Test-only look at the desktop, from a PowerShell of its own: the window in
+ * front (handle, class, process) and the browser window whose title starts
+ * with "Paste target". With `front`, that browser window is first brought to
+ * the front, attached to the window in front - the setup, so the browser really
+ * is the window in front (a page can report focus inside a browser that
+ * Windows never made the foreground window).
+ */
+function desktop(bring: boolean): Promise<string> {
+    const source = [
+        "using System;using System.Text;using System.Threading;using System.Runtime.InteropServices;public static class DeskLook{",
+        "public delegate bool Each(IntPtr w,IntPtr l);[DllImport(\"user32.dll\")]static extern bool EnumWindows(Each f,IntPtr l);",
+        "[DllImport(\"user32.dll\",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr w,StringBuilder s,int n);",
+        "[DllImport(\"user32.dll\",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr w,StringBuilder s,int n);",
+        "[DllImport(\"user32.dll\")]static extern bool IsWindowVisible(IntPtr w);[DllImport(\"user32.dll\")]static extern IntPtr GetForegroundWindow();",
+        "[DllImport(\"user32.dll\")]static extern bool SetForegroundWindow(IntPtr w);[DllImport(\"user32.dll\")]static extern bool BringWindowToTop(IntPtr w);",
+        "[DllImport(\"user32.dll\")]static extern uint GetWindowThreadProcessId(IntPtr w,out uint p);[DllImport(\"user32.dll\")]static extern bool AttachThreadInput(uint a,uint b,bool f);",
+        "[DllImport(\"kernel32.dll\")]static extern uint GetCurrentThreadId();",
+        "static string Say(IntPtr w){if(w==IntPtr.Zero)return \"0\";var c=new StringBuilder(128);GetClassName(w,c,128);var t=new StringBuilder(128);GetWindowText(w,t,128);uint p;GetWindowThreadProcessId(w,out p);string n=\"?\";try{n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName;}catch{}return w.ToInt64()+\" \"+n+\" \"+c+\" [\"+t+\"]\";}",
+        "public static string Run(bool bring){IntPtr page=IntPtr.Zero;EnumWindows((w,l)=>{if(!IsWindowVisible(w))return true;var t=new StringBuilder(256);GetWindowText(w,t,256);if(t.ToString().StartsWith(\"Paste target\")){page=w;return false;}return true;},IntPtr.Zero);",
+        "var before=Say(GetForegroundWindow());if(bring&&page!=IntPtr.Zero){uint p;uint ft=GetWindowThreadProcessId(GetForegroundWindow(),out p);uint me=GetCurrentThreadId();bool a=ft!=0&&ft!=me&&AttachThreadInput(me,ft,true);BringWindowToTop(page);SetForegroundWindow(page);if(a)AttachThreadInput(me,ft,false);Thread.Sleep(300);}",
+        "return \"front-before=\"+before+\" | page=\"+Say(page)+\" | front-now=\"+Say(GetForegroundWindow())+\" | page-is-front=\"+(page!=IntPtr.Zero&&GetForegroundWindow()==page);}}"
+    ].join("");
+    const script = `Add-Type -TypeDefinition '${source}'\n[DeskLook]::Run($${bring ? "true" : "false"})`;
+    return new Promise((resolve) => {
+        const child = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true });
+        let out = "";
+        child.stdout.setEncoding("utf8");
+        child.stdout.on("data", (text: string) => (out += text));
+        child.stderr.resume();
+        child.on("exit", () => resolve(out.trim()));
+        child.on("error", () => resolve("look failed"));
+    });
+}
+
 /** Bring the launcher up over the browser the way the key does, with the look at what is in front first. */
 async function openLauncher(launcher: BrowserWindow, waitForHint: boolean): Promise<bigint> {
     const lister = sharedWindowsLister();
@@ -171,7 +206,7 @@ async function pasteBack(launcher: BrowserWindow, hint: bigint, text: string) {
     const result = await sharedWindowsLister().paste(hint, handleOf(launcher.getNativeWindowHandle()));
     launcher.hide();
     const front = await sharedWindowsLister().front();
-    note(`paste: result=${result} hint=${hint} front-after=${front} page-focused=${state.focused} clipboard-ok=${(await clipboard.readText()) === text}`);
+    note(`paste: result=${result} hint=${hint} front-after=${front} page-focused=${state.focused} clipboard-ok=${(await clipboard.readText()) === text} | ${await desktop(false)}`);
     return result;
 }
 
@@ -185,17 +220,13 @@ async function oneBrowser(name: string, file: string, url: string): Promise<void
     const launcher = launcherWindow();
     try {
         state = { value: "", focused: false, seen: 0 };
-        let ready = await until(() => state.seen > 0 && state.focused, 20_000);
-        if (!ready && state.seen > 0) {
-            // Started by a process that is not in front: Windows may leave it behind. Bring it up through the
-            // launcher once (shown, then pasted back with nothing on the clipboard that matters).
-            note(`${name}: the page loaded behind another window; brought to the front for the setup`);
-            takeFocus(launcher, "win32", "pop-up-menu");
-            await sleep(300);
-            await pasteBack(launcher, 0n, "");
-            ready = await until(() => state.focused, 5000);
-            await clearBox();
-        }
+        await until(() => state.seen > 0, 20_000);
+        await sleep(1000);
+        note(`${name}: desktop at load: ${await desktop(false)}`);
+        // Setup: the browser must really be the window in front, as it is when somebody presses the launcher key in it.
+        const setup = await desktop(true);
+        note(`${name}: setup: ${setup}`);
+        const ready = setup.endsWith("page-is-front=True") && (await until(() => state.focused, 5000));
         check(`${name}: the page loaded with its text box focused`, ready, `seen=${state.seen > 0} focused=${state.focused}`);
         if (!ready) return;
 
@@ -222,6 +253,9 @@ async function oneBrowser(name: string, file: string, url: string): Promise<void
 
         // 3. A lone Alt in the browser, then the mask.
         await clearBox();
+        await desktop(true);
+        await until(() => state.focused, 2000);
+        note(`${name}: page focused before the lone Alt: ${state.focused}`);
         const loneAlt = await holdKey(18, 0x38, 50);
         await exited(loneAlt);
         await sleep(400);
@@ -245,6 +279,8 @@ async function oneBrowser(name: string, file: string, url: string): Promise<void
 
         // 4. The old way, for the record.
         await clearBox();
+        await desktop(true);
+        await until(() => state.focused, 2000);
         const legacy = "Old way.";
         await openLauncher(launcher, false);
         await clipboard.writeText(legacy);
