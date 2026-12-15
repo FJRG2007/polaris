@@ -915,7 +915,7 @@ function TakenPayments(props: { payments: readonly TakenPayment[]; money: (c: nu
             <ul className="flex min-w-0 flex-col divide-y divide-border/60">
                 {props.payments.map((p) => (
                     <li key={p.id} className="flex min-w-0 flex-wrap items-center gap-2 py-1.5">
-                        <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex min-w-0 flex-1 basis-40 flex-col">
                             <span className="truncate text-sm font-medium" title={props.label(p.method)}>{props.label(p.method)}</span>
                             {p.byName ? <span className="truncate text-xs text-muted-foreground" title={p.byName}>{p.byName}</span> : null}
                         </span>
