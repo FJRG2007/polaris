@@ -43,7 +43,6 @@
     "dashboard/apps/web/src/app/api/cli/authorize/claim/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
     "dashboard/apps/web/src/app/api/cli/authorize/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
     "dashboard/apps/web/src/app/api/client-error/route.ts": "browser error report: capped body, capped lines per minute, masked fields",
-    "dashboard/apps/web/src/app/api/code-review/gitlab/webhook/route.ts": "GitLab merge request webhook: X-Gitlab-Token checked in constant time against each project's stored hash, capped body",
     "dashboard/apps/web/src/app/api/computers/pair/route.ts": "computer pairing by one-time code, limited per address",
     "dashboard/apps/web/src/app/api/csp-report/route.ts": "browser policy report: capped body, capped lines per minute",
     "dashboard/apps/web/src/app/api/deck/authorize/claim/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
