@@ -27,6 +27,7 @@
  */
 
 import { Composer } from "./composer";
+import { ReservedImage } from "@/components/reserved-image";
 import { knownPeopleOf } from "./known-people";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Avatar } from "@/components/avatar";
@@ -349,8 +350,10 @@ export function MeetingChat({
     );
 }
 
-/** What a picture may take up before the column it is in stops being a column. */
-const PICTURE_MAX = "max-h-48";
+/** The room a picture is given before it arrives, and keeps: the column it is
+ *  in stays a column, and the lines under it do not move when it lands. Its own
+ *  size is not kept for a meeting's files, so the box is the same for every one. */
+const PICTURE_BOX = "h-48 w-64 max-w-full";
 
 /** Whether the browser may be asked to draw this as itself. The server's list,
  *  which is images that cannot carry script - hence no SVG. */
@@ -388,12 +391,7 @@ function Files({ meetingId, files }: { meetingId: string; files: readonly Meetin
                         rel="noreferrer"
                         className="block w-fit overflow-hidden rounded border border-border"
                     >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                            src={href}
-                            alt={file.name}
-                            className={cn("h-auto w-auto max-w-full object-contain", PICTURE_MAX)}
-                        />
+                        <ReservedImage src={href} alt={file.name} box={PICTURE_BOX} fit="contain" />
                     </a>
                 ) : (
                     <a
