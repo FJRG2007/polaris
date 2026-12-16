@@ -9214,6 +9214,10 @@ model AnalyticsSite {
     labRuns  AnalyticsLabRun[]
     annotations AnalyticsAnnotation[]
     rejections  AnalyticsRejection[]
+    heatmapCells   AnalyticsHeatmapCell[]
+    heatmapTargets AnalyticsHeatmapTarget[]
+    heatmapPages   AnalyticsHeatmapPage[]
+    replays        AnalyticsReplay[]
 
     /// How often Polaris audits the site's home page with Lighthouse: off | daily | weekly | monthly.
     labFrequency String    @default("off")
@@ -9333,6 +9337,132 @@ model AnalyticsVital {
 
     @@index([siteId, at])
     @@index([sessionId])
+}
+
+/// One bucket of a heatmap: how many clicks (or sampled mouse positions) landed in a
+/// cell of the page's grid on a day, or how many views scrolled to a depth. Counts
+/// only - never an event, a text or a value - which is what lets a heatmap be kept
+/// for as long as the daily totals are.
+model AnalyticsHeatmapCell {
+    siteId   String   @db.Uuid
+    /// The grouped route, as on AnalyticsEvent.
+    path     String
+    /// mobile | tablet | desktop, by the width of the window.
+    viewport String
+    /// click | move | scroll
+    kind     String
+    day      DateTime @db.Date
+    /// Column: percent of the page width (click), or the depth step (scroll).
+    bx       Int
+    /// Row: pixels down the page, in steps (click and move); 0 for scroll.
+    by       Int
+    count    Int
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, path, viewport, kind, day, bx, by])
+    @@index([day])
+}
+
+/// Which elements were clicked, by a hash of their position in the page's own
+/// structure. The tag is the only readable part; text and values are never sent.
+model AnalyticsHeatmapTarget {
+    siteId   String   @db.Uuid
+    path     String
+    viewport String
+    day      DateTime @db.Date
+    hash     String
+    tag      String
+    count    Int
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, path, viewport, day, hash])
+    @@index([day])
+}
+
+/// The pages a site has heatmap data for, for the list the viewer starts from.
+model AnalyticsHeatmapPage {
+    siteId   String   @db.Uuid
+    path     String
+    viewport String
+    /// Views that reported, and clicks they made.
+    views    Int      @default(0)
+    clicks   Int      @default(0)
+    /// A real address of the page (no query), which the viewer loads.
+    sample   String
+    /// Tallest the page was seen, in pixels.
+    height   Int      @default(0)
+    lastAt   DateTime
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, path, viewport])
+    @@index([siteId, lastAt])
+    @@index([lastAt])
+}
+
+/// One recorded visit. The recording itself is a run of gzip chunks in the
+/// uploads storage (AnalyticsReplayChunk); this row is what the list filters on.
+model AnalyticsReplay {
+    /// Chosen by the recorder, so chunks can be sent before any row exists.
+    id           String   @id @db.Uuid
+    siteId       String   @db.Uuid
+    /// The analytics session the recording belongs to, when it has been seen yet.
+    sessionId    String
+    startedAt    DateTime
+    lastAt       DateTime
+    durationMs   Int      @default(0)
+    chunks       Int      @default(0)
+    events       Int      @default(0)
+    /// Compressed bytes held in storage.
+    bytes        Int      @default(0)
+    clicks       Int      @default(0)
+    rageClicks   Int      @default(0)
+    deadClicks   Int      @default(0)
+    /// Custom events of the session, refreshed with every chunk.
+    customEvents Int      @default(0)
+    pages        Int      @default(1)
+    entryPath    String
+    width        Int      @default(0)
+    height       Int      @default(0)
+    maskText     Boolean  @default(false)
+    /// Whether the session's own row has been read for the columns below yet.
+    linked       Boolean  @default(false)
+    country      String?
+    browser      String?
+    os           String?
+    device       String?
+    referrerKind   String?
+    referrerSource String?
+
+    site       AnalyticsSite         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    chunkFiles AnalyticsReplayChunk[]
+
+    @@index([siteId, startedAt])
+    @@index([siteId, country, startedAt])
+    @@index([siteId, device, startedAt])
+    @@index([siteId, referrerSource, startedAt])
+    @@index([siteId, rageClicks, startedAt])
+    @@index([siteId, customEvents, startedAt])
+    @@index([sessionId])
+    @@index([startedAt])
+}
+
+/// One flushed piece of a recording, as a gzip file of rrweb events.
+model AnalyticsReplayChunk {
+    replayId     String   @db.Uuid
+    seq          Int
+    /// The storage connection it was written to; null is the disk Polaris runs on.
+    connectionId String?
+    path         String
+    bytes        Int
+    events       Int
+    createdAt    DateTime @default(now())
+
+    replay AnalyticsReplay @relation(fields: [replayId], references: [id], onDelete: Cascade)
+
+    @@id([replayId, seq])
 }
 
 /// A day of traffic, folded down.
