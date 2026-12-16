@@ -18,6 +18,8 @@ export const passScreenInput = z.object({ venueId: id.nullable() });
 
 export const serveInput = z.object({ lineIds: z.array(id).min(1).max(200), served: z.boolean() });
 
+export const fireNowInput = z.object({ lineIds: z.array(id).min(1).max(200) });
+
 /** Spaces collapsed, so "  marcha   la 5 " is stored and shown as "marcha la 5". */
 export function normalizeMessage(text: string): string {
     return text.replace(/\s+/g, " ").trim();

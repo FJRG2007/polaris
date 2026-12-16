@@ -18,6 +18,7 @@ import { setMenuSchema } from "./set-menus";
 import { buffetSchema } from "./buffet";
 import { dayPricesSchema } from "./menu-days";
 import { scheduleSchema } from "./availability";
+import { MAX_PREP_MINUTES } from "./fire-by-prep";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -181,6 +182,8 @@ export const productInput = z.object({
     allergens: z.array(z.enum(ALLERGEN_KEYS)).max(14).default([]),
     sku: z.string().trim().max(64).nullable().default(null).transform((v) => v || null),
     station: z.string().trim().max(40).nullable().default(null).transform((v) => v || null),
+    /** Minutes it takes to make, for firing by prep time (model/fire-by-prep); null: not timed. Left out by an older screen: kept as it is. */
+    prepMinutes: z.number().int().min(1).max(MAX_PREP_MINUTES).nullable().optional(),
     imageUrl: pictureUrl,
     modifiers: z.array(modifierGroupSchema).max(10).default([]),
     available: z.boolean().default(true),

@@ -19,6 +19,8 @@ import { stationLabels } from "../model/modifiers";
 import { publishHospitalityChange } from "./live";
 import { audit, LIVE, ownVenue, type Actor } from "./audit";
 import { allergenList, type Allergen } from "../model/allergens";
+import { assemblyOf } from "../model/assembly";
+import { startedAt } from "../model/fire-by-prep";
 import { kitchenPace, LONGEST_PREP_MS, PACE_WINDOW_MS, type KitchenPace } from "../model/kitchen-stats";
 
 /** Lines the pass reads at most: a full terrace on a Saturday is well under it. */
@@ -40,6 +42,14 @@ export interface PassLine {
     readonly status: "sent" | "ready";
     readonly sentAt: string;
     readonly readyAt: string | null;
+    /** Held back to finish with the rest of its course (fire by prep time): when it is let out. Null: out. */
+    readonly releaseAt: string | null;
+    /**
+     * The dish this line belongs to when it is made at more than one station
+     * (the patty and the fries of a burger): the dish's own line, whether every
+     * part is ready, and the stations still to bump. Null for a dish whole at one.
+     */
+    readonly dish: { readonly root: string; readonly name: string; readonly ready: boolean; readonly waiting: string[] } | null;
 }
 
 export interface PassTicket {
@@ -65,7 +75,7 @@ export async function readPass(venueId: string): Promise<PassTicket[]> {
         where: { status: { in: ["sent", "ready"] }, order: { venueId, status: { in: LIVE } } },
         orderBy: { sentAt: "asc" },
         select: {
-            id: true, orderId: true, name: true, quantity: true, modifiers: true, note: true, course: true, seat: true, station: true, status: true, sentAt: true, readyAt: true, createdAt: true,
+            id: true, orderId: true, name: true, quantity: true, modifiers: true, note: true, course: true, seat: true, station: true, status: true, sentAt: true, readyAt: true, createdAt: true, releaseAt: true, setOf: true,
             order: { select: { tableId: true, label: true, waiterName: true, pickupNo: true, allergies: true } }
         },
         take: MOST_LINES
@@ -73,6 +83,8 @@ export async function readPass(venueId: string): Promise<PassTicket[]> {
     const tableIds = [...new Set(lines.flatMap((l) => (l.order.tableId ? [l.order.tableId] : [])))];
     const tables = tableIds.length ? await prisma.hospitalityTable.findMany({ where: { id: { in: tableIds } }, select: { id: true, name: true } }) : [];
     const tableName = new Map(tables.map((x) => [x.id, x.name]));
+    const tied = assemblyOf(lines.map((l) => ({ id: l.id, setOf: l.setOf, status: l.status, station: l.station })));
+    const named = new Map(lines.map((l) => [l.id, l.name]));
     const tickets = new Map<string, PassTicket>();
     for (const line of lines) {
         const ticket = tickets.get(line.orderId) ?? {
@@ -94,7 +106,9 @@ export async function readPass(venueId: string): Promise<PassTicket[]> {
             station: line.station,
             status: line.status === "ready" ? "ready" : "sent",
             sentAt: (line.sentAt ?? line.createdAt).toISOString(),
-            readyAt: line.readyAt?.toISOString() ?? null
+            readyAt: line.readyAt?.toISOString() ?? null,
+            releaseAt: line.releaseAt?.toISOString() ?? null,
+            dish: tied.has(line.id) ? { root: tied.get(line.id)!.root, name: named.get(tied.get(line.id)!.root) ?? line.name, ready: tied.get(line.id)!.ready, waiting: tied.get(line.id)!.waiting } : null
         });
         tickets.set(line.orderId, ticket);
     }
@@ -129,6 +143,32 @@ export async function serveLines(lineIds: readonly string[], served: boolean, ac
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "orders" });
 }
 
+/**
+ * Lets lines held back (fire by prep time) out to their stations now, from the
+ * pass: their release time becomes the present. Lines already out, or no
+ * longer cooking, are left as they are.
+ */
+export async function fireNow(lineIds: readonly string[], actor: Actor): Promise<void> {
+    const lines = await prisma.hospitalityOrderLine.findMany({
+        where: { id: { in: [...lineIds] } },
+        select: { orderId: true, order: { select: { venueId: true } } },
+        take: 200
+    });
+    if (lines.length === 0) return;
+    for (const line of lines) ownVenue(actor, line.order.venueId);
+    const venueId = lines[0]!.order.venueId;
+    const at = new Date();
+    const changed = await prisma.$transaction(async (tx) => {
+        const done = await tx.hospitalityOrderLine.updateMany({
+            where: { id: { in: [...lineIds] }, status: "sent", releaseAt: { gt: at }, order: { venueId } },
+            data: { releaseAt: at }
+        });
+        if (done.count > 0) await audit(tx, actor, { venueId, orderId: lines.every((l) => l.orderId === lines[0]!.orderId) ? lines[0]!.orderId : null, kind: "kitchen.fire", payload: { lineIds } });
+        return done.count > 0;
+    });
+    if (changed) publishHospitalityChange({ venueId, actorId: actor.id, topic: "kitchen" });
+}
+
 /** What the station's bumps of the last service took. `station` null: every station. */
 export async function readPace(venueId: string, station: string | null, now = Date.now()): Promise<KitchenPace> {
     const since = new Date(now - PACE_WINDOW_MS);
@@ -141,11 +181,11 @@ export async function readPace(venueId: string, station: string | null, now = Da
             order: { venueId }
         },
         orderBy: { readyAt: "desc" },
-        select: { name: true, sentAt: true, readyAt: true },
+        select: { name: true, sentAt: true, readyAt: true, releaseAt: true },
         take: MOST_BUMPS
     });
     return kitchenPace(
-        rows.flatMap((r) => (r.sentAt && r.readyAt ? [{ name: r.name, sentAt: r.sentAt, readyAt: r.readyAt }] : [])),
+        rows.flatMap((r) => (r.sentAt && r.readyAt ? [{ name: r.name, sentAt: startedAt(r.sentAt, r.releaseAt), readyAt: r.readyAt }] : [])),
         now
     );
 }

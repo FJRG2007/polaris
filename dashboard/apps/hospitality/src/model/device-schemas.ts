@@ -13,6 +13,8 @@ export const approveDeviceInput = z.object({ userCode: z.string().trim().min(1).
 export const deviceRoleInput = z.object({ id, role });
 /** A linked device changing its own role: a manager's PIN says so. */
 export const ownDeviceRoleInput = z.object({ role, pin: z.string().trim().regex(/^\d{4,8}$/).optional() });
+/** Pins a kitchen screen to one station; null shows every station again. */
+export const deviceStationInput = z.object({ id, stationId: id.nullable() });
 export const renameDeviceInput = z.object({ id, name });
 export const deviceOnly = z.object({ id });
 /** An admin's limits on one device: null lifts one. A discount limit is basis points of the order. */

@@ -15,7 +15,7 @@ import * as pass from "../lib/kitchen-pass";
 import { resolveVenue } from "../lib/catalog";
 import * as messages from "../lib/kitchen-messages";
 import { HospitalityRefusal, invalid, outcome, type Outcome } from "../lib/outcome";
-import { ackInput, messageInput, messagesInput, passScreenInput, serveInput } from "../model/kitchen-schemas";
+import { ackInput, fireNowInput, messageInput, messagesInput, passScreenInput, serveInput } from "../model/kitchen-schemas";
 
 /** The pass in one request: which venue, its checks at the stations, and the messages of the floor. */
 export async function readPassScreenAction(raw: unknown): Promise<Outcome<{ venueId: string | null; tickets: pass.PassTicket[]; messages: messages.StationMessage[]; stations: StationChoice[]; passStep: boolean; prepMode: PrepMode }>> {
@@ -42,6 +42,13 @@ export async function serveLinesAction(raw: unknown): Promise<Outcome<object>> {
     const input = serveInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.orders.write", async (user) => (await pass.serveLines(input.data.lineIds, input.data.served, user), {}), "pass");
+}
+
+/** Lets lines held back for their prep time out to their stations now. */
+export async function fireNowAction(raw: unknown): Promise<Outcome<object>> {
+    const input = fireNowInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.orders.write", async (user) => (await pass.fireNow(input.data.lineIds, user), {}), "pass");
 }
 
 /** The messages of one place (the floor, a station), for a screen that has no other read to carry them. */

@@ -4,6 +4,11 @@
  * it is sent (no ticket, no screen, its stock still taken), a takeaway of only
  * such things ready at once, and a station's bump served directly when the
  * venue has no pass - and back to the station on a recall.
+ *
+ * Also the optional station features, all off by default: a dish made at
+ * several stations served only whole, the lines of a course held back by prep
+ * time (and read from the stored release time alone), and a kitchen screen
+ * pinned to one station.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +25,8 @@ const db = vi.hoisted(() => ({
     lines: [] as Row[],
     venue: { prepStep: true, passStep: true } as Row,
     stations: [] as Row[],
+    products: [] as Row[],
+    devices: [] as Row[],
     tables: new Map<string, string>(),
     takeStock: vi.fn(async () => undefined),
     callWhenReady: vi.fn(async () => false)
@@ -29,13 +36,25 @@ vi.mock("@polaris/db", () => {
     const matches = (l: Row, where: Row) => {
         const ids = (where.id as { in: string[] }).in;
         const status = where.status as string | { in: string[] };
-        return ids.includes(l.id as string) && (typeof status === "string" ? l.status === status : status.in.includes(l.status as string));
+        return ids.includes(l.id as string) && (!status || (typeof status === "string" ? l.status === status : status.in.includes(l.status as string)));
     };
     const lineTable = {
         findMany: vi.fn(async ({ where }: { where: Row }) =>
             db.lines
-                .filter((l) => (where.orderId ? l.orderId === where.orderId && l.status !== "void" : where.id ? (where.id as { in: string[] }).in.includes(l.id as string) && (!where.status || l.status === where.status) : true))
-                .map((l) => ({ ...l, order: { venueId: "v", label: "", waiterId: null, tableId: null } }))
+                .filter((l) => {
+                    if (where.orderId) {
+                        const orders = typeof where.orderId === "string" ? [where.orderId] : (where.orderId as { in: string[] }).in;
+                        return orders.includes(l.orderId as string) && l.status !== "void";
+                    }
+                    if (where.id) return (where.id as { in: string[] }).in.includes(l.id as string) && (!where.status || l.status === where.status);
+                    // The kitchen's read: sent lines of a station, released by the clock.
+                    return (
+                        l.status === where.status &&
+                        (!where.station || l.station === where.station) &&
+                        ((where.OR as Row[] | undefined) ?? [{}]).some((o) => ("releaseAt" in o ? (o.releaseAt === null ? !l.releaseAt : (l.releaseAt as Date | null) !== null && (l.releaseAt as Date) <= ((o.releaseAt as { lte: Date }).lte)) : true))
+                    );
+                })
+                .map((l) => ({ ...l, order: { venueId: "v", label: "", waiterId: null, tableId: null, ...(l.order as Row | undefined) } }))
         ),
         updateMany: vi.fn(async ({ where, data }: { where: Row; data: Row }) => {
             let count = 0;
@@ -47,12 +66,15 @@ vi.mock("@polaris/db", () => {
         hospitalityOrderLine: lineTable,
         hospitalityOrder: { findUnique: vi.fn(async () => ({ id: ORDER, venueId: "v", status: "open", taxIncluded: true, tableId: null, serviceBp: 0, channel: "" })) },
         hospitalityVenue: { findUnique: vi.fn(async () => db.venue) },
-        hospitalityStation: { findMany: vi.fn(async () => db.stations) },
-        hospitalityTable: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => (db.tables.has(where.id) ? { roomId: db.tables.get(where.id) } : null)) },
+        hospitalityStation: { findMany: vi.fn(async () => db.stations), findFirst: vi.fn(async ({ where }: { where: Row }) => db.stations.find((x) => x.id === where.id && x.venueId === where.venueId) ?? null) },
+        hospitalityProduct: { findMany: vi.fn(async () => db.products) },
+        hospitalityDevice: { findFirst: vi.fn(async ({ where }: { where: Row }) => db.devices.find((d) => d.id === where.id && d.venueId === where.venueId) ?? null) },
+        hospitalityTable: { findMany: vi.fn(async () => []), findUnique: vi.fn(async ({ where }: { where: { id: string } }) => (db.tables.has(where.id) ? { roomId: db.tables.get(where.id) } : null)) },
         $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run(client))
     };
     return { Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} }, prisma: client };
 });
+vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
 vi.mock("@polaris-app/hospitality/src/lib/events", () => ({ orderSent: vi.fn(), tableWaiting: vi.fn() }));
 vi.mock("@polaris-app/hospitality/src/lib/pricing", () => ({ repriceOrder: vi.fn(async () => undefined) }));
@@ -75,6 +97,8 @@ describe("hospitality service steps", () => {
     beforeEach(() => {
         db.venue = { prepStep: true, passStep: true };
         db.stations = [];
+        db.products = [];
+        db.devices = [];
         db.takeStock.mockClear();
         db.callWhenReady.mockClear();
     });
@@ -171,5 +195,129 @@ describe("hospitality service steps", () => {
         await till.markLines([BURGER], false, waiter);
         expect(db.lines[0]!.status).toBe("sent");
         expect(db.lines[0]!.servedAt).toBeNull();
+    });
+});
+
+describe("optional station features", () => {
+    const FRIES = "0196f1d2-0000-7000-8000-0000000000a3";
+    const SALAD = "0196f1d2-0000-7000-8000-0000000000a4";
+    const STEAK = "0196f1d2-0000-7000-8000-0000000000a5";
+    const part = (id: string, station: string, setOf: string, status = "sent"): Row => ({ ...line(id, station, status), setOf });
+    const sent = (id: string, station: string, extra: Row = {}): Row => ({ ...line(id, station, "pending"), course: 1, ...extra });
+
+    beforeEach(() => {
+        db.venue = { prepStep: true, passStep: true };
+        db.stations = [station("kitchen", "kitchen"), station("freidora", "other", [], 1)];
+        db.products = [];
+        db.devices = [];
+    });
+
+    it("serves, with no pass, a dish made at two stations only when the last part is bumped", async () => {
+        db.venue = { prepStep: true, passStep: false };
+        db.lines = [line(BURGER, "plancha", "sent"), part(FRIES, "freidora", BURGER)];
+        await till.markLines([BURGER], true, waiter);
+        // The patty is done but waits for the fries: not served alone.
+        expect(db.lines.find((l) => l.id === BURGER)!.status).toBe("ready");
+        expect(db.lines.find((l) => l.id === FRIES)!.status).toBe("sent");
+        await till.markLines([FRIES], true, waiter);
+        expect(db.lines.map((l) => l.status)).toEqual(["served", "served"]);
+        expect(db.lines.every((l) => l.servedAt instanceof Date)).toBe(true);
+    });
+
+    it("serves a part bumped last the same, whichever station finishes first", async () => {
+        db.venue = { prepStep: true, passStep: false };
+        db.lines = [line(BURGER, "plancha", "sent"), part(FRIES, "freidora", BURGER)];
+        await till.markLines([FRIES], true, waiter);
+        expect(db.lines.map((l) => l.status)).toEqual(["sent", "ready"]);
+        await till.markLines([BURGER], true, waiter);
+        expect(db.lines.map((l) => l.status)).toEqual(["served", "served"]);
+    });
+
+    it("leaves a set menu's dishes and a dish with no part served one by one with no pass", async () => {
+        db.venue = { prepStep: true, passStep: false };
+        db.lines = [line("menu", "", "set"), part("d1", "kitchen", "menu"), part("d2", "bar", "menu"), line(SALAD, "kitchen", "sent")];
+        await till.markLines(["d1", SALAD], true, waiter);
+        expect(db.lines.map((l) => l.status)).toEqual(["set", "served", "sent", "served"]);
+    });
+
+    it("leaves every part ready at the pass, which offers them only whole", async () => {
+        db.lines = [line(BURGER, "plancha", "sent"), part(FRIES, "freidora", BURGER)];
+        await till.markLines([BURGER], true, waiter);
+        expect(db.lines.map((l) => l.status)).toEqual(["ready", "sent"]);
+    });
+
+    it("holds the shorter dish of a course back so it finishes with the longest, when the venue turns it on", async () => {
+        db.venue = { prepStep: true, passStep: true, fireByPrep: true };
+        db.products = [{ id: "p-steak", prepMinutes: 18 }, { id: "p-salad", prepMinutes: 4 }];
+        db.lines = [sent(STEAK, "kitchen", { productId: "p-steak" }), sent(SALAD, "kitchen", { productId: "p-salad" })];
+        const before = Date.now();
+        await orders.fireLines(ORDER, null, waiter);
+        const steak = db.lines.find((l) => l.id === STEAK)!;
+        const salad = db.lines.find((l) => l.id === SALAD)!;
+        expect(steak.status).toBe("sent");
+        expect(steak.releaseAt ?? null).toBeNull();
+        // 18 - 4 minutes after it was sent.
+        const wait = (salad.releaseAt as Date).getTime() - (salad.sentAt as Date).getTime();
+        expect(wait).toBe(14 * 60_000);
+        expect((salad.sentAt as Date).getTime()).toBeGreaterThanOrEqual(before);
+    });
+
+    it("never holds anything back with the setting off, a station off, or a product with no prep time", async () => {
+        db.products = [{ id: "p-steak", prepMinutes: 18 }, { id: "p-salad", prepMinutes: 4 }];
+        const lines = () => [sent(STEAK, "kitchen", { productId: "p-steak" }), sent(SALAD, "kitchen", { productId: "p-salad" })];
+        db.lines = lines();
+        await orders.fireLines(ORDER, null, waiter);
+        expect(db.lines.every((l) => !l.releaseAt)).toBe(true);
+        db.venue = { prepStep: true, passStep: true, fireByPrep: true };
+        db.stations = [{ ...station("kitchen", "kitchen"), fireByPrep: "off" }];
+        db.lines = lines();
+        await orders.fireLines(ORDER, null, waiter);
+        expect(db.lines.every((l) => !l.releaseAt)).toBe(true);
+        db.stations = [];
+        db.products = [{ id: "p-steak", prepMinutes: null }, { id: "p-salad", prepMinutes: null }];
+        db.lines = lines();
+        await orders.fireLines(ORDER, null, waiter);
+        expect(db.lines.every((l) => !l.releaseAt)).toBe(true);
+    });
+
+    it("turns a station on by itself while the venue is off, and holds a part with its dish", async () => {
+        db.stations = [{ ...station("kitchen", "kitchen"), fireByPrep: "on" }, station("freidora", "other", [], 1)];
+        db.products = [{ id: "p-steak", prepMinutes: 18 }, { id: "p-salad", prepMinutes: 4 }];
+        db.lines = [
+            sent(STEAK, "kitchen", { productId: "p-steak" }),
+            sent(SALAD, "kitchen", { productId: "p-salad" }),
+            { ...sent(FRIES, "kitchen", { productId: null }), setOf: SALAD }
+        ];
+        await orders.fireLines(ORDER, null, waiter);
+        const at = (id: string) => (db.lines.find((l) => l.id === id)!.releaseAt as Date).getTime();
+        expect(at(FRIES)).toBe(at(SALAD));
+    });
+
+    it("shows a held line to its station only from its stored release time, however long ago the server restarted", async () => {
+        const now = new Date("2026-12-16T20:00:00Z");
+        const waiting = { ...line(SALAD, "kitchen", "sent"), sentAt: new Date(now.getTime() - 60_000), releaseAt: new Date(now.getTime() + 60_000) };
+        const out = { ...line(STEAK, "kitchen", "sent"), sentAt: new Date(now.getTime() - 60_000), releaseAt: null };
+        db.lines = [waiting, out].map((l) => ({ ...l, createdAt: new Date(now.getTime() - 120_000), productId: null, remakeOf: null, setName: "", note: "", modifiers: [], order: { id: ORDER, tableId: null, label: "T1", waiterName: "", allergies: [], channel: "", note: "", noteTarget: "" } }));
+        const first = await till.readKitchen("v", "kitchen", now);
+        expect(first.flatMap((t) => t.lines.map((l) => l.id))).toEqual([STEAK]);
+        const later = await till.readKitchen("v", "kitchen", new Date(now.getTime() + 61_000));
+        expect(later.flatMap((t) => t.lines.map((l) => l.id)).sort()).toEqual([SALAD, STEAK].sort());
+        // Its wait is not cooking time: the ticket counts from the release.
+        expect(later[0]!.lines.find((l) => l.id === SALAD)!.sentAt).toBe(new Date(now.getTime() + 60_000).toISOString());
+    });
+
+    it("pins a kitchen screen to its station only when it is a kitchen screen of that venue", async () => {
+        const devices = await import("@polaris-app/hospitality/src/lib/devices");
+        db.stations = [{ ...station("freidora", "other"), venueId: "v" }];
+        db.devices = [{ id: "dev", venueId: "v", role: "kds", stationId: "id-freidora" }];
+        expect(await devices.pinnedStationOf("dev", "v")).toBe("freidora");
+        // A device of another venue, one unpinned, one that is not a screen, and a station that was removed.
+        expect(await devices.pinnedStationOf("dev", "other")).toBeNull();
+        db.devices = [{ id: "dev", venueId: "v", role: "kds", stationId: null }];
+        expect(await devices.pinnedStationOf("dev", "v")).toBeNull();
+        db.devices = [{ id: "dev", venueId: "v", role: "handheld", stationId: "id-freidora" }];
+        expect(await devices.pinnedStationOf("dev", "v")).toBeNull();
+        db.devices = [{ id: "dev", venueId: "v", role: "kds", stationId: "id-gone" }];
+        expect(await devices.pinnedStationOf("dev", "v")).toBeNull();
     });
 });

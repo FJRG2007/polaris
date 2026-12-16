@@ -139,6 +139,8 @@ export interface DeviceView {
     readonly maxOpenTables: number | null;
     /** Largest discount it may give, in basis points of the order; null: no limit. */
     readonly maxDiscountBp: number | null;
+    /** The station a kitchen screen is pinned to (a station row's id); null: it shows every station. */
+    readonly stationId: string | null;
 }
 
 /** An admin's limits on one device; null lifts a limit. */
@@ -151,7 +153,7 @@ export async function listDevices(venueId: string): Promise<DeviceView[]> {
     const rows = await prisma.hospitalityDevice.findMany({
         where: { venueId, revokedAt: null },
         orderBy: { createdAt: "asc" },
-        select: { id: true, name: true, role: true, lastSeenAt: true, createdAt: true, maxOpenTables: true, maxDiscountBp: true },
+        select: { id: true, name: true, role: true, lastSeenAt: true, createdAt: true, maxOpenTables: true, maxDiscountBp: true, stationId: true },
         take: 500
     });
     return rows.map((d) => ({
@@ -161,7 +163,8 @@ export async function listDevices(venueId: string): Promise<DeviceView[]> {
         lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
         createdAt: d.createdAt.toISOString(),
         maxOpenTables: d.maxOpenTables ?? null,
-        maxDiscountBp: d.maxDiscountBp ?? null
+        maxDiscountBp: d.maxDiscountBp ?? null,
+        stationId: d.stationId ?? null
     }));
 }
 
@@ -199,6 +202,31 @@ export async function setDeviceLimits(id: string, limits: DeviceLimits, actorId:
         data: { maxOpenTables: limits.maxOpenTables, maxDiscountBp: limits.maxDiscountBp }
     });
     await changed(id, actorId);
+}
+
+/**
+ * Pins a kitchen screen to one station of its venue, or frees it (null). The
+ * device then shows only that station and no picker. Only a kitchen screen
+ * is pinned, and only to a station of its own venue.
+ */
+export async function setDeviceStation(id: string, stationId: string | null, actorId: string): Promise<void> {
+    const device = await prisma.hospitalityDevice.findFirst({ where: { id, revokedAt: null }, select: { venueId: true, role: true } });
+    if (!device) return;
+    if (stationId !== null) {
+        if (deviceRole(device.role) !== "kds") throw new HospitalityRefusal("devices.pin.notScreen");
+        const station = await prisma.hospitalityStation.findFirst({ where: { id: stationId, venueId: device.venueId }, select: { id: true } });
+        if (!station) throw new HospitalityRefusal("stations.gone");
+    }
+    await prisma.hospitalityDevice.updateMany({ where: { id, revokedAt: null }, data: { stationId } });
+    await changed(id, actorId);
+}
+
+/** The station key a kitchen screen is pinned to, or null (not pinned, not a screen, or the station is gone). */
+export async function pinnedStationOf(deviceId: string, venueId: string): Promise<string | null> {
+    const device = await prisma.hospitalityDevice.findFirst({ where: { id: deviceId, venueId, revokedAt: null }, select: { stationId: true, role: true } });
+    if (!device?.stationId || deviceRole(device.role) !== "kds") return null;
+    const station = await prisma.hospitalityStation.findFirst({ where: { id: device.stationId, venueId }, select: { key: true } });
+    return station?.key ?? null;
 }
 
 /** Revoked at once: its next request is refused, and nothing it queued offline is accepted. */

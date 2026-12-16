@@ -6,9 +6,10 @@
  */
 
 import { seriesClash } from "../model/venue-scenarios";
-import { loadStations } from "./stations";
+import { ensureStations, loadStations } from "./stations";
+import { readPrepMinutes } from "../model/fire-by-prep";
 import { hospitalityT } from "./i18n";
-import { defaultRoute, stationLabel, type StationChoice } from "../model/stations";
+import { NEW_VENUE_STEPS, defaultRoute, stationLabel, type StationChoice } from "../model/stations";
 import { z } from "zod";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
@@ -101,6 +102,8 @@ export interface VenueView {
     /** Service steps (model/stations); missing on a cached copy, which reads as on. */
     readonly prepStep?: boolean;
     readonly passStep?: boolean;
+    /** Lines of a course fired by prep time; missing on a cached copy, which reads as off. */
+    readonly fireByPrep?: boolean;
     /** The venue's own reasons; empty: the screen offers the built-in ones. */
     readonly voidReasons: string[];
     readonly compReasons: string[];
@@ -175,6 +178,8 @@ export interface ProductView {
     readonly allergens: Allergen[];
     readonly sku: string | null;
     readonly station: string | null;
+    /** Minutes it takes to make, for firing by prep time; null: not timed. Missing on a cached copy. */
+    readonly prepMinutes?: number | null;
     readonly imageUrl: string | null;
     readonly modifiers: ModifierGroup[];
     /** False when the menu or this venue has it off ("86"). */
@@ -272,6 +277,7 @@ const VENUE_SELECT = {
     freeAfterPaying: true,
     prepStep: true,
     passStep: true,
+    fireByPrep: true,
     voidReasons: true,
     compReasons: true,
     voidApproval: true,
@@ -347,6 +353,7 @@ const PRODUCT_SELECT = {
     allergens: true,
     sku: true,
     station: true,
+    prepMinutes: true,
     imageUrl: true,
     modifiers: true,
     available: true,
@@ -473,6 +480,7 @@ export async function readMenu(venueId: string | null, shelf: VenueShelf | null 
                 allergens: p.allergens as Allergen[],
                 sku: p.sku,
                 station: p.station,
+                prepMinutes: readPrepMinutes(p.prepMinutes),
                 imageUrl: p.imageUrl,
                 modifiers: readModifiers(p.modifiers),
                 available: p.available && (own?.available ?? true),
@@ -554,7 +562,8 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
                   data: full,
                   select: { id: true, ...TAX_FIELDS }
               })
-            : await tx.hospitalityVenue.create({ data: full, select: { id: true, ...TAX_FIELDS } });
+            : // Only a venue made now starts with no pass: one that exists keeps the steps it has.
+              await tx.hospitalityVenue.create({ data: { ...full, ...NEW_VENUE_STEPS }, select: { id: true, ...TAX_FIELDS } });
         await keepSeriesApart(tx, row.id, seriesBefore);
         const after = {
             currency: row.currency,
@@ -572,6 +581,11 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
         }
         return row;
     });
+    // A venue made now has its kitchen and bar from the start (a read would make them anyway).
+    if (!id)
+        await ensureStations(saved.id).catch((caught: unknown) =>
+            console.error("hospitality: a new venue's stations could not be made:", caught)
+        );
     publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "menu" });
     // The customer screen shows the venue's name and logo while it waits.
     publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "display" });

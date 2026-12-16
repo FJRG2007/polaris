@@ -11,7 +11,7 @@ import * as devices from "../lib/devices";
 import { approver } from "../lib/approval";
 import { HospitalityRefusal, invalid, outcome, type Outcome } from "../lib/outcome";
 import { venueOnly } from "../model/order-schemas";
-import { approveDeviceInput, deviceLimitsInput, deviceOnly, deviceRoleInput, ownDeviceRoleInput, renameDeviceInput } from "../model/device-schemas";
+import { approveDeviceInput, deviceLimitsInput, deviceOnly, deviceRoleInput, deviceStationInput, ownDeviceRoleInput, renameDeviceInput } from "../model/device-schemas";
 
 export async function listDevicesAction(raw: unknown): Promise<Outcome<{ devices: devices.DeviceView[] }>> {
     const input = venueOnly.safeParse(raw);
@@ -41,6 +41,12 @@ export async function setDeviceRoleAction(raw: unknown): Promise<Outcome<object>
     const input = deviceRoleInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.settings.write", async (user) => (await devices.setDeviceRole(input.data.id, input.data.role, user.id), {}));
+}
+
+export async function setDeviceStationAction(raw: unknown): Promise<Outcome<object>> {
+    const input = deviceStationInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.settings.write", async (user) => (await devices.setDeviceStation(input.data.id, input.data.stationId, user.id), {}));
 }
 
 export async function setDeviceLimitsAction(raw: unknown): Promise<Outcome<object>> {
