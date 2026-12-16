@@ -169,33 +169,42 @@ function through(
                 resolve({ status: response.statusCode ?? 0, headers: response.headers, body: "", peer: null });
                 return;
             }
-            let peer: X509Certificate | null = null;
-            const request = https.request(
-                {
-                    host,
-                    port,
-                    path: "/hello?x=1",
-                    method: "GET",
-                    headers,
-                    // No agent: an agent would open its own connection and
-                    // never use the tunnel.
-                    createConnection: () => {
-                        const secure = tls.connect({ socket, host, servername: net.isIP(host) ? undefined : host, ca });
-                        secure.once("secureConnect", () => {
-                            const raw = secure.getPeerX509Certificate();
-                            peer = raw ?? null;
-                        });
-                        return secure;
+            // The handshake is finished before the request is given the
+            // socket: since Node 22.24 a request handed a socket that already
+            // holds bytes it has not read fails with "socket hang up", and a
+            // handshake still in flight holds the server's reply whenever this
+            // process is slower than the proxy. TLS 1.2, because after a 1.3
+            // handshake the server still sends its session tickets unasked.
+            const secure = tls.connect({
+                socket,
+                host,
+                servername: net.isIP(host) ? undefined : host,
+                ca,
+                maxVersion: "TLSv1.2"
+            });
+            secure.once("error", reject);
+            secure.once("secureConnect", () => {
+                const peer = secure.getPeerX509Certificate() ?? null;
+                const request = https.request(
+                    {
+                        host,
+                        port,
+                        path: "/hello?x=1",
+                        method: "GET",
+                        headers,
+                        // No agent: an agent would open its own connection and
+                        // never use the tunnel.
+                        createConnection: () => secure
+                    },
+                    (res) => {
+                        let body = "";
+                        res.on("data", (chunk) => (body += chunk));
+                        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body, peer }));
                     }
-                },
-                (res) => {
-                    let body = "";
-                    res.on("data", (chunk) => (body += chunk));
-                    res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body, peer }));
-                }
-            );
-            request.on("error", reject);
-            request.end();
+                );
+                request.on("error", reject);
+                request.end();
+            });
         });
         connect.on("error", reject);
         connect.end();
