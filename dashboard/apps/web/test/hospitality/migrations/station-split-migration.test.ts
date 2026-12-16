@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const sql = readFileSync(join(process.cwd(), "../../packages/db/prisma/migrations/20290321000000_hospitality_station_split/migration.sql"), "utf8");
+const sql = readFileSync(join(process.cwd(), "../../packages/db/prisma/migrations/20290322000000_hospitality_station_split/migration.sql"), "utf8");
 const schema = readFileSync(join(process.cwd(), "../../packages/db/prisma/schema.prisma"), "utf8");
 const catalog = readFileSync(join(process.cwd(), "../hospitality/src/lib/catalog.ts"), "utf8");
 const statements = sql
