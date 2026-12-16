@@ -111,7 +111,7 @@ jobs:
       run:
         working-directory: .
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
@@ -170,9 +170,9 @@ jobs:
           sudo mkswap /polaris-swap
           sudo swapon /polaris-swap
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -191,7 +191,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=8192
 
       # Keyed on the lockfile, which pins playwright: a new version downloads a new browser.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: browser-cache
         with:
           path: ~/.cache/ms-playwright
@@ -221,7 +221,7 @@ jobs:
       # The build Dashboard CI made for this same commit, with the same bindings
       # and the same flag (dashboard-ci.yml's `app` job).
       - if: ${{ inputs.next_artifact }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ${{ inputs.next_artifact }}
           path: dashboard/apps/web
@@ -242,7 +242,7 @@ jobs:
 
       # The same build for the Android app's job, which cannot make its own in time.
       - if: ${{ steps.build.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: chat-e2ee-next-${{ github.run_id }}
           path: |
@@ -354,7 +354,7 @@ jobs:
       - name: Record the pass
         run: echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/run-id"
       # A record that did not upload only costs the next run of this tree a rerun.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         continue-on-error: true
         with:
           name: ci-pass-chat-e2ee-${{ inputs.tree || needs.record.outputs.tree }}
@@ -365,7 +365,7 @@ jobs:
       # The screens the walk of docs/e2ee-readiness.md looks at (row 6), passed or not.
       - name: Keep the rendered screens
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: chat-e2ee-ux-${{ github.run_attempt }}
           path: ${{ runner.temp }}/chat-e2ee-artifacts/ux
@@ -374,7 +374,7 @@ jobs:
 
       - name: Keep the traces, screenshots and server log
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: chat-e2ee-${{ github.run_attempt }}
           path: ${{ runner.temp }}/chat-e2ee-artifacts
@@ -405,9 +405,9 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -417,7 +417,7 @@ jobs:
       - run: npm run db:generate
       - uses: ./.github/actions/workspace-packages
 
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: browser-cache
         with:
           path: ~/.cache/ms-playwright
@@ -430,7 +430,7 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ${{ inputs.next_artifact || format('chat-e2ee-next-{0}', github.run_id) }}
           path: dashboard/apps/web
@@ -521,7 +521,7 @@ jobs:
 
       - name: Keep the screens, traces and server log
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: chat-e2ee-android-${{ github.run_attempt }}
           path: ${{ runner.temp }}/chat-e2ee-artifacts

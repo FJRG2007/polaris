@@ -172,7 +172,7 @@ describe.skipIf(!ON)("a multi-GB file in encrypted Drive, from a browser", () =>
                 name: drive("encrypted.actionsFor").replace("{name}", NAME)
             });
             await actions.first().waitFor({ state: "visible", timeout: UPLOAD_MS });
-            const uploadSeconds = (Date.now() - started) / 1000;
+            const uploadSeconds = (Date.now() - started) / 1000; // enigma:allow-manual-relative-time - a measured duration, not a shown time
             await session.uxShot(page, "drive-encrypted-large-desktop");
 
             // On the server's disk: nothing that is the file, nothing that begins with it.
@@ -200,7 +200,7 @@ describe.skipIf(!ON)("a multi-GB file in encrypted Drive, from a browser", () =>
             const download = await downloaded;
             const back = join(work, "back.bin");
             await download.saveAs(back);
-            const downloadSeconds = (Date.now() - started) / 1000 - uploadSeconds;
+            const downloadSeconds = (Date.now() - started) / 1000 - uploadSeconds; // enigma:allow-manual-relative-time - a measured duration, not a shown time
             expect(statSync(back).size, "the size that came back").toBe(SIZE);
             expect(await sha256(back), "the SHA-256 that came back").toBe(sourceHash);
             console.log(
