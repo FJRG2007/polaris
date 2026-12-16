@@ -112,10 +112,15 @@ Opening it needs administrator rights, since it changes the router.
 ## Device automations
 
 What a place does by itself: switch something off after a while, run on a
-schedule, have one device follow another, lock what was left open, and tell you
-when. Add one with **New automation**, build its steps on the canvas, and use
-**Run now** to try one. **What it did** shows each run. An automation acts as
-whoever last saved it; changing one needs the right to manage Places.
+schedule, have one device follow another, keep several devices in sync with
+each other, lock what was left open, and tell you when. Add one with **New
+automation**, build its steps on the canvas, and use **Run now** to try one.
+**What it did** shows each run. An automation acts as whoever last saved it;
+changing one needs the right to manage Places.
+
+Saving warns, without blocking the save, when an automation could keep
+setting itself or another one off in a loop - add a condition, or change what
+it switches, to settle it.
 
 ## From an assistant
 

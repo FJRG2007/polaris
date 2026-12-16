@@ -121,11 +121,16 @@ permisos de administrador, porque cambia el router.
 ## Automatizaciones de dispositivos
 
 Lo que un lugar hace por sí solo: apagar algo pasado un rato, funcionar con un
-horario, que un dispositivo siga a otro, cerrar lo que quedó abierto y
-avisarte. Añade una con **Crear nueva**, construye sus pasos en el
-lienzo y usa **Lanzar ya** para probarla. **Qué hizo** muestra cada
-ejecución. Una automatización actúa como quien la guardó por última vez;
-cambiarla requiere el permiso de gestionar Lugares.
+horario, que un dispositivo siga a otro, mantener varios dispositivos
+sincronizados entre sí, cerrar lo que quedó abierto y avisarte. Añade una con
+**Crear nueva**, construye sus pasos en el lienzo y usa **Lanzar ya** para
+probarla. **Qué hizo** muestra cada ejecución. Una automatización actúa como
+quien la guardó por última vez; cambiarla requiere el permiso de gestionar
+Lugares.
+
+Guardar avisa, sin impedir el guardado, cuando una automatización podría
+volver a activarse a sí misma o a otra en bucle - añade una condición, o
+cambia lo que acciona, para resolverlo.
 
 ## Desde un asistente
 
