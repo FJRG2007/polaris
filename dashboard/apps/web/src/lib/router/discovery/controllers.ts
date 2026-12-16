@@ -47,6 +47,17 @@ export function readApplicationStatus(text: string): { version: string | null } 
     }
 }
 
+const metaSchema = z.object({ meta: z.object({ rc: z.string().min(1).max(64) }) });
+
+/** Whether this is the Network Application answering at all, version or not. */
+export function answersAsApplication(text: string): boolean {
+    try {
+        return metaSchema.safeParse(JSON.parse(text)).success;
+    } catch {
+        return false;
+    }
+}
+
 const systemSchema = z.object({
     name: z.string().max(128).optional(),
     hardware: z.object({ shortname: z.string().max(64).optional() }).passthrough()

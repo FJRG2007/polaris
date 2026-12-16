@@ -510,7 +510,7 @@
             "notAdopted": "Not adopted",
             "adoptionUnknown": "Adoption unknown",
             "noNetwork": "No Network app, can't adopt access points",
-            "orphanBody": "{count, plural, one {No controller on this network manages this access point. Polaris can manage it for you, or run a controller.} other {No controller on this network manages these # access points. Polaris can manage them for you, or run a controller.}}",
+            "orphanBody": "{count, plural, one {No controller on this network manages this UniFi device. Polaris can manage it for you, or run a controller.} other {No controller on this network manages these # UniFi devices. Polaris can manage them for you, or run a controller.}}",
             "manageNatively": "Manage with Polaris",
             "elsewhere": "These devices are adopted by a controller that isn't on this network, such as one in the cloud. Type its address below.",
             "nothing": "No UniFi device or controller answered on this network. Check it's powered on and plugged into the same network as this server.",

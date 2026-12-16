@@ -65,7 +65,8 @@ describe("discoverNetwork", () => {
                 { address: "10.0.0.1", port: 443 },
                 { address: "10.0.0.5", port: 8443 },
                 { address: "10.0.0.7", port: 443 },
-                { address: "10.0.0.9", port: 443 }
+                { address: "10.0.0.9", port: 443 },
+                { address: "10.0.0.11", port: 443 }
             ]),
             getText: vi.fn(async (url: string) => {
                 if (url === "https://10.0.0.1:443/api/system")
@@ -86,6 +87,14 @@ describe("discoverNetwork", () => {
                     };
                 if (url === "https://10.0.0.9:443/proxy/network/status")
                     return { status: 401, text: "" };
+                // A status with no version is still the Network application.
+                if (url === "https://10.0.0.11:443/api/system")
+                    return {
+                        status: 200,
+                        text: '{"name":"Fixture cloud gateway","hardware":{"shortname":"UCGMAX"}}'
+                    };
+                if (url === "https://10.0.0.11:443/proxy/network/status")
+                    return { status: 200, text: '{"meta":{"rc":"ok","up":true}}' };
                 // A UNAS answers as a console, and its own web page where the
                 // Network application would be: it adopts no access point.
                 if (url === "https://10.0.0.7:443/api/system")
@@ -139,6 +148,14 @@ describe("discoverNetwork", () => {
                 port: 443,
                 kind: "console",
                 name: "Fixture gateway",
+                version: null,
+                network: true
+            },
+            {
+                address: "10.0.0.11",
+                port: 443,
+                kind: "console",
+                name: "Fixture cloud gateway",
                 version: null,
                 network: true
             }

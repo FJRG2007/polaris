@@ -32,6 +32,7 @@ import { UBNT_PORT, UBNT_REQUEST, parseUbntReply, type UbntDevice } from "./ubnt
 import {
     APPLICATION_PORT,
     CONSOLE_PORT,
+    answersAsApplication,
     readApplicationStatus,
     readConsoleSystem,
     type FoundController
@@ -286,7 +287,7 @@ async function identify(
     // Only a page in place of the status says the application is not there; a
     // console that wants a sign-in, or did not answer in time, may still run it
     // and keeps being offered.
-    const without = app?.status === 200 && status === null;
+    const without = app?.status === 200 && !answersAsApplication(app.text);
     return {
         ...target,
         kind: "console",

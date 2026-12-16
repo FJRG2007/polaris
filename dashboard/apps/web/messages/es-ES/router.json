@@ -510,7 +510,7 @@
             "notAdopted": "Sin adoptar",
             "adoptionUnknown": "Adopción desconocida",
             "noNetwork": "Sin la app Network, no adopta puntos de acceso",
-            "orphanBody": "{count, plural, one {Ningún controlador de esta red gestiona este punto de acceso. Polaris puede gestionarlo por ti o ejecutar un controlador.} other {Ningún controlador de esta red gestiona estos # puntos de acceso. Polaris puede gestionarlos por ti o ejecutar un controlador.}}",
+            "orphanBody": "{count, plural, one {Ningún controlador de esta red gestiona este dispositivo UniFi. Polaris puede gestionarlo por ti o ejecutar un controlador.} other {Ningún controlador de esta red gestiona estos # dispositivos UniFi. Polaris puede gestionarlos por ti o ejecutar un controlador.}}",
             "manageNatively": "Gestionar con Polaris",
             "elsewhere": "Estos dispositivos los ha adoptado un controlador que no está en esta red, como uno en la nube. Escribe su dirección abajo.",
             "nothing": "Ningún dispositivo ni controlador UniFi ha respondido en esta red. Comprueba que está encendido y conectado a la misma red que este servidor.",
