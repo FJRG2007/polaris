@@ -130,12 +130,18 @@ export async function ensureOwnProtection(): Promise<OwnProtection> {
         decision: decideProtection(await factsOf(admin.id))
     }));
     // Any administrator's plan that already copies it off this machine is enough.
-    const covered = decided.find((one) => one.decision.action === "none" && one.decision.reason === "offsite");
+    const covered = decided.find(
+        (one) => one.decision.action === "none" && one.decision.reason === "offsite"
+    );
     if (covered) return { ...covered.decision, ownerId: covered.ownerId };
     const acting = decided.find((one) => one.decision.action !== "none");
     if (!acting) {
-        const removed = decided.find((one) => one.decision.action === "none" && one.decision.reason === "removed");
-        return removed ? { ...removed.decision, ownerId: removed.ownerId } : { action: "none", reason: "no-nas" };
+        const removed = decided.find(
+            (one) => one.decision.action === "none" && one.decision.reason === "removed"
+        );
+        return removed
+            ? { ...removed.decision, ownerId: removed.ownerId }
+            : { action: "none", reason: "no-nas" };
     }
     const { ownerId, decision } = acting;
     if (decision.action === "none") return { ...decision, ownerId };

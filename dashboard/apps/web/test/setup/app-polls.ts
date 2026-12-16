@@ -456,12 +456,10 @@ vi.mock("@/app/(app)/chat/chat-reads", () => ({
     // The abort signal sits between the proof and the cursor here.
     editHistory: async (messageId: unknown, proof: unknown, _signal: unknown, cursor: unknown) =>
         (
-            (await loadOnce(() => import("@/app/(app)/chat/actions"))) as typeof import("@/app/(app)/chat/actions")
-        ).editHistoryAction(
-            messageId as string,
-            proof as string | null,
-            cursor as string | null
-        ),
+            (await loadOnce(
+                () => import("@/app/(app)/chat/actions")
+            )) as typeof import("@/app/(app)/chat/actions")
+        ).editHistoryAction(messageId as string, proof as string | null, cursor as string | null),
     conversationsElsewhere: forward(
         () => import("@/app/(app)/chat/actions"),
         "conversationsElsewhereAction",
@@ -482,7 +480,11 @@ vi.mock("@/app/(app)/chat/chat-reads", () => ({
     channelList: forward(() => import("@/app/(app)/chat/actions"), "listChannelsAction", 0),
     receipts: forward(() => import("@/app/(app)/chat/actions"), "receiptsAction", 1),
     reread: forward(() => import("@/app/(app)/chat/actions"), "rereadAction", 1),
-    sealedReactionsPage: forward(() => import("@/app/(app)/chat/actions"), "sealedReactionsAction", 1)
+    sealedReactionsPage: forward(
+        () => import("@/app/(app)/chat/actions"),
+        "sealedReactionsAction",
+        1
+    )
 }));
 
 vi.mock("@/app/(app)/chat/chat-signals", () => {
@@ -491,7 +493,11 @@ vi.mock("@/app/(app)/chat/chat-signals", () => {
         // Fire and forget, as the real one is: a test whose actions mock has no
         // typing signal must not fail on it.
         sendTyping: (...args: unknown[]) => void typing(...args).catch(() => undefined),
-        markChannelsRead: forward(() => import("@/app/(app)/chat/actions"), "markChannelsReadAction", 1)
+        markChannelsRead: forward(
+            () => import("@/app/(app)/chat/actions"),
+            "markChannelsReadAction",
+            1
+        )
     };
 });
 
@@ -706,22 +712,38 @@ vi.mock("@/app/(app)/telemetry/telemetry-polls", () => ({
         "telemetryOverviewAction",
         1
     ),
-    telemetryIssue: forward(
+    telemetryIssue: forward(() => import("@/app/(app)/telemetry/actions"), "openIssueAction", 2),
+    telemetryIssues: forward(
         () => import("@/app/(app)/telemetry/actions"),
-        "openIssueAction",
-        2
+        "searchIssuesAction",
+        1
     ),
-    telemetryIssues: forward(() => import("@/app/(app)/telemetry/actions"), "searchIssuesAction", 1),
     telemetryEvents: forward(() => import("@/app/(app)/telemetry/actions"), "eventsPageAction", 1),
     telemetryEvent: forward(() => import("@/app/(app)/telemetry/actions"), "openEventAction", 1),
-    telemetryProjects: forward(() => import("@/app/(app)/telemetry/actions"), "projectsPageAction", 1),
-    telemetryActivity: forward(() => import("@/app/(app)/telemetry/actions"), "issueActivityAction", 1),
+    telemetryProjects: forward(
+        () => import("@/app/(app)/telemetry/actions"),
+        "projectsPageAction",
+        1
+    ),
+    telemetryActivity: forward(
+        () => import("@/app/(app)/telemetry/actions"),
+        "issueActivityAction",
+        1
+    ),
     telemetryReleases: forward(() => import("@/app/(app)/telemetry/actions"), "releasesAction", 1),
-    telemetryEnvironments: forward(() => import("@/app/(app)/telemetry/actions"), "environmentsAction", 1)
+    telemetryEnvironments: forward(
+        () => import("@/app/(app)/telemetry/actions"),
+        "environmentsAction",
+        1
+    )
 }));
 
 vi.mock("@/app/(app)/automations/code-review/repos-polls", () => ({
-    repoAdvice: forward(() => import("@/app/(app)/automations/code-review/actions"), "adviseRepoAction", 1)
+    repoAdvice: forward(
+        () => import("@/app/(app)/automations/code-review/actions"),
+        "adviseRepoAction",
+        1
+    )
 }));
 
 vi.mock("@/app/(app)/mail/mail-polls", () => ({

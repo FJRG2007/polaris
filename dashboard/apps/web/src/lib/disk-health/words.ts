@@ -12,7 +12,10 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 export type NoticeWords = NamespaceTranslator<"notices">;
 
 /** `Samsung 980 (nvme0n1)`, or the bare device name for one with no model. */
-export function diskLabel(disks: readonly Pick<DiskFacts, "device" | "model">[], device: string | null): string {
+export function diskLabel(
+    disks: readonly Pick<DiskFacts, "device" | "model">[],
+    device: string | null
+): string {
     if (!device) return "";
     const model = disks.find((one) => one.device === device)?.model;
     return model ? `${model} (${device})` : device;
@@ -33,7 +36,11 @@ export function findingSentence(
 export type OwnCopy = "offsite" | "local" | null;
 
 /** What the person should do, given how bad it is and where Polaris's own copy goes. */
-export function actionSentence(t: NoticeWords, level: "warning" | "critical", copy: OwnCopy): string {
+export function actionSentence(
+    t: NoticeWords,
+    level: "warning" | "critical",
+    copy: OwnCopy
+): string {
     if (level === "warning") return t("diskHealth.actWarning");
     if (copy === "offsite") return t("diskHealth.actCritical");
     if (copy === "local") return t("diskHealth.actCriticalLocal");

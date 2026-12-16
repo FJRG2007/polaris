@@ -15,8 +15,8 @@ use serde::Deserialize;
 use crate::addresses;
 use crate::config::Config;
 use crate::deploy::{self, DeploySpec};
-use crate::docker;
 use crate::disk_health;
+use crate::docker;
 use crate::gpu;
 use crate::host_security;
 use crate::http::{Request, Response};
@@ -1508,7 +1508,11 @@ fn host_disk_health() -> Response {
         let _ = sender.send(disk_health::read());
     });
     match receiver.recv_timeout(std::time::Duration::from_secs(20)) {
-        Ok(report) => Response::json(200, "OK", &serde_json::json!({ "available": true, "report": report })),
+        Ok(report) => Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "available": true, "report": report }),
+        ),
         Err(_) => Response::text(504, "Gateway Timeout", "the disk reading took too long"),
     }
 }

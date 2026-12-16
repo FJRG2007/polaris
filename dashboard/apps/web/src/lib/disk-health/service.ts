@@ -144,7 +144,8 @@ async function watchOne(
             reading = { ...reading, backupAt: now };
             started = target.offsite ? "offsite" : "local";
             void runOwnCopy(target.resourceId).then((status) => {
-                if (status === "failed") console.error("polaris: could not copy its own data off a failing disk");
+                if (status === "failed")
+                    console.error("polaris: could not copy its own data off a failing disk");
             });
         }
     }
@@ -181,12 +182,19 @@ export async function watchDiskHealth(now = Date.now()): Promise<DiskHealthReadi
     if (local && local !== before.get(LOCAL_MACHINE))
         await setSetting(KEY, JSON.stringify([local, ...keptServers])).catch(() => undefined);
     const read = await inBatches(servers, SERVER_LANES, (s) =>
-        watchOne({ id: s.id, name: async () => s.name, read: () => readServer(s.id) }, before.get(s.id), now)
+        watchOne(
+            { id: s.id, name: async () => s.name, read: () => readServer(s.id) },
+            before.get(s.id),
+            now
+        )
     );
     const readings = [local, ...read].filter((one): one is DiskHealthReading => one !== null);
     await setSetting(KEY, JSON.stringify(readings));
     const levels = (list: Iterable<{ machine: string; level: FindingLevel | null }>) =>
-        [...list].map((one) => `${one.machine}:${one.level}`).sort().join(",");
+        [...list]
+            .map((one) => `${one.machine}:${one.level}`)
+            .sort()
+            .join(",");
     if (levels(before.values()) !== levels(readings))
         publishNoticeChange({ topic: "disk", reach: { permission: "system.manage" } });
     return readings;

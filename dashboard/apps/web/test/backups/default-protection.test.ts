@@ -32,27 +32,39 @@ describe("usableNas", () => {
     });
 
     it("prefers a purpose-built NAS to a generic share", () => {
-        const kinds = usableNas([nas({ kind: "sftp" }), nas({ kind: "smb" }), nas({ kind: "unifi-unas" })]).map(
-            (one) => one.kind
-        );
+        const kinds = usableNas([
+            nas({ kind: "sftp" }),
+            nas({ kind: "smb" }),
+            nas({ kind: "unifi-unas" })
+        ]).map((one) => one.kind);
         expect(kinds).toEqual(["unifi-unas", "smb", "sftp"]);
     });
 });
 
 describe("decideProtection", () => {
     it("creates the plan when nothing protects the database and a NAS is connected", () => {
-        const decision = decideProtection({ resource: null, planDestinationKinds: [], candidates: [nas()] });
+        const decision = decideProtection({
+            resource: null,
+            planDestinationKinds: [],
+            candidates: [nas()]
+        });
         expect(decision).toMatchObject({ action: "create", target: { connectionId: "c1" } });
     });
 
     it("creates it for a database protected on demand with no plan", () => {
         expect(
-            decideProtection({ resource: { planId: null }, planDestinationKinds: [], candidates: [nas()] }).action
+            decideProtection({
+                resource: { planId: null },
+                planDestinationKinds: [],
+                candidates: [nas()]
+            }).action
         ).toBe("create");
     });
 
     it("does nothing when there is no NAS to use", () => {
-        expect(decideProtection({ resource: null, planDestinationKinds: [], candidates: [] })).toEqual({
+        expect(
+            decideProtection({ resource: null, planDestinationKinds: [], candidates: [] })
+        ).toEqual({
             action: "none",
             reason: "no-nas"
         });

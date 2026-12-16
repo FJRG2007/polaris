@@ -5,4 +5,13 @@
  * OneDrive, Dropbox) and buckets are somebody else's computer, and are never
  * picked for them.
  */
-export const NAS_KINDS = ["unifi-unas", "synology", "qnap", "truenas", "smb", "nfs", "sftp", "webdav"] as const;
+export const NAS_KINDS = [
+    "unifi-unas",
+    "synology",
+    "qnap",
+    "truenas",
+    "smb",
+    "nfs",
+    "sftp",
+    "webdav"
+] as const;

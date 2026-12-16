@@ -85,7 +85,8 @@ function smartFindings(device: string, smart: DiskSmart): DiskFinding[] {
     const bad = (smart.pending ?? 0) + (smart.uncorrectable ?? 0);
     if (bad > 0) found.push(finding("badSectors", "critical", device, bad));
     const remapped = smart.reallocated ?? 0;
-    if (remapped >= REMAPPED_CRITICAL) found.push(finding("remappedSectors", "critical", device, remapped));
+    if (remapped >= REMAPPED_CRITICAL)
+        found.push(finding("remappedSectors", "critical", device, remapped));
     else if (remapped > 0) found.push(finding("remappedSectors", "warning", device, remapped));
     return found;
 }
@@ -95,7 +96,8 @@ const NOT_A_DISK = /^(loop|sr|ram|zram|nbd|fd)\d/;
 /** Whole-disk names, so a partition (`sda1`, `nvme0n1p2`, `mmcblk0p1`) is read as its disk. */
 const WHOLE_DISK = /^(nvme\d+n\d+|mmcblk\d+|(?:sd|vd|xvd|hd)[a-z]+)/;
 /** The link to a disk dropping and being re-established: a cable or a port as often as the disk. */
-const LINK_TROUBLE = /hard resetting link|exception emask|nvme.*(timeout|abort|resetting controller|controller reset)/i;
+const LINK_TROUBLE =
+    /hard resetting link|exception emask|nvme.*(timeout|abort|resetting controller|controller reset)/i;
 
 /** The device a kernel line is about, when it names one: `dev sda,`, `(device dm-0)`, `[sda]`, `nvme0n1:`. */
 export function kernelLineDevice(line: string): string | null {
@@ -137,7 +139,8 @@ export function assessDisks(report: DiskHealthReport): DiskFinding[] {
     const failed = count("failed");
     const errors = failed + count("detached");
     const resets = count("reset");
-    if (errors > 0) found.push(finding("kernelErrors", failed > 0 ? "critical" : "warning", null, errors));
+    if (errors > 0)
+        found.push(finding("kernelErrors", failed > 0 ? "critical" : "warning", null, errors));
     if (resets > 0) found.push(finding("kernelResets", "warning", null, resets));
     for (const one of report.readOnly) found.push(finding("readOnly", "critical", one.mount));
     for (const one of report.filesystems)

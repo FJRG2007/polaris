@@ -123,10 +123,17 @@ export async function diskHealthAction(): Promise<DiskHealthAlert[]> {
 }
 
 /** Copy Polaris's own data off this machine now, from the failing-disk warning. */
-export async function copyOwnDataAction(): Promise<{ started: boolean; offsite?: boolean; error?: string }> {
+export async function copyOwnDataAction(): Promise<{
+    started: boolean;
+    offsite?: boolean;
+    error?: string;
+}> {
     const user = await requireAdmin();
     const t = await getTranslations("components");
-    const result = await copyOwnDataNow().catch(() => ({ status: "failed" as const, offsite: false }));
+    const result = await copyOwnDataNow().catch(() => ({
+        status: "failed" as const,
+        offsite: false
+    }));
     if (result.status !== "started") return { started: false, error: t("diskHealth.copyFailed") };
     await recordAudit({
         actorId: user.id,

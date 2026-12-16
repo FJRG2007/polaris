@@ -343,7 +343,9 @@ pub fn filesystem_errors(ext4_dir: &Path) -> Vec<FilesystemErrors> {
                 .filter_map(|entry| {
                     let entry = entry.ok()?;
                     let device = entry.file_name().into_string().ok()?;
-                    let errors = read_trim(&entry.path().join("errors_count"))?.parse().ok()?;
+                    let errors = read_trim(&entry.path().join("errors_count"))?
+                        .parse()
+                        .ok()?;
                     Some(FilesystemErrors { device, errors })
                 })
                 .collect()
@@ -371,7 +373,11 @@ pub fn read() -> Report {
                 .and_then(|sectors| sectors.parse::<u64>().ok())
                 .map(|sectors| sectors.saturating_mul(512)),
             rotational: read_trim(&dir.join("queue/rotational")).map(|flag| flag == "1"),
-            smartctl: if smart.is_none() { smartctl(&name) } else { None },
+            smartctl: if smart.is_none() {
+                smartctl(&name)
+            } else {
+                None
+            },
             smart,
             device: name,
         });
@@ -428,12 +434,18 @@ mod tests {
     #[test]
     fn a_counter_past_64_bits_saturates_instead_of_wrapping() {
         let log = page(|b| b[175] = 1);
-        assert_eq!(parse_nvme_smart(&log).map(|s| s.media_errors), Some(u64::MAX));
+        assert_eq!(
+            parse_nvme_smart(&log).map(|s| s.media_errors),
+            Some(u64::MAX)
+        );
     }
 
     #[test]
     fn an_unreported_temperature_is_none() {
-        assert_eq!(parse_nvme_smart(&[0u8; 512]).and_then(|s| s.temperature_c), None);
+        assert_eq!(
+            parse_nvme_smart(&[0u8; 512]).and_then(|s| s.temperature_c),
+            None
+        );
     }
 
     #[test]
@@ -468,7 +480,10 @@ mod tests {
 
     #[test]
     fn takes_the_message_out_of_a_kmsg_record() {
-        assert_eq!(kmsg_message("6,339,5140900,-;EXT4-fs error\n SUBSYSTEM=block"), "EXT4-fs error");
+        assert_eq!(
+            kmsg_message("6,339,5140900,-;EXT4-fs error\n SUBSYSTEM=block"),
+            "EXT4-fs error"
+        );
         assert_eq!(kmsg_message("no separator"), "no separator");
     }
 

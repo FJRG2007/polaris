@@ -253,7 +253,13 @@ vi.mock("@/app/(app)/automations/actions", () => ({
 }));
 vi.mock("@/app/(app)/admin/updates/actions", () => ({
     securityUpdatePolicyAction: async () => ({
-        policy: { critical: "immediate", high: "immediate", medium: "off", low: "off", riskAccepted: null },
+        policy: {
+            critical: "immediate",
+            high: "immediate",
+            medium: "off",
+            low: "off",
+            riskAccepted: null
+        },
         quietHour: 4
     }),
     saveSecurityUpdateAction: async () => ({}),
@@ -2215,7 +2221,14 @@ const CASES: Case[] = [
                 filters: "filters-1"
             }),
         action: "getAnalyticsOverviewAction",
-        args: [{ scopeType: "scopeType-1", scopeId: "scopeId-1", range: "range-1", filters: "filters-1" }]
+        args: [
+            {
+                scopeType: "scopeType-1",
+                scopeId: "scopeId-1",
+                range: "range-1",
+                filters: "filters-1"
+            }
+        ]
     },
     {
         name: "one Analytics report past the overview",
@@ -2713,7 +2726,11 @@ describe("the typing signal", () => {
             new Request("http://polaris.test/api/chat/typing", {
                 method: "POST",
                 body: JSON.stringify({ channelId: "not-an-id" }),
-                headers: { "sec-fetch-site": "same-origin", origin: "http://polaris.test", host: "polaris.test" }
+                headers: {
+                    "sec-fetch-site": "same-origin",
+                    origin: "http://polaris.test",
+                    host: "polaris.test"
+                }
             })
         );
         expect(refused.status).toBe(400);

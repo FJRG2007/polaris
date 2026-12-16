@@ -12,7 +12,10 @@ const ADMIN = "0192f0aa-0000-7000-8000-00000000a001";
 const state = vi.hoisted(() => ({
     connections: [] as { id: string; name: string; kind: string; status: string }[],
     destinations: [] as { id: string; connectionId: string }[],
-    resource: null as { planId: string | null; plan: { destinations: { destination: { kind: string } }[] } | null } | null,
+    resource: null as {
+        planId: string | null;
+        plan: { destinations: { destination: { kind: string } }[] } | null;
+    } | null,
     namedPlanCount: 0,
     settings: new Map<string, string>(),
     createDestination: vi.fn(async () => ({ id: "destination-new" })),
@@ -99,22 +102,37 @@ describe("ensureOwnProtection", () => {
         expect(state.ensureDefaultDestinations).toHaveBeenCalledWith(ADMIN);
         expect(state.createDestination).toHaveBeenCalledWith(
             ADMIN,
-            expect.objectContaining({ kind: "connection", connectionId: "nas-1", basePath: "polaris-backups" })
+            expect.objectContaining({
+                kind: "connection",
+                connectionId: "nas-1",
+                basePath: "polaris-backups"
+            })
         );
-        expect(state.protectResource).toHaveBeenCalledWith(ADMIN, { target: { kind: "polaris-database" } });
+        expect(state.protectResource).toHaveBeenCalledWith(ADMIN, {
+            target: { kind: "polaris-database" }
+        });
         expect(state.savePlan).toHaveBeenCalledWith(
             ADMIN,
-            expect.objectContaining({ name: OWN_PLAN_NAME, every: "daily", destinationIds: ["destination-new"] })
+            expect.objectContaining({
+                name: OWN_PLAN_NAME,
+                every: "daily",
+                destinationIds: ["destination-new"]
+            })
         );
         expect(state.setResourcePlan).toHaveBeenCalledWith(ADMIN, "resource-new", "plan-new");
         expect(state.settings.get(`backups.ownPlan.${ADMIN}`)).toBe("plan-new");
         expect(state.notifyOperators).toHaveBeenCalledTimes(1);
-        expect(state.notifyOperators.mock.calls[0]?.[0]).toMatchObject({ event: "backups.protected" });
+        expect(state.notifyOperators.mock.calls[0]?.[0]).toMatchObject({
+            event: "backups.protected"
+        });
     });
 
     it("never touches a plan that already copies the database off this machine", async () => {
         state.connections = [nas()];
-        state.resource = { planId: "their-plan", plan: { destinations: [{ destination: { kind: "connection" } }] } };
+        state.resource = {
+            planId: "their-plan",
+            plan: { destinations: [{ destination: { kind: "connection" } }] }
+        };
 
         const result = await ensureOwnProtection();
 
@@ -127,7 +145,10 @@ describe("ensureOwnProtection", () => {
 
     it("only proposes, and only once, when the operator kept their own plan local", async () => {
         state.connections = [nas()];
-        state.resource = { planId: "their-plan", plan: { destinations: [{ destination: { kind: "local" } }] } };
+        state.resource = {
+            planId: "their-plan",
+            plan: { destinations: [{ destination: { kind: "local" } }] }
+        };
 
         const first = await ensureOwnProtection();
         expect(first).toMatchObject({ action: "propose", ownerId: ADMIN });
