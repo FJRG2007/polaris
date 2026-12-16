@@ -604,6 +604,7 @@
         "criticalTitle": "Un disco de {server} está fallando",
         "warningTitle": "Un disco de {server} necesita atención",
         "actCritical": "Haz una copia ahora y cambia el disco. Polaris ya está copiando sus propios datos fuera de esta máquina; comprueba que también se copian los datos de tus servicios.",
+        "actCriticalLocal": "Haz una copia ahora y cambia el disco. Polaris está copiando sus propios datos, pero solo a este mismo disco: añade un NAS como destino en Copias para que una copia sobreviva.",
         "actCriticalNoBackup": "Haz ahora una copia de lo que corre en él y cambia el disco antes de que deje de responder.",
         "actWarning": "Planifica cambiar el disco y guarda una copia de lo que contiene.",
         "finding": {
@@ -616,7 +617,8 @@
             "badSectors": "{disk} tiene {value} zonas dañadas que no puede leer.",
             "remappedSectors": "{disk} ha sustituido {value} zonas dañadas por otras de reserva.",
             "hot": "{disk} está demasiado caliente.",
-            "kernelErrors": "El sistema registró {value} lecturas o escrituras fallídas en un disco.",
+            "kernelErrors": "El sistema registró {value} lecturas o escrituras fallidas en un disco.",
+            "kernelResets": "El sistema tuvo que reiniciar {value} veces la conexión con un disco.",
             "filesystemErrors": "Los archivos de {disk} registraron {value} errores.",
             "readOnly": "{disk} pasó a solo lectura por errores del disco, así que no se puede guardar nada."
         }

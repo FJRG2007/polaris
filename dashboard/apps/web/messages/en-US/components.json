@@ -2469,6 +2469,7 @@
         "copy": "Back up now",
         "copying": "Copying",
         "copied": "Polaris is copying its own data off this machine.",
+        "copiedLocal": "Polaris is copying its own data, but only to this same disk. Add a NAS in Backups to keep a copy off it.",
         "copyFailed": "Polaris could not start the copy. Open Backups to see why.",
         "backups": "Open Backups",
         "details": "Details",

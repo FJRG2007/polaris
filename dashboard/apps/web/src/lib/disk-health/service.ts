@@ -18,7 +18,8 @@ import { HostdClient } from "@polaris/hostd-client";
 import { getLocalServerName } from "@/lib/local-server";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { LOCAL_MACHINE } from "@/lib/deploy/image-store-lock";
-import { copyOwnDataNow } from "@/lib/backups/own-protection";
+import { inBatches } from "@/lib/chat/bounded";
+import { ownDataOffsite, prepareOwnCopy, runOwnCopy } from "@/lib/backups/own-protection";
 import { publishNoticeChange } from "@/lib/shell-notices-live";
 import { notifyOperators } from "@/lib/notifications/operators";
 import { onServer, serversWithDeployments } from "@/lib/deploy/server-space";
@@ -32,7 +33,7 @@ import {
     type DiskFinding,
     type FindingLevel
 } from "./assess";
-import { actionSentence, findingSentence } from "./words";
+import { actionSentence, findingSentence, type OwnCopy } from "./words";
 import { reportFromHostd, reportFromScript, type DiskHealthReport } from "./report";
 
 const KEY = "deploy.diskHealth";
@@ -77,14 +78,14 @@ async function readServer(id: string): Promise<DiskHealthReport | null> {
 }
 
 /** Tell the administrators, each in their own language. */
-async function tell(reading: DiskHealthReading, level: FindingLevel, copying: boolean): Promise<void> {
+async function tell(reading: DiskHealthReading, level: FindingLevel, copy: OwnCopy): Promise<void> {
     const say = (t: Parameters<typeof findingSentence>[0]) => ({
         title: t(level === "critical" ? "diskHealth.criticalTitle" : "diskHealth.warningTitle", {
             server: reading.name ?? t("diskHealth.thisServer")
         }),
         body: [
             ...reading.findings.map((one) => findingSentence(t, one, reading.disks)),
-            actionSentence(t, level, copying)
+            actionSentence(t, level, copy)
         ].join("\n")
     });
     await notifyOperators({
@@ -101,57 +102,88 @@ async function tell(reading: DiskHealthReading, level: FindingLevel, copying: bo
     });
 }
 
+interface Watched {
+    readonly id: string;
+    readonly name: () => Promise<string | null>;
+    readonly read: () => Promise<DiskHealthReport | null>;
+}
+
+/** Servers read over SSH at once: enough that a few unreachable ones do not hold up the rest. */
+const SERVER_LANES = 6;
+
+/** Read and judge one machine, start the emergency copy and tell the administrators when due. */
+async function watchOne(
+    machine: Watched,
+    kept: DiskHealthReading | undefined,
+    now: number
+): Promise<DiskHealthReading | null> {
+    const report = await machine.read().catch(() => null);
+    if (!report) return kept ?? null;
+    const findings = assessDisks(report);
+    const level = worstLevel(findings);
+    let reading: DiskHealthReading = {
+        machine: machine.id,
+        name: await machine.name(),
+        level,
+        findings,
+        disks: report.disks.map((one) => ({ device: one.device, model: one.model })),
+        checkedAt: new Date(now).toISOString(),
+        announced: kept?.announced ?? null,
+        backupAt: kept?.backupAt ?? null
+    };
+    const local = machine.id === LOCAL_MACHINE;
+    // Polaris's own data is on this machine's disk: copy it off before the
+    // disk finishes failing. Another server's failing disk does not hold it.
+    let started: OwnCopy = null;
+    if (local && shouldBackupNow(findings, reading.backupAt, now)) {
+        const target = await prepareOwnCopy().catch((error: unknown) => {
+            console.error("polaris: could not prepare a copy of its own data:", error);
+            return null;
+        });
+        if (target) {
+            reading = { ...reading, backupAt: now };
+            started = target.offsite ? "offsite" : "local";
+            void runOwnCopy(target.resourceId).then((status) => {
+                if (status === "failed") console.error("polaris: could not copy its own data off a failing disk");
+            });
+        }
+    }
+    if (level && isNews(findings, kept?.announced ?? null, now)) {
+        let copy = started;
+        if (!copy && local && reading.backupAt !== null)
+            copy = (await ownDataOffsite().catch(() => false)) ? "offsite" : "local";
+        await tell(reading, level, copy).catch((error: unknown) => {
+            console.error("polaris: could not report a failing disk:", error);
+        });
+        reading = { ...reading, announced: announcedFrom(findings, now) };
+    } else if (!level) {
+        reading = { ...reading, announced: null };
+    }
+    return reading;
+}
+
 /**
  * Read every machine, keep what was found, and tell the administrators about
  * anything new. Returns the readings.
+ *
+ * This machine goes first and is kept at once, since its failure is the one
+ * that starts a copy; the servers follow a few at a time.
  */
 export async function watchDiskHealth(now = Date.now()): Promise<DiskHealthReading[]> {
     const before = new Map((await lastDiskHealth()).map((one) => [one.machine, one]));
     const servers = await serversWithDeployments().catch(() => []);
-    const machines = [
+    const local = await watchOne(
         { id: LOCAL_MACHINE, name: () => getLocalServerName().catch(() => null), read: readLocal },
-        ...servers.map((s) => ({ id: s.id, name: async () => s.name, read: () => readServer(s.id) }))
-    ];
-    const readings: DiskHealthReading[] = [];
-    for (const machine of machines) {
-        const kept = before.get(machine.id);
-        const report = await machine.read().catch(() => null);
-        if (!report) {
-            if (kept) readings.push(kept);
-            continue;
-        }
-        const findings = assessDisks(report);
-        const level = worstLevel(findings);
-        let reading: DiskHealthReading = {
-            machine: machine.id,
-            name: await machine.name(),
-            level,
-            findings,
-            disks: report.disks.map((one) => ({ device: one.device, model: one.model })),
-            checkedAt: new Date(now).toISOString(),
-            announced: kept?.announced ?? null,
-            backupAt: kept?.backupAt ?? null
-        };
-        // Polaris's own data is on this machine's disk: copy it off before the
-        // disk finishes failing. Another server's failing disk does not hold it.
-        const copying =
-            machine.id === LOCAL_MACHINE && shouldBackupNow(findings, reading.backupAt, now);
-        if (copying) {
-            reading = { ...reading, backupAt: now };
-            void copyOwnDataNow().catch((error: unknown) => {
-                console.error("polaris: could not copy its own data off a failing disk:", error);
-            });
-        }
-        if (level && isNews(findings, kept?.announced ?? null, now)) {
-            await tell(reading, level, machine.id === LOCAL_MACHINE).catch((error: unknown) => {
-                console.error("polaris: could not report a failing disk:", error);
-            });
-            reading = { ...reading, announced: announcedFrom(findings, now) };
-        } else if (!level) {
-            reading = { ...reading, announced: null };
-        }
-        readings.push(reading);
-    }
+        before.get(LOCAL_MACHINE),
+        now
+    );
+    const keptServers = servers.flatMap((s) => before.get(s.id) ?? []);
+    if (local && local !== before.get(LOCAL_MACHINE))
+        await setSetting(KEY, JSON.stringify([local, ...keptServers])).catch(() => undefined);
+    const read = await inBatches(servers, SERVER_LANES, (s) =>
+        watchOne({ id: s.id, name: async () => s.name, read: () => readServer(s.id) }, before.get(s.id), now)
+    );
+    const readings = [local, ...read].filter((one): one is DiskHealthReading => one !== null);
     await setSetting(KEY, JSON.stringify(readings));
     const levels = (list: Iterable<{ machine: string; level: FindingLevel | null }>) =>
         [...list].map((one) => `${one.machine}:${one.level}`).sort().join(",");

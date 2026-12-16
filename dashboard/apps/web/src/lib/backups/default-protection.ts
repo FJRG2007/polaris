@@ -40,10 +40,14 @@ export interface ProtectionFacts {
     /** The destinations of the resource's plan, when it has one. */
     readonly planDestinationKinds: readonly string[];
     readonly candidates: readonly OffsiteCandidate[];
+    /** Polaris already made its own plan for this owner once: one that is gone now was removed on purpose. */
+    readonly createdBefore?: boolean;
+    /** The owner already has a plan of `OWN_PLAN_NAME`, so making another would edit or shadow it. */
+    readonly namedPlanExists?: boolean;
 }
 
 export type ProtectionDecision =
-    | { readonly action: "none"; readonly reason: "offsite" | "no-nas" }
+    | { readonly action: "none"; readonly reason: "offsite" | "no-nas" | "removed" }
     | { readonly action: "create"; readonly target: OffsiteCandidate }
     | { readonly action: "propose"; readonly target: OffsiteCandidate };
 
@@ -61,8 +65,13 @@ export function usableNas(candidates: readonly OffsiteCandidate[]): OffsiteCandi
         .sort((a, b) => rank(a.kind) - rank(b.kind));
 }
 
+/** Whether these plan destinations keep a copy on another machine. */
+export function isOffsite(planDestinationKinds: readonly string[]): boolean {
+    return planDestinationKinds.some((kind) => OFFSITE_DESTINATIONS.has(kind));
+}
+
 export function decideProtection(facts: ProtectionFacts): ProtectionDecision {
-    if (facts.planDestinationKinds.some((kind) => OFFSITE_DESTINATIONS.has(kind))) {
+    if (isOffsite(facts.planDestinationKinds)) {
         return { action: "none", reason: "offsite" };
     }
     const [target] = usableNas(facts.candidates);
@@ -71,6 +80,9 @@ export function decideProtection(facts: ProtectionFacts): ProtectionDecision {
     if (facts.resource?.planId && facts.planDestinationKinds.length > 0) {
         return { action: "propose", target };
     }
+    // The plan Polaris made was deleted or detached: that was the operator's call.
+    if (facts.createdBefore) return { action: "none", reason: "removed" };
+    if (facts.namedPlanExists) return { action: "propose", target };
     return { action: "create", target };
 }
 

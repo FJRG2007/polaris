@@ -73,7 +73,14 @@ export function DiskHealthBanner() {
         setBusy(false);
         setSaid(
             result.started
-                ? { text: t("diskHealth.copied"), ok: true }
+                ? {
+                      text: t(
+                          "offsite" in result && result.offsite
+                              ? "diskHealth.copied"
+                              : "diskHealth.copiedLocal"
+                      ),
+                      ok: true
+                  }
                 : { text: result.error ?? t("diskHealth.copyFailed"), ok: false }
         );
     };
@@ -96,7 +103,7 @@ export function DiskHealthBanner() {
                         <HardDriveDownload className="mt-0.5 size-4 shrink-0" aria-hidden />
                         <div className="min-w-0 grow basis-56">
                             <p className="font-medium">{alert.name}</p>
-                            <ul className="mt-0.5 list-disc pl-4 text-xs">
+                            <ul className="mt-0.5 list-disc ps-4 text-xs">
                                 {alert.lines.map((line) => (
                                     <li key={line} className="break-words">
                                         {line}
@@ -104,7 +111,7 @@ export function DiskHealthBanner() {
                                 ))}
                             </ul>
                             <p className="mt-1 text-xs font-medium">{alert.action}</p>
-                            {said ? (
+                            {said && alert.machine === "local" ? (
                                 <p className={cn("mt-1 text-xs", said.ok ? "" : "font-medium")}>
                                     {said.text}
                                 </p>
@@ -134,13 +141,10 @@ export function DiskHealthBanner() {
                                     </Button>
                                 </>
                             ) : null}
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                className="hidden sm:inline-flex"
-                                asChild
-                            >
-                                <Link href="/apps/servers">{t("diskHealth.details")}</Link>
+                            <Button size="sm" variant="ghost" asChild>
+                                <Link href={`/apps/servers/${encodeURIComponent(alert.machine)}`}>
+                                    {t("diskHealth.details")}
+                                </Link>
                             </Button>
                             <button
                                 type="button"

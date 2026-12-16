@@ -78,4 +78,26 @@ describe("decideProtection", () => {
         });
         expect(decision.action).toBe("propose");
     });
+
+    it("does not bring back a plan of its own the operator removed", () => {
+        expect(
+            decideProtection({
+                resource: { planId: null },
+                planDestinationKinds: [],
+                candidates: [nas()],
+                createdBefore: true
+            })
+        ).toEqual({ action: "none", reason: "removed" });
+    });
+
+    it("proposes instead of editing a plan that already has its name", () => {
+        expect(
+            decideProtection({
+                resource: null,
+                planDestinationKinds: [],
+                candidates: [nas()],
+                namedPlanExists: true
+            }).action
+        ).toBe("propose");
+    });
 });

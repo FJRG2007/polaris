@@ -29,8 +29,13 @@ export function findingSentence(
     });
 }
 
-/** What the person should do, given how bad it is. */
-export function actionSentence(t: NoticeWords, level: "warning" | "critical", canBackup: boolean): string {
+/** Where Polaris's emergency copy of its own data lands: another machine, this one's own disk, or nowhere (a server's disk does not hold it). */
+export type OwnCopy = "offsite" | "local" | null;
+
+/** What the person should do, given how bad it is and where Polaris's own copy goes. */
+export function actionSentence(t: NoticeWords, level: "warning" | "critical", copy: OwnCopy): string {
     if (level === "warning") return t("diskHealth.actWarning");
-    return t(canBackup ? "diskHealth.actCritical" : "diskHealth.actCriticalNoBackup");
+    if (copy === "offsite") return t("diskHealth.actCritical");
+    if (copy === "local") return t("diskHealth.actCriticalLocal");
+    return t("diskHealth.actCriticalNoBackup");
 }

@@ -15,8 +15,8 @@ import { getTranslations } from "@/lib/i18n/request";
 import { runScheduledJob } from "@/lib/cron/scheduler";
 import { requireAdmin, requireUser, sessionCan, type SessionUser } from "@/lib/session";
 import { lastDiskHealth } from "@/lib/disk-health/service";
-import { actionSentence, findingSentence } from "@/lib/disk-health/words";
-import { copyOwnDataNow } from "@/lib/backups/own-protection";
+import { actionSentence, findingSentence, type OwnCopy } from "@/lib/disk-health/words";
+import { copyOwnDataNow, ownDataOffsite } from "@/lib/backups/own-protection";
 import { activeMoves, type ActiveMoveView } from "@/lib/storage-moves/service";
 import {
     freeDiskSpace,
@@ -102,35 +102,38 @@ export async function diskHealthAction(): Promise<DiskHealthAlert[]> {
     const user = await manager();
     if (!user) return [];
     const t = await getTranslations("notices");
-    return (await lastDiskHealth())
-        .filter((one) => one.level !== null)
-        .map((one) => {
-            const level = one.level ?? "warning";
-            return {
-                machine: one.machine,
-                name: one.name || t("diskHealth.thisServer"),
-                level,
-                lines: one.findings.map((finding) => findingSentence(t, finding, one.disks)),
-                // The same sentence the notice carries: the local machine's own
-                // data is copied by Polaris, a server's is not.
-                action: actionSentence(t, level, one.machine === "local"),
-                canBackup: user.isAdmin
-            };
-        });
+    const failing = (await lastDiskHealth()).filter((one) => one.level !== null);
+    const copied = failing.some((one) => one.machine === "local" && one.backupAt !== null);
+    const offsite = copied ? await ownDataOffsite().catch(() => false) : false;
+    const ownCopy = (machine: string, backupAt: number | null): OwnCopy =>
+        machine === "local" && backupAt !== null ? (offsite ? "offsite" : "local") : null;
+    return failing.map((one) => {
+        const level = one.level ?? "warning";
+        return {
+            machine: one.machine,
+            name: one.name || t("diskHealth.thisServer"),
+            level,
+            lines: one.findings.map((finding) => findingSentence(t, finding, one.disks)),
+            // The same sentence the notice carries: the local machine's own
+            // data is copied by Polaris, a server's is not.
+            action: actionSentence(t, level, ownCopy(one.machine, one.backupAt)),
+            canBackup: user.isAdmin
+        };
+    });
 }
 
 /** Copy Polaris's own data off this machine now, from the failing-disk warning. */
-export async function copyOwnDataAction(): Promise<{ started: boolean; error?: string }> {
+export async function copyOwnDataAction(): Promise<{ started: boolean; offsite?: boolean; error?: string }> {
     const user = await requireAdmin();
     const t = await getTranslations("components");
-    const result = await copyOwnDataNow().catch(() => "failed" as const);
-    if (result !== "started") return { started: false, error: t("diskHealth.copyFailed") };
+    const result = await copyOwnDataNow().catch(() => ({ status: "failed" as const, offsite: false }));
+    if (result.status !== "started") return { started: false, error: t("diskHealth.copyFailed") };
     await recordAudit({
         actorId: user.id,
         action: "server.disk-health.copied",
         targetType: "host",
         targetId: "local",
-        metadata: {}
+        metadata: { offsite: result.offsite }
     });
-    return { started: true };
+    return { started: true, offsite: result.offsite };
 }

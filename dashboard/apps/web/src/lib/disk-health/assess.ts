@@ -13,7 +13,8 @@
  * - ATA: any pending or uncorrectable sector, and remapped sectors once there
  *   are any (attributes 5, 197, 198 of the set Backblaze found predicts failure
  *   in its fleet statistics);
- * - the kernel reporting medium or I/O errors, a filesystem that recorded
+ * - the kernel reporting medium or I/O errors on a disk the machine keeps data
+ *   on (a link reset, or a disk no longer attached, only warns), a filesystem that recorded
  *   errors, or one remounted read-only: the evidence that survives a disk that
  *   has stopped answering SMART, which is the failure that gave no warning.
  */
@@ -33,6 +34,7 @@ export const FINDING_CODES = [
     "remappedSectors",
     "hot",
     "kernelErrors",
+    "kernelResets",
     "filesystemErrors",
     "readOnly"
 ] as const;
@@ -88,14 +90,55 @@ function smartFindings(device: string, smart: DiskSmart): DiskFinding[] {
     return found;
 }
 
+/** Devices that are never a disk holding data: loop images (snaps), optical drives, RAM disks, network blocks, floppies. */
+const NOT_A_DISK = /^(loop|sr|ram|zram|nbd|fd)\d/;
+/** Whole-disk names, so a partition (`sda1`, `nvme0n1p2`, `mmcblk0p1`) is read as its disk. */
+const WHOLE_DISK = /^(nvme\d+n\d+|mmcblk\d+|(?:sd|vd|xvd|hd)[a-z]+)/;
+/** The link to a disk dropping and being re-established: a cable or a port as often as the disk. */
+const LINK_TROUBLE = /hard resetting link|exception emask|nvme.*(timeout|abort|resetting controller|controller reset)/i;
+
+/** The device a kernel line is about, when it names one: `dev sda,`, `(device dm-0)`, `[sda]`, `nvme0n1:`. */
+export function kernelLineDevice(line: string): string | null {
+    const named =
+        /\bdev(?:ice)?\s+([a-z][a-z0-9-]*)/i.exec(line) ??
+        /\[((?:sd|vd|xvd|hd)[a-z]+)\]/.exec(line) ??
+        /^((?:nvme\d+n\d+|mmcblk\d+)\S*?):/.exec(line);
+    return named?.[1]?.toLowerCase() ?? null;
+}
+
+/** What one kernel line says: a failed read or write, one on a disk no longer listed, or a link reset. */
+export type KernelLineKind = "failed" | "detached" | "reset";
+
+/**
+ * What one kernel line is about, or null when it is about something that is
+ * not a disk this machine keeps data on (a loop image, an optical drive with no
+ * disc). A disk the machine no longer lists (a stick pulled out, a card reader,
+ * or a disk that dropped off the bus) and a link reset (as often a cable or a
+ * port) only warn: a disk that is really failing says so in its own words too.
+ */
+export function kernelLineKind(line: string, disks: readonly string[]): KernelLineKind | null {
+    const device = kernelLineDevice(line);
+    if (device && NOT_A_DISK.test(device)) return null;
+    if (LINK_TROUBLE.test(line)) return "reset";
+    const whole = device ? WHOLE_DISK.exec(device)?.[1] : undefined;
+    if (whole && disks.length > 0 && !disks.includes(whole)) return "detached";
+    return "failed";
+}
+
 /** Everything wrong with a machine's disks, worst first. Empty is healthy. */
 export function assessDisks(report: DiskHealthReport): DiskFinding[] {
     const found: DiskFinding[] = [];
     for (const disk of report.disks) {
         if (disk.smart) found.push(...smartFindings(disk.device, disk.smart));
     }
-    if (report.kernel.length > 0)
-        found.push(finding("kernelErrors", "critical", null, report.kernel.length));
+    const devices = report.disks.map((one) => one.device);
+    const kinds = report.kernel.map((line) => kernelLineKind(line, devices));
+    const count = (kind: KernelLineKind) => kinds.filter((one) => one === kind).length;
+    const failed = count("failed");
+    const errors = failed + count("detached");
+    const resets = count("reset");
+    if (errors > 0) found.push(finding("kernelErrors", failed > 0 ? "critical" : "warning", null, errors));
+    if (resets > 0) found.push(finding("kernelResets", "warning", null, resets));
     for (const one of report.readOnly) found.push(finding("readOnly", "critical", one.mount));
     for (const one of report.filesystems)
         found.push(finding("filesystemErrors", "warning", one.device, one.errors));

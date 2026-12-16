@@ -10,6 +10,7 @@ import {
     announcedFrom,
     assessDisks,
     isNews,
+    kernelLineDevice,
     shouldBackupNow,
     worstLevel
 } from "@/lib/disk-health/assess";
@@ -92,6 +93,49 @@ describe("assessDisks", () => {
     it("fails on kernel read errors even when the disk answers SMART cleanly", () => {
         const found = assessDisks(report({}, { kernel: ["Buffer I/O error on dev dm-0", "critical medium error"] }));
         expect(found).toEqual([{ code: "kernelErrors", level: "critical", subject: null, value: 2 }]);
+    });
+
+    it("ignores kernel lines about loop images and optical drives", () => {
+        const found = assessDisks(
+            report(
+                {},
+                {
+                    kernel: [
+                        "I/O error, dev loop0, sector 0 op 0x0:(READ)",
+                        "Buffer I/O error on dev sr0, logical block 0, async page read"
+                    ]
+                }
+            )
+        );
+        expect(found).toEqual([]);
+    });
+
+    it("only warns on errors from a disk the machine no longer lists", () => {
+        const found = assessDisks(report({}, { kernel: ["blk_update_request: I/O error, dev sdb, sector 8 op 0x0:(READ)"] }));
+        expect(found).toEqual([{ code: "kernelErrors", level: "warning", subject: null, value: 1 }]);
+    });
+
+    it("counts a partition's errors as its disk's", () => {
+        const found = assessDisks(report({}, { kernel: ["I/O error, dev nvme0n1p2, sector 8 op 0x1:(WRITE)"] }));
+        expect(found.map((f) => `${f.code}:${f.level}`)).toEqual(["kernelErrors:critical"]);
+    });
+
+    it("only warns on link resets", () => {
+        const found = assessDisks(
+            report(
+                {},
+                { kernel: ["ata1: hard resetting link", "ata1.00: exception Emask 0x10 SAct 0x0 SErr 0x4050000 action 0xe frozen"] }
+            )
+        );
+        expect(found).toEqual([{ code: "kernelResets", level: "warning", subject: null, value: 2 }]);
+    });
+
+    it("finds the device a kernel line names", () => {
+        expect(kernelLineDevice("critical medium error, dev nvme0n1, sector 12345")).toBe("nvme0n1");
+        expect(kernelLineDevice("EXT4-fs error (device dm-0): ext4_find_entry")).toBe("dm-0");
+        expect(kernelLineDevice("sd 0:0:0:0: [sda] tag#0 Sense Key : Medium Error")).toBe("sda");
+        expect(kernelLineDevice("nvme0n1: I/O Cmd(0x2) @ LBA 12345, I/O Error")).toBe("nvme0n1");
+        expect(kernelLineDevice("ata1: hard resetting link")).toBeNull();
     });
 
     it("fails a read-only filesystem and warns on one with recorded errors", () => {

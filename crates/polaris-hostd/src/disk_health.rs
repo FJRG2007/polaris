@@ -107,10 +107,36 @@ pub fn is_disk_trouble(line: &str) -> bool {
         "controller reset",
         "abort",
     ];
+    if names_a_device_without_data(&line) {
+        return false;
+    }
     if line.contains("nvme") && NVME_COMPLAINTS.iter().any(|word| line.contains(word)) {
         return true;
     }
     SIGNS.iter().any(|sign| line.contains(sign))
+}
+
+/// Devices that never hold data a reading is about: loop images (snaps),
+/// optical drives, RAM disks, network blocks, floppies. `list_disks` skips them
+/// too; their errors (an empty drive tray, a snap mount) are routine.
+const NOT_A_DISK: &[&str] = &["loop", "sr", "ram", "zram", "nbd", "fd"];
+
+/// Whether a lowercased kernel line is about one of `NOT_A_DISK`, named as
+/// `dev <name>` or `device <name>`.
+fn names_a_device_without_data(line: &str) -> bool {
+    ["dev ", "device "].iter().any(|marker| {
+        line.match_indices(marker).any(|(at, _)| {
+            let before = line[..at].chars().next_back();
+            if before.is_some_and(|c| c.is_ascii_alphanumeric()) {
+                return false;
+            }
+            let name = &line[at + marker.len()..];
+            NOT_A_DISK.iter().any(|prefix| {
+                name.strip_prefix(prefix)
+                    .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+            })
+        })
+    })
 }
 
 /// The record's message of one `/dev/kmsg` line:
@@ -173,6 +199,10 @@ pub fn list_disks(block_dir: &Path) -> Vec<String> {
                     !["loop", "ram", "dm-", "zram", "md", "sr", "nbd", "fd"]
                         .iter()
                         .any(|prefix| name.starts_with(prefix))
+                })
+                // A stick or a card reader comes and goes; it holds no data a server runs on.
+                .filter(|name| {
+                    read_trim(&block_dir.join(name).join("removable")).as_deref() != Some("1")
                 })
                 .collect()
         })
@@ -429,6 +459,8 @@ mod tests {
             "nvme nvme0: 8/0/0 default/read/poll queues",
             "EXT4-fs (dm-0): mounted filesystem with ordered data mode. Quota mode: none.",
             "usb 1-1: new high-speed USB device number 2 using xhci_hcd",
+            "I/O error, dev loop0, sector 0 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2",
+            "Buffer I/O error on dev sr0, logical block 0, async page read",
         ] {
             assert!(!is_disk_trouble(line), "{line}");
         }

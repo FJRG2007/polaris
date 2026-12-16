@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DISK_HEALTH_SCRIPT, KERNEL_TROUBLE_PATTERN } from "@/lib/disk-health/script";
+import { DISK_HEALTH_SCRIPT, KERNEL_TROUBLE_PATTERN, NOT_A_DISK_PATTERN } from "@/lib/disk-health/script";
 import { parseSmartctl, reportFromHostd, reportFromScript } from "@/lib/disk-health/report";
 
 const NVME = `smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0] (local build)
@@ -156,6 +156,18 @@ describe("the SSH script and the daemon agree on what trouble is", () => {
             .filter((p) => !p.startsWith("failed command"))
             .filter((p) => !pattern.includes(p));
         expect(missing).toEqual([]);
+    });
+
+    it("drops the same devices that hold no data", () => {
+        const listed = /const NOT_A_DISK: &\[&str\] = &\[([^\]]+)\]/.exec(rust)?.[1] ?? "";
+        const prefixes = [...listed.matchAll(/"([a-z]+)"/g)].map((m) => m[1]!);
+        expect(prefixes.length).toBeGreaterThan(0);
+        const notADisk = new RegExp(NOT_A_DISK_PATTERN, "i");
+        for (const prefix of prefixes) expect(notADisk.test(`I/O error, dev ${prefix}0, sector 0`)).toBe(true);
+        expect(notADisk.test("Buffer I/O error on dev sr0, logical block 0")).toBe(true);
+        expect(notADisk.test("I/O error, dev sda, sector 8")).toBe(false);
+        expect(notADisk.test("I/O error, dev nvme0n1, sector 8")).toBe(false);
+        expect(notADisk.test("EXT4-fs error (device dm-0): ext4_find_entry")).toBe(false);
     });
 
     it("never fails and ends the script cleanly", () => {

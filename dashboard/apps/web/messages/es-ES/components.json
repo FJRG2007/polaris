@@ -2469,10 +2469,11 @@
         "copy": "Copiar ahora",
         "copying": "Copiando",
         "copied": "Polaris está copiando sus propios datos fuera de esta máquina.",
+        "copiedLocal": "Polaris está copiando sus propios datos, pero solo a este mismo disco. Añade un NAS en Copias para guardar una copia fuera de él.",
         "copyFailed": "Polaris no pudo iniciar la copia. Abre Copias para ver el motivo.",
         "backups": "Abrir Copias",
         "details": "Detalles",
-        "dismiss": "Ocultar por ahora"
+        "dismiss": "Ocultar"
     },
     "diskAlert": {
         "low": "{name} se está quedando sin disco: {free} libres ({percent}% usado)",

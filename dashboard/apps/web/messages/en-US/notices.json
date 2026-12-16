@@ -604,6 +604,7 @@
         "criticalTitle": "A disk in {server} is failing",
         "warningTitle": "A disk in {server} needs attention",
         "actCritical": "Back up now and replace the disk. Polaris is already copying its own data off this machine; check that your services' data is copied too.",
+        "actCriticalLocal": "Back up now and replace the disk. Polaris is copying its own data, but only to this same disk: add a NAS as a destination in Backups so a copy survives it.",
         "actCriticalNoBackup": "Back up what runs on it now and replace the disk before it stops answering.",
         "actWarning": "Plan to replace the disk and keep a backup of what is on it.",
         "finding": {
@@ -617,6 +618,7 @@
             "remappedSectors": "{disk} has replaced {value} damaged areas with spares.",
             "hot": "{disk} is running too hot.",
             "kernelErrors": "The system logged {value} failed reads or writes on a disk.",
+            "kernelResets": "The system had to reset its connection to a disk {value} times.",
             "filesystemErrors": "The files on {disk} recorded {value} errors.",
             "readOnly": "{disk} switched to read-only because of disk errors, so nothing can be saved there."
         }
