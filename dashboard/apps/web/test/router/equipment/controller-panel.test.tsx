@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+
+/**
+ * The UniFi controller card: on the setup page, it says why Polaris could not
+ * finish the setup itself before it hands the operator the manual steps.
+ */
+
+import { MessagesWrapper } from "../../setup/i18n";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ControllerView } from "@/lib/router/equipment/controller-service";
+
+vi.mock("@/app/(app)/router/equipment/actions", () => ({
+    controllerViewAction: vi.fn(),
+    startControllerAction: vi.fn(),
+    stopControllerAction: vi.fn()
+}));
+
+const { ControllerPanel } = await import("@/app/(app)/router/equipment/controller-panel");
+
+afterEach(() => cleanup());
+
+const BASE: ControllerView = {
+    phase: "setup",
+    failure: null,
+    startedAt: new Date().toISOString(),
+    lanAddress: "192.168.88.10",
+    port: 8443,
+    username: "polaris",
+    password: "secret-password",
+    equipmentId: null,
+    setupFailure: null,
+    canRun: true
+};
+
+describe("ControllerPanel on the setup page", () => {
+    it("carries the manual steps with no failure line when Polaris can still finish it", () => {
+        render(<ControllerPanel view={BASE} onView={() => {}} />, { wrapper: MessagesWrapper });
+        expect(screen.getByText(/Finish its first-run setup once/)).toBeTruthy();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("says the controller already has another administrator", () => {
+        render(<ControllerPanel view={{ ...BASE, setupFailure: "signIn" }} onView={() => {}} />, {
+            wrapper: MessagesWrapper
+        });
+        expect(screen.getByRole("alert").textContent).toBe(
+            "Polaris could not finish the setup: the controller already has another administrator."
+        );
+        expect(screen.getByText(/Finish its first-run setup once/)).toBeTruthy();
+    });
+
+    it("says the controller refused a step", () => {
+        render(<ControllerPanel view={{ ...BASE, setupFailure: "refused" }} onView={() => {}} />, {
+            wrapper: MessagesWrapper
+        });
+        expect(screen.getByRole("alert").textContent).toBe(
+            "Polaris could not finish the controller's setup: it refused a step."
+        );
+    });
+
+    it("says it tries again on its own for an unexpected failure", () => {
+        render(
+            <ControllerPanel view={{ ...BASE, setupFailure: "unexpected" }} onView={() => {}} />,
+            { wrapper: MessagesWrapper }
+        );
+        expect(screen.getByRole("alert").textContent).toBe(
+            "Polaris could not finish the controller's setup. It tries again on its own."
+        );
+    });
+});

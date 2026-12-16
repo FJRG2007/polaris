@@ -455,6 +455,11 @@
                 "failed": "No se pudo iniciar"
             },
             "startingBody": "Descargando e iniciando. El primer arranque puede tardar varios minutos; esta tarjeta avanza sola.",
+            "setupFailed": {
+                "refused": "Polaris no pudo completar la configuración: el controlador rechazó un paso.",
+                "signIn": "Polaris no pudo completar la configuración: el controlador ya tiene otro administrador.",
+                "unexpected": "Polaris no pudo completar la configuración del controlador. Lo reintenta solo."
+            },
             "setupIntro": "El controlador está en marcha. Completa una vez su configuración inicial, en su propia página:",
             "stepOpen": "Abre",
             "stepCertificate": "El navegador avisa del certificado: el controlador firma el suyo propio. Continúa a la página.",

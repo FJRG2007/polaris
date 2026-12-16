@@ -455,6 +455,11 @@
                 "failed": "Could not start"
             },
             "startingBody": "Downloading and starting. The first start can take several minutes; this card moves on by itself.",
+            "setupFailed": {
+                "refused": "Polaris could not finish the controller's setup: it refused a step.",
+                "signIn": "Polaris could not finish the setup: the controller already has another administrator.",
+                "unexpected": "Polaris could not finish the controller's setup. It tries again on its own."
+            },
             "setupIntro": "The controller is up. Finish its first-run setup once, on its own page:",
             "stepOpen": "Open",
             "stepCertificate": "Your browser warns about the certificate: the controller signs its own. Continue to the page.",

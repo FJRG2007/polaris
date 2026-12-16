@@ -247,9 +247,19 @@ export class UnifiController {
     }
 
     /** Writes one settings section back, whole. */
-    saveSetting(key: "super_mgmt" | "super_identity", id: string, body: object): Promise<unknown[]> {
+    saveSetting(
+        key: "super_mgmt" | "super_identity",
+        id: string,
+        body: object
+    ): Promise<unknown[]> {
         if (!/^[0-9a-f]{24}$/.test(id)) throw new Error("bad id");
         return this.call("POST", this.site(`/set/setting/${key}/${id}`), body);
+    }
+
+    /** A change the application's own setup page makes, at a path outside the site. */
+    command(path: string, body: object): Promise<unknown[]> {
+        if (!path.startsWith("/api/")) throw new Error("bad path");
+        return this.call("POST", path, body);
     }
 
     /** Asks the controller to adopt a device it can see waiting. */

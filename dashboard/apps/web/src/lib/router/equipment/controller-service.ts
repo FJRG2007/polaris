@@ -6,12 +6,15 @@
  * first start downloads the images and the application takes minutes to come
  * up, so the screen reads `controllerView` while it does.
  *
- * The application's first-run setup has no documented API, so Polaris does not
- * drive it. It generates the administrator's credentials, keeps them sealed, and
- * the screen shows them beside the steps of the setup page; the moment they sign
- * in, Polaris puts the controller on the equipment list and points the access
- * points' inform address at this machine, which an adopted access point could
- * not otherwise reach.
+ * The application's first-run setup is finished by Polaris itself, with the
+ * calls its own setup page makes (`controller-setup.ts`): it generates the
+ * administrator's credentials, keeps them sealed, creates the account, names the
+ * controller, sets the time zone and marks the setup done, so the operator never
+ * sees the wizard. A step that fails is retried by the next `controllerView`.
+ * Only when it genuinely cannot finish does the screen show the credentials
+ * beside the steps of the setup page. Once the account signs in, Polaris puts the
+ * controller on the equipment list and points the access points' inform address
+ * at this machine, which an adopted access point could not otherwise reach.
  *
  * The secrets stay after a removal, with the data volumes, so adding the
  * controller again opens the same database and signs in with no new setup.
@@ -24,6 +27,7 @@ import { readFile } from "node:fs/promises";
 import { getHostLanIp } from "@/lib/host-address";
 import { randomBytes, randomUUID } from "node:crypto";
 import { UnifiController, UnifiError } from "./unifi";
+import { finishSetup, hostTimezone, type SetupFailure, type SetupResult } from "./controller-setup";
 import { getCapabilities } from "@polaris/config";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
@@ -66,7 +70,11 @@ const stateSchema = z.object({
     equipmentId: z.string().uuid().nullable(),
     startedAt: z.string().nullable(),
     /** Why the last start failed, as a refusal code; null while none did. */
-    failure: z.string().nullable().default(null)
+    failure: z.string().nullable().default(null),
+    /** False from a first start until the setup calls have all gone through;
+     *  absent on a state written before Polaris did the setup, which is finished
+     *  only when the stored account cannot sign in. */
+    setupFinished: z.boolean().optional()
 });
 type ControllerState = z.infer<typeof stateSchema>;
 
@@ -108,7 +116,9 @@ export async function unifiControllerWanted(): Promise<boolean> {
  */
 export async function controllerAddress(): Promise<string | null> {
     if ((await readState())?.active) return getHostLanIp();
-    const kept = (await storedEquipment()).find((one) => one.kind === "unifi" && ipVersion(one.host) === 4);
+    const kept = (await storedEquipment()).find(
+        (one) => one.kind === "unifi" && ipVersion(one.host) === 4
+    );
     return kept?.host ?? null;
 }
 
@@ -148,7 +158,8 @@ async function bringUp(state: ControllerState): Promise<void> {
     } catch (error) {
         const latest = await readState();
         // Removed while it was starting: nothing to report.
-        if (latest?.active) await writeState({ ...latest, active: false, failure: failureOf(error).code });
+        if (latest?.active)
+            await writeState({ ...latest, active: false, failure: failureOf(error).code });
     } finally {
         await ports.dispose();
     }
@@ -170,13 +181,16 @@ export async function startController(): Promise<void> {
             sealedDbPassword: sealText(secret()),
             sealedRootPassword: sealText(secret()),
             ...kept,
+            setupFinished: kept ? kept.setupFinished : false,
             active: true,
             equipmentId: null,
             startedAt: new Date().toISOString(),
             failure: null
         };
         await writeState(state);
-        void bringUp(state).catch((error: unknown) => console.error("polaris: the UniFi controller could not be started:", error));
+        void bringUp(state).catch((error: unknown) =>
+            console.error("polaris: the UniFi controller could not be started:", error)
+        );
     } finally {
         changing = false;
     }
@@ -201,7 +215,14 @@ export async function stopController(): Promise<void> {
         if (state?.equipmentId) await removeEquipment(state.equipmentId).catch(() => undefined);
         for (const one of await storedEquipment())
             if (one.managed) await removeEquipment(one.id).catch(() => undefined);
-        if (state) await writeState({ ...state, active: false, equipmentId: null, startedAt: null, failure: null });
+        if (state)
+            await writeState({
+                ...state,
+                active: false,
+                equipmentId: null,
+                startedAt: null,
+                failure: null
+            });
     } finally {
         changing = false;
     }
@@ -227,6 +248,8 @@ export interface ControllerView {
     /** Only until setup is done: what the operator types on the setup page. */
     readonly password: string | null;
     readonly equipmentId: string | null;
+    /** For `setup`: why Polaris could not finish the setup itself; null while it can. */
+    readonly setupFailure: SetupFailure | null;
     /** Whether this edition can start containers at all. */
     readonly canRun: boolean;
 }
@@ -238,7 +261,8 @@ const OFF: Omit<ControllerView, "lanAddress" | "canRun"> = {
     port: CONTROLLER_PORT,
     username: null,
     password: null,
-    equipmentId: null
+    equipmentId: null,
+    setupFailure: null
 };
 
 /**
@@ -266,46 +290,135 @@ export async function controllerView(transport?: Transport): Promise<ControllerV
     if (!state) return { ...OFF, lanAddress, canRun };
     if (!state.active)
         return state.failure
-            ? { ...OFF, phase: "failed", failure: state.failure as EquipmentRefusalCode, lanAddress, canRun }
+            ? {
+                  ...OFF,
+                  phase: "failed",
+                  failure: state.failure as EquipmentRefusalCode,
+                  lanAddress,
+                  canRun
+              }
             : { ...OFF, lanAddress, canRun };
     const base = {
         canRun,
         failure: null,
+        setupFailure: null,
         startedAt: state.startedAt,
         lanAddress,
         port: CONTROLLER_PORT,
         username: state.username
     };
-    if (state.equipmentId) return { ...base, phase: "ready", password: null, equipmentId: state.equipmentId };
+    if (state.equipmentId)
+        return { ...base, phase: "ready", password: null, equipmentId: state.equipmentId };
     const password = opened(state.sealedPassword);
-    const phase = await reach(state, password, transport);
-    if (phase === "ready") return { ...base, phase, password: null, equipmentId: (await readState())?.equipmentId ?? null };
-    return { ...base, phase, password, equipmentId: null };
+    const { phase, setupFailure } = await reach(state, password, transport);
+    if (phase === "ready")
+        return {
+            ...base,
+            phase,
+            password: null,
+            equipmentId: (await readState())?.equipmentId ?? null
+        };
+    return { ...base, phase, password, equipmentId: null, setupFailure };
 }
 
-async function reach(state: ControllerState, password: string, transport?: Transport): Promise<ControllerPhase> {
+interface Reached {
+    readonly phase: ControllerPhase;
+    readonly setupFailure: SetupFailure | null;
+}
+
+const reached = (phase: ControllerPhase, setupFailure: SetupFailure | null = null): Reached => ({
+    phase,
+    setupFailure
+});
+
+let settingUp: Promise<SetupResult> | null = null;
+
+/** How long a setup that could not sign in waits before it is tried again, so a
+ *  polling card does not trip the controller's login throttling. */
+const SETUP_RETRY_MS = 60_000;
+
+let heldFailure: {
+    readonly run: string;
+    readonly at: number;
+    readonly failure: SetupFailure;
+} | null = null;
+
+/** Runs the setup once however many views ask at the same time, and records it done. */
+function completeSetup(
+    input: Parameters<typeof finishSetup>[0],
+    send: Transport,
+    adminKnown: boolean
+) {
+    settingUp ??= finishSetup(input, send, adminKnown)
+        .then(async (result) => {
+            const latest = await readState();
+            if (!result.failure && latest?.active)
+                await writeState({ ...latest, setupFinished: true });
+            return result;
+        })
+        .finally(() => {
+            settingUp = null;
+        });
+    return settingUp;
+}
+
+async function reach(
+    state: ControllerState,
+    password: string,
+    transport?: Transport
+): Promise<Reached> {
     let target: Awaited<ReturnType<typeof dialTarget>>;
     let fingerprint: string;
     try {
         target = await dialTarget();
         fingerprint = transport ? "" : await readFingerprint(target);
     } catch {
-        return "starting";
+        return reached("starting");
     }
     const send = transport ?? httpTransport(fingerprint);
-    const status = await send({ method: "GET", url: `${baseUrl(target)}/status`, headers: { accept: "application/json" } }).catch(
-        () => null
-    );
-    if (!status || !controllerUp(status.text)) return "starting";
+    const status = await send({
+        method: "GET",
+        url: `${baseUrl(target)}/status`,
+        headers: { accept: "application/json" }
+    }).catch(() => null);
+    if (!status || !controllerUp(status.text)) return reached("starting");
     const controller = new UnifiController(
         { base: baseUrl(target), username: state.username, password, site: SITE, unifiOs: false },
         send
     );
+    let signedIn = true;
     try {
         await controller.sites();
     } catch (error) {
-        if (error instanceof UnifiError && (error.code === "auth" || error.code === "rejected")) return "setup";
-        return "starting";
+        if (!(error instanceof UnifiError && (error.code === "auth" || error.code === "rejected")))
+            return reached("starting");
+        signedIn = false;
+    }
+    if (!signedIn || state.setupFinished === false) {
+        if (state.setupFinished === true) return reached("setup");
+        const run = `${state.startedAt}|${state.sealedPassword}`;
+        if (heldFailure?.run === run && Date.now() - heldFailure.at < SETUP_RETRY_MS)
+            return reached("setup", heldFailure.failure);
+        const { failure, loginRefused } = await completeSetup(
+            {
+                base: baseUrl(target),
+                username: state.username,
+                password,
+                site: SITE,
+                name: "Polaris",
+                email: `${state.username}@localhost`,
+                timezone: hostTimezone()
+            },
+            send,
+            signedIn
+        );
+        heldFailure = failure && loginRefused ? { run, at: Date.now(), failure } : null;
+        if (failure) return reached("setup", failure);
+        try {
+            await controller.sites();
+        } catch {
+            return reached("starting");
+        }
     }
     await pointInform(controller);
     const stored: StoredEquipment = {
@@ -323,7 +436,7 @@ async function reach(state: ControllerState, password: string, transport?: Trans
         managed: true,
         addedAt: new Date().toISOString()
     };
-    return handedOver(stored);
+    return reached(await handedOver(stored));
 }
 
 let handoff: Promise<unknown> = Promise.resolve();
@@ -332,7 +445,8 @@ let handoff: Promise<unknown> = Promise.resolve();
 function handedOver(stored: StoredEquipment): Promise<ControllerPhase> {
     const next = handoff.then(async (): Promise<ControllerPhase> => {
         const latest = await readState();
-        if (!latest?.active || latest.equipmentId) return latest?.equipmentId ? "ready" : "starting";
+        if (!latest?.active || latest.equipmentId)
+            return latest?.equipmentId ? "ready" : "starting";
         await keepEquipment(stored);
         await writeState({ ...latest, equipmentId: stored.id });
         return "ready";
