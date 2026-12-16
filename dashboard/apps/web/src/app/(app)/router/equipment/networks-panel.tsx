@@ -36,10 +36,13 @@ import {
 export function NetworksPanel({
     routerId,
     ports,
+    board,
     homeAutomationOnly = false
 }: {
     routerId: string;
     ports: readonly RosPort[];
+    /** The router's board name, so the port pickers follow its front panel. */
+    board?: string;
     /** Places' view: only the home automation network, nothing else of the router's. */
     homeAutomationOnly?: boolean;
 }) {
@@ -332,6 +335,7 @@ export function NetworksPanel({
                     ) : null}
                     <PortGrid
                         ports={ports}
+                        board={board}
                         label={t("equipment.trunkPorts")}
                         selected={plan.trunkPorts}
                         onToggle={(port) =>
@@ -356,6 +360,7 @@ export function NetworksPanel({
                     ) : null}
                     <PortGrid
                         ports={ports}
+                        board={board}
                         label={t("equipment.serverPort")}
                         selected={plan.serverPort ? [plan.serverPort] : []}
                         onToggle={(port) =>
