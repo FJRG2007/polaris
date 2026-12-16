@@ -304,7 +304,17 @@
             "badAddress": "Escribe una dirección como 10.30.0.1.",
             "gatewayOutside": "La dirección del router tiene que estar dentro de la subred.",
             "ssidTooLong": "Un nombre de Wi-Fi admite como mucho 32 bytes.",
-            "badWifiPassword": "De 8 a 63 caracteres; solo letras, dígitos y símbolos."
+            "badWifiPassword": "De 8 a 63 caracteres; solo letras, dígitos y símbolos.",
+            "poolOutside": "El rango tiene que estar dentro de la subred.",
+            "poolOrder": "El final va antes del inicio.",
+            "poolGateway": "El rango incluye la dirección del router.",
+            "badLease": "Entre 1 minuto y 30 días.",
+            "badDomain": "Escribe un nombre como casa.lan.",
+            "badMac": "Escribe una MAC como 02:00:5E:10:00:01.",
+            "reservationOutside": "Usa una dirección libre de esta subred, no la del router.",
+            "macTaken": "Esta MAC ya está en la lista.",
+            "addressTaken": "Esta dirección ya está en la lista.",
+            "sixNeedsWpa3": "6 GHz exige WPA3."
         },
         "errors": {
             "invalid": "Revisa los campos marcados.",
@@ -399,7 +409,9 @@
             "badAddress": "Escribe una dirección como 1.0.0.1.",
             "badWeight": "De 1 a 10.",
             "probeTaken": "Cada línea necesita su propia dirección de prueba.",
-            "portTaken": "Otra línea usa este puerto."
+            "portTaken": "Otra línea usa este puerto.",
+            "badDistance": "De 1 a 255.",
+            "distanceTaken": "Otra línea tiene esta distancia."
         },
         "dhcpLabel": "DHCP",
         "starlinkName": "Starlink",
@@ -526,7 +538,41 @@
             "listed": "Ya añadido",
             "use": "Usar",
             "useAddress": "Usar {address}"
-        }
+        },
+        "advanced": "Avanzado",
+        "poolFirst": "Inicio del rango",
+        "poolLast": "Fin del rango",
+        "poolAuto": "Automático",
+        "poolHint": "Deja ambos vacíos para repartir el rango habitual de la subred.",
+        "leaseTime": "Tiempo de concesión",
+        "leaseHint": "Cuánto conserva un equipo su dirección antes de pedirla otra vez.",
+        "dnsServers": "Servidores DNS",
+        "dnsHint": "Separados por comas, hasta 4. Vacío: responde el router.",
+        "domain": "Dominio de búsqueda",
+        "ntpServer": "Servidor de hora",
+        "reservations": "Direcciones fijas",
+        "reservationsHint": "Un equipo con esta MAC recibe siempre esta dirección.",
+        "reservationMac": "Dirección MAC",
+        "reservationAddress": "Dirección",
+        "addReservation": "Añadir dirección fija",
+        "bands": "Bandas",
+        "bandsHint": "Ninguna marcada: 2,4 y 5 GHz. 6 GHz exige WPA3.",
+        "bandNames": {
+            "2g": "2,4 GHz",
+            "5g": "5 GHz",
+            "6g": "6 GHz"
+        },
+        "hiddenSsid": "Ocultar el nombre del Wi-Fi",
+        "clientIsolation": "Aislar los equipos entre sí",
+        "distance": "Distancia",
+        "distanceHint": "De 1 a 255, la menor se prueba primero. Vacío: su lugar en la lista.",
+        "peerDns": "DNS de esta línea",
+        "peerDnsHint": "Usar los servidores DNS que entrega esta línea.",
+        "peerDnsKeep": "Dejarlo como está",
+        "peerDnsYes": "Usarlos",
+        "peerDnsNo": "No usarlos",
+        "clampMss": "Ajustar MSS",
+        "clampMssHint": "Para líneas de menos de 1500 bytes, como PPPoE o un túnel."
     },
     "tryAgain": "Reintentar",
     "sites": {

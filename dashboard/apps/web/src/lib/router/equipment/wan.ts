@@ -44,9 +44,26 @@ export const wanSchema = z.object({
     gateway: z.string().trim().regex(IPV4, "badAddress").nullable(),
     probe: z.string().trim().regex(IPV4, "badAddress"),
     /** Share of new connections in load balancing, 1 to 10. */
-    weight: z.number().int().min(1, "badWeight").max(10, "badWeight")
+    weight: z.number().int().min(1, "badWeight").max(10, "badWeight"),
+    /** Advanced. The route's distance, lower is preferred. Null: its place in the list. */
+    distance: z
+        .number()
+        .int("badDistance")
+        .min(1, "badDistance")
+        .max(255, "badDistance")
+        .nullable()
+        .default(null),
+    /** Advanced. Shrinks TCP segments to what the line can carry, for lines under 1500 (PPPoE, tunnels). */
+    clampMss: z.boolean().default(false),
+    /** Advanced, DHCP lines. Whether the router uses the DNS servers the line hands out; null leaves it as it is. */
+    peerDns: z.boolean().nullable().default(null)
 });
 export type RouterWanLine = z.infer<typeof wanSchema>;
+
+/** The distance a line's default route gets: the one chosen, else its place in the list. */
+export function distanceOf(line: Pick<RouterWanLine, "distance">, index: number): number {
+    return line.distance ?? index + 1;
+}
 
 export const wanPlanSchema = z
     .object({
@@ -62,6 +79,16 @@ export const wanPlanSchema = z
                     code: "custom",
                     message: "required",
                     path: ["lines", index, "gateway"]
+                });
+            const distance = distanceOf(line, index);
+            if (
+                line.distance !== null &&
+                plan.lines.some((other, at) => at !== index && distanceOf(other, at) === distance)
+            )
+                context.addIssue({
+                    code: "custom",
+                    message: "distanceTaken",
+                    path: ["lines", index, "distance"]
                 });
             if (earlier.some((other) => other.probe === line.probe))
                 context.addIssue({
@@ -138,7 +165,7 @@ export function wanDesiredState(
             gateway: line.probe,
             "target-scope": "11",
             "check-gateway": "ping",
-            distance: String(index + 1)
+            distance: String(distanceOf(line, index))
         });
         add("/ip/firewall/nat", key, {
             chain: "srcnat",
@@ -150,8 +177,16 @@ export function wanDesiredState(
                 menu: "/ip/dhcp-client",
                 by: "interface",
                 value: line.interface,
-                fields: { "add-default-route": "no", script: dhcpScript(line) },
-                release: { "add-default-route": "yes", script: "" }
+                fields: {
+                    "add-default-route": "no",
+                    script: dhcpScript(line),
+                    ...(line.peerDns === null ? {} : { "use-peer-dns": line.peerDns ? "yes" : "no" })
+                },
+                release: {
+                    "add-default-route": "yes",
+                    script: "",
+                    ...(line.peerDns === null ? {} : { "use-peer-dns": "yes" })
+                }
             });
         if (balanced) {
             add("/routing/table", key, { name: tableOf(line), fib: "" });
@@ -171,6 +206,16 @@ export function wanDesiredState(
     });
 
     const mangle = "/ip/firewall/mangle";
+    for (const line of lines.filter((one) => one.clampMss))
+        add(mangle, `wan:${line.id}:mss`, {
+            chain: "forward",
+            protocol: "tcp",
+            "tcp-flags": "syn",
+            "out-interface": line.interface,
+            action: "change-mss",
+            "new-mss": "clamp-to-pmtu",
+            passthrough: "yes"
+        });
     if (balanced) {
         for (const range of LOCAL_RANGES)
             add("/ip/firewall/address-list", `wan:local:${range}`, {
@@ -261,6 +306,10 @@ const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "in-interface-list",
         "dst-address-list",
         "dst-address-type",
+        "protocol",
+        "tcp-flags",
+        "out-interface",
+        "new-mss",
         "connection-mark",
         "per-connection-classifier",
         "action",

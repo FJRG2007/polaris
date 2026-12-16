@@ -184,6 +184,9 @@ describe("applying Wi-Fi to a controller", () => {
             wpa_mode: "wpa2",
             wpa3_support: false,
             wpa3_transition: false,
+            wlan_bands: ["2g", "5g"],
+            hide_ssid: false,
+            l2_isolation: false,
             networkconf_id: "65a000000000000000000030",
             x_passphrase: "a-long-passphrase"
         });

@@ -26,6 +26,7 @@ import {
     dhcpRange,
     firstHost,
     isHostOf,
+    ipv4ToNumber,
     isUsableCidr,
     normalizeCidr
 } from "@/lib/vpn/networks";
@@ -35,6 +36,13 @@ export const NETWORK_ROLES = ["trusted", "guest", "iot"] as const;
 export type NetworkRole = (typeof NETWORK_ROLES)[number];
 export const WIFI_SECURITY = ["wpa2", "wpa2wpa3", "wpa3"] as const;
 export type WifiSecurity = (typeof WIFI_SECURITY)[number];
+/** The radio bands an access point can broadcast on, as UniFi names them. */
+export const WIFI_BANDS = ["2g", "5g", "6g"] as const;
+export type WifiBand = (typeof WIFI_BANDS)[number];
+export const MAX_RESERVATIONS = 64;
+export const MAX_DNS_SERVERS = 4;
+/** A lease lasts from a minute to thirty days. */
+export const LEASE_MINUTES = { min: 1, max: 43200, default: 30 } as const;
 
 /** A RouterOS interface name as Polaris accepts one: no quoting needed anywhere. */
 const PORT = /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,31}$/;
@@ -45,6 +53,35 @@ export const WIFI_PASSWORD = /^[\x20-\x7e]{8,63}$/;
 const SSID_BYTES = 32;
 
 const port = z.string().trim().regex(PORT, "badPort");
+const address = z.string().trim().regex(IPV4, "badAddress");
+/** A MAC address as RouterOS reports it: uppercase pairs with colons. */
+export function normalizeMac(value: string): string {
+    const hex = value.replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+    return hex.length === 12 ? hex.match(/.{2}/g)!.join(":") : value.trim();
+}
+const DOMAIN =
+    /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+/** A device that always gets the same address from the router. */
+export const reservationSchema = z.object({
+    mac: z
+        .string()
+        .transform(normalizeMac)
+        .refine((value) => /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(value), "badMac"),
+    address
+});
+export type Reservation = z.infer<typeof reservationSchema>;
+
+/** The first and last address handed out. */
+export const poolSchema = z.object({ first: address, last: address });
+export type DhcpPool = z.infer<typeof poolSchema>;
+
+/** A lease length as RouterOS writes it: the largest unit that divides it exactly. */
+export function leaseTime(minutes: number): string {
+    if (minutes % 1440 === 0) return `${minutes / 1440}d`;
+    if (minutes % 60 === 0) return `${minutes / 60}h`;
+    return `${minutes}m`;
+}
 
 export const wifiSchema = z.object({
     ssid: z
@@ -53,7 +90,17 @@ export const wifiSchema = z.object({
         .min(1, "required")
         .regex(NO_CONTROL, "badText")
         .refine((value) => new TextEncoder().encode(value).length <= SSID_BYTES, "ssidTooLong"),
-    security: z.enum(WIFI_SECURITY)
+    security: z.enum(WIFI_SECURITY),
+    /** Empty: the usual 2.4 and 5 GHz. 6 GHz is only offered with WPA3. */
+    bands: z
+        .array(z.enum(WIFI_BANDS))
+        .max(3)
+        .default([])
+        .refine((bands) => new Set(bands).size === bands.length, "duplicate"),
+    /** Not announced: a device has to know the name to join. */
+    hidden: z.boolean().default(false),
+    /** Devices on this Wi-Fi cannot reach each other. */
+    isolation: z.boolean().default(false)
 });
 export type NetworkWifi = z.infer<typeof wifiSchema>;
 
@@ -71,11 +118,54 @@ export const networkSchema = z
         accessPorts: z.array(port).max(32),
         wifi: wifiSchema.nullable(),
         /** Created from Places as the home automation network. */
-        homeAutomation: z.boolean().default(false)
+        homeAutomation: z.boolean().default(false),
+        /** Advanced DHCP. Null: the usual range of the subnet. */
+        pool: poolSchema.nullable().default(null),
+        leaseMinutes: z
+            .number()
+            .int("badLease")
+            .min(LEASE_MINUTES.min, "badLease")
+            .max(LEASE_MINUTES.max, "badLease")
+            .default(LEASE_MINUTES.default),
+        /** Empty: the router answers DNS itself. */
+        dnsServers: z.array(address).max(MAX_DNS_SERVERS).default([]),
+        domain: z
+            .string()
+            .trim()
+            .toLowerCase()
+            .refine((value) => value === "" || DOMAIN.test(value), "badDomain")
+            .default(""),
+        ntpServer: address.or(z.literal("")).default(""),
+        reservations: z.array(reservationSchema).max(MAX_RESERVATIONS).default([])
     })
-    .refine((value) => isHostOf(value.cidr, value.gateway), {
-        message: "gatewayOutside",
-        path: ["gateway"]
+    .superRefine((value, context) => {
+        const issue = (message: string, path: (string | number)[]) =>
+            context.addIssue({ code: "custom", message, path });
+        if (!isHostOf(value.cidr, value.gateway)) issue("gatewayOutside", ["gateway"]);
+        const { pool } = value;
+        if (pool) {
+            const first = ipv4ToNumber(pool.first);
+            const last = ipv4ToNumber(pool.last);
+            if (!isHostOf(value.cidr, pool.first)) issue("poolOutside", ["pool", "first"]);
+            if (!isHostOf(value.cidr, pool.last)) issue("poolOutside", ["pool", "last"]);
+            if (first !== null && last !== null) {
+                const gateway = ipv4ToNumber(value.gateway);
+                if (first > last) issue("poolOrder", ["pool", "last"]);
+                else if (gateway !== null && gateway >= first && gateway <= last)
+                    issue("poolGateway", ["pool"]);
+            }
+        }
+        value.reservations.forEach((one, index) => {
+            if (!isHostOf(value.cidr, one.address) || one.address === value.gateway)
+                issue("reservationOutside", ["reservations", index, "address"]);
+            const earlier = value.reservations.slice(0, index);
+            if (earlier.some((other) => other.mac === one.mac))
+                issue("macTaken", ["reservations", index, "mac"]);
+            if (earlier.some((other) => other.address === one.address))
+                issue("addressTaken", ["reservations", index, "address"]);
+        });
+        if (value.wifi?.bands.includes("6g") && value.wifi.security !== "wpa3")
+            issue("sixNeedsWpa3", ["wifi", "bands"]);
     });
 export type RouterNetwork = z.infer<typeof networkSchema>;
 
@@ -176,8 +266,14 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         role: "iot",
         internet: false,
         accessPorts: [],
-        wifi: { ssid: name, security: "wpa2" },
-        homeAutomation: true
+        wifi: { ssid: name, security: "wpa2", bands: [], hidden: false, isolation: false },
+        homeAutomation: true,
+        pool: null,
+        leaseMinutes: LEASE_MINUTES.default,
+        dnsServers: [],
+        domain: "",
+        ntpServer: "",
+        reservations: []
     };
 }
 
@@ -270,21 +366,32 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
         });
         add("/interface/list/member", key, { list: "LAN", interface: names.vlanInterface });
         if (network.dhcp) {
-            const range = dhcpRange(network.cidr);
+            const range = network.pool ?? dhcpRange(network.cidr);
             add("/ip/pool", key, { name: names.pool, ranges: `${range.first}-${range.last}` });
             add("/ip/dhcp-server", key, {
                 name: names.dhcpServer,
                 interface: names.vlanInterface,
                 "address-pool": names.pool,
+                "lease-time": leaseTime(network.leaseMinutes),
                 disabled: "no"
             });
             add("/ip/dhcp-server/network", key, {
                 address: network.cidr,
                 gateway: network.gateway,
-                "dns-server": network.gateway,
+                "dns-server": network.dnsServers.length
+                    ? network.dnsServers.join(",")
+                    : network.gateway,
+                domain: network.domain,
+                "ntp-server": network.ntpServer,
                 // Always written, so a controller that goes away is cleared too.
                 "dhcp-option": adoption && adopts(network) ? ADOPTION_OPTION : ""
             });
+            for (const one of network.reservations)
+                add("/ip/dhcp-server/lease", `lease:${network.id}:${one.mac}`, {
+                    server: names.dhcpServer,
+                    "mac-address": one.mac,
+                    address: one.address
+                });
         }
         for (const name of network.accessPorts)
             foreign.push({
@@ -404,6 +511,7 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             "/ip/dhcp-server",
             "/ip/dhcp-server/option",
             "/ip/dhcp-server/network",
+            "/ip/dhcp-server/lease",
             filter
         ],
         owned,
@@ -420,7 +528,15 @@ const NETWORK_WRITABLE: Readonly<Record<string, readonly string[]>> = {
     "/ip/address": ["address", "interface"],
     "/interface/list/member": ["list", "interface"],
     "/ip/pool": ["name", "ranges"],
-    "/ip/dhcp-server": ["name", "interface", "address-pool", "disabled"],
-    "/ip/dhcp-server/network": ["address", "gateway", "dns-server", "dhcp-option"],
+    "/ip/dhcp-server": ["name", "interface", "address-pool", "lease-time", "disabled"],
+    "/ip/dhcp-server/network": [
+        "address",
+        "gateway",
+        "dns-server",
+        "domain",
+        "ntp-server",
+        "dhcp-option"
+    ],
+    "/ip/dhcp-server/lease": ["server", "mac-address", "address"],
     "/ip/firewall/filter": FILTER_WRITABLE
 };

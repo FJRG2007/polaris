@@ -304,7 +304,17 @@
             "badAddress": "Enter an address such as 10.30.0.1.",
             "gatewayOutside": "The router's address has to be inside the subnet.",
             "ssidTooLong": "A Wi-Fi name holds at most 32 bytes.",
-            "badWifiPassword": "8 to 63 characters, letters, digits and symbols only."
+            "badWifiPassword": "8 to 63 characters, letters, digits and symbols only.",
+            "poolOutside": "The range has to be inside the subnet.",
+            "poolOrder": "The end comes before the start.",
+            "poolGateway": "The range includes the router's address.",
+            "badLease": "Between 1 minute and 30 days.",
+            "badDomain": "Enter a name such as home.lan.",
+            "badMac": "Enter a MAC address such as 02:00:5E:10:00:01.",
+            "reservationOutside": "Use a free address of this subnet, not the router's.",
+            "macTaken": "This MAC address is already listed.",
+            "addressTaken": "This address is already listed.",
+            "sixNeedsWpa3": "6 GHz needs WPA3."
         },
         "errors": {
             "invalid": "Check the highlighted fields.",
@@ -399,7 +409,9 @@
             "badAddress": "Enter an address such as 1.0.0.1.",
             "badWeight": "1 to 10.",
             "probeTaken": "Each line needs its own probe address.",
-            "portTaken": "Another line uses this port."
+            "portTaken": "Another line uses this port.",
+            "badDistance": "1 to 255.",
+            "distanceTaken": "Another line has this distance."
         },
         "dhcpLabel": "DHCP",
         "starlinkName": "Starlink",
@@ -526,7 +538,41 @@
             "listed": "Already added",
             "use": "Use",
             "useAddress": "Use {address}"
-        }
+        },
+        "advanced": "Advanced",
+        "poolFirst": "Range start",
+        "poolLast": "Range end",
+        "poolAuto": "Automatic",
+        "poolHint": "Leave both empty to hand out the usual range of the subnet.",
+        "leaseTime": "Lease time",
+        "leaseHint": "How long a device keeps its address before asking again.",
+        "dnsServers": "DNS servers",
+        "dnsHint": "Separated by commas, up to 4. Empty: the router answers.",
+        "domain": "Search domain",
+        "ntpServer": "Time server",
+        "reservations": "Fixed addresses",
+        "reservationsHint": "A device with this MAC address always gets this address.",
+        "reservationMac": "MAC address",
+        "reservationAddress": "Address",
+        "addReservation": "Add a fixed address",
+        "bands": "Bands",
+        "bandsHint": "None checked: 2.4 and 5 GHz. 6 GHz needs WPA3.",
+        "bandNames": {
+            "2g": "2.4 GHz",
+            "5g": "5 GHz",
+            "6g": "6 GHz"
+        },
+        "hiddenSsid": "Hide the Wi-Fi name",
+        "clientIsolation": "Isolate devices from each other",
+        "distance": "Distance",
+        "distanceHint": "1 to 255, lower is tried first. Empty: its place in the list.",
+        "peerDns": "DNS from this line",
+        "peerDnsHint": "Use the DNS servers this line hands out.",
+        "peerDnsKeep": "Leave as it is",
+        "peerDnsYes": "Use them",
+        "peerDnsNo": "Do not use them",
+        "clampMss": "Clamp MSS",
+        "clampMssHint": "For lines under 1500 bytes, such as PPPoE or a tunnel."
     },
     "tryAgain": "Try again",
     "sites": {

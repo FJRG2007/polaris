@@ -22,6 +22,7 @@ import { ReadFailure } from "../read-failure";
 import type { RosPort } from "@/lib/router/equipment/routeros";
 import {
     homeAutomationNetwork,
+    LEASE_MINUTES,
     planProblem,
     newNetworkId,
     wifiWithoutTrunk,
@@ -79,7 +80,13 @@ export function NetworksPanel({
             internet: true,
             accessPorts: [],
             wifi: null,
-            homeAutomation: false
+            homeAutomation: false,
+            pool: null,
+            leaseMinutes: LEASE_MINUTES.default,
+            dnsServers: [],
+            domain: "",
+            ntpServer: "",
+            reservations: []
         };
     }
 

@@ -10,6 +10,7 @@ import { useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
+import { AdvancedSection } from "./advanced-section";
 import { ReadFailure } from "../read-failure";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -69,7 +70,10 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                 addressing: wan?.status === "static" ? "static" : "dhcp",
                 gateway: wan?.status === "static" ? wan.gateway : null,
                 probe: DEFAULT_PROBES.find((probe) => !used.has(probe)) ?? "",
-                weight: 1
+                weight: 1,
+                distance: null,
+                clampMss: false,
+                peerDns: null
             }
         ]);
     }
@@ -290,6 +294,76 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                 </Field>
                                             ) : null}
                                         </div>
+                                        <AdvancedSection>
+                                            <Field
+                                                id={`wan-distance-${line.id}`}
+                                                label={t("equipment.distance")}
+                                                error={issue(index, "distance")}
+                                                hint={t("equipment.distanceHint")}
+                                            >
+                                                <ui.Input
+                                                    id={`wan-distance-${line.id}`}
+                                                    className="font-mono"
+                                                    inputMode="numeric"
+                                                    placeholder={String(index + 1)}
+                                                    value={line.distance === null ? "" : String(line.distance)}
+                                                    onChange={(event) =>
+                                                        edit(index, {
+                                                            distance:
+                                                                Number(
+                                                                    event.target.value.replace(/\D/g, "")
+                                                                ) || null
+                                                        })
+                                                    }
+                                                />
+                                            </Field>
+                                            {line.addressing === "dhcp" ? (
+                                                <Field
+                                                    id={`wan-dns-${line.id}`}
+                                                    label={t("equipment.peerDns")}
+                                                    hint={t("equipment.peerDnsHint")}
+                                                >
+                                                    <ui.Select
+                                                        id={`wan-dns-${line.id}`}
+                                                        aria-label={t("equipment.peerDns")}
+                                                        value={
+                                                            line.peerDns === null
+                                                                ? "keep"
+                                                                : line.peerDns
+                                                                  ? "yes"
+                                                                  : "no"
+                                                        }
+                                                        onValueChange={(value) =>
+                                                            edit(index, {
+                                                                peerDns:
+                                                                    value === "keep"
+                                                                        ? null
+                                                                        : value === "yes"
+                                                            })
+                                                        }
+                                                        options={[
+                                                            { value: "keep", label: t("equipment.peerDnsKeep") },
+                                                            { value: "yes", label: t("equipment.peerDnsYes") },
+                                                            { value: "no", label: t("equipment.peerDnsNo") }
+                                                        ]}
+                                                    />
+                                                </Field>
+                                            ) : null}
+                                            <label className="flex min-w-0 items-center gap-2 text-sm sm:col-span-2">
+                                                <ui.Checkbox
+                                                    checked={line.clampMss}
+                                                    onChange={(event) =>
+                                                        edit(index, { clampMss: event.target.checked })
+                                                    }
+                                                />
+                                                <span className="min-w-0">
+                                                    {t("equipment.clampMss")}
+                                                    <span className="block text-xs text-muted-foreground">
+                                                        {t("equipment.clampMssHint")}
+                                                    </span>
+                                                </span>
+                                            </label>
+                                        </AdvancedSection>
                                         <div className="flex min-w-0 flex-wrap items-center gap-2">
                                             {live ? <LineBadge wan={live} t={t} /> : null}
                                             {behindCarrierNat(live?.address ?? null) ? (
@@ -427,6 +501,8 @@ const WAN_PROBLEMS = [
     "badPort",
     "badAddress",
     "badWeight",
+    "badDistance",
+    "distanceTaken",
     "probeTaken",
     "portTaken"
 ] as const;

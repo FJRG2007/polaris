@@ -250,7 +250,7 @@ describe("the records a plan needs", () => {
 
     it("gives a dedicated port back to the bridge's default once its network is gone", () => {
         const after = applied(ROUTER, diff(desired, ROUTER));
-        const next = desiredState({ ...plan, networks: [guest] }, context);
+        const next = desiredState({ ...plan, networks: [plan.networks[1]!] }, context);
         const ops = diff(
             { ...next, foreign: [...next.foreign, ...released(desired, next)] },
             after

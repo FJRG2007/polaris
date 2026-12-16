@@ -244,6 +244,9 @@ function idOf(data: readonly unknown[]): string {
     return first._id;
 }
 
+/** What a Wi-Fi network broadcasts on when no band is chosen. */
+const DEFAULT_BANDS = ["2g", "5g"];
+
 function wlanBody(network: RouterNetwork, networkconfId: string, password: string | undefined) {
     const security = network.wifi!.security;
     return {
@@ -253,6 +256,9 @@ function wlanBody(network: RouterNetwork, networkconfId: string, password: strin
         wpa_mode: "wpa2",
         wpa3_support: security !== "wpa2",
         wpa3_transition: security === "wpa2wpa3",
+        wlan_bands: network.wifi!.bands.length ? network.wifi!.bands : DEFAULT_BANDS,
+        hide_ssid: network.wifi!.hidden,
+        l2_isolation: network.wifi!.isolation,
         networkconf_id: networkconfId,
         ...(password ? { x_passphrase: password } : {})
     };
