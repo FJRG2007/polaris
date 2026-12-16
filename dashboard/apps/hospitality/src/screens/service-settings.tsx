@@ -3,7 +3,7 @@
 /**
  * How the venue serves: the steps it uses (how the stations prepare - on the
  * kitchen screen, printing the ticket only, or no kitchen - the pass, cleaning
- * a table after it pays) and its stations - each kitchen and bar, the rooms it
+ * a table after it pays, firing a course by prep time) and its stations - each kitchen and bar, the rooms it
  * serves, how it prepares if not as the venue does, and the venue's own (a
  * pizza oven). Each change saves on its own, shown at once and put back if the
  * server refuses it.
@@ -18,10 +18,13 @@ import { useCallback, useEffect, useState } from "react";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
 import { Button, Checkbox, Input, Select, Switch, cn, useToast } from "@polaris/ui";
 import { PREP_MODES, STATION_KINDS, type PrepMode, type ServiceSteps, type Station, type StationKind, type StationPrepMode } from "../model/stations";
+import { fireByPrepAt, type StationFire } from "../model/fire-by-prep";
 import { readStationsAction, removeStationAction, saveStationAction, setPrepModeAction, setStepAction } from "../actions/stations";
 
 /** The steps that are a plain on/off; preparation is a choice of three. */
-const STEPS = ["pass", "cleaning"] as const;
+const STEPS = ["pass", "cleaning", "fire"] as const;
+/** The key of each step in the venue's steps. */
+const STEP_KEY = { pass: "pass", cleaning: "cleaning", fire: "fireByPrep" } as const;
 /** A station's choice as the select holds it: "venue" is the stored empty value. */
 const STATION_CHOICES = ["venue", "screen", "print"] as const;
 
@@ -40,7 +43,7 @@ export function ServicePanel({ venueId }: { venueId: string }) {
     const switchStep = (step: (typeof STEPS)[number], on: boolean) => {
         if (!view) return;
         const before = view.steps;
-        setView({ ...view, steps: { ...before, [step]: on } });
+        setView({ ...view, steps: { ...before, [STEP_KEY[step]]: on } });
         unwrap(() => setStepAction({ venueId, step, on }), t("errors.saveFailed"))
             .then((answer) => setView((v) => v && { ...v, steps: answer.steps }))
             .catch((caught: Error) => {
@@ -119,6 +122,7 @@ export function ServicePanel({ venueId }: { venueId: string }) {
                     station={editing === "new" ? null : editing}
                     rooms={view.rooms}
                     venueMode={view.steps.prepMode}
+                    venueFire={view.steps.fireByPrep}
                     canRemove={view.stations.length > 1}
                     onClose={() => setEditing(null)}
                     onSaved={() => {
@@ -133,7 +137,7 @@ export function ServicePanel({ venueId }: { venueId: string }) {
 
 function StepSwitch(props: { step: (typeof STEPS)[number]; steps: ServiceSteps; onChange: (step: (typeof STEPS)[number], on: boolean) => void }) {
     const t = useHospitalityT();
-    const on = props.steps[props.step];
+    const on = props.steps[STEP_KEY[props.step]];
     return (
         <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
             <span className="min-w-0">
@@ -150,6 +154,7 @@ function StationDialog(props: {
     station: Station | null;
     rooms: ReadonlyArray<{ id: string; name: string }>;
     venueMode: PrepMode;
+    venueFire: boolean;
     canRemove: boolean;
     onClose: () => void;
     onSaved: () => void;
@@ -162,6 +167,7 @@ function StationDialog(props: {
     const [kind, setKind] = useState<StationKind>(s?.kind ?? "kitchen");
     const [roomIds, setRoomIds] = useState<string[]>(() => [...(s?.roomIds ?? [])]);
     const [prepMode, setPrepMode] = useState<StationPrepMode>(s?.prepMode ?? "");
+    const [fire, setFire] = useState<StationFire>(s?.fireByPrep ?? "");
     const [removing, setRemoving] = useState(false);
     // A kitchen or a bar may stay unnamed (it reads "Kitchen"); a station of the venue's own needs one.
     const ready = kind !== "other" || name.trim() !== "";
@@ -187,7 +193,7 @@ function StationDialog(props: {
                 ) : undefined
             }
             submit={() =>
-                unwrap(() => saveStationAction({ venueId: props.venueId, id, name: name.trim(), kind, roomIds, prepMode }), t("errors.saveFailed")).then(props.onSaved)
+                unwrap(() => saveStationAction({ venueId: props.venueId, id, name: name.trim(), kind, roomIds, prepMode, fireByPrep: fire }), t("errors.saveFailed")).then(props.onSaved)
             }
         >
             <Field label={kind === "other" ? `${t("stations.name")} *` : t("stations.name")}>
@@ -209,6 +215,21 @@ function StationDialog(props: {
                         }))}
                     />
                     <span className={HINT}>{t("stations.prepModeHint")}</span>
+                </Field>
+            ) : null}
+            {props.venueMode === "screen" ? (
+                <Field label={t("stations.fire")}>
+                    <Select
+                        value={fire || "venue"}
+                        aria-label={t("stations.fire")}
+                        onValueChange={(value) => setFire(value === "venue" ? "" : (value as StationFire))}
+                        options={[
+                            { value: "venue", label: t(fireByPrepAt(undefined, props.venueFire) ? "stations.fireChoices.venueOn" : "stations.fireChoices.venueOff") },
+                            { value: "on", label: t("stations.fireChoices.on") },
+                            { value: "off", label: t("stations.fireChoices.off") }
+                        ]}
+                    />
+                    <span className={HINT}>{t("stations.fireHint")}</span>
                 </Field>
             ) : null}
             {props.rooms.length > 1 ? (

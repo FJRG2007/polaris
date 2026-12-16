@@ -147,7 +147,10 @@
         "openPriceHint": "La caja pide el importe cada vez, como en Varios.",
         "openPriceShort": "Precio libre",
         "route": "Se hace en",
-        "routeCategory": "Como su familia ({route})"
+        "routeCategory": "Como su familia ({route})",
+        "prepMinutes": "Preparación (min)",
+        "prepNone": "Sin tiempo",
+        "prepHint": "Opcional. Se usa al marchar por tiempo de preparación."
     },
     "category": {
         "new": "Nueva familia",
@@ -236,7 +239,15 @@
             "screen": "Pantalla de cocina",
             "print": "Solo imprimir comanda"
         },
-        "prepModeHint": "Por ejemplo, la barra solo imprime y la cocina usa su pantalla."
+        "prepModeHint": "Por ejemplo, la barra solo imprime y la cocina usa su pantalla.",
+        "fire": "Marcha por tiempo",
+        "fireChoices": {
+            "venueOn": "Como el local: sí",
+            "venueOff": "Como el local: no",
+            "on": "Sí",
+            "off": "No"
+        },
+        "fireHint": "Los platos cortos esperan para que el tiempo termine junto."
     },
     "prices": {
         "title": "Cambiar precios",
@@ -633,7 +644,25 @@
         "recall": "Reabrir",
         "paceSummary": "{bumps, plural, one {# plato listo} other {# platos listos}} en la última hora, normalmente en {count} min.",
         "paceQuiet": "No se ha marcado nada en la última hora.",
-        "paceCount": "{count, plural, one {# hecho} other {# hechos}}"
+        "paceCount": "{count, plural, one {# hecho} other {# hechos}}",
+        "partOf": "Parte de {name}",
+        "pinned": "Fijada a {name}",
+        "keys": "Teclas de cocina",
+        "keysTitle": "Teclas de cocina",
+        "keysHint": "Define las teclas de un teclado de cocina en este equipo. Lo que escribes en un campo nunca se toma.",
+        "keyActions": {
+            "next": "Siguiente",
+            "previous": "Anterior",
+            "bump": "Marcar la elegida",
+            "undo": "Deshacer lo último",
+            "scrollDown": "Bajar",
+            "scrollUp": "Subir"
+        },
+        "keyListening": "Pulsa una tecla...",
+        "keyAdd": "Añadir",
+        "keyReset": "Restablecer {action}",
+        "keysDigits": "Las teclas 1-9 y 0 eligen las comandas 1 a 10.",
+        "keysResetAll": "Restablecer todas"
     },
     "till": {
         "zPinTitle": "Cierre con encargado",
@@ -907,6 +936,15 @@
             "discountShort": "Desc. máx. {max}%",
             "openTablesReached": "Este dispositivo ya tiene {max} mesas abiertas. Cierra una o pide a un encargado que suba su límite.",
             "discountOver": "Este dispositivo puede dar como mucho un {max}% de descuento. Pide a un encargado que suba su límite."
+        },
+        "pin": {
+            "title": "Partida de {name}",
+            "station": "Partida",
+            "every": "Todas",
+            "hint": "La pantalla muestra solo esa partida y oculta el selector.",
+            "pinned": "Fijada a una partida",
+            "menu": "Fijar a una partida",
+            "notScreen": "Solo una pantalla de cocina se fija a una partida."
         }
     },
     "link": {
@@ -2149,7 +2187,12 @@
         "lineCooking": "Aún en marcha",
         "nothingReady": "Nada listo aún",
         "serveAll": "Servido",
-        "serveReady": "Servir {count} listos"
+        "serveReady": "Servir {count} listos",
+        "firesIn": "Marcha en {count} min",
+        "fireNow": "{count, plural, one {Marchar ya} other {Marchar # ya}}",
+        "lineHeld": "Listo, esperando al resto del plato",
+        "lineWaiting": "En espera de su hora",
+        "dishWaiting": "Falta {stations}"
     },
     "messages": {
         "incoming": "Mensajes",
@@ -3359,7 +3402,12 @@
         "printOnlyHint": "Las comandas solo se imprimen en las partidas: aquí no se sigue nada.",
         "printOnlyStation": "Esta partida solo imprime sus comandas, así que no llegan aquí.",
         "change": "Cambiar en Ajustes",
-        "askManager": "Un encargado puede cambiarlo en Ajustes."
+        "askManager": "Un encargado puede cambiarlo en Ajustes.",
+        "fire": {
+            "title": "Marcha por tiempo",
+            "on": "Los platos de un tiempo se retienen para terminar juntos. Las comandas se imprimen al enviar.",
+            "off": "Cada plato va a su partida en cuanto se envía."
+        }
     },
     "barTabs": {
         "new": "Cuenta de barra",

@@ -27,6 +27,13 @@
  * usually take is marked "Behind" (`model/kitchen-stats`). A new ticket and a
  * new message chime unless the sound is off on this device, and the screen
  * stays awake while it is shown.
+ *
+ * A bump bar (or any keyboard) works the screen: select the next or previous
+ * ticket, bump the selected one, recall the last bump, scroll (`./bump-bar`).
+ * A display pinned to one station by a manager shows only it and no picker.
+ * A dish held back to finish with its course (fire by prep time) is not here
+ * until its release time; the screen reads again when the next one is due.
+ * A part of a dish made at another station names the dish.
  */
 
 import { TOUCH } from "./touch";
@@ -52,6 +59,8 @@ import { OrderTypeBand } from "./order-type-band";
 import { orderTypeOf } from "../model/order-type";
 import type { StationChoice } from "../model/stations";
 import { byCourse, courseKey } from "../model/courses";
+import { moveSelection, selectionAfter } from "../model/bump-bar";
+import { KeysButton, SELECTED_RING, scrollPage, useBumpBar, useKeyMap, useScrollIntoView } from "./bump-bar";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 
 function minutesSince(iso: string, now: number): number {
@@ -64,7 +73,13 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
     const toast = useToast();
     const [mode] = useHospitalityMode();
     const [venueId, setVenueId] = useState<string | null>(null);
-    const [station, setStation] = useState<string>(() => readCache<string>("station") ?? "all");
+    // The station a manager pinned this display to ("" none): it shows only that one, and no picker.
+    const [pinned, setPinned] = useState<string>(() => readCache<string>("pinned") ?? "");
+    const [station, setStation] = useState<string>(() => readCache<string>("pinned") || readCache<string>("station") || "all");
+    const [keys, setKeys] = useKeyMap();
+    const [selected, setSelected] = useState<string | null>(null);
+    // When the next dish held back for its prep time is let out: the screen reads again then.
+    const [nextRelease, setNextRelease] = useState<string | null>(null);
     // What the screen last showed, kept across a reload: the kitchen keeps cooking while the server is away.
     const [tickets, setTickets] = useState<KitchenTicket[] | null>(() => readCache<KitchenTicket[]>(`kitchen:${station}`));
     const [undo, setUndo] = useState<string[] | null>(null);
@@ -113,6 +128,10 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                 setPrepOn(answer.prepStep !== false);
                 setPrintOnly(answer.printOnly ?? []);
                 setVenuePrints(answer.prepMode === "print");
+                setNextRelease(answer.nextRelease ?? null);
+                setPinned(answer.pinned ?? "");
+                writeCache("pinned", answer.pinned ?? "");
+                if (answer.pinned) setStation(answer.pinned);
                 if (answer.stations) {
                     setStations(answer.stations);
                     writeCache("stations", answer.stations);
@@ -124,6 +143,13 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
     const queue = useOfflineQueue(load, () => undefined);
+    useEffect(() => {
+        if (!nextRelease) return;
+        // A little after it is due, never sooner than a second and never past what a timer can hold.
+        const wait = Math.min(Math.max(Date.parse(nextRelease) - Date.now() + 1_000, 1_000), 2_147_000_000);
+        const timer = setTimeout(load, wait);
+        return () => clearTimeout(timer);
+    }, [nextRelease, load]);
     useEffect(() => {
         const timer = setInterval(() => setNow(Date.now()), 30_000);
         return () => clearInterval(timer);
@@ -149,6 +175,25 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
             });
     };
 
+    const ids = (tickets ?? []).map((x) => x.orderId);
+    useScrollIntoView(selected, "data-ticket");
+    useBumpBar(keys, (press) => {
+        if (press.type === "next" || press.type === "previous") setSelected(moveSelection(ids, selected, press.type === "next" ? 1 : -1));
+        else if (press.type === "pick") setSelected(ids[press.index] ?? selected);
+        else if (press.type === "scrollDown" || press.type === "scrollUp") scrollPage(document.querySelector("[data-kitchen-tickets]"), press.type === "scrollDown" ? 1 : -1);
+        else if (press.type === "undo") {
+            if (undo) {
+                bump(undo, false);
+                setUndo(null);
+            }
+        } else if (selected) {
+            const ticket = tickets?.find((x) => x.orderId === selected);
+            if (!ticket) return;
+            setSelected(selectionAfter(ids, selected));
+            bump(ticket.lines.map((l) => l.id), true);
+        }
+    });
+
     return (
         // The heading and station picker stay put; only the tickets scroll, so a cook never loses the station.
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -157,6 +202,11 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                     {t("tabs.kitchen")}
                     {tickets && tickets.length > 0 ? <span className={cn(settingType.small, "ms-2 font-normal text-muted-foreground tabular-nums 2xl:text-lg")}>{t("kitchen.count", { count: tickets.length })}</span> : null}
                 </h1>
+                {pinned ? (
+                    <span className="max-w-44 shrink-0 truncate rounded-md border px-3 py-2 text-sm font-medium" title={t("kitchen.pinned", { name: stations.find((s) => s.key === pinned)?.label ?? pinned })}>
+                        {stations.find((s) => s.key === pinned)?.label ?? pinned}
+                    </span>
+                ) : (
                 <div className="w-44 shrink-0">
                 <Select
                     aria-label={t("kitchen.station")}
@@ -177,6 +227,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                     ]}
                 />
                 </div>
+                )}
                 {pace?.dishes.length ? (
                     <Button className={TOUCH} variant="ghost" onClick={() => setTimesOpen(true)} aria-label={t("kitchen.paceOpen")}>
                         <Timer aria-hidden />
@@ -186,6 +237,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                 <Button className={TOUCH} variant="ghost" aria-pressed={sound} aria-label={sound ? t("kitchen.soundOn") : t("kitchen.soundOff")} title={sound ? t("kitchen.soundOn") : t("kitchen.soundOff")} onClick={() => setSound(!sound)}>
                     {sound ? <Bell aria-hidden /> : <BellOff aria-hidden />}
                 </Button>
+                <KeysButton map={keys} onChange={setKeys} />
                 <MessageButton venueId={venueId} at={at} messages={messages} onSent={load} />
                 <SoldOutButton venueId={venueId} />
                 <RecentBumpsButton venueId={venueId} station={station} onRecall={(lineIds) => bump(lineIds, false)} />
@@ -219,8 +271,11 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                         return (
                             <article
                                 key={ticket.orderId}
+                                data-ticket={ticket.orderId}
+                                aria-current={selected === ticket.orderId || undefined}
                                 className={cn(
                                     "flex max-h-[80dvh] min-w-0 flex-col overflow-hidden rounded-lg border bg-background shadow-sm",
+                                    selected === ticket.orderId && SELECTED_RING,
                                     waited >= 20 ? "border-danger-solid" : waited >= 10 ? "border-warning-solid" : "border-border"
                                 )}
                                 aria-label={ticket.table}
@@ -264,7 +319,11 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                                         <li key={line.id}>
                                             <button
                                                 type="button"
-                                                onClick={() => bump([line.id], true)}
+                                                onClick={(e) => {
+                                                    // Focus must not stay on a button: Enter would bump on it instead of the bump bar.
+                                                    e.currentTarget.blur();
+                                                    bump([line.id], true);
+                                                }}
                                                 className={cn("flex w-full min-w-0 items-start gap-3 border-b border-border/60 px-3 text-start transition-colors hover:bg-muted/40", mode === "basic" ? "min-h-14 py-3 text-lg 2xl:text-2xl" : "min-h-11 py-2 2xl:min-h-14 2xl:text-2xl")}
                                             >
                                                 <span className="w-7 shrink-0 text-end font-bold tabular-nums 2xl:w-10">{line.quantity}</span>
@@ -275,6 +334,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                                                         {line.remake ? <span className="shrink-0 rounded bg-warning-soft px-1 text-xs font-bold text-warning-ink 2xl:text-base">{t("remake.badge")}</span> : null}
                                                     </span>
                                                     {line.set ? <span className="truncate border-s-2 border-primary ps-1 text-xs font-medium text-foreground 2xl:text-lg" title={line.set}>{t("setMenu.ticket", { name: line.set })}</span> : null}
+                                                    {line.dish ? <span className="truncate border-s-2 border-primary ps-1 text-xs font-medium text-foreground 2xl:text-lg" title={line.dish}>{t("kitchen.partOf", { name: line.dish })}</span> : null}
                                                     <ClashMark clash={line.clash ?? []} />
                                                     {line.modifiers.length ? <span className="text-sm text-muted-foreground 2xl:text-xl">{line.modifiers.join(", ")}</span> : null}
                                                     {line.note ? <span className="text-sm font-medium text-warning-ink 2xl:text-xl">{line.note}</span> : null}

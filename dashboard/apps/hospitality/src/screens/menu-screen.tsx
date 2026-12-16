@@ -11,6 +11,7 @@
  */
 
 import { DIRECT_ROUTE, defaultRoute, type StationChoice } from "../model/stations";
+import { MAX_PREP_MINUTES } from "../model/fire-by-prep";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, Layers, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Printer, Trash2, Upload } from "lucide-react";
@@ -748,6 +749,10 @@ function ProductDialog(props: {
     ];
     const [description, setDescription] = useState(p?.description ?? "");
     const [sku, setSku] = useState(p?.sku ?? "");
+    // Minutes it takes to make, for firing a course by prep time; empty: not timed.
+    const [prepMinutes, setPrepMinutes] = useState(p?.prepMinutes ? String(p.prepMinutes) : "");
+    const prep = /^\d+$/.test(prepMinutes.trim()) ? Number(prepMinutes.trim()) : prepMinutes.trim() === "" ? null : undefined;
+    const prepValid = prep === null || (prep !== undefined && prep >= 1 && prep <= MAX_PREP_MINUTES);
     // Null follows the category ("Drinks" go to the bar); set, this product goes elsewhere (a tapa already on the counter: served directly).
     const [route, setRoute] = useState<string | null>(p?.station ?? null);
     const categoryRoute = props.categories.find((c) => c.id === categoryId)?.station ?? "kitchen";
@@ -796,10 +801,10 @@ function ProductDialog(props: {
         [existing, p?.id, categoryId, name, sku]
     );
     const unresolved = duplicates.length > 0 && !keepBoth;
-    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && (asSet ? setCheck.ok : groupCheck.ok) && extras.ok && (!asSet || groupCheck.ok);
+    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && (asSet ? setCheck.ok : groupCheck.ok) && extras.ok && (!asSet || groupCheck.ok) && prepValid;
     const categoryName = (id: string) => props.categories.find((c) => c.id === id)?.name ?? "";
     // A copy is made of the product as saved: with changes typed here, Duplicate waits for Save.
-    const snapshot = JSON.stringify([name, categoryId, price, tax, description, sku, imageUrl, allergens, translations, schedule, groups, courses, openPrice, extras.snapshot]);
+    const snapshot = JSON.stringify([name, categoryId, price, tax, description, sku, prepMinutes, imageUrl, allergens, translations, schedule, groups, courses, openPrice, extras.snapshot]);
     const [saved] = useState(snapshot);
     const dirty = snapshot !== saved;
     return (
@@ -839,6 +844,8 @@ function ProductDialog(props: {
                             allergens: asSet ? [] : allergens,
                             sku: sku || null,
                             station: route,
+                            // A screen from before prep times (no field on a cached product) leaves it as it is.
+                            ...(p && p.prepMinutes === undefined && prep === null ? {} : { prepMinutes: prepValid ? prep : null }),
                             imageUrl: imageUrl || null,
                             // A set menu's own options are add-ons on the whole menu (a wine pairing).
                             modifiers: toGroups(groups),
@@ -934,6 +941,10 @@ function ProductDialog(props: {
                     />
                 </Field>
             </div>
+            <Field label={t("product.prepMinutes")}>
+                <Input className="w-28" inputMode="numeric" value={prepMinutes} maxLength={3} aria-invalid={!prepValid} placeholder={t("product.prepNone")} onChange={(e) => setPrepMinutes(e.target.value)} />
+                <span className={settingType.hint}>{t("product.prepHint")}</span>
+            </Field>
             <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium">{t("product.image")}</span>
                 <PictureField value={imageUrl} onChange={setImageUrl} query={name} />

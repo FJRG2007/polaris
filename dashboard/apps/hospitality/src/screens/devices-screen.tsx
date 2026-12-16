@@ -15,6 +15,7 @@ import { readMenuAction } from "../actions/catalog";
 import { useHospitalityLive } from "./live-client";
 import { LanAddressPanel } from "./lan-address";
 import { DeviceLimitsDialog } from "./device-limits-dialog";
+import { DeviceStationDialog } from "./device-station-dialog";
 import { LoadFailed, NoVenue } from "./states";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -23,8 +24,8 @@ import { unwrap, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import type { StaffMode } from "../model/staff-mode";
 import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
-import { ChefHat, Gauge, Link2, Loader2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
-import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceLimitsAction, setDeviceRoleAction } from "../actions/devices";
+import { ChefHat, Gauge, Link2, Pin, Loader2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
+import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceLimitsAction, setDeviceRoleAction, setDeviceStationAction } from "../actions/devices";
 import {
     Badge,
     Button,
@@ -81,6 +82,7 @@ export function DevicesScreen() {
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
     const [revoking, setRevoking] = useState<DeviceView | null>(null);
     const [limiting, setLimiting] = useState<DeviceView | null>(null);
+    const [pinning, setPinning] = useState<DeviceView | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
     // A code approved here whose device has not collected its token yet: the ids listed when it was approved.
     const [waiting, setWaiting] = useState<{ name: string; known: ReadonlySet<string>; since: number } | null>(null);
@@ -149,6 +151,15 @@ export function DevicesScreen() {
         setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, ...limits } : d)));
         unwrap(() => setDeviceLimitsAction({ id: device.id, ...limits }), t("errors.saveFailed")).catch((caught: Error) => {
             setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, ...restore } : d)));
+            fail(caught);
+        });
+    };
+    /** Optimistic: the row shows the pin at once and goes back if the server refuses. */
+    const pinTo = (device: DeviceView, stationId: string | null) => {
+        setPinning(null);
+        setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, stationId } : d)));
+        unwrap(() => setDeviceStationAction({ id: device.id, stationId }), t("errors.saveFailed")).catch((caught: Error) => {
+            setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, stationId: device.stationId } : d)));
             fail(caught);
         });
     };
@@ -254,6 +265,11 @@ export function DevicesScreen() {
                                                                 {limitsText(d)}
                                                             </button>
                                                         ) : null}
+                                                        {d.role === "kds" && d.stationId ? (
+                                                            <button type="button" className={cn(HINT, "block max-w-full truncate text-start hover:underline")} onClick={() => setPinning(d)}>
+                                                                {t("devices.pin.pinned")}
+                                                            </button>
+                                                        ) : null}
                                                         {venue && STAFFED.has(d.role) ? <p className={cn(HINT, "truncate")}>{t("devices.staffMode", { mode: t(`staff.modes.${venue.staffMode}`) })}</p> : null}
                                                         {/* On a handheld the role goes under the name, so the name keeps the row's width. */}
                                                         <div className="mt-1 w-40 max-w-full sm:hidden">
@@ -285,6 +301,11 @@ export function DevicesScreen() {
                                                         <DropdownMenuItem onSelect={() => setLimiting(d)}>
                                                             <Gauge aria-hidden /> {t("devices.limits.menu")}
                                                         </DropdownMenuItem>
+                                                        {d.role === "kds" ? (
+                                                            <DropdownMenuItem onSelect={() => setPinning(d)}>
+                                                                <Pin aria-hidden /> {t("devices.pin.menu")}
+                                                            </DropdownMenuItem>
+                                                        ) : null}
                                                         <DropdownMenuItem className="text-danger" onSelect={() => setRevoking(d)}>
                                                             <Unlink aria-hidden /> {t("devices.unlink")}
                                                         </DropdownMenuItem>
@@ -327,6 +348,7 @@ export function DevicesScreen() {
                 </Dialog>
             ) : null}
             {limiting ? <DeviceLimitsDialog device={limiting} onClose={() => setLimiting(null)} onSave={(limits) => changeLimits(limiting, limits)} /> : null}
+            {pinning && venueId ? <DeviceStationDialog device={pinning} venueId={venueId} onClose={() => setPinning(null)} onSave={(stationId) => pinTo(pinning, stationId)} /> : null}
             {revoking ? (
                 <Dialog open onOpenChange={(open) => !open && setRevoking(null)}>
                     <DialogContent className="sm:max-w-sm">

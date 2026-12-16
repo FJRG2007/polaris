@@ -147,7 +147,10 @@
         "openPriceHint": "The till asks the amount each time, like a Misc item.",
         "openPriceShort": "Price at sale",
         "route": "Made at",
-        "routeCategory": "Same as its category ({route})"
+        "routeCategory": "Same as its category ({route})",
+        "prepMinutes": "Prep time (min)",
+        "prepNone": "Not timed",
+        "prepHint": "Optional. Used when firing a course by prep time."
     },
     "category": {
         "new": "New category",
@@ -236,7 +239,15 @@
             "screen": "Kitchen screen",
             "print": "Print the ticket only"
         },
-        "prepModeHint": "For example, the bar prints only while the kitchen uses its screen."
+        "prepModeHint": "For example, the bar prints only while the kitchen uses its screen.",
+        "fire": "Fire by prep time",
+        "fireChoices": {
+            "venueOn": "Like the venue: on",
+            "venueOff": "Like the venue: off",
+            "on": "On",
+            "off": "Off"
+        },
+        "fireHint": "Shorter dishes wait so the course finishes together."
     },
     "prices": {
         "title": "Change prices",
@@ -633,7 +644,25 @@
         "recall": "Recall",
         "paceSummary": "{bumps, plural, one {# dish} other {# dishes}} ready in the last hour, usually in {count} min.",
         "paceQuiet": "Nothing was bumped in the last hour.",
-        "paceCount": "{count, plural, one {# made} other {# made}}"
+        "paceCount": "{count, plural, one {# made} other {# made}}",
+        "partOf": "Part of {name}",
+        "pinned": "Pinned to {name}",
+        "keys": "Bump bar keys",
+        "keysTitle": "Bump bar keys",
+        "keysHint": "Set the keys of a bump bar or keyboard on this device. Typing in a field is never taken.",
+        "keyActions": {
+            "next": "Next ticket",
+            "previous": "Previous ticket",
+            "bump": "Bump selected",
+            "undo": "Undo last bump",
+            "scrollDown": "Scroll down",
+            "scrollUp": "Scroll up"
+        },
+        "keyListening": "Press a key...",
+        "keyAdd": "Add key",
+        "keyReset": "Reset {action}",
+        "keysDigits": "Number keys 1-9 and 0 select tickets 1 to 10.",
+        "keysResetAll": "Reset all keys"
     },
     "till": {
         "openTitle": "Open the till",
@@ -907,6 +936,15 @@
             "discountShort": "Max {max}% off",
             "openTablesReached": "This device already has {max} open tables. Close one or ask a manager to raise its limit.",
             "discountOver": "This device can give at most {max}% off. Ask a manager to raise its limit."
+        },
+        "pin": {
+            "title": "Station of {name}",
+            "station": "Station",
+            "every": "Every station",
+            "hint": "The screen shows only this station and hides the station picker.",
+            "pinned": "Pinned to one station",
+            "menu": "Pin to a station",
+            "notScreen": "Only a kitchen screen can be pinned to a station."
         }
     },
     "link": {
@@ -2149,7 +2187,12 @@
         "lineCooking": "Still cooking",
         "nothingReady": "Nothing ready yet",
         "serveAll": "Served",
-        "serveReady": "Serve {count} ready"
+        "serveReady": "Serve {count} ready",
+        "firesIn": "Fires in {count} min",
+        "fireNow": "{count, plural, one {Fire now} other {Fire all # now}}",
+        "lineHeld": "Ready, waiting for the rest of the dish",
+        "lineWaiting": "Held for its time",
+        "dishWaiting": "Waiting for {stations}"
     },
     "messages": {
         "incoming": "Messages",
@@ -3359,7 +3402,12 @@
         "printOnlyHint": "Orders only print at the stations, so nothing is tracked here.",
         "printOnlyStation": "This station only prints its orders, so they do not come here.",
         "change": "Change in Settings",
-        "askManager": "A manager can change it in Settings."
+        "askManager": "A manager can change it in Settings.",
+        "fire": {
+            "title": "Fire by prep time",
+            "on": "A course's dishes are held so they finish together. Tickets still print when sent.",
+            "off": "Every dish goes to its station as soon as it is sent."
+        }
     },
     "barTabs": {
         "new": "Tab at the bar",
