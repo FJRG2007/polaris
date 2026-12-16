@@ -214,11 +214,14 @@ export async function applyToRouter(
         }),
         wanDesiredState(previous.wan, gateways)
     );
-    return applyDesired(
+    const outcome = await applyDesired(
         router,
         { ...next, foreign: [...next.foreign, ...released(before, next)] },
         reconnect
     );
+    // Pages of a portal that went away are removed only once the change holds.
+    if (routerId) await syncPortalFiles(router, routerId, plan, wasPortal, true).catch(() => "");
+    return outcome;
 }
 
 /**
@@ -233,7 +236,6 @@ export async function applyDesired(
 ): Promise<RouterApplyOutcome> {
     const ops = diff(desired, await readCurrent(router, menusOf(desired)));
     if (ops.length === 0) {
-        if (routerId) await syncPortalFiles(router, routerId, plan, wasPortal, true).catch(() => "");
         return "unchanged";
     }
 
@@ -262,7 +264,6 @@ export async function applyDesired(
     await router.remove("/system/script/job", job).catch(() => {
         throw new EquipmentRefusal("unconfirmed");
     });
-    if (routerId) await syncPortalFiles(router, routerId, plan, wasPortal, true).catch(() => "");
     return "applied";
 }
 

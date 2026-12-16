@@ -776,11 +776,11 @@
     "portal": {
         "on": "Portal cautivo",
         "onHint": "Los invitados ven primero una página web y solo tienen internet después de registrarse o introducir un código. Polaris tiene una dirección en esta red para la página.",
-        "mode": "Los invitados pueden",
+        "mode": "Acceso con",
         "modes": {
-            "register": "Registrarse",
-            "voucher": "Introducir un código",
-            "both": "Registrarse o introducir un código"
+            "register": "Registro",
+            "voucher": "Un código",
+            "both": "Registro o código"
         },
         "modeHints": {
             "register": "Nombre, correo o teléfono y aceptar las condiciones.",
@@ -799,7 +799,7 @@
         "minutes": "{minutes} min",
         "retention": "Guardar datos de invitados (días)",
         "retentionHint": "Los nombres y contactos registrados se borran pasados estos días.",
-        "terms": "Condiciones de uso",
+        "terms": "Condiciones",
         "termsHint": "Se muestran en la página con una casilla para aceptar. Déjalo vacío para no pedirlo.",
         "badge": "Portal",
         "manage": "Invitados",
@@ -807,14 +807,14 @@
         "body": "Códigos, quién está conectado y los invitados registrados.",
         "tabs": {
             "vouchers": "Códigos",
-            "sessions": "Conectados",
+            "sessions": "En línea",
             "guests": "Invitados"
         },
         "count": "Cuántos",
-        "timeLimit": "Tiempo conectado",
+        "timeLimit": "Tiempo de uso",
         "dataLimit": "Datos",
         "noLimit": "Sin límite",
-        "validFor": "Válido durante",
+        "validFor": "Duración",
         "validForHint": "Días desde ahora en los que aún se puede introducir el código.",
         "label": "Nota",
         "labelHint": "Para ti, como una habitación o un evento. No se muestra a los invitados.",
@@ -840,7 +840,7 @@
         "endSessionTitle": "¿Desconectar este dispositivo?",
         "endSessionBody": "Se queda sin conexión y su código o registro deja de funcionar.",
         "noGuests": "Nadie se ha registrado todavía.",
-        "endGuest": "Terminar acceso",
+        "endGuest": "Cortar acceso",
         "endGuestTitle": "¿Terminar el acceso de este invitado?",
         "endGuestBody": "Se le desconecta y debe registrarse de nuevo. Sus datos se guardan hasta que acabe el periodo de retención.",
         "deleteGuest": "Eliminar",
