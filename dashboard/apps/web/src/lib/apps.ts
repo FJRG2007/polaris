@@ -131,6 +131,7 @@ import {
     Grid2x2,
     Layers,
     Zap,
+    Flame,
     type LucideIcon
 } from "lucide-react";
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
@@ -2730,6 +2731,16 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             reachedBy: "analytics.site",
             icon: Earth,
             keywords: ["map", "countries", "languages"]
+        },
+        {
+            label: "Heatmaps", // i18n-ignore
+            href: "/analytics/heatmaps",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: Flame,
+            keywords: ["clicks", "scroll", "attention"]
         },
         {
             label: "Sessions", // i18n-ignore
