@@ -6,9 +6,10 @@
  */
 
 import { seriesClash } from "../model/venue-scenarios";
-import { loadStations } from "./stations";
+import { ensureStations, loadStations } from "./stations";
+import { readPrepMinutes } from "../model/fire-by-prep";
 import { hospitalityT } from "./i18n";
-import { defaultRoute, stationLabel, type StationChoice } from "../model/stations";
+import { NEW_VENUE_STEPS, defaultRoute, stationLabel, type StationChoice } from "../model/stations";
 import { z } from "zod";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
@@ -68,7 +69,9 @@ import {
 
 /** A stored icon read total: anything not in the list is the default. */
 export function readCategoryIcon(raw: string | null | undefined): CategoryIcon {
-    return (CATEGORY_ICONS as readonly string[]).includes(raw ?? "") ? (raw as CategoryIcon) : "utensils";
+    return (CATEGORY_ICONS as readonly string[]).includes(raw ?? "")
+        ? (raw as CategoryIcon)
+        : "utensils";
 }
 
 export interface VenueView {
@@ -101,6 +104,8 @@ export interface VenueView {
     /** Service steps (model/stations); missing on a cached copy, which reads as on. */
     readonly prepStep?: boolean;
     readonly passStep?: boolean;
+    /** Lines of a course fired by prep time; missing on a cached copy, which reads as off. */
+    readonly fireByPrep?: boolean;
     /** The venue's own reasons; empty: the screen offers the built-in ones. */
     readonly voidReasons: string[];
     readonly compReasons: string[];
@@ -175,6 +180,8 @@ export interface ProductView {
     readonly allergens: Allergen[];
     readonly sku: string | null;
     readonly station: string | null;
+    /** Minutes it takes to make, for firing by prep time; null: not timed. Missing on a cached copy. */
+    readonly prepMinutes?: number | null;
     readonly imageUrl: string | null;
     readonly modifiers: ModifierGroup[];
     /** False when the menu or this venue has it off ("86"). */
@@ -272,6 +279,7 @@ const VENUE_SELECT = {
     freeAfterPaying: true,
     prepStep: true,
     passStep: true,
+    fireByPrep: true,
     voidReasons: true,
     compReasons: true,
     voidApproval: true,
@@ -347,6 +355,7 @@ const PRODUCT_SELECT = {
     allergens: true,
     sku: true,
     station: true,
+    prepMinutes: true,
     imageUrl: true,
     modifiers: true,
     available: true,
@@ -365,7 +374,10 @@ const PRODUCT_SELECT = {
  * one this device used last) its prices and best sellers are read alongside
  * the catalog instead of after it, so the whole read is one database round.
  */
-export async function readMenu(venueId: string | null, shelf: VenueShelf | null = null): Promise<MenuView> {
+export async function readMenu(
+    venueId: string | null,
+    shelf: VenueShelf | null = null
+): Promise<MenuView> {
     const early = venueId ? venueExtras(venueId) : null;
     // Read only if the venue turns out to exist; never left to reject unobserved.
     early?.catch(() => undefined);
@@ -436,7 +448,10 @@ export async function readMenu(venueId: string | null, shelf: VenueShelf | null 
     return {
         venues,
         venueId: venue?.id ?? null,
-        assignOrg: shelf?.orgId && shelf.member && shelf.canManage ? { id: shelf.orgId, name: shelf.orgName } : null,
+        assignOrg:
+            shelf?.orgId && shelf.member && shelf.canManage
+                ? { id: shelf.orgId, name: shelf.orgName }
+                : null,
         ...(t
             ? {
                   stations: stations.map((s) => ({
@@ -473,6 +488,7 @@ export async function readMenu(venueId: string | null, shelf: VenueShelf | null 
                 allergens: p.allergens as Allergen[],
                 sku: p.sku,
                 station: p.station,
+                prepMinutes: readPrepMinutes(p.prepMinutes),
                 imageUrl: p.imageUrl,
                 modifiers: readModifiers(p.modifiers),
                 available: p.available && (own?.available ?? true),
@@ -554,7 +570,11 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
                   data: full,
                   select: { id: true, ...TAX_FIELDS }
               })
-            : await tx.hospitalityVenue.create({ data: full, select: { id: true, ...TAX_FIELDS } });
+            : // Only a venue made now starts with no pass: one that exists keeps the steps it has.
+              await tx.hospitalityVenue.create({
+                  data: { ...full, ...NEW_VENUE_STEPS },
+                  select: { id: true, ...TAX_FIELDS }
+              });
         await keepSeriesApart(tx, row.id, seriesBefore);
         const after = {
             currency: row.currency,
@@ -572,6 +592,11 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
         }
         return row;
     });
+    // A venue made now has its kitchen and bar from the start (a read would make them anyway).
+    if (!id)
+        await ensureStations(saved.id).catch((caught: unknown) =>
+            console.error("hospitality: a new venue's stations could not be made:", caught)
+        );
     publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "menu" });
     // The customer screen shows the venue's name and logo while it waits.
     publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "display" });
@@ -610,14 +635,19 @@ async function venueOrgChange(
             if (!mayAssign(shelf, orgId)) throw new HospitalityRefusal("venues.orgManageOnly");
             return { orgId };
         }
-        if (shelf?.orgId && shelf.member && !shelf.canManage) throw new HospitalityRefusal("venues.orgManageOnly");
+        if (shelf?.orgId && shelf.member && !shelf.canManage)
+            throw new HospitalityRefusal("venues.orgManageOnly");
         return { orgId: stampOrg(shelf) };
     }
     if (orgId === undefined) return {};
-    const current = await prisma.hospitalityVenue.findUnique({ where: { id }, select: { orgId: true } });
+    const current = await prisma.hospitalityVenue.findUnique({
+        where: { id },
+        select: { orgId: true }
+    });
     if (!current || current.orgId === orgId) return {};
     const shelf = await openVenueShelf(actor);
-    if (current.orgId !== null && !mayAssign(shelf, current.orgId)) throw new HospitalityRefusal("venues.orgManageOnly");
+    if (current.orgId !== null && !mayAssign(shelf, current.orgId))
+        throw new HospitalityRefusal("venues.orgManageOnly");
     if (!mayAssign(shelf, orgId)) throw new HospitalityRefusal("venues.orgManageOnly");
     return { orgId };
 }
@@ -679,7 +709,9 @@ export async function saveCategory(input: CategoryInput, actorId: string): Promi
         ...(translations !== undefined
             ? { translations: translations as Prisma.InputJsonValue }
             : {}),
-        ...(schedule !== undefined ? { schedule: schedule === null ? Prisma.DbNull : (schedule as Prisma.InputJsonValue) } : {})
+        ...(schedule !== undefined
+            ? { schedule: schedule === null ? Prisma.DbNull : (schedule as Prisma.InputJsonValue) }
+            : {})
     };
     const saved = id
         ? await prisma.hospitalityCategory.update({ where: { id }, data, select: { id: true } })

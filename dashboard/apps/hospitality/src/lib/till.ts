@@ -37,6 +37,9 @@ import { repriceOrder } from "./pricing";
 import { shiftGiftSales, spendGiftCard, spendVoucher } from "./gift-cards";
 import { takeStock } from "./stock";
 import { loadStations, passStepOf } from "./stations";
+import { SET_STATUS } from "../model/set-menus";
+import { assembledToServe, assemblyOf } from "../model/assembly";
+import { startedAt } from "../model/fire-by-prep";
 import { stationKindOf } from "../model/stations";
 import { RECENT_LINES, recentBumps, recentSince, type RecentTicket } from "../model/recent-bumps";
 import { noteFor, readNoteTarget } from "../model/check-note";
@@ -88,6 +91,8 @@ export interface KitchenTicket {
         remake: boolean;
         /** The set menu it was chosen in ("Menú del día"), or null for a dish ordered on its own. Absent on a cached copy. */
         set?: string | null;
+        /** The dish this is a part of, made at another station (the fries of a burger); null for a dish whole here. Absent on a cached copy. */
+        dish?: string | null;
         /** What the dish contains that the guests cannot eat. */
         clash: Allergen[];
         modifiers: string[];
@@ -96,14 +101,20 @@ export interface KitchenTicket {
     }>;
 }
 
-/** What a station has to make: lines sent and not yet ready, oldest first, per order. */
+/**
+ * What a station has to make: lines sent and not yet ready, oldest first, per
+ * order. A line held back to finish with the rest of its course (fire by prep
+ * time) is not here until its stored release time has come.
+ */
 export async function readKitchen(
     venueId: string,
-    station: string | null
+    station: string | null,
+    now = new Date()
 ): Promise<KitchenTicket[]> {
     const lines = await prisma.hospitalityOrderLine.findMany({
         where: {
             status: "sent",
+            OR: [{ releaseAt: null }, { releaseAt: { lte: now } }],
             ...(station ? { station } : {}),
             order: { venueId, status: { in: ["open", "billed"] } }
         },
@@ -137,7 +148,9 @@ export async function readKitchen(
         )
     ];
     const noted = lines.some((l) => l.order.note);
-    const [tables, products, deliveries, own] = await Promise.all([
+    // A part of a dish made elsewhere names the dish; a set menu's dish is named by its menu.
+    const tied = [...new Set(lines.flatMap((l) => (l.setOf ? [l.setOf] : [])))];
+    const [tables, products, deliveries, own, owners] = await Promise.all([
         prisma.hospitalityTable.findMany({
             where: { id: { in: tableIds } },
             select: { id: true, name: true }
@@ -150,8 +163,15 @@ export async function readKitchen(
             : [],
         deliveryIds.length > 0 ? briefsOf(deliveryIds) : new Map<string, DeliveryBrief>(),
         // Which station is the kitchen and which the bar, only when a check has a note to route.
-        noted ? loadStations(prisma, venueId) : []
+        noted ? loadStations(prisma, venueId) : [],
+        tied.length > 0
+            ? prisma.hospitalityOrderLine.findMany({
+                  where: { id: { in: tied } },
+                  select: { id: true, status: true }
+              })
+            : []
     ]);
+    const setMenus = new Set(owners.filter((o) => o.status === SET_STATUS).map((o) => o.id));
     const tableName = new Map(tables.map((x) => [x.id, x.name]));
     const contains = new Map(products.map((p) => [p.id, p.allergens]));
     const tickets = new Map<string, KitchenTicket>();
@@ -180,14 +200,16 @@ export async function readKitchen(
             course: line.course,
             seat: line.seat,
             remake: line.remakeOf !== null,
-            set: line.setOf ? line.setName || null : null,
+            set: line.setOf && setMenus.has(line.setOf) ? line.setName || null : null,
+            dish: line.setOf && !setMenus.has(line.setOf) ? line.setName || null : null,
             clash: allergenClash(
                 (line.productId && contains.get(line.productId)) || [],
                 line.order.allergies
             ),
             modifiers,
             status: line.status,
-            sentAt: (line.sentAt ?? line.createdAt).toISOString()
+            // The time it has waited counts from when it was let out to the station.
+            sentAt: startedAt(line.sentAt ?? line.createdAt, line.releaseAt).toISOString()
         });
         tickets.set(line.orderId, ticket);
     }
@@ -205,6 +227,29 @@ export async function readKitchen(
         const note = noteFor(order.note, readNoteTarget(order.noteTarget), kinds);
         return note ? { ...ticket, note } : ticket;
     });
+}
+
+/**
+ * When the next line held back for this station (fire by prep time) is
+ * released, or null when none waits. The screen reads again then: a release is
+ * only a time passing, so nothing else would tell it.
+ */
+export async function readNextRelease(
+    venueId: string,
+    station: string | null,
+    now = new Date()
+): Promise<string | null> {
+    const next = await prisma.hospitalityOrderLine.findFirst({
+        where: {
+            status: "sent",
+            releaseAt: { gt: now },
+            ...(station ? { station } : {}),
+            order: { venueId, status: { in: ["open", "billed"] } }
+        },
+        orderBy: { releaseAt: "asc" },
+        select: { releaseAt: true }
+    });
+    return next?.releaseAt?.toISOString() ?? null;
 }
 
 /** What a station bumped in the last half hour, for its "Recent" drawer: the latest 20 tickets. */
@@ -329,9 +374,23 @@ export async function markLines(
                   take: 500
               })
             : [];
+        // With no pass, a part of a dish made at several stations waits (ready) for the others
+        // instead of being served alone; the dish is served whole when its last part is bumped.
+        const orderIds = [...new Set(lines.map((l) => l.orderId))];
+        const tied =
+            ready && !pass
+                ? await tx.hospitalityOrderLine.findMany({
+                      where: { orderId: { in: orderIds }, status: { not: "void" } },
+                      select: { id: true, setOf: true, status: true, station: true },
+                      take: 1000
+                  })
+                : [];
+        const parts = assemblyOf(tied);
+        const held = lineIds.filter((id) => parts.has(id));
+        const alone = lineIds.filter((id) => !parts.has(id));
         const done = await tx.hospitalityOrderLine.updateMany({
             where: {
-                id: { in: [...lineIds] },
+                id: { in: [...(ready && !pass ? alone : lineIds)] },
                 status: ready ? "sent" : pass ? "ready" : { in: ["ready", "served"] }
             },
             data: ready
@@ -340,14 +399,33 @@ export async function markLines(
                     : { status: "served", readyAt, servedAt: readyAt }
                 : { status: "sent", readyAt: null, servedAt: null }
         });
-        if (done.count > 0 && venueId) {
+        let changedCount = done.count;
+        if (held.length > 0) {
+            changedCount += (
+                await tx.hospitalityOrderLine.updateMany({
+                    where: { id: { in: held }, status: "sent" },
+                    data: { status: "ready", readyAt }
+                })
+            ).count;
+            const after = await tx.hospitalityOrderLine.findMany({
+                where: { orderId: { in: orderIds }, status: { not: "void" } },
+                select: { id: true, setOf: true, status: true, station: true },
+                take: 1000
+            });
+            const whole = assembledToServe(after);
+            if (whole.length > 0)
+                await tx.hospitalityOrderLine.updateMany({
+                    where: { id: { in: whole }, status: "ready" },
+                    data: { status: "served", servedAt: readyAt }
+                });
+        }
+        if (changedCount > 0 && venueId) {
             await audit(tx, actor, {
                 venueId,
                 orderId: lines[0]?.orderId ?? null,
                 kind: "kitchen.mark",
                 payload: { lineIds, ready }
             });
-            const orderIds = [...new Set(lines.map((l) => l.orderId))];
             const called = await callWhenReady(tx, orderIds, actor, venueId);
             // A delivery whose last dish is ready is ready for its driver (and back in the kitchen on a recall).
             const delivered = await kitchenMoves(tx, orderIds, actor, venueId);

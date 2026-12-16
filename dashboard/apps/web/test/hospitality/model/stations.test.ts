@@ -7,14 +7,33 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { DIRECT, defaultRoute, firedStatus, prepColumns, prepModeOf, resolveStation, stationKey, stationKindOf, stationLabel, stationPrepMode, startingStations, stepsOf, type Station } from "@polaris-app/hospitality/src/model/stations";
+import {
+    DIRECT,
+    defaultRoute,
+    firedStatus,
+    prepColumns,
+    prepModeOf,
+    resolveStation,
+    stationKey,
+    stationKindOf,
+    stationLabel,
+    stationPrepMode,
+    startingStations,
+    stepsOf,
+    type Station
+} from "@polaris-app/hospitality/src/model/stations";
 
 const SALON = "0196f1d2-0000-7000-8000-00000000a001";
 const TERRAZA = "0196f1d2-0000-7000-8000-00000000a002";
 const BARRA = "0196f1d2-0000-7000-8000-00000000a003";
 
 let n = 0;
-const station = (key: string, kind: Station["kind"], roomIds: string[] = [], position = n++): Station => ({ id: `id-${key}`, key, name: "", kind, roomIds, position });
+const station = (
+    key: string,
+    kind: Station["kind"],
+    roomIds: string[] = [],
+    position = n++
+): Station => ({ id: `id-${key}`, key, name: "", kind, roomIds, position });
 
 describe("hospitality station routing", () => {
     it("sends everything to the one kitchen and the one bar of a simple venue, from any room or none", () => {
@@ -26,7 +45,11 @@ describe("hospitality station routing", () => {
     });
 
     it("gives each room its own bar and shares one kitchen", () => {
-        const stations = [station("kitchen", "kitchen", [], 0), station("barra-salon", "bar", [SALON], 1), station("barra-terraza", "bar", [TERRAZA], 2)];
+        const stations = [
+            station("kitchen", "kitchen", [], 0),
+            station("barra-salon", "bar", [SALON], 1),
+            station("barra-terraza", "bar", [TERRAZA], 2)
+        ];
         expect(resolveStation(stations, "bar", SALON)).toBe("barra-salon");
         expect(resolveStation(stations, "bar", TERRAZA)).toBe("barra-terraza");
         expect(resolveStation(stations, "kitchen", SALON)).toBe("kitchen");
@@ -34,7 +57,11 @@ describe("hospitality station routing", () => {
     });
 
     it("lets a room have a kitchen of its own while the others share the main one", () => {
-        const stations = [station("kitchen", "kitchen", [SALON, BARRA], 0), station("cocina-terraza", "kitchen", [TERRAZA], 1), station("bar", "bar", [], 2)];
+        const stations = [
+            station("kitchen", "kitchen", [SALON, BARRA], 0),
+            station("cocina-terraza", "kitchen", [TERRAZA], 1),
+            station("bar", "bar", [], 2)
+        ];
         expect(resolveStation(stations, "kitchen", TERRAZA)).toBe("cocina-terraza");
         expect(resolveStation(stations, "kitchen", BARRA)).toBe("kitchen");
     });
@@ -59,17 +86,26 @@ describe("hospitality station routing", () => {
     });
 
     it("sends a named route to that station, and a name the venue never had keeps going to that name", () => {
-        const stations = [station("kitchen", "kitchen", [], 0), station("bar", "bar", [], 1), station("pizza", "other", [], 2)];
+        const stations = [
+            station("kitchen", "kitchen", [], 0),
+            station("bar", "bar", [], 1),
+            station("pizza", "other", [], 2)
+        ];
         expect(resolveStation(stations, "pizza", SALON)).toBe("pizza");
         expect(resolveStation(stations, "grill", SALON)).toBe("grill");
     });
 
     it("keeps a venue that was never set up routing exactly as before", () => {
-        for (const route of ["kitchen", "bar", "pizza"]) expect(resolveStation([], route, SALON)).toBe(route);
+        for (const route of ["kitchen", "bar", "pizza"])
+            expect(resolveStation([], route, SALON)).toBe(route);
     });
 
     it("names a station by its own name, the kind's built-in name, or its key", () => {
-        const stations = [{ key: "kitchen", name: "", kind: "kitchen" as const }, { key: "barra-terraza", name: "Barra terraza", kind: "bar" as const }, { key: "pizza", name: "", kind: "other" as const }];
+        const stations = [
+            { key: "kitchen", name: "", kind: "kitchen" as const },
+            { key: "barra-terraza", name: "Barra terraza", kind: "bar" as const },
+            { key: "pizza", name: "", kind: "other" as const }
+        ];
         const builtIn = (kind: "kitchen" | "bar") => (kind === "kitchen" ? "Cocina" : "Barra");
         expect(stationLabel("kitchen", stations, builtIn)).toBe("Cocina");
         expect(stationLabel("barra-terraza", stations, builtIn)).toBe("Barra terraza");
@@ -87,14 +123,42 @@ describe("hospitality station routing", () => {
     });
 
     it("reads a venue's steps, with a row from before steps as every step on", () => {
-        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
-        expect(stepsOf({ prepStep: false, passStep: false, freeAfterPaying: true })).toEqual({ prep: false, prepMode: "none", pass: false, cleaning: false });
-        expect(stepsOf({ freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
-        expect(stepsOf(null)).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
+        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({
+            prep: true,
+            prepMode: "screen",
+            pass: true,
+            cleaning: true,
+            fireByPrep: false
+        });
+        expect(stepsOf({ prepStep: false, passStep: false, freeAfterPaying: true })).toEqual({
+            prep: false,
+            prepMode: "none",
+            pass: false,
+            cleaning: false,
+            fireByPrep: false
+        });
+        expect(stepsOf({ freeAfterPaying: false })).toEqual({
+            prep: true,
+            prepMode: "screen",
+            pass: true,
+            cleaning: true,
+            fireByPrep: false
+        });
+        expect(stepsOf(null)).toEqual({
+            prep: true,
+            prepMode: "screen",
+            pass: true,
+            cleaning: true,
+            fireByPrep: false
+        });
     });
 
     it("starts a venue with its kitchen, its bar and every other route its menu uses", () => {
-        expect(startingStations(["kitchen", "bar", null, "pizza", "direct", "pizza", "grill"]).map((s) => [s.key, s.kind])).toEqual([
+        expect(
+            startingStations(["kitchen", "bar", null, "pizza", "direct", "pizza", "grill"]).map(
+                (s) => [s.key, s.kind]
+            )
+        ).toEqual([
             ["kitchen", "kitchen"],
             ["bar", "bar"],
             ["grill", "other"],
@@ -116,23 +180,33 @@ describe("hospitality preparation modes", () => {
     });
 
     it("stores a mode with the switch kept in step, and reads it back the same", () => {
-        for (const mode of ["screen", "print", "none"] as const) expect(prepModeOf(prepColumns(mode))).toBe(mode);
+        for (const mode of ["screen", "print", "none"] as const)
+            expect(prepModeOf(prepColumns(mode))).toBe(mode);
         expect(prepColumns("none").prepStep).toBe(false);
         expect(prepColumns("print").prepStep).toBe(true);
     });
 
     it("keeps routing a print-only venue's lines to their station, so they print where they always did", () => {
-        const stations = [station("kitchen", "kitchen", [], 0), station("barra-salon", "bar", [SALON], 1)];
+        const stations = [
+            station("kitchen", "kitchen", [], 0),
+            station("barra-salon", "bar", [SALON], 1)
+        ];
         const print = stepsOf({ prepStep: true, prepMode: "print" });
         expect(resolveStation(stations, "kitchen", SALON, print)).toBe("kitchen");
         expect(resolveStation(stations, "bar", SALON, print)).toBe("barra-salon");
         expect(resolveStation(stations, "direct", SALON, print)).toBe(DIRECT);
         // No kitchen: nothing reaches a station, nothing prints.
-        expect(resolveStation(stations, "kitchen", SALON, stepsOf({ prepStep: false }))).toBe(DIRECT);
+        expect(resolveStation(stations, "kitchen", SALON, stepsOf({ prepStep: false }))).toBe(
+            DIRECT
+        );
     });
 
     it("lets one station print only while the rest use the screen, and the other way round", () => {
-        const stations = [{ ...station("kitchen", "kitchen"), prepMode: "" as const }, { ...station("bar", "bar"), prepMode: "print" as const }, { ...station("pizza", "other"), prepMode: "screen" as const }];
+        const stations = [
+            { ...station("kitchen", "kitchen"), prepMode: "" as const },
+            { ...station("bar", "bar"), prepMode: "print" as const },
+            { ...station("pizza", "other"), prepMode: "screen" as const }
+        ];
         expect(stationPrepMode("kitchen", stations, "screen")).toBe("screen");
         expect(stationPrepMode("bar", stations, "screen")).toBe("print");
         expect(stationPrepMode("kitchen", stations, "print")).toBe("print");
@@ -153,14 +227,51 @@ describe("hospitality preparation modes", () => {
 
 describe("hospitality default route of a new category", () => {
     it("sends drinks to the bar, in either language and any casing or accent", () => {
-        for (const name of ["Refrescos", "Soft drinks", "Cervezas", "CAÑAS", "Vinos", "Wines", "Cócteles", "Copas y combinados", "Cafés", "Coffee", "Infusiones", "Zumos", "Aguas", "Bebidas"]) {
+        for (const name of [
+            "Refrescos",
+            "Soft drinks",
+            "Cervezas",
+            "CAÑAS",
+            "Vinos",
+            "Wines",
+            "Cócteles",
+            "Copas y combinados",
+            "Cafés",
+            "Coffee",
+            "Infusiones",
+            "Zumos",
+            "Aguas",
+            "Bebidas"
+        ]) {
             expect(defaultRoute(name), name).toBe("bar");
         }
     });
 
     it("keeps food, mixed names and anything unknown in the kitchen", () => {
-        for (const name of ["Carnes", "Meat", "Tapas", "Postres", "Tapas y bebidas", "Cafés y postres", "Desayunos", "Ginger", "", "Especiales"]) {
+        for (const name of [
+            "Carnes",
+            "Meat",
+            "Tapas",
+            "Postres",
+            "Tapas y bebidas",
+            "Cafés y postres",
+            "Desayunos",
+            "Ginger",
+            "",
+            "Especiales"
+        ]) {
             expect(defaultRoute(name), name).toBe("kitchen");
         }
+    });
+});
+
+describe("a new venue's steps", () => {
+    it("starts with no pass, and an existing row keeps the pass it has", async () => {
+        const { NEW_VENUE_STEPS } = await import("@polaris-app/hospitality/src/model/stations");
+        expect(NEW_VENUE_STEPS).toEqual({ passStep: false });
+        expect(stepsOf({ passStep: NEW_VENUE_STEPS.passStep }).pass).toBe(false);
+        // A venue that exists has passStep stored (true until a manager turns it off) and reads as it did.
+        expect(stepsOf({ passStep: true }).pass).toBe(true);
+        expect(stepsOf({}).pass).toBe(true);
     });
 });

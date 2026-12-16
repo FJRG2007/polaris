@@ -21416,6 +21416,9 @@ model HospitalityProduct {
     sku         String?
     // Overrides the category's station when set.
     station     String?
+    // Minutes it takes to make; with "fire by prep time" on, a shorter dish of a
+    // course waits so they finish together (model/fire-by-prep). null: not timed.
+    prepMinutes Int?
     // Modifier groups: [{ id, name, min, max, options: [{ id, name, price }] }].
     modifiers   Json?
     available   Boolean  @default(true)
@@ -21634,6 +21637,9 @@ model HospitalityOrderLine {
     setOf     String?   @db.Uuid
     // The set menu's name, copied, so the kitchen reads which menu the dish is part of.
     setName   String    @default("")
+    // Fire by prep time: when a sent line is let out to its station. null (or past):
+    // it is out. Read against the clock, so a restart loses nothing (model/fire-by-prep).
+    releaseAt DateTime?
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -21991,6 +21997,9 @@ model HospitalityVenue {
     // print (the ticket prints, nothing is tracked) or none (prepStep off). prepStep
     // stays the switch: off always reads as none.
     prepMode          String  @default("screen")
+    // Fire by prep time (model/fire-by-prep): a sent course's lines are released staggered so they
+    // finish together. Off until a manager turns it on; a station may choose for itself.
+    fireByPrep        Boolean @default(false)
     // The venue's reasons to void and to comp; empty shows the built-in ones.
     voidReasons       String[] @default([])
     compReasons       String[] @default([])
@@ -22276,6 +22285,8 @@ model HospitalityStation {
     position  Float    @default(0)
     // Empty: the venue's prepMode; screen or print for this station only.
     prepMode  String   @default("")
+    // Empty: follows the venue's fireByPrep; "on" or "off" for this station only.
+    fireByPrep String  @default("")
     createdAt DateTime @default(now())
 
     @@unique([venueId, key])
