@@ -215,13 +215,12 @@ export async function handleInform(
     const candidates: Omit<Opened, "inform">[] = [];
     const own = device ? opened(device.sealedKey) : null;
     if (own) candidates.push({ key: own, via: "device" });
-    if (!device)
-        for (const claim of state.claims.filter(
-            (one) => one.until > now && one.address === source
-        )) {
-            const key = opened(claim.sealedKey);
-            if (key) candidates.push({ key, via: "claim", claim });
-        }
+    // A claim is tried for a device already listed too: adopting it again by address
+    // (after a reset, or after the LAN moved and it lost this server) hands it a new key.
+    for (const claim of state.claims.filter((one) => one.until > now && one.address === source)) {
+        const key = opened(claim.sealedKey);
+        if (key) candidates.push({ key, via: "claim", claim });
+    }
     candidates.push({ key: DEFAULT_KEY_HEX, via: "default" });
 
     let found: Opened | null = null;
@@ -264,19 +263,26 @@ export async function handleInform(
         const claim = found.claim;
         current = await changeState((latest) => {
             const existing = latest.devices.find((one) => one.mac === header.mac);
-            if (existing) return { next: null, result: existing };
-            if (latest.devices.length >= MAX_DEVICES) return { next: null, result: undefined };
+            // Already on the list under this claim's key: an earlier inform took it.
+            if (existing && existing.sealedKey === claim.sealedKey)
+                return { next: null, result: existing };
+            const others = latest.devices.filter((one) => one.mac !== header.mac);
+            if (!existing && others.length >= MAX_DEVICES)
+                return { next: null, result: undefined };
+            // A device adopted again keeps its place and takes the claim's key and address.
             const made: NativeDevice = {
                 mac: header.mac,
                 sealedKey: claim.sealedKey,
                 cfgVersion: claim.cfgVersion,
                 adopted: false,
-                adoptedAt: new Date(now).toISOString(),
+                adoptedAt: existing?.adoptedAt ?? new Date(now).toISOString(),
                 source: claim.address
             };
             return {
                 next: {
-                    devices: [...latest.devices, made],
+                    devices: existing
+                        ? latest.devices.map((one) => (one.mac === header.mac ? made : one))
+                        : [...latest.devices, made],
                     claims: latest.claims.filter((one) => one.sealedKey !== claim.sealedKey)
                 },
                 result: made
