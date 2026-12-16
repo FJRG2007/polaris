@@ -42,10 +42,15 @@ const OTHER_VIDEO = new Set([
     ".m2ts"
 ]);
 
-function countsAsMedia(name: string): boolean {
-    if (mediaKindOf(name)) return true;
+/** Whether a file is a video, including the formats that get no moving tile. */
+export function isVideoName(name: string): boolean {
+    if (mediaKindOf(name) === "video") return true;
     const dot = name.lastIndexOf(".");
     return dot >= 0 && OTHER_VIDEO.has(name.slice(dot).toLowerCase());
+}
+
+function countsAsMedia(name: string): boolean {
+    return mediaKindOf(name) !== null || isVideoName(name);
 }
 
 /** The share of a folder's files that must be pictures or videos. */
@@ -56,18 +61,23 @@ interface Listed {
     readonly kind: "file" | "dir" | "symlink";
 }
 
-/** Whether a folder is only, or mostly, pictures and videos. Subfolders are not
- *  counted: an album that keeps its edits in a folder of their own is still an
- *  album. */
+/** Whether a folder is only, or mostly, pictures and videos. Subfolders do not
+ *  count against the share: an album that keeps its edits in a folder of their
+ *  own is still an album. A folder of subfolders with a cover picture beside
+ *  them is not, so the any-size rule needs at least as many files as folders. */
 export function isMediaFolder(entries: readonly Listed[]): boolean {
     let files = 0;
+    let folders = 0;
     let media = 0;
     for (const entry of entries) {
-        if (entry.kind !== "file") continue;
+        if (entry.kind !== "file") {
+            folders++;
+            continue;
+        }
         files++;
         if (countsAsMedia(entry.name)) media++;
     }
-    if (files > 0 && media === files) return true;
+    if (files > 0 && media === files && files >= folders) return true;
     return files >= MEDIA_FOLDER_MIN_FILES && media / files >= MEDIA_FOLDER_SHARE;
 }
 

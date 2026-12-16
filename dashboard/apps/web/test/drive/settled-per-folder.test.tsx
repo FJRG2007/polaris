@@ -56,4 +56,14 @@ describe("useSettledPerFolder", () => {
         hook.rerender({ key: "b", entries: ["pic", "doc"], loading: false, value: false });
         expect(hook.result.current).toBe(true);
     });
+
+    it("settles on a listing equal to the last folder's once it was fetched", () => {
+        const empty: unknown[] = [];
+        const hook = render({ key: "a", entries: empty, loading: false, value: false });
+        hook.rerender({ key: "b", entries: empty, loading: false, value: false });
+        hook.rerender({ key: "b", entries: empty, loading: true, value: false });
+        hook.rerender({ key: "b", entries: empty, loading: false, value: false });
+        hook.rerender({ key: "b", entries: ["pic"], loading: false, value: true });
+        expect(hook.result.current).toBe(false);
+    });
 });

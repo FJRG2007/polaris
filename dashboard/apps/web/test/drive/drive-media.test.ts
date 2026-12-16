@@ -62,6 +62,11 @@ describe("isMediaFolder", () => {
         );
     });
 
+    it("is not one at any size when folders outnumber its files", () => {
+        const root = [file("cover.jpg"), ...Array.from({ length: 4 }, (_, i) => dir(`d${i}`))];
+        expect(isMediaFolder(root)).toBe(false);
+    });
+
     it("is not one when it holds no files at all", () => {
         expect(isMediaFolder([dir("Edits")])).toBe(false);
     });

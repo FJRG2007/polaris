@@ -24,7 +24,7 @@ import { useLocale } from "@/components/i18n/i18n-provider";
 import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { plainTap } from "@/lib/plain-tap";
-import { mediaKindOf, photoNeighbour, photoRows, rowOfIndex } from "@/lib/drive-media";
+import { isVideoName, mediaKindOf, photoNeighbour, photoRows, rowOfIndex } from "@/lib/drive-media";
 
 /** The tile a row aims for. Columns are however many of these fit. */
 const TILE_TARGET = 168;
@@ -236,6 +236,7 @@ function PhotoTile({
     readonly onOpen: (entry: DriveEntry) => void;
 }) {
     const kind = entry.kind === "file" ? mediaKindOf(entry.name) : null;
+    const video = entry.kind === "file" && isVideoName(entry.name);
     const face = kind ? (
         <EntryThumbnail
             connectionId={source.connectionId}
@@ -282,7 +283,7 @@ function PhotoTile({
                 className="pointer-events-none absolute inset-0 rounded-md bg-black/0 ring-1 ring-inset ring-transparent transition-colors duration-150 group-hover:bg-black/10 group-hover:ring-white/25"
                 aria-hidden
             />
-            {kind === "video" ? (
+            {video ? (
                 <span className="pointer-events-none absolute end-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-black/55 text-white">
                     <Play className="size-3.5 shrink-0" aria-hidden />
                 </span>

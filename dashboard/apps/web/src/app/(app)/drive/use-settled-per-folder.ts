@@ -4,6 +4,7 @@ interface Held<T> {
     key: string;
     stale: unknown;
     settled: boolean;
+    fetched: boolean;
     value: T;
 }
 
@@ -22,10 +23,13 @@ export function useSettledPerFolder<T>(
 ): T {
     const held = useRef<Held<T> | null>(null);
     if (!held.current || held.current.key !== key) {
-        held.current = { key, stale: entries, settled: false, value };
+        held.current = { key, stale: entries, settled: false, fetched: loading, value };
     } else if (!held.current.settled) {
         held.current.value = value;
-        if (!loading && entries !== held.current.stale) held.current.settled = true;
+        if (loading) held.current.fetched = true;
+        else if (held.current.fetched || entries !== held.current.stale) {
+            held.current.settled = true;
+        }
     }
     return held.current.value;
 }

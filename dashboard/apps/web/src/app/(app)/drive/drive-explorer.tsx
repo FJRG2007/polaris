@@ -20,7 +20,8 @@
  */
 
 import Link from "next/link";
-import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
+import { GUARD_ANSWER_HEADER, isGatewayFailure } from "@polaris/core/instance-fallback";
+import { desktopBridge } from "@/lib/desktop-bridge";
 import { FilesView } from "./files-view";
 import { EncryptedView } from "./encrypted/encrypted-view";
 import { useEncryptedLocation } from "./encrypted/use-encrypted-location";
@@ -176,7 +177,6 @@ function listingsEqual(a: DriveEntry[], b: DriveEntry[]): boolean {
     }
     return true;
 }
-
 
 /** How long a batch upload waits after a file lands before reading the folder again. */
 const UPLOAD_REFRESH_MS = 700;
@@ -521,13 +521,15 @@ export function DriveExplorer({
                 const body = await res.json().catch(() => null);
                 if (signal.aborted) return;
                 if (body === null) {
+                    const guard = res.headers.get(GUARD_ANSWER_HEADER);
+                    if (isGatewayFailure(res.status, guard)) throw new Error(`HTTP ${res.status}`);
                     setEntries([]);
                     setError({
-                        reason: t(
-                            res.headers.get(GUARD_ANSWER_HEADER)
-                                ? "explorer.guardAnswered"
-                                : "explorer.readFailed"
-                        ),
+                        reason: guard
+                            ? t("explorer.guardAnswered", {
+                                  surface: desktopBridge() ? "app" : "browser"
+                              })
+                            : t("explorer.readFailed"),
                         hint: null,
                         detail: `HTTP ${res.status}`,
                         retryable: true
