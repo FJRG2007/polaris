@@ -241,7 +241,12 @@ const deviceNode: ServerNode<DeviceConfig> = {
             await placeScope(record)
         );
         io.recordInput({ do: step.do, devices: auto.deviceTargets(step) });
-        const outcome = await automationEngine().actFor(record, io.depth, step);
+        const outcome = await automationEngine().actFor(
+            record,
+            io.depth,
+            step,
+            causeOf(context.trigger)
+        );
         if (outcome.outcome === "refused") throw new StepRefusal(outcome.code ?? "placesOwner");
         if (outcome.outcome !== "ok")
             throw new StepError(outcome.code ?? "placesDeviceRefused", {

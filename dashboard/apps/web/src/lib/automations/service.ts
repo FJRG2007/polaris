@@ -20,6 +20,7 @@ import { emitAutomationEvent, kickIntake } from "./outbox";
 import { armVersion, disarm, hookPath, manualSubject } from "./triggers";
 import { callCycle } from "./calls";
 import { automationIssues } from "./node-registry";
+import { appAutomationWarnings } from "@/lib/app-extensions/registry";
 import { mayAllowLocalNetwork, mayEditShelf, mayReadShelf, type Shelf } from "./runner";
 import { AutomationAccessError } from "./access-error";
 import { checkChatWebhooks } from "./chat-webhooks";
@@ -420,6 +421,48 @@ export async function saveDraft(
         data: { draft: graph as object, draftUpdatedAt: new Date() }
     });
     return problems;
+}
+
+/**
+ * What the app that made an automation warns about in this draft, beside the
+ * live automations it made for the same thing (the same place, say). Words for
+ * the editor, never a reason to refuse a save; an automation made here has none.
+ */
+export async function appWarnings(
+    actor: RunActor,
+    id: string,
+    graph: core.AutomationGraph
+): Promise<{ node?: string; text: string }[]> {
+    const row = await load(actor, id, false);
+    if (!row.origin || !row.originRef) return [];
+    const siblings = await prisma.automation.findMany({
+        where: {
+            ...shelfWhere(row),
+            origin: row.origin,
+            originRef: row.originRef,
+            id: { not: id },
+            enabled: true,
+            publishedVersionId: { not: null }
+        },
+        take: L.perShelf,
+        select: { id: true, name: true, publishedVersionId: true }
+    });
+    const others = (
+        await Promise.all(
+            siblings.map(async (other) => ({
+                id: other.id,
+                name: other.name,
+                graph: other.publishedVersionId ? await loadGraph(other.publishedVersionId) : null
+            }))
+        )
+    ).filter((other) => other.graph !== null);
+    return appAutomationWarnings(row.origin, {
+        actorId: actor.id,
+        automationId: id,
+        name: row.name,
+        graph,
+        others
+    });
 }
 
 /** Make the draft live: a new immutable version, armed, running as whoever published it. */

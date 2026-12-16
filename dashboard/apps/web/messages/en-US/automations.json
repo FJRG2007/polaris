@@ -378,7 +378,7 @@
         "alreadyRunning": "Already running",
         "queueFull": "The queue was full",
         "rateLimited": "Too many runs in 10 minutes",
-        "loop": "Stopped a loop between automations",
+        "loop": "Stopped: loop detected between automations",
         "timeout": "A step took too long",
         "interrupted": "Polaris restarted during a step",
         "appMissing": "Needs an app that is not installed",

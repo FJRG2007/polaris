@@ -134,6 +134,20 @@ export async function appAutomationHistory(
     return [...(await extension.automationHistory(legacyRef))];
 }
 
+/** What an app warns about in one of its automations; none while it is not installed. */
+export async function appAutomationWarnings(
+    app: string,
+    input: Parameters<NonNullable<AppExtension["automationWarnings"]>>[0]
+): Promise<{ node?: string; text: string }[]> {
+    const extension = extensions().find((entry) => entry.id === app);
+    if (!extension?.automationWarnings || !(await isAppInstalled(app))) return [];
+    const found = await extension.automationWarnings(input).catch((error: unknown) => {
+        console.error(`polaris: ${app} could not check an automation:`, error);
+        return [];
+    });
+    return [...found];
+}
+
 /**
  * What the automations list filtered to one app shows of that app: its name,
  * the name of the thing `ref` names, and its slots. Null when the app is not

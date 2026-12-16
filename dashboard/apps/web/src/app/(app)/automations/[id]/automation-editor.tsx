@@ -64,6 +64,7 @@ import {
     startPartialRunAction,
     startTestRunAction,
     runNowAction,
+    appWarningsAction,
     saveDraftAction,
     setLocalNetworkAction,
     updateSettingsAction
@@ -301,10 +302,38 @@ function Loaded({
         return () => window.removeEventListener("beforeunload", warn);
     }, [dirty]);
 
+    // What the app behind the automation warns about across its siblings - a
+    // ring of automations setting each other off - asked a moment after the
+    // last edit rather than on every key.
+    const [appWarnings, setAppWarnings] = useState<{ node?: string; text: string }[]>([]);
+    useEffect(() => {
+        if (readOnly || !detail.origin) return;
+        let current = true;
+        const timer = setTimeout(() => {
+            void appWarningsAction(detail.id, graph).then((found) => {
+                if (current) setAppWarnings(found);
+            });
+        }, 800);
+        return () => {
+            current = false;
+            clearTimeout(timer);
+        };
+    }, [graph, detail.id, detail.origin, readOnly]);
+
     // Checked as you edit, as the server checks it on save and publish.
     const issues = useMemo(
-        () => core.automationIssues(graph, { automationId: detail.id }),
-        [graph, detail.id]
+        () => [
+            ...core.automationIssues(graph, { automationId: detail.id }),
+            ...appWarnings.map(
+                (warning): core.AutomationIssue => ({
+                    severity: "warning",
+                    code: "appWarning",
+                    text: warning.text,
+                    ...(warning.node ? { node: warning.node } : {})
+                })
+            )
+        ],
+        [graph, detail.id, appWarnings]
     );
     const publishBlocked = useMemo(
         () =>

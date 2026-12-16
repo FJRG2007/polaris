@@ -256,6 +256,22 @@ async function problemError(
     );
 }
 
+/** What the app behind an automation warns about in its draft, as words. */
+export async function appWarningsAction(
+    automationId: unknown,
+    graph: unknown
+): Promise<{ node?: string; text: string }[]> {
+    const parsedId = id.safeParse(automationId);
+    const parsed = core.automationGraphSchema.safeParse(graph);
+    if (!parsedId.success || !parsed.success) return [];
+    try {
+        return await service.appWarnings(await actor(), parsedId.data, parsed.data);
+    } catch (caught) {
+        console.error("polaris: an automation could not be checked for warnings:", caught);
+        return [];
+    }
+}
+
 export async function saveDraftAction(automationId: unknown, graph: unknown): Promise<Result> {
     const parsedId = id.safeParse(automationId);
     const parsed = core.automationGraphSchema.safeParse(graph);

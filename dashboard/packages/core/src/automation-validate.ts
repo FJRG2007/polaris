@@ -29,6 +29,8 @@ export type AutomationIssue = {
     | { readonly code: "selfTrigger"; readonly trigger: string }
     | { readonly code: "selfCall" }
     | { readonly code: "contradiction" }
+    /** A warning the app behind the automation worded itself, in the viewer's language. */
+    | { readonly code: "appWarning"; readonly text: string }
 );
 
 /**

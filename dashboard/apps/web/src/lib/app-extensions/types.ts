@@ -223,6 +223,21 @@ export interface AppExtension {
     readonly automationHistory?: (legacyRef: string) => Promise<readonly LegacyRunRow[]>;
 
     /**
+     * What the editor should warn about in an automation of this app that the
+     * graph alone cannot say - such as several automations setting each other
+     * off. `others` are this automation's siblings of the same origin (live
+     * ones, with their graphs); the answer is words in the viewer's language,
+     * never blocking.
+     */
+    readonly automationWarnings?: (input: {
+        readonly actorId: string;
+        readonly automationId: string;
+        readonly name: string;
+        readonly graph: unknown;
+        readonly others: readonly { readonly id: string; readonly name: string; readonly graph: unknown }[];
+    }) => Promise<readonly { readonly node?: string; readonly text: string }[]>;
+
+    /**
      * What the central automations list shows when it is filtered to the
      * automations this app made (`/automations?app=<id>&ref=<ref>`): the names
      * its filter chips read, and what it draws beside the list. `ref` is the
