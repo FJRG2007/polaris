@@ -365,6 +365,15 @@ export interface CallHealth {
     /** The browser's estimate of what the uplink can carry, in bits a second.
      *  Absent where it has not formed one. */
     readonly available?: number;
+    /**
+     * Shared screen only: the largest copy encodes a sliver of what is captured
+     * while the encoder names the bandwidth - see `screenLineStarved`. A share
+     * the line cannot carry at its size looks like this, and nothing else in
+     * the reading says so: a "bandwidth" limitation alone is the estimate still
+     * climbing, and a screen's frame count alone cannot tell a still page from
+     * a starved one.
+     */
+    readonly stalled?: boolean;
 }
 
 /** What the transport says about the uplink, read off one sender's report. */
@@ -457,7 +466,9 @@ export function senderHealthFrom(
     );
     return {
         connection,
-        limitation: strained ? "cpu" : (limited?.qualityLimitationReason ?? top.qualityLimitationReason),
+        limitation: strained
+            ? "cpu"
+            : (limited?.qualityLimitationReason ?? top.qualityLimitationReason),
         fps: countFrames ? top.framesPerSecond : undefined,
         ...uplink
     };
@@ -501,6 +512,9 @@ export const TROUBLE_TO_DROP = 6;
 /** What one struggling reading adds - see `TROUBLE_TO_DROP`. */
 export function troubleWeight(health: CallHealth, trouble: Trouble): number {
     if (trouble === "encoder") return 2;
+    // Two readings: a share at one frame a second is not worth a minute and a
+    // half of waiting, and it is only ever reported on measured frames.
+    if (health.stalled) return 3;
     return health.connection === "lost" ? 3 : 1;
 }
 
@@ -570,6 +584,7 @@ export function troubleOf(
     if (saver && health.rtt !== undefined && health.rtt >= SAVER_QUEUED_RTT_S) return "line";
     // The machine cannot encode this rung: no amount of bandwidth fixes that.
     if (health.limitation === "cpu") return "encoder";
+    if (health.stalled) return "line";
     if (health.fps === undefined) return undefined;
     return health.fps < ladder.rungs[level].frameRate * STALLING_BELOW ? "encoder" : undefined;
 }
@@ -642,8 +657,7 @@ export function driftAuto(
     }
     const troubled = Math.max(0, (state.troubled ?? 0) - 1);
     const next = shift(ladder, state.level, 1);
-    if (!comfortable(health, ladder.rungs[next], saver))
-        return { ...state, healthy: 0, troubled };
+    if (!comfortable(health, ladder.rungs[next], saver)) return { ...state, healthy: 0, troubled };
     const healthy = state.healthy + 1;
     // At or above the rung that failed, not merely equal to it. Equality alone
     // damped exactly one rung, and the one under it went back to the ordinary
@@ -728,6 +742,7 @@ export interface FrameStatEntry {
     readonly framesEncoded?: number;
     readonly frameWidth?: number;
     readonly active?: boolean;
+    readonly qualityLimitationReason?: string;
 }
 
 /** Frames counted on a shared screen at one moment: captured from the screen,
@@ -736,7 +751,10 @@ export interface ScreenFrames {
     readonly at: number;
     readonly captured: number;
     /** Encoded frames per copy, by stats id, with the copy's width. */
-    readonly encoded: ReadonlyMap<string, { readonly frames: number; readonly width: number }>;
+    readonly encoded: ReadonlyMap<
+        string,
+        { readonly frames: number; readonly width: number; readonly limited?: string }
+    >;
 }
 
 /** Below this many captured frames a second the screen is not moving enough to
@@ -745,6 +763,12 @@ const STARVED_FROM_FPS = 10;
 /** A copy encoding under this share of what is captured is being starved. A
  *  still page measured 0.69 under load, a game 0.03. */
 const STARVED_SHARE = 0.25;
+/** Captured frames a second from which a copy the encoder blames on the
+ *  bandwidth is judged. Lower than `STARVED_FROM_FPS`: a document being scrolled
+ *  or typed in captures a handful of frames, which is exactly what a relayed
+ *  uplink turns into the one frame a second somebody reported - and the
+ *  encoder naming the bandwidth is what keeps a still page out of it. */
+const LINE_STARVED_FROM_FPS = 2;
 
 /** The frames a shared screen's report counts, or null when it has none. */
 export function screenFramesFrom(
@@ -753,17 +777,22 @@ export function screenFramesFrom(
 ): ScreenFrames | null {
     if (!entries) return null;
     let captured: number | undefined;
-    const encoded = new Map<string, { frames: number; width: number }>();
+    const encoded = new Map<string, { frames: number; width: number; limited?: string }>();
     for (const entry of entries) {
         if (entry.kind !== undefined && entry.kind !== "video") continue;
-        if (entry.type === "media-source" && typeof entry.frames === "number") captured = entry.frames;
+        if (entry.type === "media-source" && typeof entry.frames === "number")
+            captured = entry.frames;
         if (
             entry.type === "outbound-rtp" &&
             entry.id &&
             entry.active !== false &&
             typeof entry.framesEncoded === "number"
         ) {
-            encoded.set(entry.id, { frames: entry.framesEncoded, width: entry.frameWidth ?? 0 });
+            encoded.set(entry.id, {
+                frames: entry.framesEncoded,
+                width: entry.frameWidth ?? 0,
+                limited: entry.qualityLimitationReason
+            });
         }
     }
     if (captured === undefined || encoded.size === 0) return null;
@@ -782,19 +811,54 @@ export function screenFramesFrom(
  * The largest copy is the one judged, since it is the one watched.
  */
 export function screenStarved(before: ScreenFrames | null, after: ScreenFrames | null): boolean {
-    if (!before || !after) return false;
+    const read = starvation(before, after);
+    return (
+        !!read && read.captured >= STARVED_FROM_FPS && read.encoded < read.captured * STARVED_SHARE
+    );
+}
+
+/**
+ * Whether the line, not the content, is what keeps a shared screen from
+ * moving: a share the sender's uplink cannot carry at its size, which the
+ * encoder reports as "bandwidth" while it sends a frame or two a second of a
+ * window that is changing (a relayed remote sharer, 1440p at 8 Mbps).
+ *
+ * `screenStarved` cannot see it - it needs ten captured frames a second, and
+ * walks the share to the motion ladder, which is the wrong answer here: the
+ * share has to get smaller, not keep its frames. This is read by auto as
+ * trouble on the line (`CallHealth.stalled`).
+ */
+export function screenLineStarved(
+    before: ScreenFrames | null,
+    after: ScreenFrames | null
+): boolean {
+    const read = starvation(before, after);
+    return (
+        !!read &&
+        read.limited === "bandwidth" &&
+        read.captured >= LINE_STARVED_FROM_FPS &&
+        read.encoded < read.captured * STARVED_SHARE
+    );
+}
+
+/** Frames a second captured and encoded on the largest copy seen in both
+ *  readings, or null when there is nothing to compare. */
+function starvation(
+    before: ScreenFrames | null,
+    after: ScreenFrames | null
+): { captured: number; encoded: number; limited?: string } | null {
+    if (!before || !after) return null;
     const seconds = (after.at - before.at) / 1000;
-    if (seconds < 1) return false;
+    if (seconds < 1) return null;
     const captured = (after.captured - before.captured) / seconds;
-    if (captured < STARVED_FROM_FPS) return false;
-    let top: { frames: number; width: number; id: string } | undefined;
+    let top: { frames: number; width: number; limited?: string; id: string } | undefined;
     for (const [id, copy] of after.encoded) {
         if (!before.encoded.has(id)) continue;
         if (!top || copy.width > top.width) top = { ...copy, id };
     }
-    if (!top) return false;
+    if (!top) return null;
     const encoded = (top.frames - (before.encoded.get(top.id)?.frames ?? 0)) / seconds;
-    return encoded < captured * STARVED_SHARE;
+    return { captured, encoded, limited: top.limited };
 }
 
 /** One extra, smaller copy of a shared screen, in the shape the media client's
@@ -832,7 +896,11 @@ export function screenLayers(
     const height = source?.height ?? 0;
     if (width <= 0 || height <= 0) return [];
     const edge = Math.min(width, height);
-    const layer = (preset: { edge: number; frameRate: number; maxBitrate: number }): ScreenLayer => {
+    const layer = (preset: {
+        edge: number;
+        frameRate: number;
+        maxBitrate: number;
+    }): ScreenLayer => {
         const scale = preset.edge / edge;
         const w = Math.round((width * scale) / 2) * 2;
         const h = Math.round((height * scale) / 2) * 2;
