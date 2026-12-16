@@ -73,8 +73,16 @@ Three points this is enforced:
   (`searchFor`), Polaris reads the host's neighbor table for the device's
   hardware address (`lib/storage-whereabouts/neighbours.ts`, exec'd inside the
   `mdns` container - the one part of Polaris already on the host's network,
-  see that module's own header for why), then sweeps the /24 on port 445 if
-  that does not find it. A match that proves itself by hardware address or
+  see that module's own header for why), accepting any private-range hit
+  rather than only one inside the stored address's old /24, then sweeps every
+  /24 the server itself is on now on port 445 if that does not find it
+  (`searchSpace` in `identity.ts`): the same last octet first on each of those
+  networks - a NAS that kept its DHCP lease number across a router
+  replacement is the first address tried - then the rest outward from it,
+  with the stored /24 tried last since it is the one that just stopped
+  answering. A LAN that moved to a new address range (a new router, another
+  block) is covered the same as a device that merely took a new lease on the
+  same one. A match that proves itself by hardware address or
   server GUID is followed: the connection's address is updated, its cached
   driver/mount state is dropped (`forgetConnectionState`), and the
   administrators are told with the device's hardware address to reserve in

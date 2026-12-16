@@ -52,9 +52,13 @@ kind.
   skips the restart when the answer is `"share"`. An `"unknown"` answer is
   restarted, the same as every app was treated before this existed.
 - `volume-watch.ts`'s periodic check (`answers`) is rewritten on the same
-  helper, so it now also catches a service that is `"local"` - started while
-  the share was not mounted - and restarts it onto the share, which the old
-  check (a plain `ls` against the mount) never looked for.
+  helper, so it now also catches a service that is `"local"` or `"dead"` -
+  started while the share was not mounted, or left bound to a mount that has
+  since died - and stops it (`hold`) rather than leaving it writing to the
+  machine's own disk or into a dead mount, which the old check (a plain `ls`
+  against the mount) never looked for. It is started again, from the
+  container's own state rather than from what was last said, only once every
+  one of its NAS volumes is mounted and answering on that pass.
 
 ## What stops it coming back
 
