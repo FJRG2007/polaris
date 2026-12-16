@@ -102,6 +102,10 @@ cómo: en tu propia red o desde cualquier sitio. Lo que encuentra llega como
 dispositivos que nombras y colocas en una sala. Los pasos de cada marca
 están en [Configurar integraciones](../integrations-setup.es.md#dispositivos-de-lugares).
 
+Renombra un dispositivo en la app de su fabricante y Places lo sigue en la
+próxima sincronización. Renómbralo aquí y ese nombre se queda, lo llame como
+lo llame la app del fabricante después.
+
 Cada dispositivo muestra su estado y los controles para manejarlo, y su panel
 muestra el historial, la batería y el firmware cuando el dispositivo los
 informa. Un dispositivo que llega desde una cuenta no tiene lugar, así que
