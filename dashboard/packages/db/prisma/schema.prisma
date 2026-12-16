@@ -23661,3 +23661,46 @@ model DriveUploadReservation {
 
     @@index([userId, expiresAt])
 }
+
+// A code staff hand out for a captive-portal network of the Router app. The code
+// is the whole secret; the router only learns it when someone uses it. The limits
+// are the router's to count; `expiresAt` is Polaris's, enforced by its sweep.
+model RouterPortalVoucher {
+    id             String    @id @default(uuid(7)) @db.Uuid
+    routerId       String    @db.Uuid
+    networkId      String
+    code           String    @unique
+    label          String    @default("")
+    // Online time and data the code allows; null is no limit.
+    limitMinutes   Int?
+    limitMegabytes Int?
+    expiresAt      DateTime
+    firstUsedAt    DateTime?
+    revokedAt      DateTime?
+    createdAt      DateTime  @default(now())
+    createdById    String?   @db.Uuid
+
+    @@index([routerId, networkId, createdAt])
+    @@index([expiresAt])
+}
+
+// A guest who registered on a captive portal. Personal data, kept for the network's
+// retention period and then deleted by the sweep.
+model RouterPortalGuest {
+    id              String    @id @default(uuid(7)) @db.Uuid
+    routerId        String    @db.Uuid
+    networkId       String
+    name            String
+    contactKind     String
+    contact         String
+    mac             String    @default("")
+    termsHash       String    @default("")
+    acceptedTermsAt DateTime  @default(now())
+    expiresAt       DateTime
+    revokedAt       DateTime?
+    createdAt       DateTime  @default(now())
+
+    @@index([routerId, networkId, createdAt])
+    @@index([createdAt])
+    @@index([expiresAt])
+}

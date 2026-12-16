@@ -320,7 +320,12 @@
             "addressTaken": "Esta dirección ya está en la lista.",
             "sixNeedsWpa3": "6 GHz exige WPA3.",
             "badLegAddress": "Usa una dirección libre de esta red distinta de la del router.",
-            "legReserved": "Esta dirección está reservada para un dispositivo."
+            "legReserved": "Esta dirección está reservada para un dispositivo.",
+            "portalNeedsLeg": "Un portal necesita que Polaris tenga una dirección en esta red.",
+            "portalNeedsDhcp": "Un portal necesita DHCP en esta red.",
+            "portalNotHere": "Una red de domótica no puede tener portal.",
+            "badSession": "Elige entre 5 minutos y 30 días.",
+            "badRetention": "Usa un número de días entre 1 y 365."
         },
         "errors": {
             "invalid": "Revisa los campos marcados.",
@@ -766,6 +771,85 @@
         },
         "errors": {
             "read": "No se pudieron leer los dispositivos. Vuelve a intentarlo."
+        }
+    },
+    "portal": {
+        "on": "Portal cautivo",
+        "onHint": "Los invitados ven primero una página web y solo tienen internet después de registrarse o introducir un código. Polaris tiene una dirección en esta red para la página.",
+        "mode": "Los invitados pueden",
+        "modes": {
+            "register": "Registrarse",
+            "voucher": "Introducir un código",
+            "both": "Registrarse o introducir un código"
+        },
+        "modeHints": {
+            "register": "Nombre, correo o teléfono y aceptar las condiciones.",
+            "voucher": "Un código que reparte el personal, con su propio límite de tiempo y datos.",
+            "both": "El invitado elige. Los códigos permiten al personal fijar límites propios."
+        },
+        "session": "Tiempo conectado tras registrarse",
+        "sessionHint": "Tiempo total conectado. Cuando se acaba, el invitado se registra de nuevo.",
+        "units": {
+            "m": "{n} min",
+            "h": "{n} h",
+            "d": "{n} d",
+            "mb": "{n} MB",
+            "gb": "{n} GB"
+        },
+        "minutes": "{minutes} min",
+        "retention": "Guardar datos de invitados (días)",
+        "retentionHint": "Los nombres y contactos registrados se borran pasados estos días.",
+        "terms": "Condiciones de uso",
+        "termsHint": "Se muestran en la página con una casilla para aceptar. Déjalo vacío para no pedirlo.",
+        "badge": "Portal",
+        "manage": "Invitados",
+        "title": "Portal de invitados de {name}",
+        "body": "Códigos, quién está conectado y los invitados registrados.",
+        "tabs": {
+            "vouchers": "Códigos",
+            "sessions": "Conectados",
+            "guests": "Invitados"
+        },
+        "count": "Cuántos",
+        "timeLimit": "Tiempo conectado",
+        "dataLimit": "Datos",
+        "noLimit": "Sin límite",
+        "validFor": "Válido durante",
+        "validForHint": "Días desde ahora en los que aún se puede introducir el código.",
+        "label": "Nota",
+        "labelHint": "Para ti, como una habitación o un evento. No se muestra a los invitados.",
+        "issue": "Crear códigos",
+        "issued": "{count} códigos creados.",
+        "print": "Imprimir",
+        "popup": "Se bloqueó la ventana de impresión. Permite las ventanas emergentes e inténtalo de nuevo.",
+        "noVouchers": "Aún no hay códigos.",
+        "code": "código",
+        "validUntil": "hasta {date}",
+        "revoke": "Revocar",
+        "revokeVoucherTitle": "¿Revocar este código?",
+        "revokeVoucherBody": "Deja de funcionar y se desconecta a quien lo esté usando.",
+        "status": {
+            "unused": "Sin usar",
+            "used": "Usado",
+            "expired": "Caducado",
+            "revoked": "Revocado"
+        },
+        "sessionsUnreachable": "El router no respondió, así que no se puede mostrar quién está conectado.",
+        "noSessions": "Nadie está conectado por el portal.",
+        "endSession": "Desconectar",
+        "endSessionTitle": "¿Desconectar este dispositivo?",
+        "endSessionBody": "Se queda sin conexión y su código o registro deja de funcionar.",
+        "noGuests": "Nadie se ha registrado todavía.",
+        "endGuest": "Terminar acceso",
+        "endGuestTitle": "¿Terminar el acceso de este invitado?",
+        "endGuestBody": "Se le desconecta y debe registrarse de nuevo. Sus datos se guardan hasta que acabe el periodo de retención.",
+        "deleteGuest": "Eliminar",
+        "deleteGuestTitle": "¿Eliminar a este invitado?",
+        "deleteGuestBody": "Su nombre y contacto se borran ahora y se le desconecta.",
+        "close": "Cerrar",
+        "errors": {
+            "invalid": "Revisa los campos marcados.",
+            "gone": "Esa red ya no tiene portal. Recarga para ver la lista actual."
         }
     }
 }

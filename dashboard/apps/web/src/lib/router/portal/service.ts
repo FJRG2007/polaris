@@ -1,0 +1,458 @@
+/**
+ * The captive portal at work: letting a guest in with a code or a registration,
+ * issuing and revoking vouchers, the live sessions, and the sweep that ends what
+ * has expired and deletes what has outlived its retention.
+ *
+ * The router holds only what is in use: a Hotspot user is made when a code is first
+ * entered or a guest registers, and removed when it is revoked, expires, or is
+ * deleted. Polaris's tables are the record of what was issued.
+ *
+ * Server-only.
+ */
+
+import { prisma } from "@polaris/db";
+import { legAddress } from "../equipment/legs";
+import { storedPlan } from "../equipment/network-service";
+import type { RouterNetwork } from "../equipment/networks";
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import type { RouterOs, RosRecord } from "../equipment/routeros";
+import { findEquipment, routerOf, storedEquipment } from "../equipment/service";
+import {
+    CODE_ALPHABET,
+    takesRegistration,
+    takesVouchers,
+    voucherBatchSchema,
+    type PortalConfig,
+    type PortalSubmit
+} from "./schema";
+import {
+    hotspotUser,
+    loginRedirect,
+    portalNames,
+    readSessions,
+    USER_COMMENT,
+    type PortalSession
+} from "./hotspot";
+import { redeemable, voucherBatch, voucherStatus, type VoucherStatus } from "./vouchers";
+
+export type PortalRefusalCode = "gone" | "badCode" | "terms" | "router" | "mode";
+
+export class PortalRefusal extends Error {
+    constructor(readonly code: PortalRefusalCode) {
+        super(code);
+    }
+}
+
+export interface PortalTarget {
+    readonly routerId: string;
+    readonly router: RouterOs;
+    readonly network: RouterNetwork;
+    readonly config: PortalConfig;
+    readonly leg: string;
+    readonly server: string;
+}
+
+/** The network a portal request is about, or null when it is not (or no longer) a portal network. */
+export async function portalTarget(
+    routerId: string,
+    networkId: string
+): Promise<PortalTarget | null> {
+    try {
+        const stored = await findEquipment(routerId);
+        if (stored.kind !== "routeros") return null;
+        const network = (await storedPlan(routerId)).networks.find((one) => one.id === networkId);
+        const leg = network ? legAddress(network) : null;
+        if (!network?.portal || !leg) return null;
+        return {
+            routerId,
+            router: routerOf(stored),
+            network,
+            config: network.portal,
+            leg,
+            server: portalNames(network.id).server
+        };
+    } catch {
+        return null;
+    }
+}
+
+/** What a guest sees of the network before they are in. Null when there is no portal there. */
+export async function portalView(
+    routerId: string,
+    networkId: string
+): Promise<{ name: string; config: PortalConfig } | null> {
+    const target = await portalTarget(routerId, networkId);
+    return target ? { name: target.network.name, config: target.config } : null;
+}
+
+const PASSWORD_LENGTH = 14;
+
+function password(): string {
+    let value = "";
+    for (let index = 0; index < PASSWORD_LENGTH; index += 1)
+        value += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+    return value;
+}
+
+async function addUser(router: RouterOs, fields: Record<string, string>): Promise<void> {
+    try {
+        await router.add("/ip/hotspot/user", fields);
+    } catch (error) {
+        // Two guests entering one code at once: the second add finds it made.
+        const users = await router.list("/ip/hotspot/user");
+        if (!users.some((one) => one.name === fields.name)) throw error;
+    }
+}
+
+/** Lets in the guest who entered a valid code: the browser is sent to the Hotspot to log in. */
+export async function redeemVoucher(
+    input: Extract<PortalSubmit, { action: "voucher" }>,
+    now: Date = new Date()
+): Promise<string> {
+    const target = await portalTarget(input.r, input.n);
+    if (!target) throw new PortalRefusal("gone");
+    if (!takesVouchers(target.config)) throw new PortalRefusal("mode");
+    const row = await prisma.routerPortalVoucher.findFirst({
+        where: { code: input.code, routerId: input.r, networkId: input.n }
+    });
+    // The same answer for a code that never existed and one that no longer works.
+    if (!row || !redeemable(row, now)) throw new PortalRefusal("badCode");
+    try {
+        const users = await target.router.list("/ip/hotspot/user");
+        if (!users.some((one) => one.name === row.code))
+            await addUser(
+                target.router,
+                hotspotUser({
+                    name: row.code,
+                    password: "",
+                    server: target.server,
+                    limitMinutes: row.limitMinutes,
+                    limitMegabytes: row.limitMegabytes,
+                    comment: `${USER_COMMENT}v:${row.id}`
+                })
+            );
+    } catch (error) {
+        console.error("polaris: a captive portal code could not be given to the router:", error);
+        throw new PortalRefusal("router");
+    }
+    if (!row.firstUsedAt)
+        await prisma.routerPortalVoucher
+            .update({ where: { id: row.id }, data: { firstUsedAt: now } })
+            .catch(() => undefined);
+    return loginRedirect(target.network.gateway, { name: row.code, password: "" }, input.dst);
+}
+
+/** The terms as accepted: a short fingerprint, so a later change to the text is told apart. */
+export function termsHash(terms: string): string {
+    return createHash("sha256").update(terms).digest("hex").slice(0, 16);
+}
+
+/** Registers a guest and sends the browser to the Hotspot to log in with the user made for them. */
+export async function registerGuest(
+    input: Extract<PortalSubmit, { action: "register" }>,
+    now: Date = new Date()
+): Promise<string> {
+    const target = await portalTarget(input.r, input.n);
+    if (!target) throw new PortalRefusal("gone");
+    if (!takesRegistration(target.config)) throw new PortalRefusal("mode");
+    if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
+    const id = randomUUID();
+    const user = { name: `g-${id.slice(0, 8)}`, password: password() };
+    try {
+        await addUser(
+            target.router,
+            hotspotUser({
+                ...user,
+                server: target.server,
+                limitMinutes: target.config.sessionMinutes,
+                limitMegabytes: null,
+                comment: `${USER_COMMENT}g:${id}`
+            })
+        );
+    } catch (error) {
+        console.error("polaris: a captive portal guest could not be given to the router:", error);
+        throw new PortalRefusal("router");
+    }
+    await prisma.routerPortalGuest.create({
+        data: {
+            id,
+            routerId: input.r,
+            networkId: input.n,
+            name: input.name,
+            contactKind: input.contact.kind,
+            contact: input.contact.value,
+            mac: input.mac,
+            termsHash: termsHash(target.config.terms),
+            acceptedTermsAt: now,
+            expiresAt: new Date(now.getTime() + target.config.sessionMinutes * 60_000)
+        }
+    });
+    return loginRedirect(target.network.gateway, user, input.dst);
+}
+
+/* ------------------------------------------------------------------ staff */
+
+export interface VoucherView {
+    readonly id: string;
+    readonly code: string;
+    readonly label: string;
+    readonly limitMinutes: number | null;
+    readonly limitMegabytes: number | null;
+    readonly status: VoucherStatus;
+    readonly expiresAt: string;
+    readonly createdAt: string;
+}
+
+export async function issueVouchers(
+    input: unknown,
+    createdById: string | null,
+    now: Date = new Date()
+): Promise<VoucherView[]> {
+    const batch = voucherBatchSchema.parse(input);
+    const target = await portalTarget(batch.r, batch.n);
+    if (!target || !takesVouchers(target.config)) throw new PortalRefusal("mode");
+    const rows = voucherBatch(batch, now);
+    const created = await prisma.$transaction(
+        rows.map((row) => prisma.routerPortalVoucher.create({ data: { ...row, createdById } }))
+    );
+    return created.map((row) => viewOf(row, now));
+}
+
+function viewOf(
+    row: {
+        id: string;
+        code: string;
+        label: string;
+        limitMinutes: number | null;
+        limitMegabytes: number | null;
+        expiresAt: Date;
+        firstUsedAt: Date | null;
+        revokedAt: Date | null;
+        createdAt: Date;
+    },
+    now: Date
+): VoucherView {
+    return {
+        id: row.id,
+        code: row.code,
+        label: row.label,
+        limitMinutes: row.limitMinutes,
+        limitMegabytes: row.limitMegabytes,
+        status: voucherStatus(row, now),
+        expiresAt: row.expiresAt.toISOString(),
+        createdAt: row.createdAt.toISOString()
+    };
+}
+
+export async function listVouchers(
+    routerId: string,
+    networkId: string,
+    now: Date = new Date()
+): Promise<VoucherView[]> {
+    const rows = await prisma.routerPortalVoucher.findMany({
+        where: { routerId, networkId },
+        orderBy: { createdAt: "desc" },
+        take: 500
+    });
+    return rows.map((row) => viewOf(row, now));
+}
+
+export interface GuestView {
+    readonly id: string;
+    readonly name: string;
+    readonly contact: string;
+    readonly contactKind: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly revoked: boolean;
+}
+
+export async function listGuests(routerId: string, networkId: string): Promise<GuestView[]> {
+    const rows = await prisma.routerPortalGuest.findMany({
+        where: { routerId, networkId },
+        orderBy: { createdAt: "desc" },
+        take: 500
+    });
+    return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        contact: row.contact,
+        contactKind: row.contactKind,
+        createdAt: row.createdAt.toISOString(),
+        expiresAt: row.expiresAt.toISOString(),
+        revoked: row.revokedAt !== null
+    }));
+}
+
+/** Ends a user's sessions and removes it from the router. Nothing to do when it is not there. */
+async function dropUser(router: RouterOs, server: string, name: string): Promise<void> {
+    const [active, users] = await Promise.all([
+        router.list("/ip/hotspot/active"),
+        router.list("/ip/hotspot/user")
+    ]);
+    for (const one of active)
+        if (one.user === name && one.server === server && one[".id"])
+            await router.remove("/ip/hotspot/active", one[".id"]);
+    for (const one of users)
+        if (one.name === name && one[".id"]) await router.remove("/ip/hotspot/user", one[".id"]);
+}
+
+/** Takes a code back: it no longer works, and whoever is online with it is dropped. */
+export async function revokeVoucher(id: string, now: Date = new Date()): Promise<void> {
+    const row = await prisma.routerPortalVoucher.findUnique({ where: { id } });
+    if (!row) throw new PortalRefusal("gone");
+    await prisma.routerPortalVoucher.update({
+        where: { id },
+        data: { revokedAt: row.revokedAt ?? now }
+    });
+    const target = await portalTarget(row.routerId, row.networkId);
+    // The record is revoked either way; a router that cannot be reached is cleaned by the sweep.
+    if (target) await dropUser(target.router, target.server, row.code).catch(() => undefined);
+}
+
+/** Drops a guest and, with `forget`, deletes what Polaris kept of them. */
+export async function revokeGuest(id: string, forget: boolean, now: Date = new Date()) {
+    const row = await prisma.routerPortalGuest.findUnique({ where: { id } });
+    if (!row) throw new PortalRefusal("gone");
+    const target = await portalTarget(row.routerId, row.networkId);
+    if (target)
+        await dropUser(target.router, target.server, `g-${row.id.slice(0, 8)}`).catch(
+            () => undefined
+        );
+    if (forget) await prisma.routerPortalGuest.delete({ where: { id } });
+    else await prisma.routerPortalGuest.update({ where: { id }, data: { revokedAt: now } });
+}
+
+export async function listSessions(
+    routerId: string,
+    networkId: string
+): Promise<PortalSession[] | null> {
+    const target = await portalTarget(routerId, networkId);
+    if (!target) return null;
+    const [active, users] = await Promise.all([
+        target.router.list("/ip/hotspot/active"),
+        target.router.list("/ip/hotspot/user")
+    ]);
+    return readSessions(active, users, target.server);
+}
+
+/** Ends one session and takes back what let it in, so it cannot simply log in again. */
+export async function revokeSession(
+    routerId: string,
+    networkId: string,
+    sessionId: string,
+    now: Date = new Date()
+): Promise<void> {
+    const target = await portalTarget(routerId, networkId);
+    if (!target) throw new PortalRefusal("gone");
+    const sessions = await listSessions(routerId, networkId);
+    const session = sessions?.find((one) => one.id === sessionId);
+    if (!session) return;
+    const [kind, owner] = session.owner.split(":");
+    if (kind === "v" && owner)
+        await prisma.routerPortalVoucher
+            .updateMany({ where: { id: owner, revokedAt: null }, data: { revokedAt: now } })
+            .catch(() => undefined);
+    if (kind === "g" && owner)
+        await prisma.routerPortalGuest
+            .updateMany({ where: { id: owner, revokedAt: null }, data: { revokedAt: now } })
+            .catch(() => undefined);
+    await dropUser(target.router, target.server, session.user);
+}
+
+/* ------------------------------------------------------------------ sweep */
+
+const DAY = 86_400_000;
+
+/** The id of the voucher or guest a Polaris-made user stands for, or null. */
+export function ownerOf(user: RosRecord): { kind: "v" | "g"; id: string } | null {
+    const comment = user.comment ?? "";
+    if (!comment.startsWith(USER_COMMENT)) return null;
+    const [kind, id] = comment.slice(USER_COMMENT.length).split(":");
+    return (kind === "v" || kind === "g") && id ? { kind, id } : null;
+}
+
+/**
+ * Whether the user of a voucher or guest should be gone from the router: its record
+ * is gone, revoked, or past its validity.
+ */
+export function userIsDead(
+    row: { expiresAt: Date; revokedAt: Date | null } | undefined,
+    now: Date
+): boolean {
+    return !row || row.revokedAt !== null || row.expiresAt.getTime() <= now.getTime();
+}
+
+/** Deletes guests past the network's retention, and finished vouchers past it too. */
+export async function purgeExpired(
+    routerId: string,
+    networkId: string,
+    retentionDays: number,
+    now: Date
+): Promise<void> {
+    const cutoff = new Date(now.getTime() - retentionDays * DAY);
+    await prisma.routerPortalGuest.deleteMany({
+        where: { routerId, networkId, createdAt: { lt: cutoff } }
+    });
+    await prisma.routerPortalVoucher.deleteMany({
+        where: {
+            routerId,
+            networkId,
+            OR: [{ expiresAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }]
+        }
+    });
+}
+
+async function sweepNetwork(target: PortalTarget, now: Date): Promise<void> {
+    await purgeExpired(target.routerId, target.network.id, target.config.retentionDays, now);
+    const users = await target.router.list("/ip/hotspot/user");
+    const owned = users.flatMap((user) => {
+        const owner = ownerOf(user);
+        return owner ? [{ user, owner }] : [];
+    });
+    if (owned.length === 0) return;
+    const [vouchers, guests] = await Promise.all([
+        prisma.routerPortalVoucher.findMany({
+            where: { id: { in: owned.filter((one) => one.owner.kind === "v").map((one) => one.owner.id) } },
+            select: { id: true, expiresAt: true, revokedAt: true }
+        }),
+        prisma.routerPortalGuest.findMany({
+            where: { id: { in: owned.filter((one) => one.owner.kind === "g").map((one) => one.owner.id) } },
+            select: { id: true, expiresAt: true, revokedAt: true }
+        })
+    ]);
+    const rows = new Map([...vouchers, ...guests].map((row) => [row.id, row] as const));
+    for (const { user, owner } of owned)
+        if (userIsDead(rows.get(owner.id), now) && user.name)
+            await dropUser(target.router, target.server, user.name).catch(() => undefined);
+}
+
+let sweeping = false;
+let lastSweep = 0;
+const SWEEP_EVERY_MS = 300_000;
+
+/**
+ * Ends expired users on every portal router and deletes what retention says to.
+ * Called when the portal is visited and when staff open the screen; at most once
+ * in five minutes, and never twice at the same time.
+ */
+export async function sweepPortals(now: Date = new Date(), force = false): Promise<void> {
+    if (sweeping || (!force && now.getTime() - lastSweep < SWEEP_EVERY_MS)) return;
+    sweeping = true;
+    lastSweep = now.getTime();
+    try {
+        for (const stored of (await storedEquipment()).filter((one) => one.kind === "routeros")) {
+            const plan = await storedPlan(stored.id).catch(() => null);
+            for (const network of plan?.networks ?? []) {
+                if (!network.portal) continue;
+                const target = await portalTarget(stored.id, network.id);
+                if (!target) continue;
+                await sweepNetwork(target, now).catch((error: unknown) =>
+                    console.error("polaris: a captive portal sweep failed:", error)
+                );
+            }
+        }
+    } finally {
+        sweeping = false;
+    }
+}

@@ -7,6 +7,8 @@ import * as ui from "@polaris/ui";
 import { Plus, Trash2 } from "lucide-react";
 import { Field } from "../router-field";
 import { AdvancedSection } from "./advanced-section";
+import { PortalFields } from "./portal-fields";
+import { type PortalConfig } from "@/lib/router/portal/schema";
 import { firstHost } from "@/lib/vpn/networks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -42,7 +44,12 @@ const PROBLEMS = [
     "addressTaken",
     "sixNeedsWpa3",
     "badLegAddress",
-    "legReserved"
+    "legReserved",
+    "portalNeedsLeg",
+    "portalNeedsDhcp",
+    "portalNotHere",
+    "badSession",
+    "badRetention"
 ] as const;
 
 /** Lease lengths offered, in minutes: the router's own 30 minutes and what is usual. */
@@ -71,6 +78,7 @@ export function NetworkDialog({
     const [internet, setInternet] = useState(initial.internet);
     const [dhcp, setDhcp] = useState(initial.dhcp);
     const [reach, setReach] = useState(initial.polarisReach);
+    const [portal, setPortal] = useState<PortalConfig | null>(initial.portal);
     const [legAddress, setLegAddress] = useState(initial.polarisAddress ?? "");
     const [accessPorts, setAccessPorts] = useState<string[]>([...initial.accessPorts]);
     const [wifiOn, setWifiOn] = useState(initial.wifi !== null);
@@ -99,8 +107,10 @@ export function NetworkDialog({
         role,
         internet,
         dhcp,
-        polarisReach: reach,
-        polarisAddress: reach && legAddress.trim() ? legAddress.trim() : null,
+        // A portal's login page lives on Polaris's own address on the network.
+        polarisReach: reach || portal !== null,
+        polarisAddress: (reach || portal) && legAddress.trim() ? legAddress.trim() : null,
+        portal,
         accessPorts,
         wifi: wifiOn ? { ssid, security, bands, hidden, isolation } : null,
         pool: poolFirst.trim() || poolLast.trim() ? { first: poolFirst, last: poolLast } : null,
@@ -239,12 +249,13 @@ export function NetworkDialog({
                             </label>
                             <label className="flex min-w-0 items-center gap-2 text-sm">
                                 <ui.Checkbox
-                                    checked={reach}
+                                    checked={reach || portal !== null}
+                                    disabled={portal !== null}
                                     onChange={(event) => setReach(event.target.checked)}
                                 />
                                 {t("equipment.legReach")}
                             </label>
-                            {reach ? (
+                            {reach || portal ? (
                                 <p className="text-xs text-muted-foreground">
                                     {t("equipment.legReachHint")}
                                 </p>
@@ -358,9 +369,17 @@ export function NetworkDialog({
                                 </Field>
                             </>
                         ) : null}
-                        {dhcp || wifiOn || reach ? (
+                        <PortalFields
+                            value={portal}
+                            onChange={(next) => {
+                                setPortal(next);
+                                if (next && !dhcp) setDhcp(true);
+                            }}
+                            error={issueAt}
+                        />
+                        {dhcp || wifiOn || reach || portal ? (
                         <AdvancedSection className="sm:col-span-2">
-                            {reach ? (
+                            {reach || portal ? (
                                 <Field
                                     id="net-leg-address"
                                     label={t("equipment.legAddress")}

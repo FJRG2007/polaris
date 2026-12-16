@@ -30,6 +30,8 @@ import {
     normalizeCidr
 } from "@/lib/vpn/networks";
 import { legAddress, poolRanges, reachesByDefault } from "./legs";
+import { portalSchema } from "../portal/schema";
+import { HOTSPOT_MENUS, HOTSPOT_WRITABLE, portalRecords } from "../portal/hotspot";
 
 export const MAX_NETWORKS = 16;
 export const NETWORK_ROLES = ["trusted", "guest", "iot"] as const;
@@ -140,7 +142,9 @@ export const networkSchema = z
         /** Polaris holds an address on this network (a leg), so Places reaches its devices. */
         polarisReach: z.boolean().default(false),
         /** The address Polaris takes there; null picks the first free one after the router's. */
-        polarisAddress: z.string().trim().regex(IPV4, "badAddress").nullable().default(null)
+        polarisAddress: z.string().trim().regex(IPV4, "badAddress").nullable().default(null),
+        /** Captive portal: guests register or enter a code before they get the internet. Null is off. */
+        portal: portalSchema.nullable().default(null)
     })
     .superRefine((value, context) => {
         const issue = (message: string, path: (string | number)[]) =>
@@ -176,6 +180,13 @@ export const networkSchema = z
         const leg = legAddress(value);
         if (leg && value.reservations.some((one) => one.address === leg))
             issue("legReserved", ["polarisAddress"]);
+        if (value.portal) {
+            // The login page is served by Polaris on its own address on this network,
+            // and the Hotspot rides the network's own DHCP.
+            if (!value.polarisReach) issue("portalNeedsLeg", ["portal"]);
+            if (!value.dhcp) issue("portalNeedsDhcp", ["portal"]);
+            if (value.homeAutomation) issue("portalNotHere", ["portal"]);
+        }
         if (value.wifi?.bands.includes("6g") && value.wifi.security !== "wpa3")
             issue("sixNeedsWpa3", ["wifi", "bands"]);
     });
@@ -297,7 +308,8 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         ntpServer: "",
         reservations: [],
         polarisReach: reachesByDefault("iot"),
-        polarisAddress: null
+        polarisAddress: null,
+        portal: null
     };
 }
 
@@ -326,6 +338,10 @@ export interface RouterContext {
     /** The UniFi controller's IPv4 address, handed to access points in DHCP option
      *  43 so one on any network but the guest one finds it. Null when none is known. */
     readonly controllerAddress?: string | null;
+    /** Reads the Hotspot menus even when no network has a portal: one that had it is being taken away. */
+    readonly portalMenus?: boolean;
+    /** Where the router keeps files, for the Hotspot's page directory: "" or "flash/". */
+    readonly fileRoot?: string;
 }
 
 /** The DHCP option record access points read the controller's address from. */
@@ -420,6 +436,14 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
                     address: one.address
                 });
         }
+        const leg = legAddress(network);
+        if (network.portal && leg)
+            for (const record of portalRecords(
+                { id: network.id, gateway: network.gateway, leg },
+                names.vlanInterface,
+                context.fileRoot ?? ""
+            ))
+                owned.push(record);
         for (const name of network.accessPorts)
             foreign.push({
                 menu: "/interface/bridge/port",
@@ -536,6 +560,7 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
         });
     }
 
+    const hotspot = context.portalMenus || plan.networks.some((one) => one.portal);
     return {
         menus: [
             "/interface/list",
@@ -548,6 +573,7 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             "/ip/dhcp-server/option",
             "/ip/dhcp-server/network",
             "/ip/dhcp-server/lease",
+            ...(hotspot ? HOTSPOT_MENUS : []),
             filter
         ],
         owned,
@@ -574,5 +600,6 @@ const NETWORK_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "dhcp-option"
     ],
     "/ip/dhcp-server/lease": ["server", "mac-address", "address"],
-    "/ip/firewall/filter": FILTER_WRITABLE
+    "/ip/firewall/filter": FILTER_WRITABLE,
+    ...HOTSPOT_WRITABLE
 };

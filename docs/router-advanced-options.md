@@ -186,11 +186,14 @@ only then access.
 | Item | Today |
 | --- | --- |
 | Guest network with internet only | done |
-| Walled garden: unauthenticated clients may reach only the Polaris portal and DNS (`/ip hotspot` on RouterOS, UniFi guest portal on APs, or Polaris-side redirect with firewall marks) | no |
-| Portal page: name and email form, terms, branding | no |
-| Vouchers and codes: generate, print, expire, limit time and data per code | no |
-| Session list and revoke | no |
-| Rate limit per guest | no |
+| Walled garden: unauthenticated clients may reach only the Polaris portal and DNS (RouterOS `/ip hotspot` on the network's VLAN interface) | done on RouterOS; UniFi guest portal no |
+| Portal page: name and email or phone form, terms, branding | done (branding is the Polaris name and the network's name) |
+| Vouchers and codes: generate, print, expire, limit time and data per code | done |
+| Session list and revoke | done |
+| Rate limit per guest | done (per address and per network) |
+| Guest data retention and deletion | done |
+
+Design and the reasons for it: [router-captive-portal.md](router-captive-portal.md).
 
 Order: walled garden with a single "accept terms" page, vouchers, registration form,
 sessions and limits, branding. Needs the Polaris public URL to be reachable from the guest

@@ -320,7 +320,12 @@
             "addressTaken": "This address is already listed.",
             "sixNeedsWpa3": "6 GHz needs WPA3.",
             "badLegAddress": "Use a free address of this network other than the router's.",
-            "legReserved": "This address is reserved for a device."
+            "legReserved": "This address is reserved for a device.",
+            "portalNeedsLeg": "A portal needs Polaris to have an address on this network.",
+            "portalNeedsDhcp": "A portal needs DHCP on this network.",
+            "portalNotHere": "A home automation network cannot have a portal.",
+            "badSession": "Choose between 5 minutes and 30 days.",
+            "badRetention": "Use a number of days between 1 and 365."
         },
         "errors": {
             "invalid": "Check the highlighted fields.",
@@ -766,6 +771,85 @@
         },
         "errors": {
             "read": "The devices could not be read. Try again."
+        }
+    },
+    "portal": {
+        "on": "Captive portal",
+        "onHint": "Guests get a web page first and reach the internet only after they register or enter a code. Polaris holds an address on this network for the page.",
+        "mode": "Guests can",
+        "modes": {
+            "register": "Register",
+            "voucher": "Enter a code",
+            "both": "Register or enter a code"
+        },
+        "modeHints": {
+            "register": "Name, email or phone, and accepting the terms.",
+            "voucher": "A code staff hand out, with its own time and data limits.",
+            "both": "Guests choose. Codes let staff set their own limits."
+        },
+        "session": "Time online after registering",
+        "sessionHint": "Total online time. When it runs out, the guest registers again.",
+        "units": {
+            "m": "{n} min",
+            "h": "{n} h",
+            "d": "{n} d",
+            "mb": "{n} MB",
+            "gb": "{n} GB"
+        },
+        "minutes": "{minutes} min",
+        "retention": "Keep guest details for (days)",
+        "retentionHint": "Registered names and contacts are deleted after this many days.",
+        "terms": "Terms of use",
+        "termsHint": "Shown on the page with an accept box. Leave empty to skip it.",
+        "badge": "Portal",
+        "manage": "Guests",
+        "title": "Guest portal of {name}",
+        "body": "Codes, who is online, and the guests who registered.",
+        "tabs": {
+            "vouchers": "Codes",
+            "sessions": "Online",
+            "guests": "Guests"
+        },
+        "count": "How many",
+        "timeLimit": "Time online",
+        "dataLimit": "Data",
+        "noLimit": "No limit",
+        "validFor": "Valid for",
+        "validForHint": "Days from now the code can still be entered.",
+        "label": "Note",
+        "labelHint": "For you, such as a room or an event. Not shown to guests.",
+        "issue": "Issue codes",
+        "issued": "{count} codes issued.",
+        "print": "Print",
+        "popup": "The print window was blocked. Allow pop-ups and try again.",
+        "noVouchers": "No codes yet.",
+        "code": "code",
+        "validUntil": "until {date}",
+        "revoke": "Revoke",
+        "revokeVoucherTitle": "Revoke this code?",
+        "revokeVoucherBody": "It stops working and anyone online with it is disconnected.",
+        "status": {
+            "unused": "Unused",
+            "used": "Used",
+            "expired": "Expired",
+            "revoked": "Revoked"
+        },
+        "sessionsUnreachable": "The router did not answer, so who is online cannot be shown.",
+        "noSessions": "Nobody is online through the portal.",
+        "endSession": "Disconnect",
+        "endSessionTitle": "Disconnect this device?",
+        "endSessionBody": "It goes offline and its code or registration stops working.",
+        "noGuests": "Nobody has registered yet.",
+        "endGuest": "End access",
+        "endGuestTitle": "End this guest's access?",
+        "endGuestBody": "They are disconnected and must register again. Their details are kept until the retention period ends.",
+        "deleteGuest": "Delete",
+        "deleteGuestTitle": "Delete this guest?",
+        "deleteGuestBody": "Their name and contact are deleted now and they are disconnected.",
+        "close": "Close",
+        "errors": {
+            "invalid": "Check the highlighted fields.",
+            "gone": "That network no longer has a portal. Reload to see the current list."
         }
     }
 }

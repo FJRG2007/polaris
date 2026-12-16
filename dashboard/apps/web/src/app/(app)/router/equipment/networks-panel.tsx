@@ -11,8 +11,9 @@ import { useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { NetworkDialog } from "./network-dialog";
+import { PortalDialog } from "./portal-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
-import { Cable, Pencil, Plus, Search, Trash2, Wifi } from "lucide-react";
+import { Cable, DoorOpen, Pencil, Plus, Search, Trash2, Wifi } from "lucide-react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { suggestCidr, firstHost } from "@/lib/vpn/networks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -52,6 +53,7 @@ export function NetworksPanel({
     const [draft, setDraft] = useState<NetworkPlan | null>(null);
     const [passwords, setPasswords] = useState<Record<string, string>>({});
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
+    const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
     const [applying, setApplying] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
     const [legNote, setLegNote] = useState<{ state: Exclude<LegOutcome, "none" | "applied">; names: string } | null>(null);
@@ -107,6 +109,7 @@ export function NetworksPanel({
             homeAutomation: false,
             polarisReach: false,
             polarisAddress: null,
+            portal: null,
             pool: null,
             leaseMinutes: LEASE_MINUTES.default,
             dnsServers: [],
@@ -268,7 +271,28 @@ export function NetworksPanel({
                                 </span>
                             ) : null}
                             {!network.internet ? <ui.Badge>{t("noInternet")}</ui.Badge> : null}
-                            <div className="ms-auto flex shrink-0 gap-1">
+                            {network.portal ? <ui.Badge variant="primary">{t("portal.badge")}</ui.Badge> : null}
+                            <div className="ms-auto flex shrink-0 flex-wrap gap-1">
+                                {network.portal ? (
+                                    <ui.Button
+                                        variant="ghost"
+                                        size="sm"
+                                        aria-disabled={
+                                            !saved?.networks.some(
+                                                (one) => one.id === network.id && one.portal
+                                            )
+                                        }
+                                        onClick={() => {
+                                            const live = saved?.networks.find(
+                                                (one) => one.id === network.id && one.portal
+                                            );
+                                            if (live) setPortalOf(live);
+                                        }}
+                                    >
+                                        <DoorOpen aria-hidden />
+                                        {t("portal.manage")}
+                                    </ui.Button>
+                                ) : null}
                                 <ui.Button
                                     variant="ghost"
                                     size="icon-sm"
@@ -415,6 +439,15 @@ export function NetworksPanel({
                     passwordKept={kept.has(editing.id)}
                     onClose={() => setEditing(null)}
                     onSave={put}
+                />
+            ) : null}
+            {portalOf?.portal ? (
+                <PortalDialog
+                    routerId={routerId}
+                    networkId={portalOf.id}
+                    networkName={portalOf.name}
+                    mode={portalOf.portal.mode}
+                    onClose={() => setPortalOf(null)}
                 />
             ) : null}
             {confirmElement}

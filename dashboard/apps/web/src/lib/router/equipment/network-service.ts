@@ -22,6 +22,7 @@ import { getSetting, setSetting } from "@/lib/setting-store";
 import { UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, type RosRecord } from "./routeros";
+import { syncPortalFiles } from "../portal/files";
 import {
     diff,
     inverseScript,
@@ -174,8 +175,15 @@ export async function applyToRouter(
     reconnect: () => RouterOs = () => router,
     wan: WanPlan = EMPTY_WAN_PLAN,
     previous: AppliedPlans = { plan: EMPTY_NETWORK_PLAN, wan: EMPTY_WAN_PLAN },
-    controllerAddress: string | null = null
+    controllerAddress: string | null = null,
+    routerId: string | null = null
 ): Promise<RouterApplyOutcome> {
+    const wasPortal = previous.plan.networks.some((one) => one.portal);
+    // Portal pages go first: harmless until a Hotspot names them.
+    const fileRoot = routerId
+        ? await syncPortalFiles(router, routerId, plan, wasPortal, false)
+        : "";
+    const portalMenus = wasPortal;
     const [lists, clients] = await Promise.all([
         router.list("/interface/list"),
         wan.lines.some((line) => line.addressing === "dhcp") ? router.list("/ip/dhcp-client") : []
@@ -193,11 +201,17 @@ export async function applyToRouter(
         if (line.addressing === "dhcp" && !gateways.has(line.interface))
             throw new EquipmentRefusal("wanNoGateway", line.name);
     const next = mergeDesired(
-        desiredState(plan, { polarisAddress, hasLanList, controllerAddress }),
+        desiredState(plan, { polarisAddress, hasLanList, controllerAddress, portalMenus, fileRoot }),
         wanDesiredState(wan, gateways)
     );
     const before = mergeDesired(
-        desiredState(previous.plan, { polarisAddress, hasLanList, controllerAddress }),
+        desiredState(previous.plan, {
+            polarisAddress,
+            hasLanList,
+            controllerAddress,
+            portalMenus,
+            fileRoot
+        }),
         wanDesiredState(previous.wan, gateways)
     );
     return applyDesired(
@@ -218,7 +232,10 @@ export async function applyDesired(
     reconnect: () => RouterOs = () => router
 ): Promise<RouterApplyOutcome> {
     const ops = diff(desired, await readCurrent(router, menusOf(desired)));
-    if (ops.length === 0) return "unchanged";
+    if (ops.length === 0) {
+        if (routerId) await syncPortalFiles(router, routerId, plan, wasPortal, true).catch(() => "");
+        return "unchanged";
+    }
 
     const job = jobIdOf(await router.command("/execute", { script: rollbackJob(ops) }));
     // Without the job nothing could put the router back: the change is not made.
@@ -245,6 +262,7 @@ export async function applyDesired(
     await router.remove("/system/script/job", job).catch(() => {
         throw new EquipmentRefusal("unconfirmed");
     });
+    if (routerId) await syncPortalFiles(router, routerId, plan, wasPortal, true).catch(() => "");
     return "applied";
 }
 
@@ -419,7 +437,8 @@ export async function applyNetworkPlan(
                 () => routerOf(stored, transport, true),
                 wan,
                 { plan: previous, wan },
-                await controllerAddress()
+                await controllerAddress(),
+                stored.id
             );
         } catch (error) {
             throw refusalFrom(error);
@@ -475,7 +494,8 @@ export async function applyWanPlan(
             () => routerOf(stored, transport, true),
             wan,
             { plan, wan: previous },
-            await controllerAddress()
+            await controllerAddress(),
+            stored.id
         ).catch((error: unknown) => {
             throw refusalFrom(error);
         });
