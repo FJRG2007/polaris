@@ -5,7 +5,7 @@
  * listen for keys and map them to the few things a cook does without looking:
  * select the next or the previous ticket, bump the selected one, recall the
  * last bump, scroll. Those are the functions every bump bar offers (the bar's
- * own buttons are labelled the same: Next, Prev, Bump, Unbump, Page up/down),
+ * own buttons are labeled the same: Next, Prev, Bump, Unbump, Page up/down),
  * and the number buttons that bump "ticket N" on the 10-button bars here only
  * select ticket N, so a slip of a thumb never sends food out.
  *

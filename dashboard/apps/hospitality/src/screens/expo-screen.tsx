@@ -14,7 +14,7 @@
  * A dish made at several stations (the patty at the griddle, the fries at the
  * fryer) is ready only when every station has bumped its part: until then its
  * lines say which station is still to bump and are not offered to serve. A
- * dish held back to finish with its course (fire by prep time) is greyed with
+ * dish held back to finish with its course (fire by prep time) is grayed with
  * when it fires, and "Fire now" lets it out early. A bump bar works the screen
  * (`./bump-bar`): select a check, serve the selected one, undo, scroll.
  */
