@@ -33,6 +33,21 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
+// Which paths some other row still reads: nothing here is shared (`upload-reuse` pins sharing).
+vi.mock("@/lib/chat/shared-files", () => ({
+    pathsInUse: async () => new Set<string>(),
+    keptOutsideChannels: async () => new Set<string>(),
+    referencedOutside: async () => [],
+    folderHasReaders: async () => false,
+    holdingPaths: async <T>(_keys: readonly string[], run: (client: unknown) => Promise<T>) =>
+        run(undefined),
+    releaseUnused: async (
+        paths: readonly string[],
+        _except: unknown,
+        free: (unused: readonly string[]) => Promise<void>
+    ) => free([...new Set(paths)])
+}));
+
 vi.mock("@/lib/chat/report-files", () => ({
     keepForReports: async () => undefined,
     keepChannelForReports: async () => undefined
