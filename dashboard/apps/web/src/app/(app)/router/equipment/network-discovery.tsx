@@ -31,7 +31,8 @@ export function NetworkDiscovery({
     /** Whether this address and port is already on the equipment list. */
     isListed: (host: string, port: number) => boolean;
     onPick: (picked: PickedController) => void;
-    onManageNatively: () => void;
+    /** Adopt it here: with the address of the one access point found, when there is one. */
+    onManageNatively: (address?: string) => void;
     /** Null when Polaris cannot run a controller here (no host daemon, or one runs). */
     onRunController: (() => void) | null;
 }) {
@@ -176,6 +177,17 @@ export function NetworkDiscovery({
                                               ? t("equipment.discovery.adopted")
                                               : t("equipment.discovery.adoptionUnknown")}
                                     </ui.Badge>
+                                    {noController &&
+                                    !device.isController &&
+                                    device.factoryDefault !== false ? (
+                                        <ui.Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={() => onManageNatively(device.address)}
+                                        >
+                                            {t("equipment.native.adopt")}
+                                        </ui.Button>
+                                    ) : null}
                                 </li>
                             ))}
                         </ul>
@@ -189,7 +201,15 @@ export function NetworkDiscovery({
                                 {t("equipment.discovery.orphanBody", { count: unadopted.length })}
                             </p>
                             <div className="flex min-w-0 flex-wrap gap-2">
-                                <ui.Button type="button" size="sm" onClick={onManageNatively}>
+                                <ui.Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() =>
+                                        onManageNatively(
+                                            unadopted.length === 1 ? unadopted[0]?.address : undefined
+                                        )
+                                    }
+                                >
                                     {t("equipment.discovery.manageNatively")}
                                 </ui.Button>
                                 {onRunController ? (

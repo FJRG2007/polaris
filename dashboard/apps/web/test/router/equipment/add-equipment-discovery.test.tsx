@@ -112,7 +112,7 @@ describe("AddEquipmentDialog discovery", () => {
         const note = await within(dialog).findByRole("status");
         expect(note.textContent).toContain("No controller on this network manages");
         fireEvent.click(within(note).getByRole("button", { name: "Manage with Polaris" }));
-        expect(onManageNatively).toHaveBeenCalledTimes(1);
+        expect(onManageNatively).toHaveBeenCalledWith("10.0.0.7");
         fireEvent.click(within(note).getByRole("button", { name: "Run full controller" }));
         expect(onRunController).toHaveBeenCalledTimes(1);
         expect(within(dialog).getByText("Not adopted")).toBeTruthy();
@@ -144,6 +144,10 @@ describe("AddEquipmentDialog discovery", () => {
         expect(note.textContent).toContain("No controller on this network manages");
         fireEvent.click(within(note).getByRole("button", { name: "Manage with Polaris" }));
         expect(onManageNatively).toHaveBeenCalledTimes(1);
+        // The access point itself is adopted from its own row, on its address.
+        const devices = within(dialog).getByRole("list", { name: "UniFi devices" });
+        fireEvent.click(within(devices).getByRole("button", { name: "Adopt" }));
+        expect(onManageNatively).toHaveBeenLastCalledWith("10.0.0.7");
     });
 
     it("marks a controller already on the list instead of offering it again", async () => {

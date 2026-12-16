@@ -79,6 +79,8 @@ export function EquipmentSection() {
     // A device opened from the sites list arrives as `?item=<id>`.
     const opened = params?.get("item") ?? "";
     const [adding, setAdding] = useState(() => isIpv4(offered));
+    /** An access point picked in the search, waiting for the adopt dialog to open on it. */
+    const [adoptAddress, setAdoptAddress] = useState<string | null>(null);
     const allItems = list.data?.items ?? null;
     // The controller Polaris runs serves every site, so it shows on each.
     const items =
@@ -163,6 +165,8 @@ export function EquipmentSection() {
             <div id={NATIVE_PANEL_ID} className="flex min-w-0 flex-col">
                 <AccessPointsPanel
                     controller={view}
+                    adoptAddress={adoptAddress}
+                    onAdoptAddressTaken={() => setAdoptAddress(null)}
                     onControllerStopped={() => {
                         controller.reload();
                         reloadList();
@@ -207,8 +211,9 @@ export function EquipmentSection() {
                         list.set({ items: [...(allItems ?? []), item] });
                         sites.reload();
                     }}
-                    onManageNatively={() => {
+                    onManageNatively={(address) => {
                         setAdding(false);
+                        if (address) setAdoptAddress(address);
                         document
                             .getElementById(NATIVE_PANEL_ID)
                             ?.scrollIntoView({ behavior: "smooth", block: "start" });

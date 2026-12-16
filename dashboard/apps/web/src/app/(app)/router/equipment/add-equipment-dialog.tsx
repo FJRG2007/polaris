@@ -78,7 +78,7 @@ export function AddEquipmentDialog({
     onClose: () => void;
     onAdded: (item: EquipmentSummary) => void;
     /** An access point no controller holds: go to where Polaris manages one itself. */
-    onManageNatively?: () => void;
+    onManageNatively?: (address?: string) => void;
     /** Start the controller Polaris can run, when it can. */
     onRunController?: (() => void) | null;
 }) {
