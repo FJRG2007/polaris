@@ -36,6 +36,10 @@ import { parseGithubRepo } from "./repo-reference";
 import { resolveAutoDomain } from "./network-service";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { resolveMountTarget } from "./storage-service";
+import { DeviceNotConfirmed } from "./storage-whereabouts/follow";
+import { translate } from "./i18n/translate";
+import { getUserLocale } from "./i18n/locale-service";
+import type { Locale } from "@polaris/core";
 import * as sourceUpload from "./deploy/source-upload";
 import { edgeLoginKeys } from "@/lib/edge-signing-key";
 import { hostPortForApp } from "@/lib/deploy/host-port";
@@ -2192,9 +2196,41 @@ export async function privateDomainsForHost(
     });
 }
 
-/** Why a deploy or start is refused while a share cannot be mounted. */
-export function shareMissingMessage(storage: string): string {
-    return `The storage ${storage} behind this service's volumes is not reachable, so the service was not started: it would write to an empty folder on this server instead. Polaris starts it again as soon as the storage answers.`;
+/** Why a share behind a service's volumes cannot be mounted for a deploy. */
+export type ShareMissing = "unreachable" | "not-confirmed" | "no-share";
+
+/**
+ * Why a deploy is refused while a share cannot be mounted, in the reader's
+ * language. `running` is a release the volume watcher starts again by itself
+ * once the share answers; a first deploy has none, so it is never promised.
+ */
+export function shareMissingMessage(
+    locale: Locale,
+    reason: ShareMissing,
+    storage: string,
+    running: boolean,
+    device: string | null = null
+): string {
+    if (reason === "not-confirmed") {
+        return translate(locale, "deploy.shareMissing.notConfirmed", {
+            storage,
+            device: device ?? translate(locale, "deploy.shareMissing.unknownDevice")
+        });
+    }
+    if (reason === "no-share") return translate(locale, "deploy.shareMissing.noShare", { storage });
+    return translate(
+        locale,
+        running ? "deploy.shareMissing.unreachableRunning" : "deploy.shareMissing.unreachable",
+        { storage }
+    );
+}
+
+/** Why one NAS connection cannot be mounted for a deploy. */
+function shareMissingReason(error: unknown): { reason: ShareMissing; device: string | null } {
+    if (error instanceof DeviceNotConfirmed && error.refusal !== "silent") {
+        return { reason: "not-confirmed", device: error.label ?? error.address };
+    }
+    return { reason: "unreachable", device: null };
 }
 
 /**
@@ -3273,14 +3309,27 @@ async function buildAppPlan(
     // volume would bind onto an empty folder on this machine's own disk.
     const mounts = await Promise.all(
         nasConnectionIds.map(async (id) => {
-            const mount = await resolveMountTarget(id, ownerId).catch(() => null);
-            if (!mount) {
-                const named = await prisma.storageConnection
-                    .findUnique({ where: { id }, select: { name: true } })
-                    .catch(() => null);
-                throw new Error(shareMissingMessage(named?.name ?? id));
+            let missing: { reason: ShareMissing; device: string | null };
+            try {
+                const mount = await resolveMountTarget(id, ownerId);
+                if (mount) return mount;
+                missing = { reason: "no-share", device: null };
+            } catch (error) {
+                missing = shareMissingReason(error);
             }
-            return mount;
+            const named = await prisma.storageConnection
+                .findUnique({ where: { id }, select: { name: true } })
+                .catch(() => null);
+            const running = app.desiredState === "running" && app.currentDeploymentId !== null;
+            throw new Error(
+                shareMissingMessage(
+                    await getUserLocale(ownerId),
+                    missing.reason,
+                    named?.name ?? id,
+                    running,
+                    missing.device
+                )
+            );
         })
     );
 

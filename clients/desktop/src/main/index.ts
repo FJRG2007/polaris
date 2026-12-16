@@ -375,6 +375,7 @@ function moveTo(window: BrowserWindow, to: string | null, from = window.webConte
     if (to && signedIn) {
         const { [to]: _used, ...rest } = handoffTickets ?? {};
         handoffTickets = rest;
+        persistHandoffTickets(primary, rest);
         void window.loadURL(signedIn.url, {
             postData: [{ type: "rawData", bytes: Buffer.from(signedIn.body) }],
             extraHeaders: "Content-Type: application/x-www-form-urlencoded\nX-Polaris-Handoff: 1"

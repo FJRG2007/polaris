@@ -24,10 +24,10 @@ import { prisma } from "@polaris/db";
 import { getCapabilities } from "@polaris/config";
 import { withTimeout } from "@polaris/core";
 import * as deployReleases from "./releases";
-import type { RuntimePorts } from "@polaris/deploy";
+import { parseContainerState, type RuntimePorts } from "@polaris/deploy";
 import { getPorts, type TargetRow } from "./runtime";
 import { resolveMountTarget } from "@/lib/storage-service";
-import { nasBinding } from "./nas-binding";
+import { nasBinding, type NasBinding } from "./nas-binding";
 import {
     notifyVolumeHealth,
     openVolumeOutage,
@@ -44,6 +44,8 @@ const WATCH_INTERVAL_MS = 3 * 60_000;
 /** A NAS that is off holds a mount call for as long as the kernel's connect
  *  retries take; the pass moves on rather than waiting it out. */
 const MOUNT_WAIT_MS = 60_000;
+/** Container states a held service is left in, and that a start brings back. */
+const STOPPED = new Set(["exited", "created"]);
 
 interface Watched {
     id: string;
@@ -175,6 +177,8 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
      *  with what it calls itself. Not "unreachable": the mount already made can
      *  still be reading, and the device is right there. */
     const unconfirmed = new Map<string, string>();
+    /** Shares mounted and answering on the machine this pass. */
+    const mounted = new Set<string>();
     /** Services the share step restarted, each already told it was reconnected. */
     const restarted = new Set<string>();
     const shares = new Set(apps.flatMap((app) => app.volumes.map((volume) => volume.connectionId)));
@@ -194,6 +198,7 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
                 MOUNT_WAIT_MS,
                 "the storage did not answer in time"
             );
+            mounted.add(connectionId);
             if (created) {
                 const { restartAppsOnShare } = await import("@/lib/deploy-service");
                 for (const id of await restartAppsOnShare(connectionId, machine)) restarted.add(id);
@@ -208,41 +213,47 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
     }
 
     for (const app of apps) {
+        const container = deployReleases.serviceRef(app.projectSlug, app.slug, app.id).name;
         const lost = app.volumes.filter((volume) => unreachable.has(volume.connectionId));
         if (lost.length > 0) {
-            // Held, not left running: a service whose share is missing is either
-            // bound to an empty folder on this machine's disk, where whatever it
-            // writes would never reach the share, or to a mount that does not
-            // answer. Stopped, it does neither; it is started again below when
-            // the share answers.
-            await hold(ports, app);
+            // Held, not left running, only when the share is really missing under
+            // it: bound to an empty folder on this machine's disk, where whatever
+            // it writes would never reach the share, or to a mount that does not
+            // answer. A mount call that failed while the service's own mount still
+            // reads (a slow pass, a database or daemon hiccup) holds nothing.
+            if (isMissing(await bindingOf(ports, container, app))) await hold(ports, container, app);
             const causes = lost.map((volume) => unreachable.get(volume.connectionId) ?? null);
             // One cause only when every lost share agrees on it.
             const cause = causes.every((each) => each === causes[0]) ? causes[0]! : null;
             await say(app, "unreachable", lost, cause);
             continue;
         }
-        const container = deployReleases.serviceRef(app.projectSlug, app.slug, app.id).name;
         const refused = app.volumes.filter((volume) => unconfirmed.has(volume.connectionId));
         if (refused.length > 0) {
             // The mount made before is still the device's: while it reads, the
             // service has its files and nothing is down. Once it does not, the
-            // reason is the device that will not be signed in to, said as that.
-            if (await answers(ports, container, app)) await settle(app);
+            // reason is the device that will not be signed in to, said as that,
+            // and the service is held off the folder it would otherwise write to.
+            const missing = isMissing(await bindingOf(ports, container, app));
+            if (!missing && !STOPPED.has(await statusOf(ports, container))) await settle(app);
             else {
+                if (missing) await hold(ports, container, app);
                 const device = unconfirmed.get(refused[0]!.connectionId) || null;
                 await say(app, "unreachable", refused, "not-confirmed", device);
             }
             continue;
         }
-        // Held earlier because its share was missing, and the share is back.
-        await recall(app.id);
-        if (told.get(app.id) === "unreachable" && !restarted.has(app.id)) {
+        // Held earlier because its share was missing, and every share is back:
+        // started again from what the container is, not from what was said, and
+        // not said back until it runs.
+        const onShares = app.volumes.every((volume) => mounted.has(volume.connectionId));
+        if (onShares && !restarted.has(app.id) && STOPPED.has(await statusOf(ports, container))) {
             try {
                 await ports.container(container, "start");
             } catch (error) {
                 console.error(`polaris: could not start ${app.slug} after its share came back:`, error);
             }
+            if (STOPPED.has(await statusOf(ports, container))) continue;
         }
         if (await answers(ports, container, app)) {
             // Restarted onto the share a moment ago, which said so already.
@@ -270,8 +281,7 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
 }
 
 /** Stop a service whose share is not there. Never throws. */
-async function hold(ports: RuntimePorts, app: Watched): Promise<void> {
-    const container = deployReleases.serviceRef(app.projectSlug, app.slug, app.id).name;
+async function hold(ports: RuntimePorts, container: string, app: Watched): Promise<void> {
     try {
         await ports.container(container, "stop");
     } catch (error) {
@@ -288,12 +298,26 @@ async function hold(ports: RuntimePorts, app: Watched): Promise<void> {
  * volumes and is taken as fine.
  */
 async function answers(ports: RuntimePorts, container: string, app: Watched): Promise<boolean> {
-    const binding = await nasBinding(
+    return !isMissing(await bindingOf(ports, container, app));
+}
+
+function bindingOf(ports: RuntimePorts, container: string, app: Watched): Promise<NasBinding> {
+    return nasBinding(
         ports,
         container,
         app.volumes.map((volume) => volume.mountPath)
     );
-    return binding === "share" || binding === "unknown";
+}
+
+/** Not on its share: on the machine's own disk, or on a mount that died. */
+function isMissing(binding: NasBinding): boolean {
+    return binding === "local" || binding === "dead";
+}
+
+/** What the engine says the container is doing; "unknown" when it cannot be read.
+ *  Never throws. */
+async function statusOf(ports: RuntimePorts, container: string): Promise<string> {
+    return parseContainerState(await ports.inspect(container).catch(() => null)).status;
 }
 
 /**

@@ -64,7 +64,8 @@ export function keepHandoffTickets(server: string, tickets: HandoffTickets): voi
     }
 }
 
-/** Forget what was kept: a server removed, or a sign-out. */
+/** Forget what was kept, for a server removed. A sign-out needs nothing here: a
+ *  ticket is bound to the session it was made for, which then no longer exists. */
 export function forgetHandoffTickets(): void {
     try {
         rmSync(file(), { force: true });
