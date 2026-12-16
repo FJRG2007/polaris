@@ -16,6 +16,11 @@ import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Select, Skele
 
 const EVERY = "all";
 
+/** A station's name as screens show it: its own, else its kind's. */
+export function stationName(s: Station, t: ReturnType<typeof useHospitalityT>): string {
+    return s.name || (s.kind === "other" ? s.key : t(`stations.${s.kind}`));
+}
+
 export function DeviceStationDialog(props: { device: DeviceView; venueId: string; onClose: () => void; onSave: (stationId: string | null) => void }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -26,7 +31,6 @@ export function DeviceStationDialog(props: { device: DeviceView; venueId: string
             .then((answer) => setStations(answer.stations))
             .catch((caught: Error) => toast.show({ title: t("errors.loadFailed"), body: caught.message }));
     }, [props.venueId, t, toast]);
-    const name = (s: Station) => s.name || (s.kind === "other" ? s.key : t(`stations.${s.kind}`));
     const changed = chosen !== (props.device.stationId ?? EVERY);
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
@@ -46,7 +50,7 @@ export function DeviceStationDialog(props: { device: DeviceView; venueId: string
                                 value={chosen}
                                 aria-label={t("devices.pin.station")}
                                 onValueChange={setChosen}
-                                options={[{ value: EVERY, label: t("devices.pin.every") }, ...stations.map((s) => ({ value: s.id, label: name(s) }))]}
+                                options={[{ value: EVERY, label: t("devices.pin.every") }, ...stations.map((s) => ({ value: s.id, label: stationName(s, t) }))]}
                             />
                             <span className={settingType.hint}>{t("devices.pin.hint")}</span>
                         </div>

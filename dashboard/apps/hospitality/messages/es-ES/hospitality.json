@@ -3406,7 +3406,8 @@
         "fire": {
             "title": "Marcha por tiempo",
             "on": "Los platos de un tiempo se retienen para terminar juntos. Las comandas se imprimen al enviar.",
-            "off": "Cada plato va a su partida en cuanto se envía."
+            "off": "Cada plato va a su partida en cuanto se envía.",
+            "noScreen": "Solo las partidas con pantalla de cocina retienen platos, y ninguna la usa."
         }
     },
     "barTabs": {

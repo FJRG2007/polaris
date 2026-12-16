@@ -15,7 +15,9 @@ import { readMenuAction } from "../actions/catalog";
 import { useHospitalityLive } from "./live-client";
 import { LanAddressPanel } from "./lan-address";
 import { DeviceLimitsDialog } from "./device-limits-dialog";
-import { DeviceStationDialog } from "./device-station-dialog";
+import { DeviceStationDialog, stationName } from "./device-station-dialog";
+import type { Station } from "../model/stations";
+import { readStationsAction } from "../actions/stations";
 import { LoadFailed, NoVenue } from "./states";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -83,6 +85,23 @@ export function DevicesScreen() {
     const [revoking, setRevoking] = useState<DeviceView | null>(null);
     const [limiting, setLimiting] = useState<DeviceView | null>(null);
     const [pinning, setPinning] = useState<DeviceView | null>(null);
+    // Read once a kitchen screen is pinned, so its row names the station; without them the row says it is pinned.
+    const [stations, setStations] = useState<Station[]>([]);
+    const anyPinned = devices?.some((d) => d.role === "kds" && d.stationId) === true;
+    useEffect(() => {
+        if (!venueId || !anyPinned) return;
+        let live = true;
+        unwrap(() => readStationsAction({ venueId }), t("errors.loadFailed"))
+            .then((answer) => live && setStations(answer.stations))
+            .catch(() => live && setStations([]));
+        return () => {
+            live = false;
+        };
+    }, [venueId, anyPinned, t]);
+    const pinnedTo = (d: DeviceView) => {
+        const station = stations.find((s) => s.id === d.stationId);
+        return station ? t("kitchen.pinned", { name: stationName(station, t) }) : t("devices.pin.pinned");
+    };
     const [failed, setFailed] = useState<string | null>(null);
     // A code approved here whose device has not collected its token yet: the ids listed when it was approved.
     const [waiting, setWaiting] = useState<{ name: string; known: ReadonlySet<string>; since: number } | null>(null);
@@ -266,8 +285,8 @@ export function DevicesScreen() {
                                                             </button>
                                                         ) : null}
                                                         {d.role === "kds" && d.stationId ? (
-                                                            <button type="button" className={cn(HINT, "block max-w-full truncate text-start hover:underline")} onClick={() => setPinning(d)}>
-                                                                {t("devices.pin.pinned")}
+                                                            <button type="button" className={cn(HINT, "block max-w-full truncate text-start hover:underline")} title={pinnedTo(d)} onClick={() => setPinning(d)}>
+                                                                {pinnedTo(d)}
                                                             </button>
                                                         ) : null}
                                                         {venue && STAFFED.has(d.role) ? <p className={cn(HINT, "truncate")}>{t("devices.staffMode", { mode: t(`staff.modes.${venue.staffMode}`) })}</p> : null}

@@ -36,6 +36,7 @@ const CARRIED = {
     prepStep: true,
     passStep: true,
     prepMode: true,
+    fireByPrep: true,
     freeAfterPaying: true,
     voidReasons: true,
     compReasons: true,

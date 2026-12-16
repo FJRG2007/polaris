@@ -3406,7 +3406,8 @@
         "fire": {
             "title": "Fire by prep time",
             "on": "A course's dishes are held so they finish together. Tickets still print when sent.",
-            "off": "Every dish goes to its station as soon as it is sent."
+            "off": "Every dish goes to its station as soon as it is sent.",
+            "noScreen": "Only stations with a kitchen screen hold dishes back, and none uses one."
         }
     },
     "barTabs": {

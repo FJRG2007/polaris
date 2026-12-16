@@ -88,7 +88,9 @@ export function ServicePanel({ venueId }: { venueId: string }) {
                             />
                             <span className={HINT}>{t(`steps.prep.hints.${view.steps.prepMode}`)}</span>
                         </Field>
-                        {STEPS.map((step) => <StepSwitch key={step} step={step} steps={view.steps} onChange={switchStep} />)}
+                        {STEPS.map((step) => (
+                            <StepSwitch key={step} step={step} steps={view.steps} idle={step === "fire" && !screened(view)} onChange={switchStep} />
+                        ))}
                     </>
                 )}
             </fieldset>
@@ -135,16 +137,21 @@ export function ServicePanel({ venueId }: { venueId: string }) {
     );
 }
 
-function StepSwitch(props: { step: (typeof STEPS)[number]; steps: ServiceSteps; onChange: (step: (typeof STEPS)[number], on: boolean) => void }) {
+/** Whether any station prepares on a screen, the only place a line can be held back by prep time. */
+function screened(view: StationsView): boolean {
+    return view.steps.prepMode !== "none" && (view.steps.prepMode === "screen" || view.stations.some((s) => s.prepMode === "screen"));
+}
+
+function StepSwitch(props: { step: (typeof STEPS)[number]; steps: ServiceSteps; idle?: boolean; onChange: (step: (typeof STEPS)[number], on: boolean) => void }) {
     const t = useHospitalityT();
     const on = props.steps[STEP_KEY[props.step]];
     return (
         <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
             <span className="min-w-0">
                 <span className="block font-medium">{t(`steps.${props.step}.title`)}</span>
-                <span className="block text-muted-foreground">{t(on ? `steps.${props.step}.on` : `steps.${props.step}.off`)}</span>
+                <span className="block text-muted-foreground">{props.idle ? t("steps.fire.noScreen") : t(on ? `steps.${props.step}.on` : `steps.${props.step}.off`)}</span>
             </span>
-            <Switch checked={on} onChange={(next) => props.onChange(props.step, next)} aria-label={t(`steps.${props.step}.title`)} />
+            <Switch checked={on} disabled={props.idle} onChange={(next) => props.onChange(props.step, next)} aria-label={t(`steps.${props.step}.title`)} />
         </label>
     );
 }
@@ -217,7 +224,7 @@ function StationDialog(props: {
                     <span className={HINT}>{t("stations.prepModeHint")}</span>
                 </Field>
             ) : null}
-            {props.venueMode === "screen" ? (
+            {props.venueMode !== "none" && (prepMode || props.venueMode) === "screen" ? (
                 <Field label={t("stations.fire")}>
                     <Select
                         value={fire || "venue"}
