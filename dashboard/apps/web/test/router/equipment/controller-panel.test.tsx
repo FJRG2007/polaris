@@ -41,7 +41,9 @@ describe("ControllerPanel on the setup page", () => {
     });
 
     it("says the controller already has another administrator", () => {
-        render(<ControllerPanel view={{ ...BASE, setupFailure: "signIn" }} onView={() => {}} />, { wrapper: MessagesWrapper });
+        render(<ControllerPanel view={{ ...BASE, setupFailure: "signIn" }} onView={() => {}} />, {
+            wrapper: MessagesWrapper
+        });
         expect(screen.getByRole("alert").textContent).toBe(
             "Polaris could not finish the setup: the controller already has another administrator."
         );
@@ -49,14 +51,19 @@ describe("ControllerPanel on the setup page", () => {
     });
 
     it("says the controller refused a step", () => {
-        render(<ControllerPanel view={{ ...BASE, setupFailure: "refused" }} onView={() => {}} />, { wrapper: MessagesWrapper });
+        render(<ControllerPanel view={{ ...BASE, setupFailure: "refused" }} onView={() => {}} />, {
+            wrapper: MessagesWrapper
+        });
         expect(screen.getByRole("alert").textContent).toBe(
             "Polaris could not finish the controller's setup: it refused a step."
         );
     });
 
     it("says it tries again on its own for an unexpected failure", () => {
-        render(<ControllerPanel view={{ ...BASE, setupFailure: "unexpected" }} onView={() => {}} />, { wrapper: MessagesWrapper });
+        render(
+            <ControllerPanel view={{ ...BASE, setupFailure: "unexpected" }} onView={() => {}} />,
+            { wrapper: MessagesWrapper }
+        );
         expect(screen.getByRole("alert").textContent).toBe(
             "Polaris could not finish the controller's setup. It tries again on its own."
         );

@@ -20,7 +20,10 @@ export interface SetupResult {
     readonly loginRefused: boolean;
 }
 
-const ended = (failure: SetupFailure | null, loginRefused = false): SetupResult => ({ failure, loginRefused });
+const ended = (failure: SetupFailure | null, loginRefused = false): SetupResult => ({
+    failure,
+    loginRefused
+});
 
 export interface SetupInput {
     readonly base: string;
@@ -48,7 +51,10 @@ function refused(error: unknown): boolean {
  * controller asks for a sign-in instead, which it does once it is past its
  * wizard; "refused" when it turned the account itself down.
  */
-async function addAdmin(input: SetupInput, send: Transport): Promise<"added" | "taken" | "refused"> {
+async function addAdmin(
+    input: SetupInput,
+    send: Transport
+): Promise<"added" | "taken" | "refused"> {
     const answer = await send({
         method: "POST",
         url: `${input.base}/api/cmd/sitemgr`,
@@ -75,9 +81,19 @@ async function addAdmin(input: SetupInput, send: Transport): Promise<"added" | "
  * done, else why it could not. `adminKnown` skips creating the administrator when a
  * sign-in already worked.
  */
-export async function finishSetup(input: SetupInput, send: Transport, adminKnown: boolean): Promise<SetupResult> {
+export async function finishSetup(
+    input: SetupInput,
+    send: Transport,
+    adminKnown: boolean
+): Promise<SetupResult> {
     const controller = new UnifiController(
-        { base: input.base, username: input.username, password: input.password, site: input.site, unifiOs: false },
+        {
+            base: input.base,
+            username: input.username,
+            password: input.password,
+            site: input.site,
+            unifiOs: false
+        },
         send
     );
     try {
@@ -86,15 +102,23 @@ export async function finishSetup(input: SetupInput, send: Transport, adminKnown
             try {
                 await controller.sites();
             } catch (error) {
-                if (!(error instanceof UnifiError && (error.code === "auth" || error.code === "rejected"))) throw error;
+                if (!(
+                    error instanceof UnifiError &&
+                    (error.code === "auth" || error.code === "rejected")
+                ))
+                    throw error;
                 if (admin === "taken") return ended("signIn", true);
                 if (admin === "refused") return ended("refused", true);
-                console.error("polaris: the UniFi controller took its administrator but refused the sign-in:", error);
+                console.error(
+                    "polaris: the UniFi controller took its administrator but refused the sign-in:",
+                    error
+                );
                 return ended("unexpected", true);
             }
         }
         await controller.command("/api/set/setting/super_identity", { name: input.name });
-        if (input.timezone) await controller.command("/api/set/setting/locale", { timezone: input.timezone });
+        if (input.timezone)
+            await controller.command("/api/set/setting/locale", { timezone: input.timezone });
         await controller.command("/api/cmd/system", { cmd: "set-installed" });
         return ended(null);
     } catch (error) {

@@ -247,7 +247,11 @@ export class UnifiController {
     }
 
     /** Writes one settings section back, whole. */
-    saveSetting(key: "super_mgmt" | "super_identity", id: string, body: object): Promise<unknown[]> {
+    saveSetting(
+        key: "super_mgmt" | "super_identity",
+        id: string,
+        body: object
+    ): Promise<unknown[]> {
         if (!/^[0-9a-f]{24}$/.test(id)) throw new Error("bad id");
         return this.call("POST", this.site(`/set/setting/${key}/${id}`), body);
     }

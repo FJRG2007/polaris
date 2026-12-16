@@ -116,7 +116,9 @@ export async function unifiControllerWanted(): Promise<boolean> {
  */
 export async function controllerAddress(): Promise<string | null> {
     if ((await readState())?.active) return getHostLanIp();
-    const kept = (await storedEquipment()).find((one) => one.kind === "unifi" && ipVersion(one.host) === 4);
+    const kept = (await storedEquipment()).find(
+        (one) => one.kind === "unifi" && ipVersion(one.host) === 4
+    );
     return kept?.host ?? null;
 }
 
@@ -156,7 +158,8 @@ async function bringUp(state: ControllerState): Promise<void> {
     } catch (error) {
         const latest = await readState();
         // Removed while it was starting: nothing to report.
-        if (latest?.active) await writeState({ ...latest, active: false, failure: failureOf(error).code });
+        if (latest?.active)
+            await writeState({ ...latest, active: false, failure: failureOf(error).code });
     } finally {
         await ports.dispose();
     }
@@ -185,7 +188,9 @@ export async function startController(): Promise<void> {
             failure: null
         };
         await writeState(state);
-        void bringUp(state).catch((error: unknown) => console.error("polaris: the UniFi controller could not be started:", error));
+        void bringUp(state).catch((error: unknown) =>
+            console.error("polaris: the UniFi controller could not be started:", error)
+        );
     } finally {
         changing = false;
     }
@@ -210,7 +215,14 @@ export async function stopController(): Promise<void> {
         if (state?.equipmentId) await removeEquipment(state.equipmentId).catch(() => undefined);
         for (const one of await storedEquipment())
             if (one.managed) await removeEquipment(one.id).catch(() => undefined);
-        if (state) await writeState({ ...state, active: false, equipmentId: null, startedAt: null, failure: null });
+        if (state)
+            await writeState({
+                ...state,
+                active: false,
+                equipmentId: null,
+                startedAt: null,
+                failure: null
+            });
     } finally {
         changing = false;
     }
@@ -278,7 +290,13 @@ export async function controllerView(transport?: Transport): Promise<ControllerV
     if (!state) return { ...OFF, lanAddress, canRun };
     if (!state.active)
         return state.failure
-            ? { ...OFF, phase: "failed", failure: state.failure as EquipmentRefusalCode, lanAddress, canRun }
+            ? {
+                  ...OFF,
+                  phase: "failed",
+                  failure: state.failure as EquipmentRefusalCode,
+                  lanAddress,
+                  canRun
+              }
             : { ...OFF, lanAddress, canRun };
     const base = {
         canRun,
@@ -289,10 +307,17 @@ export async function controllerView(transport?: Transport): Promise<ControllerV
         port: CONTROLLER_PORT,
         username: state.username
     };
-    if (state.equipmentId) return { ...base, phase: "ready", password: null, equipmentId: state.equipmentId };
+    if (state.equipmentId)
+        return { ...base, phase: "ready", password: null, equipmentId: state.equipmentId };
     const password = opened(state.sealedPassword);
     const { phase, setupFailure } = await reach(state, password, transport);
-    if (phase === "ready") return { ...base, phase, password: null, equipmentId: (await readState())?.equipmentId ?? null };
+    if (phase === "ready")
+        return {
+            ...base,
+            phase,
+            password: null,
+            equipmentId: (await readState())?.equipmentId ?? null
+        };
     return { ...base, phase, password, equipmentId: null, setupFailure };
 }
 
@@ -301,7 +326,10 @@ interface Reached {
     readonly setupFailure: SetupFailure | null;
 }
 
-const reached = (phase: ControllerPhase, setupFailure: SetupFailure | null = null): Reached => ({ phase, setupFailure });
+const reached = (phase: ControllerPhase, setupFailure: SetupFailure | null = null): Reached => ({
+    phase,
+    setupFailure
+});
 
 let settingUp: Promise<SetupResult> | null = null;
 
@@ -309,14 +337,23 @@ let settingUp: Promise<SetupResult> | null = null;
  *  polling card does not trip the controller's login throttling. */
 const SETUP_RETRY_MS = 60_000;
 
-let heldFailure: { readonly run: string; readonly at: number; readonly failure: SetupFailure } | null = null;
+let heldFailure: {
+    readonly run: string;
+    readonly at: number;
+    readonly failure: SetupFailure;
+} | null = null;
 
 /** Runs the setup once however many views ask at the same time, and records it done. */
-function completeSetup(input: Parameters<typeof finishSetup>[0], send: Transport, adminKnown: boolean) {
+function completeSetup(
+    input: Parameters<typeof finishSetup>[0],
+    send: Transport,
+    adminKnown: boolean
+) {
     settingUp ??= finishSetup(input, send, adminKnown)
         .then(async (result) => {
             const latest = await readState();
-            if (!result.failure && latest?.active) await writeState({ ...latest, setupFinished: true });
+            if (!result.failure && latest?.active)
+                await writeState({ ...latest, setupFinished: true });
             return result;
         })
         .finally(() => {
@@ -325,7 +362,11 @@ function completeSetup(input: Parameters<typeof finishSetup>[0], send: Transport
     return settingUp;
 }
 
-async function reach(state: ControllerState, password: string, transport?: Transport): Promise<Reached> {
+async function reach(
+    state: ControllerState,
+    password: string,
+    transport?: Transport
+): Promise<Reached> {
     let target: Awaited<ReturnType<typeof dialTarget>>;
     let fingerprint: string;
     try {
@@ -335,9 +376,11 @@ async function reach(state: ControllerState, password: string, transport?: Trans
         return reached("starting");
     }
     const send = transport ?? httpTransport(fingerprint);
-    const status = await send({ method: "GET", url: `${baseUrl(target)}/status`, headers: { accept: "application/json" } }).catch(
-        () => null
-    );
+    const status = await send({
+        method: "GET",
+        url: `${baseUrl(target)}/status`,
+        headers: { accept: "application/json" }
+    }).catch(() => null);
     if (!status || !controllerUp(status.text)) return reached("starting");
     const controller = new UnifiController(
         { base: baseUrl(target), username: state.username, password, site: SITE, unifiOs: false },
@@ -347,13 +390,15 @@ async function reach(state: ControllerState, password: string, transport?: Trans
     try {
         await controller.sites();
     } catch (error) {
-        if (!(error instanceof UnifiError && (error.code === "auth" || error.code === "rejected"))) return reached("starting");
+        if (!(error instanceof UnifiError && (error.code === "auth" || error.code === "rejected")))
+            return reached("starting");
         signedIn = false;
     }
     if (!signedIn || state.setupFinished === false) {
         if (state.setupFinished === true) return reached("setup");
         const run = `${state.startedAt}|${state.sealedPassword}`;
-        if (heldFailure?.run === run && Date.now() - heldFailure.at < SETUP_RETRY_MS) return reached("setup", heldFailure.failure);
+        if (heldFailure?.run === run && Date.now() - heldFailure.at < SETUP_RETRY_MS)
+            return reached("setup", heldFailure.failure);
         const { failure, loginRefused } = await completeSetup(
             {
                 base: baseUrl(target),
@@ -400,7 +445,8 @@ let handoff: Promise<unknown> = Promise.resolve();
 function handedOver(stored: StoredEquipment): Promise<ControllerPhase> {
     const next = handoff.then(async (): Promise<ControllerPhase> => {
         const latest = await readState();
-        if (!latest?.active || latest.equipmentId) return latest?.equipmentId ? "ready" : "starting";
+        if (!latest?.active || latest.equipmentId)
+            return latest?.equipmentId ? "ready" : "starting";
         await keepEquipment(stored);
         await writeState({ ...latest, equipmentId: stored.id });
         return "ready";
