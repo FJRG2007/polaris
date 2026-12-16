@@ -679,6 +679,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *  encoder kept up with - a game, a film - and is tuned for motion since
      *  (`quality.screenStarved`). Reset with every new pick. */
     const screenMoving = useRef(false);
+    /** Whether the share's largest copy is being starved by the sharer's own
+     *  line right now (`quality.screenLineStarved`), read by the auto walk. */
+    const screenStalled = useRef(false);
     /** Whether auto walks the share on the moving ladder: seen moving, and on
      *  auto - a rung somebody picked stays as picked. */
     const screenMotion = useCallback(
@@ -4166,7 +4169,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 }
                 // A frame rate and resolution somebody chose stay as chosen.
                 if (quality.screenQuality() === "auto" && !streamShape()) {
-                    const health = await senderHealth(SCREEN, connection, false, uplink);
+                    const health = {
+                        ...(await senderHealth(SCREEN, connection, false, uplink)),
+                        stalled: screenStalled.current
+                    };
                     // A share seen moving walks the ladder that keeps its
                     // frames and gives up size - see `SCREEN_MOTION_LADDER`.
                     const moving = screenMotion();
@@ -4227,6 +4233,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         let watched: MediaStreamTrack | null = null;
         let since = 0;
         let streak = 0;
+        let lineStreak = 0;
         let busy = false;
         const timer = setInterval(() => {
             const track = screen.current;
@@ -4237,9 +4244,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 before = null;
                 since = Date.now();
                 streak = 0;
+                lineStreak = 0;
+                screenStalled.current = false;
             }
             const level = levelNow("screen");
-            if (screenMoving.current || quality.screenRung(level).frameRate < STARVED_RUNG_FPS) return;
+            // The motion check below only applies to a share not yet seen
+            // moving and on a rung that asks for frames; the line check
+            // (`screenLineStarved`) applies to every share, whatever it shows.
+            const judgeMotion =
+                !screenMoving.current && quality.screenRung(level).frameRate >= STARVED_RUNG_FPS;
             const published = current.localParticipant.getTrackPublication(SCREEN)?.track as
                 | (EncodedTrack & { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> })
                 | undefined;
@@ -4251,8 +4264,13 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         report?.values() as Iterable<quality.FrameStatEntry> | undefined,
                         Date.now()
                     );
-                    const starved =
-                        Date.now() - since >= STARVED_AFTER_MS && quality.screenStarved(before, after);
+                    const settled = Date.now() - since >= STARVED_AFTER_MS;
+                    const starved = judgeMotion && settled && quality.screenStarved(before, after);
+                    // A share the line cannot carry at its size gets smaller
+                    // (auto reads this as trouble on the line); it is never
+                    // taken for a game, whose answer would keep its frames.
+                    lineStreak = settled && quality.screenLineStarved(before, after) ? lineStreak + 1 : 0;
+                    screenStalled.current = lineStreak >= STARVED_READINGS;
                     before = after;
                     streak = starved ? streak + 1 : 0;
                     if (streak < STARVED_READINGS || screen.current !== track) return;

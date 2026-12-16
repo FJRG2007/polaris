@@ -375,6 +375,69 @@ describe("a shared game that freezes", () => {
     });
 });
 
+describe("a shared screen the sender's line cannot carry (BUG-0406)", () => {
+    // A relayed remote sharer: 1440p top copy at 8 Mbps, the encoder naming the
+    // bandwidth, and about a frame a second getting out of a window in use.
+    const report = (captured: number, top: number, reason = "bandwidth") => [
+        { id: "MS1", type: "media-source", kind: "video", frames: captured },
+        {
+            id: "OT1",
+            type: "outbound-rtp",
+            kind: "video",
+            framesEncoded: top,
+            frameWidth: 2560,
+            qualityLimitationReason: reason
+        },
+        { id: "OT2", type: "outbound-rtp", kind: "video", framesEncoded: top * 3, frameWidth: 1280 }
+    ];
+    const at = (rows: ReturnType<typeof report>, ms: number) => quality.screenFramesFrom(rows, ms);
+    const walk = (level: "high" | "medium" | "low", health: Parameters<typeof driftAuto>[1]) =>
+        driftAuto(startAuto(SCREEN_LADDER), health, SCREEN_LADDER).level === level;
+
+    it("is caught at a handful of captured frames, below the game check", () => {
+        const before = at(report(0, 0), 0);
+        const slow = at(report(24, 2), 4_000);
+        expect(quality.screenStarved(before, slow)).toBe(false);
+        expect(quality.screenLineStarved(before, slow)).toBe(true);
+    });
+
+    it("leaves a still page alone, and a share that is not limited by bandwidth", () => {
+        const before = at(report(0, 0), 0);
+        expect(quality.screenLineStarved(before, at(report(4, 0), 4_000))).toBe(false);
+        expect(quality.screenLineStarved(before, at(report(24, 2, "none"), 4_000))).toBe(false);
+        expect(quality.screenLineStarved(before, at(report(24, 2, "cpu"), 4_000))).toBe(false);
+        // Keeping up with what is captured is not starving.
+        expect(quality.screenLineStarved(before, at(report(24, 20), 4_000))).toBe(false);
+        expect(quality.screenLineStarved(null, at(report(24, 2), 4_000))).toBe(false);
+        expect(quality.screenLineStarved(before, at(report(24, 2), 500))).toBe(false);
+    });
+
+    it("is trouble on the line that takes a rung off in two readings", () => {
+        const stalled = { connection: "excellent", limitation: "bandwidth", stalled: true };
+        expect(quality.troubleOf(stalled, SCREEN_LADDER, "high", false)).toBe("line");
+        const one = driftAuto(startAuto(SCREEN_LADDER), stalled, SCREEN_LADDER);
+        expect(one.level).toBe("high");
+        const two = driftAuto(one, stalled, SCREEN_LADDER);
+        expect(two.level).toBe("medium");
+        expect(two.blockedBy).toBe("line");
+        // The line is retried within a minute, not the encoder's eight readings.
+        expect(two.blocked).toBe("high");
+    });
+
+    it("never takes a still page down: bandwidth limitation alone is not trouble", () => {
+        const still = { connection: "excellent", limitation: "bandwidth" };
+        expect(walk("high", still)).toBe(true);
+        expect(quality.troubleOf(still, SCREEN_LADDER, "high", false)).toBeUndefined();
+    });
+
+    it("stops at the line's floor", () => {
+        let state = { level: "low" as const, healthy: 0 };
+        for (let i = 0; i < 4; i += 1)
+            state = driftAuto(state, { connection: "good", stalled: true }, SCREEN_LADDER) as typeof state;
+        expect(state.level).toBe("low");
+    });
+});
+
 describe("what the transport says about the uplink", () => {
     it("reads the pair the transport names", () => {
         const uplink = quality.uplinkFrom([
