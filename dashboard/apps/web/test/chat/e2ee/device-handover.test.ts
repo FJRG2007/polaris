@@ -9,7 +9,11 @@
 import * as account from "@polaris/chat-crypto/account-key";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as handover from "@polaris/chat-crypto/device-handover";
-import { encodeQrApproval, offerCommitment, sealQrApproval } from "@polaris/chat-crypto/qr-approval";
+import {
+    encodeQrApproval,
+    offerCommitment,
+    sealQrApproval
+} from "@polaris/chat-crypto/qr-approval";
 
 interface Request {
     id: string;
@@ -26,7 +30,13 @@ interface Request {
 }
 
 const db = vi.hoisted(() => ({
-    trust: null as null | { userId: string; mode: string; revision: number; akVersion: number; signature: Buffer },
+    trust: null as null | {
+        userId: string;
+        mode: string;
+        revision: number;
+        akVersion: number;
+        signature: Buffer;
+    },
     key: null as null | { akVersion: number; signPublicKey: Buffer },
     requests: [] as Request[],
     revoked: [] as string[],
@@ -42,8 +52,10 @@ const db = vi.hoisted(() => ({
 const matches = (row: Request, where: Record<string, unknown>) =>
     Object.entries(where).every(([field, want]) => {
         const value = (row as unknown as Record<string, unknown>)[field];
-        if (want && typeof want === "object" && "not" in want) return value !== (want as { not: unknown }).not;
-        if (want && typeof want === "object" && "gt" in want) return value instanceof Date && value > (want as { gt: Date }).gt;
+        if (want && typeof want === "object" && "not" in want)
+            return value !== (want as { not: unknown }).not;
+        if (want && typeof want === "object" && "gt" in want)
+            return value instanceof Date && value > (want as { gt: Date }).gt;
         return value === want;
     });
 
@@ -52,7 +64,13 @@ vi.mock("@polaris/db", () => ({
         e2eeDeviceTrust: {
             findUnique: async () => db.trust,
             create: async ({ data }: { data: NonNullable<typeof db.trust> }) => (db.trust = data),
-            updateMany: async ({ where, data }: { where: { revision: { lt: number } }; data: NonNullable<typeof db.trust> }) => {
+            updateMany: async ({
+                where,
+                data
+            }: {
+                where: { revision: { lt: number } };
+                data: NonNullable<typeof db.trust>;
+            }) => {
                 if (!db.trust || db.trust.revision >= where.revision.lt) return { count: 0 };
                 db.trust = { ...db.trust, ...data };
                 return { count: 1 };
@@ -60,10 +78,18 @@ vi.mock("@polaris/db", () => ({
         },
         chatAccountKey: { findUnique: async () => db.key },
         sessionState: {
-            findUnique: async ({ where }: { where: { sessionId: string } }) => db.states.get(where.sessionId) ?? null,
-            updateMany: async ({ where, data }: { where: { sessionId: string; userId: string }; data: { keyDeviceAnnouncedAt: Date } }) => {
+            findUnique: async ({ where }: { where: { sessionId: string } }) =>
+                db.states.get(where.sessionId) ?? null,
+            updateMany: async ({
+                where,
+                data
+            }: {
+                where: { sessionId: string; userId: string };
+                data: { keyDeviceAnnouncedAt: Date };
+            }) => {
                 const state = db.states.get(where.sessionId);
-                if (!state || state.userId !== where.userId || state.keyDeviceAnnouncedAt) return { count: 0 };
+                if (!state || state.userId !== where.userId || state.keyDeviceAnnouncedAt)
+                    return { count: 0 };
                 state.keyDeviceAnnouncedAt = data.keyDeviceAnnouncedAt;
                 return { count: 1 };
             }
@@ -74,22 +100,50 @@ vi.mock("@polaris/db", () => ({
             findUnique: async () => ({ ipAddress: "203.0.113.7", userAgent: "Safari" })
         },
         e2eeDeviceKeyRequest: {
-            findUnique: async ({ where }: { where: { userId_newDeviceId: { userId: string; newDeviceId: string } } }) =>
-                db.requests.find((row) => row.userId === where.userId_newDeviceId.userId && row.newDeviceId === where.userId_newDeviceId.newDeviceId) ?? null,
-            create: async ({ data }: { data: Omit<Request, "id" | "answeredAt" | "deniedAt" | "envelope"> }) => {
-                const row: Request = { ...data, id: `request-${db.nextId++}`, answeredAt: null, deniedAt: null, envelope: null, announcedAt: data.announcedAt ?? null };
+            findUnique: async ({
+                where
+            }: {
+                where: { userId_newDeviceId: { userId: string; newDeviceId: string } };
+            }) =>
+                db.requests.find(
+                    (row) =>
+                        row.userId === where.userId_newDeviceId.userId &&
+                        row.newDeviceId === where.userId_newDeviceId.newDeviceId
+                ) ?? null,
+            create: async ({
+                data
+            }: {
+                data: Omit<Request, "id" | "answeredAt" | "deniedAt" | "envelope">;
+            }) => {
+                const row: Request = {
+                    ...data,
+                    id: `request-${db.nextId++}`,
+                    answeredAt: null,
+                    deniedAt: null,
+                    envelope: null,
+                    announcedAt: data.announcedAt ?? null
+                };
                 db.requests.push(row);
                 return row;
             },
             update: async () => undefined,
-            findFirst: async ({ where }: { where: Record<string, unknown> }) => db.requests.find((row) => matches(row, where)) ?? null,
-            updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Partial<Request> }) => {
+            findFirst: async ({ where }: { where: Record<string, unknown> }) =>
+                db.requests.find((row) => matches(row, where)) ?? null,
+            updateMany: async ({
+                where,
+                data
+            }: {
+                where: Record<string, unknown>;
+                data: Partial<Request>;
+            }) => {
                 const hit = db.requests.filter((row) => matches(row, where));
                 for (const row of hit) Object.assign(row, data);
                 return { count: hit.length };
             },
             findMany: async ({ where }: { where: Record<string, unknown> }) =>
-                db.requests.filter((row) => matches(row, where)).map((row) => ({ id: row.id, origin: row.origin, answeredAt: row.answeredAt })),
+                db.requests
+                    .filter((row) => matches(row, where))
+                    .map((row) => ({ id: row.id, origin: row.origin, answeredAt: row.answeredAt })),
             deleteMany: async () => ({ count: 0 })
         },
         mlsDevice: {
@@ -104,11 +158,20 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("@/lib/chat/live", () => ({ publishChatChange: () => void db.announced++ }));
-vi.mock("@/lib/session-directory", () => ({ describeOrigin: () => "Chrome on Android", revokeUserSession: async (_userId: string, sessionId: string) => void db.revoked.push(sessionId) }));
+vi.mock("@/lib/session-directory", () => ({
+    describeOrigin: () => "Chrome on Android",
+    revokeUserSession: async (_userId: string, sessionId: string) => void db.revoked.push(sessionId)
+}));
 vi.mock("./account-key-rotation", () => ({ requestRotation: async () => undefined }));
 vi.mock("@/lib/chat/e2ee/account-key-rotation", () => ({ requestRotation: async () => undefined }));
 vi.mock("@/lib/notifications/security-events", () => ({
-    notifyKeyDeviceAdded: async (_userId: string, origin: string, _at: Date, strict: boolean, sessionId?: string) => {
+    notifyKeyDeviceAdded: async (
+        _userId: string,
+        origin: string,
+        _at: Date,
+        strict: boolean,
+        sessionId?: string
+    ) => {
         db.alerts.push({ origin, strict, sessionId });
         return db.alertLands;
     }
@@ -140,8 +203,17 @@ async function request(): Promise<Request> {
     return row;
 }
 
-async function signedTrust(accountKey: Uint8Array, mode: handover.DeviceTrustMode, revision: number) {
-    const signature = await handover.signTrustStatement(accountKey, { userId: USER, mode, revision, akVersion: 1 });
+async function signedTrust(
+    accountKey: Uint8Array,
+    mode: handover.DeviceTrustMode,
+    revision: number
+) {
+    const signature = await handover.signTrustStatement(accountKey, {
+        userId: USER,
+        mode,
+        revision,
+        akVersion: 1
+    });
     return { mode, revision, akVersion: 1, signature };
 }
 
@@ -189,7 +261,7 @@ describe("one new device, one notice: its sign-in alert (BUG-0313, BUG-0318)", (
         expect(db.alerts).toEqual([]);
     });
 
-    it("never lists a device for the retired \"New device added\" notice", async () => {
+    it('never lists a device for the retired "New device added" notice', async () => {
         const row = await ask();
         await server.answer(USER, OLD_SESSION, row.id, TRANSFER);
         expect(await server.added(USER, OLD_SESSION)).toEqual([]);
@@ -198,7 +270,10 @@ describe("one new device, one notice: its sign-in alert (BUG-0313, BUG-0318)", (
 
     it("in strict mode says so on every request, since each one waits for an approval", async () => {
         const accountKey = account.generateAccountKey();
-        db.key = { akVersion: 1, signPublicKey: Buffer.from((await account.accountPublicKeys(accountKey)).signPublicKey) };
+        db.key = {
+            akVersion: 1,
+            signPublicKey: Buffer.from((await account.accountPublicKeys(accountKey)).signPublicKey)
+        };
         await server.setDeviceTrust(USER, await signedTrust(accountKey, "strict", 1));
         await ask();
         await ask();
@@ -211,26 +286,41 @@ describe("device hand-over on the server", () => {
         const row = await request();
         await server.answer(USER, OLD_SESSION, row.id, TRANSFER);
         expect(row.answeredAt).toBeInstanceOf(Date);
-        await expect(server.answer(USER, OLD_SESSION, row.id, TRANSFER)).rejects.toMatchObject({ reason: "answered" });
+        await expect(server.answer(USER, OLD_SESSION, row.id, TRANSFER)).rejects.toMatchObject({
+            reason: "answered"
+        });
         // The device that asked cannot answer itself.
-        await expect(server.answer(USER, NEW_SESSION, row.id, TRANSFER)).rejects.toMatchObject({ reason: "unknown" });
+        await expect(server.answer(USER, NEW_SESSION, row.id, TRANSFER)).rejects.toMatchObject({
+            reason: "unknown"
+        });
     });
 
     it("in strict mode refuses an answer without the code the new device shows, and takes the right one", async () => {
         const accountKey = account.generateAccountKey();
-        db.key = { akVersion: 1, signPublicKey: Buffer.from((await account.accountPublicKeys(accountKey)).signPublicKey) };
+        db.key = {
+            akVersion: 1,
+            signPublicKey: Buffer.from((await account.accountPublicKeys(accountKey)).signPublicKey)
+        };
         await server.setDeviceTrust(USER, await signedTrust(accountKey, "strict", 1));
         expect(await server.serverMode(USER)).toBe("strict");
 
         const row = await request();
-        await expect(server.answer(USER, OLD_SESSION, row.id, TRANSFER)).rejects.toMatchObject({ reason: "code" });
-        await expect(server.answer(USER, OLD_SESSION, row.id, TRANSFER, "0000 0000 0000")).rejects.toMatchObject({ reason: "code" });
-        const code = await handover.handoverCode(await offerCommitment(row.id, row.newDeviceId, new Uint8Array(row.publicKey)));
+        await expect(server.answer(USER, OLD_SESSION, row.id, TRANSFER)).rejects.toMatchObject({
+            reason: "code"
+        });
+        await expect(
+            server.answer(USER, OLD_SESSION, row.id, TRANSFER, "0000 0000 0000")
+        ).rejects.toMatchObject({ reason: "code" });
+        const code = await handover.handoverCode(
+            await offerCommitment(row.id, row.newDeviceId, new Uint8Array(row.publicKey))
+        );
         expect(db.alerts).toEqual([]);
         await server.answer(USER, OLD_SESSION, row.id, TRANSFER, code);
         expect(row.answeredAt).toBeInstanceOf(Date);
         // The notice that said it was waiting now says it reads the chats, in place: no banner as well.
-        expect(db.alerts).toEqual([{ origin: "Chrome on Android", strict: false, sessionId: NEW_SESSION }]);
+        expect(db.alerts).toEqual([
+            { origin: "Chrome on Android", strict: false, sessionId: NEW_SESSION }
+        ]);
         expect(row.announcedAt).toBeInstanceOf(Date);
     });
 
@@ -242,12 +332,22 @@ describe("device hand-over on the server", () => {
 
     it("moves the mode only on a newer revision signed with the account key", async () => {
         const accountKey = account.generateAccountKey();
-        db.key = { akVersion: 1, signPublicKey: Buffer.from((await account.accountPublicKeys(accountKey)).signPublicKey) };
+        db.key = {
+            akVersion: 1,
+            signPublicKey: Buffer.from((await account.accountPublicKeys(accountKey)).signPublicKey)
+        };
         await server.setDeviceTrust(USER, await signedTrust(accountKey, "strict", 2));
         // A replay of an older convenient statement changes nothing.
-        await expect(server.setDeviceTrust(USER, await signedTrust(accountKey, "convenient", 1))).rejects.toMatchObject({ reason: "stale" });
+        await expect(
+            server.setDeviceTrust(USER, await signedTrust(accountKey, "convenient", 1))
+        ).rejects.toMatchObject({ reason: "stale" });
         // Signed by another key: refused.
-        await expect(server.setDeviceTrust(USER, await signedTrust(account.generateAccountKey(), "convenient", 3))).rejects.toMatchObject({ reason: "signature" });
+        await expect(
+            server.setDeviceTrust(
+                USER,
+                await signedTrust(account.generateAccountKey(), "convenient", 3)
+            )
+        ).rejects.toMatchObject({ reason: "signature" });
         expect(await server.serverMode(USER)).toBe("strict");
         await server.setDeviceTrust(USER, await signedTrust(accountKey, "convenient", 3));
         expect(await server.serverMode(USER)).toBe("convenient");
@@ -259,8 +359,12 @@ describe("device hand-over on the server", () => {
         expect(row.deniedAt).toBeInstanceOf(Date);
         expect(db.revoked).toEqual([NEW_SESSION]);
         // A device cannot remove itself through this path, nor another account's request.
-        await expect(server.remove(USER, NEW_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
-        await expect(server.remove("someone-else", OLD_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
+        await expect(server.remove(USER, NEW_SESSION, row.id)).rejects.toMatchObject({
+            reason: "unknown"
+        });
+        await expect(server.remove("someone-else", OLD_SESSION, row.id)).rejects.toMatchObject({
+            reason: "unknown"
+        });
     });
 });
 
@@ -300,13 +404,41 @@ describe("the hand-over route's body", () => {
             flowId: row.id,
             approverDeviceId,
             offerPublicKey: new Uint8Array(row.publicKey),
-            scanned: { commitment: await offerCommitment(row.id, row.newDeviceId, new Uint8Array(row.publicKey)), newDeviceId: row.newDeviceId }
+            scanned: {
+                commitment: await offerCommitment(
+                    row.id,
+                    row.newDeviceId,
+                    new Uint8Array(row.publicKey)
+                ),
+                newDeviceId: row.newDeviceId
+            }
         });
         const transfer = encodeQrApproval(approval);
-        expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer }).success).toBe(true);
-        expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer, confirmedCode: "1234 5678 9012" }).success).toBe(true);
+        expect(
+            keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer }).success
+        ).toBe(true);
+        expect(
+            keysBody.safeParse({
+                op: "handover-answer",
+                requestId: row.id,
+                transfer,
+                confirmedCode: "1234 5678 9012"
+            }).success
+        ).toBe(true);
         // Still a checked shape: an approver id that is a path, or a cut envelope, is refused.
-        expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer: { ...transfer, approverDeviceId: "../desk" } }).success).toBe(false);
-        expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer: { ...transfer, envelope: transfer.envelope.slice(1) } }).success).toBe(false);
+        expect(
+            keysBody.safeParse({
+                op: "handover-answer",
+                requestId: row.id,
+                transfer: { ...transfer, approverDeviceId: "../desk" }
+            }).success
+        ).toBe(false);
+        expect(
+            keysBody.safeParse({
+                op: "handover-answer",
+                requestId: row.id,
+                transfer: { ...transfer, envelope: transfer.envelope.slice(1) }
+            }).success
+        ).toBe(false);
     });
 });
