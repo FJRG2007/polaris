@@ -12,7 +12,15 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readPluginManifest, readPluginSettingValues } from "@polaris/core/device-plugins";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+    cleanup,
+    createEvent,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within
+} from "@testing-library/react";
 
 vi.mock("@/components/i18n/i18n-provider", () => ({
     useLocale: () => "es-ES",
@@ -542,6 +550,61 @@ describe("a control that runs a list of actions", () => {
         );
         await waitFor(() =>
             expect(setSetting).toHaveBeenLastCalledWith(manifest.id, "button1", "call.camera")
+        );
+    });
+
+    it("refuses a held action dropped on a list without Alt, says so, and replaces it with Alt", async () => {
+        const setSetting = app();
+        const list = [{ action: "call.mic" }, { action: "call.share" }];
+        const view = open(setSetting, null, { button1: list }, { kind: "general" });
+        await screen.findByRole("region", { name: "Botones iluminados" });
+        const shelf = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        const hold = within(shelf).getByRole("button", {
+            name: "Mantener para silenciar la rueda 1"
+        });
+        const button1 = view.container.querySelector("#setting-button1")!;
+        dragOnto(hold, button1);
+        expect(
+            await screen.findByText((text) => text.startsWith("plugins.replica.refused("))
+        ).toBeTruthy();
+        expect(setSetting).not.toHaveBeenCalled();
+        const dataTransfer = transfer();
+        fireEvent.dragStart(hold, { dataTransfer });
+        expect(fireEvent.dragOver(button1, { dataTransfer })).toBe(false);
+        // jsdom has no DragEvent, so Alt is set on the event itself.
+        const drop = createEvent.drop(button1, { dataTransfer });
+        Object.defineProperty(drop, "altKey", { value: true });
+        fireEvent(button1, drop);
+        fireEvent.dragEnd(hold, { dataTransfer });
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenCalledWith(manifest.id, "button1", "device:hold1")
+        );
+        expect(
+            screen.queryByText((text) => text.startsWith("plugins.replica.refused("))
+        ).toBeNull();
+    });
+
+    it("offers to use only a refused action picked from the list", async () => {
+        const setSetting = app();
+        const list = [{ action: "call.mic" }, { action: "call.share" }];
+        const view = open(setSetting, null, { button1: list }, { kind: "general" });
+        await screen.findByRole("region", { name: "Botones iluminados" });
+        fireEvent.click(view.container.querySelector("#setting-button1")!);
+        const shelf = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        fireEvent.click(
+            within(shelf).getByRole("button", { name: "Mantener para silenciar la rueda 1" })
+        );
+        const notice = await screen.findByText((text) =>
+            text.startsWith("plugins.replica.refused(")
+        );
+        expect(setSetting).not.toHaveBeenCalled();
+        fireEvent.click(
+            within(notice.closest("p")!).getByRole("button", {
+                name: "plugins.replica.replaceInstead"
+            })
+        );
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenCalledWith(manifest.id, "button1", "device:hold1")
         );
     });
 

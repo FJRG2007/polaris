@@ -375,6 +375,7 @@ export function DeviceReplica({
 
     // The last action added after others, so the editor can offer to use it instead of them.
     const [added, setAdded] = useState<{ key: string; action: string } | null>(null);
+    const [refused, setRefused] = useState<{ key: string; action: string } | null>(null);
     const land = (
         target: ReplicaSlot,
         what: ReplicaDrag | null,
@@ -382,8 +383,17 @@ export function DeviceReplica({
     ) => {
         if (!what) return false;
         const patch = replicaDrop(what, target, slots, values, mode, rules);
-        if (!patch) return false;
+        if (!patch) {
+            const replaceable =
+                what.from === "library" &&
+                mode === "append" &&
+                replicaDrop(what, target, slots, values, "replace", rules) !== null;
+            if (replaceable) setSelected(target.key);
+            setRefused(replaceable ? { key: target.key, action: what.value } : null);
+            return false;
+        }
         onChange(patch);
+        setRefused(null);
         setSelected(target.key);
         const before = actionStepsOf(values[target.key] ?? null).length;
         const appended =
@@ -396,7 +406,9 @@ export function DeviceReplica({
     };
     const targetProps = (slot: ReplicaSlot) => {
         const can =
-            drag !== null && replicaDrop(drag, slot, slots, values, "append", rules) !== null;
+            drag !== null &&
+            (replicaDrop(drag, slot, slots, values, "append", rules) !== null ||
+                replicaDrop(drag, slot, slots, values, "replace", rules) !== null);
         return {
             can,
             onDragOver: (event: DragEvent) => {
@@ -802,6 +814,39 @@ export function DeviceReplica({
                                             });
                                             setAdded(null);
                                         }}
+                                        className="rounded-sm text-foreground underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                        {say(t, "replica.replaceInstead")}
+                                    </button>
+                                </p>
+                            ) : null}
+                            {refused && current.kind === "action" && refused.key === current.key ? (
+                                <p
+                                    role="status"
+                                    className={cn(
+                                        settingType.small,
+                                        "flex min-w-0 flex-wrap items-center gap-x-2 text-foreground-subtle"
+                                    )}
+                                >
+                                    <span className="min-w-0">
+                                        {say(t, "replica.refused", {
+                                            name: nameOf(refused.action),
+                                            control: labelOf(current)
+                                        })}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            land(
+                                                current,
+                                                {
+                                                    from: "library",
+                                                    kind: "action",
+                                                    value: refused.action
+                                                },
+                                                "replace"
+                                            )
+                                        }
                                         className="rounded-sm text-foreground underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     >
                                         {say(t, "replica.replaceInstead")}
