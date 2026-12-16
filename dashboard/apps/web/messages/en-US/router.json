@@ -274,7 +274,11 @@
         "lineSearching": "Searching",
         "manageLine": "Manage this line",
         "portsConnected": "{connected} of {total} connected",
-        "portRoles": {"wan": "WAN", "lan": "LAN", "trunk": "Trunk"},
+        "portRoles": {
+            "wan": "WAN",
+            "lan": "LAN",
+            "trunk": "Trunk"
+        },
         "lineActive": "In use",
         "lineStandby": "Standby",
         "portDisabled": "Disabled",
@@ -314,7 +318,9 @@
             "reservationOutside": "Use a free address of this subnet, not the router's.",
             "macTaken": "This MAC address is already listed.",
             "addressTaken": "This address is already listed.",
-            "sixNeedsWpa3": "6 GHz needs WPA3."
+            "sixNeedsWpa3": "6 GHz needs WPA3.",
+            "badLegAddress": "Use a free address of this network other than the router's.",
+            "legReserved": "This address is reserved for a device."
         },
         "errors": {
             "invalid": "Check the highlighted fields.",
@@ -572,7 +578,29 @@
         "peerDnsYes": "Use them",
         "peerDnsNo": "Do not use them",
         "clampMss": "Clamp MSS",
-        "clampMssHint": "For lines under 1500 bytes, such as PPPoE or a tunnel."
+        "clampMssHint": "For lines under 1500 bytes, such as PPPoE or a tunnel.",
+        "legReach": "Polaris can reach this network",
+        "legReachHint": "Places finds and controls the devices here. They still cannot reach anything else.",
+        "legAddress": "Polaris address",
+        "legAddressHint": "The address Polaris takes on this network. It is kept out of the DHCP range.",
+        "legAddressAuto": "First free after the router",
+        "serverPort": "Port to this Polaris server",
+        "serverPortHint": "The router port this server is plugged into. The networks Polaris reaches are carried to it.",
+        "serverPortMissing": "Choose the port, or Polaris cannot join the networks above yet. The rest is applied anyway.",
+        "serverPortFind": "Find it",
+        "serverPortFinding": "Looking",
+        "serverPortFound": {
+            "none": "Not found. Choose the port above.",
+            "limited": "This install cannot look for it. Choose the port above.",
+            "update": "Update Polaris to find it by itself. Choose the port above."
+        },
+        "legStates": {
+            "needsPort": "Polaris cannot join {names} yet. Choose the port to this server and apply again.",
+            "limited": "The router is ready, but this install cannot join the networks.",
+            "update": "The router is ready. Polaris needs an update to join the networks.",
+            "failed": "The router is ready, but Polaris could not join the networks. Apply again to retry."
+        },
+        "legUpdate": "Open updates"
     },
     "tryAgain": "Try again",
     "sites": {

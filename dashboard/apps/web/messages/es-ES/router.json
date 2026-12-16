@@ -274,7 +274,11 @@
         "lineSearching": "Buscando",
         "manageLine": "Gestionar línea",
         "portsConnected": "{connected} de {total} conectados",
-        "portRoles": {"wan": "WAN", "lan": "LAN", "trunk": "Troncal"},
+        "portRoles": {
+            "wan": "WAN",
+            "lan": "LAN",
+            "trunk": "Troncal"
+        },
         "lineActive": "En uso",
         "lineStandby": "En reserva",
         "portDisabled": "Desactivado",
@@ -314,7 +318,9 @@
             "reservationOutside": "Usa una dirección libre de esta subred, no la del router.",
             "macTaken": "Esta MAC ya está en la lista.",
             "addressTaken": "Esta dirección ya está en la lista.",
-            "sixNeedsWpa3": "6 GHz exige WPA3."
+            "sixNeedsWpa3": "6 GHz exige WPA3.",
+            "badLegAddress": "Usa una dirección libre de esta red distinta de la del router.",
+            "legReserved": "Esta dirección está reservada para un dispositivo."
         },
         "errors": {
             "invalid": "Revisa los campos marcados.",
@@ -572,7 +578,29 @@
         "peerDnsYes": "Usarlos",
         "peerDnsNo": "No usarlos",
         "clampMss": "Ajustar MSS",
-        "clampMssHint": "Para líneas de menos de 1500 bytes, como PPPoE o un túnel."
+        "clampMssHint": "Para líneas de menos de 1500 bytes, como PPPoE o un túnel.",
+        "legReach": "Polaris puede llegar a esta red",
+        "legReachHint": "Lugares encuentra y controla los dispositivos de aquí. Ellos siguen sin llegar a nada más.",
+        "legAddress": "Dirección de Polaris",
+        "legAddressHint": "La dirección que Polaris toma en esta red. Queda fuera del rango DHCP.",
+        "legAddressAuto": "La primera libre tras el router",
+        "serverPort": "Puerto hacia este servidor Polaris",
+        "serverPortHint": "El puerto del router donde está conectado este servidor. Las redes a las que llega Polaris se llevan hasta él.",
+        "serverPortMissing": "Elige el puerto o Polaris aún no podrá unirse a las redes de arriba. Lo demás se aplica igualmente.",
+        "serverPortFind": "Buscarlo",
+        "serverPortFinding": "Buscando",
+        "serverPortFound": {
+            "none": "No se ha encontrado. Elige el puerto arriba.",
+            "limited": "Esta instalación no puede buscarlo. Elige el puerto arriba.",
+            "update": "Actualiza Polaris para encontrarlo solo. Elige el puerto arriba."
+        },
+        "legStates": {
+            "needsPort": "Polaris aún no puede unirse a {names}. Elige el puerto hacia este servidor y aplica de nuevo.",
+            "limited": "El router está listo, pero esta instalación no puede unirse a las redes.",
+            "update": "El router está listo. Polaris necesita una actualización para unirse a las redes.",
+            "failed": "El router está listo, pero Polaris no pudo unirse a las redes. Aplica de nuevo para reintentar."
+        },
+        "legUpdate": "Abrir actualizaciones"
     },
     "tryAgain": "Reintentar",
     "sites": {

@@ -372,6 +372,8 @@ export interface ApplyResult {
     readonly wifiFailed: readonly string[];
     /** What happened to Polaris's own legs on the host: see `LegOutcome`. */
     readonly legs: LegResult;
+    /** The plan as applied: the server's port may have been found on the way. */
+    readonly plan: NetworkPlan;
 }
 
 export async function applyNetworkPlan(
@@ -379,9 +381,10 @@ export async function applyNetworkPlan(
     transport?: Transport
 ): Promise<ApplyResult> {
     const parsed = applyInputSchema.parse(input);
-    const plan = networkPlanSchema.parse(parsed.plan);
+    let plan = networkPlanSchema.parse(parsed.plan);
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
+    plan = await withServerPort(plan, () => routerOf(stored, transport));
     const passwords = { ...(await storedPasswords(stored.id)), ...parsed.wifiPasswords };
     for (const key of Object.keys(passwords))
         if (!plan.networks.some((one) => one.id === key && one.wifi)) delete passwords[key];
@@ -431,7 +434,7 @@ export async function applyNetworkPlan(
                 wifiFailed.push(controller.name);
             }
         }
-        return { router: outcome, wifiFailed, legs };
+        return { router: outcome, wifiFailed, legs, plan };
     });
 }
 
@@ -468,6 +471,23 @@ export async function readWanPlan(routerId: string): Promise<WanPlan> {
     const router = await findEquipment(routerId);
     if (router.kind !== "routeros") throw new EquipmentRefusal("missing");
     return storedWan(routerId);
+}
+
+/**
+ * A plan that reaches a network but names no port to the server gets the one the
+ * router has learned the server behind, when it can be found and fits the plan.
+ * Otherwise the plan is applied as it is and the screen says the port is missing.
+ */
+async function withServerPort(plan: NetworkPlan, router: () => RouterOs): Promise<NetworkPlan> {
+    if (plan.serverPort || !plan.networks.some((one) => one.polarisReach)) return plan;
+    try {
+        const guess = await detectServerPort(router());
+        if (!guess.port) return plan;
+        const next = networkPlanSchema.safeParse({ ...plan, serverPort: guess.port });
+        return next.success ? next.data : plan;
+    } catch {
+        return plan;
+    }
 }
 
 /** The router port the Polaris server is behind, found by the MAC of its LAN interface. */

@@ -192,8 +192,6 @@ export const networkPlanSchema = z
     .superRefine((plan, context) => {
         if (plan.serverPort && plan.trunkPorts.includes(plan.serverPort))
             context.addIssue({ code: "custom", message: "portTaken", path: ["serverPort"] });
-        if (plan.networks.some((one) => one.polarisReach) && !plan.serverPort)
-            context.addIssue({ code: "custom", message: "serverPortNeeded", path: ["serverPort"] });
         plan.networks.forEach((one, index) => {
             const earlier = plan.networks.slice(0, index);
             if (earlier.some((other) => other.vlan === one.vlan))
@@ -243,8 +241,7 @@ const PLAN_PROBLEMS = [
     "subnetOverlap",
     "portTaken",
     "duplicate",
-    "oneHomeAutomation",
-    "serverPortNeeded"
+    "oneHomeAutomation"
 ] as const;
 
 /** What stops a draft from being applied, said about the network it is on. */

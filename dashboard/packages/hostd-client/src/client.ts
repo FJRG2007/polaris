@@ -369,6 +369,28 @@ export class HostdClient {
         return JSON.parse(response.body) as HostdLegsReport;
     }
 
+    /**
+     * Send a WS-Discovery probe out of every leg and return what answered:
+     * the dashboard sits behind docker's bridge, where multicast cannot leave.
+     * Null from a daemon that predates the call.
+     */
+    public async probeNetworkLegs(
+        message: string,
+        windowMs?: number
+    ): Promise<Array<{ from: string; leg: string; body: string }> | null> {
+        const response = await this.call(
+            "POST",
+            "/v1/host/legs/probe",
+            JSON.stringify({ message, window_ms: windowMs })
+        );
+        if (response.status === 404 || response.status === 501) return null;
+        if (response.status !== 200) throw new Error(`hostd leg probe failed (${response.status})`);
+        const parsed = JSON.parse(response.body) as { answers?: unknown };
+        return Array.isArray(parsed.answers)
+            ? (parsed.answers as Array<{ from: string; leg: string; body: string }>)
+            : [];
+    }
+
     /** The legs the host holds, its LAN interface and that interface's MAC. Null from an older daemon. */
     public async networkLegs(): Promise<HostdLegsReport | null> {
         const response = await this.call("GET", "/v1/host/legs");

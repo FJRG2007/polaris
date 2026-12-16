@@ -293,6 +293,7 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("GET", "/v1/host/addresses") => host_addresses(),
         ("GET", "/v1/host/legs") => host_legs_read(),
         ("POST", "/v1/host/legs") => host_legs_apply(state, req, body),
+        ("POST", "/v1/host/legs/probe") => host_legs_probe(req, body),
         ("GET", "/v1/ups") => ups_list(),
         ("POST", "/v1/ups/snmp") => ups_snmp(req, body),
         ("POST", "/v1/ups/snmp/set") => ups_snmp_set(req, body),
@@ -1440,6 +1441,22 @@ fn host_legs_apply<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Re
             }
             Response::json(200, "OK", &serde_json::to_value(&report).unwrap_or_default())
         }
+        Err(msg) => Response::text(422, "Unprocessable Entity", &msg),
+    }
+}
+
+/// Send a WS-Discovery probe out of every leg and answer what came back.
+fn host_legs_probe<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let request: crate::legs::ProbeRequest = match serde_json::from_slice(&raw) {
+        Ok(r) => r,
+        Err(_) => return Response::bad_request("invalid probe request"),
+    };
+    match crate::legs::probe(&request) {
+        Ok(answers) => Response::json(200, "OK", &serde_json::json!({ "answers": answers })),
         Err(msg) => Response::text(422, "Unprocessable Entity", &msg),
     }
 }

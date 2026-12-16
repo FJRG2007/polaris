@@ -202,10 +202,21 @@ pub fn parse_managed_links(text: &str) -> Vec<(String, Option<String>)> {
 }
 
 fn add_link(parent: &str, vlan: u16, name: &str) -> Vec<String> {
-    ["link", "add", "link", parent, "name", name, "type", "vlan", "id", &vlan.to_string()]
-        .iter()
-        .map(|p| p.to_string())
-        .collect()
+    [
+        "link",
+        "add",
+        "link",
+        parent,
+        "name",
+        name,
+        "type",
+        "vlan",
+        "id",
+        &vlan.to_string(),
+    ]
+    .iter()
+    .map(|p| p.to_string())
+    .collect()
 }
 
 /// The `ip` commands that bring the managed links to `want`, as argument lists.
@@ -215,6 +226,7 @@ pub fn plan_commands(
     parent: &str,
     want: &[(u16, Ipv4Addr, u8)],
     present: &[(String, Option<String>)],
+    have: &[HostNet],
 ) -> Vec<Vec<String>> {
     let s = |parts: &[&str]| parts.iter().map(|p| p.to_string()).collect::<Vec<String>>();
     let mut out = Vec::new();
@@ -236,7 +248,26 @@ pub fn plan_commands(
             }
             None => out.push(add_link(parent, *vlan, &name)),
         }
-        out.push(s(&["addr", "replace", &format!("{address}/{prefix}"), "dev", &name]));
+        let held: Vec<&HostNet> = have.iter().filter(|net| net.iface == name).collect();
+        let exact = held.len() == 1 && held[0].address == *address && held[0].prefix == *prefix;
+        // A link rebuilt above has no address left, whatever `have` says.
+        let rebuilt = out.iter().any(|c| {
+            c.first().map(String::as_str) == Some("link")
+                && c.get(1).map(String::as_str) == Some("add")
+                && c.get(5) == Some(&name)
+        });
+        if !exact || rebuilt {
+            if !held.is_empty() && !rebuilt {
+                out.push(s(&["addr", "flush", "dev", &name]));
+            }
+            out.push(s(&[
+                "addr",
+                "add",
+                &format!("{address}/{prefix}"),
+                "dev",
+                &name,
+            ]));
+        }
         out.push(s(&["link", "set", &name, "up"]));
     }
     out
@@ -250,8 +281,14 @@ pub fn sysctls(vlan: u16) -> Vec<(String, &'static str)> {
         (format!("/proc/sys/net/ipv4/conf/{name}/arp_ignore"), "1"),
         (format!("/proc/sys/net/ipv4/conf/{name}/arp_announce"), "2"),
         (format!("/proc/sys/net/ipv4/conf/{name}/rp_filter"), "2"),
-        (format!("/proc/sys/net/ipv4/conf/{name}/accept_redirects"), "0"),
-        (format!("/proc/sys/net/ipv4/conf/{name}/send_redirects"), "0"),
+        (
+            format!("/proc/sys/net/ipv4/conf/{name}/accept_redirects"),
+            "0",
+        ),
+        (
+            format!("/proc/sys/net/ipv4/conf/{name}/send_redirects"),
+            "0",
+        ),
         (format!("/proc/sys/net/ipv6/conf/{name}/disable_ipv6"), "1"),
     ]
 }
@@ -261,9 +298,18 @@ pub fn sysctls(vlan: u16) -> Vec<(String, &'static str)> {
 /// a device sends to the server is dropped.
 pub fn chain_rules() -> Vec<Vec<&'static str>> {
     vec![
-        vec!["-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        vec![
+            "-m",
+            "conntrack",
+            "--ctstate",
+            "ESTABLISHED,RELATED",
+            "-j",
+            "ACCEPT",
+        ],
         vec!["-p", "icmp", "--icmp-type", "echo-request", "-j", "ACCEPT"],
-        vec!["-p", "udp", "--sport", "5353", "--dport", "5353", "-j", "ACCEPT"],
+        vec![
+            "-p", "udp", "--sport", "5353", "--dport", "5353", "-j", "ACCEPT",
+        ],
         vec!["-p", "udp", "--sport", "1900", "-j", "ACCEPT"],
         vec!["-p", "udp", "--sport", "3702", "-j", "ACCEPT"],
         vec!["-j", "DROP"],
@@ -289,57 +335,97 @@ fn run(program: &str, args: &[String]) -> Result<String, String> {
 }
 
 fn ip(args: &[&str]) -> Result<String, String> {
-    run("ip", &args.iter().map(|a| a.to_string()).collect::<Vec<_>>())
+    run(
+        "ip",
+        &args.iter().map(|a| a.to_string()).collect::<Vec<_>>(),
+    )
 }
 
-fn iptables(args: &[&str]) -> Result<String, String> {
-    let mut all = vec!["-w".to_string(), "5".to_string()];
-    all.extend(args.iter().map(|a| a.to_string()));
-    run("iptables", &all)
+/// The rules that keep a leg a way out for Polaris and nothing else, in the
+/// order they must sit, as `(chain, arguments)`. `forward` is where docker's
+/// own rules are overridden. Containers (the camera relay, the dashboard) may
+/// open connections to a leg; a device may only answer them; nothing else is
+/// forwarded to or from a leg.
+pub fn hook_rules(forward: &'static str) -> Vec<(&'static str, Vec<&'static str>)> {
+    vec![
+        ("INPUT", vec!["-i", WILDCARD, "-j", CHAIN]),
+        (
+            forward,
+            vec![
+                "-i",
+                WILDCARD,
+                "-m",
+                "conntrack",
+                "--ctstate",
+                "ESTABLISHED,RELATED",
+                "-j",
+                "ACCEPT",
+            ],
+        ),
+        (forward, vec!["-i", WILDCARD, "-j", "DROP"]),
+        (
+            forward,
+            vec!["-o", WILDCARD, "-i", "docker0", "-j", "RETURN"],
+        ),
+        (forward, vec!["-o", WILDCARD, "-i", "br-+", "-j", "RETURN"]),
+        (forward, vec!["-o", WILDCARD, "-j", "DROP"]),
+    ]
+}
+
+/// The iptables front end the host's own firewall uses: the legacy one when it
+/// holds docker's chain, else the default.
+fn iptables_program() -> &'static str {
+    let holds =
+        |program: &str| run(program, &["-n", "-L", "DOCKER-USER"].map(String::from)).is_ok();
+    if holds("iptables-legacy") {
+        "iptables-legacy"
+    } else {
+        "iptables"
+    }
 }
 
 /// Make the firewall policy exist exactly once, wherever docker's own rules sit.
 fn ensure_firewall(any_legs: bool) -> Result<(), String> {
-    let _ = iptables(&["-N", CHAIN]);
+    let program = iptables_program();
+    let tables = |args: &[&str]| {
+        let mut all = vec!["-w".to_string(), "5".to_string()];
+        all.extend(args.iter().map(|a| a.to_string()));
+        run(program, &all)
+    };
+    let _ = tables(&["-N", CHAIN]);
     if any_legs {
-        iptables(&["-F", CHAIN])?;
+        tables(&["-F", CHAIN])?;
         for rule in chain_rules() {
             let mut args = vec!["-A", CHAIN];
             args.extend(rule);
-            iptables(&args)?;
+            tables(&args)?;
         }
     }
     // Docker keeps DOCKER-USER first in FORWARD across restarts; use it when it exists.
-    let forward = if iptables(&["-n", "-L", "DOCKER-USER"]).is_ok() {
+    let forward = if tables(&["-n", "-L", "DOCKER-USER"]).is_ok() {
         "DOCKER-USER"
     } else {
         "FORWARD"
     };
-    let hooks: [(&str, Vec<&str>); 4] = [
-        ("INPUT", vec!["-i", WILDCARD, "-j", CHAIN]),
-        (forward, vec!["-i", WILDCARD, "-j", "DROP"]),
-        (forward, vec!["-o", WILDCARD, "-j", "DROP"]),
-        ("FORWARD", vec!["-i", WILDCARD, "-j", "DROP"]),
-    ];
-    for (hook, rule) in hooks {
-        let mut args = vec![hook];
-        args.extend(rule.iter().copied());
-        let mut check = vec!["-C"];
-        check.extend(args.iter().copied());
-        let present = iptables(&check).is_ok();
+    let rules = hook_rules(forward);
+    // Inserted last-first at the top, so the first rule ends up first.
+    for (hook, rule) in rules.iter().rev() {
+        let mut check = vec!["-C", *hook];
+        check.extend(rule.iter().copied());
+        let present = tables(&check).is_ok();
         if any_legs && !present {
-            let mut insert = vec!["-I", hook, "1"];
+            let mut insert = vec!["-I", *hook, "1"];
             insert.extend(rule.iter().copied());
-            iptables(&insert)?;
+            tables(&insert)?;
         } else if !any_legs && present {
-            let mut delete = vec!["-D"];
-            delete.extend(args.iter().copied());
-            iptables(&delete)?;
+            let mut delete = vec!["-D", *hook];
+            delete.extend(rule.iter().copied());
+            tables(&delete)?;
         }
     }
     if !any_legs {
-        let _ = iptables(&["-F", CHAIN]);
-        let _ = iptables(&["-X", CHAIN]);
+        let _ = tables(&["-F", CHAIN]);
+        let _ = tables(&["-X", CHAIN]);
     }
     Ok(())
 }
@@ -396,6 +482,7 @@ fn report(parent: String) -> Result<Report, String> {
 
 /// What is held now, without changing anything.
 pub fn read() -> Result<Report, String> {
+    crate::packages::ensure(crate::packages::Tool::Iproute)?;
     report(parent_interface()?)
 }
 
@@ -403,13 +490,25 @@ pub fn read() -> Result<Report, String> {
 pub fn apply(legs: &[LegSpec]) -> Result<Report, String> {
     let _guard = APPLY.lock().unwrap_or_else(|e| e.into_inner());
     let parent = parent_interface()?;
-    let host: Vec<HostNet> = host_nets()?
-        .into_iter()
+    use crate::packages::{ensure, Tool};
+    ensure(Tool::Iproute)?;
+    let all = host_nets()?;
+    let host: Vec<HostNet> = all
+        .iter()
+        .cloned()
         .filter(|net| managed_vlan(&net.iface).is_none())
         .collect();
     let want = validate(legs, &host)?;
     let present = parse_managed_links(&ip(&["-o", "link", "show"])?);
-    for args in plan_commands(&parent, &want, &present) {
+    // Rules left by an earlier set are removed with the tool that wrote them.
+    if !want.is_empty() || !present.is_empty() {
+        ensure(Tool::Iptables)?;
+    }
+    // The policy goes in before any leg has an address to be reached on.
+    if !want.is_empty() {
+        ensure_firewall(true)?;
+    }
+    for args in plan_commands(&parent, &want, &present, &all) {
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         ip(&refs)?;
     }
@@ -418,8 +517,93 @@ pub fn apply(legs: &[LegSpec]) -> Result<Report, String> {
             std::fs::write(&path, value).map_err(|e| format!("{path}: {e}"))?;
         }
     }
-    ensure_firewall(!want.is_empty())?;
+    if want.is_empty() {
+        ensure_firewall(false)?;
+    }
     report(parent)
+}
+
+/// The multicast group and port ONVIF devices listen for probes on.
+const PROBE_GROUP: &str = "239.255.255.250:3702";
+const MAX_PROBE_MESSAGE: usize = 8 * 1024;
+const MAX_ANSWERS: usize = 256;
+
+#[derive(Debug, Deserialize)]
+pub struct ProbeRequest {
+    pub message: String,
+    #[serde(default)]
+    pub window_ms: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProbeAnswer {
+    pub from: String,
+    pub leg: String,
+    pub body: String,
+}
+
+/// The listening window, clamped: a probe never holds the daemon for long.
+pub fn probe_window(requested: Option<u64>) -> std::time::Duration {
+    std::time::Duration::from_millis(requested.unwrap_or(3000).clamp(500, 5000))
+}
+
+/// Send the caller's WS-Discovery probe out of every leg and collect what
+/// answers. The dashboard sits behind docker's bridge, where multicast cannot
+/// leave, so cameras on a leg are found from here. Only the legs are probed:
+/// the socket is bound to the leg's own address, which makes the kernel send the
+/// multicast out of that interface.
+pub fn probe(request: &ProbeRequest) -> Result<Vec<ProbeAnswer>, String> {
+    if request.message.is_empty() || request.message.len() > MAX_PROBE_MESSAGE {
+        return Err("the probe message is empty or too long".into());
+    }
+    let legs: Vec<HostNet> = host_nets()?
+        .into_iter()
+        .filter(|net| managed_vlan(&net.iface).is_some())
+        .collect();
+    let window = probe_window(request.window_ms);
+    let handles: Vec<_> = legs
+        .into_iter()
+        .map(|leg| {
+            let message = request.message.clone();
+            std::thread::spawn(move || probe_leg(&leg, &message, window))
+        })
+        .collect();
+    let mut out = Vec::new();
+    for handle in handles {
+        if let Ok(answers) = handle.join() {
+            out.extend(answers);
+        }
+    }
+    out.truncate(MAX_ANSWERS);
+    Ok(out)
+}
+
+fn probe_leg(leg: &HostNet, message: &str, window: std::time::Duration) -> Vec<ProbeAnswer> {
+    let mut out = Vec::new();
+    let Ok(socket) = std::net::UdpSocket::bind((leg.address, 0)) else {
+        return out;
+    };
+    let _ = socket.set_multicast_ttl_v4(1);
+    if socket.send_to(message.as_bytes(), PROBE_GROUP).is_err() {
+        return out;
+    }
+    let deadline = std::time::Instant::now() + window;
+    let mut buffer = vec![0u8; 16 * 1024];
+    while out.len() < MAX_ANSWERS {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() || socket.set_read_timeout(Some(left)).is_err() {
+            break;
+        }
+        match socket.recv_from(&mut buffer) {
+            Ok((len, from)) => out.push(ProbeAnswer {
+                from: from.ip().to_string(),
+                leg: leg.iface.clone(),
+                body: String::from_utf8_lossy(&buffer[..len]).into_owned(),
+            }),
+            Err(_) => break,
+        }
+    }
+    out
 }
 
 pub fn save(path: &Path, legs: &[LegSpec]) -> std::io::Result<()> {
@@ -456,11 +640,19 @@ mod tests {
     use super::*;
 
     fn leg(vlan: u16, address: &str, prefix: u8) -> LegSpec {
-        LegSpec { vlan, address: address.into(), prefix }
+        LegSpec {
+            vlan,
+            address: address.into(),
+            prefix,
+        }
     }
 
     fn lan() -> Vec<HostNet> {
-        vec![HostNet { iface: "br0".into(), address: "192.0.2.10".parse().unwrap(), prefix: 24 }]
+        vec![HostNet {
+            iface: "br0".into(),
+            address: "192.0.2.10".parse().unwrap(),
+            prefix: 24,
+        }]
     }
 
     #[test]
@@ -473,8 +665,16 @@ mod tests {
     fn refuses_what_would_cut_the_server_off() {
         assert!(validate(&[leg(30, "192.0.2.50", 24)], &lan()).is_err());
         assert!(validate(&[leg(30, "192.0.5.5", 16)], &lan()).is_err());
-        assert!(validate(&[leg(30, "10.99.30.2", 24), leg(31, "10.99.30.9", 24)], &lan()).is_err());
-        assert!(validate(&[leg(30, "10.99.30.2", 24), leg(30, "10.99.31.2", 24)], &lan()).is_err());
+        assert!(validate(
+            &[leg(30, "10.99.30.2", 24), leg(31, "10.99.30.9", 24)],
+            &lan()
+        )
+        .is_err());
+        assert!(validate(
+            &[leg(30, "10.99.30.2", 24), leg(30, "10.99.31.2", 24)],
+            &lan()
+        )
+        .is_err());
     }
 
     #[test]
@@ -491,7 +691,8 @@ mod tests {
 
     #[test]
     fn finds_the_default_interface_with_the_lowest_metric() {
-        let route = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT
+        let route =
+            "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT
 wlan0\t00000000\t0102000A\t0003\t0\t0\t600\t00000000\t0\t0\t0
 br0\t00000000\t0102000A\t0003\t0\t0\t100\t00000000\t0\t0\t0
 br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
@@ -512,41 +713,101 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
         );
         assert_eq!(
             links,
-            vec![("plg30".into(), Some("br0".into())), ("plg31".into(), Some("eth9".into()))]
+            vec![
+                ("plg30".into(), Some("br0".into())),
+                ("plg31".into(), Some("eth9".into()))
+            ]
         );
     }
 
     #[test]
     fn plans_only_what_differs() {
         let want = vec![(30u16, "10.99.30.2".parse().unwrap(), 24u8)];
-        let fresh = plan_commands("br0", &want, &[]);
-        assert_eq!(fresh[0].join(" "), "link add link br0 name plg30 type vlan id 30");
-        assert_eq!(fresh[1].join(" "), "addr replace 10.99.30.2/24 dev plg30");
+        let fresh = plan_commands("br0", &want, &[], &[]);
+        assert_eq!(
+            fresh[0].join(" "),
+            "link add link br0 name plg30 type vlan id 30"
+        );
+        assert_eq!(fresh[1].join(" "), "addr add 10.99.30.2/24 dev plg30");
         assert_eq!(fresh[2].join(" "), "link set plg30 up");
-        let same = plan_commands("br0", &want, &[("plg30".into(), Some("br0".into()))]);
-        assert_eq!(same.len(), 2);
-        let moved = plan_commands("br1", &want, &[("plg30".into(), Some("br0".into()))]);
+        let held = vec![HostNet {
+            iface: "plg30".into(),
+            address: "10.99.30.2".parse().unwrap(),
+            prefix: 24,
+        }];
+        let links = vec![("plg30".to_string(), Some("br0".to_string()))];
+        let same = plan_commands("br0", &want, &links, &held);
+        assert_eq!(same, vec![vec!["link", "set", "plg30", "up"]]);
+        let readdressed = vec![HostNet {
+            iface: "plg30".into(),
+            address: "10.99.30.9".parse().unwrap(),
+            prefix: 24,
+        }];
+        let changed = plan_commands("br0", &want, &links, &readdressed);
+        assert_eq!(changed[0].join(" "), "addr flush dev plg30");
+        assert_eq!(changed[1].join(" "), "addr add 10.99.30.2/24 dev plg30");
+        let moved = plan_commands("br1", &want, &links, &held);
         assert_eq!(moved[0].join(" "), "link del plg30");
-        let gone = plan_commands("br0", &[], &[("plg30".into(), Some("br0".into()))]);
+        assert_eq!(moved[2].join(" "), "addr add 10.99.30.2/24 dev plg30");
+        let gone = plan_commands("br0", &[], &links, &held);
         assert_eq!(gone, vec![vec!["link", "del", "plg30"]]);
     }
 
     #[test]
     fn never_adds_a_route_or_touches_another_interface() {
         let want = vec![(30u16, "10.99.30.2".parse().unwrap(), 24u8)];
-        for args in plan_commands("br0", &want, &[("eth0".into(), None)]) {
+        for args in plan_commands("br0", &want, &[("eth0".into(), None)], &[]) {
             assert_ne!(args[0], "route");
             assert!(!args.contains(&"via".to_string()));
         }
         // eth0 is not a leg: it is never in a delete.
-        let dels = plan_commands("br0", &[], &[("eth0".into(), None)]);
-        assert!(dels.iter().all(|c| c[0] != "link" || c[1] != "del" || c[2].starts_with("plg")));
+        let dels = plan_commands("br0", &[], &[("eth0".into(), None)], &[]);
+        assert!(dels
+            .iter()
+            .all(|c| c[0] != "link" || c[1] != "del" || c[2].starts_with("plg")));
+    }
+
+    #[test]
+    fn containers_may_open_to_a_leg_and_devices_only_answer() {
+        let rules = hook_rules("DOCKER-USER");
+        let at = |needle: &[&str]| {
+            rules
+                .iter()
+                .position(|(_, r)| r.as_slice() == needle)
+                .unwrap()
+        };
+        let replies = at(&[
+            "-i",
+            "plg+",
+            "-m",
+            "conntrack",
+            "--ctstate",
+            "ESTABLISHED,RELATED",
+            "-j",
+            "ACCEPT",
+        ]);
+        let from_leg = at(&["-i", "plg+", "-j", "DROP"]);
+        let to_leg = at(&["-o", "plg+", "-j", "DROP"]);
+        let docker = at(&["-o", "plg+", "-i", "docker0", "-j", "RETURN"]);
+        assert!(replies < from_leg && docker < to_leg);
+        assert_eq!(rules[0].0, "INPUT");
+    }
+
+    #[test]
+    fn a_probe_never_listens_for_long() {
+        assert_eq!(probe_window(None).as_millis(), 3000);
+        assert_eq!(probe_window(Some(1)).as_millis(), 500);
+        assert_eq!(probe_window(Some(999_999)).as_millis(), 5000);
     }
 
     #[test]
     fn leg_policy_drops_by_default() {
         assert_eq!(chain_rules().last().unwrap(), &vec!["-j", "DROP"]);
-        assert!(sysctls(30).iter().any(|(p, v)| p.ends_with("plg30/arp_ignore") && *v == "1"));
-        assert!(sysctls(30).iter().any(|(p, _)| p.ends_with("plg30/disable_ipv6")));
+        assert!(sysctls(30)
+            .iter()
+            .any(|(p, v)| p.ends_with("plg30/arp_ignore") && *v == "1"));
+        assert!(sysctls(30)
+            .iter()
+            .any(|(p, _)| p.ends_with("plg30/disable_ipv6")));
     }
 }

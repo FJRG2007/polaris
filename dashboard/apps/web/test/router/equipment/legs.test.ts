@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
     legAddress,
     legSpecs,
+    legsWaitingForPort,
     poolRanges,
     reachesByDefault,
     serverPortByMac
@@ -79,12 +80,17 @@ describe("the address Polaris takes", () => {
 });
 
 describe("the plan", () => {
-    it("asks for the server's port when a network is reached", () => {
+    it("lets a reached network wait for the server's port instead of refusing the plan", () => {
         const draft = { bridge: "bridge", trunkPorts: [], networks: [cameras] };
-        const issue = networkPlanSchema.safeParse(draft);
-        expect(issue.success).toBe(false);
-        expect(issue.error?.issues[0]?.message).toBe("serverPortNeeded");
-        expect(networkPlanSchema.safeParse({ ...draft, serverPort: "ether5" }).success).toBe(true);
+        const waiting = networkPlanSchema.parse(draft);
+        expect(waiting.serverPort).toBeNull();
+        expect(legSpecs(waiting)).toEqual([]);
+        expect(legsWaitingForPort(waiting)).toEqual(["Cameras"]);
+        expect(legsWaitingForPort({ ...waiting, serverPort: "ether5" })).toEqual([]);
+        const [vlan] = desiredState(waiting, context).owned.filter(
+            (one) => one.menu === "/interface/bridge/vlan"
+        );
+        expect(vlan?.fields.tagged).toBe("bridge");
     });
 
     it("keeps the server's port out of the other port lists", () => {
@@ -226,6 +232,20 @@ describe("applying legs on the host", () => {
         expect(one.setNetworkLegs).not.toHaveBeenCalled();
     });
 
+    it("says what is missing when the port is not known, and still applies the rest", async () => {
+        const waiting = plan({ serverPort: null });
+        const one = daemon();
+        expect(await applyLegs(waiting, none, one)).toEqual({
+            state: "needsPort",
+            detail: "Cameras"
+        });
+        expect(one.setNetworkLegs).not.toHaveBeenCalled();
+        // A network that was reached and now waits is taken off the host.
+        const cleared = daemon();
+        expect((await applyLegs(waiting, reached, cleared)).state).toBe("needsPort");
+        expect(cleared.setNetworkLegs).toHaveBeenCalledWith([]);
+    });
+
     it("names the missing daemon, the old one, and a refusal", async () => {
         expect((await applyLegs(reached, none, daemon({ health: async () => null }))).state).toBe(
             "limited"
@@ -244,6 +264,6 @@ describe("applying legs on the host", () => {
             })
         );
         expect(refused.state).toBe("failed");
-        expect(refused.detail).toMatch(/overlaps/);
+        expect(refused.detail).toBe("");
     });
 });

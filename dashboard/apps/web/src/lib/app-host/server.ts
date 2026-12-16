@@ -170,6 +170,7 @@ const load = {
     envVarService: once(() => import("@/lib/env-var-service")),
     footageStorage: once(() => import("@/lib/footage-storage")),
     hostService: once(() => import("@/lib/host-service")),
+    networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
     serverOptions: once(() => import("@/lib/server-options")),
     neighbours: once(() => import("@/lib/storage-whereabouts/neighbours")),
     i18nLocaleService: once(() => import("@/lib/i18n/locale-service")),
@@ -587,6 +588,10 @@ export const serverHost = {
     hostAddress: {
         getHostLanIp: hostAddress.getHostLanIp,
         isLanAddress: hostAddress.isLanAddress
+    },
+    // Discovery probes sent out of the isolated networks Polaris holds a leg on.
+    networkLegs: {
+        probeLegs: later(load.networkLegs, "probeLegs")
     },
     hostService: {
         getHostConnection: later(load.hostService, "getHostConnection"),

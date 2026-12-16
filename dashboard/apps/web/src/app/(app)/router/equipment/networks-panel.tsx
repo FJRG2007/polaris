@@ -12,7 +12,7 @@ import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { NetworkDialog } from "./network-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
-import { Pencil, Plus, Trash2, Wifi } from "lucide-react";
+import { Cable, Pencil, Plus, Search, Trash2, Wifi } from "lucide-react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { suggestCidr, firstHost } from "@/lib/vpn/networks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -53,6 +53,9 @@ export function NetworksPanel({
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [applying, setApplying] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
+    const [legNote, setLegNote] = useState<{ state: string; names: string } | null>(null);
+    const [finding, setFinding] = useState(false);
+    const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
     const saved = read.data?.plan ?? null;
     const plan = draft ?? saved;
@@ -62,6 +65,26 @@ export function NetworksPanel({
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     const noTrunk = plan !== null && plan.trunkPorts.length === 0;
     const problem = dirty && draft ? planProblem(draft) : null;
+    const reaching = plan !== null && plan.networks.some((one) => one.polarisReach);
+
+    /** Asks the router which port the server is behind; a port found is only proposed. */
+    async function findServerPort() {
+        if (!plan || finding) return;
+        setFinding(true);
+        setFound(null);
+        try {
+            const answer = await actions.guessServerPortAction(routerId);
+            if (answer.error !== undefined) return setFound("none");
+            const { port, state } = answer.guess;
+            if (state !== "ok") return setFound(state);
+            if (port && !plan.trunkPorts.includes(port)) setDraft({ ...plan, serverPort: port });
+            else setFound("none");
+        } catch {
+            setFound("none");
+        } finally {
+            setFinding(false);
+        }
+    }
     const usable = ports.filter((port) => !port.disabled).map((port) => port.name);
 
     function blank(): RouterNetwork {
@@ -81,6 +104,8 @@ export function NetworksPanel({
             accessPorts: [],
             wifi: null,
             homeAutomation: false,
+            polarisReach: false,
+            polarisAddress: null,
             pool: null,
             leaseMinutes: LEASE_MINUTES.default,
             dnsServers: [],
@@ -123,9 +148,15 @@ export function NetworksPanel({
                 setNotice({ tone: "danger", text: answer.error });
                 return;
             }
-            read.set({ plan: draft, passwordsKept: [...kept] });
+            read.set({ plan: answer.result.plan, passwordsKept: [...kept] });
             setDraft(null);
             setPasswords({});
+            const legs = answer.result.legs;
+            setLegNote(
+                legs.state === "none" || legs.state === "applied"
+                    ? null
+                    : { state: legs.state, names: legs.detail }
+            );
             setNotice(
                 answer.result.wifiFailed.length
                     ? {
@@ -288,6 +319,57 @@ export function NetworksPanel({
                         }
                     />
                 </fieldset>
+            ) : null}
+            {reaching && plan ? (
+                <fieldset className="flex min-w-0 flex-col gap-2">
+                    <legend className="text-sm font-medium">{t("equipment.serverPort")}</legend>
+                    <p className="text-xs text-muted-foreground">
+                        {t("equipment.serverPortHint")}
+                    </p>
+                    {!plan.serverPort ? (
+                        <p className="text-xs text-warning">{t("equipment.serverPortMissing")}</p>
+                    ) : null}
+                    <PortGrid
+                        ports={ports}
+                        label={t("equipment.serverPort")}
+                        selected={plan.serverPort ? [plan.serverPort] : []}
+                        onToggle={(port) =>
+                            setDraft({
+                                ...plan,
+                                serverPort: plan.serverPort === port ? null : port
+                            })
+                        }
+                    />
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <ui.Button
+                            size="sm"
+                            variant="outline"
+                            aria-disabled={finding}
+                            onClick={() => void findServerPort()}
+                        >
+                            <Search className="size-4" aria-hidden />
+                            {finding ? t("equipment.serverPortFinding") : t("equipment.serverPortFind")}
+                        </ui.Button>
+                        {found ? (
+                            <span className="text-xs text-muted-foreground">
+                                {t(`equipment.serverPortFound.${found}`)}
+                            </span>
+                        ) : null}
+                    </div>
+                </fieldset>
+            ) : null}
+            {legNote ? (
+                <p role="status" className="flex min-w-0 items-start gap-1.5 text-sm text-warning">
+                    <Cable className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    <span className="min-w-0">
+                        {t(`equipment.legStates.${legNote.state}`, { names: legNote.names })}{" "}
+                        {legNote.state === "update" ? (
+                            <Link className="underline" href="/admin/updates">
+                                {t("equipment.legUpdate")}
+                            </Link>
+                        ) : null}
+                    </span>
+                </p>
             ) : null}
             {notice ? (
                 <p

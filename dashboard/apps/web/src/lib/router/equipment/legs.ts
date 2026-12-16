@@ -62,12 +62,24 @@ export interface LegSpec {
     readonly prefix: number;
 }
 
-/** What the host daemon is asked to hold: one leg per reached network. */
-export function legSpecs(plan: Pick<NetworkPlan, "networks">): LegSpec[] {
+/**
+ * What the host daemon is asked to hold: one leg per reached network, once the
+ * router carries the VLAN to the server's port. Without that port a leg would
+ * sit on a network nothing reaches.
+ */
+export function legSpecs(plan: Pick<NetworkPlan, "networks" | "serverPort">): LegSpec[] {
+    if (!plan.serverPort) return [];
     return plan.networks.flatMap((network) => {
         const address = legAddress(network);
         return address ? [{ vlan: network.vlan, address, prefix: prefixOf(network.cidr) }] : [];
     });
+}
+
+/** Networks the plan wants Polaris on, which cannot be until the server's port is known. */
+export function legsWaitingForPort(plan: Pick<NetworkPlan, "networks" | "serverPort">): string[] {
+    return plan.serverPort
+        ? []
+        : plan.networks.filter((network) => network.polarisReach).map((network) => network.name);
 }
 
 /** The router port a host with this MAC sits behind, from the bridge's host table. */

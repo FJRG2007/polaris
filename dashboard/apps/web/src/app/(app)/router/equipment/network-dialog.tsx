@@ -40,7 +40,9 @@ const PROBLEMS = [
     "reservationOutside",
     "macTaken",
     "addressTaken",
-    "sixNeedsWpa3"
+    "sixNeedsWpa3",
+    "badLegAddress",
+    "legReserved"
 ] as const;
 
 /** Lease lengths offered, in minutes: the router's own 30 minutes and what is usual. */
@@ -68,6 +70,8 @@ export function NetworkDialog({
     const [role, setRole] = useState<NetworkRole>(initial.role);
     const [internet, setInternet] = useState(initial.internet);
     const [dhcp, setDhcp] = useState(initial.dhcp);
+    const [reach, setReach] = useState(initial.polarisReach);
+    const [legAddress, setLegAddress] = useState(initial.polarisAddress ?? "");
     const [accessPorts, setAccessPorts] = useState<string[]>([...initial.accessPorts]);
     const [wifiOn, setWifiOn] = useState(initial.wifi !== null);
     const [ssid, setSsid] = useState(initial.wifi?.ssid ?? initial.name);
@@ -95,6 +99,8 @@ export function NetworkDialog({
         role,
         internet,
         dhcp,
+        polarisReach: reach,
+        polarisAddress: reach && legAddress.trim() ? legAddress.trim() : null,
         accessPorts,
         wifi: wifiOn ? { ssid, security, bands, hidden, isolation } : null,
         pool: poolFirst.trim() || poolLast.trim() ? { first: poolFirst, last: poolLast } : null,
@@ -231,6 +237,18 @@ export function NetworkDialog({
                                 />
                                 {t("equipment.dhcp")}
                             </label>
+                            <label className="flex min-w-0 items-center gap-2 text-sm">
+                                <ui.Checkbox
+                                    checked={reach}
+                                    onChange={(event) => setReach(event.target.checked)}
+                                />
+                                {t("equipment.legReach")}
+                            </label>
+                            {reach ? (
+                                <p className="text-xs text-muted-foreground">
+                                    {t("equipment.legReachHint")}
+                                </p>
+                            ) : null}
                         </div>
                         {ports.length > 0 ? (
                             <fieldset className="flex min-w-0 flex-col gap-1 sm:col-span-2">
@@ -340,8 +358,24 @@ export function NetworkDialog({
                                 </Field>
                             </>
                         ) : null}
-                        {dhcp || wifiOn ? (
+                        {dhcp || wifiOn || reach ? (
                         <AdvancedSection className="sm:col-span-2">
+                            {reach ? (
+                                <Field
+                                    id="net-leg-address"
+                                    label={t("equipment.legAddress")}
+                                    error={issueAt("polarisAddress")}
+                                    hint={t("equipment.legAddressHint")}
+                                >
+                                    <ui.Input
+                                        id="net-leg-address"
+                                        className="font-mono"
+                                        placeholder={t("equipment.legAddressAuto")}
+                                        value={legAddress}
+                                        onChange={(event) => setLegAddress(event.target.value)}
+                                    />
+                                </Field>
+                            ) : null}
                             {dhcp ? (
                                 <>
                                     <Field

@@ -47,6 +47,11 @@ pub enum Tool {
     /// `mount.nfs`, which NFS mounts need. Only the unix mount path asks for it.
     #[cfg_attr(not(unix), allow(dead_code))]
     Nfs,
+    /// `iptables`, which the legs' firewall policy is written with.
+    Iptables,
+    /// The full `ip`, which VLAN links and addresses are managed with; the
+    /// image's busybox one lacks parts of it.
+    Iproute,
 }
 
 impl Tool {
@@ -55,6 +60,8 @@ impl Tool {
             Tool::Nut => "nut",
             Tool::Cifs => "cifs-utils",
             Tool::Nfs => "nfs-utils",
+            Tool::Iptables => "iptables",
+            Tool::Iproute => "iproute2-minimal",
         }
     }
 
@@ -64,6 +71,8 @@ impl Tool {
             Tool::Nut => "/usr/sbin/upsd",
             Tool::Cifs => "/usr/sbin/mount.cifs",
             Tool::Nfs => "/sbin/mount.nfs",
+            Tool::Iptables => "/usr/sbin/iptables",
+            Tool::Iproute => "/usr/sbin/ip",
         }
     }
 
@@ -73,6 +82,8 @@ impl Tool {
             Tool::Nut => "The UPS service",
             Tool::Cifs => "SMB support",
             Tool::Nfs => "NFS support",
+            Tool::Iptables => "The network firewall tool",
+            Tool::Iproute => "The network interface tool",
         }
     }
 
