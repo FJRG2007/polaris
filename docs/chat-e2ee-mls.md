@@ -2045,7 +2045,9 @@ run: the screen in a browser, the migration against PostgreSQL.
   hybrid key (Ed25519 then ML-DSA-65, 1984 bytes) a rotation publishes; both
   halves must verify under a hybrid key, and an Ed25519-only signature under one
   is refused.
-- **Signing out** asks only when this browser is the last holder of sealed history
-  and nothing backs it up (`sign-out-risk`).
+- **Signing out** asks when this browser is confirmed the last holder of sealed
+  history with nothing backing it up, and also when the server cannot be asked
+  and no backup is known - with a different, uncertain wording for that second
+  case (`sign-out-risk`).
 
 Ledger and status: `docs/e2ee-readiness.md`, "Owner decisions, 2026-12-15".
