@@ -33,6 +33,13 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
+// Which paths some other row still reads: nothing here is shared (`upload-reuse` pins sharing).
+vi.mock("@/lib/chat/shared-files", () => ({
+    pathsInUse: async () => new Set<string>(),
+    keptOutsideChannels: async () => new Set<string>(),
+    folderHasReaders: async () => false
+}));
+
 vi.mock("@/lib/chat/report-files", () => ({
     keepForReports: async () => undefined,
     keepChannelForReports: async () => undefined

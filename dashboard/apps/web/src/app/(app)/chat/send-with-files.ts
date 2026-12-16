@@ -5,6 +5,7 @@ import type { RecordedSound } from "./voice-recorder";
 import { writeMediaShape } from "@/lib/chat/media-shape";
 import { keptAsFiles, type KeptPick } from "@/components/file-picker/as-files";
 import { sendFile, type Sent } from "@/components/transfers/move-file";
+import { askToReuse } from "@/lib/chat/upload-hash";
 import { viewOnceText, type ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { withoutFiles, type SendOutcome, type SendProgress, type SendTrack } from "./outgoing";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
@@ -129,6 +130,19 @@ export async function sendWithFiles(message: FilesMessage): Promise<"sent" | Exc
         if (spoilers.includes(at)) query.set("spoiler", "1");
         const signal = track?.signal(at);
         track?.onFile(at, { phase: "sending", fraction: 0 });
+        // The same bytes this person already sent are not sent again: the
+        // server points the new message at the file it holds. Any trouble
+        // asking is just an upload.
+        // Never a file sent to be seen once: that one is not meant to be kept anywhere else.
+        const reused = viewOnce.some((choice) => choice.index === at)
+            ? null
+            : await askToReuse(channelId, file, spoilers.includes(at), signal).catch(() => null);
+        if (reused) {
+            staged[at] = reused.id;
+            track?.onStaged(at, reused.id);
+            track?.onFile(at, { phase: "sent", fraction: 1 });
+            return;
+        }
         const sent = await sendFile(`/api/chat/channels/${channelId}/uploads?${query.toString()}`, file, {
             // The ring on the picture in the conversation is where
             // this one's progress is - see `OutgoingFileState`.

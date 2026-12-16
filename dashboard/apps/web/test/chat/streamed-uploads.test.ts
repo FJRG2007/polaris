@@ -85,6 +85,13 @@ function matches(row: Row, where: Record<string, unknown>): boolean {
     return true;
 }
 
+// Which paths some other row still reads: nothing here is shared (`upload-reuse` pins sharing).
+vi.mock("@/lib/chat/shared-files", () => ({
+    pathsInUse: async () => new Set<string>(),
+    keptOutsideChannels: async () => new Set<string>(),
+    folderHasReaders: async () => false
+}));
+
 vi.mock("@/lib/chat/attachments", () => ({
     chatTarget: async () => ({ id: "local", name: "this server", automatic: true })
 }));
