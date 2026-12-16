@@ -496,7 +496,14 @@ export async function describeAttachment(attachmentId: string): Promise<{
     // reader of a chat file passes, rather than at each of them.
     return prisma.chatAttachment.findUnique({
         where: { id: attachmentId, viewOnce: false },
-        select: { name: true, contentType: true, connectionId: true, path: true, size: true, borrowed: true }
+        select: {
+            name: true,
+            contentType: true,
+            connectionId: true,
+            path: true,
+            size: true,
+            borrowed: true
+        }
     });
 }
 
@@ -645,9 +652,10 @@ export async function holdFile(
     // the evidence is its own copy now, and the original goes with its last reader.
     await sharedFiles
         .releaseUnused([from.path], except, async () => {
-            const driver = await driverForTarget(from.connectionId ?? LOCAL_TARGET, LOCAL_FOLDER).catch(
-                () => null
-            );
+            const driver = await driverForTarget(
+                from.connectionId ?? LOCAL_TARGET,
+                LOCAL_FOLDER
+            ).catch(() => null);
             if (!driver) return;
             try {
                 await driver.delete(from.path).catch(() => undefined);
@@ -655,7 +663,12 @@ export async function holdFile(
                 await driver.dispose().catch(() => undefined);
             }
         })
-        .catch((error: unknown) => console.error(`chat: the original of a reported file at ${from.path} was not removed:`, error));
+        .catch((error: unknown) =>
+            console.error(
+                `chat: the original of a reported file at ${from.path} was not removed:`,
+                error
+            )
+        );
 
     return { connectionId: placed.targetId === LOCAL_TARGET ? null : placed.targetId, path };
 }

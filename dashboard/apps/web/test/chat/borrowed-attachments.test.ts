@@ -39,7 +39,8 @@ vi.mock("@/lib/chat/shared-files", () => ({
     keptOutsideChannels: async () => new Set<string>(),
     referencedOutside: async () => [],
     folderHasReaders: async () => false,
-    holdingPaths: async <T>(_keys: readonly string[], run: (client: unknown) => Promise<T>) => run(undefined),
+    holdingPaths: async <T>(_keys: readonly string[], run: (client: unknown) => Promise<T>) =>
+        run(undefined),
     releaseUnused: async (
         paths: readonly string[],
         _except: unknown,

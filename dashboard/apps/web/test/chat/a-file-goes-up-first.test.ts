@@ -77,7 +77,9 @@ describe("the composer", () => {
         expect(VIEW).toContain('form.set("sounds", JSON.stringify(left.sounds))');
         // And the size and blur of each picture, for the bubble to have its
         // final shape before the bytes arrive.
-        expect(VIEW).toContain('form.set("media", JSON.stringify(keptShapes.map(writeMediaShape)))');
+        expect(VIEW).toContain(
+            'form.set("media", JSON.stringify(keptShapes.map(writeMediaShape)))'
+        );
     });
 });
 

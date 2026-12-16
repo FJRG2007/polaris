@@ -217,7 +217,22 @@ export async function claimUploads(
         const row = found.get(id)!;
         const beside = extra?.[at];
         // A sealed file keeps its upload's id, which is what its message names inside the seal.
-        if (sealed) return { id: row.id, sealed: true, name: row.name, size: Number(row.size), contentType: row.contentType, connectionId: row.connectionId, path: row.path, posterPath: null, posterConnectionId: null, borrowed: false, spoiler: false, durationMs: null, waveform: null };
+        if (sealed)
+            return {
+                id: row.id,
+                sealed: true,
+                name: row.name,
+                size: Number(row.size),
+                contentType: row.contentType,
+                connectionId: row.connectionId,
+                path: row.path,
+                posterPath: null,
+                posterConnectionId: null,
+                borrowed: false,
+                spoiler: false,
+                durationMs: null,
+                waveform: null
+            };
         return {
             name: row.name,
             size: Number(row.size),
@@ -320,21 +335,23 @@ export async function reuseUpload(input: {
     // either finds the reference and keeps the file, or has already taken the
     // bytes and the check below answers no.
     const folder = source.path.slice(0, Math.max(source.path.lastIndexOf("/"), 0));
-    const row = await holdingPaths([source.path, folder], (tx) => tx.chatUpload.create({
-        data: {
-            userId: input.userId,
-            channelId: input.channelId,
-            name: readableName(input.name),
-            contentType,
-            size: source.size,
-            connectionId: source.connectionId,
-            path: source.path,
-            spoiler: input.spoiler,
-            sealed: false,
-            sha256: input.sha256
-        },
-        select: { id: true, name: true, size: true, contentType: true }
-    })).catch((error: unknown) => {
+    const row = await holdingPaths([source.path, folder], (tx) =>
+        tx.chatUpload.create({
+            data: {
+                userId: input.userId,
+                channelId: input.channelId,
+                name: readableName(input.name),
+                contentType,
+                size: source.size,
+                connectionId: source.connectionId,
+                path: source.path,
+                spoiler: input.spoiler,
+                sealed: false,
+                sha256: input.sha256
+            },
+            select: { id: true, name: true, size: true, contentType: true }
+        })
+    ).catch((error: unknown) => {
         console.error("chat: a stored file could not be pointed at again:", error);
         return null;
     });

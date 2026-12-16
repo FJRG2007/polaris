@@ -59,7 +59,9 @@ export async function PUT(
     // sender picked (`sealedFileSize`): allowed that much, so a file right at the limit
     // goes sealed as it would in the clear.
     const sealed = url.searchParams.get("sealed") === "1";
-    const biggest = sealed ? sealedFileSize(rules.maxAttachmentMib * 1024 * 1024) : rules.maxAttachmentMib * 1024 * 1024;
+    const biggest = sealed
+        ? sealedFileSize(rules.maxAttachmentMib * 1024 * 1024)
+        : rules.maxAttachmentMib * 1024 * 1024;
     // What the browser says it weighs. Refused here when it is already over the
     // limit, which saves sending the whole file to be told; never trusted as the
     // size, which is why the stream is capped as well.

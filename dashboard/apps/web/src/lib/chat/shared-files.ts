@@ -124,7 +124,10 @@ export async function pathsInUse(
             select: { path: true, posterPath: true }
         }),
         client.chatUpload.findMany({
-            where: { path: { in: wanted }, ...(channels ? { channelId: { notIn: channels } } : {}) },
+            where: {
+                path: { in: wanted },
+                ...(channels ? { channelId: { notIn: channels } } : {})
+            },
             select: { path: true }
         }),
         client.chatScheduledFile.findMany({
@@ -207,7 +210,8 @@ export async function referencedOutside(
         path.startsWith(`${CHAT_ROOT}/`) &&
         !own.some((prefix) => path.startsWith(prefix));
     function elsewhere<K extends "path" | "posterPath">(column: K) {
-        const on = (startsWith: string) => ({ [column]: { startsWith } }) as Record<K, { startsWith: string }>;
+        const on = (startsWith: string) =>
+            ({ [column]: { startsWith } }) as Record<K, { startsWith: string }>;
         return { AND: [on(`${CHAT_ROOT}/`), ...own.map((prefix) => ({ NOT: on(prefix) }))] };
     }
     const channels = [...channelIds];
@@ -236,13 +240,18 @@ export async function referencedOutside(
 
     const found = new Map<string, StoredPath>();
     for (const row of [...attachments, ...scheduled]) {
-        if (outside(row.path)) found.set(row.path, { connectionId: row.connectionId, path: row.path });
+        if (outside(row.path))
+            found.set(row.path, { connectionId: row.connectionId, path: row.path });
         if (outside(row.posterPath)) {
-            found.set(row.posterPath, { connectionId: row.posterConnectionId, path: row.posterPath });
+            found.set(row.posterPath, {
+                connectionId: row.posterConnectionId,
+                path: row.posterPath
+            });
         }
     }
     for (const row of uploads) {
-        if (outside(row.path)) found.set(row.path, { connectionId: row.connectionId, path: row.path });
+        if (outside(row.path))
+            found.set(row.path, { connectionId: row.connectionId, path: row.path });
     }
     return [...found.values()];
 }

@@ -47,6 +47,8 @@ export async function uploadGate(
 }
 
 /** Whether the gate said no. */
-export function refused(answer: { readonly maxAttachmentMib: number } | GateRefusal): answer is GateRefusal {
+export function refused(
+    answer: { readonly maxAttachmentMib: number } | GateRefusal
+): answer is GateRefusal {
     return "error" in answer;
 }

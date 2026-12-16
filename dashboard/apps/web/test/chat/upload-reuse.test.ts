@@ -49,7 +49,8 @@ function matches(row: Row, where: Row | undefined): boolean {
             } else if ("notIn" in spec) {
                 if ((spec.notIn as unknown[]).includes(have)) return false;
             } else if ("startsWith" in spec) {
-                if (typeof have !== "string" || !have.startsWith(spec.startsWith as string)) return false;
+                if (typeof have !== "string" || !have.startsWith(spec.startsWith as string))
+                    return false;
             } else if (!matches((have ?? {}) as Row, spec)) return false;
             continue;
         }
@@ -61,10 +62,19 @@ function matches(row: Row, where: Row | undefined): boolean {
 function table(rows: () => Row[], set: (next: Row[]) => void, name: string) {
     return {
         findMany: async ({ where }: { where?: Row }) => rows().filter((row) => matches(row, where)),
-        findFirst: async ({ where }: { where?: Row }) => rows().find((row) => matches(row, where)) ?? null,
-        count: async ({ where }: { where?: Row }) => rows().filter((row) => matches(row, where)).length,
+        findFirst: async ({ where }: { where?: Row }) =>
+            rows().find((row) => matches(row, where)) ?? null,
+        count: async ({ where }: { where?: Row }) =>
+            rows().filter((row) => matches(row, where)).length,
         create: async ({ data }: { data: Row }) => {
-            const row = { id: name === "up" ? `44444444-4444-4444-8444-${String(rows().length + 1).padStart(12, "0")}` : `${name}-${rows().length + 1}`, createdAt: new Date(), ...data };
+            const row = {
+                id:
+                    name === "up"
+                        ? `44444444-4444-4444-8444-${String(rows().length + 1).padStart(12, "0")}`
+                        : `${name}-${rows().length + 1}`,
+                createdAt: new Date(),
+                ...data
+            };
             set([...rows(), row]);
             return row;
         },
@@ -86,9 +96,21 @@ let lockedKeys: string[][] = [];
 
 vi.mock("@polaris/db", () => {
     const tables = {
-        chatAttachment: table(() => attachments, (next) => (attachments = next), "att"),
-        chatUpload: table(() => uploads, (next) => (uploads = next), "up"),
-        chatScheduledFile: table(() => scheduled, (next) => (scheduled = next), "sch")
+        chatAttachment: table(
+            () => attachments,
+            (next) => (attachments = next),
+            "att"
+        ),
+        chatUpload: table(
+            () => uploads,
+            (next) => (uploads = next),
+            "up"
+        ),
+        chatScheduledFile: table(
+            () => scheduled,
+            (next) => (scheduled = next),
+            "sch"
+        )
     };
     return {
         prisma: {
@@ -103,7 +125,10 @@ vi.mock("@polaris/db", () => {
                             const before = locks.get(key) ?? Promise.resolve();
                             let release!: () => void;
                             const mine = new Promise<void>((resolve) => (release = resolve));
-                            locks.set(key, before.then(() => mine));
+                            locks.set(
+                                key,
+                                before.then(() => mine)
+                            );
                             releases.push(release);
                             await before;
                         }
@@ -120,12 +145,22 @@ vi.mock("@polaris/db", () => {
     };
 });
 vi.mock("@polaris/core", () => ({ withTimeout: <T>(work: Promise<T>) => work }));
-vi.mock("@/lib/setting-store", () => ({ getSetting: vi.fn(async () => null), setSetting: vi.fn(async () => undefined) }));
-vi.mock("@/lib/chat/report-files", () => ({ keepChannelForReports: vi.fn(), keepForReports: vi.fn() }));
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: vi.fn(async () => null),
+    setSetting: vi.fn(async () => undefined)
+}));
+vi.mock("@/lib/chat/report-files", () => ({
+    keepChannelForReports: vi.fn(),
+    keepForReports: vi.fn()
+}));
 vi.mock("@/lib/storage-target", () => ({
     AUTOMATIC_TARGET: "auto",
     LOCAL_TARGET: "local",
-    resolveStorageTarget: vi.fn(async () => ({ id: "local", name: "this server", automatic: true })),
+    resolveStorageTarget: vi.fn(async () => ({
+        id: "local",
+        name: "this server",
+        automatic: true
+    })),
     storageTargetOptions: vi.fn(async () => []),
     placeFile: vi.fn(async (input: { path: string }) => {
         written.push(input.path);
@@ -263,11 +298,29 @@ describe("pointing a new upload at a file already stored", () => {
         expect(staged).not.toBeNull();
         expect(written).toEqual([]);
         expect(uploads).toHaveLength(1);
-        expect(uploads[0]).toMatchObject({ userId: ME, channelId: OTHER, path: PATH, sha256: HASH, sealed: false });
+        expect(uploads[0]).toMatchObject({
+            userId: ME,
+            channelId: OTHER,
+            path: PATH,
+            sha256: HASH,
+            sealed: false
+        });
     });
 
     it("also reuses a file the sender staged and has not sent yet", async () => {
-        uploads = [{ id: "up-0", userId: ME, channelId: CHANNEL, sha256: HASH, sealed: false, path: PATH, connectionId: null, size: 1024n, createdAt: new Date() }];
+        uploads = [
+            {
+                id: "up-0",
+                userId: ME,
+                channelId: CHANNEL,
+                sha256: HASH,
+                sealed: false,
+                path: PATH,
+                connectionId: null,
+                size: 1024n,
+                createdAt: new Date()
+            }
+        ];
         expect(await ask()).not.toBeNull();
         expect(uploads.filter((row) => row.path === PATH)).toHaveLength(2);
     });
@@ -280,7 +333,13 @@ describe("pointing a new upload at a file already stored", () => {
 
     it("does not offer sealed, view-once, borrowed or deleted files", async () => {
         const gone = { authorId: ME, deletedAt: new Date(), channelId: CHANNEL };
-        for (const over of [{ sealed: true }, { viewOnce: true }, { borrowed: true }, { path: "view-once-spent" }, { message: gone }]) {
+        for (const over of [
+            { sealed: true },
+            { viewOnce: true },
+            { borrowed: true },
+            { path: "view-once-spent" },
+            { message: gone }
+        ]) {
             attachments = [mine(over)];
             expect(await ask()).toBeNull();
         }
@@ -303,13 +362,17 @@ describe("pointing a new upload at a file already stored", () => {
 describe("a file carried by several messages is freed by the last", () => {
     it("is kept while another message still points at it", async () => {
         attachments = [mine({ messageId: "msg-1" }), mine({ id: "att-1", messageId: "msg-2" })];
-        await attachmentsLib.removeStoredFiles([{ connectionId: null, path: PATH }], "chat", { messageId: "msg-1" });
+        await attachmentsLib.removeStoredFiles([{ connectionId: null, path: PATH }], "chat", {
+            messageId: "msg-1"
+        });
         expect(deleted).toEqual([]);
     });
 
     it("is freed when the message letting go is the only one left", async () => {
         attachments = [mine({ messageId: "msg-1" })];
-        await attachmentsLib.removeStoredFiles([{ connectionId: null, path: PATH }], "chat", { messageId: "msg-1" });
+        await attachmentsLib.removeStoredFiles([{ connectionId: null, path: PATH }], "chat", {
+            messageId: "msg-1"
+        });
         expect(deleted[0]).toBe(PATH);
     });
 
@@ -339,32 +402,55 @@ describe("deleting a conversation", () => {
 
     it("keeps nothing when only the deleted conversation reads its own folder", async () => {
         attachments = [mine()];
-        expect((await shared.keptOutsideChannels([`polaris/chat/${CHANNEL}`], [CHANNEL])).size).toBe(0);
+        expect(
+            (await shared.keptOutsideChannels([`polaris/chat/${CHANNEL}`], [CHANNEL])).size
+        ).toBe(0);
     });
 });
 
 describe("deleting a conversation, continued", () => {
     it("does not keep a file only a scheduled send in the same conversation reads", async () => {
-        scheduled = [{ id: "s-1", path: PATH, posterPath: null, scheduled: { channelId: CHANNEL } }];
-        expect((await shared.keptOutsideChannels([`polaris/chat/${CHANNEL}`], [CHANNEL])).size).toBe(0);
+        scheduled = [
+            { id: "s-1", path: PATH, posterPath: null, scheduled: { channelId: CHANNEL } }
+        ];
+        expect(
+            (await shared.keptOutsideChannels([`polaris/chat/${CHANNEL}`], [CHANNEL])).size
+        ).toBe(0);
         scheduled = [{ id: "s-1", path: PATH, posterPath: null, scheduled: { channelId: OTHER } }];
-        expect([...(await shared.keptOutsideChannels([`polaris/chat/${CHANNEL}`], [CHANNEL]))]).toEqual([PATH]);
+        expect([
+            ...(await shared.keptOutsideChannels([`polaris/chat/${CHANNEL}`], [CHANNEL]))
+        ]).toEqual([PATH]);
     });
 
     it("frees a file it was sent from in another conversation once nobody else reads it", async () => {
-        attachments = [mine({ id: "att-9", messageId: "msg-9", message: { authorId: ME, deletedAt: null, channelId: OTHER } })];
+        attachments = [
+            mine({
+                id: "att-9",
+                messageId: "msg-9",
+                message: { authorId: ME, deletedAt: null, channelId: OTHER }
+            })
+        ];
         await attachmentsLib.discardChannelFiles([OTHER]);
         expect(deleted).toContain(PATH);
     });
 
     it("keeps that file while the conversation it was first sent in still reads it", async () => {
-        attachments = [mine(), mine({ id: "att-9", messageId: "msg-9", message: { authorId: ME, deletedAt: null, channelId: OTHER } })];
+        attachments = [
+            mine(),
+            mine({
+                id: "att-9",
+                messageId: "msg-9",
+                message: { authorId: ME, deletedAt: null, channelId: OTHER }
+            })
+        ];
         await attachmentsLib.discardChannelFiles([OTHER]);
         expect(deleted).not.toContain(PATH);
     });
 
     it("never offers a borrowed file as one to free", async () => {
-        attachments = [mine({ borrowed: true, message: { authorId: ME, deletedAt: null, channelId: OTHER } })];
+        attachments = [
+            mine({ borrowed: true, message: { authorId: ME, deletedAt: null, channelId: OTHER } })
+        ];
         expect(await shared.referencedOutside([`polaris/chat/${OTHER}`], [OTHER])).toEqual([]);
     });
 });
@@ -373,14 +459,21 @@ describe("a report holding a file", () => {
     it("keeps the original while a staged send of the sender still points at it", async () => {
         attachments = [mine()];
         uploads = [{ id: "up-9", path: PATH }];
-        const moved = await attachmentsLib.holdFile({ connectionId: null, path: PATH }, "report-1", "file-1", { attachmentIds: ["att-0"] });
+        const moved = await attachmentsLib.holdFile(
+            { connectionId: null, path: PATH },
+            "report-1",
+            "file-1",
+            { attachmentIds: ["att-0"] }
+        );
         expect(moved).not.toBeNull();
         expect(deleted).toEqual([]);
     });
 
     it("moves the original away when the reported message was its only reader", async () => {
         attachments = [mine()];
-        await attachmentsLib.holdFile({ connectionId: null, path: PATH }, "report-1", "file-1", { attachmentIds: ["att-0"] });
+        await attachmentsLib.holdFile({ connectionId: null, path: PATH }, "report-1", "file-1", {
+            attachmentIds: ["att-0"]
+        });
         expect(deleted).toEqual([PATH]);
     });
 });
@@ -390,7 +483,11 @@ describe("a delete and a reuse of the same file at once", () => {
         attachments = [mine()];
         let open!: () => void;
         deleting = new Promise<void>((resolve) => (open = resolve));
-        const removing = attachmentsLib.removeStoredFiles([{ connectionId: null, path: PATH }], "chat", { messageId: "msg-1" });
+        const removing = attachmentsLib.removeStoredFiles(
+            [{ connectionId: null, path: PATH }],
+            "chat",
+            { messageId: "msg-1" }
+        );
         await vi.waitFor(() => expect(lockedKeys).toHaveLength(1));
         const asking = ask();
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -404,6 +501,9 @@ describe("a delete and a reuse of the same file at once", () => {
     it("locks the path and its folder for the reuse, and the path for the delete", async () => {
         attachments = [mine()];
         await ask();
-        expect(lockedKeys[0]).toEqual([`polaris.chat.file:${PATH}`, `polaris.chat.file:polaris/chat/${CHANNEL}`]);
+        expect(lockedKeys[0]).toEqual([
+            `polaris.chat.file:${PATH}`,
+            `polaris.chat.file:polaris/chat/${CHANNEL}`
+        ]);
     });
 });

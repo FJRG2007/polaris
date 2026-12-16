@@ -41,7 +41,13 @@ const OTHER_CHANNEL = "22222222-2222-4222-8222-222222222222";
 vi.mock("@polaris/db", () => ({
     prisma: {
         chatUpload: {
-            create: async ({ data, select }: { data: Omit<Row, "id" | "createdAt">; select?: unknown }) => {
+            create: async ({
+                data,
+                select
+            }: {
+                data: Omit<Row, "id" | "createdAt">;
+                select?: unknown;
+            }) => {
                 // Uuid-shaped, because the module refuses anything else outright -
                 // an id from a request is a uuid or it is nothing.
                 const id = `44444444-4444-4444-8444-${String(rows.length + 1).padStart(12, "0")}`;
@@ -50,7 +56,13 @@ vi.mock("@polaris/db", () => ({
                 void select;
                 return row;
             },
-            findMany: async ({ where, select }: { where: Record<string, unknown>; select?: unknown }) => {
+            findMany: async ({
+                where,
+                select
+            }: {
+                where: Record<string, unknown>;
+                select?: unknown;
+            }) => {
                 void select;
                 return rows.filter((row) => matches(row, where));
             },
@@ -91,7 +103,8 @@ vi.mock("@/lib/chat/shared-files", () => ({
     keptOutsideChannels: async () => new Set<string>(),
     referencedOutside: async () => [],
     folderHasReaders: async () => false,
-    holdingPaths: async <T>(_keys: readonly string[], run: (client: unknown) => Promise<T>) => run(undefined),
+    holdingPaths: async <T>(_keys: readonly string[], run: (client: unknown) => Promise<T>) =>
+        run(undefined),
     releaseUnused: async (
         paths: readonly string[],
         _except: unknown,
@@ -198,7 +211,9 @@ describe("staging a file", () => {
 
 describe("the cap on a body nobody is holding", () => {
     it("fails the stream part-way rather than reading the rest of it", async () => {
-        await expect(stage({ body: cappedStream(body(4096), 1024) })).rejects.toSatisfy(wasTooLarge);
+        await expect(stage({ body: cappedStream(body(4096), 1024) })).rejects.toSatisfy(
+            wasTooLarge
+        );
         // What was read stopped at the limit: the sender is not made to finish
         // uploading a file that is already refused.
         expect(written).toEqual([]);
