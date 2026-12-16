@@ -36,6 +36,9 @@
  *   data-404="true"            - this is an error page: record a 404 event for it
  *   data-vitals="true"         - measure Core Web Vitals (LCP, INP, CLS, FCP, TTFB) and send
  *                                them once per page load, when the first page is left
+ *   data-heatmaps="true"       - collect click and scroll heatmaps (also switchable for the site in Polaris)
+ *   data-replay="true"         - record sessions for replay (likewise; inputs are always masked)
+ *   data-consent="required"    - collect nothing extra until polaris.consented is true
  *   data-before-send="fnName"  - a global function that sees every beat first and
  *                                returns it (changed or not), or a falsy value to drop it
  *   data-prop-<name>="value"   - a property sent with every page view of this tag
@@ -113,6 +116,8 @@
      *  visitor can opt out without reloading. */
     function silenced() {
         try {
+            // The dashboard's heatmap preview is the team looking at the page, not a visit.
+            if (/[?&]polaris-heatmap=preview(&|$)/.test(location.search)) return true;
             if (domains.length && !domains.includes(location.hostname.toLowerCase())) return true;
             if (flag("data-do-not-track")) {
                 const dnt = navigator.doNotTrack || window.doNotTrack || navigator.msDoNotTrack;
@@ -146,6 +151,28 @@
             else setTimeout(run, 0);
         } catch {
             run();
+        }
+    }
+
+    /**
+     * Heatmaps and session replay are separate files, fetched only when the site
+     * (or the tag, with data-heatmaps / data-replay) switches them on. They share this
+     * script's key, address, tag and silencing rules through one object.
+     */
+    function loadRecorders(options) {
+        for (const [name, file] of [
+            ["data-heatmaps", "analytics-heatmap.js"],
+            ["data-replay", "analytics-replay.js"]
+        ]) {
+            const on = script.hasAttribute(name) ? script.getAttribute(name) === "true" : options[name] === true;
+            if (!on || document.querySelector(`script[data-polaris-recorder="${file}"]`)) continue;
+            window.polarisRecorder = window.polarisRecorder || { key, host, tag: script, silenced, options: {} };
+            Object.assign(window.polarisRecorder.options, options);
+            const loader = document.createElement("script");
+            loader.src = `${host}/${file}`;
+            loader.async = true;
+            loader.setAttribute("data-polaris-recorder", file);
+            document.head.appendChild(loader);
         }
     }
 
@@ -429,6 +456,7 @@
                     for (const name of ["data-outbound", "data-forms", "data-hash", "data-vitals", "data-downloads"])
                         if (options[name] === true) remote[name] = true;
                     startVitals();
+                    loadRecorders(options);
                 })
                 .catch(() => {
                     /* the tag's own attributes are all there is */
