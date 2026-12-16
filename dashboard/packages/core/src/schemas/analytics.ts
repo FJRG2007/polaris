@@ -21,16 +21,40 @@ const NAME_MAX = 120;
 export const VISIT_BEATS = ["view", "event", "leave", "identify", "vitals"] as const;
 export type VisitBeat = (typeof VISIT_BEATS)[number];
 
+/** The most properties one event or one set of traits may carry, and the longest string in one. */
+export const PROPS_MAX = 50;
+export const PROP_STRING_MAX = 500;
+
 /**
- * Custom event properties.
+ * Custom event properties, and the traits of a visitor.
  *
  * Flat, and only scalars: a nested object is a document store, and this is a
- * breakdown. Twenty keys is far past what a useful breakdown has and well short of
- * what would make a row expensive.
+ * breakdown. Fifty keys and 500 characters a string are Umami's limits, far past
+ * what a useful breakdown has and well short of what would make a row expensive.
  */
 export const visitPropsSchema = z
-    .record(z.string().min(1).max(60), z.union([z.string().max(240), z.number().finite(), z.boolean()]))
-    .refine((props) => Object.keys(props).length <= 20, { message: "Too many properties on one event" });
+    .record(
+        z.string().min(1).max(60),
+        z.union([z.string().max(PROP_STRING_MAX), z.number().finite(), z.boolean()])
+    )
+    .refine((props) => Object.keys(props).length <= PROPS_MAX, { message: "Too many properties on one event" });
+
+/**
+ * A browser's fingerprint as the tracker sends it: one SHA-256 digest per part,
+ * joined by dots, `-` for a part the browser would not give. The server keys the
+ * whole of it per site before anything is stored.
+ */
+export const visitFingerprintSchema = z
+    .string()
+    .max(1200)
+    .regex(/^[A-Za-z0-9_-]{1,64}(?:\.[A-Za-z0-9_-]{1,64}){2,15}$/, "Not a fingerprint");
+
+/** What `getHighEntropyValues` told the tracker, when the site asked for it. */
+export const visitHintsSchema = z.object({
+    mobile: z.boolean().optional(),
+    model: z.string().max(64).optional(),
+    platformVersion: z.string().max(32).optional()
+});
 
 export const visitBeatSchema = z.object({
     /** The site's public key, from the script tag. */
@@ -50,6 +74,13 @@ export const visitBeatSchema = z.object({
     distinctId: z.string().trim().min(1).max(100).optional(),
     /** What `polaris.identify()` says about the visitor, kept on the visit. */
     data: visitPropsSchema.optional(),
+    /** The visitor id's raw material (see `visitFingerprintSchema`). Sent only when the
+     *  site has the visitor id on and, if it asked for consent, once it was given. */
+    fp: visitFingerprintSchema.optional(),
+    /** The page's viewport, "1280x720", and the screen's pixel ratio. */
+    viewport: z.string().max(24).regex(/^\d{2,5}x\d{2,5}$/, "Not a viewport size").optional(),
+    dpr: z.number().min(0.5).max(8).optional(),
+    hints: visitHintsSchema.optional(),
     /** "1920x1080". Read off the client because the server cannot see it. */
     screen: z
         .string()
@@ -276,3 +307,47 @@ function ipv4ToInt(value: string): number | null {
     }
     return out >>> 0;
 }
+
+// --- the REST API: identify and track -----------------------------------------
+
+/** What a site names a visitor with. Trimmed; the server never invents one. */
+export const distinctIdSchema = z.string().trim().min(1).max(100);
+
+/** An email as it is stored: trimmed and lower case, and only if it is one. */
+export const visitorEmailSchema = z.string().trim().toLowerCase().max(254).email();
+
+const siteScope = {
+    scopeType: z.enum(["application", "polaris", "external"]),
+    scopeId: z.string().trim().max(64).default("")
+};
+
+/** `POST /api/v1/analytics/identify`. */
+export const identifyRequestSchema = z.object({
+    ...siteScope,
+    distinctId: distinctIdSchema,
+    email: visitorEmailSchema.optional(),
+    /** Merged into what is already known; a key sent as `null` is removed. */
+    traits: z
+        .record(
+            z.string().min(1).max(60),
+            z.union([z.string().max(PROP_STRING_MAX), z.number().finite(), z.boolean(), z.null()])
+        )
+        .refine((traits) => Object.keys(traits).length <= PROPS_MAX, { message: "Too many traits" })
+        .optional(),
+    /** A visitor id seen before the person was named, to be tied to them. */
+    anonymousId: z.string().trim().min(1).max(100).optional()
+});
+export type IdentifyRequest = z.infer<typeof identifyRequestSchema>;
+
+/** `POST /api/v1/analytics/events`. */
+export const trackRequestSchema = z.object({
+    ...siteScope,
+    distinctId: distinctIdSchema,
+    name: z.string().trim().min(1).max(NAME_MAX),
+    props: visitPropsSchema.optional(),
+    /** The page the event belongs to; path and query only. */
+    url: z.string().max(URL_MAX).default("/"),
+    /** When it happened, up to a day ago and never in the future. */
+    at: z.number().int().positive().optional()
+});
+export type TrackRequest = z.infer<typeof trackRequestSchema>;

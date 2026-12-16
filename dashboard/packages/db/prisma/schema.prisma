@@ -9214,6 +9214,7 @@ model AnalyticsSite {
     labRuns  AnalyticsLabRun[]
     annotations AnalyticsAnnotation[]
     rejections  AnalyticsRejection[]
+    visitors    AnalyticsVisitor[]
 
     /// How often Polaris audits the site's home page with Lighthouse: off | daily | weekly | monthly.
     labFrequency String    @default("off")
@@ -9270,15 +9271,75 @@ model AnalyticsSession {
     distinctId     String?
     /// What `polaris.identify()` said about the visitor, as a JSON string object.
     data           String?
+    /// The visitor id: this site's keyed hash of the browser's fingerprint, only on
+    /// a site that has it on and only once the page said it may be used. Stable
+    /// across days, and joins to nothing outside this site.
+    visitorKey     String?
+    /// The profile this visit belongs to, once there is one (an identified or
+    /// fingerprinted visitor).
+    visitorId      String?  @db.Uuid
+    /// What the user agent or the browser said about the device itself.
+    deviceBrand    String?
+    deviceModel    String?
+    /// The page's viewport, "1280x720", and the pixel ratio of the screen.
+    viewport       String?
+    pixelRatio     Float?
 
     site   AnalyticsSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    visitor AnalyticsVisitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
     events AnalyticsEvent[]
     vitals AnalyticsVital[]
 
+    @@index([siteId, visitorId])
+    @@index([siteId, visitorKey])
     @@index([siteId, startedAt])
     @@index([siteId, lastSeenAt])
     @@index([siteId, distinctId])
     @@index([lastSeenAt])
+}
+
+/// Somebody a site's visits can be tied together for: a person the site named with
+/// `polaris.identify()` or the API, or a browser recognized across days by its
+/// per-site visitor id. One row per person; the browsers known to be theirs are
+/// the `AnalyticsVisitorKey` rows.
+model AnalyticsVisitor {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    siteId     String   @db.Uuid
+    /// The visitor id this row was first made for; null when the site named the
+    /// person before any browser was seen.
+    visitorKey String?
+    /// The site's own id for the person.
+    distinctId String?
+    email      String?
+    /// What is known about them, a JSON object. Written by merging, never by
+    /// replacing, so one call cannot erase what another said.
+    traits     String   @default("{}")
+    country    String?
+    firstSeen  DateTime
+    lastSeen   DateTime
+
+    site     AnalyticsSite         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    keys     AnalyticsVisitorKey[]
+    sessions AnalyticsSession[]
+
+    @@unique([siteId, distinctId])
+    @@index([siteId, lastSeen])
+    @@index([siteId, firstSeen])
+    @@index([siteId, email])
+    @@index([siteId, visitorKey])
+}
+
+/// A browser's visitor id and the person it belongs to. Several browsers can be
+/// one person, which is what "alias" means here.
+model AnalyticsVisitorKey {
+    siteId    String @db.Uuid
+    visitorKey String
+    visitorId String @db.Uuid
+
+    visitor AnalyticsVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, visitorKey])
+    @@index([visitorId])
 }
 
 /// A pageview or a custom event.

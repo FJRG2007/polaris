@@ -43,7 +43,8 @@ const STILL_IN_CORE: Readonly<Record<string, readonly string[]>> = {
     arcade: ["arcade.open", "arcade.calls"],
     "game-servers": ["games.read", "games.moderate", "games.console", "games.manage"],
     home: ["home.read", "home.control", "home.manage"],
-    // Tools is an official app built into the dashboard, not a package.
+    // Analytics and Tools are official apps built into the dashboard, not packages.
+    analytics: ["analytics.write"],
     tools: ["tools.use", "tools.manage"]
 };
 
