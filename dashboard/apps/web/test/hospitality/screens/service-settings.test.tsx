@@ -63,7 +63,7 @@ const view = () => ({
         { id: "s2", key: "barra-terraza", name: "Barra terraza", kind: "bar", roomIds: [TERRAZA], position: 1 }
     ],
     rooms: [{ id: SALON, name: "Salón" }, { id: TERRAZA, name: "Terraza" }],
-    steps: { prep: true, prepMode: "screen", pass: true, cleaning: true }
+    steps: { prep: true, prepMode: "screen", pass: true, cleaning: true, fireByPrep: false }
 });
 
 describe("hospitality service settings", () => {
@@ -91,6 +91,37 @@ describe("hospitality service settings", () => {
         fireEvent.click(pass);
         expect(state.step).toHaveBeenCalledWith({ venueId: VENUE, step: "pass", on: false });
         await waitFor(() => expect(pass.getAttribute("aria-checked")).toBe("true"));
+    });
+
+    it("flips the fire-by-prep step and sends it under its own stored key", async () => {
+        state.step.mockImplementation(async () => ({ ok: true, steps: { ...view().steps, fireByPrep: true } }));
+        render(<ServicePanel venueId={VENUE} />);
+        const fire = (await screen.findByRole("switch", { name: "steps.fire.title" })) as HTMLButtonElement;
+        expect(fire.disabled).toBe(false);
+        expect(fire.getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(fire);
+        expect(state.step).toHaveBeenCalledWith({ venueId: VENUE, step: "fire", on: true });
+        await waitFor(() => expect(fire.getAttribute("aria-checked")).toBe("true"));
+    });
+
+    it("holds the fire-by-prep switch idle with no screen to hold a dish on while the venue only prints", async () => {
+        state.read.mockImplementation(async () => ({ ...view(), steps: { prep: true, prepMode: "print", pass: true, cleaning: true, fireByPrep: false } }));
+        render(<ServicePanel venueId={VENUE} />);
+        const fire = (await screen.findByRole("switch", { name: "steps.fire.title" })) as HTMLButtonElement;
+        expect(fire.disabled).toBe(true);
+        expect(screen.getByText("steps.fire.noScreen")).toBeTruthy();
+    });
+
+    it("offers a station its own fire choice while it prepares on a screen, naming the venue's current one", async () => {
+        render(<ServicePanel venueId={VENUE} />);
+        fireEvent.click(await screen.findByRole("button", { name: "stations.edit:Barra terraza" }));
+        const fire = (await screen.findByRole("combobox", { name: "stations.fire" })) as HTMLSelectElement;
+        expect([...fire.options].map((o) => o.value)).toEqual(["venue", "on", "off"]);
+        expect(fire.options[0]!.textContent).toBe("stations.fireChoices.venueOff");
+        fireEvent.change(fire, { target: { value: "on" } });
+        fireEvent.click(screen.getByRole("button", { name: "actions.save" }));
+        await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
+        expect(state.save.mock.calls[0]![0]).toMatchObject({ id: "s2", fireByPrep: "on" });
     });
 
     it("chooses how orders are prepared from three, and goes back when the server refuses", async () => {

@@ -9,9 +9,14 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-const state = vi.hoisted(() => ({ answer: { ok: true, venueId: "venue-a", tickets: [] as object[] } as { ok: boolean; venueId?: string; tickets?: object[]; error?: string } }));
+Element.prototype.scrollIntoView ??= () => undefined;
+
+const state = vi.hoisted(() => ({
+    answer: { ok: true, venueId: "venue-a", tickets: [] as object[] } as { ok: boolean; venueId?: string; tickets?: object[]; error?: string },
+    submitted: [] as Array<{ kind: string; payload: { lineIds: string[]; ready: boolean } }>
+}));
 
 vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
     useHospitalityT: () => (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key),
@@ -24,7 +29,9 @@ vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
     }
 }));
 vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({ useHospitalityLive: () => undefined, useHospitalityMode: () => ["standard", () => undefined] }));
-vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({ useOfflineQueue: () => ({ waiting: 0, submit: async () => ({ refused: [], left: 0 }) }) }));
+vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({
+    useOfflineQueue: () => ({ waiting: 0, submit: async (ops: typeof state.submitted) => (state.submitted.push(...ops), { refused: [], left: 0 }) })
+}));
 vi.mock("@polaris-app/hospitality/src/actions/till", () => ({ readKitchenScreenAction: vi.fn(async () => state.answer) }));
 vi.mock("@polaris-app/hospitality/src/actions/kitchen", () => ({ ackMessageAction: vi.fn(), sendMessageAction: vi.fn(), readMessagesAction: vi.fn() }));
 vi.mock("@polaris-app/hospitality/src/screens/sold-out-panel", () => ({ SoldOutButton: () => null }));
@@ -33,7 +40,10 @@ vi.mock("@polaris-app/hospitality/src/screens/format", () => ({ useHospitalityFo
 const { KitchenScreen } = await import("@polaris-app/hospitality/src/screens/kitchen-screen");
 const { ToastProvider } = await import("@polaris/ui");
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    state.submitted = [];
+});
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const line = (id: string, sentAt: string) => ({ id, quantity: 2, name: `Dish ${id}`, seat: 0, remake: false, modifiers: [], note: "", sentAt, clash: [] });
@@ -181,5 +191,48 @@ describe("hospitality kitchen screen when orders only print", () => {
         render(<ToastProvider><KitchenScreen manager /></ToastProvider>);
         expect(await screen.findByText("kitchen.emptyHint")).toBeTruthy();
         expect(screen.queryByText(/steps\.printOnly/)).toBeNull();
+    });
+});
+
+describe("hospitality kitchen screen pinned to one station", () => {
+    const stations = [{ key: "kitchen", kind: "kitchen", label: "Kitchen" }, { key: "bar", kind: "bar", label: "Bar" }];
+
+    it("shows only the station a manager pinned it to, and offers no picker", async () => {
+        state.answer = { ok: true, venueId: "venue-a", tickets: [], stations, pinned: "bar" } as typeof state.answer;
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        expect(await screen.findByText("Bar")).toBeTruthy();
+        expect(screen.queryByRole("combobox", { name: "kitchen.station" })).toBeNull();
+    });
+
+    it("names the dish a bumped part belongs to when it is made at another station", async () => {
+        state.answer = {
+            ok: true,
+            venueId: "venue-a",
+            tickets: [{ orderId: "a", table: "Table 1", allergies: [], lines: [{ ...line("1", ago(2)), name: "Fries", dish: "Burger" }] }]
+        } as typeof state.answer;
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        const ticket = await screen.findByRole("article", { name: "Table 1" });
+        expect(within(ticket).getByText("kitchen.partOf:Burger")).toBeTruthy();
+    });
+});
+
+describe("hospitality kitchen screen bump bar", () => {
+    it("selects the next ticket with the arrow key and bumps it with Enter", async () => {
+        state.answer = {
+            ok: true,
+            venueId: "venue-a",
+            tickets: [
+                { orderId: "a", table: "Table 1", allergies: [], lines: [line("1", ago(2))] },
+                { orderId: "b", table: "Table 2", allergies: [], lines: [line("2", ago(2))] }
+            ]
+        };
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        await screen.findByRole("article", { name: "Table 1" });
+        fireEvent.keyDown(window, { key: "ArrowRight" });
+        expect(screen.getByRole("article", { name: "Table 1" }).getAttribute("aria-current")).toBe("true");
+        fireEvent.keyDown(window, { key: "Enter" });
+        await waitFor(() => expect(state.submitted).toEqual([expect.objectContaining({ kind: "mark", payload: { lineIds: ["1"], ready: true } })]));
+        // Selection moves on to the ticket that took its place.
+        expect(screen.getByRole("article", { name: "Table 2" }).getAttribute("aria-current")).toBe("true");
     });
 });
