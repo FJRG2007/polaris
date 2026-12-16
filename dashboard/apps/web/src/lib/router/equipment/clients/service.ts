@@ -19,6 +19,7 @@ import { storedPlan } from "../network-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { clientsKey, EquipmentRefusal, findEquipment, refusalFrom, routerOf } from "../service";
 import * as merge from "./merge";
+import * as rules from "./rules";
 
 /** More devices than a home or an office has; the oldest unnamed ones are forgotten past it. */
 export const MAX_KNOWN = 2048;
@@ -120,7 +121,9 @@ const SOURCES = {
         "/ip/arp",
         ["address", "mac-address", "interface", "status", "disabled", "invalid", "dynamic"]
     ],
-    hosts: ["/interface/bridge/host", ["mac-address", "on-interface", "vid", "local"]]
+    hosts: ["/interface/bridge/host", ["mac-address", "on-interface", "vid", "local"]],
+    blocks: [rules.RAW, [".id", "comment", "disabled"]],
+    queues: [rules.QUEUE, [".id", "comment", "max-limit", "bytes"]]
 } as const;
 
 interface Held {
@@ -163,7 +166,16 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         vlan: one.vlan,
         cidr: one.cidr
     }));
-    const clients = merge.mergeClients({ ...rows, stations, networks, known, now });
+    const clients = merge.mergeClients({
+        leases: rows.leases,
+        arp: rows.arp,
+        hosts: rows.hosts,
+        rules: rules.readRules(rows.blocks, rows.queues),
+        stations,
+        networks,
+        known,
+        now
+    });
     const next = seenKnown(known, clients, now);
     if (next)
         await serialized(async () => {

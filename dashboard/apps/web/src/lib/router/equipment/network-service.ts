@@ -29,6 +29,7 @@ import {
     released,
     rollbackJob,
     ROLLBACK_SECONDS,
+    type DesiredState,
     type Op
 } from "./reconcile";
 import {
@@ -112,7 +113,7 @@ const busy = new Set<string>();
  * Runs `run` holding the router. A change left unconfirmed keeps it held until the
  * router's own undo has run, so the next change is not undone with it.
  */
-async function holdingRouter<T>(routerId: string, run: () => Promise<T>): Promise<T> {
+export async function holdingRouter<T>(routerId: string, run: () => Promise<T>): Promise<T> {
     if (busy.has(routerId)) throw new EquipmentRefusal("locked");
     busy.add(routerId);
     let held = 0;
@@ -199,7 +200,23 @@ export async function applyToRouter(
         desiredState(previous.plan, { polarisAddress, hasLanList, controllerAddress }),
         wanDesiredState(previous.wan, gateways)
     );
-    const desired = { ...next, foreign: [...next.foreign, ...released(before, next)] };
+    return applyDesired(
+        router,
+        { ...next, foreign: [...next.foreign, ...released(before, next)] },
+        reconnect
+    );
+}
+
+/**
+ * Brings the router to `desired` under the confirm-or-revert window: the script that
+ * undoes the change is started on the router first, and canceled only once the router
+ * answers a new connection. Throws `unconfirmed` when it could not be read back.
+ */
+export async function applyDesired(
+    router: RouterOs,
+    desired: DesiredState,
+    reconnect: () => RouterOs = () => router
+): Promise<RouterApplyOutcome> {
     const ops = diff(desired, await readCurrent(router, menusOf(desired)));
     if (ops.length === 0) return "unchanged";
 

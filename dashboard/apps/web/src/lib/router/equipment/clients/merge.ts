@@ -19,6 +19,7 @@ import type { RosRecord } from "../routeros";
 import { isHostOf } from "@/lib/vpn/networks";
 import { isPrivateMac, vendorOf } from "./vendor";
 import type { BandName } from "../inform/messages";
+import type { ClientRules } from "./rules";
 
 /** What Polaris keeps of one device between reads. */
 export interface KnownClient {
@@ -75,10 +76,14 @@ export interface Client {
     /** ISO time; the current time for an online device. */
     readonly lastSeen: string | null;
     readonly firstSeen: string | null;
-    /** Everything it moved on Wi-Fi, when the access point says; null otherwise. */
+    /** Everything it moved, when the access point or its cap's queue counts it; null otherwise. */
     readonly bytes: number | null;
     /** The router holds a fixed lease for it. */
     readonly fixed: boolean;
+    /** Polaris has a rule on the router dropping everything it sends. */
+    readonly blocked: boolean;
+    /** Polaris has a queue on the router capping it, in megabits a second. */
+    readonly limit: { readonly up: number; readonly down: number } | null;
 }
 
 export interface MergeInput {
@@ -88,6 +93,8 @@ export interface MergeInput {
     readonly stations: readonly ApStation[];
     readonly networks: readonly ClientNetwork[];
     readonly known: Readonly<Record<string, KnownClient>>;
+    /** The block rules and caps Polaris holds on the router. */
+    readonly rules?: ClientRules;
     /** Milliseconds since the epoch. */
     readonly now: number;
 }
@@ -208,6 +215,9 @@ export function mergeClients(input: MergeInput): Client[] {
         const normal = macOf(mac);
         if (normal) draftOf(normal);
     }
+    // A device only a rule names is still listed, so the rule can be taken off it.
+    for (const mac of [...(input.rules?.blocked ?? []), ...(input.rules?.limits.keys() ?? [])])
+        draftOf(mac);
 
     const nowIso = new Date(input.now).toISOString();
     return [...drafts.values()].map((draft) => {
@@ -229,6 +239,7 @@ export function mergeClients(input: MergeInput): Client[] {
             draft.leaseSeenAgo === null
                 ? null
                 : new Date(input.now - draft.leaseSeenAgo * 1000).toISOString();
+        const limit = input.rules?.limits.get(draft.mac) ?? null;
         const customName = known?.name ?? "";
         const hostName = draft.hostName || draft.station?.name || "";
         return {
@@ -244,8 +255,10 @@ export function mergeClients(input: MergeInput): Client[] {
             online,
             lastSeen: online ? nowIso : (known?.lastSeen ?? leaseSeen),
             firstSeen: known?.firstSeen ?? (online ? nowIso : leaseSeen),
-            bytes: draft.station?.bytes ?? null,
-            fixed: draft.fixed
+            bytes: draft.station?.bytes ?? limit?.bytes ?? null,
+            fixed: draft.fixed,
+            blocked: input.rules?.blocked.has(draft.mac) ?? false,
+            limit: limit ? { up: limit.up, down: limit.down } : null
         };
     });
 }

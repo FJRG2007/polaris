@@ -13,7 +13,7 @@ Legend for "today": **done** (shipped before phase 1), **P1** (delivered by phas
 
 Constraints that apply to every item (repo `CLAUDE.md`): no screen asks for a terminal or a
 file edit; every setting has a working default in code; every change to a router goes through
-the apply flow (undo job started before the change, cancelled only once the router answers,
+the apply flow (undo job started before the change, canceled only once the router answers,
 run at once on a failed change); a router write never truncates before it writes.
 
 ---
@@ -106,19 +106,25 @@ Order: local DNS names, NTP, ad blocking, mDNS, IPv6, history.
 
 ### 2.2 Clients and devices
 
+Screen: Router > Clients (`/router/clients`), a page of devices read from the router and
+the access points Polaris adopts, searched and filtered on the server.
+
 | Item | Today |
 | --- | --- |
-| Live list: name, MAC, address, network, access point, signal, usage now and total | no (the view lists equipment, not clients) |
-| Rename a device (kept in Polaris, shown everywhere) | no |
-| Fixed IP from the list (writes a reservation, 2.1) | P1 for the record, no for the list entry point |
-| Block a device (firewall or UniFi `block-sta`) | no |
-| Rate limit (`/queue simple` or UniFi user group) | no |
+| Live list: name, MAC, maker, address, network, port or access point, signal, first and last seen | done (RouterOS leases, ARP, bridge hosts; native access point informs) |
+| Rename a device (kept in Polaris, shown everywhere) | done |
+| Fixed IP from the list (writes a reservation in the network's plan, 2.1) | done; only for addresses in a network with DHCP that Polaris manages |
+| Block a device | done for RouterOS: `/ip firewall raw` drop on the MAC, ahead of every other rule. Not for a controller's UniFi clients (`block-sta`) |
+| Rate limit | done for RouterOS: `/queue simple` on the current address. Not for UniFi (user group) |
+| Usage now and total | Wi-Fi clients of Polaris's own access points, and any device with a cap (its queue counts); not per wired device: RouterOS keeps no per-device counter without `/ip accounting` or Kid Control |
+| Device type and vendor from MAC prefix | vendor done (bundled IEEE subset); a private (random) MAC is reported as such; type no |
+| Move a device to another network (reservation plus Wi-Fi/VLAN assignment) | remaining: a lease in another subnet does nothing unless the device is also moved to that VLAN (port PVID or SSID), which changes forwarding for others; needs its own design |
 | Schedules (internet off at night per device or group) | no |
-| Move a device to another network (reservation plus Wi-Fi/VLAN assignment) | no |
-| Device type and vendor from MAC prefix | no |
+| Clients behind a UniFi controller (`stat/sta`) | no: the list reads the router and Polaris's own access points |
 
-Order: live list (read only), rename, fixed IP, block, move, rate limit, schedules.
-Sources: RouterOS `/ip dhcp-server lease` and `/ip arp` plus UniFi `stat/sta`.
+Remaining decisions: a cap follows the address it was set on, not the MAC (RouterOS queues
+match addresses); fix the address first to keep it. A block holds against traffic through the
+router, not between two devices on the same switch.
 
 ### 2.3 Internet and inbound
 

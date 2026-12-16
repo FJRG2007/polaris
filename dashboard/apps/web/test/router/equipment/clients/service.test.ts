@@ -77,7 +77,9 @@ function replies(refuse: string[] = []) {
     return fx.replay(
         route("/rest/ip/dhcp-server/lease", LEASES),
         route("/rest/ip/arp", ARP),
-        route("/rest/interface/bridge/host", HOSTS)
+        route("/rest/interface/bridge/host", HOSTS),
+        route("/rest/ip/firewall/raw", []),
+        route("/rest/queue/simple", [])
     );
 }
 
@@ -186,7 +188,9 @@ describe("listClients", () => {
         const transport = replies([
             "/rest/ip/dhcp-server/lease",
             "/rest/ip/arp",
-            "/rest/interface/bridge/host"
+            "/rest/interface/bridge/host",
+            "/rest/ip/firewall/raw",
+            "/rest/queue/simple"
         ]);
         await expect(
             clients.listClients(ROUTER_ID, {}, { transport, now: NOW })
@@ -263,7 +267,9 @@ describe("what Polaris keeps", () => {
         const gone = fx.replay(
             fx.on("GET", "/rest/ip/dhcp-server/lease", { body: [] }),
             fx.on("GET", "/rest/ip/arp", { body: [] }),
-            fx.on("GET", "/rest/interface/bridge/host", { body: [] })
+            fx.on("GET", "/rest/interface/bridge/host", { body: [] }),
+            fx.on("GET", "/rest/ip/firewall/raw", { body: [] }),
+            fx.on("GET", "/rest/queue/simple", { body: [] })
         );
         const list = await clients.listClients(
             ROUTER_ID,

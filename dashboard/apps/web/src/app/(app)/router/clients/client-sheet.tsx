@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { formatBytes } from "@polaris/core";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { ClientActions } from "./client-actions";
 import { labelOf, type Client } from "@/lib/router/equipment/clients/merge";
 
 /** A band's own name, the same in every language. */
@@ -36,17 +37,42 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     );
 }
 
-export function ClientSheet({ client, onClose }: { client: Client | null; onClose: () => void }) {
+export function ClientSheet({
+    routerId,
+    client,
+    onClose,
+    onChanged
+}: {
+    routerId: string;
+    client: Client | null;
+    onClose: () => void;
+    onChanged: () => void;
+}) {
     return (
         <ui.Dialog open={client !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
             <ui.SheetContent className="sm:w-[32rem]" aria-describedby={undefined}>
-                {client ? <Body key={client.mac} client={client} /> : null}
+                {client ? (
+                    <Body
+                        key={client.mac}
+                        routerId={routerId}
+                        client={client}
+                        onChanged={onChanged}
+                    />
+                ) : null}
             </ui.SheetContent>
         </ui.Dialog>
     );
 }
 
-function Body({ client }: { client: Client }) {
+function Body({
+    routerId,
+    client,
+    onChanged
+}: {
+    routerId: string;
+    client: Client;
+    onChanged: () => void;
+}) {
     const t = useTranslations("router");
     const format = useDisplayFormat();
     const path = client.path;
@@ -62,12 +88,19 @@ function Body({ client }: { client: Client }) {
                     <ui.Badge variant={client.online ? "success" : "neutral"}>
                         {client.online ? t("devices.online") : t("devices.offline")}
                     </ui.Badge>
+                    {client.blocked ? (
+                        <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
+                    ) : null}
+                    {client.limit ? (
+                        <ui.Badge variant="warning">{t("devices.limitedBadge")}</ui.Badge>
+                    ) : null}
                     <span className="min-w-0 truncate text-xs text-muted-foreground">
                         {client.vendor ?? (client.privateMac ? t("devices.privateMac") : t("devices.unknownMaker"))}
                     </span>
                 </div>
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
+                <ClientActions routerId={routerId} client={client} onChanged={onChanged} />
                 <Section title={t("devices.detail.identity")}>
                     <Row label={t("devices.detail.name")}>
                         {client.customName || client.hostName || labelOf(client)}

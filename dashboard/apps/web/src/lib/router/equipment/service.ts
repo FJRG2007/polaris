@@ -77,7 +77,13 @@ export type EquipmentRefusalCode =
     | "adoptFailed"
     | "noLanAddress"
     | "notSameNetwork"
-    | "changed";
+    | "changed"
+    | "clientNoAddress"
+    | "clientNoNetwork"
+    | "clientProtected"
+    | "clientAlreadyFixed"
+    | "clientRefused"
+    | "clientTooMany";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {

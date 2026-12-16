@@ -245,7 +245,12 @@ function Devices({
                     </ui.Button>
                 </div>
             ) : null}
-            <ClientSheet client={open} onClose={() => setOpened(null)} />
+            <ClientSheet
+                routerId={routerId}
+                client={open}
+                onClose={() => setOpened(null)}
+                onChanged={read.reload}
+            />
         </div>
     );
 }
@@ -267,6 +272,12 @@ function DeviceRow({ client, onOpen }: { client: Client; onOpen: () => void }) {
                     <span className="min-w-0 truncate text-sm font-medium">
                         {client.name || t("devices.unnamed")}
                     </span>
+                    {client.blocked ? (
+                        <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
+                    ) : null}
+                    {client.limit ? (
+                        <ui.Badge variant="warning">{t("devices.limitedBadge")}</ui.Badge>
+                    ) : null}
                 </span>
                 <span className="min-w-0 truncate text-xs text-muted-foreground" title={maker}>{maker}</span>
             </span>

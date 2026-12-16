@@ -242,7 +242,9 @@ function crowd(): merge.Client[] {
             lastSeen: null,
             firstSeen: null,
             bytes: null,
-            fixed: false
+            fixed: false,
+            blocked: false,
+            limit: null
         };
     });
 }
