@@ -257,6 +257,7 @@
         "siteHint": "Deja default salvo que el controlador tenga más de un sitio.",
         "username": "Usuario",
         "password": "Contraseña",
+        "passwordOptionalHint": "Déjala vacía si el router no tiene contraseña.",
         "readCertificate": "Leer certificado",
         "trustAndAdd": "Confiar y añadir",
         "add": "Añadir",

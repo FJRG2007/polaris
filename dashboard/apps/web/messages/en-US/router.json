@@ -257,6 +257,7 @@
         "siteHint": "Leave default unless the controller has more than one site.",
         "username": "Username",
         "password": "Password",
+        "passwordOptionalHint": "Leave it empty if the router has no password.",
         "readCertificate": "Read certificate",
         "trustAndAdd": "Trust and add",
         "add": "Add",

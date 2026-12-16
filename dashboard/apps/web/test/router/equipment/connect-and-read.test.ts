@@ -82,6 +82,16 @@ describe("the equipment form's schema", () => {
             );
     });
 
+    it("takes a RouterOS router with no password, never a controller", () => {
+        expect(schema.equipmentInputSchema.safeParse({ ...routerInput, password: "" }).success).toBe(
+            true
+        );
+        const controller = { ...routerInput, kind: "unifi", password: "" };
+        const issue = schema.equipmentInputSchema.safeParse(controller);
+        expect(issue.success).toBe(false);
+        expect(issue.error?.issues[0]?.path).toEqual(["password"]);
+    });
+
     it("brackets an IPv6 router in its address", () => {
         expect(schema.baseUrl({ scheme: "https", host: "fd00::1", port: 443 })).toBe(
             "https://[fd00::1]:443"
@@ -90,6 +100,14 @@ describe("the equipment form's schema", () => {
 });
 
 describe("adding a router", () => {
+    it("signs in to a router with no password as the user alone", async () => {
+        const transport = routerReplies();
+        await service.addEquipment({ ...routerInput, password: "" }, transport);
+        expect(transport.sent[0]?.headers.authorization).toBe(
+            `Basic ${Buffer.from("admin:").toString("base64")}`
+        );
+    });
+
     it("keeps it only after it answered, with the password sealed", async () => {
         const transport = routerReplies();
         const added = await service.addEquipment(routerInput, transport);
