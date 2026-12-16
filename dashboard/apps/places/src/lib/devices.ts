@@ -96,6 +96,7 @@ type DeviceRow = {
     vendor: string;
     kind: string;
     name: string;
+    sourceName: string | null;
     zone: string | null;
     placeId: string | null;
     roomId: string | null;
