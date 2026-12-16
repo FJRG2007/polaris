@@ -314,8 +314,6 @@
             "badWifiPassword": "8 to 63 characters, letters, digits and symbols only.",
             "wifiPasswordMismatch": "The passwords do not match.",
             "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
-            "wifiPasswordMismatch": "The passwords do not match.",
-            "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
             "poolOutside": "The range has to be inside the subnet.",
             "poolOrder": "The end comes before the start.",
             "poolGateway": "The range includes the router's address.",

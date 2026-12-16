@@ -161,10 +161,6 @@ export function NetworkDialog({
     const repeatMissing = password !== "" && repeat === "";
     const repeatWrong = repeat !== "" && repeat.length >= password.length && repeat !== password;
     const passwordLeaked = usePasswordBreached(passwordBad ? "" : password, 8);
-    // Typed blind, so a new one is asked twice; the second is only judged once it is as long.
-    const repeatMissing = password !== "" && repeat === "";
-    const repeatWrong = repeat !== "" && repeat.length >= password.length && repeat !== password;
-    const passwordLeaked = usePasswordBreached(passwordBad ? "" : password, 8);
     const valid =
         parsed.success &&
         !passwordBad &&

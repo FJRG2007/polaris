@@ -88,7 +88,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
                 if (twin instanceof HTMLInputElement) setNativeValue(twin, made);
             }
             setRevealed(true);
-            setAnnounce(words.passwordGenerated);
+            setAnnounce("");
+            window.setTimeout(() => setAnnounce(words.passwordGenerated), 100);
         }
 
         const field = (
@@ -110,7 +111,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
                         <button
                             type="button"
                             onClick={fill}
-                            className="absolute end-8 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                            className="absolute inset-y-0 end-7 flex w-6 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
                             aria-label={words.generatePassword}
                             title={words.generatePassword}
                         >
@@ -125,7 +126,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
                     type="button"
                     tabIndex={-1}
                     onClick={() => setRevealed((value) => !value)}
-                    className="absolute end-2 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground "
+                    className="absolute inset-y-0 end-1 flex w-6 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
                     aria-label={revealed ? words.hidePassword : words.showPassword}
                     title={revealed ? words.hidePassword : words.showPassword}
                 >

@@ -10,7 +10,7 @@ import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { Input } from "@polaris/ui";
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
 afterEach(cleanup);
 
@@ -61,7 +61,11 @@ describe("a password field that can generate", () => {
         await user.click(screen.getByRole("button", { name: "Generate password" }));
         expect(field.value).toMatch(/^[A-Za-z0-9]{20}$/);
         expect(field.type).toBe("text");
-        expect(screen.getByRole("status").textContent).toBe("Password generated and shown");
+        const status = screen.getByRole("status");
+        await waitFor(() => expect(status.textContent).toBe("Password generated and shown"));
+        await user.click(screen.getByRole("button", { name: "Generate password" }));
+        expect(status.textContent).toBe("");
+        await waitFor(() => expect(status.textContent).toBe("Password generated and shown"));
     });
 
     it("fills both fields when it has a repeat twin", async () => {

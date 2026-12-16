@@ -314,8 +314,6 @@
             "badWifiPassword": "De 8 a 63 caracteres; solo letras, dígitos y símbolos.",
             "wifiPasswordMismatch": "Las claves no coinciden.",
             "wifiBreached": "Esa clave Wi-Fi aparece en una filtración de datos conocida. Elige otra.",
-            "wifiPasswordMismatch": "Las claves no coinciden.",
-            "wifiBreached": "Esa clave Wi-Fi aparece en una filtración de datos conocida. Elige otra.",
             "poolOutside": "El rango tiene que estar dentro de la subred.",
             "poolOrder": "El final va antes del inicio.",
             "poolGateway": "El rango incluye la dirección del router.",
