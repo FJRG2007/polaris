@@ -9,13 +9,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { parseNeighbourTable } from "@/lib/storage-whereabouts/neighbours";
+import { parseNeighborTable } from "@/lib/storage-whereabouts/neighbors";
 import {
     canConfirm,
     compareIdentity,
     guidIsName,
     mergeIdentity,
-    neighbourhoodOf,
+    neighborhoodOf,
     searchSpace,
     normalizeMac,
     readRemembered
@@ -128,7 +128,7 @@ describe("the pieces", () => {
     });
 
     it("looks through the /24 nearest first, never at itself or past it", () => {
-        const order = neighbourhoodOf("10.0.1.129");
+        const order = neighborhoodOf("10.0.1.129");
         expect(order.slice(0, 4)).toEqual(["10.0.1.130", "10.0.1.128", "10.0.1.131", "10.0.1.127"]);
         expect(order).toHaveLength(253);
         expect(order).not.toContain("10.0.1.129");
@@ -153,12 +153,12 @@ describe("the pieces", () => {
     });
 
     it("never sweeps a public network", () => {
-        expect(neighbourhoodOf("8.8.8.8")).toEqual([]);
-        expect(neighbourhoodOf("nas.example")).toEqual([]);
+        expect(neighborhoodOf("8.8.8.8")).toEqual([]);
+        expect(neighborhoodOf("nas.example")).toEqual([]);
     });
 
     it("reads complete neighbor entries and skips the incomplete ones", () => {
-        const table = parseNeighbourTable(
+        const table = parseNeighborTable(
             [
                 "10.0.1.1 0x2 aa:bb:cc:dd:ee:01",
                 "10.0.1.129 0x0 00:00:00:00:00:00",

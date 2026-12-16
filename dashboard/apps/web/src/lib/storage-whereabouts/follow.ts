@@ -27,7 +27,7 @@ import { prisma, Prisma } from "@polaris/db";
 import { isLocalAddress, withTimeout } from "@polaris/core";
 import type { StorageConfig } from "@polaris/core";
 import { probeSmbIdentity, type SmbProbeResult } from "./smb-probe";
-import { readNeighbourTable, type NeighbourTable } from "./neighbours";
+import { readNeighborTable, type NeighborTable } from "./neighbors";
 import * as who from "./identity";
 
 /** The kinds reached over SMB at an address, which is what this can follow. NFS
@@ -50,7 +50,7 @@ export interface FollowedRow {
 /** The network it reaches out on, so tests can stand in for it. */
 export interface Network {
     probe(address: string, fast: boolean): Promise<SmbProbeResult>;
-    neighbors(): Promise<NeighbourTable>;
+    neighbors(): Promise<NeighborTable>;
     /** Every LAN address this server holds now; the networks to look on. */
     lanAddresses?(): Promise<readonly string[]>;
 }
@@ -63,7 +63,7 @@ const realNetwork: Network = {
                 ? { connectTimeoutMs: 700, timeoutMs: 3_000 }
                 : { connectTimeoutMs: 2_500, timeoutMs: 6_000 }
         ),
-    neighbors: () => readNeighbourTable(),
+    neighbors: () => readNeighborTable(),
     lanAddresses: async () =>
         (await import("@/lib/host-address")).getHostLanIps().catch((): string[] => [])
 };
@@ -100,7 +100,7 @@ export function isFollowable(row: Pick<FollowedRow, "kind" | "config">): boolean
  *  the host's table when one is given or asked for. */
 async function observe(
     address: string,
-    options: { fast?: boolean; table?: NeighbourTable; withMac?: boolean } = {}
+    options: { fast?: boolean; table?: NeighborTable; withMac?: boolean } = {}
 ): Promise<
     | { answered: false; reason: "closed" | "refused" }
     | { answered: true; identity: who.DeviceIdentity }
@@ -122,7 +122,7 @@ async function judge(
     remembered: who.DeviceIdentity,
     address: string,
     identity: who.DeviceIdentity,
-    table?: NeighbourTable
+    table?: NeighborTable
 ): Promise<{ verdict: who.Verdict; identity: who.DeviceIdentity }> {
     const first = who.compareIdentity(remembered, identity);
     if (first === "same" || identity.mac || !who.normalizeIdentity(remembered).mac) {

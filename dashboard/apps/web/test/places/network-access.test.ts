@@ -45,8 +45,8 @@ vi.mock("@/lib/access/grants", () => ({
     reachesAnySubject: async () => Object.keys(session.lentCameras).length > 0,
     spendGrant: async () => true
 }));
-vi.mock("@/lib/storage-whereabouts/neighbours", () => ({
-    readNeighbourTable: async () => new Map([["192.168.1.20", "aa:bb:cc:dd:ee:01"]])
+vi.mock("@/lib/storage-whereabouts/neighbors", () => ({
+    readNeighborTable: async () => new Map([["192.168.1.20", "aa:bb:cc:dd:ee:01"]])
 }));
 vi.mock("@polaris/db", () => ({
     prisma: {

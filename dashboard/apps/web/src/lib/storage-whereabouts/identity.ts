@@ -223,7 +223,7 @@ export function mergeIdentity(
  *  device that moved a few leases along is found in the first round. Empty for
  *  an address that is not on a private network: Polaris never sweeps the
  *  internet looking for a NAS. */
-export function neighbourhoodOf(address: string): string[] {
+export function neighborhoodOf(address: string): string[] {
     if (!isLocalAddress(address)) return [];
     const parts = address.split(".").map(Number);
     const prefix = parts.slice(0, 3).join(".");
