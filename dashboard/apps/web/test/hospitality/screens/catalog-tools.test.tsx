@@ -6,6 +6,7 @@
  * each, imported as previewed, and the toast offers Undo.
  */
 
+import { freshWebStorage } from "../../helpers/memory-storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -111,7 +112,7 @@ beforeEach(() => {
     state.applies = [];
     state.undos = [];
     state.toasts = [];
-    window.localStorage.clear();
+    freshWebStorage();
 });
 afterEach(cleanup);
 

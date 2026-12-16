@@ -9,6 +9,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { freshWebStorage } from "../../helpers/memory-storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ reportReach: () => undefined }));
@@ -32,8 +33,7 @@ function at(search: string) {
 }
 
 beforeEach(() => {
-    window.localStorage.clear();
-    window.sessionStorage.clear();
+    freshWebStorage();
     dashboard(true);
     at("");
 });

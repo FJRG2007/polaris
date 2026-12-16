@@ -9,6 +9,7 @@
  * is kept for the tab and the browser so a screen opened from the rail keeps it.
  */
 
+import { freshWebStorage } from "../../helpers/memory-storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -91,8 +92,7 @@ beforeEach(() => {
     server.asked = [];
     server.pages = [];
     window.history.replaceState(null, "", "/hospitality/kitchen");
-    window.localStorage.clear();
-    window.sessionStorage.clear();
+    freshWebStorage();
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
         const size = this.isConnected ? { width: 300, height: 288 } : { width: 0, height: 0 };
         return { x: 0, y: 0, top: 0, left: 0, right: size.width, bottom: size.height, ...size, toJSON: () => ({}) };
