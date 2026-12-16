@@ -234,7 +234,11 @@ export interface AppExtension {
         readonly automationId: string;
         readonly name: string;
         readonly graph: unknown;
-        readonly others: readonly { readonly id: string; readonly name: string; readonly graph: unknown }[];
+        readonly others: readonly {
+            readonly id: string;
+            readonly name: string;
+            readonly graph: unknown;
+        }[];
     }) => Promise<readonly { readonly node?: string; readonly text: string }[]>;
 
     /**
@@ -286,7 +290,11 @@ export interface AppExtension {
      */
     readonly apiRoutes?: () => Promise<readonly AppApiRoute[]>;
 
-    readonly afterPowerSwitched?: (ownerId: string, installedAppId: string, running: boolean) => Promise<void>;
+    readonly afterPowerSwitched?: (
+        ownerId: string,
+        installedAppId: string,
+        running: boolean
+    ) => Promise<void>;
 
     /** Before an install's data is purged: remove the files it wrote outside the
      *  database (recordings, pictures), while the rows that find them still exist.
@@ -446,7 +454,10 @@ export interface AppExtension {
 
     /** One bounded page of that reading - searched, filtered and sorted in the
      *  database - knocking only on the page's running, unproven servers. */
-    readonly readForwardedPortsPage?: (query: GamePortsQuery, probe: boolean) => Promise<GamePortsPage>;
+    readonly readForwardedPortsPage?: (
+        query: GamePortsQuery,
+        probe: boolean
+    ) => Promise<GamePortsPage>;
 
     /** What the firewall shows above the web rules for a service it runs. */
     readonly firewallSlot?: (ownerId: string, applicationId: string) => Promise<AppSlot | null>;
@@ -972,9 +983,14 @@ export interface AppShareResolver {
      * Whether this account may hand the thing to somebody else: the strongest
      * standing it has, never being able to open it. False refuses the share.
      */
-    readonly mayShare: (user: { readonly id: string; readonly isAdmin: boolean }, subjectId: string) => Promise<boolean>;
+    readonly mayShare: (
+        user: { readonly id: string; readonly isAdmin: boolean },
+        subjectId: string
+    ) => Promise<boolean>;
     /** The owner's account id for each of these ids, for "People with access". */
-    readonly owners?: (subjectIds: readonly string[]) => Promise<readonly (readonly [string, string | null])[]>;
+    readonly owners?: (
+        subjectIds: readonly string[]
+    ) => Promise<readonly (readonly [string, string | null])[]>;
     /** Whether an id has the shape this subject names; a UUID when absent. */
     readonly validId?: (subjectId: string) => boolean;
     /** Where the person it was shared with finds it, or null for no link. */

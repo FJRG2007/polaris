@@ -21,7 +21,11 @@ export type AutomationIssue = {
     readonly severity: IssueSeverity;
     readonly node?: string;
 } & (
-    | { readonly code: graphs.GraphProblem["code"]; readonly issue?: string; readonly port?: string }
+    | {
+          readonly code: graphs.GraphProblem["code"];
+          readonly issue?: string;
+          readonly port?: string;
+      }
     | { readonly code: "unreachable" }
     | { readonly code: "missingReference"; readonly reference: string }
     | { readonly code: "laterReference"; readonly reference: string }
@@ -127,7 +131,9 @@ function canHold(group: graphs.ConditionGroup): boolean {
     }
     for (const leaves of byLeft.values()) {
         const equals = new Set(
-            leaves.filter((leaf) => leaf.op === "eq" && isLiteral(leaf.right)).map((leaf) => leaf.right)
+            leaves
+                .filter((leaf) => leaf.op === "eq" && isLiteral(leaf.right))
+                .map((leaf) => leaf.right)
         );
         if (equals.size > 1) return false;
         const ops = new Set(leaves.map((leaf) => leaf.op));
@@ -202,7 +208,8 @@ export function automationIssues(
         for (const id of graphs.reachableFrom(graph, start)) reached.add(id);
     if (starts.length > 0)
         for (const node of graph.nodes)
-            if (!reached.has(node.id)) issues.push({ severity: "warning", code: "unreachable", node: node.id });
+            if (!reached.has(node.id))
+                issues.push({ severity: "warning", code: "unreachable", node: node.id });
 
     // References: {{steps.<id>...}} must name a step that runs before this one.
     const ancestors = ancestorsOf(graph);
@@ -216,19 +223,40 @@ export function automationIssues(
                 seen.add(reference);
                 const target = parts[1] ? byId.get(parts[1]) : undefined;
                 if (!target) {
-                    issues.push({ severity: "error", code: "missingReference", node: node.id, reference });
+                    issues.push({
+                        severity: "error",
+                        code: "missingReference",
+                        node: node.id,
+                        reference
+                    });
                     continue;
                 }
                 if (!lane.has(node.id) && !ancestors.get(node.id)?.has(target.id)) {
-                    issues.push({ severity: "error", code: "laterReference", node: node.id, reference });
+                    issues.push({
+                        severity: "error",
+                        code: "laterReference",
+                        node: node.id,
+                        reference
+                    });
                     continue;
                 }
                 const field = parts[2];
                 const known = graphs.isCoreNodeType(target.type)
                     ? CORE_NODE_OUTPUT_PATHS[target.type]
                     : null;
-                if (field && known && known.length > 0 && target.pinned === undefined && !known.includes(field))
-                    issues.push({ severity: "warning", code: "unknownOutput", node: node.id, reference });
+                if (
+                    field &&
+                    known &&
+                    known.length > 0 &&
+                    target.pinned === undefined &&
+                    !known.includes(field)
+                )
+                    issues.push({
+                        severity: "warning",
+                        code: "unknownOutput",
+                        node: node.id,
+                        reference
+                    });
             }
     }
 

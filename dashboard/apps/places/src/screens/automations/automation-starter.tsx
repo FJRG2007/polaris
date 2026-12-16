@@ -147,7 +147,10 @@ export function AutomationStarter({
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
                 <Button asChild size="sm" variant="ghost" className="px-2">
-                    <Link data-swipe-back href={auto.placesAutomationsHref(draft?.placeId ?? placeId)}>
+                    <Link
+                        data-swipe-back
+                        href={auto.placesAutomationsHref(draft?.placeId ?? placeId)}
+                    >
                         <ArrowLeft className="size-4 shrink-0" />
                         {t("automations.editor.back")}
                     </Link>
@@ -181,7 +184,9 @@ export function AutomationStarter({
                 ) : null}
                 {draft && mirror && (
                     <fieldset className="flex min-w-0 flex-col gap-2">
-                        <legend className="mb-1 text-sm">{t("automations.mirror.devices")} *</legend>
+                        <legend className="mb-1 text-sm">
+                            {t("automations.mirror.devices")} *
+                        </legend>
                         {devices.length < 2 ? (
                             <p className="text-xs text-muted-foreground">
                                 {t("automations.mirror.noDevices")}
@@ -215,7 +220,9 @@ export function AutomationStarter({
                                                 aria-label={t("automations.fields.removeDevice")}
                                                 title={t("automations.fields.removeDevice")}
                                                 onClick={() =>
-                                                    pick(mirrored.filter((_, index) => index !== at))
+                                                    pick(
+                                                        mirrored.filter((_, index) => index !== at)
+                                                    )
                                                 }
                                             >
                                                 <X className="size-4" />

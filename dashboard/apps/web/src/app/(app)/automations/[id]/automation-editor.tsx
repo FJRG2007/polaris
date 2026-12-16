@@ -324,14 +324,12 @@ function Loaded({
     const issues = useMemo(
         () => [
             ...core.automationIssues(graph, { automationId: detail.id }),
-            ...appWarnings.map(
-                (warning): core.AutomationIssue => ({
-                    severity: "warning",
-                    code: "appWarning",
-                    text: warning.text,
-                    ...(warning.node ? { node: warning.node } : {})
-                })
-            )
+            ...appWarnings.map((warning): core.AutomationIssue => ({
+                severity: "warning",
+                code: "appWarning",
+                text: warning.text,
+                ...(warning.node ? { node: warning.node } : {})
+            }))
         ],
         [graph, detail.id, appWarnings]
     );

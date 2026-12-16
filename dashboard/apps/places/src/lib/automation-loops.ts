@@ -199,7 +199,10 @@ export function rings(rules: readonly LoopRule[]): Ring[] {
         })();
         if (!starts && !sentBothWays) continue;
         const members = rules.filter((rule) => inside.has(rule.id));
-        found.push({ ids: members.map((rule) => rule.id), names: members.map((rule) => rule.name) });
+        found.push({
+            ids: members.map((rule) => rule.id),
+            names: members.map((rule) => rule.name)
+        });
     }
     return found;
 }

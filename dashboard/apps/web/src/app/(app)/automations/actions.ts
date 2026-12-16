@@ -37,7 +37,12 @@ import { listAdministeredOrgs } from "@/lib/orgs/org-service";
 import { mayEditShelf, type Shelf } from "@/lib/automations/runner";
 
 type Result<T = object> =
-    ({ ok: true } & T) | { ok: false; error: string; problems?: readonly (core.GraphProblem | core.AutomationIssue)[] };
+    | ({ ok: true } & T)
+    | {
+          ok: false;
+          error: string;
+          problems?: readonly (core.GraphProblem | core.AutomationIssue)[];
+      };
 
 async function actor(): Promise<RunActor> {
     const user = await requirePermission("automations.use");
@@ -124,7 +129,14 @@ export async function getAutomationAction(
         const unnamed = core.LOCALES.some(
             (locale) => translate(locale, "automations.create.untitled") === found.name
         );
-        const automation = { ...found, appNodes, eventApps, appSteps, appEvents: appEventViews, unnamed };
+        const automation = {
+            ...found,
+            appNodes,
+            eventApps,
+            appSteps,
+            appEvents: appEventViews,
+            unnamed
+        };
         const shelf = await service.shelfOf(parsed.data);
         return {
             ok: true,
@@ -146,7 +158,10 @@ async function availableTemplates(): Promise<core.AutomationTemplate[]> {
         appEvents.eventApps(user).catch(() => []),
         appEvents.appEventViews(user).catch(() => [])
     ]);
-    return core.availableTemplates(apps, events.map((event) => event.name));
+    return core.availableTemplates(
+        apps,
+        events.map((event) => event.name)
+    );
 }
 
 /** An app template as the gallery shows it, in the reader's language. */
@@ -180,7 +195,9 @@ export async function creatableShelvesAction(): Promise<
         const locale = await getLocale();
         const appTemplates = templates.flatMap((key) => {
             const view = core.appTemplateView(key, locale);
-            return view ? [{ key, app: view.app, name: view.name, description: view.description }] : [];
+            return view
+                ? [{ key, app: view.app, name: view.name, description: view.description }]
+                : [];
         });
         return { ok: true, orgs, openOrgId, templates, appTemplates };
     } catch (caught) {
@@ -432,7 +449,10 @@ export async function listHookDeliveriesAction(
     const parsed = hookNode.safeParse([automationId, nodeId]);
     if (!parsed.success) return invalid();
     try {
-        return { ok: true, deliveries: await hooks.listHookDeliveries(await actor(), ...parsed.data) };
+        return {
+            ok: true,
+            deliveries: await hooks.listHookDeliveries(await actor(), ...parsed.data)
+        };
     } catch (caught) {
         return failure(caught);
     }
@@ -448,7 +468,10 @@ export async function listFormSubmissionsAction(
     const parsed = formList.safeParse([automationId, nodeId, spam]);
     if (!parsed.success) return invalid();
     try {
-        return { ok: true, submissions: await hooks.listFormSubmissions(await actor(), ...parsed.data) };
+        return {
+            ok: true,
+            submissions: await hooks.listFormSubmissions(await actor(), ...parsed.data)
+        };
     } catch (caught) {
         return failure(caught);
     }
@@ -558,7 +581,10 @@ export async function getRunAction(
     const parsed = id.safeParse(runId);
     if (!parsed.success) return invalid();
     try {
-        const [run, locale] = await Promise.all([history.getRun(await actor(), parsed.data), getLocale()]);
+        const [run, locale] = await Promise.all([
+            history.getRun(await actor(), parsed.data),
+            getLocale()
+        ]);
         // The words of the app steps and events it ran, so the screen names them without the editor.
         return { ok: true, run, appWords: appWordsFor(run.graph, locale) };
     } catch (caught) {
@@ -1142,7 +1168,9 @@ export async function alertTopicChoicesAction(
         if (!parsed.success) return { items: [], next: null };
         const { addressChoices } = await import("@/lib/alerts/addresses");
         const all = await addressChoices(user.id, parsed.data.ids ? "" : parsed.data.query);
-        const items = parsed.data.ids ? all.filter((one) => parsed.data.ids?.includes(one.id)) : all;
+        const items = parsed.data.ids
+            ? all.filter((one) => parsed.data.ids?.includes(one.id))
+            : all;
         return { items, next: null };
     } catch {
         return { items: [], next: null };
@@ -1196,12 +1224,19 @@ async function templateWords(template: core.AutomationTemplate): Promise<core.Te
     const params = core.templateParams(template);
     const own = core.appTemplateView(template, await getLocale());
     if (own) {
-        const fill = (text: string) => text.replace(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g, (whole, name: string) => params[name] ?? whole);
+        const fill = (text: string) =>
+            text.replace(
+                /\{([a-zA-Z][a-zA-Z0-9]*)\}/g,
+                (whole, name: string) => params[name] ?? whole
+            );
         return { title: fill(own.noticeTitle), body: fill(own.noticeBody) };
     }
     const t = await getTranslations("automations");
     const key = template as core.BuiltInTemplate;
-    return { title: t(`templates.${key}.noticeTitle`, params), body: t(`templates.${key}.noticeBody`, params) };
+    return {
+        title: t(`templates.${key}.noticeTitle`, params),
+        body: t(`templates.${key}.noticeBody`, params)
+    };
 }
 
 const packageActionsRequestSchema = z

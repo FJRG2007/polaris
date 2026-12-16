@@ -14,7 +14,11 @@ export async function loopWarnings(input: {
     readonly automationId: string;
     readonly name: string;
     readonly graph: unknown;
-    readonly others: readonly { readonly id: string; readonly name: string; readonly graph: unknown }[];
+    readonly others: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly graph: unknown;
+    }[];
 }): Promise<{ text: string }[]> {
     const mine = ruleOfGraph(input.automationId, input.name, input.graph);
     if (!mine) return [];

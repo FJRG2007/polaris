@@ -27,7 +27,14 @@ function graphOf(listen: string, flip: string) {
             id: "trig1",
             type: nodes.triggerNodeType("change"),
             typeVersion: 1,
-            config: { kind: "change", deviceId: listen, attribute: "state", from: "", to: "", placeId: PLACE }
+            config: {
+                kind: "change",
+                deviceId: listen,
+                attribute: "state",
+                from: "",
+                to: "",
+                placeId: PLACE
+            }
         },
         {
             id: "step1",
@@ -47,7 +54,9 @@ describe("the editor's loop warning", () => {
             automationId: "porch",
             name: "Porch light",
             graph: graphOf("porch-light", "hall-light"),
-            others: [{ id: "hall", name: "Hall light", graph: graphOf("hall-light", "porch-light") }]
+            others: [
+                { id: "hall", name: "Hall light", graph: graphOf("hall-light", "porch-light") }
+            ]
         });
         expect(found).toEqual([
             {
@@ -62,11 +71,13 @@ describe("the editor's loop warning", () => {
             automationId: "porch",
             name: "Porch light",
             graph: graphOf("porch-light", "hall-light"),
-            others: [{ id: "hall", name: "Hall light", graph: graphOf("hall-light", "porch-light") }]
+            others: [
+                { id: "hall", name: "Hall light", graph: graphOf("hall-light", "porch-light") }
+            ]
         });
         expect(found).toEqual([
             {
-                text: "Esta automatización y \"Hall light\" podrían activarse sin fin unas a otras en bucle. Añade una condición a una de ellas."
+                text: 'Esta automatización y "Hall light" podrían activarse sin fin unas a otras en bucle. Añade una condición a una de ellas.'
             }
         ]);
     });
