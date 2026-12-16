@@ -20,6 +20,7 @@ mod gpu;
 mod handlers;
 mod host_security;
 mod http;
+mod legs;
 mod networks;
 mod packages;
 mod security;
@@ -72,6 +73,9 @@ fn main() {
         config.mount_root.display(),
         config.deploy_root.display(),
     );
+
+    let legs_file = config.legs_file();
+    std::thread::spawn(move || legs::restore(&legs_file));
 
     let state = Arc::new(AppState::new(config, token));
     if let Err(e) = server::run(state) {

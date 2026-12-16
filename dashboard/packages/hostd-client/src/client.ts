@@ -355,6 +355,29 @@ export class HostdClient {
     }
 
     /**
+     * Bring the host to exactly these legs: VLAN subinterfaces on its LAN
+     * interface so Polaris sits on the isolated networks the router serves.
+     * `{ update: true }` from a daemon that predates the call; a refusal throws
+     * with the daemon's sentence.
+     */
+    public async setNetworkLegs(
+        legs: ReadonlyArray<{ vlan: number; address: string; prefix: number }>
+    ): Promise<HostdLegsReport | { update: true }> {
+        const response = await this.call("POST", "/v1/host/legs", JSON.stringify({ legs }));
+        if (response.status === 404 || response.status === 501) return { update: true };
+        if (response.status !== 200) throw new Error(response.body.trim() || `hostd legs failed (${response.status})`);
+        return JSON.parse(response.body) as HostdLegsReport;
+    }
+
+    /** The legs the host holds, its LAN interface and that interface's MAC. Null from an older daemon. */
+    public async networkLegs(): Promise<HostdLegsReport | null> {
+        const response = await this.call("GET", "/v1/host/legs");
+        if (response.status === 404 || response.status === 501) return null;
+        if (response.status !== 200) throw new Error(`hostd legs reading failed (${response.status})`);
+        return JSON.parse(response.body) as HostdLegsReport;
+    }
+
+    /**
      * Every UPS on this host's USB bus with its NUT variables. Null from a
      * daemon that predates the call; `available: false` from one whose image
      * has no NUT yet.
@@ -1029,6 +1052,13 @@ function isHealth(value: unknown): value is HostdHealth {
         "systemd",
         "autoUpdate"
     ].every((key) => typeof flags[key] === "boolean");
+}
+
+/** What a daemon reports about its legs. */
+export interface HostdLegsReport {
+    parent: string;
+    mac: string | null;
+    legs: Array<{ vlan: number; name: string; address: string; prefix: number }>;
 }
 
 /** One UPS a host daemon found on its USB bus. */

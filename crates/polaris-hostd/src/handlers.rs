@@ -291,6 +291,8 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("POST", "/v1/host/security") => host_security_run(req, body),
         ("GET", "/v1/host/gpu") => host_gpu(),
         ("GET", "/v1/host/addresses") => host_addresses(),
+        ("GET", "/v1/host/legs") => host_legs_read(),
+        ("POST", "/v1/host/legs") => host_legs_apply(state, req, body),
         ("GET", "/v1/ups") => ups_list(),
         ("POST", "/v1/ups/snmp") => ups_snmp(req, body),
         ("POST", "/v1/ups/snmp/set") => ups_snmp_set(req, body),
@@ -1409,6 +1411,36 @@ fn host_addresses() -> Response {
     match addresses::read() {
         Some(list) => Response::json(200, "OK", &serde_json::json!({ "addresses": list })),
         None => Response::text(502, "Bad Gateway", "could not read the host's addresses"),
+    }
+}
+
+/// The legs this host holds on isolated networks (see `legs`).
+fn host_legs_read() -> Response {
+    match crate::legs::read() {
+        Ok(report) => Response::json(200, "OK", &serde_json::to_value(&report).unwrap_or_default()),
+        Err(msg) => Response::text(502, "Bad Gateway", &msg),
+    }
+}
+
+/// Bring the host to exactly the legs listed, and keep them across a reboot.
+/// A set that would cut the server off is refused whole.
+fn host_legs_apply<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let request: crate::legs::LegsRequest = match serde_json::from_slice(&raw) {
+        Ok(r) => r,
+        Err(_) => return Response::bad_request("invalid legs request"),
+    };
+    match crate::legs::apply(&request.legs) {
+        Ok(report) => {
+            if let Err(e) = crate::legs::save(&state.config.legs_file(), &request.legs) {
+                eprintln!("polaris-hostd: legs not saved: {e}");
+            }
+            Response::json(200, "OK", &serde_json::to_value(&report).unwrap_or_default())
+        }
+        Err(msg) => Response::text(422, "Unprocessable Entity", &msg),
     }
 }
 

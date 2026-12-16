@@ -23,13 +23,13 @@ import { z } from "zod";
 import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
 import {
     cidrsOverlap,
-    dhcpRange,
     firstHost,
     isHostOf,
     ipv4ToNumber,
     isUsableCidr,
     normalizeCidr
 } from "@/lib/vpn/networks";
+import { legAddress, poolRanges, reachesByDefault } from "./legs";
 
 export const MAX_NETWORKS = 16;
 export const NETWORK_ROLES = ["trusted", "guest", "iot"] as const;
@@ -136,7 +136,11 @@ export const networkSchema = z
             .refine((value) => value === "" || DOMAIN.test(value), "badDomain")
             .default(""),
         ntpServer: address.or(z.literal("")).default(""),
-        reservations: z.array(reservationSchema).max(MAX_RESERVATIONS).default([])
+        reservations: z.array(reservationSchema).max(MAX_RESERVATIONS).default([]),
+        /** Polaris holds an address on this network (a leg), so Places reaches its devices. */
+        polarisReach: z.boolean().default(false),
+        /** The address Polaris takes there; null picks the first free one after the router's. */
+        polarisAddress: z.string().trim().regex(IPV4, "badAddress").nullable().default(null)
     })
     .superRefine((value, context) => {
         const issue = (message: string, path: (string | number)[]) =>
@@ -164,6 +168,14 @@ export const networkSchema = z
             if (earlier.some((other) => other.address === one.address))
                 issue("addressTaken", ["reservations", index, "address"]);
         });
+        if (
+            value.polarisAddress !== null &&
+            (!isHostOf(value.cidr, value.polarisAddress) || value.polarisAddress === value.gateway)
+        )
+            issue("badLegAddress", ["polarisAddress"]);
+        const leg = legAddress(value);
+        if (leg && value.reservations.some((one) => one.address === leg))
+            issue("legReserved", ["polarisAddress"]);
         if (value.wifi?.bands.includes("6g") && value.wifi.security !== "wpa3")
             issue("sixNeedsWpa3", ["wifi", "bands"]);
     });
@@ -173,9 +185,15 @@ export const networkPlanSchema = z
     .object({
         bridge: port.default("bridge"),
         trunkPorts: z.array(port).max(32),
+        /** The router port the Polaris server is plugged into, tagged for every reached network. */
+        serverPort: port.nullable().default(null),
         networks: z.array(networkSchema).max(MAX_NETWORKS)
     })
     .superRefine((plan, context) => {
+        if (plan.serverPort && plan.trunkPorts.includes(plan.serverPort))
+            context.addIssue({ code: "custom", message: "portTaken", path: ["serverPort"] });
+        if (plan.networks.some((one) => one.polarisReach) && !plan.serverPort)
+            context.addIssue({ code: "custom", message: "serverPortNeeded", path: ["serverPort"] });
         plan.networks.forEach((one, index) => {
             const earlier = plan.networks.slice(0, index);
             if (earlier.some((other) => other.vlan === one.vlan))
@@ -199,6 +217,7 @@ export const networkPlanSchema = z
             for (const name of one.accessPorts) {
                 if (
                     plan.trunkPorts.includes(name) ||
+                    plan.serverPort === name ||
                     earlier.some((other) => other.accessPorts.includes(name))
                 )
                     context.addIssue({
@@ -224,7 +243,8 @@ const PLAN_PROBLEMS = [
     "subnetOverlap",
     "portTaken",
     "duplicate",
-    "oneHomeAutomation"
+    "oneHomeAutomation",
+    "serverPortNeeded"
 ] as const;
 
 /** What stops a draft from being applied, said about the network it is on. */
@@ -242,7 +262,12 @@ export function planProblem(
     };
 }
 
-export const EMPTY_NETWORK_PLAN: NetworkPlan = { bridge: "bridge", trunkPorts: [], networks: [] };
+export const EMPTY_NETWORK_PLAN: NetworkPlan = {
+    bridge: "bridge",
+    trunkPorts: [],
+    serverPort: null,
+    networks: []
+};
 
 /** The suggested home automation network: its own VLAN and subnet, internet off. */
 export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNetwork {
@@ -273,7 +298,9 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         dnsServers: [],
         domain: "",
         ntpServer: "",
-        reservations: []
+        reservations: [],
+        polarisReach: reachesByDefault("iot"),
+        polarisAddress: null
     };
 }
 
@@ -357,7 +384,11 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
         add("/interface/bridge/vlan", key, {
             bridge,
             "vlan-ids": String(network.vlan),
-            tagged: [bridge, ...plan.trunkPorts].join(","),
+            tagged: [
+                bridge,
+                ...plan.trunkPorts,
+                ...(plan.serverPort && network.polarisReach ? [plan.serverPort] : [])
+            ].join(","),
             ...(network.accessPorts.length ? { untagged: network.accessPorts.join(",") } : {})
         });
         add("/ip/address", key, {
@@ -366,8 +397,7 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
         });
         add("/interface/list/member", key, { list: "LAN", interface: names.vlanInterface });
         if (network.dhcp) {
-            const range = network.pool ?? dhcpRange(network.cidr);
-            add("/ip/pool", key, { name: names.pool, ranges: `${range.first}-${range.last}` });
+            add("/ip/pool", key, { name: names.pool, ranges: poolRanges(network) });
             add("/ip/dhcp-server", key, {
                 name: names.dhcpServer,
                 interface: names.vlanInterface,
@@ -460,6 +490,15 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
                     action: "accept"
                 });
             }
+            // Polaris's own address on this network: devices answer it, nothing else opens.
+            const leg = legAddress(network);
+            if (leg)
+                add(filter, `${key}:leg`, {
+                    chain: "forward",
+                    "in-interface": vlanInterface,
+                    "dst-address": leg,
+                    action: "accept"
+                });
             add(filter, `${key}:lan`, {
                 chain: "forward",
                 "in-interface": vlanInterface,

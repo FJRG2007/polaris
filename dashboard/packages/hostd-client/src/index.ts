@@ -7,6 +7,7 @@
 export {
     HostdClient,
     type HostdSnmpSource,
+    type HostdLegsReport,
     type HostdUpsDevice,
     type HostdUpsList,
     type HostdUpsReading,

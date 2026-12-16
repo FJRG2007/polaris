@@ -144,6 +144,7 @@ describe("a network plan", () => {
         expect(
             networkPlanSchema.safeParse({
                 ...plan,
+                serverPort: "ether8",
                 networks: [
                     ...plan.networks.map((one) => ({ ...one, homeAutomation: false })),
                     suggested

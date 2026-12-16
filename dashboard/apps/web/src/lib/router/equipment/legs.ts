@@ -1,0 +1,86 @@
+/**
+ * Legs: the address Polaris holds on an isolated network so Places reaches the
+ * devices there as if they were on the server's own LAN.
+ *
+ * Pure: the address a network gives Polaris, the DHCP pool that leaves it out,
+ * the set the host daemon is asked for, and the server's port found by its MAC.
+ */
+
+import { dhcpRange } from "@/lib/vpn/networks";
+import type { NetworkPlan, RouterNetwork } from "./networks";
+
+type Reach = Pick<RouterNetwork, "cidr" | "gateway" | "polarisReach" | "polarisAddress" | "pool">;
+
+function toNumber(address: string): number {
+    return address.split(".").reduce((sum, part) => sum * 256 + Number(part), 0);
+}
+
+function toAddress(value: number): string {
+    return [24, 16, 8, 0].map((shift) => Math.floor(value / 2 ** shift) % 256).join(".");
+}
+
+function prefixOf(cidr: string): number {
+    return Number(cidr.split("/")[1] ?? 24);
+}
+
+/** Whether Polaris gets a leg on a new network of this role: devices it drives, not guests. */
+export function reachesByDefault(role: RouterNetwork["role"]): boolean {
+    return role === "iot";
+}
+
+/**
+ * The address Polaris holds on the network: the one chosen, else the first host
+ * after the router's own. Null when the network is not reached.
+ */
+export function legAddress(network: Reach): string | null {
+    if (!network.polarisReach) return null;
+    if (network.polarisAddress) return network.polarisAddress;
+    const base = toNumber(network.cidr.split("/")[0]!);
+    const size = 2 ** (32 - prefixOf(network.cidr));
+    const gateway = toNumber(network.gateway);
+    for (let offset = 1; offset < size - 1; offset += 1)
+        if (base + offset !== gateway) return toAddress(base + offset);
+    return null;
+}
+
+/** The DHCP ranges of a network, with the Polaris address taken out so it is never leased. */
+export function poolRanges(network: Reach): string {
+    const { first, last } = network.pool ?? dhcpRange(network.cidr);
+    const leg = legAddress(network);
+    const [from, to] = [toNumber(first), toNumber(last)];
+    const at = leg ? toNumber(leg) : -1;
+    if (at < from || at > to) return `${first}-${last}`;
+    const parts: string[] = [];
+    if (at > from) parts.push(`${first}-${toAddress(at - 1)}`);
+    if (at < to) parts.push(`${toAddress(at + 1)}-${last}`);
+    return parts.join(",");
+}
+
+export interface LegSpec {
+    readonly vlan: number;
+    readonly address: string;
+    readonly prefix: number;
+}
+
+/** What the host daemon is asked to hold: one leg per reached network. */
+export function legSpecs(plan: Pick<NetworkPlan, "networks">): LegSpec[] {
+    return plan.networks.flatMap((network) => {
+        const address = legAddress(network);
+        return address ? [{ vlan: network.vlan, address, prefix: prefixOf(network.cidr) }] : [];
+    });
+}
+
+/** The router port a host with this MAC sits behind, from the bridge's host table. */
+export function serverPortByMac(
+    hosts: readonly { "mac-address"?: string; "on-interface"?: string; local?: string }[],
+    mac: string
+): string | null {
+    const wanted = mac.trim().toLowerCase();
+    const found = hosts.find(
+        (host) =>
+            (host["mac-address"] ?? "").toLowerCase() === wanted &&
+            host.local !== "true" &&
+            host["on-interface"]
+    );
+    return found?.["on-interface"] ?? null;
+}

@@ -17,6 +17,7 @@ import type { Transport } from "./transport";
 import type { UnifiController } from "./unifi";
 import { getHostLanIp } from "@/lib/host-address";
 import { controllerAddress } from "./controller-service";
+import { applyLegs, detectServerPort, type LegResult, type ServerPortGuess } from "./leg-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
@@ -369,6 +370,8 @@ export interface ApplyResult {
     readonly router: RouterApplyOutcome;
     /** Controllers whose Wi-Fi could not be brought in line, by name. */
     readonly wifiFailed: readonly string[];
+    /** What happened to Polaris's own legs on the host: see `LegOutcome`. */
+    readonly legs: LegResult;
 }
 
 export async function applyNetworkPlan(
@@ -403,6 +406,7 @@ export async function applyNetworkPlan(
         }
         await setSetting(planKey(stored.id), JSON.stringify(plan));
         await setSetting(wifiKey(stored.id), sealText(JSON.stringify(passwords)));
+        const legs = await applyLegs(plan, previous);
 
         const wifiFailed: string[] = [];
         for (const controller of (await storedEquipment()).filter((one) => one.kind === "unifi")) {
@@ -427,7 +431,7 @@ export async function applyNetworkPlan(
                 wifiFailed.push(controller.name);
             }
         }
-        return { router: outcome, wifiFailed };
+        return { router: outcome, wifiFailed, legs };
     });
 }
 
@@ -464,4 +468,18 @@ export async function readWanPlan(routerId: string): Promise<WanPlan> {
     const router = await findEquipment(routerId);
     if (router.kind !== "routeros") throw new EquipmentRefusal("missing");
     return storedWan(routerId);
+}
+
+/** The router port the Polaris server is behind, found by the MAC of its LAN interface. */
+export async function guessServerPort(
+    routerId: string,
+    transport?: Transport
+): Promise<ServerPortGuess> {
+    const stored = await findEquipment(routerId);
+    if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
+    try {
+        return await detectServerPort(routerOf(stored, transport));
+    } catch (error) {
+        throw refusalFrom(error);
+    }
 }
