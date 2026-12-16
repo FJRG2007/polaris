@@ -241,10 +241,17 @@ const OFF: Omit<ControllerView, "lanAddress" | "canRun"> = {
     equipmentId: null
 };
 
-/** What the dashboard dials the controller on: the host, as deployed apps are. */
+/**
+ * What the dashboard dials the controller on: the host's own LAN address first.
+ * The public address only works through a port forward and a router that hairpins
+ * it, which a new router has neither of - the controller then sat in "starting"
+ * forever while it was up. The deploy dial host is the fallback, for an install
+ * that sets it on purpose.
+ */
 async function dialTarget(): Promise<{ scheme: "https"; host: string; port: number }> {
+    const configured = (process.env.POLARIS_APP_DIAL_HOST ?? "").trim();
     const { localDialHost } = await import("@/lib/deploy/dial");
-    const host = (await localDialHost()) ?? (await getHostLanIp());
+    const host = configured || (await getHostLanIp()) || (await localDialHost());
     if (!host) throw new EquipmentRefusal("unreachable");
     return { scheme: "https", host, port: CONTROLLER_PORT };
 }

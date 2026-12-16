@@ -233,7 +233,7 @@ describe("running the controller", () => {
             expect.objectContaining({ override_inform_host: true })
         ]);
         const listed = await service.listEquipment();
-        expect(listed).toEqual([expect.objectContaining({ kind: "unifi", managed: true, host: "host.docker.internal", port: 8443 })]);
+        expect(listed).toEqual([expect.objectContaining({ kind: "unifi", managed: true, host: "192.168.88.10", port: 8443 })]);
         expect(JSON.stringify(listed)).not.toContain(setup.password!);
 
         await controllerService.removeAnyEquipment(listed[0]!.id);

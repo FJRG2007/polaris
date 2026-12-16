@@ -552,8 +552,8 @@
             "useAddress": "Use {address}"
         },
         "advanced": "Advanced",
-        "poolFirst": "Range start",
-        "poolLast": "Range end",
+        "poolFirst": "First address",
+        "poolLast": "Last address",
         "poolAuto": "Automatic",
         "poolHint": "Leave both empty to hand out the usual range of the subnet.",
         "leaseTime": "Lease time",
