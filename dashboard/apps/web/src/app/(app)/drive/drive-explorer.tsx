@@ -20,6 +20,8 @@
  */
 
 import Link from "next/link";
+import { GUARD_ANSWER_HEADER, isGatewayFailure } from "@polaris/core/instance-fallback";
+import { desktopBridge } from "@/lib/desktop-bridge";
 import { FilesView } from "./files-view";
 import { EncryptedView } from "./encrypted/encrypted-view";
 import { useEncryptedLocation } from "./encrypted/use-encrypted-location";
@@ -176,6 +178,8 @@ function listingsEqual(a: DriveEntry[], b: DriveEntry[]): boolean {
     return true;
 }
 
+/** How long a batch upload waits after a file lands before reading the folder again. */
+const UPLOAD_REFRESH_MS = 700;
 export function DriveExplorer({
     connections,
     connectionId,
@@ -510,8 +514,28 @@ export function DriveExplorer({
                     signal,
                     cache: "no-store"
                 });
-                const body = await res.json();
+                // An answer that is not the listing - the edge's own browser check
+                // or block page, a proxy's error - is an answer, not a dropped
+                // connection: said as what it is, so the reader reloads rather
+                // than hunting for a network fault (BUG-0401).
+                const body = await res.json().catch(() => null);
                 if (signal.aborted) return;
+                if (body === null) {
+                    const guard = res.headers.get(GUARD_ANSWER_HEADER);
+                    if (isGatewayFailure(res.status, guard)) throw new Error(`HTTP ${res.status}`);
+                    setEntries([]);
+                    setError({
+                        reason: guard
+                            ? t("explorer.guardAnswered", {
+                                  surface: desktopBridge() ? "app" : "browser"
+                              })
+                            : t("explorer.readFailed"),
+                        hint: null,
+                        detail: `HTTP ${res.status}`,
+                        retryable: true
+                    });
+                    return;
+                }
                 if (body.needsSmbShare) {
                     setEntries([]);
                     setNeedsSmbShare(true);
@@ -664,6 +688,24 @@ export function DriveExplorer({
         return planUploads(items, decisions, renamed);
     }
 
+    // Several files are sent one after another; each lands in the listing as it
+    // finishes rather than all at once when the last one does. Throttled, so a
+    // folder of a thousand small files is a refresh a moment, not one per file.
+    const uploadRefresh = useRef<ReturnType<typeof setTimeout> | null>(null);
+    function refreshDuringUpload() {
+        if (uploadRefresh.current) return;
+        uploadRefresh.current = setTimeout(() => {
+            uploadRefresh.current = null;
+            void latestLoad.current();
+        }, UPLOAD_REFRESH_MS);
+    }
+    useEffect(
+        () => () => {
+            if (uploadRefresh.current) clearTimeout(uploadRefresh.current);
+        },
+        []
+    );
+
     async function onUpload(items: UploadItem[]) {
         if (!connectionId || items.length === 0) return;
         setUploading(true);
@@ -679,7 +721,11 @@ export function DriveExplorer({
         } finally {
             setUploading(false);
             if (fileInput.current) fileInput.current.value = "";
-            void load();
+            if (uploadRefresh.current) {
+                clearTimeout(uploadRefresh.current);
+                uploadRefresh.current = null;
+            }
+            void latestLoad.current();
         }
     }
 
@@ -702,7 +748,11 @@ export function DriveExplorer({
             const sent = await sendFile(`/api/drive/upload?${query.toString()}`, step.file, {
                 name: step.relPath
             });
-            if (sent.ok || sent.problem === "stopped") return true;
+            if (sent.ok) {
+                if (batch) refreshDuringUpload();
+                return true;
+            }
+            if (sent.problem === "stopped") return true;
             const clash = sent.status === 409 ? conflictIn(sent.body) : null;
             if (clash) {
                 const answers = await conflicts.ask({ clashes: [clash], batch, late: true });
