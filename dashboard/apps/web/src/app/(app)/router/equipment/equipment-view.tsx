@@ -3,7 +3,7 @@
 /**
  * The router, the access points and switches it manages natively, and the
  * UniFi controller when the operator still runs one - each with its live
- * state: the router's ports (SFP cages marked), its internet lines and which
+ * state: the router's ports as a front panel, its internet lines and which
  * one carries traffic now; the natively managed devices' adoption and clients;
  * the controller's devices with their state and clients, and its Wi-Fi
  * networks. The list paints from the last answer at once; each device's state
@@ -17,6 +17,7 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { WanPanel } from "./wan-panel";
+import { PortGrid, type PortRole } from "./port-grid";
 import { ReadFailure } from "../read-failure";
 import { NetworksPanel } from "./networks-panel";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
@@ -28,15 +29,20 @@ import type { UnifiStatus } from "@/lib/router/equipment/unifi";
 import type { RosStatus } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
+    Clock,
+    Cpu,
     ExternalLink,
     KeyRound,
     Loader2,
+    MemoryStick,
     Plus,
     RefreshCw,
     Router,
     Server,
+    Tag,
     Trash2,
-    Wifi
+    Wifi,
+    type LucideIcon
 } from "lucide-react";
 import type { EquipmentReading } from "@/lib/router/equipment/service";
 import { providerOf } from "@/lib/router/equipment/providers";
@@ -420,13 +426,10 @@ function EquipmentCard({
                 ) : reading.ok ? (
                     reading.reading.kind === "routeros" ? (
                         <>
-                            <RouterStatusView status={reading.reading.status} t={t} />
-                            <WanPanel routerId={item.id} status={reading.reading.status} />
-                            <NetworksPanel
+                            <RouterBody
                                 routerId={item.id}
-                                ports={reading.reading.status.ports
-                                    .filter((port) => !port.disabled)
-                                    .map((port) => port.name)}
+                                status={reading.reading.status}
+                                t={t}
                             />
                         </>
                     ) : (
@@ -439,14 +442,76 @@ function EquipmentCard({
     );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Stat({
+    icon: Icon,
+    label,
+    value,
+    percent
+}: {
+    icon: LucideIcon;
+    label: string;
+    value: string;
+    /** Fills a thin bar under the value, for a load. */
+    percent?: number | null;
+}) {
     return (
-        <div className="flex min-w-0 flex-col">
-            <span className="text-xs text-muted-foreground">{label}</span>
-            <span className="truncate text-sm" title={value}>
-                {value || "-"}
-            </span>
+        <div className="flex min-w-0 items-center gap-2.5 px-3 py-2">
+            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="flex min-w-0 flex-1 flex-col">
+                <span className="text-xs text-muted-foreground">{label}</span>
+                <span className="truncate text-sm font-medium tabular-nums" title={value}>
+                    {value || "-"}
+                </span>
+                {percent != null ? (
+                    <span aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
+                        <span
+                            className="block h-full rounded-full bg-primary"
+                            style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
+                        />
+                    </span>
+                ) : null}
+            </div>
         </div>
+    );
+}
+
+/** The router: its figures, its front panel, its lines and its networks, each read for itself. */
+function RouterBody({ routerId, status, t }: { routerId: string; status: RosStatus; t: Translate }) {
+    const wan = useVpnRead(
+        `router:equipment:wan:${routerId}`,
+        () => actions.readWanPlanAction({ id: routerId }),
+        t("errors.generic")
+    );
+    const networks = useVpnRead(
+        `router:equipment:networks:${routerId}`,
+        () => actions.readNetworkPlanAction({ id: routerId }),
+        t("errors.generic")
+    );
+    const roles: Record<string, PortRole> = {};
+    for (const one of networks.data?.plan.networks ?? [])
+        for (const name of one.accessPorts) roles[name] = "lan";
+    for (const name of networks.data?.plan.trunkPorts ?? []) roles[name] = "trunk";
+    for (const one of status.wans) if (one.interface) roles[one.interface] = "wan";
+    for (const one of wan.data?.wan.lines ?? []) roles[one.interface] = "wan";
+    const connected = status.ports.filter((port) => port.running && !port.disabled).length;
+    return (
+        <>
+            <RouterStatusView status={status} t={t} />
+            <section className="flex min-w-0 flex-col gap-2">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <h3 className="text-sm font-medium">{t("ports")}</h3>
+                    <span className="text-xs text-muted-foreground">
+                        {t("equipment.portsConnected", {
+                            connected,
+                            total: status.ports.length
+                        })}
+                    </span>
+                </div>
+                <PortGrid ports={status.ports} roles={roles} label={t("ports")} />
+            </section>
+            <WanPanel routerId={routerId} status={status} />
+            <NetworksPanel routerId={routerId} ports={status.ports} />
+        </>
     );
 }
 
@@ -455,81 +520,28 @@ function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
         status.memoryUsed !== null && status.memoryTotal
             ? `${formatBytes(status.memoryUsed)} / ${formatBytes(status.memoryTotal)}`
             : "";
+    const memoryPercent =
+        status.memoryUsed !== null && status.memoryTotal
+            ? (status.memoryUsed / status.memoryTotal) * 100
+            : null;
     return (
-        <>
-            <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-5">
-                <Fact label={t("equipment.model")} value={status.board} />
-                <Fact label={t("equipment.version")} value={status.version} />
-                <Fact label={t("equipment.uptime")} value={status.uptime} />
-                <Fact
-                    label={t("equipment.cpu")}
-                    value={status.cpuLoad === null ? "" : `${status.cpuLoad}%`}
-                />
-                <Fact label={t("equipment.memory")} value={memory} />
-            </div>
-            <section className="flex min-w-0 flex-col gap-2">
-                <h3 className="text-sm font-medium">{t("equipment.lines")}</h3>
-                {status.wans.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("equipment.noLines")}</p>
-                ) : (
-                    <ul className="flex min-w-0 flex-col gap-1">
-                        {status.wans.map((wan) => (
-                            <li
-                                key={`${wan.interface}-${wan.gateway}`}
-                                className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
-                            >
-                                <span className="font-mono">{wan.interface || "-"}</span>
-                                <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
-                                    {wan.address ?? ""} {wan.gateway ? `-> ${wan.gateway}` : ""}
-                                </span>
-                                <ui.Badge variant={wan.active ? "success" : "neutral"}>
-                                    {wan.active
-                                        ? t("equipment.lineActive")
-                                        : wan.status || t("equipment.lineStandby")}
-                                </ui.Badge>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </section>
-            <section className="flex min-w-0 flex-col gap-2">
-                <h3 className="text-sm font-medium">{t("ports")}</h3>
-                <ul className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-                    {status.ports.map((port) => (
-                        <li
-                            key={port.name}
-                            className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border p-2"
-                            title={port.comment || port.name}
-                        >
-                            <span className="flex min-w-0 items-center gap-1.5">
-                                <span
-                                    aria-hidden
-                                    className={ui.cn(
-                                        "size-2 shrink-0 rounded-full",
-                                        port.disabled
-                                            ? "bg-muted"
-                                            : port.running
-                                              ? "bg-success"
-                                              : "bg-muted-foreground"
-                                    )}
-                                />
-                                <span className="truncate font-mono text-xs" title={port.name}>
-                                    {port.name}
-                                </span>
-                                {port.cage ? <ui.Badge>{port.cage}</ui.Badge> : null}
-                            </span>
-                            <span className="truncate text-xs text-muted-foreground">
-                                {port.disabled
-                                    ? t("equipment.portDisabled")
-                                    : port.running
-                                      ? port.addresses.join(", ") || t("connected")
-                                      : t("noCable")}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            </section>
-        </>
+        <div className="grid min-w-0 grid-cols-2 divide-border rounded-md border border-border bg-background sm:grid-cols-3 lg:grid-cols-5 lg:divide-x">
+            <Stat icon={Router} label={t("equipment.model")} value={status.board} />
+            <Stat icon={Tag} label={t("equipment.version")} value={status.version} />
+            <Stat icon={Clock} label={t("equipment.uptime")} value={status.uptime} />
+            <Stat
+                icon={Cpu}
+                label={t("equipment.cpu")}
+                value={status.cpuLoad === null ? "" : `${status.cpuLoad}%`}
+                percent={status.cpuLoad}
+            />
+            <Stat
+                icon={MemoryStick}
+                label={t("equipment.memory")}
+                value={memory}
+                percent={memoryPercent}
+            />
+        </div>
     );
 }
 

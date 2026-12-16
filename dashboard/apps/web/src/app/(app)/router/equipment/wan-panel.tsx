@@ -15,7 +15,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { newNetworkId } from "@/lib/router/equipment/networks";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import type { RosStatus } from "@/lib/router/equipment/routeros";
+import type { RosStatus, RosWan } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import {
@@ -42,17 +42,21 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
     const plan = draft ?? saved;
     const parsed = plan ? wanPlanSchema.safeParse(plan) : null;
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+    const managed = new Set((plan?.lines ?? []).map((one) => one.interface));
+    /** Lines the router already has, that Polaris does not manage yet. */
+    const detected = status.wans.filter((one) => one.interface && !managed.has(one.interface));
     const ports = status.ports.filter((port) => !port.disabled).map((port) => port.name);
 
     function change(lines: RouterWanLine[], mode = plan?.mode ?? "failover") {
         setDraft({ mode, lines });
     }
 
-    function addLine() {
+    /** `from` is a detected line to take over; without it, the first one not managed yet. */
+    function addLine(from?: RosWan) {
         if (!plan || plan.lines.length >= MAX_WANS) return;
         const used = new Set(plan.lines.map((one) => one.probe));
         const taken = new Set(plan.lines.map((one) => one.interface));
-        const wan = status.wans.find((one) => one.interface && !taken.has(one.interface));
+        const wan = from ?? status.wans.find((one) => one.interface && !taken.has(one.interface));
         change([
             ...plan.lines,
             {
@@ -143,7 +147,7 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                     size="sm"
                     variant="outline"
                     aria-disabled={!plan || plan.lines.length >= MAX_WANS}
-                    onClick={addLine}
+                    onClick={() => addLine()}
                 >
                     <Plus className="size-4" aria-hidden />
                     {t("addLine")}
@@ -159,184 +163,213 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                 read.error ? null : (
                     <ui.Skeleton className="h-16 w-full" />
                 )
-            ) : plan.lines.length === 0 ? (
+            ) : plan.lines.length === 0 && detected.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("equipment.wanEmpty")}</p>
             ) : (
-                <ol className="flex min-w-0 flex-col gap-2">
-                    {plan.lines.map((line, index) => {
-                        const live = status.wans.find((one) => one.interface === line.interface);
-                        return (
-                            <li
-                                key={line.id}
-                                className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2"
-                            >
-                                <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                                    <Field
-                                        id={`wan-name-${line.id}`}
-                                        label={t("name")}
-                                        error={issue(index, "name")}
+                <>
+                    {plan.lines.length > 0 ? (
+                        <ol className="flex min-w-0 flex-col gap-2">
+                            {plan.lines.map((line, index) => {
+                                const live = status.wans.find(
+                                    (one) => one.interface === line.interface
+                                );
+                                return (
+                                    <li
+                                        key={line.id}
+                                        className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2"
                                     >
-                                        <ui.Input
-                                            id={`wan-name-${line.id}`}
-                                            value={line.name}
-                                            maxLength={32}
-                                            onChange={(event) =>
-                                                edit(index, { name: event.target.value })
-                                            }
-                                        />
-                                    </Field>
-                                    <Field
-                                        id={`wan-port-${line.id}`}
-                                        label={t("port")}
-                                        error={issue(index, "interface")}
+                                        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                                            <Field
+                                                id={`wan-name-${line.id}`}
+                                                label={t("name")}
+                                                error={issue(index, "name")}
+                                            >
+                                                <ui.Input
+                                                    id={`wan-name-${line.id}`}
+                                                    value={line.name}
+                                                    maxLength={32}
+                                                    onChange={(event) =>
+                                                        edit(index, { name: event.target.value })
+                                                    }
+                                                />
+                                            </Field>
+                                            <Field
+                                                id={`wan-port-${line.id}`}
+                                                label={t("port")}
+                                                error={issue(index, "interface")}
+                                            >
+                                                <ui.Select
+                                                    id={`wan-port-${line.id}`}
+                                                    aria-label={t("port")}
+                                                    value={line.interface}
+                                                    onValueChange={(value) =>
+                                                        edit(index, { interface: value })
+                                                    }
+                                                    options={ports.map((port) => ({
+                                                        value: port,
+                                                        label: port
+                                                    }))}
+                                                />
+                                            </Field>
+                                            <Field id={`wan-mode-${line.id}`} label={t("lineMode")}>
+                                                <ui.Select
+                                                    id={`wan-mode-${line.id}`}
+                                                    aria-label={t("lineMode")}
+                                                    value={line.addressing}
+                                                    onValueChange={(value) =>
+                                                        edit(
+                                                            index,
+                                                            value === "static"
+                                                                ? { addressing: "static" }
+                                                                : { addressing: "dhcp", gateway: null }
+                                                        )
+                                                    }
+                                                    options={[
+                                                        { value: "dhcp", label: t("equipment.dhcpLabel") },
+                                                        {
+                                                            value: "static",
+                                                            label: t("equipment.staticGateway")
+                                                        }
+                                                    ]}
+                                                />
+                                            </Field>
+                                            {line.addressing === "static" ? (
+                                                <Field
+                                                    id={`wan-gw-${line.id}`}
+                                                    label={`${t("lineGateway")} *`}
+                                                    error={issue(index, "gateway")}
+                                                >
+                                                    <ui.Input
+                                                        id={`wan-gw-${line.id}`}
+                                                        className="font-mono"
+                                                        value={line.gateway ?? ""}
+                                                        onChange={(event) =>
+                                                            edit(index, {
+                                                                gateway: event.target.value || null
+                                                            })
+                                                        }
+                                                    />
+                                                </Field>
+                                            ) : (
+                                                <Field id={`wan-gw-${line.id}`} label={t("lineGateway")}>
+                                                    <span className="truncate py-1.5 font-mono text-sm text-muted-foreground">
+                                                        {live?.gateway ?? "-"}
+                                                    </span>
+                                                </Field>
+                                            )}
+                                            <Field
+                                                id={`wan-probe-${line.id}`}
+                                                label={t("equipment.probe")}
+                                                error={issue(index, "probe")}
+                                                hint={t("equipment.probeHint")}
+                                            >
+                                                <ui.Input
+                                                    id={`wan-probe-${line.id}`}
+                                                    className="font-mono"
+                                                    value={line.probe}
+                                                    onChange={(event) =>
+                                                        edit(index, { probe: event.target.value })
+                                                    }
+                                                />
+                                            </Field>
+                                            {plan.mode === "balance" ? (
+                                                <Field
+                                                    id={`wan-weight-${line.id}`}
+                                                    label={t("equipment.weight")}
+                                                    hint={t("equipment.weightHint")}
+                                                >
+                                                    <ui.Select
+                                                        id={`wan-weight-${line.id}`}
+                                                        aria-label={t("equipment.weight")}
+                                                        value={String(line.weight)}
+                                                        onValueChange={(value) =>
+                                                            edit(index, { weight: Number(value) || 1 })
+                                                        }
+                                                        options={WEIGHTS}
+                                                    />
+                                                </Field>
+                                            ) : null}
+                                        </div>
+                                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                            {live ? <LineBadge wan={live} t={t} /> : null}
+                                            {behindCarrierNat(live?.address ?? null) ? (
+                                                <span className="min-w-0 text-xs text-muted-foreground">
+                                                    {t("equipment.cgnatNote")}
+                                                </span>
+                                            ) : null}
+                                            <div className="ms-auto flex shrink-0 gap-1">
+                                                <ui.Button
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    aria-label={t("moveUp")}
+                                                    title={t("moveUp")}
+                                                    aria-disabled={index === 0}
+                                                    onClick={() => index > 0 && move(index, -1)}
+                                                >
+                                                    <ArrowUp className="size-4" aria-hidden />
+                                                </ui.Button>
+                                                <ui.Button
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    aria-label={t("moveDown")}
+                                                    title={t("moveDown")}
+                                                    aria-disabled={index === plan.lines.length - 1}
+                                                    onClick={() =>
+                                                        index < plan.lines.length - 1 && move(index, 1)
+                                                    }
+                                                >
+                                                    <ArrowDown className="size-4" aria-hidden />
+                                                </ui.Button>
+                                                <ui.Button
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    aria-label={t("remove")}
+                                                    title={t("remove")}
+                                                    onClick={() =>
+                                                        change(
+                                                            plan.lines.filter((one) => one.id !== line.id)
+                                                        )
+                                                    }
+                                                >
+                                                    <Trash2 className="size-4" aria-hidden />
+                                                </ui.Button>
+                                            </div>
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                    ) : null}
+                    {detected.length > 0 ? (
+                        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background">
+                            {detected.map((wan) => (
+                                <li
+                                    key={`${wan.interface}-${wan.gateway}`}
+                                    className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm"
+                                >
+                                    <span className="font-mono font-medium">{wan.interface}</span>
+                                    <span
+                                        className="min-w-0 truncate font-mono text-xs text-muted-foreground"
+                                        title={[wan.address, wan.gateway].filter(Boolean).join(" -> ")}
                                     >
-                                        <ui.Select
-                                            id={`wan-port-${line.id}`}
-                                            aria-label={t("port")}
-                                            value={line.interface}
-                                            onValueChange={(value) =>
-                                                edit(index, { interface: value })
-                                            }
-                                            options={ports.map((port) => ({
-                                                value: port,
-                                                label: port
-                                            }))}
-                                        />
-                                    </Field>
-                                    <Field id={`wan-mode-${line.id}`} label={t("lineMode")}>
-                                        <ui.Select
-                                            id={`wan-mode-${line.id}`}
-                                            aria-label={t("lineMode")}
-                                            value={line.addressing}
-                                            onValueChange={(value) =>
-                                                edit(
-                                                    index,
-                                                    value === "static"
-                                                        ? { addressing: "static" }
-                                                        : { addressing: "dhcp", gateway: null }
-                                                )
-                                            }
-                                            options={[
-                                                { value: "dhcp", label: t("equipment.dhcpLabel") },
-                                                {
-                                                    value: "static",
-                                                    label: t("equipment.staticGateway")
-                                                }
-                                            ]}
-                                        />
-                                    </Field>
-                                    {line.addressing === "static" ? (
-                                        <Field
-                                            id={`wan-gw-${line.id}`}
-                                            label={`${t("lineGateway")} *`}
-                                            error={issue(index, "gateway")}
-                                        >
-                                            <ui.Input
-                                                id={`wan-gw-${line.id}`}
-                                                className="font-mono"
-                                                value={line.gateway ?? ""}
-                                                onChange={(event) =>
-                                                    edit(index, {
-                                                        gateway: event.target.value || null
-                                                    })
-                                                }
-                                            />
-                                        </Field>
-                                    ) : (
-                                        <Field id={`wan-gw-${line.id}`} label={t("lineGateway")}>
-                                            <span className="truncate py-1.5 font-mono text-sm text-muted-foreground">
-                                                {live?.gateway ?? "-"}
-                                            </span>
-                                        </Field>
-                                    )}
-                                    <Field
-                                        id={`wan-probe-${line.id}`}
-                                        label={t("equipment.probe")}
-                                        error={issue(index, "probe")}
-                                        hint={t("equipment.probeHint")}
+                                        {[wan.address, wan.gateway].filter(Boolean).join(" -> ")}
+                                    </span>
+                                    <LineBadge wan={wan} t={t} />
+                                    <ui.Button
+                                        className="ms-auto"
+                                        size="sm"
+                                        variant="outline"
+                                        aria-disabled={plan.lines.length >= MAX_WANS}
+                                        onClick={() => addLine(wan)}
                                     >
-                                        <ui.Input
-                                            id={`wan-probe-${line.id}`}
-                                            className="font-mono"
-                                            value={line.probe}
-                                            onChange={(event) =>
-                                                edit(index, { probe: event.target.value })
-                                            }
-                                        />
-                                    </Field>
-                                    {plan.mode === "balance" ? (
-                                        <Field
-                                            id={`wan-weight-${line.id}`}
-                                            label={t("equipment.weight")}
-                                            hint={t("equipment.weightHint")}
-                                        >
-                                            <ui.Select
-                                                id={`wan-weight-${line.id}`}
-                                                aria-label={t("equipment.weight")}
-                                                value={String(line.weight)}
-                                                onValueChange={(value) =>
-                                                    edit(index, { weight: Number(value) || 1 })
-                                                }
-                                                options={WEIGHTS}
-                                            />
-                                        </Field>
-                                    ) : null}
-                                </div>
-                                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                    {live ? (
-                                        <ui.Badge variant={live.active ? "success" : "neutral"}>
-                                            {live.active
-                                                ? t("equipment.lineActive")
-                                                : t("equipment.lineStandby")}
-                                        </ui.Badge>
-                                    ) : null}
-                                    {behindCarrierNat(live?.address ?? null) ? (
-                                        <span className="min-w-0 text-xs text-muted-foreground">
-                                            {t("equipment.cgnatNote")}
-                                        </span>
-                                    ) : null}
-                                    <div className="ms-auto flex shrink-0 gap-1">
-                                        <ui.Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            aria-label={t("moveUp")}
-                                            title={t("moveUp")}
-                                            aria-disabled={index === 0}
-                                            onClick={() => index > 0 && move(index, -1)}
-                                        >
-                                            <ArrowUp className="size-4" aria-hidden />
-                                        </ui.Button>
-                                        <ui.Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            aria-label={t("moveDown")}
-                                            title={t("moveDown")}
-                                            aria-disabled={index === plan.lines.length - 1}
-                                            onClick={() =>
-                                                index < plan.lines.length - 1 && move(index, 1)
-                                            }
-                                        >
-                                            <ArrowDown className="size-4" aria-hidden />
-                                        </ui.Button>
-                                        <ui.Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            aria-label={t("remove")}
-                                            title={t("remove")}
-                                            onClick={() =>
-                                                change(
-                                                    plan.lines.filter((one) => one.id !== line.id)
-                                                )
-                                            }
-                                        >
-                                            <Trash2 className="size-4" aria-hidden />
-                                        </ui.Button>
-                                    </div>
-                                </div>
-                            </li>
-                        );
-                    })}
-                </ol>
+                                        <Plus className="size-4" aria-hidden />
+                                        {t("equipment.manageLine")}
+                                    </ui.Button>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : null}
+                </>
             )}
             {notice ? (
                 <p
@@ -366,6 +399,24 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
             ) : null}
             {confirmElement}
         </section>
+    );
+}
+
+/** A line's state in the router's own terms: in use, waiting its turn, or not answering. */
+function LineBadge({ wan, t }: { wan: RosWan; t: ReturnType<typeof useTranslations> }) {
+    const word = wan.status.toLowerCase();
+    return (
+        <ui.Badge
+            variant={wan.active ? "success" : word.startsWith("searching") ? "warning" : "neutral"}
+        >
+            {wan.active
+                ? t("equipment.lineActive")
+                : word.startsWith("searching")
+                  ? t("equipment.lineSearching")
+                  : word === "stopped"
+                    ? t("stopped")
+                    : t("equipment.lineStandby")}
+        </ui.Badge>
     );
 }
 

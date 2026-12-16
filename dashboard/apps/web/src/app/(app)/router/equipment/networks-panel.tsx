@@ -17,7 +17,9 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { suggestCidr, firstHost } from "@/lib/vpn/networks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
+import { PortGrid } from "./port-grid";
 import { ReadFailure } from "../read-failure";
+import type { RosPort } from "@/lib/router/equipment/routeros";
 import {
     homeAutomationNetwork,
     planProblem,
@@ -34,7 +36,7 @@ export function NetworksPanel({
     homeAutomationOnly = false
 }: {
     routerId: string;
-    ports: readonly string[];
+    ports: readonly RosPort[];
     /** Places' view: only the home automation network, nothing else of the router's. */
     homeAutomationOnly?: boolean;
 }) {
@@ -59,6 +61,7 @@ export function NetworksPanel({
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     const noTrunk = plan !== null && plan.trunkPorts.length === 0;
     const problem = dirty && draft ? planProblem(draft) : null;
+    const usable = ports.filter((port) => !port.disabled).map((port) => port.name);
 
     function blank(): RouterNetwork {
         const taken = plan?.networks ?? [];
@@ -258,33 +261,25 @@ export function NetworksPanel({
                 </ul>
             )}
             {plan && !homeAutomationOnly ? (
-                <fieldset className="flex min-w-0 flex-col gap-1">
+                <fieldset className="flex min-w-0 flex-col gap-2">
                     <legend className="text-sm font-medium">{t("equipment.trunkPorts")}</legend>
                     <p className="text-xs text-muted-foreground">{t("equipment.trunkPortsHint")}</p>
                     {needsTrunk ? (
                         <p className="text-xs text-warning">{t("equipment.needsTrunk")}</p>
                     ) : null}
-                    <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
-                        {ports.map((port) => (
-                            <label
-                                key={port}
-                                className="flex items-center gap-1.5 font-mono text-xs"
-                            >
-                                <ui.Checkbox
-                                    checked={plan.trunkPorts.includes(port)}
-                                    onChange={(event) =>
-                                        setDraft({
-                                            ...plan,
-                                            trunkPorts: event.target.checked
-                                                ? [...plan.trunkPorts, port]
-                                                : plan.trunkPorts.filter((one) => one !== port)
-                                        })
-                                    }
-                                />
-                                {port}
-                            </label>
-                        ))}
-                    </div>
+                    <PortGrid
+                        ports={ports}
+                        label={t("equipment.trunkPorts")}
+                        selected={plan.trunkPorts}
+                        onToggle={(port) =>
+                            setDraft({
+                                ...plan,
+                                trunkPorts: plan.trunkPorts.includes(port)
+                                    ? plan.trunkPorts.filter((one) => one !== port)
+                                    : [...plan.trunkPorts, port]
+                            })
+                        }
+                    />
                 </fieldset>
             ) : null}
             {notice ? (
@@ -326,7 +321,7 @@ export function NetworksPanel({
             {editing ? (
                 <NetworkDialog
                     initial={editing}
-                    ports={ports.filter((port) => !(plan?.trunkPorts ?? []).includes(port))}
+                    ports={usable.filter((port) => !(plan?.trunkPorts ?? []).includes(port))}
                     passwordKept={kept.has(editing.id)}
                     onClose={() => setEditing(null)}
                     onSave={put}
