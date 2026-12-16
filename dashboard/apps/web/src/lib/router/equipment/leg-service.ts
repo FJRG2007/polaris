@@ -33,7 +33,7 @@ export interface LegsDaemon {
 export async function applyLegs(
     plan: Pick<NetworkPlan, "networks" | "serverPort">,
     previous: Pick<NetworkPlan, "networks" | "serverPort">,
-    daemon: LegsDaemon = new HostdClient()
+    daemon?: LegsDaemon
 ): Promise<LegResult> {
     const wanted = legSpecs(plan);
     const waiting = legsWaitingForPort(plan);
@@ -42,9 +42,12 @@ export async function applyLegs(
             ? { state: "needsPort", detail: waiting.join(", ") }
             : { state: "none", detail: "" };
     try {
-        if ((await daemon.health().catch(() => null)) === null)
+        // Made here, not as the default, so a client that cannot even be built
+        // is a failed join rather than a failed apply of a plan already on the router.
+        const client = daemon ?? new HostdClient();
+        if ((await client.health().catch(() => null)) === null)
             return { state: "limited", detail: "" };
-        const answer = await daemon.setNetworkLegs(wanted);
+        const answer = await client.setNetworkLegs(wanted);
         if (typeof answer === "object" && answer !== null && "update" in answer)
             return { state: "update", detail: "" };
         return waiting.length

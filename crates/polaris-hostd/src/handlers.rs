@@ -1418,7 +1418,11 @@ fn host_addresses() -> Response {
 /// The legs this host holds on isolated networks (see `legs`).
 fn host_legs_read() -> Response {
     match crate::legs::read() {
-        Ok(report) => Response::json(200, "OK", &serde_json::to_value(&report).unwrap_or_default()),
+        Ok(report) => Response::json(
+            200,
+            "OK",
+            &serde_json::to_value(&report).unwrap_or_default(),
+        ),
         Err(msg) => Response::text(502, "Bad Gateway", &msg),
     }
 }
@@ -1439,7 +1443,11 @@ fn host_legs_apply<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Re
             if let Err(e) = crate::legs::save(&state.config.legs_file(), &request.legs) {
                 eprintln!("polaris-hostd: legs not saved: {e}");
             }
-            Response::json(200, "OK", &serde_json::to_value(&report).unwrap_or_default())
+            Response::json(
+                200,
+                "OK",
+                &serde_json::to_value(&report).unwrap_or_default(),
+            )
         }
         Err(msg) => Response::text(422, "Unprocessable Entity", &msg),
     }

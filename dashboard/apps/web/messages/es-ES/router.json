@@ -587,7 +587,7 @@
         "clampMssHint": "Para líneas de menos de 1500 bytes, como PPPoE o un túnel.",
         "legReach": "Polaris puede llegar a esta red",
         "legReachHint": "Lugares encuentra y controla los dispositivos de aquí. Ellos siguen sin llegar a nada más.",
-        "legAddress": "Dirección de Polaris",
+        "legAddress": "IP de Polaris",
         "legAddressHint": "La dirección que Polaris toma en esta red. Queda fuera del rango DHCP.",
         "legAddressAuto": "La primera libre tras el router",
         "serverPort": "Puerto hacia este servidor Polaris",
@@ -606,7 +606,7 @@
             "update": "El router está listo. Polaris necesita una actualización para unirse a las redes.",
             "failed": "El router está listo, pero Polaris no pudo unirse a las redes. Aplica de nuevo para reintentar."
         },
-        "legUpdate": "Abrir actualizaciones"
+        "legUpdate": "Actualizar"
     },
     "tryAgain": "Reintentar",
     "sites": {

@@ -20,6 +20,7 @@ import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import { PortGrid } from "./port-grid";
 import { ReadFailure } from "../read-failure";
 import type { RosPort } from "@/lib/router/equipment/routeros";
+import type { LegOutcome } from "@/lib/router/equipment/leg-service";
 import {
     homeAutomationNetwork,
     LEASE_MINUTES,
@@ -53,7 +54,7 @@ export function NetworksPanel({
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [applying, setApplying] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
-    const [legNote, setLegNote] = useState<{ state: string; names: string } | null>(null);
+    const [legNote, setLegNote] = useState<{ state: Exclude<LegOutcome, "none" | "applied">; names: string } | null>(null);
     const [finding, setFinding] = useState(false);
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 

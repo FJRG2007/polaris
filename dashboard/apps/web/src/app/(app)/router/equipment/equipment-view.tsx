@@ -525,7 +525,7 @@ function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
             ? (status.memoryUsed / status.memoryTotal) * 100
             : null;
     return (
-        <div className="grid min-w-0 grid-cols-2 divide-border rounded-md border border-border bg-background sm:grid-cols-3 lg:grid-cols-5 lg:divide-x">
+        <div className="grid min-w-0 grid-cols-2 divide-border rounded-md border border-border bg-background sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:rtl:divide-x-reverse">
             <Stat icon={Router} label={t("equipment.model")} value={status.board} />
             <Stat icon={Tag} label={t("equipment.version")} value={status.version} />
             <Stat icon={Clock} label={t("equipment.uptime")} value={status.uptime} />
