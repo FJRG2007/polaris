@@ -8,8 +8,10 @@
  */
 
 import * as ui from "@polaris/ui";
+import type { ReactNode } from "react";
 import type { RosPort } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { gapColumns, layoutFor, placePorts } from "@/lib/router/equipment/port-layouts";
 
 export type PortRole = "wan" | "lan" | "trunk";
 
@@ -25,7 +27,8 @@ export function PortGrid({
     roles = {},
     selected,
     onToggle,
-    label
+    label,
+    board
 }: {
     ports: readonly RosPort[];
     /** What each port does, by name; a port missing from it shows no role. */
@@ -35,14 +38,43 @@ export function PortGrid({
     /** Makes the tiles a picker: called with the port's name. */
     onToggle?: (name: string) => void;
     label: string;
+    /** The router's board name, when known; a front-panel layout is only used for its own model. */
+    board?: string;
 }) {
     const t = useTranslations("router");
-    return (
-        <ul
-            aria-label={label}
-            className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2"
-        >
-            {ports.map((port) => {
+    const layout = layoutFor(
+        board,
+        ports.map((port) => port.name)
+    );
+    const placed = layout ? placePorts(layout) : null;
+    const cells = new Map(placed?.ports.map((one) => [one.name, one]));
+    const ordered = placed ? placed.ports.map((one) => ports.find((p) => p.name === one.name)!) : ports;
+    const list = (children: ReactNode) =>
+        placed && layout ? (
+            <div className="min-w-0 overflow-x-auto overscroll-x-contain pb-1">
+                <ul
+                    aria-label={label}
+                    className="grid w-max min-w-full gap-2"
+                    style={{
+                        gridTemplateColumns: Array.from({ length: placed.columns }, (_, i) =>
+                            gapColumns(layout).includes(i + 1) ? "1rem" : "minmax(5.25rem, 1fr)"
+                        ).join(" ")
+                    }}
+                >
+                    {children}
+                </ul>
+            </div>
+        ) : (
+            <ul
+                aria-label={label}
+                className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2"
+            >
+                {children}
+            </ul>
+        );
+    return list(
+        <>
+            {ordered.map((port) => {
                 const picked = selected?.includes(port.name) ?? false;
                 const role = picked && onToggle ? "trunk" : roles[port.name];
                 const state = port.disabled
@@ -99,7 +131,19 @@ export function PortGrid({
                     port.disabled && "opacity-60"
                 );
                 return (
-                    <li key={port.name} className="min-w-0" title={tip}>
+                    <li
+                        key={port.name}
+                        className="min-w-0"
+                        title={tip}
+                        style={
+                            cells.has(port.name)
+                                ? {
+                                      gridRow: cells.get(port.name)!.row,
+                                      gridColumn: cells.get(port.name)!.column
+                                  }
+                                : undefined
+                        }
+                    >
                         {onToggle ? (
                             <button
                                 type="button"
@@ -122,6 +166,6 @@ export function PortGrid({
                     </li>
                 );
             })}
-        </ul>
+        </>
     );
 }

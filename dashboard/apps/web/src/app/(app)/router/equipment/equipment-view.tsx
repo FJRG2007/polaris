@@ -507,10 +507,15 @@ function RouterBody({ routerId, status, t }: { routerId: string; status: RosStat
                         })}
                     </span>
                 </div>
-                <PortGrid ports={status.ports} roles={roles} label={t("ports")} />
+                <PortGrid
+                    ports={status.ports}
+                    roles={roles}
+                    label={t("ports")}
+                    board={status.board}
+                />
             </section>
             <WanPanel routerId={routerId} status={status} />
-            <NetworksPanel routerId={routerId} ports={status.ports} />
+            <NetworksPanel routerId={routerId} ports={status.ports} board={status.board} />
         </>
     );
 }
