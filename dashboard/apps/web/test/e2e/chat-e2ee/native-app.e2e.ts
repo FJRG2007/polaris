@@ -52,7 +52,9 @@ afterAll(async () => {
 }, 120_000);
 
 describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
-    it("a. the app sends and reads a sealed conversation with a browser, through its own key store, and the server holds only ciphertext", async () => {
+    it("a. the app sends and reads a sealed conversation with a browser, through its own key store, and the server holds only ciphertext", async ({
+        skip
+    }) => {
         const channel = seed.channels.native;
         const since = new Date();
         const [first] = await _android.devices();
@@ -82,6 +84,12 @@ describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
             )
         );
         console.log(`Android: WebCrypto Ed25519 ${ed25519}`);
+        if (ed25519 !== "yes") {
+            // The emulator image's own WebView is not updated by any store, so this is the image's limit, not the app's.
+            const note = `the emulator's WebView has no WebCrypto Ed25519 (${ed25519}), which sealed chat needs; the scenario cannot run on it`;
+            console.log(`::warning title=Android app scenario not run::${note}`);
+            skip(note);
+        }
         await session.signInOn(abe, "abe");
 
         const bridge = await abe.evaluate(() => {
