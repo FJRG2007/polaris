@@ -161,7 +161,7 @@ function KeysDialog(props: {
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
             <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle className="truncate">{t("kitchen.keysTitle")}</DialogTitle>
+                    <DialogTitle>{t("kitchen.keysTitle")}</DialogTitle>
                 </DialogHeader>
                 <div className="flex min-w-0 flex-col gap-3">
                     <p className={settingType.hint}>{t("kitchen.keysHint")}</p>
