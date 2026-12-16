@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
-    useHospitalityT: () => (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key)
+    useHospitalityT: () => (key: string, values?: Record<string, unknown>) =>
+        values ? `${key}:${Object.values(values).join(",")}` : key
 }));
 
 const { KeysButton, useKeyMap } = await import("@polaris-app/hospitality/src/screens/bump-bar");
@@ -46,7 +47,10 @@ describe("hospitality bump bar keys", () => {
         const bumpRow = screen.getByText("kitchen.keyActions.bump").closest("li")!;
         expect(bumpRow.querySelector("kbd")!.textContent).toBe("Enter");
         // Nothing changed from the defaults yet.
-        expect((screen.getByRole("button", { name: "kitchen.keysResetAll" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(
+            (screen.getByRole("button", { name: "kitchen.keysResetAll" }) as HTMLButtonElement)
+                .disabled
+        ).toBe(true);
     });
 
     it("gives the next key pressed to the action being set, taking it from whoever held it", async () => {
@@ -61,7 +65,10 @@ describe("hospitality bump bar keys", () => {
         expect(bumpRow.textContent).toContain("ArrowRight");
         expect(nextRow.textContent).not.toContain("ArrowRight");
         // Reset all is live once anything changed.
-        expect((screen.getByRole("button", { name: "kitchen.keysResetAll" }) as HTMLButtonElement).disabled).toBe(false);
+        expect(
+            (screen.getByRole("button", { name: "kitchen.keysResetAll" }) as HTMLButtonElement)
+                .disabled
+        ).toBe(false);
     });
 
     it("resets one action back to its default, and ignores Escape as a key to assign", async () => {
@@ -76,7 +83,9 @@ describe("hospitality bump bar keys", () => {
         fireEvent.click(within(bumpRow).getByRole("button", { name: "kitchen.keyAdd" }));
         fireEvent.keyDown(window, { key: "x" });
         expect(bumpRow.textContent).toContain("X");
-        const reset = within(bumpRow).getByRole("button", { name: "kitchen.keyReset:kitchen.keyActions.bump" }) as HTMLButtonElement;
+        const reset = within(bumpRow).getByRole("button", {
+            name: "kitchen.keyReset:kitchen.keyActions.bump"
+        }) as HTMLButtonElement;
         expect(reset.disabled).toBe(false);
         fireEvent.click(reset);
         expect(bumpRow.textContent).toContain("Enter");

@@ -54,7 +54,9 @@ export function assemblies(lines: readonly AssemblyLine[]): Assembly[] {
             root,
             parts: parts.map((p) => p.id),
             ready: parts.every((p) => DONE.includes(p.status)),
-            waiting: [...new Set(parts.filter((p) => !DONE.includes(p.status)).map((p) => p.station))]
+            waiting: [
+                ...new Set(parts.filter((p) => !DONE.includes(p.status)).map((p) => p.station))
+            ]
         };
     });
 }
@@ -69,7 +71,9 @@ export function assemblyOf(lines: readonly AssemblyLine[]): Map<string, Assembly
 /** The ready lines the pass may take out: one on its own, or a part of a dish whose parts are all ready. */
 export function servable(lines: readonly AssemblyLine[]): string[] {
     const tied = assemblyOf(lines);
-    return lines.filter((l) => l.status === "ready" && (tied.get(l.id)?.ready ?? true)).map((l) => l.id);
+    return lines
+        .filter((l) => l.status === "ready" && (tied.get(l.id)?.ready ?? true))
+        .map((l) => l.id);
 }
 
 /**

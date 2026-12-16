@@ -32,7 +32,11 @@ export type RemoveStationInput = z.infer<typeof removeStationInput>;
 export const stationsRead = z.object({ venueId: id });
 
 /** One step switched; the others stay as they are. */
-export const stepInput = z.object({ venueId: id, step: z.enum(["prep", "pass", "cleaning", "fire"]), on: z.boolean() });
+export const stepInput = z.object({
+    venueId: id,
+    step: z.enum(["prep", "pass", "cleaning", "fire"]),
+    on: z.boolean()
+});
 export type StepInput = z.infer<typeof stepInput>;
 
 /** How the venue prepares orders (model/stations). */

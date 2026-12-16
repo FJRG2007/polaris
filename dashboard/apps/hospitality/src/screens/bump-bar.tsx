@@ -14,7 +14,15 @@ import { useHospitalityT } from "./i18n";
 import { Keyboard, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as bar from "../model/bump-bar";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, cn, settingType } from "@polaris/ui";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    cn,
+    settingType
+} from "@polaris/ui";
 
 const STORAGE_KEY = "hospitality:bumpKeys";
 
@@ -44,11 +52,18 @@ export function useKeyMap(): [bar.KeyMap, (next: bar.KeyMap) => void] {
 
 /** Whether a dialog, menu or popover is open: the page behind it is not the bump bar's. */
 function overlayOpen(): boolean {
-    return document.querySelector("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]") !== null;
+    return (
+        document.querySelector("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]") !==
+        null
+    );
 }
 
 /** Calls `on` for each key press that is the bump bar's. */
-export function useBumpBar(map: bar.KeyMap, on: (press: NonNullable<bar.Pressed>) => void, enabled = true): void {
+export function useBumpBar(
+    map: bar.KeyMap,
+    on: (press: NonNullable<bar.Pressed>) => void,
+    enabled = true
+): void {
     const latest = useRef(on);
     latest.current = on;
     useEffect(() => {
@@ -58,7 +73,13 @@ export function useBumpBar(map: bar.KeyMap, on: (press: NonNullable<bar.Pressed>
             const press = bar.pressed(
                 map,
                 event,
-                el ? { tag: el.tagName.toLowerCase(), editable: el.isContentEditable, role: el.getAttribute("role") } : null,
+                el
+                    ? {
+                          tag: el.tagName.toLowerCase(),
+                          editable: el.isContentEditable,
+                          role: el.getAttribute("role")
+                      }
+                    : null,
                 overlayOpen()
             );
             if (!press) return;
@@ -82,7 +103,9 @@ export const SELECTED_RING = "ring-4 ring-primary ring-offset-2 ring-offset-back
 export function useScrollIntoView(selected: string | null, attribute: string): void {
     useEffect(() => {
         if (!selected) return;
-        document.querySelector(`[${attribute}="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        document
+            .querySelector(`[${attribute}="${CSS.escape(selected)}"]`)
+            ?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [selected, attribute]);
 }
 
@@ -92,7 +115,13 @@ export function KeysButton(props: { map: bar.KeyMap; onChange: (next: bar.KeyMap
     const [open, setOpen] = useState(false);
     return (
         <>
-            <Button className={TOUCH} variant="ghost" onClick={() => setOpen(true)} aria-label={t("kitchen.keys")} title={t("kitchen.keys")}>
+            <Button
+                className={TOUCH}
+                variant="ghost"
+                onClick={() => setOpen(true)}
+                aria-label={t("kitchen.keys")}
+                title={t("kitchen.keys")}
+            >
                 <Keyboard aria-hidden />
             </Button>
             {open ? <KeysDialog {...props} onClose={() => setOpen(false)} /> : null}
@@ -100,7 +129,11 @@ export function KeysButton(props: { map: bar.KeyMap; onChange: (next: bar.KeyMap
     );
 }
 
-function KeysDialog(props: { map: bar.KeyMap; onChange: (next: bar.KeyMap) => void; onClose: () => void }) {
+function KeysDialog(props: {
+    map: bar.KeyMap;
+    onChange: (next: bar.KeyMap) => void;
+    onClose: () => void;
+}) {
     const t = useHospitalityT();
     const [listening, setListening] = useState<bar.BumpAction | null>(null);
     // The next key pressed goes to the action being set, and never to the page.
@@ -121,7 +154,9 @@ function KeysDialog(props: { map: bar.KeyMap; onChange: (next: bar.KeyMap) => vo
         window.addEventListener("keydown", take, true);
         return () => window.removeEventListener("keydown", take, true);
     }, [listening, props]);
-    const changed = bar.BUMP_ACTIONS.some((a) => props.map[a].join() !== bar.DEFAULT_KEY_MAP[a].join());
+    const changed = bar.BUMP_ACTIONS.some(
+        (a) => props.map[a].join() !== bar.DEFAULT_KEY_MAP[a].join()
+    );
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
             <DialogContent className="sm:max-w-lg">
@@ -132,11 +167,19 @@ function KeysDialog(props: { map: bar.KeyMap; onChange: (next: bar.KeyMap) => vo
                     <p className={settingType.hint}>{t("kitchen.keysHint")}</p>
                     <ul className="flex min-w-0 flex-col">
                         {bar.BUMP_ACTIONS.map((action) => (
-                            <li key={action} className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border/60 py-2">
-                                <span className="min-w-0 flex-[1_1_9rem] text-sm font-medium">{t(`kitchen.keyActions.${action}`)}</span>
+                            <li
+                                key={action}
+                                className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border/60 py-2"
+                            >
+                                <span className="min-w-0 flex-[1_1_9rem] text-sm font-medium">
+                                    {t(`kitchen.keyActions.${action}`)}
+                                </span>
                                 <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                                     {props.map[action].map((key) => (
-                                        <kbd key={key} className="rounded border bg-muted px-1.5 py-0.5 text-xs font-semibold">
+                                        <kbd
+                                            key={key}
+                                            className="rounded border bg-muted px-1.5 py-0.5 text-xs font-semibold"
+                                        >
                                             {bar.keyName(key)}
                                         </kbd>
                                     ))}
@@ -145,17 +188,28 @@ function KeysDialog(props: { map: bar.KeyMap; onChange: (next: bar.KeyMap) => vo
                                     className={cn("shrink-0", TOUCH)}
                                     variant={listening === action ? "primary" : "outline"}
                                     aria-pressed={listening === action}
-                                    onClick={() => setListening(listening === action ? null : action)}
+                                    onClick={() =>
+                                        setListening(listening === action ? null : action)
+                                    }
                                 >
-                                    {listening === action ? t("kitchen.keyListening") : t("kitchen.keyAdd")}
+                                    {listening === action
+                                        ? t("kitchen.keyListening")
+                                        : t("kitchen.keyAdd")}
                                 </Button>
                                 <Button
                                     className={cn("shrink-0", TOUCH)}
                                     variant="ghost"
                                     size="icon"
-                                    aria-label={t("kitchen.keyReset", { action: t(`kitchen.keyActions.${action}`) })}
-                                    disabled={props.map[action].join() === bar.DEFAULT_KEY_MAP[action].join()}
-                                    onClick={() => props.onChange(bar.resetAction(props.map, action))}
+                                    aria-label={t("kitchen.keyReset", {
+                                        action: t(`kitchen.keyActions.${action}`)
+                                    })}
+                                    disabled={
+                                        props.map[action].join() ===
+                                        bar.DEFAULT_KEY_MAP[action].join()
+                                    }
+                                    onClick={() =>
+                                        props.onChange(bar.resetAction(props.map, action))
+                                    }
                                 >
                                     <RotateCcw aria-hidden />
                                 </Button>
@@ -163,7 +217,12 @@ function KeysDialog(props: { map: bar.KeyMap; onChange: (next: bar.KeyMap) => vo
                         ))}
                     </ul>
                     <p className={settingType.hint}>{t("kitchen.keysDigits")}</p>
-                    <Button className={cn("self-start", TOUCH)} variant="outline" disabled={!changed} onClick={() => props.onChange(bar.DEFAULT_KEY_MAP)}>
+                    <Button
+                        className={cn("self-start", TOUCH)}
+                        variant="outline"
+                        disabled={!changed}
+                        onClick={() => props.onChange(bar.DEFAULT_KEY_MAP)}
+                    >
                         {t("kitchen.keysResetAll")}
                     </Button>
                 </div>

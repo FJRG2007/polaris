@@ -6,11 +6,26 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { fireByPrepAt, firesInMinutes, readPrepMinutes, readStationFire, released, releaseTimes, startedAt, MAX_PREP_MINUTES, type FireLine } from "@polaris-app/hospitality/src/model/fire-by-prep";
+import {
+    fireByPrepAt,
+    firesInMinutes,
+    readPrepMinutes,
+    readStationFire,
+    released,
+    releaseTimes,
+    startedAt,
+    MAX_PREP_MINUTES,
+    type FireLine
+} from "@polaris-app/hospitality/src/model/fire-by-prep";
 
 const SENT = new Date("2026-12-16T20:00:00Z");
 const at = (minutes: number) => new Date(SENT.getTime() + minutes * 60_000);
-const fire = (id: string, prepMinutes: number | null, course = 1, on = true): FireLine => ({ id, course, prepMinutes, fire: on });
+const fire = (id: string, prepMinutes: number | null, course = 1, on = true): FireLine => ({
+    id,
+    course,
+    prepMinutes,
+    fire: on
+});
 
 function random(seed: number) {
     let state = seed;
@@ -40,14 +55,20 @@ describe("releaseTimes", () => {
     });
 
     it("staggers only among the lines taking part: a station that does not is not waited on", () => {
-        const times = releaseTimes([fire("pizza", 25, 1, false), fire("salad", 4), fire("soup", 8)], SENT);
+        const times = releaseTimes(
+            [fire("pizza", 25, 1, false), fire("salad", 4), fire("soup", 8)],
+            SENT
+        );
         expect(times.get("soup")).toEqual(SENT);
         expect(times.get("salad")).toEqual(at(4));
         expect(times.get("pizza")).toEqual(SENT);
     });
 
     it("staggers each course on its own", () => {
-        const times = releaseTimes([fire("a", 10, 1), fire("b", 2, 1), fire("c", 6, 2), fire("d", 1, 2)], SENT);
+        const times = releaseTimes(
+            [fire("a", 10, 1), fire("b", 2, 1), fire("c", 6, 2), fire("d", 1, 2)],
+            SENT
+        );
         expect(times.get("b")).toEqual(at(8));
         expect(times.get("d")).toEqual(at(5));
         expect(times.get("c")).toEqual(SENT);
@@ -57,18 +78,34 @@ describe("releaseTimes", () => {
         for (let seed = 1; seed <= 300; seed++) {
             const next = random(seed);
             const lines = Array.from({ length: 1 + Math.floor(next() * 8) }, (_, i) =>
-                fire(`l${i}`, next() < 0.2 ? null : 1 + Math.floor(next() * 40), Math.floor(next() * 3), next() < 0.8)
+                fire(
+                    `l${i}`,
+                    next() < 0.2 ? null : 1 + Math.floor(next() * 40),
+                    Math.floor(next() * 3),
+                    next() < 0.8
+                )
             );
             const times = releaseTimes(lines, SENT);
             expect(times.size).toBe(lines.length);
-            for (const l of lines) expect(times.get(l.id)!.getTime(), `seed ${seed}`).toBeGreaterThanOrEqual(SENT.getTime());
+            for (const l of lines)
+                expect(times.get(l.id)!.getTime(), `seed ${seed}`).toBeGreaterThanOrEqual(
+                    SENT.getTime()
+                );
             for (const course of new Set(lines.map((l) => l.course))) {
-                const taking = lines.filter((l) => l.course === course && l.fire && l.prepMinutes !== null);
+                const taking = lines.filter(
+                    (l) => l.course === course && l.fire && l.prepMinutes !== null
+                );
                 if (taking.length === 0) continue;
-                const finishes = taking.map((l) => times.get(l.id)!.getTime() + l.prepMinutes! * 60_000);
+                const finishes = taking.map(
+                    (l) => times.get(l.id)!.getTime() + l.prepMinutes! * 60_000
+                );
                 expect(new Set(finishes).size, `seed ${seed} course ${course}`).toBe(1);
                 const longest = Math.max(...taking.map((l) => l.prepMinutes!));
-                expect(taking.filter((l) => l.prepMinutes === longest).every((l) => times.get(l.id)!.getTime() === SENT.getTime())).toBe(true);
+                expect(
+                    taking
+                        .filter((l) => l.prepMinutes === longest)
+                        .every((l) => times.get(l.id)!.getTime() === SENT.getTime())
+                ).toBe(true);
             }
         }
     });

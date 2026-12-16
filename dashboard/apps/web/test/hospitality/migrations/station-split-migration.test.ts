@@ -12,7 +12,13 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const sql = readFileSync(join(process.cwd(), "../../packages/db/prisma/migrations/20290322000000_hospitality_station_split/migration.sql"), "utf8");
+const sql = readFileSync(
+    join(
+        process.cwd(),
+        "../../packages/db/prisma/migrations/20290322000000_hospitality_station_split/migration.sql"
+    ),
+    "utf8"
+);
 const schema = readFileSync(join(process.cwd(), "../../packages/db/prisma/schema.prisma"), "utf8");
 const catalog = readFileSync(join(process.cwd(), "../hospitality/src/lib/catalog.ts"), "utf8");
 const statements = sql
@@ -33,10 +39,18 @@ describe("hospitality station split migration", () => {
     });
 
     it("keeps every existing row as it was: nullable or defaulting to off", () => {
-        expect(sql).toContain('"HospitalityProduct" ADD COLUMN IF NOT EXISTS "prepMinutes" INTEGER;');
-        expect(sql).toContain('"HospitalityVenue" ADD COLUMN IF NOT EXISTS "fireByPrep" BOOLEAN NOT NULL DEFAULT false;');
-        expect(sql).toContain(`"HospitalityStation" ADD COLUMN IF NOT EXISTS "fireByPrep" TEXT NOT NULL DEFAULT '';`);
-        expect(sql).toContain('"HospitalityOrderLine" ADD COLUMN IF NOT EXISTS "releaseAt" TIMESTAMP(3);');
+        expect(sql).toContain(
+            '"HospitalityProduct" ADD COLUMN IF NOT EXISTS "prepMinutes" INTEGER;'
+        );
+        expect(sql).toContain(
+            '"HospitalityVenue" ADD COLUMN IF NOT EXISTS "fireByPrep" BOOLEAN NOT NULL DEFAULT false;'
+        );
+        expect(sql).toContain(
+            `"HospitalityStation" ADD COLUMN IF NOT EXISTS "fireByPrep" TEXT NOT NULL DEFAULT '';`
+        );
+        expect(sql).toContain(
+            '"HospitalityOrderLine" ADD COLUMN IF NOT EXISTS "releaseAt" TIMESTAMP(3);'
+        );
     });
 
     it("declares in the schema the columns it makes", () => {

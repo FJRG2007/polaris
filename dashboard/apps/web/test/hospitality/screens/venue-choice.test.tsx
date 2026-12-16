@@ -12,11 +12,15 @@ import path from "node:path";
 import { freshWebStorage } from "../../helpers/memory-storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ reportReach: () => undefined }));
+vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({
+    reportReach: () => undefined
+}));
 vi.mock("@polaris/app-host/client", () => ({ hostUi: {} }));
 
-const { chosenVenue, rememberVenue, venueHref, VENUE_KEY_ATTRIBUTE } = await import("@polaris-app/hospitality/src/screens/venue-choice");
-const { pickVenue, venueMemoryKey } = await import("@polaris-app/hospitality/src/model/venue-choice");
+const { chosenVenue, rememberVenue, venueHref, VENUE_KEY_ATTRIBUTE } =
+    await import("@polaris-app/hospitality/src/screens/venue-choice");
+const { pickVenue, venueMemoryKey } =
+    await import("@polaris-app/hospitality/src/model/venue-choice");
 const { readCache, writeCache } = await import("@polaris-app/hospitality/src/screens/i18n");
 
 const A = "0190f0a0-0000-7000-8000-00000000000a";
@@ -60,7 +64,9 @@ describe("the venue the screens ask for", () => {
     it("ignores an address that is not a venue id, instead of sending it to the server", () => {
         at("?venue=../../etc");
         expect(chosenVenue()).toBeNull();
-        expect(pickVenue({ device: false, param: "1 OR 1=1", remembered: null, legacy: null })).toBeNull();
+        expect(
+            pickVenue({ device: false, param: "1 OR 1=1", remembered: null, legacy: null })
+        ).toBeNull();
     });
 
     it("is never the switcher's on a linked device, which keeps to its own venue", () => {
@@ -75,7 +81,9 @@ describe("the venue the screens ask for", () => {
         rememberVenue(B);
         expect(window.localStorage.getItem(KEY)).toBe(JSON.stringify(B));
         expect(chosenVenue()).toBe(B);
-        expect(venueHref("/hospitality/till", "?new=venue&x=1", A)).toBe(`/hospitality/till?x=1&venue=${A}`);
+        expect(venueHref("/hospitality/till", "?new=venue&x=1", A)).toBe(
+            `/hospitality/till?x=1&venue=${A}`
+        );
     });
 
     it("is this tab's own pick before the browser's, so two tabs on two venues keep apart", () => {
@@ -88,7 +96,15 @@ describe("the venue the screens ask for", () => {
         expect(chosenVenue()).toBe(B);
         rememberVenue(A);
         expect(window.sessionStorage.getItem(KEY)).toBe(JSON.stringify(A));
-        expect(pickVenue({ device: false, param: null, tab: "not-a-venue", remembered: B, legacy: null })).toBe(B);
+        expect(
+            pickVenue({
+                device: false,
+                param: null,
+                tab: "not-a-venue",
+                remembered: B,
+                legacy: null
+            })
+        ).toBe(B);
     });
 
     it("keeps each venue's cached screens apart", () => {
@@ -107,18 +123,41 @@ describe("every screen asks for the chosen venue", () => {
     const files = fs.readdirSync(screens).filter((name) => name.endsWith(".tsx"));
 
     it("reads it through chosenVenue, never from a tab-scoped cache of its own", () => {
-        const offenders = files.filter((name) => /readCache<string>\("venue"\)|writeCache\("venue"/.test(fs.readFileSync(path.join(screens, name), "utf8")));
+        const offenders = files.filter((name) =>
+            /readCache<string>\("venue"\)|writeCache\("venue"/.test(
+                fs.readFileSync(path.join(screens, name), "utf8")
+            )
+        );
         expect(offenders).toEqual([]);
     });
 
-    it.each(["service", "kitchen", "expo", "calling", "delivery", "reservations", "till", "clock", "customers", "devices"])("%s-screen sends chosenVenue() as its venueId", (name) => {
+    it.each([
+        "service",
+        "kitchen",
+        "expo",
+        "calling",
+        "delivery",
+        "reservations",
+        "till",
+        "clock",
+        "customers",
+        "devices"
+    ])("%s-screen sends chosenVenue() as its venueId", (name) => {
         const source = fs.readFileSync(path.join(screens, `${name}-screen.tsx`), "utf8");
         expect(source).toMatch(/venueId: chosenVenue\(\)/);
     });
 
     it("reports, stock and the menu start from it too", () => {
-        for (const name of ["reports-screen", "stock-screen", "menu-screen", "customer-display", "settings-screen"]) {
-            expect(fs.readFileSync(path.join(screens, `${name}.tsx`), "utf8"), name).toContain("chosenVenue()");
+        for (const name of [
+            "reports-screen",
+            "stock-screen",
+            "menu-screen",
+            "customer-display",
+            "settings-screen"
+        ]) {
+            expect(fs.readFileSync(path.join(screens, `${name}.tsx`), "utf8"), name).toContain(
+                "chosenVenue()"
+            );
         }
     });
 });

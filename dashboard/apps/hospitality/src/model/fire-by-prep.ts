@@ -30,7 +30,9 @@ export function fireByPrepAt(station: StationFire | undefined, venueOn: boolean)
 
 /** A stored prep time as minutes, or null for none (unset, zero, negative or not a number). */
 export function readPrepMinutes(raw: unknown): number | null {
-    return typeof raw === "number" && Number.isFinite(raw) && raw >= 1 ? Math.min(Math.floor(raw), MAX_PREP_MINUTES) : null;
+    return typeof raw === "number" && Number.isFinite(raw) && raw >= 1
+        ? Math.min(Math.floor(raw), MAX_PREP_MINUTES)
+        : null;
 }
 
 export interface FireLine {
@@ -54,7 +56,8 @@ export function releaseTimes(lines: readonly FireLine[], sentAt: Date): Map<stri
     for (const course of new Set(takingPart.map((l) => l.course))) {
         const group = takingPart.filter((l) => l.course === course);
         const longest = Math.max(...group.map((l) => l.prepMinutes!));
-        for (const line of group) out.set(line.id, new Date(sentAt.getTime() + (longest - line.prepMinutes!) * 60_000));
+        for (const line of group)
+            out.set(line.id, new Date(sentAt.getTime() + (longest - line.prepMinutes!) * 60_000));
     }
     return out;
 }

@@ -79,7 +79,13 @@ export interface ServiceSteps {
     readonly fireByPrep: boolean;
 }
 
-type VenueSteps = { prepStep?: boolean | null; prepMode?: string | null; passStep?: boolean | null; freeAfterPaying?: boolean | null; fireByPrep?: boolean | null };
+type VenueSteps = {
+    prepStep?: boolean | null;
+    prepMode?: string | null;
+    passStep?: boolean | null;
+    freeAfterPaying?: boolean | null;
+    fireByPrep?: boolean | null;
+};
 
 /**
  * What a venue made from now on starts with: its kitchen and bar (given on
@@ -94,7 +100,9 @@ export const NEW_VENUE_STEPS = { passStep: false } as const;
  * mode says, so a row written before modes existed (or by a server that only
  * knew the switch) keeps exactly the behavior it had.
  */
-export function prepModeOf(venue: Pick<VenueSteps, "prepStep" | "prepMode"> | null | undefined): PrepMode {
+export function prepModeOf(
+    venue: Pick<VenueSteps, "prepStep" | "prepMode"> | null | undefined
+): PrepMode {
     if (venue?.prepStep === false) return "none";
     return venue?.prepMode === "print" ? "print" : "screen";
 }
@@ -102,7 +110,13 @@ export function prepModeOf(venue: Pick<VenueSteps, "prepStep" | "prepMode"> | nu
 /** The steps a venue row has; a row from before steps existed reads as every step on. */
 export function stepsOf(venue: VenueSteps | null | undefined): ServiceSteps {
     const prepMode = prepModeOf(venue);
-    return { prep: prepMode !== "none", prepMode, pass: venue?.passStep !== false, cleaning: venue?.freeAfterPaying !== true, fireByPrep: venue?.fireByPrep === true };
+    return {
+        prep: prepMode !== "none",
+        prepMode,
+        pass: venue?.passStep !== false,
+        cleaning: venue?.freeAfterPaying !== true,
+        fireByPrep: venue?.fireByPrep === true
+    };
 }
 
 /** The columns a venue row stores for a mode: prepStep stays the switch older readers know. */
@@ -120,7 +134,11 @@ export function readStationPrepMode(raw: string | null | undefined): StationPrep
  * "none" only when the venue has no preparation, and then no line reaches a
  * station anyway.
  */
-export function stationPrepMode(key: string, stations: readonly Pick<Station, "key" | "prepMode">[], venueMode: PrepMode): PrepMode {
+export function stationPrepMode(
+    key: string,
+    stations: readonly Pick<Station, "key" | "prepMode">[],
+    venueMode: PrepMode
+): PrepMode {
     if (venueMode === "none" || key === DIRECT) return "none";
     return stations.find((s) => s.key === key)?.prepMode || venueMode;
 }
@@ -138,7 +156,12 @@ function serves(station: Station, roomId: string | null): boolean {
  * nobody makes it. `roomId` is null for a check with no table (a bar tab, a
  * takeaway): any station of the kind takes it, the first one first.
  */
-export function resolveStation(stations: readonly Station[], route: string, roomId: string | null, steps: Pick<ServiceSteps, "prep"> = { prep: true }): string {
+export function resolveStation(
+    stations: readonly Station[],
+    route: string,
+    roomId: string | null,
+    steps: Pick<ServiceSteps, "prep"> = { prep: true }
+): string {
     if (!steps.prep || route === DIRECT_ROUTE || route === DIRECT) return DIRECT;
     // A venue never set up keeps the route as the station, as every line went before stations.
     if (stations.length === 0) return route;
@@ -155,7 +178,11 @@ export function resolveStation(stations: readonly Station[], route: string, room
 }
 
 /** The name a station is shown and printed by: its own, the kind's for a built-in one, else its key. */
-export function stationLabel(key: string, stations: readonly Pick<Station, "key" | "name" | "kind">[], builtIn: (kind: "kitchen" | "bar") => string): string {
+export function stationLabel(
+    key: string,
+    stations: readonly Pick<Station, "key" | "name" | "kind">[],
+    builtIn: (kind: "kitchen" | "bar") => string
+): string {
     const own = stations.find((s) => s.key === key);
     if (own?.name) return own.name;
     if (own && own.kind !== "other") return builtIn(own.kind);
@@ -164,7 +191,10 @@ export function stationLabel(key: string, stations: readonly Pick<Station, "key"
 }
 
 /** The kind of the station a key names, for the messages screen ("kitchen", "bar"); null for any other. */
-export function stationKindOf(key: string | null, stations: readonly Pick<Station, "key" | "kind">[]): "kitchen" | "bar" | null {
+export function stationKindOf(
+    key: string | null,
+    stations: readonly Pick<Station, "key" | "kind">[]
+): "kitchen" | "bar" | null {
     if (key === null) return null;
     const kind = stations.find((s) => s.key === key)?.kind ?? key;
     return kind === "kitchen" || kind === "bar" ? kind : null;
@@ -190,8 +220,16 @@ export function stationKey(name: string, taken: readonly string[]): string {
  * route name its menu uses - what the migration gives an existing venue, and
  * what a venue made later gets on first read, so neither routes differently.
  */
-export function startingStations(usedRoutes: ReadonlyArray<string | null>): Array<Omit<Station, "id" | "roomIds">> {
-    const others = [...new Set(usedRoutes.flatMap((r) => (r && !["kitchen", "bar", DIRECT_ROUTE].includes(r) ? [r] : [])))].sort();
+export function startingStations(
+    usedRoutes: ReadonlyArray<string | null>
+): Array<Omit<Station, "id" | "roomIds">> {
+    const others = [
+        ...new Set(
+            usedRoutes.flatMap((r) =>
+                r && !["kitchen", "bar", DIRECT_ROUTE].includes(r) ? [r] : []
+            )
+        )
+    ].sort();
     return [
         { key: "kitchen", name: "", kind: "kitchen", position: 0 },
         { key: "bar", name: "", kind: "bar", position: 1 },
@@ -216,11 +254,66 @@ export function firedStatus(station: string, mode: PrepMode = "screen"): "sent" 
  * the two lists identical.
  */
 export const DRINK_WORDS = [
-    "drink", "drinks", "beverage", "beverages", "bebida", "bebidas", "refresco", "refrescos", "soda", "sodas",
-    "beer", "beers", "cerveza", "cervezas", "canas", "wine", "wines", "vino", "vinos", "cava", "cavas", "champagne", "champan",
-    "cocktail", "cocktails", "coctel", "cocteles", "combinados", "copas", "licor", "licores", "spirits", "liquors", "gin", "gins", "ginebras",
-    "whisky", "whiskies", "rones", "vermut", "vermu", "vermouth", "coffee", "coffees", "cafe", "cafes", "cafeteria", "infusiones",
-    "tea", "teas", "zumo", "zumos", "juice", "juices", "agua", "aguas", "water", "batidos", "smoothies", "shakes"
+    "drink",
+    "drinks",
+    "beverage",
+    "beverages",
+    "bebida",
+    "bebidas",
+    "refresco",
+    "refrescos",
+    "soda",
+    "sodas",
+    "beer",
+    "beers",
+    "cerveza",
+    "cervezas",
+    "canas",
+    "wine",
+    "wines",
+    "vino",
+    "vinos",
+    "cava",
+    "cavas",
+    "champagne",
+    "champan",
+    "cocktail",
+    "cocktails",
+    "coctel",
+    "cocteles",
+    "combinados",
+    "copas",
+    "licor",
+    "licores",
+    "spirits",
+    "liquors",
+    "gin",
+    "gins",
+    "ginebras",
+    "whisky",
+    "whiskies",
+    "rones",
+    "vermut",
+    "vermu",
+    "vermouth",
+    "coffee",
+    "coffees",
+    "cafe",
+    "cafes",
+    "cafeteria",
+    "infusiones",
+    "tea",
+    "teas",
+    "zumo",
+    "zumos",
+    "juice",
+    "juices",
+    "agua",
+    "aguas",
+    "water",
+    "batidos",
+    "smoothies",
+    "shakes"
 ] as const;
 
 /**
@@ -229,9 +322,41 @@ export const DRINK_WORDS = [
  * a guess.
  */
 export const FOOD_WORDS = [
-    "tapa", "tapas", "racion", "raciones", "carne", "carnes", "meat", "pescado", "pescados", "fish", "postre", "postres", "dessert", "desserts",
-    "plato", "platos", "dishes", "comida", "comidas", "food", "bocadillo", "bocadillos", "sandwiches", "hamburguesas", "burgers",
-    "ensaladas", "salads", "entrantes", "starters", "pizzas", "menu", "menus", "tostadas", "desayunos", "breakfast"
+    "tapa",
+    "tapas",
+    "racion",
+    "raciones",
+    "carne",
+    "carnes",
+    "meat",
+    "pescado",
+    "pescados",
+    "fish",
+    "postre",
+    "postres",
+    "dessert",
+    "desserts",
+    "plato",
+    "platos",
+    "dishes",
+    "comida",
+    "comidas",
+    "food",
+    "bocadillo",
+    "bocadillos",
+    "sandwiches",
+    "hamburguesas",
+    "burgers",
+    "ensaladas",
+    "salads",
+    "entrantes",
+    "starters",
+    "pizzas",
+    "menu",
+    "menus",
+    "tostadas",
+    "desayunos",
+    "breakfast"
 ] as const;
 
 const DRINKS: ReadonlySet<string> = new Set(DRINK_WORDS);

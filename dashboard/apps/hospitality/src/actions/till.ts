@@ -124,11 +124,13 @@ export async function readKitchenScreenAction(raw: unknown): Promise<
                 messages.readMessages(venue.id, at),
                 till.readNextRelease(venue.id, station)
             ]);
-            const stations = own.filter((s) => !pinned || s.key === pinned).map((s) => ({
-                key: s.key,
-                kind: s.kind,
-                label: stationLabel(s.key, own, (kind) => t(`stations.${kind}`))
-            }));
+            const stations = own
+                .filter((s) => !pinned || s.key === pinned)
+                .map((s) => ({
+                    key: s.key,
+                    kind: s.kind,
+                    label: stationLabel(s.key, own, (kind) => t(`stations.${kind}`))
+                }));
             // The stations whose orders only print, so the screen says why nothing new comes to them.
             const printOnly = own.flatMap((s) =>
                 stationPrepMode(s.key, own, prepMode) === "print" ? [s.key] : []

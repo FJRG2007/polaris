@@ -11,12 +11,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
-    answer: { ok: true, venueId: "venue-a", tickets: [] as object[], messages: [] as object[] } as Record<string, unknown>,
+    answer: {
+        ok: true,
+        venueId: "venue-a",
+        tickets: [] as object[],
+        messages: [] as object[]
+    } as Record<string, unknown>,
     submitted: [] as Array<{ kind: string; payload: { lineIds: string[]; served: boolean } }>
 }));
 
 vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
-    useHospitalityT: () => (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key),
+    useHospitalityT: () => (key: string, values?: Record<string, unknown>) =>
+        values ? `${key}:${Object.values(values).join(",")}` : key,
     readCache: () => null,
     writeCache: () => undefined,
     unwrap: async (call: () => Promise<{ ok: boolean; error?: string }>, fallback: string) => {
@@ -25,9 +31,18 @@ vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
         return answer;
     }
 }));
-vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({ useHospitalityLive: () => undefined, useHospitalityMode: () => ["standard", () => undefined] }));
+vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({
+    useHospitalityLive: () => undefined,
+    useHospitalityMode: () => ["standard", () => undefined]
+}));
 vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({
-    useOfflineQueue: () => ({ waiting: 0, submit: async (ops: typeof state.submitted) => (state.submitted.push(...ops), { refused: [], left: 0 }) })
+    useOfflineQueue: () => ({
+        waiting: 0,
+        submit: async (ops: typeof state.submitted) => (
+            state.submitted.push(...ops),
+            { refused: [], left: 0 }
+        )
+    })
 }));
 vi.mock("@polaris-app/hospitality/src/actions/kitchen", () => ({
     readPassScreenAction: vi.fn(async () => state.answer),
@@ -36,7 +51,9 @@ vi.mock("@polaris-app/hospitality/src/actions/kitchen", () => ({
     readMessagesAction: vi.fn(),
     fireNowAction: vi.fn(async () => ({ ok: true }))
 }));
-vi.mock("@polaris-app/hospitality/src/screens/format", () => ({ useHospitalityFormat: () => ({ time: (iso: string) => iso.slice(11, 16) }) }));
+vi.mock("@polaris-app/hospitality/src/screens/format", () => ({
+    useHospitalityFormat: () => ({ time: (iso: string) => iso.slice(11, 16) })
+}));
 
 const { ExpoScreen } = await import("@polaris-app/hospitality/src/screens/expo-screen");
 const { fireNowAction } = await import("@polaris-app/hospitality/src/actions/kitchen");
@@ -48,7 +65,19 @@ afterEach(() => {
 });
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-const line = (id: string, status: "sent" | "ready", station = "kitchen") => ({ id, name: `Dish ${id}`, quantity: 1, modifiers: [], note: "", course: 0, seat: 0, station, status, sentAt: ago(12), readyAt: status === "ready" ? ago(1) : null });
+const line = (id: string, status: "sent" | "ready", station = "kitchen") => ({
+    id,
+    name: `Dish ${id}`,
+    quantity: 1,
+    modifiers: [],
+    note: "",
+    course: 0,
+    seat: 0,
+    station,
+    status,
+    sentAt: ago(12),
+    readyAt: status === "ready" ? ago(1) : null
+});
 
 describe("hospitality pass screen", () => {
     it("puts the complete check first, says how much of each is ready, and serves only the ready lines", async () => {
@@ -57,12 +86,37 @@ describe("hospitality pass screen", () => {
             venueId: "venue-a",
             messages: [],
             tickets: [
-                { orderId: "done", table: "Mesa 2", waiterName: "Ana", pickupNo: null, allergies: [], lines: [line("a", "ready"), line("b", "ready", "bar")] },
-                { orderId: "half", table: "Mesa 7", waiterName: "Paco", pickupNo: null, allergies: [], lines: [line("c", "ready"), line("d", "sent", "bar")] },
-                { orderId: "none", table: "", waiterName: "", pickupNo: 12, allergies: [], lines: [line("e", "sent")] }
+                {
+                    orderId: "done",
+                    table: "Mesa 2",
+                    waiterName: "Ana",
+                    pickupNo: null,
+                    allergies: [],
+                    lines: [line("a", "ready"), line("b", "ready", "bar")]
+                },
+                {
+                    orderId: "half",
+                    table: "Mesa 7",
+                    waiterName: "Paco",
+                    pickupNo: null,
+                    allergies: [],
+                    lines: [line("c", "ready"), line("d", "sent", "bar")]
+                },
+                {
+                    orderId: "none",
+                    table: "",
+                    waiterName: "",
+                    pickupNo: 12,
+                    allergies: [],
+                    lines: [line("e", "sent")]
+                }
             ]
         };
-        render(<ToastProvider><ExpoScreen /></ToastProvider>);
+        render(
+            <ToastProvider>
+                <ExpoScreen />
+            </ToastProvider>
+        );
         const done = await screen.findByRole("article", { name: "Mesa 2" });
         expect(done.getAttribute("data-complete")).toBe("true");
         expect(within(done).getByText("pass.allReady")).toBeTruthy();
@@ -74,27 +128,51 @@ describe("hospitality pass screen", () => {
         expect(half.querySelectorAll("[data-line-status=ready]")).toHaveLength(1);
         // A takeaway is named by its number.
         const pickup = screen.getByRole("article", { name: "#12" });
-        expect((within(pickup).getByRole("button", { name: /pass.nothingReady/ }) as HTMLButtonElement).disabled).toBe(true);
+        expect(
+            (within(pickup).getByRole("button", { name: /pass.nothingReady/ }) as HTMLButtonElement)
+                .disabled
+        ).toBe(true);
 
         fireEvent.click(within(half).getByRole("button", { name: /pass.serveReady/ }));
-        expect(state.submitted).toEqual([expect.objectContaining({ kind: "serve", payload: { lineIds: ["c"], served: true } })]);
+        expect(state.submitted).toEqual([
+            expect.objectContaining({ kind: "serve", payload: { lineIds: ["c"], served: true } })
+        ]);
         // Off the card at once, with the undo in the toolbar.
-        expect(within(screen.getByRole("article", { name: "Mesa 7" })).queryByText("Dish c")).toBeNull();
+        expect(
+            within(screen.getByRole("article", { name: "Mesa 7" })).queryByText("Dish c")
+        ).toBeNull();
         expect(screen.getByRole("button", { name: /pass.undo/ })).toBeTruthy();
     });
 
     it("says what will appear when nothing is at the pass", async () => {
         state.answer = { ok: true, venueId: "venue-a", tickets: [], messages: [] };
-        render(<ToastProvider><ExpoScreen /></ToastProvider>);
+        render(
+            <ToastProvider>
+                <ExpoScreen />
+            </ToastProvider>
+        );
         expect(await screen.findByText("pass.empty")).toBeTruthy();
         expect(screen.getByText("pass.emptyHint")).toBeTruthy();
     });
 
     it("says orders only print, so nothing comes to the pass, with a manager's way to change it", async () => {
-        state.answer = { ok: true, venueId: "venue-a", tickets: [], messages: [], passStep: true, prepMode: "print" };
-        render(<ToastProvider><ExpoScreen manager /></ToastProvider>);
+        state.answer = {
+            ok: true,
+            venueId: "venue-a",
+            tickets: [],
+            messages: [],
+            passStep: true,
+            prepMode: "print"
+        };
+        render(
+            <ToastProvider>
+                <ExpoScreen manager />
+            </ToastProvider>
+        );
         expect(await screen.findByText(/steps\.printOnlyHint/)).toBeTruthy();
-        expect(screen.getByRole("link", { name: "steps.change" }).getAttribute("href")).toBe("/hospitality/settings/stations");
+        expect(screen.getByRole("link", { name: "steps.change" }).getAttribute("href")).toBe(
+            "/hospitality/settings/stations"
+        );
         expect(screen.queryByText("pass.emptyHint")).toBeNull();
     });
 
@@ -111,20 +189,37 @@ describe("hospitality pass screen", () => {
                     pickupNo: null,
                     allergies: [],
                     lines: [
-                        { ...line("patty", "ready", "kitchen"), name: "Burger", dish: { root: "patty", name: "Burger", ready: false, waiting: ["bar"] } },
-                        { ...line("fries", "sent", "bar"), name: "Fries", dish: { root: "patty", name: "Burger", ready: false, waiting: ["bar"] } }
+                        {
+                            ...line("patty", "ready", "kitchen"),
+                            name: "Burger",
+                            dish: { root: "patty", name: "Burger", ready: false, waiting: ["bar"] }
+                        },
+                        {
+                            ...line("fries", "sent", "bar"),
+                            name: "Fries",
+                            dish: { root: "patty", name: "Burger", ready: false, waiting: ["bar"] }
+                        }
                     ]
                 }
             ]
         };
-        render(<ToastProvider><ExpoScreen /></ToastProvider>);
+        render(
+            <ToastProvider>
+                <ExpoScreen />
+            </ToastProvider>
+        );
         const card = await screen.findByRole("article", { name: "Mesa 3" });
         // The bumped part names the whole dish and says which station it is still waiting on; not offered as ready.
         expect(within(card).getByText("kitchen.partOf:Burger")).toBeTruthy();
         // Both the bumped part and the one still cooking read the same wait, so it shows beside each.
         expect(within(card).getAllByText("pass.dishWaiting:stations.bar")).toHaveLength(2);
-        expect(card.querySelectorAll("[data-line-status=ready] svg[aria-label='pass.lineReady']")).toHaveLength(0);
-        expect((within(card).getByRole("button", { name: /pass.nothingReady/ }) as HTMLButtonElement).disabled).toBe(true);
+        expect(
+            card.querySelectorAll("[data-line-status=ready] svg[aria-label='pass.lineReady']")
+        ).toHaveLength(0);
+        expect(
+            (within(card).getByRole("button", { name: /pass.nothingReady/ }) as HTMLButtonElement)
+                .disabled
+        ).toBe(true);
     });
 
     it("greys a line held back for its prep time and lets it out early with Fire now", async () => {
@@ -140,11 +235,22 @@ describe("hospitality pass screen", () => {
                     waiterName: "Paco",
                     pickupNo: null,
                     allergies: [],
-                    lines: [{ ...line("dessert", "sent", "kitchen"), name: "Tarta", releaseAt, dish: null }]
+                    lines: [
+                        {
+                            ...line("dessert", "sent", "kitchen"),
+                            name: "Tarta",
+                            releaseAt,
+                            dish: null
+                        }
+                    ]
                 }
             ]
         };
-        render(<ToastProvider><ExpoScreen /></ToastProvider>);
+        render(
+            <ToastProvider>
+                <ExpoScreen />
+            </ToastProvider>
+        );
         const card = await screen.findByRole("article", { name: "Mesa 9" });
         expect(within(card).getByText(/pass\.firesIn:\d+/)).toBeTruthy();
         expect(card.querySelector("[data-held]")).not.toBeNull();

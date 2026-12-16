@@ -165,7 +165,10 @@ export async function readKitchen(
         // Which station is the kitchen and which the bar, only when a check has a note to route.
         noted ? loadStations(prisma, venueId) : [],
         tied.length > 0
-            ? prisma.hospitalityOrderLine.findMany({ where: { id: { in: tied } }, select: { id: true, status: true } })
+            ? prisma.hospitalityOrderLine.findMany({
+                  where: { id: { in: tied } },
+                  select: { id: true, status: true }
+              })
             : []
     ]);
     const setMenus = new Set(owners.filter((o) => o.status === SET_STATUS).map((o) => o.id));

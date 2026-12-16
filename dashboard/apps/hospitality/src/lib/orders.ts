@@ -1361,7 +1361,13 @@ export async function addBuffetWaste(
 async function staggered(
     tx: Prisma.TransactionClient,
     venueId: string,
-    lines: ReadonlyArray<{ id: string; course: number; station: string; productId: string | null; setOf: string | null }>,
+    lines: ReadonlyArray<{
+        id: string;
+        course: number;
+        station: string;
+        productId: string | null;
+        setOf: string | null;
+    }>,
     sentAt: Date
 ): Promise<Map<number, string[]>> {
     const out = new Map<number, string[]>();
@@ -1369,11 +1375,24 @@ async function staggered(
     const fires = await fireByPrepFor(tx, venueId);
     if (!lines.some((l) => fires(l.station))) return out;
     const ids = [...new Set(lines.flatMap((l) => (l.productId ? [l.productId] : [])))];
-    const rows = ids.length > 0 ? await tx.hospitalityProduct.findMany({ where: { id: { in: ids } }, select: { id: true, prepMinutes: true } }) : [];
+    const rows =
+        ids.length > 0
+            ? await tx.hospitalityProduct.findMany({
+                  where: { id: { in: ids } },
+                  select: { id: true, prepMinutes: true }
+              })
+            : [];
     const prep = new Map(rows.map((r) => [r.id, readPrepMinutes(r.prepMinutes)]));
-    const own = new Map(lines.map((l) => [l.id, l.productId ? (prep.get(l.productId) ?? null) : null]));
+    const own = new Map(
+        lines.map((l) => [l.id, l.productId ? (prep.get(l.productId) ?? null) : null])
+    );
     const times = releaseTimes(
-        lines.map((l) => ({ id: l.id, course: l.course, prepMinutes: own.get(l.id) ?? (l.setOf ? (own.get(l.setOf) ?? null) : null), fire: fires(l.station) })),
+        lines.map((l) => ({
+            id: l.id,
+            course: l.course,
+            prepMinutes: own.get(l.id) ?? (l.setOf ? (own.get(l.setOf) ?? null) : null),
+            fire: fires(l.station)
+        })),
         sentAt
     );
     for (const [id, at] of times) {
@@ -1405,7 +1424,15 @@ export async function fireLines(
         // Read under the order's lock, so a second till firing at once finds them sent.
         const lines = await tx.hospitalityOrderLine.findMany({
             where: { orderId, status: { not: "void" } },
-            select: { id: true, course: true, held: true, status: true, setOf: true, station: true, productId: true }
+            select: {
+                id: true,
+                course: true,
+                held: true,
+                status: true,
+                setOf: true,
+                station: true,
+                productId: true
+            }
         });
         const picked = only ? new Set(only) : null;
         const going = lines.filter((l) =>
@@ -1434,7 +1461,12 @@ export async function fireLines(
                 data: { status: "sent", sentAt }
             });
         // Fire by prep time: a shorter dish of the course waits so they finish together. Stored, never a timer.
-        for (const [at, lineIds] of await staggered(tx, order.venueId, going.filter((l) => made.includes(l.id)), sentAt))
+        for (const [at, lineIds] of await staggered(
+            tx,
+            order.venueId,
+            going.filter((l) => made.includes(l.id)),
+            sentAt
+        ))
             await tx.hospitalityOrderLine.updateMany({
                 where: { id: { in: lineIds }, status: "sent" },
                 data: { releaseAt: new Date(at) }

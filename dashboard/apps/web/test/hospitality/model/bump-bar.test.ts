@@ -20,7 +20,8 @@ import {
 } from "@polaris-app/hospitality/src/model/bump-bar";
 
 const body: KeyTarget = { tag: "body", editable: false };
-const press = (key: string, extra: object = {}, target: KeyTarget | null = body, dialog = false) => pressed(DEFAULT_KEY_MAP, { key, ...extra }, target, dialog);
+const press = (key: string, extra: object = {}, target: KeyTarget | null = body, dialog = false) =>
+    pressed(DEFAULT_KEY_MAP, { key, ...extra }, target, dialog);
 
 describe("pressed", () => {
     it("maps the factory keys of a bump bar to its functions", () => {
@@ -39,8 +40,16 @@ describe("pressed", () => {
     });
 
     it("never takes a key typed in a field", () => {
-        for (const target of [{ tag: "input", editable: false }, { tag: "textarea", editable: false }, { tag: "select", editable: false }, { tag: "div", editable: true }, { tag: "div", editable: false, role: "textbox" }, { tag: "div", editable: false, role: "combobox" }]) {
-            for (const key of ["Enter", "Backspace", "ArrowRight", "1", "PageDown"]) expect(press(key, {}, target), `${target.tag} ${key}`).toBeNull();
+        for (const target of [
+            { tag: "input", editable: false },
+            { tag: "textarea", editable: false },
+            { tag: "select", editable: false },
+            { tag: "div", editable: true },
+            { tag: "div", editable: false, role: "textbox" },
+            { tag: "div", editable: false, role: "combobox" }
+        ]) {
+            for (const key of ["Enter", "Backspace", "ArrowRight", "1", "PageDown"])
+                expect(press(key, {}, target), `${target.tag} ${key}`).toBeNull();
         }
     });
 
@@ -63,7 +72,9 @@ describe("pressed", () => {
     it("leaves Enter to a focused button instead of bumping twice", () => {
         expect(press("Enter", {}, { tag: "button", editable: false })).toBeNull();
         expect(press("Enter", {}, { tag: "div", editable: false, role: "button" })).toBeNull();
-        expect(press("ArrowRight", {}, { tag: "button", editable: false })).toEqual({ type: "next" });
+        expect(press("ArrowRight", {}, { tag: "button", editable: false })).toEqual({
+            type: "next"
+        });
     });
 
     it("ignores keys that are not the bar's", () => {
@@ -98,13 +109,41 @@ describe("key map", () => {
     });
 
     it("property: every action keeps at least one key and no key serves two", () => {
-        const keys = ["a", "b", "Enter", "ArrowLeft", "ArrowRight", "Tab", "1", " ", "PageUp", "Backspace"];
+        const keys = [
+            "a",
+            "b",
+            "Enter",
+            "ArrowLeft",
+            "ArrowRight",
+            "Tab",
+            "1",
+            " ",
+            "PageUp",
+            "Backspace"
+        ];
         let state = 7;
-        const next = () => ((state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296) / 4_294_967_296);
+        const next = () =>
+            (state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296) / 4_294_967_296;
         for (let n = 0; n < 300; n++) {
-            const raw = Object.fromEntries(BUMP_ACTIONS.map((a) => [a, Array.from({ length: Math.floor(next() * 4) }, () => keys[Math.floor(next() * keys.length)]!)]));
+            const raw = Object.fromEntries(
+                BUMP_ACTIONS.map((a) => [
+                    a,
+                    Array.from(
+                        { length: Math.floor(next() * 4) },
+                        () => keys[Math.floor(next() * keys.length)]!
+                    )
+                ])
+            );
             let map = readKeyMap(raw);
-            for (let step = 0; step < 4; step++) map = next() < 0.5 ? assignKey(map, BUMP_ACTIONS[Math.floor(next() * 6)]!, keys[Math.floor(next() * keys.length)]!) : resetAction(map, BUMP_ACTIONS[Math.floor(next() * 6)]!);
+            for (let step = 0; step < 4; step++)
+                map =
+                    next() < 0.5
+                        ? assignKey(
+                              map,
+                              BUMP_ACTIONS[Math.floor(next() * 6)]!,
+                              keys[Math.floor(next() * keys.length)]!
+                          )
+                        : resetAction(map, BUMP_ACTIONS[Math.floor(next() * 6)]!);
             const all = BUMP_ACTIONS.flatMap((a) => map[a]);
             expect(new Set(all).size, JSON.stringify(map)).toBe(all.length);
             for (const a of BUMP_ACTIONS) expect(map[a].length, `${n} ${a}`).toBeGreaterThan(0);

@@ -21,7 +21,12 @@ import { audit, LIVE, ownVenue, type Actor } from "./audit";
 import { allergenList, type Allergen } from "../model/allergens";
 import { assemblyOf } from "../model/assembly";
 import { startedAt } from "../model/fire-by-prep";
-import { kitchenPace, LONGEST_PREP_MS, PACE_WINDOW_MS, type KitchenPace } from "../model/kitchen-stats";
+import {
+    kitchenPace,
+    LONGEST_PREP_MS,
+    PACE_WINDOW_MS,
+    type KitchenPace
+} from "../model/kitchen-stats";
 
 /** Lines the pass reads at most: a full terrace on a Saturday is well under it. */
 const MOST_LINES = 600;
@@ -49,7 +54,12 @@ export interface PassLine {
      * (the patty and the fries of a burger): the dish's own line, whether every
      * part is ready, and the stations still to bump. Null for a dish whole at one.
      */
-    readonly dish: { readonly root: string; readonly name: string; readonly ready: boolean; readonly waiting: string[] } | null;
+    readonly dish: {
+        readonly root: string;
+        readonly name: string;
+        readonly ready: boolean;
+        readonly waiting: string[];
+    } | null;
 }
 
 export interface PassTicket {
@@ -60,8 +70,6 @@ export interface PassTicket {
     readonly allergies: Allergen[];
     readonly lines: PassLine[];
 }
-
-
 
 /**
  * Every live check with a line at a station or waiting at the pass. A check
@@ -75,15 +83,44 @@ export async function readPass(venueId: string): Promise<PassTicket[]> {
         where: { status: { in: ["sent", "ready"] }, order: { venueId, status: { in: LIVE } } },
         orderBy: { sentAt: "asc" },
         select: {
-            id: true, orderId: true, name: true, quantity: true, modifiers: true, note: true, course: true, seat: true, station: true, status: true, sentAt: true, readyAt: true, createdAt: true, releaseAt: true, setOf: true,
-            order: { select: { tableId: true, label: true, waiterName: true, pickupNo: true, allergies: true } }
+            id: true,
+            orderId: true,
+            name: true,
+            quantity: true,
+            modifiers: true,
+            note: true,
+            course: true,
+            seat: true,
+            station: true,
+            status: true,
+            sentAt: true,
+            readyAt: true,
+            createdAt: true,
+            releaseAt: true,
+            setOf: true,
+            order: {
+                select: {
+                    tableId: true,
+                    label: true,
+                    waiterName: true,
+                    pickupNo: true,
+                    allergies: true
+                }
+            }
         },
         take: MOST_LINES
     });
     const tableIds = [...new Set(lines.flatMap((l) => (l.order.tableId ? [l.order.tableId] : [])))];
-    const tables = tableIds.length ? await prisma.hospitalityTable.findMany({ where: { id: { in: tableIds } }, select: { id: true, name: true } }) : [];
+    const tables = tableIds.length
+        ? await prisma.hospitalityTable.findMany({
+              where: { id: { in: tableIds } },
+              select: { id: true, name: true }
+          })
+        : [];
     const tableName = new Map(tables.map((x) => [x.id, x.name]));
-    const tied = assemblyOf(lines.map((l) => ({ id: l.id, setOf: l.setOf, status: l.status, station: l.station })));
+    const tied = assemblyOf(
+        lines.map((l) => ({ id: l.id, setOf: l.setOf, status: l.status, station: l.station }))
+    );
     const named = new Map(lines.map((l) => [l.id, l.name]));
     const tickets = new Map<string, PassTicket>();
     for (const line of lines) {
@@ -108,16 +145,31 @@ export async function readPass(venueId: string): Promise<PassTicket[]> {
             sentAt: (line.sentAt ?? line.createdAt).toISOString(),
             readyAt: line.readyAt?.toISOString() ?? null,
             releaseAt: line.releaseAt?.toISOString() ?? null,
-            dish: tied.has(line.id) ? { root: tied.get(line.id)!.root, name: named.get(tied.get(line.id)!.root) ?? line.name, ready: tied.get(line.id)!.ready, waiting: tied.get(line.id)!.waiting } : null
+            dish: tied.has(line.id)
+                ? {
+                      root: tied.get(line.id)!.root,
+                      name: named.get(tied.get(line.id)!.root) ?? line.name,
+                      ready: tied.get(line.id)!.ready,
+                      waiting: tied.get(line.id)!.waiting
+                  }
+                : null
         });
         tickets.set(line.orderId, ticket);
     }
     const complete = (t: PassTicket) => t.lines.every((l) => l.status === "ready");
-    return [...tickets.values()].sort((a, b) => Number(complete(b)) - Number(complete(a)) || a.lines[0]!.sentAt.localeCompare(b.lines[0]!.sentAt));
+    return [...tickets.values()].sort(
+        (a, b) =>
+            Number(complete(b)) - Number(complete(a)) ||
+            a.lines[0]!.sentAt.localeCompare(b.lines[0]!.sentAt)
+    );
 }
 
 /** Take ready lines from the pass to the guest (`served: true`), or put them back on it. */
-export async function serveLines(lineIds: readonly string[], served: boolean, actor: Actor): Promise<void> {
+export async function serveLines(
+    lineIds: readonly string[],
+    served: boolean,
+    actor: Actor
+): Promise<void> {
     const lines = await prisma.hospitalityOrderLine.findMany({
         where: { id: { in: [...lineIds] } },
         select: { orderId: true, order: { select: { venueId: true } } },
@@ -128,12 +180,23 @@ export async function serveLines(lineIds: readonly string[], served: boolean, ac
     const venueId = lines[0]!.order.venueId;
     const changed = await prisma.$transaction(async (tx) => {
         const done = await tx.hospitalityOrderLine.updateMany({
-            where: { id: { in: [...lineIds] }, status: served ? "ready" : "served", order: { venueId } },
-            data: served ? { status: "served", servedAt: new Date() } : { status: "ready", servedAt: null }
+            where: {
+                id: { in: [...lineIds] },
+                status: served ? "ready" : "served",
+                order: { venueId }
+            },
+            data: served
+                ? { status: "served", servedAt: new Date() }
+                : { status: "ready", servedAt: null }
         });
         if (done.count > 0) {
             const orderIds = [...new Set(lines.map((l) => l.orderId))];
-            await audit(tx, actor, { venueId, orderId: orderIds.length === 1 ? orderIds[0] : null, kind: served ? "kitchen.served" : "kitchen.unserved", payload: { lineIds, orderIds } });
+            await audit(tx, actor, {
+                venueId,
+                orderId: orderIds.length === 1 ? orderIds[0] : null,
+                kind: served ? "kitchen.served" : "kitchen.unserved",
+                payload: { lineIds, orderIds }
+            });
         }
         return done.count > 0;
     });
@@ -160,17 +223,34 @@ export async function fireNow(lineIds: readonly string[], actor: Actor): Promise
     const at = new Date();
     const changed = await prisma.$transaction(async (tx) => {
         const done = await tx.hospitalityOrderLine.updateMany({
-            where: { id: { in: [...lineIds] }, status: "sent", releaseAt: { gt: at }, order: { venueId } },
+            where: {
+                id: { in: [...lineIds] },
+                status: "sent",
+                releaseAt: { gt: at },
+                order: { venueId }
+            },
             data: { releaseAt: at }
         });
-        if (done.count > 0) await audit(tx, actor, { venueId, orderId: lines.every((l) => l.orderId === lines[0]!.orderId) ? lines[0]!.orderId : null, kind: "kitchen.fire", payload: { lineIds } });
+        if (done.count > 0)
+            await audit(tx, actor, {
+                venueId,
+                orderId: lines.every((l) => l.orderId === lines[0]!.orderId)
+                    ? lines[0]!.orderId
+                    : null,
+                kind: "kitchen.fire",
+                payload: { lineIds }
+            });
         return done.count > 0;
     });
     if (changed) publishHospitalityChange({ venueId, actorId: actor.id, topic: "kitchen" });
 }
 
 /** What the station's bumps of the last service took. `station` null: every station. */
-export async function readPace(venueId: string, station: string | null, now = Date.now()): Promise<KitchenPace> {
+export async function readPace(
+    venueId: string,
+    station: string | null,
+    now = Date.now()
+): Promise<KitchenPace> {
     const since = new Date(now - PACE_WINDOW_MS);
     const rows = await prisma.hospitalityOrderLine.findMany({
         where: {
@@ -185,7 +265,11 @@ export async function readPace(venueId: string, station: string | null, now = Da
         take: MOST_BUMPS
     });
     return kitchenPace(
-        rows.flatMap((r) => (r.sentAt && r.readyAt ? [{ name: r.name, sentAt: startedAt(r.sentAt, r.releaseAt), readyAt: r.readyAt }] : [])),
+        rows.flatMap((r) =>
+            r.sentAt && r.readyAt
+                ? [{ name: r.name, sentAt: startedAt(r.sentAt, r.releaseAt), readyAt: r.readyAt }]
+                : []
+        ),
         now
     );
 }

@@ -12,7 +12,17 @@ import { unwrap, useHospitalityT } from "./i18n";
 import type { DeviceView } from "../lib/devices";
 import type { Station } from "../model/stations";
 import { readStationsAction } from "../actions/stations";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Select, Skeleton, settingType, useToast } from "@polaris/ui";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    Select,
+    Skeleton,
+    settingType,
+    useToast
+} from "@polaris/ui";
 
 const EVERY = "all";
 
@@ -21,7 +31,12 @@ export function stationName(s: Station, t: ReturnType<typeof useHospitalityT>): 
     return s.name || (s.kind === "other" ? s.key : t(`stations.${s.kind}`));
 }
 
-export function DeviceStationDialog(props: { device: DeviceView; venueId: string; onClose: () => void; onSave: (stationId: string | null) => void }) {
+export function DeviceStationDialog(props: {
+    device: DeviceView;
+    venueId: string;
+    onClose: () => void;
+    onSave: (stationId: string | null) => void;
+}) {
     const t = useHospitalityT();
     const toast = useToast();
     const [stations, setStations] = useState<Station[] | null>(null);
@@ -29,7 +44,9 @@ export function DeviceStationDialog(props: { device: DeviceView; venueId: string
     useEffect(() => {
         unwrap(() => readStationsAction({ venueId: props.venueId }), t("errors.loadFailed"))
             .then((answer) => setStations(answer.stations))
-            .catch((caught: Error) => toast.show({ title: t("errors.loadFailed"), body: caught.message }));
+            .catch((caught: Error) =>
+                toast.show({ title: t("errors.loadFailed"), body: caught.message })
+            );
     }, [props.venueId, t, toast]);
     const changed = chosen !== (props.device.stationId ?? EVERY);
     return (
@@ -50,12 +67,22 @@ export function DeviceStationDialog(props: { device: DeviceView; venueId: string
                                 value={chosen}
                                 aria-label={t("devices.pin.station")}
                                 onValueChange={setChosen}
-                                options={[{ value: EVERY, label: t("devices.pin.every") }, ...stations.map((s) => ({ value: s.id, label: stationName(s, t) }))]}
+                                options={[
+                                    { value: EVERY, label: t("devices.pin.every") },
+                                    ...stations.map((s) => ({
+                                        value: s.id,
+                                        label: stationName(s, t)
+                                    }))
+                                ]}
                             />
                             <span className={settingType.hint}>{t("devices.pin.hint")}</span>
                         </div>
                     )}
-                    <Button className={TOUCH} disabled={!changed || stations === null} onClick={() => props.onSave(chosen === EVERY ? null : chosen)}>
+                    <Button
+                        className={TOUCH}
+                        disabled={!changed || stations === null}
+                        onClick={() => props.onSave(chosen === EVERY ? null : chosen)}
+                    >
                         {t("devices.save")}
                     </Button>
                 </div>

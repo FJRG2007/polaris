@@ -36,7 +36,21 @@ export const DEFAULT_KEY_MAP: KeyMap = {
 const MOST_KEYS = 4;
 
 /** Keys that are never assignable: they belong to the browser and the page. */
-const RESERVED = ["Tab", "Escape", "Shift", "Control", "Alt", "Meta", "CapsLock", "F5", "F11", "F12", "Dead", "Unidentified", "Process"];
+const RESERVED = [
+    "Tab",
+    "Escape",
+    "Shift",
+    "Control",
+    "Alt",
+    "Meta",
+    "CapsLock",
+    "F5",
+    "F11",
+    "F12",
+    "Dead",
+    "Unidentified",
+    "Process"
+];
 
 /** Whether a key may be given to an action. */
 export function assignable(key: string): boolean {
@@ -59,7 +73,9 @@ export function readKeyMap(raw: unknown, first?: BumpAction): KeyMap {
     const out = {} as Record<BumpAction, readonly string[]>;
     const claim = (action: BumpAction) => {
         const value = stored[action];
-        const own = Array.isArray(value) ? value.filter((k): k is string => typeof k === "string" && assignable(k)) : [];
+        const own = Array.isArray(value)
+            ? value.filter((k): k is string => typeof k === "string" && assignable(k))
+            : [];
         out[action] = [...new Set(own)].filter((k) => !taken.has(k)).slice(0, MOST_KEYS);
         for (const k of out[action]) taken.add(k);
     };
@@ -79,7 +95,11 @@ export function readKeyMap(raw: unknown, first?: BumpAction): KeyMap {
 export function assignKey(map: KeyMap, action: BumpAction, key: string): KeyMap {
     if (!assignable(key)) return map;
     const out = {} as Record<BumpAction, readonly string[]>;
-    for (const a of BUMP_ACTIONS) out[a] = a === action ? [...new Set([...map[a], key])].slice(-MOST_KEYS) : map[a].filter((k) => k !== key);
+    for (const a of BUMP_ACTIONS)
+        out[a] =
+            a === action
+                ? [...new Set([...map[a], key])].slice(-MOST_KEYS)
+                : map[a].filter((k) => k !== key);
     return readKeyMap(out, action);
 }
 
@@ -123,24 +143,46 @@ export type Pressed =
  * typing in a field, a modifier held, a dialog open, a held key repeating a
  * bump, or Enter on a button that handles it itself.
  */
-export function pressed(map: KeyMap, event: KeyPress, target: KeyTarget | null, dialogOpen: boolean): Pressed {
+export function pressed(
+    map: KeyMap,
+    event: KeyPress,
+    target: KeyTarget | null,
+    dialogOpen: boolean
+): Pressed {
     if (dialogOpen || event.ctrlKey || event.altKey || event.metaKey) return null;
-    if (target && (target.editable || TEXT_TAGS.includes(target.tag) || (target.role && TEXT_ROLES.includes(target.role)))) return null;
+    if (
+        target &&
+        (target.editable ||
+            TEXT_TAGS.includes(target.tag) ||
+            (target.role && TEXT_ROLES.includes(target.role)))
+    )
+        return null;
     const action = BUMP_ACTIONS.find((a) => map[a].includes(event.key));
     if (action) {
         // A held key must not bump or recall a second ticket; moving and scrolling may repeat.
         if (event.repeat && (action === "bump" || action === "undo")) return null;
         // Enter and Space are what a focused button does: not a second bump on top of it.
-        if ((event.key === "Enter" || event.key === " ") && target && (ACTIVATES.includes(target.tag) || (target.role && ACTIVATING_ROLES.includes(target.role)))) return null;
+        if (
+            (event.key === "Enter" || event.key === " ") &&
+            target &&
+            (ACTIVATES.includes(target.tag) ||
+                (target.role && ACTIVATING_ROLES.includes(target.role)))
+        )
+            return null;
         return { type: action };
     }
     // The number buttons of a 10-key bar: 1..9 then 0 are tickets 1..10, unless a digit was given to an action.
-    if (/^[0-9]$/.test(event.key) && !event.repeat) return { type: "pick", index: event.key === "0" ? 9 : Number(event.key) - 1 };
+    if (/^[0-9]$/.test(event.key) && !event.repeat)
+        return { type: "pick", index: event.key === "0" ? 9 : Number(event.key) - 1 };
     return null;
 }
 
 /** The ticket selected after a move: `delta` along the list, never off either end; none selected starts at the first (or last). */
-export function moveSelection(ids: readonly string[], selected: string | null, delta: 1 | -1): string | null {
+export function moveSelection(
+    ids: readonly string[],
+    selected: string | null,
+    delta: 1 | -1
+): string | null {
     if (ids.length === 0) return null;
     const at = selected === null ? -1 : ids.indexOf(selected);
     if (at === -1) return ids[delta === 1 ? 0 : ids.length - 1]!;

@@ -9,10 +9,22 @@ const id = z.string().uuid();
 const name = z.string().trim().min(1).max(60);
 
 const role = z.enum(DEVICE_ROLES);
-export const approveDeviceInput = z.object({ userCode: z.string().trim().min(1).max(20), venueId: id, name, role: role.default(DEFAULT_DEVICE_ROLE) });
+export const approveDeviceInput = z.object({
+    userCode: z.string().trim().min(1).max(20),
+    venueId: id,
+    name,
+    role: role.default(DEFAULT_DEVICE_ROLE)
+});
 export const deviceRoleInput = z.object({ id, role });
 /** A linked device changing its own role: a manager's PIN says so. */
-export const ownDeviceRoleInput = z.object({ role, pin: z.string().trim().regex(/^\d{4,8}$/).optional() });
+export const ownDeviceRoleInput = z.object({
+    role,
+    pin: z
+        .string()
+        .trim()
+        .regex(/^\d{4,8}$/)
+        .optional()
+});
 /** Pins a kitchen screen to one station; null shows every station again. */
 export const deviceStationInput = z.object({ id, stationId: id.nullable() });
 export const renameDeviceInput = z.object({ id, name });
