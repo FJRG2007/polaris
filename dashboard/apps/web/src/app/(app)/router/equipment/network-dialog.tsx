@@ -11,6 +11,7 @@ import { AdvancedSection } from "./advanced-section";
 import { PortalFields } from "./portal-fields";
 import { type PortalConfig } from "@/lib/router/portal/schema";
 import { firstHost } from "@/lib/vpn/networks";
+import { usePasswordBreached } from "@/lib/use-password-safety";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     LEASE_MINUTES,
@@ -159,9 +160,11 @@ export function NetworkDialog({
     // Typed blind, so a new one is asked twice; the second is only judged once it is as long.
     const repeatMissing = password !== "" && repeat === "";
     const repeatWrong = repeat !== "" && repeat.length >= password.length && repeat !== password;
+    const passwordLeaked = usePasswordBreached(passwordBad ? "" : password, 8);
     const valid =
         parsed.success &&
         !passwordBad &&
+        !passwordLeaked &&
         (!passwordNeeded || password !== "") &&
         (password === "" || repeat === password);
 
@@ -337,13 +340,18 @@ export function NetworkDialog({
                                         ]}
                                     />
                                 </Field>
-                                {/* A Wi-Fi passphrase for devices to join, checked against WPA's own rule.
-                                    enigma:allow-no-breach-check enigma:allow-identity-password */}
+                                {/* A Wi-Fi passphrase for devices to join: WPA's own rule, and the
+                                    breach corpus as it is typed (the server asks again on Apply).
+                                    enigma:allow-identity-password */}
                                 <Field
                                     id="net-password"
                                     label={`${t("wifiPassword")}${passwordNeeded ? " *" : ""}`}
                                     error={
-                                        passwordBad ? t("equipment.problems.badWifiPassword") : null
+                                        passwordBad
+                                            ? t("equipment.problems.badWifiPassword")
+                                            : passwordLeaked
+                                              ? t("equipment.problems.wifiBreached")
+                                              : null
                                     }
                                     hint={
                                         passwordKept
@@ -354,6 +362,7 @@ export function NetworkDialog({
                                     <ui.Input
                                         id="net-password"
                                         type="password"
+                                        generate="wifi"
                                         autoComplete="new-password"
                                         value={password}
                                         onChange={(event) => setPassword(event.target.value)}

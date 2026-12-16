@@ -416,6 +416,7 @@ export function AccessDialog({
                                         {t("access.setPassword")}
                                         <Input
                                             type="password"
+                                            generate="readable"
                                             value={password}
                                             onChange={(event) => setPassword(event.target.value)}
                                             placeholder={t("access.passwordPlaceholder")}

@@ -125,6 +125,7 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
                             nobody and guesses at it are limited per link per address. */}
                         <Input
                             type="password"
+                            generate="readable"
                             autoComplete="new-password"
                             value={draft.password}
                             maxLength={200}

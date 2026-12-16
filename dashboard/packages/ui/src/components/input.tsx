@@ -7,8 +7,9 @@
  */
 
 import { cn } from "../lib/cn";
-import { Eye, EyeOff } from "lucide-react";
-import { forwardRef, useState, type InputHTMLAttributes } from "react";
+import { Dices, Eye, EyeOff } from "lucide-react";
+import { forwardRef, useRef, useState, type InputHTMLAttributes } from "react";
+import { generatePasswordFor, type PasswordPolicy, type PasswordPolicyName } from "@polaris/core";
 import { useUiStrings } from "../lib/ui-strings";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -25,6 +26,24 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
      * a container that was already showing where the caret is.
      */
     bare?: boolean;
+    /**
+     * Offer a "Generate" button on a password field, filling a strong password made
+     * for this context: a policy name (`account`, `wifi`, `generic`) or a policy
+     * object. Only for a field where the person CHOOSES a password - never for one
+     * where they type an existing secret.
+     */
+    generate?: PasswordPolicyName | PasswordPolicy;
+    /**
+     * Called with the generated value. Give it when the field has a repeat twin so
+     * both are filled; without it the field is filled through its own `onChange`.
+     */
+    onGenerate?: (value: string) => void;
+    /**
+     * The `name` of a repeat field in the same form that generating also fills, for
+     * a form that reads its fields on submit and has no state to set. A field with
+     * state uses `onGenerate` instead.
+     */
+    twinName?: string;
 }
 
 /**
@@ -40,17 +59,43 @@ const baseClass =
 const bareClass =
     "border-0 bg-transparent px-0 shadow-none hover:border-0 focus:border-0 focus-visible:outline-none";
 
+/** Through the native setter and an input event, so a controlled field's own
+ *  onChange runs and an uncontrolled one simply holds the value. */
+function setNativeValue(input: HTMLInputElement | null, value: string): void {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!input || !setter) return;
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-    ({ className, type, bare, ...props }, ref) => {
+    ({ className, type, bare, generate, onGenerate, twinName, ...props }, ref) => {
         const [revealed, setRevealed] = useState(false);
+        const [announce, setAnnounce] = useState("");
+        const box = useRef<HTMLDivElement>(null);
         const words = useUiStrings();
         const isPassword = type === "password";
+        const canGenerate = isPassword && generate !== undefined && !props.disabled && !props.readOnly;
+
+        function fill() {
+            const made = generatePasswordFor(generate);
+            if (made === null) return;
+            if (onGenerate) onGenerate(made);
+            else {
+                const input = box.current?.querySelector("input") ?? null;
+                setNativeValue(input, made);
+                const twin = twinName ? input?.form?.elements.namedItem(twinName) : null;
+                if (twin instanceof HTMLInputElement) setNativeValue(twin, made);
+            }
+            setRevealed(true);
+            setAnnounce(words.passwordGenerated);
+        }
 
         const field = (
             <input
                 ref={ref}
                 type={isPassword && revealed ? "text" : type}
-                className={cn(baseClass, bare && bareClass, isPassword && "pe-9", className)}
+                className={cn(baseClass, bare && bareClass, isPassword && (canGenerate ? "pe-16" : "pe-9"), className)}
                 {...props}
             />
         );
@@ -58,8 +103,24 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         if (!isPassword) return field;
 
         return (
-            <div className="relative">
+            <div ref={box} className="relative">
                 {field}
+                {canGenerate ? (
+                    <>
+                        <button
+                            type="button"
+                            onClick={fill}
+                            className="absolute end-8 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                            aria-label={words.generatePassword}
+                            title={words.generatePassword}
+                        >
+                            <Dices className="size-4" />
+                        </button>
+                        <span role="status" className="sr-only">
+                            {announce}
+                        </span>
+                    </>
+                ) : null}
                 <button
                     type="button"
                     tabIndex={-1}

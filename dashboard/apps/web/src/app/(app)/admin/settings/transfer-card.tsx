@@ -160,6 +160,11 @@ export function TransferCard({ identity }: { identity: readonly string[] }) {
                             fed this account's name and address, and exportInstanceAction repeats it. */}
                         <Input
                             type="password"
+                            generate="generic"
+                            onGenerate={(made) => {
+                                setExportPass(made);
+                                setExportConfirm(made);
+                            }}
                             value={exportPass}
                             onChange={(event) => setExportPass(event.target.value)}
                             placeholder={t("settings.transfer.passphrase")}

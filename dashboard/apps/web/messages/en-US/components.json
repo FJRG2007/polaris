@@ -155,6 +155,8 @@
         "close": "Close",
         "showPassword": "Show password",
         "hidePassword": "Hide password",
+        "generatePassword": "Generate password",
+        "passwordGenerated": "Password generated and shown",
         "noData": "No data",
         "noDataInRange": "No data in this range",
         "seriesAverage": "avg",

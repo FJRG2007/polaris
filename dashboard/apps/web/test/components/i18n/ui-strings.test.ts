@@ -20,6 +20,8 @@ describe("the shared components' own words", () => {
         expect(english("ui.close")).toBe(words.close);
         expect(english("ui.showPassword")).toBe(words.showPassword);
         expect(english("ui.hidePassword")).toBe(words.hidePassword);
+        expect(english("ui.generatePassword")).toBe(words.generatePassword);
+        expect(english("ui.passwordGenerated")).toBe(words.passwordGenerated);
         expect(english("ui.noData")).toBe(words.noData);
         expect(english("ui.noDataInRange")).toBe(words.noDataInRange);
         expect(english("ui.hexColour")).toBe(words.hexColour);

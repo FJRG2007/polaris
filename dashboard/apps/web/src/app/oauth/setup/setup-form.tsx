@@ -197,6 +197,7 @@ export function SetupForm({
                                     <label className="text-sm">{field.label}</label>
                                     <Input
                                         type={field.type ?? "text"}
+                                        {...(field.type === "password" ? { generate: "account" as const } : {})}
                                         autoComplete={field.autoComplete}
                                         placeholder={field.placeholder}
                                         {...(isName

@@ -67,6 +67,7 @@ export type EquipmentRefusalCode =
     | "locked"
     | "unconfirmed"
     | "wifiPassword"
+    | "wifiBreached"
     | "wanNoGateway"
     | "wifiNeedsTrunk"
     | "noDaemon"

@@ -194,6 +194,7 @@ export function AcceptInviteForm({
                                 the server, which is the enforcement point. */}
                             <Input
                                 type="password"
+                                generate="account"
                                 autoComplete="new-password"
                                 placeholder={t("invite.passwordPlaceholder")}
                                 value={values.password}

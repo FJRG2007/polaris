@@ -192,7 +192,7 @@ export function SelectionZipMenu({
                                 this is the archive's own passphrase, not a credential: it
                                 authenticates nothing and there is no account behind it to
                                 compare against or to stuff a leaked list into. */}
-                            <Input name="password" type="password" autoComplete="new-password" />
+                            <Input name="password" type="password" generate="readable" autoComplete="new-password" />
                         </label>
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <div className="mt-2 flex flex-wrap justify-end gap-2">

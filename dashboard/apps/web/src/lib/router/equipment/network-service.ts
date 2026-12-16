@@ -45,6 +45,7 @@ import {
     wanKey,
     wifiKey
 } from "./service";
+import { anyWifiPasswordBreached } from "../wifi-breach";
 import { EMPTY_WAN_PLAN, mergeDesired, wanDesiredState, wanPlanSchema, type WanPlan } from "./wan";
 import {
     desiredState,
@@ -418,6 +419,12 @@ export async function applyNetworkPlan(
 ): Promise<ApplyResult> {
     const parsed = applyInputSchema.parse(input);
     let plan = networkPlanSchema.parse(parsed.plan);
+    // Only a password typed now is asked about; one kept from before was checked
+    // when it was set.
+    const typed = Object.entries(parsed.wifiPasswords)
+        .filter(([id]) => plan.networks.some((one) => one.id === id && one.wifi))
+        .map(([, password]) => password);
+    if (await anyWifiPasswordBreached(typed)) throw new EquipmentRefusal("wifiBreached");
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
     plan = await withServerPort(plan, () => routerOf(stored, transport));

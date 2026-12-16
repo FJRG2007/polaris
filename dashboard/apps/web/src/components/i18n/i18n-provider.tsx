@@ -87,6 +87,8 @@ function UiWords({ children }: { children: ReactNode }) {
             close: t("ui.close"),
             showPassword: t("ui.showPassword"),
             hidePassword: t("ui.hidePassword"),
+            generatePassword: t("ui.generatePassword"),
+            passwordGenerated: t("ui.passwordGenerated"),
             noData: t("ui.noData"),
             noDataInRange: t("ui.noDataInRange"),
             seriesAverage: t("ui.seriesAverage"),

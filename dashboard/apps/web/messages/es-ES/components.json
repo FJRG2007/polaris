@@ -155,6 +155,8 @@
         "close": "Cerrar",
         "showPassword": "Mostrar clave",
         "hidePassword": "Ocultar clave",
+        "generatePassword": "Generar clave",
+        "passwordGenerated": "Clave generada y visible",
         "noData": "Sin datos",
         "noDataInRange": "Sin datos en este intervalo",
         "seriesAverage": "media",

@@ -206,6 +206,7 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
                                 in and guesses at it are limited per share per address. */}
                             <Input
                                 type="password"
+                                generate="readable"
                                 value={password}
                                 onChange={(event) => setPassword(event.target.value)}
                                 autoComplete="new-password"
