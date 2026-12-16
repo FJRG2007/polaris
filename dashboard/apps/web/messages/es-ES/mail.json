@@ -403,7 +403,7 @@
         "readerTheme": "Mostrarlo con el tema de Polaris",
         "ownPage": "Mostrarlo en su propia página blanca",
         "actualSize": "Ver a tamaño real",
-        "fitWidth": "Ajustar a la pantalla",
+        "fitWidth": "Ajustar pantalla",
         "empty": "Este mensaje está vacío.",
         "and": " y ",
         "trackers": "Los rastreadores de {named} se sirvieron a través de Polaris, así que no supieron nada de ti.",
