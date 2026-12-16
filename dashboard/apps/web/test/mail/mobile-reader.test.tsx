@@ -39,7 +39,10 @@ describe("the frame document", () => {
     });
 
     it("keeps the content policy exactly as strict on a phone", () => {
-        const phone = frameDocument("<p>Hi</p>", false, "own", ORIGIN, { narrow: true, fit: false });
+        const phone = frameDocument("<p>Hi</p>", false, "own", ORIGIN, {
+            narrow: true,
+            fit: false
+        });
         const desktop = frameDocument("<p>Hi</p>", false, "own", ORIGIN);
         const policy = (doc: string) => /Content-Security-Policy" content="([^"]*)"/.exec(doc)?.[1];
         expect(policy(phone)).toBe(policy(desktop));
@@ -97,9 +100,7 @@ describe("the message body on a phone", () => {
                 "overflow-x-auto"
             )
         );
-        expect(
-            screen.getByRole("button", { name: "Fit to screen" })
-        ).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Fit to screen" })).toBeTruthy();
     });
 
     it("stays at actual size once the frame is drawn as wide as the message", async () => {
