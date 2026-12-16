@@ -8,10 +8,10 @@
  * differs was set here on purpose and stays, whatever the source says later.
  *
  * A row from before the source name was kept has no record of what the maker
- * called it. Its first sync adopts the maker's current name, on the reading that
- * a name nobody set here still is the first one imported - so a device renamed
- * only at the source is corrected, and one renamed here before this existed is
- * the single case that cannot be told apart and takes the maker's name once.
+ * called it, so a name set here then cannot be told from one the maker changed
+ * since. Its first sync records the maker's name and keeps the shown one: a
+ * name somebody chose is never lost, and one that only fell behind the source
+ * is corrected by renaming it once, after which the rule above holds.
  */
 
 export interface DeviceNames {
@@ -25,8 +25,7 @@ export interface DeviceNames {
 export function followSourceName(current: DeviceNames, listed: string): DeviceNames {
     const source = listed.trim();
     if (!source) return current;
-    if (!current.sourceName || current.name === current.sourceName)
-        return { name: source, sourceName: source };
+    if (current.name === current.sourceName) return { name: source, sourceName: source };
     return { name: current.name, sourceName: source };
 }
 
@@ -35,4 +34,9 @@ export function followSourceName(current: DeviceNames, listed: string): DeviceNa
 export function renamedHere(current: DeviceNames, name: string): DeviceNames {
     if (name === current.name) return current;
     return { name, sourceName: current.sourceName ?? current.name };
+}
+
+/** Whether two records hold the same names, so storing one over the other is a no-op. */
+export function sameNames(a: DeviceNames, b: DeviceNames): boolean {
+    return a.name === b.name && a.sourceName === b.sourceName;
 }

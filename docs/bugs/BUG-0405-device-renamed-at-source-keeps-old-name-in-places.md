@@ -34,13 +34,20 @@ Renaming in Places pins the previous name as the source name first
 (`renamedHere`), so a rename made before the first sync after the update is not
 mistaken for the maker's.
 
-Existing rows have no source name. Their first sync adopts the maker's current
-name, on the reading that an unrecorded name is the one first imported. A row
-renamed in Places before this fix cannot be told apart from one renamed at the
-source and takes the maker's name once; after that the rule above holds.
+Existing rows have no source name, so a name set in Places before this fix
+cannot be told apart from one the maker changed since. Their first sync records
+the maker's name and keeps the shown one, so no name chosen here is lost. A
+device renamed only at the source before the update keeps its old name until it
+is renamed once in Places (to the maker's name, to follow the source from then
+on); after that the rule above holds.
+
+The sync writes the name with a separate update conditioned on the name and
+source name it read when it started, so a rename made in Places while a sync is
+running is never put back.
 
 ## Guard
 
 `test/home/device-handover.test.ts` ("a name changed at the source"): follows
-the source, keeps a name set here, keeps a rename on a legacy row, adopts once
-on a legacy row, never blanks.
+the source, keeps a name set here, keeps a rename on a legacy row, keeps a
+legacy row's name and records its source, follows the source once a legacy row
+is renamed to it, keeps a rename made during a sync, never blanks.

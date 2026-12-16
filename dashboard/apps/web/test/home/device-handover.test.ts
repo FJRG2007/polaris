@@ -625,13 +625,60 @@ describe("a name changed at the source", () => {
         expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp", sourceName: "Plug B" });
     });
 
-    it("gives a row that predates the source name the source's current name once", async () => {
+    it("keeps the name of a row that predates the source name, and records the source", async () => {
         account("app", "tuya-app", 1);
-        device("lamp", "app", "bf01", { name: "Plug A", sourceName: null });
+        device("lamp", "app", "bf01", { name: "Hall lamp", sourceName: null });
 
         await syncCalled("app", "Plug B", "bf01");
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp", sourceName: "Plug B" });
 
-        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Plug B", sourceName: "Plug B" });
+        await syncCalled("app", "Plug C", "bf01");
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp", sourceName: "Plug C" });
+    });
+
+    it("follows the source on a legacy row once it is renamed to the source's name", async () => {
+        account("app", "tuya-app", 1);
+        device("lamp", "app", "bf01", { name: "Plug A", sourceName: null });
+        await syncCalled("app", "Plug B", "bf01");
+
+        await devices.updateDevice(MINE, "lamp", {
+            name: "Plug B",
+            zone: "",
+            placeId: null,
+            controllable: true
+        });
+        await syncCalled("app", "Plug C", "bf01");
+
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Plug C", sourceName: "Plug C" });
+    });
+
+    it.each([
+        ["the source keeps its name", "Plug A"],
+        ["the source renames it too", "Plug B"]
+    ])("keeps a rename made here while a sync is under way, when %s", async (_, source) => {
+        account("app", "tuya-app", 1);
+        await syncCalled("app", "Plug A", "bf01");
+        const db = (await import("@polaris/db")).prisma;
+        const findMany = db.placeDevice.findMany;
+        let renamed = false;
+        const spy = vi
+            .spyOn(db.placeDevice, "findMany")
+            .mockImplementation(async (args: { where: Row; select?: Row }) => {
+                const found = await findMany(args);
+                if (!renamed && args.select?.sourceName && !args.select.id) {
+                    renamed = true;
+                    Object.assign(rowsOf("bf01")[0]!, { name: "Hall lamp", sourceName: "Plug A" });
+                }
+                return found;
+            });
+
+        await syncCalled("app", source, "bf01");
+        spy.mockRestore();
+        expect(renamed).toBe(true);
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp" });
+
+        await syncCalled("app", source, "bf01");
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp", sourceName: source });
     });
 
     it("does not blank a name when the source lists none", async () => {

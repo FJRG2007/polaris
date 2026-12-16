@@ -727,6 +727,17 @@ async function syncAccount(
                 stateAt: new Date()
             };
             const existing = named.get(snapshot.externalId);
+            const next = existing ? names.followSourceName(existing, snapshot.name) : null;
+            if (existing && next && !names.sameNames(existing, next))
+                await prisma.placeDevice.updateMany({
+                    where: {
+                        accountId,
+                        externalId: snapshot.externalId,
+                        name: existing.name,
+                        sourceName: existing.sourceName
+                    },
+                    data: next
+                });
             const saved = await prisma.placeDevice.upsert({
                 where: { accountId_externalId: { accountId, externalId: snapshot.externalId } },
                 // The place and the zone are not overwritten on the way in. The
@@ -735,10 +746,7 @@ async function syncAccount(
                 // "Warehouse side door" every minute would make the field
                 // pointless, and one that never took a rename made at the source
                 // would leave the device under a name nobody uses any more.
-                update: {
-                    ...reading,
-                    ...(existing ? names.followSourceName(existing, snapshot.name) : {})
-                },
+                update: reading,
                 create: {
                     ...reading,
                     installedAppId,
