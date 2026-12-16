@@ -251,17 +251,20 @@ describe("running the controller", () => {
 
     /**
      * A controller still on its setup page: a sign-in works once `add-default-admin`
-     * was sent, unless the account belongs to someone else (`foreign`).
+     * was sent, unless the account belongs to someone else (`foreign`, past its
+     * wizard so it asks for a sign-in) or the controller turned it down (`turnedDown`).
      */
-    const freshController = (opts: { exists?: boolean; foreign?: boolean } = {}) => {
+    const freshController = (opts: { exists?: boolean; foreign?: boolean; turnedDown?: boolean } = {}) => {
         const world = { open: false, failAt: null as string | null };
         const refusal = { status: 400, body: { meta: { rc: "error", msg: "api.err.Invalid" }, data: [] } };
+        const loginRequired = { status: 401, body: { meta: { rc: "error", msg: "api.err.LoginRequired" }, data: [] } };
         const transport = fx.replay(
             status(true),
             (request) => {
                 if (!request.url.endsWith("/api/cmd/sitemgr")) return undefined;
-                world.open = opts.foreign !== true;
-                return opts.exists || opts.foreign ? refusal : { body: fx.enveloped([]) };
+                world.open = opts.foreign !== true && opts.turnedDown !== true;
+                if (opts.foreign) return loginRequired;
+                return opts.exists || opts.turnedDown ? refusal : { body: fx.enveloped([]) };
             },
             (request) =>
                 request.url.endsWith("/api/login")
@@ -335,6 +338,46 @@ describe("running the controller", () => {
         expect(view.phase).toBe("setup");
         expect(view.setupFailure).toBe("signIn");
         expect(view.password).not.toBeNull();
+        expect(bodiesTo(transport, "/api/cmd/system")).toEqual([]);
+    });
+
+    it("says the controller turned the administrator down, not that another one exists", async () => {
+        await started();
+        const view = await controllerService.controllerView(freshController({ turnedDown: true }));
+        expect(view.phase).toBe("setup");
+        expect(view.setupFailure).toBe("refused");
+    });
+
+    it("waits before trying a setup that could not sign in again", async () => {
+        await started();
+        const transport = freshController({ foreign: true });
+        expect((await controllerService.controllerView(transport)).setupFailure).toBe("signIn");
+        const again = await controllerService.controllerView(transport);
+        expect(again.phase).toBe("setup");
+        expect(again.setupFailure).toBe("signIn");
+        expect(bodiesTo(transport, "/api/cmd/sitemgr")).toHaveLength(1);
+    });
+
+    it("finishes the setup for a controller started before Polaris did it", async () => {
+        await started();
+        const key = controllerService.CONTROLLER_KEY;
+        const { setupFinished: _dropped, ...older } = JSON.parse(settings.get(key)!) as Record<string, unknown>;
+        settings.set(key, JSON.stringify(older));
+        const transport = freshController();
+        expect((await controllerService.controllerView(transport)).phase).toBe("ready");
+        expect(bodiesTo(transport, "/api/cmd/sitemgr")).toHaveLength(1);
+        expect(bodiesTo(transport, "/api/cmd/system")).toEqual([{ cmd: "set-installed" }]);
+    });
+
+    it("leaves an older controller whose account already signs in as it is", async () => {
+        await started();
+        const key = controllerService.CONTROLLER_KEY;
+        const { setupFinished: _dropped, ...older } = JSON.parse(settings.get(key)!) as Record<string, unknown>;
+        settings.set(key, JSON.stringify(older));
+        const transport = freshController();
+        transport.world.open = true;
+        expect((await controllerService.controllerView(transport)).phase).toBe("ready");
+        expect(bodiesTo(transport, "/api/cmd/sitemgr")).toEqual([]);
         expect(bodiesTo(transport, "/api/cmd/system")).toEqual([]);
     });
 

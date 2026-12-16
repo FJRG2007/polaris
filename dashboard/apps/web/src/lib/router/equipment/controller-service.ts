@@ -27,7 +27,7 @@ import { readFile } from "node:fs/promises";
 import { getHostLanIp } from "@/lib/host-address";
 import { randomBytes, randomUUID } from "node:crypto";
 import { UnifiController, UnifiError } from "./unifi";
-import { finishSetup, hostTimezone, type SetupFailure } from "./controller-setup";
+import { finishSetup, hostTimezone, type SetupFailure, type SetupResult } from "./controller-setup";
 import { getCapabilities } from "@polaris/config";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
@@ -72,8 +72,9 @@ const stateSchema = z.object({
     /** Why the last start failed, as a refusal code; null while none did. */
     failure: z.string().nullable().default(null),
     /** False from a first start until the setup calls have all gone through;
-     *  true for a state written before Polaris did the setup. */
-    setupFinished: z.boolean().default(true)
+     *  absent on a state written before Polaris did the setup, which is finished
+     *  only when the stored account cannot sign in. */
+    setupFinished: z.boolean().optional()
 });
 type ControllerState = z.infer<typeof stateSchema>;
 
@@ -176,8 +177,8 @@ export async function startController(): Promise<void> {
             dbUser: "unifi",
             sealedDbPassword: sealText(secret()),
             sealedRootPassword: sealText(secret()),
-            setupFinished: false,
             ...kept,
+            setupFinished: kept ? kept.setupFinished : false,
             active: true,
             equipmentId: null,
             startedAt: new Date().toISOString(),
@@ -302,15 +303,21 @@ interface Reached {
 
 const reached = (phase: ControllerPhase, setupFailure: SetupFailure | null = null): Reached => ({ phase, setupFailure });
 
-let settingUp: Promise<SetupFailure | null> | null = null;
+let settingUp: Promise<SetupResult> | null = null;
+
+/** How long a setup that could not sign in waits before it is tried again, so a
+ *  polling card does not trip the controller's login throttling. */
+const SETUP_RETRY_MS = 60_000;
+
+let heldFailure: { readonly run: string; readonly at: number; readonly failure: SetupFailure } | null = null;
 
 /** Runs the setup once however many views ask at the same time, and records it done. */
 function completeSetup(input: Parameters<typeof finishSetup>[0], send: Transport, adminKnown: boolean) {
     settingUp ??= finishSetup(input, send, adminKnown)
-        .then(async (failure) => {
+        .then(async (result) => {
             const latest = await readState();
-            if (!failure && latest?.active) await writeState({ ...latest, setupFinished: true });
-            return failure;
+            if (!result.failure && latest?.active) await writeState({ ...latest, setupFinished: true });
+            return result;
         })
         .finally(() => {
             settingUp = null;
@@ -343,11 +350,11 @@ async function reach(state: ControllerState, password: string, transport?: Trans
         if (!(error instanceof UnifiError && (error.code === "auth" || error.code === "rejected"))) return reached("starting");
         signedIn = false;
     }
-    if (!signedIn || !state.setupFinished) {
-        // A sign-in that fails on a controller Polaris set up itself means the
-        // account was never made; one that fails on an older state is the operator's.
-        if (state.setupFinished) return reached("setup");
-        const failure = await completeSetup(
+    if (!signedIn || state.setupFinished === false) {
+        if (state.setupFinished === true) return reached("setup");
+        const run = `${state.startedAt}|${state.sealedPassword}`;
+        if (heldFailure?.run === run && Date.now() - heldFailure.at < SETUP_RETRY_MS) return reached("setup", heldFailure.failure);
+        const { failure, loginRefused } = await completeSetup(
             {
                 base: baseUrl(target),
                 username: state.username,
@@ -360,6 +367,7 @@ async function reach(state: ControllerState, password: string, transport?: Trans
             send,
             signedIn
         );
+        heldFailure = failure && loginRefused ? { run, at: Date.now(), failure } : null;
         if (failure) return reached("setup", failure);
         try {
             await controller.sites();
