@@ -27,6 +27,14 @@ export interface HttpLogEntry {
     readonly bytes: number | null;
     readonly referer: string | null;
     readonly userAgent: string | null;
+    /** The `Accept-Language` header, when the edge keeps it (see the access-log flags). */
+    readonly acceptLanguage?: string | null;
+    /** The low-entropy client hints the edge keeps: `Sec-CH-UA`, `-Mobile`, `-Platform`. */
+    readonly clientHints?: {
+        readonly brands: string | null;
+        readonly mobile: string | null;
+        readonly platform: string | null;
+    } | null;
     /** Upstream latency in milliseconds when present, else null. */
     readonly durationMs: number | null;
 }
@@ -226,8 +234,28 @@ function fromJson(line: string): HttpLogEntry | null {
         bytes: num(pick(obj, ["DownstreamContentSize", "bytes", "body_bytes_sent", "bytes_sent", "size"])),
         referer: clean(str(pick(obj, ["request_Referer", "http_referer", "referer", "referrer"]))),
         userAgent: clean(str(pick(obj, ["request_User-Agent", "request_User_Agent", "http_user_agent", "user_agent", "userAgent"]))),
+        ...requestHeaders(obj),
         // Traefik reports Duration in nanoseconds; other JSON logs vary, so also read explicit ms.
         durationMs: durationNs !== null ? durationNs / 1e6 : num(pick(obj, ["duration_ms", "responseTime", "response_time_ms"]))
+    };
+}
+
+/**
+ * The kept request headers beyond the user agent. Traefik names them
+ * `request_<Header>` in the canonical form Go gives a header (`Sec-Ch-Ua`), while
+ * the flag that keeps them is written as people know them (`Sec-CH-UA`), so the
+ * lookup is case-insensitive.
+ */
+function requestHeaders(obj: Record<string, unknown>): Pick<HttpLogEntry, "acceptLanguage" | "clientHints"> {
+    const lower = new Map<string, unknown>();
+    for (const key of Object.keys(obj)) if (key.startsWith("request_")) lower.set(key.slice(8).toLowerCase(), obj[key]);
+    const header = (name: string): string | null => clean(str(lower.get(name)));
+    const brands = header("sec-ch-ua");
+    const mobile = header("sec-ch-ua-mobile");
+    const platform = header("sec-ch-ua-platform");
+    return {
+        acceptLanguage: header("accept-language"),
+        clientHints: brands || mobile || platform ? { brands, mobile, platform } : null
     };
 }
 

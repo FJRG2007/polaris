@@ -706,6 +706,19 @@ services:
       - "--accesslog=true"
       - "--accesslog.format=json"
       - "--accesslog.filepath=/var/log/traefik/access.log"
+      # Request headers are dropped from the log unless named. Exactly these six
+      # are kept - what analytics needs to name a browser, a system, a language and
+      # where a visit came from - and nothing else (no cookies, no Authorization).
+      # Names are in the canonical form Go gives a header, which is how Traefik
+      # looks them up. Changing these lines changes the service's definition, so
+      # the update recreates the edge by itself - nobody runs anything.
+      - "--accesslog.fields.headers.defaultmode=drop"
+      - "--accesslog.fields.headers.names.User-Agent=keep"
+      - "--accesslog.fields.headers.names.Referer=keep"
+      - "--accesslog.fields.headers.names.Accept-Language=keep"
+      - "--accesslog.fields.headers.names.Sec-Ch-Ua=keep"
+      - "--accesslog.fields.headers.names.Sec-Ch-Ua-Mobile=keep"
+      - "--accesslog.fields.headers.names.Sec-Ch-Ua-Platform=keep"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
       # Only the relay's end of polaris-relay-edge may state a visitor's address. A
