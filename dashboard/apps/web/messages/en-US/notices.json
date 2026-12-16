@@ -599,6 +599,34 @@
         "movedBody": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. To keep the address, reserve {to} for this server in your router's DHCP settings.",
         "movedBodyDns": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. The network filter moved too: devices that use {from} as their DNS server need {to} now. To keep the address, reserve {to} for this server in your router's DHCP settings."
     },
+    "diskHealth": {
+        "thisServer": "This server",
+        "criticalTitle": "A disk in {server} is failing",
+        "warningTitle": "A disk in {server} needs attention",
+        "actCritical": "Back up now and replace the disk. Polaris is already copying its own data off this machine; check that your services' data is copied too.",
+        "actCriticalNoBackup": "Back up what runs on it now and replace the disk before it stops answering.",
+        "actWarning": "Plan to replace the disk and keep a backup of what is on it.",
+        "finding": {
+            "smartFailed": "{disk} reports that it is failing.",
+            "nvmeCritical": "{disk} raised a critical warning of its own (code {value}).",
+            "spareLow": "{disk} has almost no spare capacity left ({value}%), so it can no longer repair itself.",
+            "mediaErrors": "{disk} has data it could not read back correctly ({value} errors).",
+            "wornOut": "{disk} has used {value}% of its rated life.",
+            "wearHigh": "{disk} has used {value}% of its rated life and will need replacing soon.",
+            "badSectors": "{disk} has {value} damaged areas it cannot read.",
+            "remappedSectors": "{disk} has replaced {value} damaged areas with spares.",
+            "hot": "{disk} is running too hot.",
+            "kernelErrors": "The system logged {value} failed reads or writes on a disk.",
+            "filesystemErrors": "The files on {disk} recorded {value} errors.",
+            "readOnly": "{disk} switched to read-only because of disk errors, so nothing can be saved there."
+        }
+    },
+    "ownBackup": {
+        "createdTitle": "Polaris now backs itself up every day",
+        "createdBody": "It found {nas} and copies its own data there daily, keeping the last 14. You can change this in Backups.",
+        "proposeTitle": "Copy Polaris's own backup to your NAS",
+        "proposeBody": "Polaris's backups stay on this machine, so a failing disk would take them too. {nas} is connected: add it to the plan in Backups."
+    },
     "deadContainers": {
         "title": "{count, plural, one {Polaris removed a container that served nothing} other {Polaris removed # containers that served nothing}}",
         "line": "{name} - {feature}, {reason}",

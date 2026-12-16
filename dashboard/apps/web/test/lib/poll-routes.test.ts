@@ -67,6 +67,7 @@ const actions = vi.hoisted(() => {
         "noticeChannelsAction",
         "listRecentSearchesAction",
         "diskAlertsAction",
+        "diskHealthAction",
         "readDomainSecurityAction",
         "planDomainSecurityAction",
         "securityInventoryAction",
@@ -317,7 +318,8 @@ vi.mock("@/app/(app)/search-actions", () => ({
     listRecentSearchesAction: actions.listRecentSearchesAction
 }));
 vi.mock("@/app/(app)/disk-alert-actions", () => ({
-    diskAlertsAction: actions.diskAlertsAction
+    diskAlertsAction: actions.diskAlertsAction,
+    diskHealthAction: actions.diskHealthAction
 }));
 vi.mock("@/app/(app)/account/domains/security-actions", () => ({
     readDomainSecurityAction: actions.readDomainSecurityAction,
@@ -557,6 +559,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/automations/notice-channels": () => import("@/app/api/automations/notice-channels/route"),
     "/api/search/recent": () => import("@/app/api/search/recent/route"),
     "/api/disk-alerts": () => import("@/app/api/disk-alerts/route"),
+    "/api/disk-health": () => import("@/app/api/disk-health/route"),
     "/api/domains/security": () => import("@/app/api/domains/security/route"),
     "/api/domains/security/plan": () => import("@/app/api/domains/security/plan/route"),
     "/api/domains/security/inventory": () => import("@/app/api/domains/security/inventory/route"),
@@ -1366,6 +1369,18 @@ const CASES: Case[] = [
                 )
             ).diskAlerts(),
         action: "diskAlertsAction",
+        args: []
+    },
+    {
+        name: "the disks that are failing, asked again on a timer",
+        path: "/api/disk-health",
+        ask: async () =>
+            (
+                await actual<typeof import("@/components/shared-polls")>(
+                    "@/components/shared-polls"
+                )
+            ).diskHealth(),
+        action: "diskHealthAction",
         args: []
     },
     {

@@ -870,6 +870,7 @@
     "server.leftovers.removed": "Removed leftovers from a server",
     "server.rename": "Renamed a server",
     "server.shared": "Changed who shares a server",
+    "server.disk-health.copied": "Copied Polaris's own data off a failing disk",
     "server.space.reclaimed": "Freed space on a server",
     "server.volume.autoremove": "Removed an unused volume automatically",
     "server.volume.removed": "Removed a volume from a server",

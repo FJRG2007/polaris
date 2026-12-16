@@ -48,6 +48,7 @@ import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { ownStatus, presenceChoiceOf } from "@/lib/presence-service";
 import { ViewAsBanner } from "@/components/view-as-banner";
 import { DiskAlertBanner } from "@/components/disk-alert-banner";
+import { DiskHealthBanner } from "@/components/disk-health-banner";
 import { LanAddressBanner } from "@/components/lan-address-banner";
 import { PublicIpDomainBanner } from "@/components/public-ip-domain-banner";
 import { AnnouncementBanners } from "@/components/announcements/announcement-banners";
@@ -624,7 +625,8 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                 !user.viewingAs ? (
                                                                                                     <>
                                                                                                         <LanAddressBanner />
-                                                                                                        <DiskAlertBanner />
+                                                                                                        <DiskHealthBanner />
+<DiskAlertBanner />
                                                                                                     </>
                                                                                                 ) : null}
                                                                                             </PageNotices>

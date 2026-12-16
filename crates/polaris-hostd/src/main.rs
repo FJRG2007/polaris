@@ -15,6 +15,7 @@ mod addresses;
 mod config;
 mod deploy;
 mod deploy_dirs;
+mod disk_health;
 mod docker;
 mod gpu;
 mod handlers;

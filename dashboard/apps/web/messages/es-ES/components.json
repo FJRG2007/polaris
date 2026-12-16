@@ -2465,6 +2465,15 @@
         "copy": "Copiar",
         "dismiss": "Descartar"
     },
+    "diskHealth": {
+        "copy": "Copiar ahora",
+        "copying": "Copiando",
+        "copied": "Polaris está copiando sus propios datos fuera de esta máquina.",
+        "copyFailed": "Polaris no pudo iniciar la copia. Abre Copias para ver el motivo.",
+        "backups": "Abrir Copias",
+        "details": "Detalles",
+        "dismiss": "Ocultar por ahora"
+    },
     "diskAlert": {
         "low": "{name} se está quedando sin disco: {free} libres ({percent}% usado)",
         "critical": "{name} casi no tiene disco: {free} libres ({percent}% usado). Los despliegues y las bases de datos pueden fallar.",

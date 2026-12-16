@@ -13,7 +13,10 @@ import { z } from "zod";
 import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { runScheduledJob } from "@/lib/cron/scheduler";
-import { requireUser, sessionCan, type SessionUser } from "@/lib/session";
+import { requireAdmin, requireUser, sessionCan, type SessionUser } from "@/lib/session";
+import { lastDiskHealth } from "@/lib/disk-health/service";
+import { actionSentence, findingSentence } from "@/lib/disk-health/words";
+import { copyOwnDataNow } from "@/lib/backups/own-protection";
 import { activeMoves, type ActiveMoveView } from "@/lib/storage-moves/service";
 import {
     freeDiskSpace,
@@ -80,4 +83,54 @@ export async function freeDiskSpaceAction(
         metadata: { freed }
     });
     return { freed, reading };
+}
+
+/** A machine with a failing disk, in the reader's words. */
+export interface DiskHealthAlert {
+    readonly machine: string;
+    readonly name: string;
+    readonly level: "warning" | "critical";
+    /** Which disk and what is wrong with it, one sentence each. */
+    readonly lines: string[];
+    readonly action: string;
+    /** Whether this reader may start the copy (the Backups app is admin-only). */
+    readonly canBackup: boolean;
+}
+
+/** The machines whose disks are failing, as last read. Empty for who cannot act on it. */
+export async function diskHealthAction(): Promise<DiskHealthAlert[]> {
+    const user = await manager();
+    if (!user) return [];
+    const t = await getTranslations("notices");
+    return (await lastDiskHealth())
+        .filter((one) => one.level !== null)
+        .map((one) => {
+            const level = one.level ?? "warning";
+            return {
+                machine: one.machine,
+                name: one.name || t("diskHealth.thisServer"),
+                level,
+                lines: one.findings.map((finding) => findingSentence(t, finding, one.disks)),
+                // The same sentence the notice carries: the local machine's own
+                // data is copied by Polaris, a server's is not.
+                action: actionSentence(t, level, one.machine === "local"),
+                canBackup: user.isAdmin
+            };
+        });
+}
+
+/** Copy Polaris's own data off this machine now, from the failing-disk warning. */
+export async function copyOwnDataAction(): Promise<{ started: boolean; error?: string }> {
+    const user = await requireAdmin();
+    const t = await getTranslations("components");
+    const result = await copyOwnDataNow().catch(() => "failed" as const);
+    if (result !== "started") return { started: false, error: t("diskHealth.copyFailed") };
+    await recordAudit({
+        actorId: user.id,
+        action: "server.disk-health.copied",
+        targetType: "host",
+        targetId: "local",
+        metadata: {}
+    });
+    return { started: true };
 }

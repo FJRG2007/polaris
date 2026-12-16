@@ -340,6 +340,22 @@ export class HostdClient {
     }
 
     /**
+     * How the disks of the host are doing, as the daemon read them: NVMe health
+     * logs, kernel I/O errors, filesystem error counts. The report is returned as
+     * parsed JSON for `lib/disk-health` to validate; null from a daemon that
+     * predates the call, or whose reading did not finish.
+     */
+    public async hostDiskHealth(): Promise<unknown | null> {
+        const response = await this.call("GET", "/v1/host/disk-health");
+        if (response.status === 404 || response.status === 504) return null;
+        if (response.status !== 200) {
+            throw new Error(`hostd disk health reading failed (${response.status})`);
+        }
+        const parsed = JSON.parse(response.body) as { report?: unknown };
+        return parsed.report ?? null;
+    }
+
+    /**
      * The addresses on the host's own interfaces (the dashboard only sees its
      * docker bridge). Null from a daemon that predates the call.
      */

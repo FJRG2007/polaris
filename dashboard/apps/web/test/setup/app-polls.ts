@@ -391,6 +391,7 @@ vi.mock("@/components/shared-polls", () => ({
         0
     ),
     diskAlerts: forward(() => import("@/app/(app)/disk-alert-actions"), "diskAlertsAction", 0),
+    diskHealth: forward(() => import("@/app/(app)/disk-alert-actions"), "diskHealthAction", 0),
     domainSecurity: forward(
         () => import("@/app/(app)/account/domains/security-actions"),
         "readDomainSecurityAction",

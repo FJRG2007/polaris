@@ -16,6 +16,7 @@ use crate::addresses;
 use crate::config::Config;
 use crate::deploy::{self, DeploySpec};
 use crate::docker;
+use crate::disk_health;
 use crate::gpu;
 use crate::host_security;
 use crate::http::{Request, Response};
@@ -97,6 +98,10 @@ fn capabilities(config: &Config) -> serde_json::Value {
         "autoUpdate": config.auto_update,
         // `/v1/ups` can find and drive a UPS: NUT is installed on first use.
         "ups": ups::nut_available(),
+        // `/v1/host/disk-health` reads each disk's NVMe health log, the kernel's
+        // I/O errors and each filesystem's error count. A dashboard newer than
+        // this daemon has no reading of this machine's disks until it updates.
+        "diskHealth": true,
     })
 }
 
@@ -290,6 +295,7 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("POST", "/v1/deploy/dirs/remove") => deploy_dirs_remove(state, req, body),
         ("POST", "/v1/host/security") => host_security_run(req, body),
         ("GET", "/v1/host/gpu") => host_gpu(),
+        ("GET", "/v1/host/disk-health") => host_disk_health(),
         ("GET", "/v1/host/addresses") => host_addresses(),
         ("GET", "/v1/host/legs") => host_legs_read(),
         ("POST", "/v1/host/legs") => host_legs_apply(state, req, body),
@@ -1489,6 +1495,21 @@ fn host_gpu() -> Response {
             Response::text(504, "Gateway Timeout", "the GPU reading took too long")
         }
         Err(_) => Response::text(502, "Bad Gateway", "could not read the GPU"),
+    }
+}
+
+/// How every disk in this host is doing, as the daemon read it. Reading asks
+/// each NVMe controller one question and the kernel log, so it is quick, but a
+/// controller that has stopped answering is why this exists: the ask is on a
+/// thread, and a reading that does not come back in time says so.
+fn host_disk_health() -> Response {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(disk_health::read());
+    });
+    match receiver.recv_timeout(std::time::Duration::from_secs(20)) {
+        Ok(report) => Response::json(200, "OK", &serde_json::json!({ "available": true, "report": report })),
+        Err(_) => Response::text(504, "Gateway Timeout", "the disk reading took too long"),
     }
 }
 
