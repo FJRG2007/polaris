@@ -100,6 +100,10 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         count: 1,
         reason: "names the address this tab is on, in the banner"
     },
+    "apps/web/src/components/lan-address-banner.tsx": {
+        count: 1,
+        reason: "hides the move notice when this tab is already on the new address"
+    },
     "apps/web/src/components/notifications/notification-favicon.tsx": {
         count: 1,
         reason: "the desktop app's icon for this server"
