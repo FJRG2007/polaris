@@ -35,7 +35,12 @@ import {
     type VolumeHealth
 } from "@/lib/notifications/volume-events";
 import { DeviceNotConfirmed } from "@/lib/storage-whereabouts/follow";
-import { diagnoseShare, mountSourceHost, sharingPort, type ShareCause } from "@/lib/storage/share-reach";
+import {
+    diagnoseShare,
+    mountSourceHost,
+    sharingPort,
+    type ShareCause
+} from "@/lib/storage/share-reach";
 
 // Soon after boot: Docker's own restart policy may have started a service before
 // its share was mounted, and until this pass it writes to the machine's own disk.
@@ -221,7 +226,8 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
             // it writes would never reach the share, or to a mount that does not
             // answer. A mount call that failed while the service's own mount still
             // reads (a slow pass, a database or daemon hiccup) holds nothing.
-            if (isMissing(await bindingOf(ports, container, app))) await hold(ports, container, app);
+            if (isMissing(await bindingOf(ports, container, app)))
+                await hold(ports, container, app);
             const causes = lost.map((volume) => unreachable.get(volume.connectionId) ?? null);
             // One cause only when every lost share agrees on it.
             const cause = causes.every((each) => each === causes[0]) ? causes[0]! : null;
@@ -251,7 +257,10 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
             try {
                 await ports.container(container, "start");
             } catch (error) {
-                console.error(`polaris: could not start ${app.slug} after its share came back:`, error);
+                console.error(
+                    `polaris: could not start ${app.slug} after its share came back:`,
+                    error
+                );
             }
             if (STOPPED.has(await statusOf(ports, container))) continue;
         }

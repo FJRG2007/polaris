@@ -325,7 +325,10 @@ describe("a service held while its share is missing", () => {
         table = ON_SHARE;
         mount = async () => false;
         await checkNasVolumes();
-        expect(ports.container).toHaveBeenLastCalledWith(expect.stringContaining("orphion"), "start");
+        expect(ports.container).toHaveBeenLastCalledWith(
+            expect.stringContaining("orphion"),
+            "start"
+        );
         expect(status).toBe("running");
         expect(notifyVolumeHealth).toHaveBeenLastCalledWith(expect.anything(), "back");
     });

@@ -301,7 +301,10 @@ export async function listProjects(userId: string, orgId: string | null) {
  * the reader's.
  */
 export async function listProjectScopes(ownerId: string) {
-    const [visible, hidden] = await Promise.all([visibleProjectWhere(ownerId), polarisProjectIds()]);
+    const [visible, hidden] = await Promise.all([
+        visibleProjectWhere(ownerId),
+        polarisProjectIds()
+    ]);
     return prisma.project.findMany({
         where: hidden.size > 0 ? { AND: [visible, { id: { notIn: [...hidden] } }] } : visible,
         orderBy: { createdAt: "asc" },
@@ -2452,7 +2455,10 @@ async function appRuntime(applicationId: string, ownerId: string) {
  * daemon (and so the terminal sidecar) reaches. Null for one on a registered
  * server, which only the SSH ports reach.
  */
-export async function localRuntimeContainer(applicationId: string, ownerId: string): Promise<string | null> {
+export async function localRuntimeContainer(
+    applicationId: string,
+    ownerId: string
+): Promise<string | null> {
     const { container, target } = await appRuntime(applicationId, ownerId);
     return target.kind === "local" || !target.hostId ? container : null;
 }

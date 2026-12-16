@@ -192,14 +192,18 @@ describe("a GUID that is only the device's name", () => {
 
     it("is recognized as a name, on either the NetBIOS or the DNS name", () => {
         expect(guidIsName(before)).toBe(true);
-        expect(guidIsName({ serverGuid: spelled("unas-pro"), dnsName: "unas-pro.local" })).toBe(true);
+        expect(guidIsName({ serverGuid: spelled("unas-pro"), dnsName: "unas-pro.local" })).toBe(
+            true
+        );
         expect(guidIsName(NAS)).toBe(false);
         expect(guidIsName({ serverGuid: spelled("unas-pro"), netbiosName: "OTHER" })).toBe(false);
     });
 
     it("counts a name cut at 16 bytes", () => {
         const long = "a-very-long-nas-name";
-        expect(guidIsName({ serverGuid: spelled(long.slice(0, 16)), netbiosName: long })).toBe(true);
+        expect(guidIsName({ serverGuid: spelled(long.slice(0, 16)), netbiosName: long })).toBe(
+            true
+        );
     });
 
     it("does not stop a renamed device with the same hardware address being the same", () => {
