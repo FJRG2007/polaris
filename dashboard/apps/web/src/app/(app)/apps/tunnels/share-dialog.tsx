@@ -72,7 +72,8 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
 
     // Only HTTP can ask for a password or a sign-in; TCP and UDP are open to anyone.
     const effectiveAccess: ShareAccess = protocol === "http" ? access : "public";
-    const portError = port && !sharePortSchema.safeParse(port).success ? t("shareDialog.portInvalid") : null;
+    const portError =
+        port && !sharePortSchema.safeParse(port).success ? t("shareDialog.portInvalid") : null;
     const nameError = !optionalName.safeParse(name.trim().toLowerCase()).success
         ? t("shareDialog.nameInvalid")
         : null;
@@ -135,7 +136,10 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={submit} className="flex flex-col gap-3">
-                    <Field label={`${t("shareDialog.server")} *`} hint={t("shareDialog.serverHint")}>
+                    <Field
+                        label={`${t("shareDialog.server")} *`}
+                        hint={t("shareDialog.serverHint")}
+                    >
                         <DeployTargetPicker
                             scope="mine"
                             value={serverId || null}
@@ -167,7 +171,11 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
                             ]}
                         />
                     </Field>
-                    <Field label={t("shareDialog.name")} hint={t("shareDialog.nameHint")} error={nameError}>
+                    <Field
+                        label={t("shareDialog.name")}
+                        hint={t("shareDialog.nameHint")}
+                        error={nameError}
+                    >
                         <Input
                             value={name}
                             onChange={(event) => setName(event.target.value)}
@@ -190,7 +198,8 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
                                         value: "org",
                                         label: t("shares.access.org"),
                                         disabled: orgs.length === 0,
-                                        title: orgs.length === 0 ? t("shareDialog.noOrgs") : undefined
+                                        title:
+                                            orgs.length === 0 ? t("shareDialog.noOrgs") : undefined
                                     },
                                     { value: "public", label: t("shares.access.public") }
                                 ]}
@@ -252,7 +261,12 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
                         </p>
                     ) : null}
                     <div className="flex flex-wrap justify-end gap-2">
-                        <Button type="button" variant="ghost" disabled={pending} onClick={() => setOpen(false)}>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={pending}
+                            onClick={() => setOpen(false)}
+                        >
                             {t("dialog.cancel")}
                         </Button>
                         <Button type="submit" aria-disabled={!ready || pending} disabled={pending}>

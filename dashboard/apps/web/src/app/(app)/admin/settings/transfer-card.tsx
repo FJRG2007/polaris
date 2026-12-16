@@ -258,7 +258,12 @@ export function TransferCard({ identity }: { identity: readonly string[] }) {
                         </Button>
                     </div>
                     {preview && (
-                        <div className={cn(settingType.small, "flex flex-col gap-2 rounded-md border border-border p-3")}>
+                        <div
+                            className={cn(
+                                settingType.small,
+                                "flex flex-col gap-2 rounded-md border border-border p-3"
+                            )}
+                        >
                             <p>
                                 {t("settings.transfer.summary", {
                                     when: format.dateTime(preview.summary.exportedAt),

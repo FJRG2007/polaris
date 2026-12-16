@@ -8,11 +8,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const range = vi.fn<(password: string) => Promise<boolean>>();
-vi.mock("@/lib/pwned-passwords", () => ({ passwordIsBreached: (password: string) => range(password) }));
+vi.mock("@/lib/pwned-passwords", () => ({
+    passwordIsBreached: (password: string) => range(password)
+}));
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@polaris/ssh", () => ({ execCommand: vi.fn(), openSshClient: vi.fn() }));
 vi.mock("@/lib/deploy/server-edge", () => ({ edgeLauncher: () => "sudo sh" }));
-vi.mock("@/lib/setting-store", () => ({ getSetting: vi.fn(async () => null), setSetting: vi.fn() }));
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: vi.fn(async () => null),
+    setSetting: vi.fn()
+}));
 vi.mock("@/lib/host-service", () => ({ getHostConnection: vi.fn() }));
 vi.mock("@/lib/tls/managed-certificates", () => ({
     sealText: (value: string) => value,
@@ -50,7 +55,9 @@ beforeEach(() => range.mockReset());
 describe("anyWifiPasswordBreached", () => {
     it("is true when any password is known, asking once per distinct value", async () => {
         range.mockImplementation(async (password) => password === "password1234");
-        expect(await anyWifiPasswordBreached(["fine-and-long", "password1234", "password1234"])).toBe(true);
+        expect(
+            await anyWifiPasswordBreached(["fine-and-long", "password1234", "password1234"])
+        ).toBe(true);
         expect(range).toHaveBeenCalledTimes(2);
     });
 

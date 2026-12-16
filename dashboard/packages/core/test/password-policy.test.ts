@@ -6,7 +6,11 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { generatePasswordFor, PASSWORD_POLICIES, resolvePasswordPolicy } from "../src/password-policy";
+import {
+    generatePasswordFor,
+    PASSWORD_POLICIES,
+    resolvePasswordPolicy
+} from "../src/password-policy";
 
 const WIFI_PRINTABLE = /^[\x20-\x7e]{8,63}$/;
 const LOOK_ALIKES = /[lIOo01]/;
@@ -48,14 +52,22 @@ describe("named policies", () => {
     });
 
     it("clamp a custom policy's length into its range, and take a policy object as it is", () => {
-        const policy = { minLength: 8, maxLength: 12, wanted: { ...PASSWORD_POLICIES.generic.wanted, length: 40 } };
+        const policy = {
+            minLength: 8,
+            maxLength: 12,
+            wanted: { ...PASSWORD_POLICIES.generic.wanted, length: 40 }
+        };
         expect(generatePasswordFor(policy)).toHaveLength(12);
         expect(resolvePasswordPolicy(policy)).toBe(policy);
         expect(resolvePasswordPolicy(undefined)).toBe(PASSWORD_POLICIES.generic);
     });
 
     it("answer null for a policy the generator cannot honor", () => {
-        const policy = { minLength: 1, maxLength: 4, wanted: { ...PASSWORD_POLICIES.generic.wanted } };
+        const policy = {
+            minLength: 1,
+            maxLength: 4,
+            wanted: { ...PASSWORD_POLICIES.generic.wanted }
+        };
         expect(generatePasswordFor(policy)).toBeNull();
     });
 });

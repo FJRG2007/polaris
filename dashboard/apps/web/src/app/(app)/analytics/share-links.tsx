@@ -17,7 +17,17 @@ import type { ShareLinkView } from "@/lib/analytics-share";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createShareLinkAction, deleteShareLinkAction, listShareLinksAction } from "./actions";
-import { Button, Card, CardBody, CardHeader, CardTitle, Input, Select, Skeleton, Switch } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    Input,
+    Select,
+    Skeleton,
+    Switch
+} from "@polaris/ui";
 
 type Expiry = "never" | "7" | "30" | "90";
 
@@ -93,7 +103,11 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
         const before = links;
         // Gone at once, back if the server refuses.
         setLinks((current) => (current ?? []).filter((entry) => entry.id !== link.id));
-        const result = await deleteShareLinkAction({ scopeType: scope, scopeId: siteId, id: link.id });
+        const result = await deleteShareLinkAction({
+            scopeType: scope,
+            scopeId: siteId,
+            id: link.id
+        });
         if (result.error) {
             setLinks(before);
             setFailure(result.error);
@@ -131,7 +145,9 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
                             maxLength={200}
                             placeholder={t("share.passwordPlaceholder")}
                             aria-invalid={shortPassword}
-                            onChange={(event) => setDraft({ ...draft, password: event.target.value })}
+                            onChange={(event) =>
+                                setDraft({ ...draft, password: event.target.value })
+                            }
                         />
                     </label>
                     <div className="flex min-w-0 flex-col gap-1 text-sm">
@@ -139,7 +155,9 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
                         <Select
                             value={draft.expiry}
                             aria-label={t("share.expiry")}
-                            onValueChange={(value) => setDraft({ ...draft, expiry: value as Expiry })}
+                            onValueChange={(value) =>
+                                setDraft({ ...draft, expiry: value as Expiry })
+                            }
                             options={[
                                 { value: "never", label: t("share.never") },
                                 { value: "7", label: t("share.days", { count: 7 }) },
@@ -153,7 +171,9 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
                         <Select
                             value={draft.range}
                             aria-label={t("share.range")}
-                            onValueChange={(value) => setDraft({ ...draft, range: value as core.VisitRange })}
+                            onValueChange={(value) =>
+                                setDraft({ ...draft, range: value as core.VisitRange })
+                            }
                             options={core.VISIT_RANGES.map((range) => ({
                                 value: range,
                                 label: t(`ranges.r${range}` as never)
@@ -170,7 +190,9 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
                             aria-label={t("share.embed")}
                             onChange={(checked) => setDraft({ ...draft, allowEmbed: checked })}
                         />
-                        <span className="min-w-0">{password ? t("share.embedNoPassword") : t("share.embed")}</span>
+                        <span className="min-w-0">
+                            {password ? t("share.embedNoPassword") : t("share.embed")}
+                        </span>
                     </label>
                     <Button size="sm" onClick={create} disabled={shortPassword || pending}>
                         {t("share.create")}
@@ -188,17 +210,24 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
                             <li key={link.id} className="flex flex-col gap-2 p-3">
                                 <div className="flex min-w-0 items-center gap-2">
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-medium" title={link.label || link.url}>
+                                        <p
+                                            className="truncate text-sm font-medium"
+                                            title={link.label || link.url}
+                                        >
                                             {link.label || t("share.untitled")}
                                         </p>
                                         <p className="truncate text-xs text-muted-foreground">
                                             {[
                                                 t(`ranges.r${link.range}` as never),
-                                                link.hasPassword ? t("share.protected") : t("share.public"),
+                                                link.hasPassword
+                                                    ? t("share.protected")
+                                                    : t("share.public"),
                                                 !link.usable.ok
                                                     ? t("share.expired")
                                                     : link.expiresAt
-                                                      ? t("share.until", { date: format.dateTime(link.expiresAt) })
+                                                      ? t("share.until", {
+                                                            date: format.dateTime(link.expiresAt)
+                                                        })
                                                       : null,
                                                 t("share.views", { count: link.viewCount })
                                             ]
@@ -229,7 +258,10 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
                                         <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs">
                                             {embedSnippet(link.embedUrl)}
                                         </code>
-                                        <CopyButton value={embedSnippet(link.embedUrl)} label={t("share.copyEmbed")} />
+                                        <CopyButton
+                                            value={embedSnippet(link.embedUrl)}
+                                            label={t("share.copyEmbed")}
+                                        />
                                     </div>
                                 )}
                             </li>

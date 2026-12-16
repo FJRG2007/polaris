@@ -22,7 +22,11 @@
 
 import { useEffect, useState } from "react";
 import { passwordIsBreached } from "@/lib/pwned-passwords";
-import { BREACHED_PASSWORD_MESSAGE, IDENTITY_PASSWORD_MESSAGE, passwordMatchesIdentity } from "@polaris/core";
+import {
+    BREACHED_PASSWORD_MESSAGE,
+    IDENTITY_PASSWORD_MESSAGE,
+    passwordMatchesIdentity
+} from "@polaris/core";
 
 /** Long enough that the corpus is not asked about every keystroke. */
 const DEBOUNCE_MS = 500;

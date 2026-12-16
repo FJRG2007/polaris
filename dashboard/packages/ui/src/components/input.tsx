@@ -75,7 +75,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         const box = useRef<HTMLDivElement>(null);
         const words = useUiStrings();
         const isPassword = type === "password";
-        const canGenerate = isPassword && generate !== undefined && !props.disabled && !props.readOnly;
+        const canGenerate =
+            isPassword && generate !== undefined && !props.disabled && !props.readOnly;
 
         function fill() {
             const made = generatePasswordFor(generate);
@@ -96,7 +97,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             <input
                 ref={ref}
                 type={isPassword && revealed ? "text" : type}
-                className={cn(baseClass, bare && bareClass, isPassword && (canGenerate ? "pe-16" : "pe-9"), className)}
+                className={cn(
+                    baseClass,
+                    bare && bareClass,
+                    isPassword && (canGenerate ? "pe-16" : "pe-9"),
+                    className
+                )}
                 {...props}
             />
         );

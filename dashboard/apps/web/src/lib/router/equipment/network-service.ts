@@ -202,7 +202,13 @@ export async function applyToRouter(
         if (line.addressing === "dhcp" && !gateways.has(line.interface))
             throw new EquipmentRefusal("wanNoGateway", line.name);
     const next = mergeDesired(
-        desiredState(plan, { polarisAddress, hasLanList, controllerAddress, portalMenus, fileRoot }),
+        desiredState(plan, {
+            polarisAddress,
+            hasLanList,
+            controllerAddress,
+            portalMenus,
+            fileRoot
+        }),
         wanDesiredState(wan, gateways)
     );
     const before = mergeDesired(

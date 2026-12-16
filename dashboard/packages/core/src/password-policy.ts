@@ -77,7 +77,9 @@ export const PASSWORD_POLICIES: Readonly<Record<PasswordPolicyName, PasswordPoli
 };
 
 /** A policy by name, or the object itself when a caller has its own. */
-export function resolvePasswordPolicy(policy: PasswordPolicyName | PasswordPolicy | undefined): PasswordPolicy {
+export function resolvePasswordPolicy(
+    policy: PasswordPolicyName | PasswordPolicy | undefined
+): PasswordPolicy {
     if (policy === undefined) return PASSWORD_POLICIES.generic;
     return typeof policy === "string" ? PASSWORD_POLICIES[policy] : policy;
 }
@@ -86,7 +88,9 @@ export function resolvePasswordPolicy(policy: PasswordPolicyName | PasswordPolic
  * A fresh password for this policy, or null when the policy asks for something
  * that cannot be made (a length outside what the generator supports).
  */
-export function generatePasswordFor(policy: PasswordPolicyName | PasswordPolicy | undefined): string | null {
+export function generatePasswordFor(
+    policy: PasswordPolicyName | PasswordPolicy | undefined
+): string | null {
     const { wanted, minLength, maxLength } = resolvePasswordPolicy(policy);
     const length = Math.min(Math.max(wanted.length, minLength), maxLength);
     return generatePassword({ ...wanted, length });

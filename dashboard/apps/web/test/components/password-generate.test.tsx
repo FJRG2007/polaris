@@ -82,7 +82,13 @@ describe("a password field that can generate", () => {
         const user = userEvent.setup();
         render(
             <form>
-                <Input name="next" type="password" aria-label="next" generate="account" twinName="repeat" />
+                <Input
+                    name="next"
+                    type="password"
+                    aria-label="next"
+                    generate="account"
+                    twinName="repeat"
+                />
                 <Input name="repeat" type="password" aria-label="repeat" />
             </form>
         );
