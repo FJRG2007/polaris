@@ -92,7 +92,7 @@ export async function setAnalyticsSettings(settings: AnalyticsSettings): Promise
  * rather than an identity: yesterday's ids cannot be recomputed, so there is nothing
  * to join across days even for whoever holds the database.
  */
-async function dailySalt(now: number): Promise<string> {
+export async function dailySalt(now: number): Promise<string> {
     const day = visitDay(now);
     const raw = await getSetting(SALT_KEY);
     const saved = safeJson(raw) as { day?: number; salt?: string } | null;
@@ -419,6 +419,10 @@ export async function updateExternalSite(
 
 /** Remove an external site and, by cascade, everything it recorded. */
 export async function deleteExternalSite(siteId: string): Promise<void> {
+    // The recordings' files are not in the database, so they do not go by cascade.
+    const owned = await prisma.analyticsSite.findFirst({ where: { id: siteId, scopeType: "external" }, select: { id: true } });
+    // Loaded on demand: the recordings module reads the daily salt from this one.
+    if (owned) await import("@/lib/analytics-replay").then((replays) => replays.discardSiteReplays([siteId])).catch((error) => console.error("polaris: could not remove a site's recordings:", error));
     const { count } = await prisma.analyticsSite.deleteMany({
         where: { id: siteId, scopeType: "external" }
     });

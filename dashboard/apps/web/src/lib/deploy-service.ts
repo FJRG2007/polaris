@@ -2849,6 +2849,14 @@ export async function deleteApplication(
     // Its numbers go whatever happens to the volumes: nothing can open a
     // service's analytics once the service is gone, and the sessions, events,
     // days and reports follow the site by cascade.
+    const analyticsSites = await prisma.analyticsSite.findMany({
+        where: { scopeType: "application", scopeId: applicationId },
+        select: { id: true }
+    });
+    // Recordings are files in storage, which the cascade below does not reach.
+    await import("./analytics-replay")
+        .then((replays) => replays.discardSiteReplays(analyticsSites.map((site) => site.id)))
+        .catch(() => undefined);
     await prisma.analyticsSite.deleteMany({
         where: { scopeType: "application", scopeId: applicationId }
     });
