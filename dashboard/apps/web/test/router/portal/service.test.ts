@@ -30,6 +30,8 @@ const hotspot = vi.hoisted(() => ({
 function table(rows: () => Row[], set: (next: Row[]) => void) {
     const matches = (row: Row, where: Record<string, unknown> = {}): boolean =>
         Object.entries(where).every(([key, want]) => {
+            if (key === "NOT")
+                return !(want as Record<string, unknown>[]).some((one) => matches(row, one));
             if (key === "OR") return (want as Record<string, unknown>[]).some((one) => matches(row, one));
             const have = row[key];
             if (want !== null && typeof want === "object" && !(want instanceof Date)) {
@@ -354,6 +356,16 @@ describe("the sweep", () => {
         ];
         await service.sweepPortals(NOW, true);
         expect(db.guests.map((one) => one.id)).toEqual(["new"]);
+    });
+
+    it("deletes what a network that is no longer a portal left, after the default retention", async () => {
+        setPlan(null);
+        db.guests = [
+            { id: "old", routerId: ROUTER, networkId: "guest1", createdAt: new Date("2029-11-01T00:00:00Z"), expiresAt: NOW, revokedAt: null },
+            { id: "recent", routerId: ROUTER, networkId: "guest1", createdAt: new Date("2030-01-05T00:00:00Z"), expiresAt: NOW, revokedAt: null }
+        ];
+        await service.sweepPortals(NOW, true);
+        expect(db.guests.map((one) => one.id)).toEqual(["recent"]);
     });
 
     it("is not run twice within its interval unless forced", async () => {

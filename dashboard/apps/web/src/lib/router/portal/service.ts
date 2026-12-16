@@ -427,6 +427,20 @@ async function sweepNetwork(target: PortalTarget, now: Date): Promise<void> {
             await dropUser(target.router, target.server, user.name).catch(() => undefined);
 }
 
+/** Kept for guests of a network that no longer has a portal: the default retention. */
+const ORPHAN_RETENTION_DAYS = 30;
+
+/** Deletes what a network that stopped being a portal left behind, once the default retention is over. */
+export async function purgeOrphans(
+    live: readonly { routerId: string; networkId: string }[],
+    now: Date
+): Promise<void> {
+    const cutoff = new Date(now.getTime() - ORPHAN_RETENTION_DAYS * DAY);
+    const kept = { NOT: live.map((one) => ({ routerId: one.routerId, networkId: one.networkId })) };
+    await prisma.routerPortalGuest.deleteMany({ where: { ...kept, createdAt: { lt: cutoff } } });
+    await prisma.routerPortalVoucher.deleteMany({ where: { ...kept, createdAt: { lt: cutoff } } });
+}
+
 let sweeping = false;
 let lastSweep = 0;
 const SWEEP_EVERY_MS = 300_000;
@@ -441,17 +455,25 @@ export async function sweepPortals(now: Date = new Date(), force = false): Promi
     sweeping = true;
     lastSweep = now.getTime();
     try {
+        const live: { routerId: string; networkId: string }[] = [];
+        let complete = true;
         for (const stored of (await storedEquipment()).filter((one) => one.kind === "routeros")) {
             const plan = await storedPlan(stored.id).catch(() => null);
+            if (!plan) complete = false;
             for (const network of plan?.networks ?? []) {
                 if (!network.portal) continue;
+                live.push({ routerId: stored.id, networkId: network.id });
                 const target = await portalTarget(stored.id, network.id);
                 if (!target) continue;
                 await sweepNetwork(target, now).catch((error: unknown) =>
                     console.error("polaris: a captive portal sweep failed:", error)
                 );
             }
-        }
+        }        // A plan that could not be read would make every network look gone.
+        if (complete)
+            await purgeOrphans(live, now).catch((error: unknown) =>
+                console.error("polaris: a captive portal purge failed:", error)
+            );
     } finally {
         sweeping = false;
     }
