@@ -73,6 +73,7 @@ import * as droppedItems from "@/lib/polar/dropped-items";
 import {
     useCallback,
     useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -1570,6 +1571,28 @@ export function MailView({
      * nothing puts it back, which is the same screen as never having asked.
      */
     const reading = Boolean(openThreadId) && (opened.loading || openThread !== null);
+
+    // A list that is hidden while a message is read (a phone, or the full
+    // layout) loses its scroll position with its box. Kept when the message
+    // opens and put back before the list is painted again, so Back returns to the
+    // row that was being looked at rather than to the top.
+    const listScroll = useRef(0);
+    const wasReading = useRef(false);
+    useLayoutEffect(() => {
+        if (reading === wasReading.current) return;
+        wasReading.current = reading;
+        if (reading) return;
+        if (pane.current) pane.current.scrollTop = listScroll.current;
+    }, [reading]);
+    useEffect(() => {
+        const box = pane.current;
+        if (!box || reading) return;
+        const keep = () => {
+            listScroll.current = box.scrollTop;
+        };
+        box.addEventListener("scroll", keep, { passive: true });
+        return () => box.removeEventListener("scroll", keep);
+    }, [reading]);
 
     /**
      * The menu a right click opens on a row, opened on the first row picked -
