@@ -252,6 +252,12 @@ export class UnifiController {
         return this.call("POST", this.site(`/set/setting/${key}/${id}`), body);
     }
 
+    /** A change the application's own setup page makes, at a path outside the site. */
+    command(path: string, body: object): Promise<unknown[]> {
+        if (!path.startsWith("/api/")) throw new Error("bad path");
+        return this.call("POST", path, body);
+    }
+
     /** Asks the controller to adopt a device it can see waiting. */
     adopt(mac: string): Promise<unknown[]> {
         if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw new Error("bad mac");

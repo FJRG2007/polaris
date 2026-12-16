@@ -3,9 +3,9 @@
 /**
  * The UniFi controller Polaris runs: a card while it starts and while its
  * first-run setup waits on the operator, gone once the controller is on the
- * equipment list. The setup page belongs to the controller and has no API, so
- * this card carries the link, the steps and the credentials to type, and moves
- * on by itself the moment they sign in.
+ * equipment list. Polaris finishes the setup itself; only when it cannot does
+ * this card say why and carry the link, the steps and the credentials to type,
+ * moving on by itself the moment they sign in.
  */
 
 import * as ui from "@polaris/ui";
@@ -64,7 +64,7 @@ export function ControllerPanel({
         const answer = await actions.stopControllerAction().catch(() => ({ error: t("errors.generic") }));
         setBusy(false);
         if (answer.error !== undefined) setError(answer.error);
-        else onView({ ...view, phase: "off", failure: null, password: null, equipmentId: null });
+        else onView({ ...view, phase: "off", failure: null, password: null, equipmentId: null, setupFailure: null });
     }
 
     async function retry() {
@@ -125,6 +125,11 @@ function SetupSteps({ view }: { view: ControllerView }) {
     const link = controllerLink(view);
     return (
         <div className="flex min-w-0 flex-col gap-3">
+            {view.setupFailure ? (
+                <p role="alert" className="text-sm text-danger">
+                    {t(`equipment.controller.setupFailed.${view.setupFailure}`)}
+                </p>
+            ) : null}
             <p className="text-sm">{t("equipment.controller.setupIntro")}</p>
             <ol className="flex min-w-0 list-decimal flex-col gap-2 ps-5 text-sm">
                 <li>

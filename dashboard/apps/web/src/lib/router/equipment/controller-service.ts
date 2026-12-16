@@ -6,12 +6,15 @@
  * first start downloads the images and the application takes minutes to come
  * up, so the screen reads `controllerView` while it does.
  *
- * The application's first-run setup has no documented API, so Polaris does not
- * drive it. It generates the administrator's credentials, keeps them sealed, and
- * the screen shows them beside the steps of the setup page; the moment they sign
- * in, Polaris puts the controller on the equipment list and points the access
- * points' inform address at this machine, which an adopted access point could
- * not otherwise reach.
+ * The application's first-run setup is finished by Polaris itself, with the
+ * calls its own setup page makes (`controller-setup.ts`): it generates the
+ * administrator's credentials, keeps them sealed, creates the account, names the
+ * controller, sets the time zone and marks the setup done, so the operator never
+ * sees the wizard. A step that fails is retried by the next `controllerView`.
+ * Only when it genuinely cannot finish does the screen show the credentials
+ * beside the steps of the setup page. Once the account signs in, Polaris puts the
+ * controller on the equipment list and points the access points' inform address
+ * at this machine, which an adopted access point could not otherwise reach.
  *
  * The secrets stay after a removal, with the data volumes, so adding the
  * controller again opens the same database and signs in with no new setup.
@@ -24,6 +27,7 @@ import { readFile } from "node:fs/promises";
 import { getHostLanIp } from "@/lib/host-address";
 import { randomBytes, randomUUID } from "node:crypto";
 import { UnifiController, UnifiError } from "./unifi";
+import { finishSetup, hostTimezone, type SetupFailure } from "./controller-setup";
 import { getCapabilities } from "@polaris/config";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
@@ -66,7 +70,10 @@ const stateSchema = z.object({
     equipmentId: z.string().uuid().nullable(),
     startedAt: z.string().nullable(),
     /** Why the last start failed, as a refusal code; null while none did. */
-    failure: z.string().nullable().default(null)
+    failure: z.string().nullable().default(null),
+    /** False from a first start until the setup calls have all gone through;
+     *  true for a state written before Polaris did the setup. */
+    setupFinished: z.boolean().default(true)
 });
 type ControllerState = z.infer<typeof stateSchema>;
 
@@ -169,6 +176,7 @@ export async function startController(): Promise<void> {
             dbUser: "unifi",
             sealedDbPassword: sealText(secret()),
             sealedRootPassword: sealText(secret()),
+            setupFinished: false,
             ...kept,
             active: true,
             equipmentId: null,
@@ -227,6 +235,8 @@ export interface ControllerView {
     /** Only until setup is done: what the operator types on the setup page. */
     readonly password: string | null;
     readonly equipmentId: string | null;
+    /** For `setup`: why Polaris could not finish the setup itself; null while it can. */
+    readonly setupFailure: SetupFailure | null;
     /** Whether this edition can start containers at all. */
     readonly canRun: boolean;
 }
@@ -238,7 +248,8 @@ const OFF: Omit<ControllerView, "lanAddress" | "canRun"> = {
     port: CONTROLLER_PORT,
     username: null,
     password: null,
-    equipmentId: null
+    equipmentId: null,
+    setupFailure: null
 };
 
 /**
@@ -271,6 +282,7 @@ export async function controllerView(transport?: Transport): Promise<ControllerV
     const base = {
         canRun,
         failure: null,
+        setupFailure: null,
         startedAt: state.startedAt,
         lanAddress,
         port: CONTROLLER_PORT,
@@ -278,34 +290,82 @@ export async function controllerView(transport?: Transport): Promise<ControllerV
     };
     if (state.equipmentId) return { ...base, phase: "ready", password: null, equipmentId: state.equipmentId };
     const password = opened(state.sealedPassword);
-    const phase = await reach(state, password, transport);
+    const { phase, setupFailure } = await reach(state, password, transport);
     if (phase === "ready") return { ...base, phase, password: null, equipmentId: (await readState())?.equipmentId ?? null };
-    return { ...base, phase, password, equipmentId: null };
+    return { ...base, phase, password, equipmentId: null, setupFailure };
 }
 
-async function reach(state: ControllerState, password: string, transport?: Transport): Promise<ControllerPhase> {
+interface Reached {
+    readonly phase: ControllerPhase;
+    readonly setupFailure: SetupFailure | null;
+}
+
+const reached = (phase: ControllerPhase, setupFailure: SetupFailure | null = null): Reached => ({ phase, setupFailure });
+
+let settingUp: Promise<SetupFailure | null> | null = null;
+
+/** Runs the setup once however many views ask at the same time, and records it done. */
+function completeSetup(input: Parameters<typeof finishSetup>[0], send: Transport, adminKnown: boolean) {
+    settingUp ??= finishSetup(input, send, adminKnown)
+        .then(async (failure) => {
+            const latest = await readState();
+            if (!failure && latest?.active) await writeState({ ...latest, setupFinished: true });
+            return failure;
+        })
+        .finally(() => {
+            settingUp = null;
+        });
+    return settingUp;
+}
+
+async function reach(state: ControllerState, password: string, transport?: Transport): Promise<Reached> {
     let target: Awaited<ReturnType<typeof dialTarget>>;
     let fingerprint: string;
     try {
         target = await dialTarget();
         fingerprint = transport ? "" : await readFingerprint(target);
     } catch {
-        return "starting";
+        return reached("starting");
     }
     const send = transport ?? httpTransport(fingerprint);
     const status = await send({ method: "GET", url: `${baseUrl(target)}/status`, headers: { accept: "application/json" } }).catch(
         () => null
     );
-    if (!status || !controllerUp(status.text)) return "starting";
+    if (!status || !controllerUp(status.text)) return reached("starting");
     const controller = new UnifiController(
         { base: baseUrl(target), username: state.username, password, site: SITE, unifiOs: false },
         send
     );
+    let signedIn = true;
     try {
         await controller.sites();
     } catch (error) {
-        if (error instanceof UnifiError && (error.code === "auth" || error.code === "rejected")) return "setup";
-        return "starting";
+        if (!(error instanceof UnifiError && (error.code === "auth" || error.code === "rejected"))) return reached("starting");
+        signedIn = false;
+    }
+    if (!signedIn || !state.setupFinished) {
+        // A sign-in that fails on a controller Polaris set up itself means the
+        // account was never made; one that fails on an older state is the operator's.
+        if (state.setupFinished) return reached("setup");
+        const failure = await completeSetup(
+            {
+                base: baseUrl(target),
+                username: state.username,
+                password,
+                site: SITE,
+                name: "Polaris",
+                email: `${state.username}@localhost`,
+                timezone: hostTimezone()
+            },
+            send,
+            signedIn
+        );
+        if (failure) return reached("setup", failure);
+        try {
+            await controller.sites();
+        } catch {
+            return reached("starting");
+        }
     }
     await pointInform(controller);
     const stored: StoredEquipment = {
@@ -323,7 +383,7 @@ async function reach(state: ControllerState, password: string, transport?: Trans
         managed: true,
         addedAt: new Date().toISOString()
     };
-    return handedOver(stored);
+    return reached(await handedOver(stored));
 }
 
 let handoff: Promise<unknown> = Promise.resolve();

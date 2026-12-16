@@ -189,6 +189,11 @@ describe("the inform host", () => {
 
 describe("running the controller", () => {
     const status = (up: boolean) => fx.on("GET", "/status", { body: { meta: { rc: "ok", up, server_version: "10.0.0" }, data: [] } });
+    const setupRoutes = [
+        fx.on("POST", "/api/set/setting/super_identity", { body: fx.enveloped([]) }),
+        fx.on("POST", "/api/set/setting/locale", { body: fx.enveloped([]) }),
+        fx.on("POST", "/api/cmd/system", { body: fx.enveloped([]) })
+    ];
     const settingsReply = fx.on("GET", "/get/setting", {
         body: fx.enveloped([
             { _id: "5f0000000000000000000001", key: "super_identity", hostname: "unifi" },
@@ -221,13 +226,14 @@ describe("running the controller", () => {
             fx.on("POST", "/api/login", { body: fx.enveloped([]), cookies: ["unifises=abc; Path=/", "csrf_token=tok; Path=/"] }),
             fx.on("GET", "/api/self/sites", { body: fx.enveloped([{ name: "default" }]) }),
             settingsReply,
+            ...setupRoutes,
             fx.on("POST", "/set/setting/super_identity/5f0000000000000000000001", { body: fx.enveloped([]) }),
             fx.on("POST", "/set/setting/super_mgmt/5f0000000000000000000002", { body: fx.enveloped([]) })
         );
         const ready = await controllerService.controllerView(signedIn);
         expect(ready.phase).toBe("ready");
         expect(ready.password).toBeNull();
-        const posted = signedIn.sent.filter((one) => one.url.includes("/set/setting/"));
+        const posted = signedIn.sent.filter((one) => one.url.includes("/api/s/default/set/setting/"));
         expect(posted.map((one) => JSON.parse(one.body!))).toEqual([
             expect.objectContaining({ hostname: "192.168.88.10" }),
             expect.objectContaining({ override_inform_host: true })
@@ -241,6 +247,106 @@ describe("running the controller", () => {
         expect(await service.listEquipment()).toEqual([]);
         expect(await controllerService.unifiControllerWanted()).toBe(false);
         expect((await controllerService.controllerView()).phase).toBe("off");
+    });
+
+    /**
+     * A controller still on its setup page: a sign-in works once `add-default-admin`
+     * was sent, unless the account belongs to someone else (`foreign`).
+     */
+    const freshController = (opts: { exists?: boolean; foreign?: boolean } = {}) => {
+        const world = { open: false, failAt: null as string | null };
+        const refusal = { status: 400, body: { meta: { rc: "error", msg: "api.err.Invalid" }, data: [] } };
+        const transport = fx.replay(
+            status(true),
+            (request) => {
+                if (!request.url.endsWith("/api/cmd/sitemgr")) return undefined;
+                world.open = opts.foreign !== true;
+                return opts.exists || opts.foreign ? refusal : { body: fx.enveloped([]) };
+            },
+            (request) =>
+                request.url.endsWith("/api/login")
+                    ? world.open
+                        ? { body: fx.enveloped([]), cookies: ["unifises=abc; Path=/", "csrf_token=tok; Path=/"] }
+                        : refusal
+                    : undefined,
+            (request) => (world.failAt && request.url.endsWith(world.failAt) ? refusal : undefined),
+            fx.on("GET", "/api/self/sites", { body: fx.enveloped([{ name: "default" }]) }),
+            settingsReply,
+            ...setupRoutes,
+            fx.on("POST", "/set/setting/super_identity/5f0000000000000000000001", { body: fx.enveloped([]) }),
+            fx.on("POST", "/set/setting/super_mgmt/5f0000000000000000000002", { body: fx.enveloped([]) })
+        );
+        return Object.assign(transport, { world });
+    };
+    const bodiesTo = (transport: ReturnType<typeof fx.replay>, suffix: string) =>
+        transport.sent.filter((one) => one.url.endsWith(suffix)).map((one) => JSON.parse(one.body!) as Record<string, unknown>);
+    const started = async () => {
+        await controllerService.startController();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return (await controllerService.controllerPassword())!.password;
+    };
+
+    it("finishes the first-run setup itself and goes straight to ready", async () => {
+        const password = await started();
+        const transport = freshController();
+        const view = await controllerService.controllerView(transport);
+        expect(view.phase).toBe("ready");
+        expect(view.password).toBeNull();
+        expect(bodiesTo(transport, "/api/cmd/sitemgr")).toEqual([
+            { cmd: "add-default-admin", name: "polaris", email: "polaris@localhost", x_password: password }
+        ]);
+        expect(bodiesTo(transport, "/api/set/setting/super_identity")).toEqual([{ name: "Polaris" }]);
+        expect(bodiesTo(transport, "/api/cmd/system")).toEqual([{ cmd: "set-installed" }]);
+        expect(transport.sent.some((one) => one.url.includes("cloudaccess"))).toBe(false);
+        const paths = transport.sent.map((one) => new URL(one.url).pathname);
+        expect(paths.indexOf("/api/cmd/system")).toBeGreaterThan(paths.indexOf("/api/set/setting/super_identity"));
+        expect(await service.listEquipment()).toHaveLength(1);
+    });
+
+    it("resumes after a step fails, without making a second administrator", async () => {
+        await started();
+        const transport = freshController();
+        transport.world.failAt = "/api/set/setting/super_identity";
+        const first = await controllerService.controllerView(transport);
+        expect(first.phase).toBe("setup");
+        expect(first.setupFailure).toBe("refused");
+        expect(first.password).not.toBeNull();
+        expect(bodiesTo(transport, "/api/cmd/system")).toEqual([]);
+
+        transport.world.failAt = null;
+        const resumed = await controllerService.controllerView(transport);
+        expect(resumed.phase).toBe("ready");
+        expect(bodiesTo(transport, "/api/cmd/sitemgr")).toHaveLength(1);
+        expect(bodiesTo(transport, "/api/cmd/system")).toEqual([{ cmd: "set-installed" }]);
+    });
+
+    it("signs in with the stored account when the controller says an administrator exists", async () => {
+        await started();
+        const transport = freshController({ exists: true });
+        expect((await controllerService.controllerView(transport)).phase).toBe("ready");
+        expect(bodiesTo(transport, "/api/cmd/sitemgr")).toHaveLength(1);
+        expect(bodiesTo(transport, "/api/cmd/system")).toEqual([{ cmd: "set-installed" }]);
+    });
+
+    it("falls back to the manual steps, with a reason, when the administrator is someone else's", async () => {
+        await started();
+        const transport = freshController({ foreign: true });
+        const view = await controllerService.controllerView(transport);
+        expect(view.phase).toBe("setup");
+        expect(view.setupFailure).toBe("signIn");
+        expect(view.password).not.toBeNull();
+        expect(bodiesTo(transport, "/api/cmd/system")).toEqual([]);
+    });
+
+    it("leaves a controller set up by hand alone", async () => {
+        await started();
+        const key = controllerService.CONTROLLER_KEY;
+        settings.set(key, JSON.stringify({ ...JSON.parse(settings.get(key)!), setupFinished: true }));
+        const transport = freshController({ foreign: true });
+        const view = await controllerService.controllerView(transport);
+        expect(view.phase).toBe("setup");
+        expect(view.setupFailure).toBeNull();
+        expect(bodiesTo(transport, "/api/cmd/sitemgr")).toEqual([]);
     });
 
     it("keeps its secrets for the data that stays, so running it again needs no new setup", async () => {
@@ -271,6 +377,7 @@ describe("running the controller", () => {
             }),
             fx.on("GET", "/api/self/sites", { body: fx.enveloped([{ name: "default" }]) }),
             settingsReply,
+            ...setupRoutes,
             fx.on("POST", "/set/setting/super_identity/5f0000000000000000000001", {
                 body: fx.enveloped([])
             }),
