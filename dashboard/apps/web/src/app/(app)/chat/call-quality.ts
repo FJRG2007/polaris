@@ -466,7 +466,9 @@ export function senderHealthFrom(
     );
     return {
         connection,
-        limitation: strained ? "cpu" : (limited?.qualityLimitationReason ?? top.qualityLimitationReason),
+        limitation: strained
+            ? "cpu"
+            : (limited?.qualityLimitationReason ?? top.qualityLimitationReason),
         fps: countFrames ? top.framesPerSecond : undefined,
         ...uplink
     };
@@ -655,8 +657,7 @@ export function driftAuto(
     }
     const troubled = Math.max(0, (state.troubled ?? 0) - 1);
     const next = shift(ladder, state.level, 1);
-    if (!comfortable(health, ladder.rungs[next], saver))
-        return { ...state, healthy: 0, troubled };
+    if (!comfortable(health, ladder.rungs[next], saver)) return { ...state, healthy: 0, troubled };
     const healthy = state.healthy + 1;
     // At or above the rung that failed, not merely equal to it. Equality alone
     // damped exactly one rung, and the one under it went back to the ordinary
@@ -768,7 +769,8 @@ export function screenFramesFrom(
     const encoded = new Map<string, { frames: number; width: number; limited?: string }>();
     for (const entry of entries) {
         if (entry.kind !== undefined && entry.kind !== "video") continue;
-        if (entry.type === "media-source" && typeof entry.frames === "number") captured = entry.frames;
+        if (entry.type === "media-source" && typeof entry.frames === "number")
+            captured = entry.frames;
         if (
             entry.type === "outbound-rtp" &&
             entry.id &&
@@ -799,7 +801,9 @@ export function screenFramesFrom(
  */
 export function screenStarved(before: ScreenFrames | null, after: ScreenFrames | null): boolean {
     const read = starvation(before, after);
-    return !!read && read.captured >= STARVED_FROM_FPS && read.encoded < read.captured * STARVED_SHARE;
+    return (
+        !!read && read.captured >= STARVED_FROM_FPS && read.encoded < read.captured * STARVED_SHARE
+    );
 }
 
 /**
@@ -813,7 +817,10 @@ export function screenStarved(before: ScreenFrames | null, after: ScreenFrames |
  * share has to get smaller, not keep its frames. This is read by auto as
  * trouble on the line (`CallHealth.stalled`).
  */
-export function screenLineStarved(before: ScreenFrames | null, after: ScreenFrames | null): boolean {
+export function screenLineStarved(
+    before: ScreenFrames | null,
+    after: ScreenFrames | null
+): boolean {
     const read = starvation(before, after);
     return (
         !!read &&
@@ -878,7 +885,11 @@ export function screenLayers(
     const height = source?.height ?? 0;
     if (width <= 0 || height <= 0) return [];
     const edge = Math.min(width, height);
-    const layer = (preset: { edge: number; frameRate: number; maxBitrate: number }): ScreenLayer => {
+    const layer = (preset: {
+        edge: number;
+        frameRate: number;
+        maxBitrate: number;
+    }): ScreenLayer => {
         const scale = preset.edge / edge;
         const w = Math.round((width * scale) / 2) * 2;
         const h = Math.round((height * scale) / 2) * 2;
