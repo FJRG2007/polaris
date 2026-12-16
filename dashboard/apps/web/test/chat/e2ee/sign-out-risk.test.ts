@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
     losesHistory,
+    signOutRisk,
     signOutLosesHistory,
     type SignOutSources
 } from "@/lib/chat/e2ee/sign-out-risk";
@@ -84,6 +85,15 @@ describe("asking before a sign-out", () => {
         expect(await signOutLosesHistory(USER, sources({ risk: async () => null }))).toBe(true);
     });
 
+    it("tells a confirmed loss apart from one the server could not confirm", async () => {
+        expect(await signOutRisk(USER, sources())).toBe("loses");
+        expect(await signOutRisk(USER, sources({ risk: async () => null }))).toBe("unknown");
+        expect(
+            await signOutRisk(USER, sources({ risk: async () => null, backup: async () => true }))
+        ).toBe("none");
+        expect(await signOutRisk(USER, sources({ deviceHere: () => null }))).toBe("none");
+    });
+
     it("counts an unreadable backup as none", async () => {
         expect(
             await signOutLosesHistory(
@@ -100,7 +110,13 @@ describe("its words", () => {
             .signOutLosesHistory;
         const es = (await import("../../../messages/es-ES/components.json")).default
             .signOutLosesHistory;
-        for (const key of ["title", "description", "confirm"] as const) {
+        for (const key of [
+            "title",
+            "description",
+            "confirm",
+            "uncertainTitle",
+            "uncertainDescription"
+        ] as const) {
             expect(en[key].length).toBeGreaterThan(0);
             expect(es[key].length).toBeGreaterThan(0);
             expect(

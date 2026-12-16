@@ -37,7 +37,7 @@ import {
     type CompromiseOutcome
 } from "@/lib/device-sessions/compromised-device";
 import { pinExtensionSession, revokeExtensionSession } from "@/lib/extension/sessions";
-import { announceDeviceRemoval, retireDevice } from "@/lib/chat/e2ee/mls-delivery";
+import { retireDevice } from "@/lib/chat/e2ee/mls-delivery";
 import { deviceId as sealedDeviceIdSchema } from "@/lib/chat/e2ee/schemas";
 import {
     decideLoginApproval,
@@ -88,8 +88,6 @@ export async function revokeSessionAction(
     if (!parsed.success) return refuse("errors.unknownSession");
     if (parsed.data === user.sessionId) return refuse("errors.useSignOut");
     await revokeUserSession(user.id, parsed.data);
-    // The device that session carried is retired with it: the others take its leaves out of the groups now.
-    announceDeviceRemoval(user.id);
     revalidatePath("/account/sessions");
     return {};
 }
@@ -147,7 +145,6 @@ export async function revokeOtherSessionsAction(): Promise<{
     const unproved = await stepUpRefusal(user, "device-security");
     if (unproved) return { count: 0, ...unproved };
     const count = await revokeOtherSessions(user.id, user.sessionId);
-    if (count > 0) announceDeviceRemoval(user.id);
     revalidatePath("/account/sessions");
     return { count };
 }
@@ -255,7 +252,6 @@ export async function signOutTrustedDeviceAction(
     const parsed = trustedDeviceIdSchema.safeParse(id);
     if (!parsed.success) return refuse("errors.deviceForgotten");
     const result = await revokeDeviceSessions(user.id, user.sessionId, parsed.data);
-    if (result.count > 0) announceDeviceRemoval(user.id);
     revalidatePath("/account/sessions");
     return result;
 }
@@ -461,7 +457,6 @@ export async function signOutDeviceGroupAction(
     const found = await resolveDeviceGroup(user.id, user.sessionId, parsed.data.key);
     if (!found) return refuse("errors.unknownDevice");
     await signOutDevice(user.id, found.targets, user.sessionId, parsed.data.label);
-    announceDeviceRemoval(user.id);
     revalidatePath("/account/sessions");
     return {};
 }
@@ -492,7 +487,6 @@ export async function blockDeviceAction(
         return refuse("errors.blockOwnDevice");
     }
     await blockDevice(user.id, found.targets, user.sessionId, parsed.data.label, parsed.data.os);
-    announceDeviceRemoval(user.id);
     revalidatePath("/account/sessions");
     return {};
 }

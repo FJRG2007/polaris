@@ -529,9 +529,10 @@ export function MessageToasts() {
         useCallback(
             (frame, context) => {
                 // One of this account's devices is gone (removed, signed out, session ended): where sealed
-                // chat is on, this tab takes its leaves out of the groups now instead of at somebody's send.
+                // chat is on, the tab holding the connection takes its leaves out of the groups now instead of
+                // at somebody's send.
                 if (frame.kind === "devices") {
-                    if (sealedChat.sealedChatActive())
+                    if (context.owner && sealedChat.sealedChatActive())
                         void sealedChat.sweepSealedGroups().catch(() => undefined);
                     return;
                 }

@@ -34,6 +34,8 @@ const db = vi.hoisted(() => ({
     states: new Map<string, { userId: string; keyDeviceAnnouncedAt: Date | null }>(),
     alerts: [] as { origin: string; strict: boolean; sessionId?: string }[],
     alertLands: true,
+    devices: [] as { device: string; sessionId: string }[],
+    openSessions: [] as string[],
     nextId: 1
 }));
 
@@ -66,7 +68,11 @@ vi.mock("@polaris/db", () => ({
                 return { count: 1 };
             }
         },
-        session: { count: async () => 1, findUnique: async () => ({ ipAddress: "203.0.113.7", userAgent: "Safari" }) },
+        session: {
+            findMany: async () => db.openSessions.map((id) => ({ id })),
+            count: async () => 1,
+            findUnique: async () => ({ ipAddress: "203.0.113.7", userAgent: "Safari" })
+        },
         e2eeDeviceKeyRequest: {
             findUnique: async ({ where }: { where: { userId_newDeviceId: { userId: string; newDeviceId: string } } }) =>
                 db.requests.find((row) => row.userId === where.userId_newDeviceId.userId && row.newDeviceId === where.userId_newDeviceId.newDeviceId) ?? null,
@@ -86,7 +92,15 @@ vi.mock("@polaris/db", () => ({
                 db.requests.filter((row) => matches(row, where)).map((row) => ({ id: row.id, origin: row.origin, answeredAt: row.answeredAt })),
             deleteMany: async () => ({ count: 0 })
         },
-        mlsDevice: { findMany: async () => [] }
+        mlsDevice: {
+            findMany: async () => db.devices,
+            deleteMany: async ({ where }: { where: { device: { in: string[] } } }) => {
+                db.devices = db.devices.filter((row) => !where.device.in.includes(row.device));
+                return { count: 0 };
+            }
+        },
+        mlsKeyPackage: { deleteMany: async () => ({ count: 0 }) },
+        $transaction: async (writes: Promise<unknown>[]) => Promise.all(writes)
     }
 }));
 vi.mock("@/lib/chat/live", () => ({ publishChatChange: () => void db.announced++ }));
@@ -140,6 +154,8 @@ beforeEach(() => {
     db.states = new Map([[NEW_SESSION, { userId: USER, keyDeviceAnnouncedAt: null }]]);
     db.alerts = [];
     db.alertLands = true;
+    db.devices = [];
+    db.openSessions = [];
     db.nextId = 1;
 });
 
@@ -245,6 +261,28 @@ describe("device hand-over on the server", () => {
         // A device cannot remove itself through this path, nor another account's request.
         await expect(server.remove(USER, NEW_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
         await expect(server.remove("someone-else", OLD_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
+    });
+});
+
+describe("sessions ended", () => {
+    it("retire the sealed devices they carried and tell the account's screens, once", async () => {
+        db.devices = [
+            { device: "phone", sessionId: NEW_SESSION },
+            { device: "desk", sessionId: OLD_SESSION }
+        ];
+        db.openSessions = [OLD_SESSION];
+        await server.sessionsEnded(USER);
+        expect(db.devices.map((row) => row.device)).toEqual(["desk"]);
+        expect(db.announced).toBe(1);
+    });
+
+    it("tell nobody when no sealed device went with them", async () => {
+        db.devices = [{ device: "desk", sessionId: OLD_SESSION }];
+        db.openSessions = [OLD_SESSION];
+        await server.sessionsEnded(USER);
+        db.devices = [];
+        await server.sessionsEnded(USER);
+        expect(db.announced).toBe(0);
     });
 });
 

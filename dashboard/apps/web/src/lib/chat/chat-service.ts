@@ -1976,8 +1976,12 @@ export async function removeChannelMember(
     // A group only, because in a group the membership is the room: the people
     // in it are who it is. Leaving a channel is leaving the space around it,
     // and that is announced where the space announces everything else.
-    if (group && removed.count > 0 && !quietly) {
-        await postNotice(channelId, "left", { subjectId: userId });
+    const own = userId === actor.id;
+    if (group && removed.count > 0 && (!own || !quietly)) {
+        await postNotice(channelId, own ? "left" : "removed", {
+            subjectId: userId,
+            byId: actor.id
+        });
     }
     publishChatChange({ channelId, kind: "channels", actorId: actor.id, audience: [userId] });
 }

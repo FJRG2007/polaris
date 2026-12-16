@@ -6,7 +6,7 @@
  */
 
 import { useState, type FormEvent } from "react";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/components/use-sign-out";
 import { replaceTemporaryPasswordAction } from "./actions";
 import { usePasswordSafety } from "@/lib/use-password-safety";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -17,6 +17,7 @@ const MIN_PASSWORD = 10;
 
 export function ChangePasswordForm({ account, name }: { account: string; name: string }) {
     const t = useTranslations("auth");
+    const [signOut, signOutDialog] = useSignOut();
     const [password, setPassword] = useState("");
     const [confirm, setConfirm] = useState("");
     const [pending, setPending] = useState(false);
@@ -48,6 +49,7 @@ export function ChangePasswordForm({ account, name }: { account: string; name: s
 
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
+            {signOutDialog}
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />

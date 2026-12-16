@@ -9,7 +9,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/components/use-sign-out";
 import { unlockSessionAction } from "./actions";
 import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -29,6 +29,7 @@ export function LockView({
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const [signOut, signOutDialog] = useSignOut();
     const [method, setMethod] = useState<"pin" | "password">(hasPin ? "pin" : "password");
     const [pending, setPending] = useState(false);
     const [protecting, setProtecting] = useState(false);
@@ -71,6 +72,7 @@ export function LockView({
 
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
+            {signOutDialog}
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />

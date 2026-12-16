@@ -18,6 +18,7 @@ import type { QrKeyTransfer } from "@polaris/core";
 import { publishChatChange } from "@/lib/chat/live";
 import { describeOrigin } from "@/lib/session-directory";
 import { requestRotation } from "./account-key-rotation";
+import { announceDeviceRemoval } from "./mls-delivery";
 import * as handover from "@polaris/chat-crypto/device-handover";
 import { offerCommitment } from "@polaris/chat-crypto/qr-approval";
 
@@ -317,7 +318,8 @@ export async function remove(userId: string, sessionId: string, requestId: strin
  * drops them at its next send and nobody adds them again, and their open
  * requests go. A session that had been handed the account key leaves the
  * account a rotation to do - the only thing that stops it opening what is
- * sealed to the account key from then on - so Security asks for one.
+ * sealed to the account key from then on - so Security asks for one. The
+ * account's open screens are told only when a device was retired.
  */
 export async function sessionsEnded(userId: string): Promise<void> {
     try {
@@ -339,6 +341,7 @@ export async function sessionsEnded(userId: string): Promise<void> {
             prisma.e2eeDeviceKeyRequest.deleteMany({ where: { userId, sessionId: { in: ended } } })
         ]);
         if (handed) await requestRotation(userId);
+        if (gone.length) announceDeviceRemoval(userId);
     } catch (caught) {
         // The sessions are gone either way; their devices then retire by the session check in `retiredDevices`.
         console.error("polaris: could not retire the devices of ended sessions:", caught);

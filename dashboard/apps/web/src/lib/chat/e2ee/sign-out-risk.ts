@@ -26,6 +26,8 @@ export interface SignOutFacts {
     readonly backup: boolean;
 }
 
+export type SignOutRisk = "loses" | "unknown" | "none";
+
 /** The whole rule. */
 export function losesHistory(facts: SignOutFacts): boolean {
     return facts.holdsDevice && facts.sealedHistory && facts.otherDevices === 0 && !facts.backup;
@@ -39,28 +41,39 @@ export interface SignOutSources {
 }
 
 /**
- * Whether signing `userId` out of this browser loses history. A browser with no
- * device for the account loses none. When the server cannot be asked the answer is
- * yes, because asking the reader once is cheaper than erasing their history
+ * What signing `userId` out of this browser risks: `"loses"` when the server
+ * confirms this browser is the last holder of sealed history and nothing backs it
+ * up, `"unknown"` when the server cannot be asked and no backup is known, else
+ * `"none"`. A browser with no device for the account risks nothing. Unknown still
+ * asks, because asking the reader once is cheaper than erasing their history
  * unasked; a backup that cannot be read counts as none for the same reason.
  */
-export async function signOutLosesHistory(
+export async function signOutRisk(
     userId: string,
     sources: SignOutSources = pageSources()
-): Promise<boolean> {
+): Promise<SignOutRisk> {
     const device = sources.deviceHere(userId);
-    if (!device) return false;
+    if (!device) return "none";
     const [risk, backup] = await Promise.all([
         sources.risk(device).catch(() => null),
         sources.backup().catch(() => false)
     ]);
-    if (!risk) return !backup;
-    return losesHistory({
+    if (!risk) return backup ? "none" : "unknown";
+    const loses = losesHistory({
         holdsDevice: true,
         sealedHistory: risk.sealedGroups,
         otherDevices: risk.otherDevices,
         backup
     });
+    return loses ? "loses" : "none";
+}
+
+/** Whether signing `userId` out of this browser should ask first (`signOutRisk` is not none). */
+export async function signOutLosesHistory(
+    userId: string,
+    sources: SignOutSources = pageSources()
+): Promise<boolean> {
+    return (await signOutRisk(userId, sources)) !== "none";
 }
 
 function pageSources(): SignOutSources {

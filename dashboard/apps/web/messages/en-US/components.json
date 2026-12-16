@@ -3131,6 +3131,8 @@
     "signOutLosesHistory": {
         "title": "Sign out and lose your encrypted chats?",
         "description": "This is the only place that can read your encrypted chat history. No other signed-in device and no recovery code holds it, so signing out erases it for good. Add a recovery code in Security first to keep it.",
-        "confirm": "Sign out and erase"
+        "confirm": "Sign out and erase",
+        "uncertainTitle": "Sign out without a chat backup?",
+        "uncertainDescription": "Polaris could not check whether another device or a recovery code holds your encrypted chat history. If none does, signing out erases it for good. Add a recovery code in Security first to keep it."
     }
 }

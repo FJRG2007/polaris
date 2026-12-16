@@ -7,7 +7,7 @@
  * and the question is a dialog of the app's own, never the browser's.
  *
  * Resolves to what `signOut` does (a refusal to show, else null); backing out of
- * the question is null too, with the session left as it was.
+ * the question is false, with the session left as it was.
  */
 
 import { useCallback, type ReactNode } from "react";
@@ -16,24 +16,31 @@ import { currentAccount } from "@/lib/account-marker";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
-export function useSignOut(): [() => Promise<string | null>, ReactNode] {
+export function useSignOut(): [() => Promise<string | null | false>, ReactNode] {
     const t = useTranslations("components");
     const [confirm, element] = useConfirm();
     const run = useCallback(async () => {
         const account = currentAccount();
-        const loses = account
+        const risk = account
             ? await import("@/lib/chat/e2ee/sign-out-risk")
-                  .then((risk) => risk.signOutLosesHistory(account))
-                  .catch(() => false)
-            : false;
-        if (loses) {
+                  .then((module) => module.signOutRisk(account))
+                  .catch(() => "none" as const)
+            : "none";
+        if (risk !== "none") {
+            const known = risk === "loses";
             const ok = await confirm({
-                title: t("signOutLosesHistory.title"),
-                description: t("signOutLosesHistory.description"),
+                title: t(
+                    known ? "signOutLosesHistory.title" : "signOutLosesHistory.uncertainTitle"
+                ),
+                description: t(
+                    known
+                        ? "signOutLosesHistory.description"
+                        : "signOutLosesHistory.uncertainDescription"
+                ),
                 confirmLabel: t("signOutLosesHistory.confirm"),
                 danger: true
             });
-            if (!ok) return null;
+            if (!ok) return false;
         }
         return signOut();
     }, [confirm, t]);

@@ -34,6 +34,7 @@ let written: {
     /** Channels deleted, and whose stored files were thrown away first. */
     deleted?: string[];
     filesDiscarded?: string[];
+    notices?: { kind: string; subjectId: string; byId?: string | null }[];
 } = {};
 /** Groups the sweep finds with nobody in them. */
 let emptyGroups: string[] = [];
@@ -47,6 +48,16 @@ vi.mock("@/lib/chat/attachments", () => ({
 }));
 vi.mock("@/lib/chat/e2ee/sealed-conversation", () => ({
     conversationSealed: async () => sealedNow
+}));
+vi.mock("@/lib/chat/notices", async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    postNotice: async (
+        _channelId: string,
+        kind: string,
+        cast: { subjectId: string; byId?: string | null }
+    ) => {
+        written.notices = [...(written.notices ?? []), { kind, ...cast }];
+    }
 }));
 vi.mock("@/lib/avatar-service", () => ({ discardAvatars: async () => undefined }));
 vi.mock("@/lib/access/grants", () => ({ dropGrantsFor: async () => undefined }));
@@ -321,6 +332,21 @@ describe("leaving", () => {
         sealedNow = true;
         await chat.removeChannelMember(ada, "channel-1", "grace");
         expect(written.removed).toEqual(["grace"]);
+    });
+
+    it("tells the group who was removed and by whom", async () => {
+        sealedNow = true;
+        await chat.removeChannelMember(ada, "channel-1", "grace");
+        expect(written.notices).toEqual([{ kind: "removed", subjectId: "grace", byId: "ada" }]);
+    });
+
+    it("tells the group who left on their own, unless they chose to go quietly", async () => {
+        await chat.removeChannelMember(ada, "channel-1", "ada");
+        expect(written.notices).toEqual([{ kind: "left", subjectId: "ada", byId: "ada" }]);
+        written = {};
+        const alan = { id: "alan" };
+        await chat.removeChannelMember(alan, "channel-1", "alan", true);
+        expect(written.notices).toBeUndefined();
     });
 
     it("is refused to anybody but the owner of a sealed group, and to the owner of one that is not sealed", async () => {

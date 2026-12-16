@@ -105,8 +105,8 @@ function useDeviceAccounts(enabled: boolean) {
         void run(account.id, async () => {
             if (account.active) {
                 const refused = await signOut();
-                if (refused) {
-                    setError(refused);
+                if (refused !== null) {
+                    if (refused) setError(refused);
                     setBusy(null);
                 }
                 return;

@@ -143,6 +143,10 @@ export async function signOutDevice(
         });
         await notifySessionsClosed({ userId, count, reason: `Everything open on ${label}.` });
     }
+    if (sessions.count > 0)
+        await import("@/lib/chat/e2ee/device-handover")
+            .then((handover) => handover.sessionsEnded(userId))
+            .catch(() => undefined);
     return count;
 }
 
