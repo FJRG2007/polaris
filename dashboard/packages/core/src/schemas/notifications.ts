@@ -749,6 +749,27 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "server.disk-health",
+        group: "deploy",
+        label: "A disk is failing",
+        description:
+            "A server's disk reported errors, the system logged failing reads, or a filesystem went read-only. Back up and replace the disk.",
+        level: "danger",
+        target: "/apps/servers/[serverId]",
+        // On, by email too: a disk that is failing is the notice that has to
+        // arrive before the machine stops, and nobody is looking at the screen.
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "backups.protected",
+        group: "deploy",
+        label: "Polaris set up its own backup",
+        description: "Polaris found a network disk and now copies its own data there every day.",
+        level: "info",
+        target: "/apps/backups",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "server.anomaly",
         group: "deploy",
         label: "A server is behaving unusually",

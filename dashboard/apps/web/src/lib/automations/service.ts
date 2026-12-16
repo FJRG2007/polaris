@@ -10,7 +10,7 @@ import type { AppStepView } from "./app-steps";
 import type { AppEventView } from "./app-events";
 import type { AppSlot } from "@/lib/app-extensions/types";
 import { prisma } from "@polaris/db";
-import { cancelRun, loadGraph } from "./engine";
+import { cancelRun, loadGraph, loadGraphs } from "./engine";
 import * as core from "@polaris/core";
 import type { RunActor } from "./types";
 import { isUuid } from "@/lib/uuid";
@@ -20,6 +20,7 @@ import { emitAutomationEvent, kickIntake } from "./outbox";
 import { armVersion, disarm, hookPath, manualSubject } from "./triggers";
 import { callCycle } from "./calls";
 import { automationIssues } from "./node-registry";
+import { appAutomationWarnings } from "@/lib/app-extensions/registry";
 import { mayAllowLocalNetwork, mayEditShelf, mayReadShelf, type Shelf } from "./runner";
 import { AutomationAccessError } from "./access-error";
 import { checkChatWebhooks } from "./chat-webhooks";
@@ -420,6 +421,48 @@ export async function saveDraft(
         data: { draft: graph as object, draftUpdatedAt: new Date() }
     });
     return problems;
+}
+
+/**
+ * What the app that made an automation warns about in this draft, beside the
+ * live automations it made for the same thing (the same place, say). Words for
+ * the editor, never a reason to refuse a save; an automation made here has none.
+ */
+export async function appWarnings(
+    actor: RunActor,
+    id: string,
+    graph: core.AutomationGraph
+): Promise<{ node?: string; text: string }[]> {
+    const row = await load(actor, id, false);
+    if (!row.origin || !row.originRef) return [];
+    const siblings = await prisma.automation.findMany({
+        where: {
+            ...shelfWhere(row),
+            origin: row.origin,
+            originRef: row.originRef,
+            id: { not: id },
+            enabled: true,
+            publishedVersionId: { not: null }
+        },
+        take: L.perShelf,
+        select: { id: true, name: true, publishedVersionId: true }
+    });
+    const graphs = await loadGraphs(
+        siblings.flatMap((other) => (other.publishedVersionId ? [other.publishedVersionId] : []))
+    );
+    const others = siblings.flatMap((other) => {
+        const published = other.publishedVersionId
+            ? graphs.get(other.publishedVersionId)
+            : undefined;
+        return published ? [{ id: other.id, name: other.name, graph: published }] : [];
+    });
+    return appAutomationWarnings(row.origin, {
+        actorId: actor.id,
+        automationId: id,
+        name: row.name,
+        graph,
+        others
+    });
 }
 
 /** Make the draft live: a new immutable version, armed, running as whoever published it. */

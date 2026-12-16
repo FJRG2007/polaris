@@ -201,8 +201,6 @@ export const networkPlanSchema = z
         networks: z.array(networkSchema).max(MAX_NETWORKS)
     })
     .superRefine((plan, context) => {
-        if (plan.serverPort && plan.trunkPorts.includes(plan.serverPort))
-            context.addIssue({ code: "custom", message: "portTaken", path: ["serverPort"] });
         plan.networks.forEach((one, index) => {
             const earlier = plan.networks.slice(0, index);
             if (earlier.some((other) => other.vlan === one.vlan))
@@ -397,10 +395,14 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
         add("/interface/bridge/vlan", key, {
             bridge,
             "vlan-ids": String(network.vlan),
+            // A server behind the same switch as an access point sits on a trunk port
+            // already: named once, since RouterOS refuses a port listed twice.
             tagged: [
-                bridge,
-                ...plan.trunkPorts,
-                ...(plan.serverPort && network.polarisReach ? [plan.serverPort] : [])
+                ...new Set([
+                    bridge,
+                    ...plan.trunkPorts,
+                    ...(plan.serverPort && network.polarisReach ? [plan.serverPort] : [])
+                ])
             ].join(","),
             ...(network.accessPorts.length ? { untagged: network.accessPorts.join(",") } : {})
         });

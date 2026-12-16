@@ -102,6 +102,10 @@ cómo: en tu propia red o desde cualquier sitio. Lo que encuentra llega como
 dispositivos que nombras y colocas en una sala. Los pasos de cada marca
 están en [Configurar integraciones](../integrations-setup.es.md#dispositivos-de-lugares).
 
+Renombra un dispositivo en la app de su fabricante y Places lo sigue en la
+próxima sincronización. Renómbralo aquí y ese nombre se queda, lo llame como
+lo llame la app del fabricante después.
+
 Cada dispositivo muestra su estado y los controles para manejarlo, y su panel
 muestra el historial, la batería y el firmware cuando el dispositivo los
 informa. Un dispositivo que llega desde una cuenta no tiene lugar, así que
@@ -121,11 +125,16 @@ permisos de administrador, porque cambia el router.
 ## Automatizaciones de dispositivos
 
 Lo que un lugar hace por sí solo: apagar algo pasado un rato, funcionar con un
-horario, que un dispositivo siga a otro, cerrar lo que quedó abierto y
-avisarte. Añade una con **Crear nueva**, construye sus pasos en el
-lienzo y usa **Lanzar ya** para probarla. **Qué hizo** muestra cada
-ejecución. Una automatización actúa como quien la guardó por última vez;
-cambiarla requiere el permiso de gestionar Lugares.
+horario, que un dispositivo siga a otro, mantener varios dispositivos
+sincronizados entre sí, cerrar lo que quedó abierto y avisarte. Añade una con
+**Crear nueva**, construye sus pasos en el lienzo y usa **Lanzar ya** para
+probarla. **Qué hizo** muestra cada ejecución. Una automatización actúa como
+quien la guardó por última vez; cambiarla requiere el permiso de gestionar
+Lugares.
+
+Guardar avisa, sin impedir el guardado, cuando una automatización podría
+volver a activarse a sí misma o a otra en bucle - añade una condición, o
+cambia lo que acciona, para resolverlo.
 
 ## Desde un asistente
 

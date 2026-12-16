@@ -97,6 +97,8 @@ import { backfillCategories, sweepExpiredCodes } from "@/lib/mailbox/categories"
 import { sweepHostSpace, sweepServerSpace } from "@/lib/deploy/host-housekeeping";
 import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
+import { watchDiskHealth } from "@/lib/disk-health/service";
+import { ensureOwnProtection } from "@/lib/backups/own-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
 import { reapplyAfterClockChange } from "@/lib/dns-blocker/service";
 import { followQueryLog, rollUpHistory } from "@/lib/dns-blocker/insights";
@@ -977,6 +979,25 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: a low disk is swept here, and two sweeps of one store race.
         leaseMs: 30 * MINUTE,
         run: watchDisks
+    },
+    {
+        key: "disk-health",
+        // Ten minutes. A disk that is dying gives minutes of notice at best -
+        // the first read errors, then a filesystem remounted read-only - and
+        // this is what turns the first of them into a notice and a copy of
+        // Polaris's own data off the machine. Reading one is a question to the
+        // host daemon or one short SSH command per server.
+        everyMs: Number(process.env.POLARIS_DISK_HEALTH_MS) || 10 * MINUTE,
+        leaseMs: 20 * MINUTE,
+        run: async () => (await watchDiskHealth()).filter((one) => one.level !== null).length
+    },
+    {
+        key: "own-data-protection",
+        // Half an hour. Cheap queries; it only acts the first time a NAS is
+        // connected and nothing copies Polaris's own data off this machine.
+        everyMs: Number(process.env.POLARIS_OWN_PROTECTION_MS) || 30 * MINUTE,
+        leaseMs: 60 * MINUTE,
+        run: async () => (await ensureOwnProtection()).action
     },
     {
         key: "orphan-releases",

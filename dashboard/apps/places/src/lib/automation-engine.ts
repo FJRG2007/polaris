@@ -18,9 +18,15 @@
  *   to come back sooner, but the row is what counts: a restart in the middle of a
  *   two-hour delay loses nothing.
  * - **Loops end.** An automation started by another carries a depth, and so does
- *   one fired by a device a run just moved; past `MAX_DEPTH` it is refused. And
- *   however it is fired, one automation runs at most `RATE_MAX` times in
+ *   one fired by a device a run just moved; past `MAX_DEPTH` it is refused. One
+ *   fired by a device or another automation that runs `BURST_MAX` times in
+ *   `BURST_WINDOW_MS` is a loop the depth could not see (a change that reached
+ *   the engine from a later sync, with no run behind it) and is stopped as one.
+ *   And however it is fired, one automation runs at most `RATE_MAX` times in
  *   `RATE_WINDOW_MS`.
+ * - **A mirror does not echo.** A "keep these the same" step reads the device that
+ *   fired it as it is now and tells only the others that are not already there,
+ *   so the change it makes comes back as a change with nothing left to do.
  * - **It acts as its owner, every time.** The owner's right to operate the house
  *   is asked again at the start of each run, and a device step goes through the
  *   same service as the button on the screen.
@@ -47,6 +53,12 @@ export const MAX_DEPTH = 4;
 /** How many runs one automation may start in a window, whatever fires it. */
 export const RATE_MAX = 20;
 export const RATE_WINDOW_MS = 10 * 60 * 1000;
+/** How many runs a device-driven automation may start in `BURST_WINDOW_MS` before
+ *  it is read as a loop. Two automations undoing each other take a second or two
+ *  a round, so they reach this long before `RATE_MAX`, and a sensor that
+ *  chatters a few times a minute never does. */
+export const BURST_MAX = 10;
+export const BURST_WINDOW_MS = 60 * 1000;
 /** How late a time of day or an interval may still be honored - a tick that ran
  *  late, or a restart. Longer than this and it was missed, not late. */
 export const CATCH_UP_MS = 10 * 60 * 1000;
@@ -310,12 +322,14 @@ export interface EnginePorts {
      *  device moved into the kitchen counts for "the kitchen" from then on.
      *  Absent, a room or a floor holds nothing. */
     readonly places?: (installedAppId: string, placeId: string) => Promise<auto.TargetScope>;
-    /** Start a central run for an automation that has `central`. True when one started. */
+    /** Start a central run for an automation that has `central`. True when one started.
+     *  `burst`, when given, is the loop guard the central side holds the firing to. */
     readonly central?: (
         automation: AutomationRecord,
         firingKey: string,
         cause: auto.RunCause,
-        depth: number
+        depth: number,
+        burst?: CentralBurst
     ) => Promise<boolean>;
     /** Come back and drain in this many milliseconds. */
     readonly wake?: (ms: number) => void;
@@ -323,12 +337,35 @@ export interface EnginePorts {
     readonly log?: (message: string, error: unknown) => void;
 }
 
+/** How many runs a central automation may start inside a window before a firing is a loop. */
+export interface CentralBurst {
+    readonly max: number;
+    readonly windowMs: number;
+}
+
 /** Which run, if any, the current work is being done on behalf of - so a device
  *  it moves passes its depth on to whatever that change fires. */
-const causeContext = new AsyncLocalStorage<{ readonly depth: number }>();
+const causeContext = new AsyncLocalStorage<{
+    readonly depth: number;
+    /** The automation whose step moved the device, and whether that step was a
+     *  mirror: a mirror never answers the change it just made. */
+    readonly origin?: string;
+    readonly mirror?: boolean;
+}>();
 
 /** Central firings remembered as handed over; the oldest is forgotten first. */
 const DELIVERED_KEPT = 5000;
+
+/** Whether a firing came from something a device did, or from another
+ *  automation - the two ways a loop closes. A clock or a press cannot. */
+function causedByDevices(cause: auto.RunCause): boolean {
+    return (
+        cause.kind === "change" ||
+        cause.kind === "stays" ||
+        cause.kind === "threshold" ||
+        cause.kind === "automation"
+    );
+}
 
 function iso(date: Date): string {
     return date.toISOString();
@@ -526,7 +563,13 @@ export function createEngine(ports: EnginePorts) {
         if (!ports.central) return false;
         const key = `${automation.id}|${automation.armedAt.getTime()}|${firingKey}`;
         if (delivered.has(key)) return false;
-        const started = await ports.central(automation, firingKey, cause, depth);
+        const started = await ports.central(
+            automation,
+            firingKey,
+            cause,
+            depth,
+            causedByDevices(cause) ? { max: BURST_MAX, windowMs: BURST_WINDOW_MS } : undefined
+        );
         if (delivered.size >= DELIVERED_KEPT) {
             const oldest = delivered.values().next();
             if (!oldest.done) delivered.delete(oldest.value);
@@ -566,6 +609,30 @@ export function createEngine(ports: EnginePorts) {
             });
             await store.markAutomation(automation.id, now, "refused");
             return false;
+        }
+        if (causedByDevices(cause)) {
+            const burst = await store.countRunsSince(
+                automation.id,
+                new Date(now.getTime() - BURST_WINDOW_MS)
+            );
+            if (burst >= BURST_MAX) {
+                // One row per minute, as the rate limit's: a loop at two a
+                // second would otherwise fill the log with the same sentence.
+                const window = Math.floor(now.getTime() / BURST_WINDOW_MS);
+                const written = await store.createRun({
+                    automationId: automation.id,
+                    firingKey: `loop:${window}`,
+                    cause,
+                    depth,
+                    status: "refused",
+                    dueAt: null,
+                    startedAt: now,
+                    finishedAt: now,
+                    reason: "loop"
+                });
+                if (written) await store.markAutomation(automation.id, now, "refused");
+                return false;
+            }
         }
         const recent = await store.countRunsSince(
             automation.id,
@@ -852,9 +919,13 @@ export function createEngine(ports: EnginePorts) {
         const settled: Observation = { ...next, held };
         if (!(await store.swapObservation(deviceId, previous, settled))) return false;
 
-        const depth = (causeContext.getStore()?.depth ?? -1) + 1;
+        const moving = causeContext.getStore();
+        const depth = (moving?.depth ?? -1) + 1;
         for (const change of changed) {
             for (const automation of automations) {
+                // A mirror does not answer the change its own step just made: the
+                // others were told, and there is nothing left for it to copy.
+                if (moving?.mirror && moving.origin === automation.id) continue;
                 for (const trigger of automation.definition.triggers) {
                     if (!matchesChange(trigger, change)) continue;
                     if (!(await setAllows(trigger, change))) continue;
@@ -1449,6 +1520,7 @@ export function createEngine(ports: EnginePorts) {
         // the first that did, so nobody reads "done" over a lamp still on.
         const members = auto.deviceTargets(step);
         if (members.length === 0) return { outcome: "failed", code: "deviceGone" };
+        if (step.do === auto.MIRROR) return mirrorStep(automation, run, step, members);
         let first: { outcome: auto.StepOutcome; code?: string; said?: string } | null = null;
         for (const deviceId of members) {
             const outcome = await deviceAct(automation, run, step, deviceId);
@@ -1457,14 +1529,60 @@ export function createEngine(ports: EnginePorts) {
         return first ?? { outcome: "ok" };
     }
 
+    /**
+     * "Keep these the same": make every other device of the set do what the one
+     * that fired the run is doing now.
+     *
+     * It reads the source as it is now, not as the change that fired it said: a
+     * change that arrives late - the echo of what this very step did a moment ago
+     * - then finds the source already turned back and leaves everything alone.
+     * And a device already where it should be is not told, so there is no change
+     * for the others to answer: that, and not a flag, is what ends the exchange.
+     * A press of Run now has no source and so nothing to copy.
+     */
+    async function mirrorStep(
+        automation: AutomationRecord,
+        run: RunRecord,
+        step: Extract<auto.Step, { kind: "device" }>,
+        members: readonly string[]
+    ): Promise<{ outcome: auto.StepOutcome; code?: string; said?: string }> {
+        const sourceId = run.cause?.deviceId;
+        if (!sourceId || run.cause?.attribute !== "state") return { outcome: "ok" };
+        const source = await ports.devices.read(automation.installedAppId, sourceId);
+        if (!source) return { outcome: "failed", code: "deviceGone" };
+        // Only the two ends of a switch are copied; a light that is "moving" or a
+        // state nobody can name is nothing to repeat on the others.
+        if (source.state !== "on" && source.state !== "off") return { outcome: "ok" };
+        const action: DeviceAction = source.state === "on" ? "turn-on" : "turn-off";
+        let first: { outcome: auto.StepOutcome; code?: string; said?: string } | null = null;
+        for (const deviceId of members) {
+            if (deviceId === sourceId) continue;
+            const target = await ports.devices.read(automation.installedAppId, deviceId);
+            if (!target) {
+                first ??= { outcome: "failed", code: "deviceGone" };
+                continue;
+            }
+            if (target.state === source.state) continue;
+            const outcome = await deviceAct(automation, run, step, deviceId, action);
+            if (outcome.outcome !== "ok") first ??= outcome;
+        }
+        return first ?? { outcome: "ok" };
+    }
+
     async function deviceAct(
         automation: AutomationRecord,
         run: RunRecord,
         step: Extract<auto.Step, { kind: "device" }>,
-        deviceId: string
+        deviceId: string,
+        /** What to do instead of what the step says: a mirror's copy of its source. */
+        forced?: DeviceAction
     ): Promise<{ outcome: auto.StepOutcome; code?: string; said?: string }> {
         let action: DeviceAction;
-        if (step.do === auto.TOGGLE) {
+        if (forced) {
+            action = forced;
+        } else if (step.do === auto.MIRROR) {
+            return { outcome: "failed", code: "failed" };
+        } else if (step.do === auto.TOGGLE) {
             const device = await ports.devices.read(automation.installedAppId, deviceId);
             if (!device) return { outcome: "failed", code: "deviceGone" };
             if (device.state !== "on" && device.state !== "off")
@@ -1474,18 +1592,24 @@ export function createEngine(ports: EnginePorts) {
             action = step.do;
         }
         try {
-            await causeContext.run({ depth: run.depth }, () =>
-                ports.devices.act(
-                    automation.installedAppId,
-                    deviceId,
-                    action,
-                    {
-                        ownerId: automation.ownerId,
-                        automationId: automation.id,
-                        automationName: automation.name
-                    },
-                    step.setting
-                )
+            await causeContext.run(
+                {
+                    depth: run.depth,
+                    origin: automation.id,
+                    mirror: step.do === auto.MIRROR
+                },
+                () =>
+                    ports.devices.act(
+                        automation.installedAppId,
+                        deviceId,
+                        action,
+                        {
+                            ownerId: automation.ownerId,
+                            automationId: automation.id,
+                            automationName: automation.name
+                        },
+                        step.setting
+                    )
             );
             return { outcome: "ok" };
         } catch (error) {
@@ -1628,9 +1752,10 @@ export function createEngine(ports: EnginePorts) {
     function actFor(
         automation: AutomationRecord,
         depth: number,
-        step: Extract<auto.Step, { kind: "device" }>
+        step: Extract<auto.Step, { kind: "device" }>,
+        cause?: auto.RunCause
     ) {
-        return deviceStep(automation, { depth } as RunRecord, step);
+        return deviceStep(automation, { depth, cause } as RunRecord, step);
     }
 
     return {

@@ -12732,12 +12732,24 @@ model ChatAttachment {
     // octet-stream), and the key, digest and real name travel inside the sealed
     // message that carries it. Never shown inline, given a still or read here.
     sealed       Boolean  @default(false)
+    // SHA-256 of the stored bytes (lowercase hex), measured by the server while
+    // it wrote them - never the client's word. It is what lets the same person
+    // send the same file again without uploading it again: the new message
+    // points at the same stored path. Null for files stored before it existed
+    // and for every file that is not plain bytes of the sender's own (sealed,
+    // borrowed, view once).
+    sha256       String?
     createdAt    DateTime @default(now())
 
     message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
     opens   ChatAttachmentOpen[]
 
     @@index([messageId])
+    // Whether any other row still points at a path, asked before bytes are
+    // deleted: a stored file can be carried by more than one message.
+    @@index([path])
+    @@index([posterPath])
+    @@index([sha256])
     // The view-once sweep's range: files past their wait, oldest first.
     @@index([viewOnce, createdAt])
 }
@@ -12859,6 +12871,8 @@ model ChatUpload {
     // `ChatAttachment.sealed`). A sealed upload only rides a sealed message,
     // and a sealed message only carries sealed uploads.
     sealed    Boolean  @default(false)
+    // SHA-256 of what was written, measured here; see `ChatAttachment.sha256`.
+    sha256    String?
     createdAt DateTime @default(now())
 
     user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -12866,6 +12880,7 @@ model ChatUpload {
 
     @@index([userId, createdAt])
     @@index([channelId])
+    @@index([path])
 }
 
 // A message written now and sent later.
@@ -12988,6 +13003,10 @@ model ChatScheduledFile {
     scheduled ChatScheduledMessage @relation(fields: [scheduledId], references: [id], onDelete: Cascade)
 
     @@index([scheduledId])
+    // Whether a stored file is still sent from here, asked before its bytes are
+    // deleted: see `ChatAttachment.sha256`.
+    @@index([path])
+    @@index([posterPath])
 }
 
 // A message somebody kept.
@@ -14482,6 +14501,11 @@ model PlaceDevice {
     /// a number: it is theirs, and the next make will not use integers.
     externalId     String
     name           String
+    /// What its maker's account called it at the last sync. A rename made at
+    /// the source follows into `name` while `name` still equals this (never
+    /// renamed here); once `name` differs, the name set here wins. Null on a
+    /// row that predates this column, until its first sync records it.
+    sourceName     String?
     /// Where at that place it is ("Front door"). Free text, as a camera's zone.
     zone           String?
     /// Which of the place's rooms it is in. Null until somebody says.

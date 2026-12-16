@@ -378,7 +378,7 @@
         "alreadyRunning": "Ya en curso",
         "queueFull": "La cola estaba llena",
         "rateLimited": "Demasiadas en 10 minutos",
-        "loop": "Se paró un bucle entre automatizaciones",
+        "loop": "Parado: bucle detectado entre automatizaciones",
         "timeout": "Un paso tardó demasiado",
         "interrupted": "Polaris se reinició en un paso",
         "appMissing": "Necesita una app no instalada",
