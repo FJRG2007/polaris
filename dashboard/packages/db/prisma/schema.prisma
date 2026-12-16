@@ -14482,6 +14482,11 @@ model PlaceDevice {
     /// a number: it is theirs, and the next make will not use integers.
     externalId     String
     name           String
+    /// What its maker's account called it at the last sync. A rename made at
+    /// the source follows into `name` while `name` still equals this (never
+    /// renamed here); once `name` differs, the name set here wins. Null on a
+    /// row that predates this column, until its first sync records it.
+    sourceName     String?
     /// Where at that place it is ("Front door"). Free text, as a camera's zone.
     zone           String?
     /// Which of the place's rooms it is in. Null until somebody says.

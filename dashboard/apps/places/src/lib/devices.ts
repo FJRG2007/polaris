@@ -21,6 +21,7 @@ import * as kinds from "./device-kinds";
 import { HomeError } from "./home-error";
 import * as rooms from "./rooms";
 import * as labels from "./labels";
+import * as names from "./device-names";
 import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
 import * as litterAlerts from "./litter-alerts";
@@ -59,6 +60,7 @@ const DEVICE_FIELDS = {
     vendor: true,
     kind: true,
     name: true,
+    sourceName: true,
     zone: true,
     placeId: true,
     roomId: true,
@@ -94,6 +96,7 @@ type DeviceRow = {
     vendor: string;
     kind: string;
     name: string;
+    sourceName: string | null;
     zone: string | null;
     placeId: string | null;
     roomId: string | null;
@@ -339,7 +342,7 @@ export async function updateDevice(
         return tx.placeDevice.update({
             where: { id },
             data: {
-                name: edit.name,
+                ...names.renamedHere(current, edit.name),
                 zone: edit.zone || null,
                 placeId: edit.placeId,
                 controllable: edit.controllable,
@@ -693,6 +696,14 @@ async function syncAccount(
         const litterBefore = await litterAlerts.previousLitter(accountId, snapshots);
         const read: DeviceRow[] = [];
         const shown: DeviceRow[] = [];
+        const named = new Map(
+            (
+                await prisma.placeDevice.findMany({
+                    where: { accountId, externalId: { in: listed } },
+                    select: { externalId: true, name: true, sourceName: true }
+                })
+            ).map((row) => [row.externalId, row])
+        );
         for (const snapshot of snapshots) {
             if (held.has(snapshot.externalId)) continue;
             const reading = {
@@ -716,12 +727,26 @@ async function syncAccount(
                 reach: snapshot.reach ?? null,
                 stateAt: new Date()
             };
+            const existing = named.get(snapshot.externalId);
+            const next = existing ? names.followSourceName(existing, snapshot.name) : null;
+            if (existing && next && !names.sameNames(existing, next))
+                await prisma.placeDevice.updateMany({
+                    where: {
+                        accountId,
+                        externalId: snapshot.externalId,
+                        name: existing.name,
+                        sourceName: existing.sourceName
+                    },
+                    data: next
+                });
             const saved = await prisma.placeDevice.upsert({
                 where: { accountId_externalId: { accountId, externalId: snapshot.externalId } },
-                // The name, the place and the zone are not overwritten on the way
-                // in: a door renamed here is renamed for a reason, and a sync that
-                // put "Smart Lock 4" back over "Warehouse side door" every minute
-                // would make the field pointless.
+                // The place and the zone are not overwritten on the way in. The
+                // name follows its maker's unless it was renamed here (see
+                // `device-names`): a sync that put "Smart Lock 4" back over
+                // "Warehouse side door" every minute would make the field
+                // pointless, and one that never took a rename made at the source
+                // would leave the device under a name nobody uses any more.
                 update: reading,
                 create: {
                     ...reading,
@@ -729,7 +754,8 @@ async function syncAccount(
                     accountId,
                     vendor,
                     externalId: snapshot.externalId,
-                    name: snapshot.name
+                    name: snapshot.name,
+                    sourceName: snapshot.name
                 },
                 select: DEVICE_FIELDS
             });

@@ -100,6 +100,10 @@ an account arrives without a place, so it is listed on every place until you
 open it and say which one it belongs to. Connecting devices needs the right to
 administer Places; everybody else sees and uses what is connected.
 
+Rename a device in its maker's own app and Places follows, next time it syncs.
+Rename it here instead, and that name stays, whatever the maker's app calls it
+after.
+
 ## Home network
 
 **Home network** gives your smart home devices their own Wi-Fi, kept apart from
