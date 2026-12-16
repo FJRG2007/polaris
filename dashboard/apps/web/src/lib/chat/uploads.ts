@@ -33,7 +33,7 @@ import { prisma } from "@polaris/db";
 import { typeOfFile } from "@/lib/mime";
 import { chatTarget, type StoredAttachment } from "./attachments";
 import { driverForTarget, LOCAL_TARGET, streamFile } from "@/lib/storage-target";
-import { pathsInUse } from "./shared-files";
+import { holdingPaths, releaseUnused } from "./shared-files";
 
 /** Under POLARIS_DATA_DIR, when the storage is this server. The same folder the
  *  finished attachments use: a staged file is already where it will stay, and
@@ -310,9 +310,12 @@ export async function reuseUpload(input: {
     if (!source || Number(source.size) > input.biggest) return null;
 
     const contentType = typeOfFile(input.contentType, input.name);
-    // The reference first, the proof the bytes are still there second: a delete
-    // racing this one then finds the reference and keeps the file.
-    const row = await prisma.chatUpload.create({
+    // The reference first, under the lock every delete of this path takes, and
+    // the proof the bytes are still there second: a delete racing this one
+    // either finds the reference and keeps the file, or has already taken the
+    // bytes and the check below answers no.
+    const folder = source.path.slice(0, Math.max(source.path.lastIndexOf("/"), 0));
+    const row = await holdingPaths([source.path, folder], (tx) => tx.chatUpload.create({
         data: {
             userId: input.userId,
             channelId: input.channelId,
@@ -326,7 +329,11 @@ export async function reuseUpload(input: {
             sha256: input.sha256
         },
         select: { id: true, name: true, size: true, contentType: true }
+    })).catch((error: unknown) => {
+        console.error("chat: a stored file could not be pointed at again:", error);
+        return null;
     });
+    if (!row) return null;
 
     const driver = await driverForTarget(source.connectionId ?? LOCAL_TARGET, LOCAL_FOLDER).catch(
         () => null
@@ -372,18 +379,19 @@ export async function sweepUploads(
  *  storage that is not answering right now is not a reason to keep the row. */
 async function removeBytes(connectionId: string | null, path: string): Promise<void> {
     // Sent from another message too: the last reader frees it, not this one.
-    if ((await pathsInUse([path])).has(path)) return;
-    const driver = await driverForTarget(connectionId ?? LOCAL_TARGET, LOCAL_FOLDER).catch(
-        () => null
-    );
-    if (!driver) return;
-    try {
-        await driver.delete(path);
-    } catch {
-        // Already gone, or unreachable. Either way there is nothing further here.
-    } finally {
-        await driver.dispose().catch(() => undefined);
-    }
+    await releaseUnused([path], {}, async () => {
+        const driver = await driverForTarget(connectionId ?? LOCAL_TARGET, LOCAL_FOLDER).catch(
+            () => null
+        );
+        if (!driver) return;
+        try {
+            await driver.delete(path);
+        } catch {
+            // Already gone, or unreachable. Either way there is nothing further here.
+        } finally {
+            await driver.dispose().catch(() => undefined);
+        }
+    }).catch((error: unknown) => console.error("chat: a staged file could not be removed:", error));
 }
 
 /**

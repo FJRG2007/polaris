@@ -89,7 +89,14 @@ function matches(row: Row, where: Record<string, unknown>): boolean {
 vi.mock("@/lib/chat/shared-files", () => ({
     pathsInUse: async () => new Set<string>(),
     keptOutsideChannels: async () => new Set<string>(),
-    folderHasReaders: async () => false
+    referencedOutside: async () => [],
+    folderHasReaders: async () => false,
+    holdingPaths: async <T>(_keys: readonly string[], run: (client: unknown) => Promise<T>) => run(undefined),
+    releaseUnused: async (
+        paths: readonly string[],
+        _except: unknown,
+        free: (unused: readonly string[]) => Promise<void>
+    ) => free([...new Set(paths)])
 }));
 
 vi.mock("@/lib/chat/attachments", () => ({

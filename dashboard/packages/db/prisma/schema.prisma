@@ -12748,6 +12748,7 @@ model ChatAttachment {
     // Whether any other row still points at a path, asked before bytes are
     // deleted: a stored file can be carried by more than one message.
     @@index([path])
+    @@index([posterPath])
     @@index([sha256])
     // The view-once sweep's range: files past their wait, oldest first.
     @@index([viewOnce, createdAt])
@@ -13002,6 +13003,10 @@ model ChatScheduledFile {
     scheduled ChatScheduledMessage @relation(fields: [scheduledId], references: [id], onDelete: Cascade)
 
     @@index([scheduledId])
+    // Whether a stored file is still sent from here, asked before its bytes are
+    // deleted: see `ChatAttachment.sha256`.
+    @@index([path])
+    @@index([posterPath])
 }
 
 // A message somebody kept.

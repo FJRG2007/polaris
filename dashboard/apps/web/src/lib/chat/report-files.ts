@@ -168,7 +168,7 @@ export async function keepForReports(attachmentIds: readonly string[]): Promise<
 
     const held = await prisma.chatReportFile.findMany({
         where: { attachmentId: { in: [...attachmentIds] }, held: false },
-        select: { id: true, reportId: true, connectionId: true, path: true }
+        select: { id: true, reportId: true, connectionId: true, path: true, attachmentId: true }
     });
     if (held.length === 0) return;
 
@@ -176,7 +176,8 @@ export async function keepForReports(attachmentIds: readonly string[]): Promise<
         const moved = await holdFile(
             { connectionId: row.connectionId, path: row.path },
             row.reportId,
-            row.id
+            row.id,
+            { attachmentIds: row.attachmentId ? [row.attachmentId] : [] }
         );
         // Left alone when it could not be moved: a row still pointing at the
         // file is a row that at least says what was there, and one pointing at
