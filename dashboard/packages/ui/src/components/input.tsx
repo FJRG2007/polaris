@@ -8,7 +8,7 @@
 
 import { cn } from "../lib/cn";
 import { Dices, Eye, EyeOff } from "lucide-react";
-import { forwardRef, useRef, useState, type InputHTMLAttributes } from "react";
+import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { generatePasswordFor, type PasswordPolicy, type PasswordPolicyName } from "@polaris/core";
 import { useUiStrings } from "../lib/ui-strings";
 
@@ -73,10 +73,14 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         const [revealed, setRevealed] = useState(false);
         const [announce, setAnnounce] = useState("");
         const box = useRef<HTMLDivElement>(null);
+        const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
         const words = useUiStrings();
         const isPassword = type === "password";
         const canGenerate =
             isPassword && generate !== undefined && !props.disabled && !props.readOnly;
+
+        // A pending announcement never lands on a field that is gone.
+        useEffect(() => () => clearTimeout(announceTimer.current), []);
 
         function fill() {
             const made = generatePasswordFor(generate);
@@ -90,7 +94,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             }
             setRevealed(true);
             setAnnounce("");
-            window.setTimeout(() => setAnnounce(words.passwordGenerated), 100);
+            clearTimeout(announceTimer.current);
+            announceTimer.current = setTimeout(() => setAnnounce(words.passwordGenerated), 100);
         }
 
         const field = (
