@@ -13,7 +13,7 @@
  * from the socket to the storage driver, and what this module keeps is a row
  * saying where they landed.
  *
- * Three things follow, and they are the whole of what is here:
+ * Four things follow, and they are the whole of what is here:
  *
  * - **What was written is not what the sender said.** The path is Polaris's own,
  *   the size is what the storage measured, and the type is only ever what the
@@ -26,6 +26,11 @@
  * - **Nobody has to finish sending.** Somebody who drops a file in and closes the
  *   tab leaves bytes nothing points at, so an upload nobody claimed is swept, and
  *   taking a file back off in the composer deletes it there and then.
+ * - **The same bytes sent twice are stored once.** `reuseUpload` stages a new
+ *   row over the path an earlier upload or attachment of this same person's
+ *   already wrote, under the lock every delete of that path takes
+ *   (`lib/chat/shared-files.ts`), so a copy already being freed is never handed
+ *   out and one still handed out is never freed.
  */
 
 import { createHash } from "node:crypto";

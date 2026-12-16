@@ -49,8 +49,9 @@ escritura. En el móvil ocupa toda la pantalla.
 
 Imágenes, documentos, vídeos y llamadas grabadas se envían desde el cuadro de
 escritura y se reproducen o se previsualizan en la conversación. Un mensaje
-reenviado conserva quién lo escribió y dónde. Cuántos archivos lleva un
-mensaje, y de qué tamaño, se decide en las reglas de más abajo.
+reenviado conserva quién lo escribió y dónde. Enviar un archivo que ya habías
+enviado antes pasa al momento en lugar de subirlo otra vez. Cuántos archivos
+lleva un mensaje, y de qué tamaño, se decide en las reglas de más abajo.
 
 ## Encuestas, mensajes programados y ediciones
 
