@@ -2842,6 +2842,23 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             ]
         },
         {
+            label: "Clients", // i18n-ignore
+            href: "/router/clients",
+            adminOnly: true,
+            icon: MonitorSmartphone,
+            keywords: [
+                "clients",
+                "devices",
+                "dhcp",
+                "lease",
+                "mac address",
+                "block",
+                "rate limit",
+                "mikrotik",
+                "winbox"
+            ]
+        },
+        {
             label: "Sites", // i18n-ignore
             href: "/router/sites",
             adminOnly: true,
