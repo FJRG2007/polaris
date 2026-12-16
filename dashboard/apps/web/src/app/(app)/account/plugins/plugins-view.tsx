@@ -2118,6 +2118,7 @@ function PluginScreen({
                         bridge={state.bridge}
                         manifest={installed.manifest}
                         part={{ kind: "general" }}
+                        appVersion={state.snapshot.appVersion}
                     />
                 </DetailSection>
             ) : null}
