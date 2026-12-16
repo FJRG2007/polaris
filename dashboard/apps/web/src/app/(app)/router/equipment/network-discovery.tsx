@@ -64,8 +64,15 @@ export function NetworkDiscovery({
         };
     }, [search]);
 
-    const unadopted = result?.devices.filter((device) => device.factoryDefault === true) ?? [];
-    const noController = result !== null && result.controllers.length === 0;
+    // Only a controller running the Network application can adopt an access
+    // point: a UNAS or a UNVR answers as a console and still manages none.
+    const noController = result !== null && !result.controllers.some((found) => found.network);
+    // A device that did not say whether it is adopted is not assumed to be:
+    // with no controller here, nothing on this network can be managing it.
+    const unadopted =
+        result?.devices.filter(
+            (device) => !device.isController && device.factoryDefault !== false
+        ) ?? [];
 
     return (
         <section
@@ -246,7 +253,11 @@ function ControllerRow({
             {found.version ? (
                 <span className="text-xs text-muted-foreground">{found.version}</span>
             ) : null}
-            {listed ? (
+            {!found.network ? (
+                <ui.Badge className="ms-auto" variant="neutral">
+                    {t("equipment.discovery.noNetwork")}
+                </ui.Badge>
+            ) : listed ? (
                 <ui.Badge className="ms-auto">{t("equipment.discovery.listed")}</ui.Badge>
             ) : (
                 <ui.Button

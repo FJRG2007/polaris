@@ -72,6 +72,20 @@ describe("discoverNetwork", () => {
                         status: 200,
                         text: '{"name":"Fixture console","hardware":{"shortname":"UDR"}}'
                     };
+                if (url === "https://10.0.0.1:443/proxy/network/status")
+                    return {
+                        status: 200,
+                        text: '{"meta":{"rc":"ok","server_version":"9.0.114"}}'
+                    };
+                // A UNAS answers as a console, and its own web page where the
+                // Network application would be: it adopts no access point.
+                if (url === "https://10.0.0.7:443/api/system")
+                    return {
+                        status: 200,
+                        text: '{"name":"Fixture storage","hardware":{"shortname":"UNASPRO"}}'
+                    };
+                if (url === "https://10.0.0.7:443/proxy/network/status")
+                    return { status: 200, text: "<!doctype html><title>UniFi OS</title>" };
                 if (url === "https://10.0.0.5:8443/status")
                     return {
                         status: 200,
@@ -92,9 +106,25 @@ describe("discoverNetwork", () => {
                 port: 443,
                 kind: "console",
                 name: "Fixture console",
-                version: null
+                version: "9.0.114",
+                network: true
             },
-            { address: "10.0.0.5", port: 8443, kind: "application", name: null, version: "8.0.24" }
+            {
+                address: "10.0.0.5",
+                port: 8443,
+                kind: "application",
+                name: null,
+                version: "8.0.24",
+                network: true
+            },
+            {
+                address: "10.0.0.7",
+                port: 443,
+                kind: "console",
+                name: "Fixture storage",
+                version: null,
+                network: false
+            }
         ]);
     });
 

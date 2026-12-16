@@ -3,6 +3,12 @@
  * it says before anyone signs in: the Network Application's `/status`
  * (`{"meta":{"rc":"ok","server_version":"..."}}`) on 8443, and a UniFi OS
  * console's `/api/system` (`hardware.shortname`, `name`) on 443. Pure.
+ *
+ * A console is not always a controller: a UNAS or a UNVR answers `/api/system`
+ * like a Cloud Gateway does, but runs no Network application and cannot adopt
+ * an access point. Whether it runs one is read from the same `/status`,
+ * through the console's `/proxy/network/`; a console without it answers its
+ * own web page there instead.
  */
 
 import { z } from "zod";
@@ -19,6 +25,8 @@ export interface FoundController {
     /** What it calls itself, when it said: a console's name, else its hardware. */
     readonly name: string | null;
     readonly version: string | null;
+    /** Whether it runs the Network application, the part that adopts access points. */
+    readonly network: boolean;
 }
 
 const SAFE = /^[\p{L}\p{N} ._()+-]{1,64}$/u;

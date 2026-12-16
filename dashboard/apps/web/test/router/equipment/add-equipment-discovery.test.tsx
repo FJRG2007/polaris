@@ -75,7 +75,8 @@ describe("AddEquipmentDialog discovery", () => {
                         port: 8443,
                         kind: "application",
                         name: null,
-                        version: "8.0.24"
+                        version: "8.0.24",
+                        network: true
                     }
                 ]
             })
@@ -109,13 +110,40 @@ describe("AddEquipmentDialog discovery", () => {
         const dialog = open({ onManageNatively, onRunController });
         fireEvent.click(within(dialog).getByRole("button", { name: /Ubiquiti/ }));
         const note = await within(dialog).findByRole("status");
-        expect(note.textContent).toContain("isn't adopted");
-        expect(note.textContent).toContain("no controller");
+        expect(note.textContent).toContain("No controller on this network manages");
         fireEvent.click(within(note).getByRole("button", { name: "Manage with Polaris" }));
         expect(onManageNatively).toHaveBeenCalledTimes(1);
         fireEvent.click(within(note).getByRole("button", { name: "Run full controller" }));
         expect(onRunController).toHaveBeenCalledTimes(1);
         expect(within(dialog).getByText("Not adopted")).toBeTruthy();
+    });
+
+    it("does not offer a console without the Network application, and says the access point is managed by nothing", async () => {
+        discoverNetworkAction.mockResolvedValue({
+            result: found({
+                devices: [{ ...AP, factoryDefault: null }],
+                controllers: [
+                    {
+                        address: "10.0.0.30",
+                        port: 443,
+                        kind: "console",
+                        name: "Fixture storage",
+                        version: null,
+                        network: false
+                    }
+                ]
+            })
+        });
+        const onManageNatively = vi.fn();
+        const dialog = open({ onManageNatively });
+        fireEvent.click(within(dialog).getByRole("button", { name: /Ubiquiti/ }));
+        const list = await within(dialog).findByRole("list", { name: "Controllers" });
+        expect(list.textContent).toContain("No Network app");
+        expect(within(list).queryByRole("button", { name: /^Use / })).toBeNull();
+        const note = await within(dialog).findByRole("status");
+        expect(note.textContent).toContain("No controller on this network manages");
+        fireEvent.click(within(note).getByRole("button", { name: "Manage with Polaris" }));
+        expect(onManageNatively).toHaveBeenCalledTimes(1);
     });
 
     it("marks a controller already on the list instead of offering it again", async () => {
@@ -127,7 +155,8 @@ describe("AddEquipmentDialog discovery", () => {
                         port: 443,
                         kind: "console",
                         name: "Fixture console",
-                        version: null
+                        version: null,
+                        network: true
                     }
                 ]
             })

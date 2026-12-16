@@ -275,12 +275,21 @@ async function identify(
         const answer = await source.getText(`${base}/status`, HTTP_MS);
         const status = answer?.status === 200 ? readApplicationStatus(answer.text) : null;
         return status
-            ? { ...target, kind: "application", name: null, version: status.version }
+            ? { ...target, kind: "application", name: null, version: status.version, network: true }
             : null;
     }
     const answer = await source.getText(`${base}/api/system`, HTTP_MS);
     const system = answer?.status === 200 ? readConsoleSystem(answer.text) : null;
-    return system ? { ...target, kind: "console", name: system.name, version: null } : null;
+    if (!system) return null;
+    const app = await source.getText(`${base}/proxy/network/status`, HTTP_MS);
+    const network = app?.status === 200 ? readApplicationStatus(app.text) : null;
+    return {
+        ...target,
+        kind: "console",
+        name: system.name,
+        version: network?.version ?? null,
+        network: network !== null
+    };
 }
 
 /** Search this server's network. Bounded in time and in the number of hosts asked. */
