@@ -175,8 +175,13 @@ A plugin action marked `held` in the manifest (push to talk, hold to mute)
 lasts while the control is held and ends when it is let go, which nothing in
 a list does: it is only ever a control's sole action, so the editor and a
 drop never put it beside others (`appendBlock`/`listable`, `action-steps.ts`).
-A desktop app older than lists refuses a list when it is saved, and the page
-says to update Polaris for desktop rather than that the save failed.
+Dragging an action onto a control whose list it cannot join this way leaves
+the list as it was instead of throwing it away: the page says the action
+can't run with the control's other actions and offers to replace them
+instead, the same as holding Alt (`replicaDrop`, `device-replica.tsx`).
+Desktop 0.1.202 is the first app that saves a list; an older one refuses it,
+and the page says to update Polaris for desktop rather than that the save
+failed (`refusesStepLists`, `device-plugins-client.ts`).
 
 On the Hercules Stream 100 the firmware only ever names one action per
 control, so a control holding more than one step is sent as one id of the
