@@ -93,9 +93,10 @@ describe("the plan", () => {
         expect(vlan?.fields.tagged).toBe("bridge");
     });
 
-    it("keeps the server's port out of the other port lists", () => {
+    it("keeps the server's port out of the networks' own ports, and lets it share a trunk", () => {
+        // The server and an access point behind one switch: the same router port.
         const draft = { bridge: "bridge", trunkPorts: ["ether5"], serverPort: "ether5", networks: [] };
-        expect(networkPlanSchema.safeParse(draft).success).toBe(false);
+        expect(networkPlanSchema.safeParse(draft).success).toBe(true);
         const access = { ...cameras, accessPorts: ["ether5"] };
         expect(networkPlanSchema.safeParse(plan({ networks: [] })).success).toBe(true);
         expect(

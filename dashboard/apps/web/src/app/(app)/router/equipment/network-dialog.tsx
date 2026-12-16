@@ -85,6 +85,7 @@ export function NetworkDialog({
     const [ssid, setSsid] = useState(initial.wifi?.ssid ?? initial.name);
     const [security, setSecurity] = useState<WifiSecurity>(initial.wifi?.security ?? "wpa2wpa3");
     const [password, setPassword] = useState("");
+    const [repeat, setRepeat] = useState("");
     const [poolFirst, setPoolFirst] = useState(initial.pool?.first ?? "");
     const [poolLast, setPoolLast] = useState(initial.pool?.last ?? "");
     const [leaseMinutes, setLeaseMinutes] = useState(initial.leaseMinutes);
@@ -141,7 +142,14 @@ export function NetworkDialog({
     const leases = LEASES.includes(leaseMinutes) ? LEASES : [...LEASES, leaseMinutes].sort((a, b) => a - b);
     const passwordNeeded = wifiOn && !passwordKept;
     const passwordBad = password !== "" && !WIFI_PASSWORD.test(password);
-    const valid = parsed.success && !passwordBad && (!passwordNeeded || password !== "");
+    // Typed blind, so a new one is asked twice; the second is only judged once it is as long.
+    const repeatMissing = password !== "" && repeat === "";
+    const repeatWrong = repeat !== "" && repeat.length >= password.length && repeat !== password;
+    const valid =
+        parsed.success &&
+        !passwordBad &&
+        (!passwordNeeded || password !== "") &&
+        (password === "" || repeat === password);
 
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -367,6 +375,21 @@ export function NetworkDialog({
                                         onChange={(event) => setPassword(event.target.value)}
                                     />
                                 </Field>
+                                {password !== "" ? (
+                                    <Field
+                                        id="net-password-repeat"
+                                        label={`${t("wifiPasswordRepeat")}${repeatMissing ? " *" : ""}`}
+                                        error={repeatWrong ? t("equipment.problems.wifiPasswordMismatch") : null}
+                                    >
+                                        <ui.Input
+                                            id="net-password-repeat"
+                                            type="password"
+                                            autoComplete="new-password"
+                                            value={repeat}
+                                            onChange={(event) => setRepeat(event.target.value)}
+                                        />
+                                    </Field>
+                                ) : null}
                             </>
                         ) : null}
                         <PortalFields

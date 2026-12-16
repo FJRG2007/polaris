@@ -80,7 +80,7 @@ export function NetworksPanel({
             if (answer.error !== undefined) return setFound("none");
             const { port, state } = answer.guess;
             if (state !== "ok") return setFound(state);
-            if (port && !plan.trunkPorts.includes(port)) setDraft({ ...plan, serverPort: port });
+            if (port) setDraft({ ...plan, serverPort: port });
             else setFound("none");
         } catch {
             setFound("none");
