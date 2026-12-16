@@ -274,6 +274,13 @@ export function startingDraft(
             )
         };
     }
+    if (template === "mirror") {
+        return {
+            ...base,
+            name: t("automations.templates.mirror.title"),
+            definition: auto.mirrorDefinition(device ? [device.id] : [], timeZone)
+        };
+    }
     if (template === "follow") {
         return {
             ...base,
@@ -2216,34 +2223,40 @@ export function StepCard({
                             onChange={(ids) => onChange(setOf(step, ids, undefined))}
                         />
                     )}
-                    <flow.Field label={t("automations.fields.do")} path={[...path, "do"]}>
-                        {(id, invalid) => (
-                            <Select
-                                id={id}
-                                value={step.do}
-                                disabled={disabled || !device}
-                                className={invalid ? "border-danger-edge" : undefined}
-                                options={(device
-                                    ? auto.stepActionsFor(device.kind)
-                                    : [step.do]
-                                ).map((action) => ({
-                                    value: action,
-                                    label: words.stepActionText(action, t)
-                                }))}
-                                onValueChange={(next) => {
-                                    const action = next as auto.StepDeviceAction;
-                                    onChange({
-                                        ...step,
-                                        do: action,
-                                        setting: auto.blankSetting(action, device?.climate, {
-                                            kind: device?.kind ?? "",
-                                            settings: device?.air
-                                        })
-                                    });
-                                }}
-                            />
-                        )}
-                    </flow.Field>
+                    {step.do === auto.MIRROR ? (
+                        <p className="text-xs text-muted-foreground sm:col-span-2">
+                            {t("automations.mirror.note")}
+                        </p>
+                    ) : (
+                        <flow.Field label={t("automations.fields.do")} path={[...path, "do"]}>
+                            {(id, invalid) => (
+                                <Select
+                                    id={id}
+                                    value={step.do}
+                                    disabled={disabled || !device}
+                                    className={invalid ? "border-danger-edge" : undefined}
+                                    options={(device
+                                        ? auto.stepActionsFor(device.kind)
+                                        : [step.do]
+                                    ).map((action) => ({
+                                        value: action,
+                                        label: words.stepActionText(action, t)
+                                    }))}
+                                    onValueChange={(next) => {
+                                        const action = next as auto.StepDeviceAction;
+                                        onChange({
+                                            ...step,
+                                            do: action,
+                                            setting: auto.blankSetting(action, device?.climate, {
+                                                kind: device?.kind ?? "",
+                                                settings: device?.air
+                                            })
+                                        });
+                                    }}
+                                />
+                            )}
+                        </flow.Field>
+                    )}
                     {step.setting && (
                         <fields.SettingFields
                             device={device}

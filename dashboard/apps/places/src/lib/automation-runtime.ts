@@ -133,8 +133,14 @@ export function automationEngine(): AutomationEngine {
                 });
             }
         },
-        central: async (automation, firingKey, cause, depth) =>
-            (await import("./automation-central")).fireCentral(automation, firingKey, cause, depth),
+        central: async (automation, firingKey, cause, depth, burst) =>
+            (await import("./automation-central")).fireCentral(
+                automation,
+                firingKey,
+                cause,
+                depth,
+                burst
+            ),
         places: (installedAppId, placeId) => targetScope(installedAppId, placeId),
         devices: {
             async read(installedAppId, deviceId) {

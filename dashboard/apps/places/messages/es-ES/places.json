@@ -2512,8 +2512,8 @@
         "reasons": {
             "conditions": "Sus condiciones no se cumplían, así que no hizo nada.",
             "owner": "Quien la guardó ya no tiene los permisos que necesita aquí. Alguien que los tenga tiene que abrirla y guardarla de nuevo.",
-            "loop": "Parada: unas automatizaciones se lanzaban entre sí en bucle.",
-            "limited": "Retenida: saltó demasiadas veces en pocos minutos. Volverá a funcionar cuando se calme.",
+            "loop": "Parada: bucle detectado. Se activaba una y otra vez por sus propios cambios o por otras automatizaciones, así que se cortó.",
+            "limited": "Parada: saltó demasiadas veces en pocos minutos, parece un bucle. Volverá a funcionar cuando se calme.",
             "disabled": "Parada porque se apagó.",
             "edited": "Parada porque se cambiaron sus pasos mientras se ejecutaba.",
             "timedOut": "Parada: el dispositivo no llegó a tiempo.",
@@ -2524,7 +2524,7 @@
         "notes": {
             "deviceGone": "Ese dispositivo ya no está.",
             "owner": "Quien la guardó ya no puede usar los dispositivos de aquí.",
-            "loop": "No se lanzó: unas automatizaciones se lanzaban entre sí en bucle.",
+            "loop": "No se lanzó: bucle detectado. Unas automatizaciones se activaban sin fin entre sí.",
             "failed": "El dispositivo no respondió. No se cambió nada.",
             "notifyFailed": "No se pudo enviar el aviso.",
             "privacyFailed": "Una cámara no cambió su privacidad.",
@@ -2580,7 +2580,8 @@
             "sunEdge": "Elige tras, hasta o ambos.",
             "noTriggerPicked": "Elige al menos un disparador.",
             "triggerGone": "Nombra un disparador que ya no está. Desmárcalo.",
-            "allExcluded": "Todo lo de ahí queda fuera."
+            "allExcluded": "Todo lo de ahí queda fuera.",
+            "mirrorNeedsTwo": "Elige al menos dos dispositivos a igualar."
         },
         "notice": {
             "title": "Automatización: {name}"
@@ -2855,6 +2856,10 @@
             },
             "follow": {
                 "title": "Si cambia uno, ajustar otro"
+            },
+            "mirror": {
+                "title": "Sincronizar dispositivos",
+                "name": "Sincronizar {names}"
             }
         },
         "settingOn": "{option} activado",
@@ -3056,6 +3061,18 @@
             "title": "Nueva automatización",
             "hint": "Ponle nombre y móntala con todos los disparadores y pasos: dispositivos, webhooks y más. No se ejecuta hasta publicarla.",
             "create": "Crear"
+        },
+        "mirror": {
+            "action": "Igualar al que cambió",
+            "note": "Cada dispositivo de aquí se enciende o apaga igual que el que acaba de cambiar. Si ya está así, no se toca.",
+            "devices": "Dispositivos a igualar",
+            "device": "Dispositivo {number}",
+            "hint": "Cuando uno de ellos se enciende o se apaga, los demás lo siguen. No vuelve atrás en bucle.",
+            "noDevices": "Añade al menos dos dispositivos que se enciendan y apaguen para usar esto."
+        },
+        "loops": {
+            "self": "Esta automatización puede volver a activarse a sí misma y seguir sin parar. Añade una condición, o cambia lo que acciona.",
+            "ring": "Esta automatización y {names} podrían activarse sin fin unas a otras en bucle. Añade una condición a una de ellas."
         }
     },
     "overview": {

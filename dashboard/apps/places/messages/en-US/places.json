@@ -2512,8 +2512,8 @@
         "reasons": {
             "conditions": "Its conditions did not hold, so nothing ran.",
             "owner": "Whoever saved it no longer has the rights it needs here. Somebody who does has to open it and save it again.",
-            "loop": "Stopped: automations were starting each other in a loop.",
-            "limited": "Held back: it fired too many times in a few minutes. It runs again once that settles.",
+            "loop": "Stopped: loop detected. It kept being set off by its own changes or by other automations, so it was cut short.",
+            "limited": "Stopped: it fired too many times in a few minutes, which looks like a loop. It runs again once that settles.",
             "disabled": "Stopped because it was switched off.",
             "edited": "Stopped because its steps were changed while it ran.",
             "timedOut": "Stopped: the device did not get there in time.",
@@ -2524,7 +2524,7 @@
         "notes": {
             "deviceGone": "That device is no longer here.",
             "owner": "Whoever saved it can no longer operate devices here.",
-            "loop": "Not started: automations were starting each other in a loop.",
+            "loop": "Not started: loop detected. Automations kept setting each other off.",
             "failed": "The device did not answer. Nothing was changed.",
             "notifyFailed": "The notification could not be sent.",
             "privacyFailed": "A camera did not switch privacy.",
@@ -2580,7 +2580,8 @@
             "sunEdge": "Choose after, before or both.",
             "noTriggerPicked": "Choose at least one trigger.",
             "triggerGone": "A trigger it names is gone. Uncheck it.",
-            "allExcluded": "Everything there is left out."
+            "allExcluded": "Everything there is left out.",
+            "mirrorNeedsTwo": "Choose at least two devices to keep the same."
         },
         "notice": {
             "title": "Automation: {name}"
@@ -2855,6 +2856,10 @@
             },
             "follow": {
                 "title": "When one device changes, set another"
+            },
+            "mirror": {
+                "title": "Keep devices in sync",
+                "name": "Keep {names} in sync"
             }
         },
         "settingOn": "{option} on",
@@ -3056,6 +3061,18 @@
             "title": "Start an automation",
             "hint": "Name it, then build it with every trigger and step: devices, web requests, webhooks and more. Nothing runs until you publish it.",
             "create": "Create"
+        },
+        "mirror": {
+            "action": "Match the one that changed",
+            "note": "Every device here is switched on or off to match whichever of them just changed. One already there is left alone.",
+            "devices": "Devices to keep the same",
+            "device": "Device {number}",
+            "hint": "When any of these is switched on or off, the others follow. It does not loop back.",
+            "noDevices": "Add at least two devices that switch on and off to use this."
+        },
+        "loops": {
+            "self": "This automation can set itself off again and keep running. Add a condition, or change what it switches.",
+            "ring": "This automation and {names} could keep setting each other off in a loop. Add a condition to one of them."
         }
     },
     "overview": {
