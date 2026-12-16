@@ -87,15 +87,36 @@ describe("the message body on a phone", () => {
 
     it("offers real size for a message wider than the screen, and fit to come back", async () => {
         phone(true);
-        const { frame } = await opened(FIXED);
+        const { view, frame } = await opened(FIXED);
         expect(screen.queryByRole("button", { name: "Show at actual size" })).toBeNull();
 
         frameSays(frame, { polarisMailHeight: 300, polarisMailScale: 0.6, polarisMailWidth: 600 });
         fireEvent.click(await screen.findByRole("button", { name: "Show at actual size" }));
-        await waitFor(() => expect(frame.parentElement?.className).toContain("overflow-x-auto"));
+        await waitFor(() =>
+            expect(view.container.querySelector("iframe")?.parentElement?.className).toContain(
+                "overflow-x-auto"
+            )
+        );
         expect(
             screen.getByRole("button", { name: "Fit to screen" })
         ).toBeTruthy();
+    });
+
+    it("stays at actual size once the frame is drawn as wide as the message", async () => {
+        phone(true);
+        const { view, frame } = await opened(FIXED);
+        frameSays(frame, { polarisMailHeight: 300, polarisMailScale: 0.6, polarisMailWidth: 632 });
+        fireEvent.click(await screen.findByRole("button", { name: "Show at actual size" }));
+        const drawn = () => view.container.querySelector("iframe") as HTMLIFrameElement;
+        await waitFor(() => expect(drawn().style.width).toBe("632px"));
+        frameSays(drawn(), { polarisMailHeight: 300, polarisMailScale: 1, polarisMailWidth: 0 });
+        expect(drawn().style.width).toBe("632px");
+        expect(screen.getByRole("button", { name: "Fit to screen" })).toBeTruthy();
+    });
+
+    it("sizes the actual-size frame to the message plus the page around it", () => {
+        const doc = frameDocument("<p>Hi</p>", false, "own", ORIGIN, { narrow: true, fit: false });
+        expect(doc).toContain("document.documentElement.clientWidth - room");
     });
 
     it("never offers it for a message that fits", async () => {

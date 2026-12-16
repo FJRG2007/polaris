@@ -1586,13 +1586,13 @@ export function MailView({
     }, [reading]);
     useEffect(() => {
         const box = pane.current;
-        if (!box || reading) return;
+        if (!box) return;
         const keep = () => {
             listScroll.current = box.scrollTop;
         };
         box.addEventListener("scroll", keep, { passive: true });
         return () => box.removeEventListener("scroll", keep);
-    }, [reading]);
+    }, []);
 
     /**
      * The menu a right click opens on a row, opened on the first row picked -

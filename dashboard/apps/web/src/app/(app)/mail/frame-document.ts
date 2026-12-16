@@ -192,7 +192,8 @@ export function frameDocument(
       if (!(room > 0) || need <= room + 1) return { scale: 1, width: 0 };
       var scale = Math.max(${MIN_FIT_SCALE}, room / need);
       if (FIT) root.style.zoom = String(scale);
-      return { scale: scale, width: Math.ceil(need) };
+      var around = Math.max(0, document.documentElement.clientWidth - room);
+      return { scale: scale, width: Math.ceil(need + around) };
     }
     function tell() {
       var fit = fitted();

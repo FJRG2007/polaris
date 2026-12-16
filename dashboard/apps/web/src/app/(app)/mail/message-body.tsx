@@ -35,13 +35,13 @@ import { ShieldCheck } from "lucide-react";
 import { cleanedAlready, sanitizeMail } from "./sanitize";
 import * as selectionMenu from "@/lib/selection-menu";
 import { dressesItself, frameDocument, type MessagePaper } from "./frame-document";
-import { usePhoneWidth } from "./use-phone-width";
 import { framedOpenHref, openLink } from "@/lib/open-link";
 import { TrimmedPill } from "./trimmed-pill";
 import { trimReceivedHtml, trimReceivedText } from "./trimmed-content";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { usePhone, TOUCH_TARGET } from "@/components/use-phone";
 import { markHtml } from "./search-marks";
 
 const NO_NEEDLES: readonly string[] = [];
@@ -86,7 +86,7 @@ export function MessageBody({
     // switch that off and scroll across it at real size. `scale` is what the
     // frame says it would need, so the control only shows for a message that
     // actually overflows.
-    const narrow = usePhoneWidth();
+    const narrow = usePhone();
     const [fit, setFit] = useState(true);
     const [scale, setScale] = useState(1);
     const inForce = paper ?? guessed;
@@ -129,7 +129,7 @@ export function MessageBody({
                     {narrow && scale < 1 ? (
                         <button
                             type="button"
-                            className="mt-2 me-4 inline-flex min-h-9 items-center text-[13px] text-foreground-subtle underline hover:text-foreground"
+                            className={`mt-2 me-4 inline-flex min-h-9 items-center text-[13px] text-foreground-subtle underline hover:text-foreground ${TOUCH_TARGET}`}
                             onClick={() => setFit((on) => !on)}
                         >
                             {fit ? t("body.actualSize") : t("body.fitWidth")}
@@ -145,7 +145,7 @@ export function MessageBody({
                     ) : null}
                     <button
                         type="button"
-                        className="mt-2 inline-flex min-h-9 items-center text-[12px] text-foreground-subtle underline hover:text-foreground md:min-h-0"
+                        className={`mt-2 inline-flex min-h-9 items-center text-[12px] text-foreground-subtle underline hover:text-foreground md:min-h-0 ${TOUCH_TARGET}`}
                         onClick={() => setPaper(inForce === "own" ? "reader" : "own")}
                     >
                         {inForce === "own" ? t("body.readerTheme") : t("body.ownPage")}
@@ -316,6 +316,8 @@ export function SandboxedHtml({
     const [naturalWidth, setNaturalWidth] = useState(0);
     const onScaleRef = useRef(onScale);
     onScaleRef.current = onScale;
+    const fitRef = useRef(fit);
+    fitRef.current = fit;
     // A message this tab has already cleaned draws in the same render, rather
     // than one render later behind a pulsing box - see `sanitize`.
     const [clean, setClean] = useState<string | null>(() => cleanedAlready(html));
@@ -400,11 +402,12 @@ export function SandboxedHtml({
                 polarisMailWidth?: unknown;
             } | null;
             const claimed = said?.polarisMailHeight;
-            const heardScale = said?.polarisMailScale;
-            if (typeof heardScale === "number" && heardScale > 0 && heardScale <= 1)
-                onScaleRef.current?.(heardScale);
             const heardWidth = said?.polarisMailWidth;
-            if (typeof heardWidth === "number" && Number.isFinite(heardWidth))
+            const fitsDrawn = heardWidth === 0 && !fitRef.current;
+            const heardScale = said?.polarisMailScale;
+            if (!fitsDrawn && typeof heardScale === "number" && heardScale > 0 && heardScale <= 1)
+                onScaleRef.current?.(heardScale);
+            if (!fitsDrawn && typeof heardWidth === "number" && Number.isFinite(heardWidth))
                 setNaturalWidth(Math.min(Math.max(0, Math.ceil(heardWidth)), 4000));
             if (typeof claimed !== "number" || !Number.isFinite(claimed)) return;
             setHeard(true);
