@@ -96,7 +96,8 @@ import {
     type PluginsState,
     usePluginFrame,
     usePluginLevels,
-    usePluginLive
+    usePluginLive,
+    refusesStepLists
 } from "@/lib/device-plugins-client";
 import { pageIsDark } from "@/lib/page-theme";
 import { OfficialSoftware } from "./official-software";
@@ -1189,11 +1190,14 @@ type SettingsPart = { kind: "general" } | { kind: "group"; key: string } | { kin
 function PluginSettings({
     bridge,
     manifest,
-    part
+    part,
+    appVersion
 }: {
     bridge: PluginsBridge;
     manifest: PluginManifest;
     part: SettingsPart;
+    /** The desktop app's version: only one older than step lists is told to update when it refuses a list. */
+    appVersion: string;
 }) {
     const t = useTranslations("account");
     const locale = useLocale();
@@ -1280,7 +1284,11 @@ function PluginSettings({
                     previous.then(async () => {
                         const after = await bridge.setSetting(manifest.id, key, patch[key] ?? null);
                         if (!after)
-                            throw new Error(Array.isArray(patch[key]) ? "lists" : "refused");
+                            throw new Error(
+                                Array.isArray(patch[key]) && refusesStepLists(appVersion)
+                                    ? "lists"
+                                    : "refused"
+                            );
                         taken.push(key);
                         return after;
                     }),
@@ -1732,13 +1740,15 @@ function PluginPartScreen({
     part,
     bridge,
     installed,
-    nav
+    nav,
+    appVersion
 }: {
     id: string;
     part: Exclude<PluginScreenPart, { kind: "general" }>;
     bridge: PluginsBridge;
     installed: InstalledPlugin;
     nav: PluginNav;
+    appVersion: string;
 }) {
     const t = useTranslations("account");
     const manifest = installed.manifest;
@@ -1757,7 +1767,12 @@ function PluginPartScreen({
     switch (part.kind) {
         case "group":
             return nav.groups.some((group) => group.key === part.key) ? (
-                <PluginSettings bridge={bridge} manifest={manifest} part={part} />
+                <PluginSettings
+                    bridge={bridge}
+                    manifest={manifest}
+                    part={part}
+                    appVersion={appVersion}
+                />
             ) : (
                 missing
             );
@@ -1782,7 +1797,12 @@ function PluginPartScreen({
             return (
                 <>
                     <ScreenTitle title={say(t, "section.transfer")} />
-                    <PluginSettings bridge={bridge} manifest={manifest} part={part} />
+                    <PluginSettings
+                        bridge={bridge}
+                        manifest={manifest}
+                        part={part}
+                        appVersion={appVersion}
+                    />
                 </>
             );
         case "official":
@@ -1903,6 +1923,7 @@ function PluginScreen({
                         bridge={state.bridge}
                         installed={installed}
                         nav={nav}
+                        appVersion={state.snapshot.appVersion}
                     />
                 ) : (
                     <Notice>{say(t, "detail.installFirst")}</Notice>
@@ -2097,6 +2118,7 @@ function PluginScreen({
                         bridge={state.bridge}
                         manifest={installed.manifest}
                         part={{ kind: "general" }}
+                        appVersion={state.snapshot.appVersion}
                     />
                 </DetailSection>
             ) : null}

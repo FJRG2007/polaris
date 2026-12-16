@@ -12,7 +12,15 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readPluginManifest, readPluginSettingValues } from "@polaris/core/device-plugins";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+    cleanup,
+    createEvent,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within
+} from "@testing-library/react";
 
 vi.mock("@/components/i18n/i18n-provider", () => ({
     useLocale: () => "es-ES",
@@ -46,13 +54,14 @@ function open(
     setSetting: (id: string, key: string, value: unknown) => Promise<unknown>,
     live: unknown = null,
     stored: Record<string, unknown> = {},
-    part: { kind: "general" } | { kind: "group"; key: string } = { kind: "group", key: "knobs" }
+    part: { kind: "general" } | { kind: "group"; key: string } = { kind: "group", key: "knobs" },
+    appVersion = "0.1.89"
 ) {
     desktop.bridge = {
         plugins: {
             get: async () => ({
                 platform: "win32-x64",
-                appVersion: "0.1.89",
+                appVersion,
                 catalog: null,
                 installed: [
                     {
@@ -234,6 +243,23 @@ describe("the device replica", () => {
         );
         await waitFor(() =>
             expect(toast.show).toHaveBeenCalledWith({ title: "plugins.steps.update" })
+        );
+    });
+
+    it("does not ask a current app to update when it refuses a list for another reason", async () => {
+        const refusing = vi.fn(async (_id: string, _key: string, value: unknown) =>
+            Array.isArray(value) ? null : {}
+        );
+        const view = open(refusing, null, {}, { kind: "group", key: "knobs" }, "0.1.202");
+        await screen.findByRole("region", { name: "Ruedas" });
+        const library = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        toast.show.mockClear();
+        dragOnto(
+            within(library).getByRole("button", { name: "plugins.action.share" }),
+            view.container.querySelector("#setting-button4")!
+        );
+        await waitFor(() =>
+            expect(toast.show).toHaveBeenCalledWith({ title: "plugins.detail.saveFailed" })
         );
     });
 
@@ -477,10 +503,14 @@ describe("a control that runs a list of actions", () => {
             button1: Array.from({ length: 8 }, () => ({ action: "call.mic" }))
         };
         expect(replicaDrop(library("call.share"), slot("button1"), slots, full)).toBeNull();
-        // An action that lasts while held takes the place of the list, and nothing joins it.
+        // An action that lasts while held cannot join a list, and a drop meant to add to it does not throw the list away.
         const held = { held: new Set(["device:discord.ptt"]) };
         expect(
             replicaDrop(library("device:discord.ptt"), slot("button1"), slots, two, "append", held)
+        ).toBeNull();
+        // Replacing the list is still there, on purpose.
+        expect(
+            replicaDrop(library("device:discord.ptt"), slot("button1"), slots, two, "replace", held)
         ).toEqual({ button1: "device:discord.ptt" });
         expect(
             replicaDrop(
@@ -520,6 +550,61 @@ describe("a control that runs a list of actions", () => {
         );
         await waitFor(() =>
             expect(setSetting).toHaveBeenLastCalledWith(manifest.id, "button1", "call.camera")
+        );
+    });
+
+    it("refuses a held action dropped on a list without Alt, says so, and replaces it with Alt", async () => {
+        const setSetting = app();
+        const list = [{ action: "call.mic" }, { action: "call.share" }];
+        const view = open(setSetting, null, { button1: list }, { kind: "general" });
+        await screen.findByRole("region", { name: "Botones iluminados" });
+        const shelf = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        const hold = within(shelf).getByRole("button", {
+            name: "Mantener para silenciar la rueda 1"
+        });
+        const button1 = view.container.querySelector("#setting-button1")!;
+        dragOnto(hold, button1);
+        expect(
+            await screen.findByText((text) => text.startsWith("plugins.replica.refused("))
+        ).toBeTruthy();
+        expect(setSetting).not.toHaveBeenCalled();
+        const dataTransfer = transfer();
+        fireEvent.dragStart(hold, { dataTransfer });
+        expect(fireEvent.dragOver(button1, { dataTransfer })).toBe(false);
+        // jsdom has no DragEvent, so Alt is set on the event itself.
+        const drop = createEvent.drop(button1, { dataTransfer });
+        Object.defineProperty(drop, "altKey", { value: true });
+        fireEvent(button1, drop);
+        fireEvent.dragEnd(hold, { dataTransfer });
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenCalledWith(manifest.id, "button1", "device:hold1")
+        );
+        expect(
+            screen.queryByText((text) => text.startsWith("plugins.replica.refused("))
+        ).toBeNull();
+    });
+
+    it("offers to use only a refused action picked from the list", async () => {
+        const setSetting = app();
+        const list = [{ action: "call.mic" }, { action: "call.share" }];
+        const view = open(setSetting, null, { button1: list }, { kind: "general" });
+        await screen.findByRole("region", { name: "Botones iluminados" });
+        fireEvent.click(view.container.querySelector("#setting-button1")!);
+        const shelf = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        fireEvent.click(
+            within(shelf).getByRole("button", { name: "Mantener para silenciar la rueda 1" })
+        );
+        const notice = await screen.findByText((text) =>
+            text.startsWith("plugins.replica.refused(")
+        );
+        expect(setSetting).not.toHaveBeenCalled();
+        fireEvent.click(
+            within(notice.closest("p")!).getByRole("button", {
+                name: "plugins.replica.replaceInstead"
+            })
+        );
+        await waitFor(() =>
+            expect(setSetting).toHaveBeenCalledWith(manifest.id, "button1", "device:hold1")
         );
     });
 

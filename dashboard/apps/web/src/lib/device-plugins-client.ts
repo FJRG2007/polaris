@@ -33,6 +33,13 @@ import {
 
 export type PluginsBridge = NonNullable<PolarisDesktop["plugins"]>;
 
+/** The first desktop app that takes a list of actions on one control; an older one refuses the list. */
+const STEP_LISTS_SINCE = "0.1.202";
+
+export function refusesStepLists(appVersion: string): boolean {
+    return comparePluginVersions(appVersion, STEP_LISTS_SINCE) < 0;
+}
+
 /** Each permission's key under `plugins.permission.*`. */
 export const PERMISSION_KEY: Record<PluginPermission, string> = {
     usb: "usb",

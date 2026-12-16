@@ -3300,6 +3300,7 @@
             "target": "La acción que elijas de la lista va aquí",
             "swap": "Cambiar con",
             "added": "{name} añadida a {control}.",
+            "refused": "{name} no puede ir con las demás acciones de {control}. Mantén Alt para sustituirlas.",
             "replaceInstead": "Dejar solo esta",
             "holds": "{name}: {value}",
             "page": "Página {index} de {count}, como en el aparato",

@@ -3300,6 +3300,7 @@
             "target": "The action picked from the list goes here",
             "swap": "Swap with",
             "added": "{name} added to {control}.",
+            "refused": "{name} can't run with the other actions of {control}. Hold Alt to replace them.",
             "replaceInstead": "Use only this one",
             "holds": "{name}: {value}",
             "page": "Page {index} of {count}, as on the device",
