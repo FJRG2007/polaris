@@ -14,7 +14,19 @@ import { Card, CardBody, CardHeader, CardTitle, Skeleton, Switch } from "@polari
 import { getTrackerOptionsAction, setTrackerOptionsAction } from "./actions";
 import type { TrackerOptions } from "@/lib/analytics-tracker-options";
 
-const SWITCHES = ["outbound", "downloads", "forms", "hash", "vitals", "excludeSearch", "doNotTrack"] as const;
+const SWITCHES = [
+    "outbound",
+    "downloads",
+    "forms",
+    "hash",
+    "vitals",
+    "excludeSearch",
+    "doNotTrack",
+    "visitorId",
+    "consentRequired",
+    "storeIp",
+    "deviceDetail"
+] as const;
 
 export function TrackerOptionsCard({ scope, siteId, canEdit }: { scope: AnalyticsScope; siteId: string; canEdit: boolean }) {
     const t = useTranslations("analytics");
