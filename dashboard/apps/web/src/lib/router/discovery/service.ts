@@ -282,13 +282,17 @@ async function identify(
     const system = answer?.status === 200 ? readConsoleSystem(answer.text) : null;
     if (!system) return null;
     const app = await source.getText(`${base}/proxy/network/status`, HTTP_MS);
-    const network = app?.status === 200 ? readApplicationStatus(app.text) : null;
+    const status = app?.status === 200 ? readApplicationStatus(app.text) : null;
+    // Only a page in place of the status says the application is not there; a
+    // console that wants a sign-in, or did not answer in time, may still run it
+    // and keeps being offered.
+    const without = app?.status === 200 && status === null;
     return {
         ...target,
         kind: "console",
         name: system.name,
-        version: network?.version ?? null,
-        network: network !== null
+        version: status?.version ?? null,
+        network: !without
     };
 }
 

@@ -64,7 +64,8 @@ describe("discoverNetwork", () => {
             openPorts: vi.fn(async () => [
                 { address: "10.0.0.1", port: 443 },
                 { address: "10.0.0.5", port: 8443 },
-                { address: "10.0.0.7", port: 443 }
+                { address: "10.0.0.7", port: 443 },
+                { address: "10.0.0.9", port: 443 }
             ]),
             getText: vi.fn(async (url: string) => {
                 if (url === "https://10.0.0.1:443/api/system")
@@ -77,6 +78,14 @@ describe("discoverNetwork", () => {
                         status: 200,
                         text: '{"meta":{"rc":"ok","server_version":"9.0.114"}}'
                     };
+                // A console that wants a sign-in there may still run it.
+                if (url === "https://10.0.0.9:443/api/system")
+                    return {
+                        status: 200,
+                        text: '{"name":"Fixture gateway","hardware":{"shortname":"UDMPRO"}}'
+                    };
+                if (url === "https://10.0.0.9:443/proxy/network/status")
+                    return { status: 401, text: "" };
                 // A UNAS answers as a console, and its own web page where the
                 // Network application would be: it adopts no access point.
                 if (url === "https://10.0.0.7:443/api/system")
@@ -124,6 +133,14 @@ describe("discoverNetwork", () => {
                 name: "Fixture storage",
                 version: null,
                 network: false
+            },
+            {
+                address: "10.0.0.9",
+                port: 443,
+                kind: "console",
+                name: "Fixture gateway",
+                version: null,
+                network: true
             }
         ]);
     });
