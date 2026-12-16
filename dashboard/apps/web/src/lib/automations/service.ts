@@ -10,7 +10,7 @@ import type { AppStepView } from "./app-steps";
 import type { AppEventView } from "./app-events";
 import type { AppSlot } from "@/lib/app-extensions/types";
 import { prisma } from "@polaris/db";
-import { cancelRun, loadGraph } from "./engine";
+import { cancelRun, loadGraph, loadGraphs } from "./engine";
 import * as core from "@polaris/core";
 import type { RunActor } from "./types";
 import { isUuid } from "@/lib/uuid";
@@ -447,15 +447,15 @@ export async function appWarnings(
         take: L.perShelf,
         select: { id: true, name: true, publishedVersionId: true }
     });
-    const others = (
-        await Promise.all(
-            siblings.map(async (other) => ({
-                id: other.id,
-                name: other.name,
-                graph: other.publishedVersionId ? await loadGraph(other.publishedVersionId) : null
-            }))
-        )
-    ).filter((other) => other.graph !== null);
+    const graphs = await loadGraphs(
+        siblings.flatMap((other) => (other.publishedVersionId ? [other.publishedVersionId] : []))
+    );
+    const others = siblings.flatMap((other) => {
+        const published = other.publishedVersionId
+            ? graphs.get(other.publishedVersionId)
+            : undefined;
+        return published ? [{ id: other.id, name: other.name, graph: published }] : [];
+    });
     return appAutomationWarnings(row.origin, {
         actorId: actor.id,
         automationId: id,

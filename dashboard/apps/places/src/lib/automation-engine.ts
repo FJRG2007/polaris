@@ -322,17 +322,25 @@ export interface EnginePorts {
      *  device moved into the kitchen counts for "the kitchen" from then on.
      *  Absent, a room or a floor holds nothing. */
     readonly places?: (installedAppId: string, placeId: string) => Promise<auto.TargetScope>;
-    /** Start a central run for an automation that has `central`. True when one started. */
+    /** Start a central run for an automation that has `central`. True when one started.
+     *  `burst`, when given, is the loop guard the central side holds the firing to. */
     readonly central?: (
         automation: AutomationRecord,
         firingKey: string,
         cause: auto.RunCause,
-        depth: number
+        depth: number,
+        burst?: CentralBurst
     ) => Promise<boolean>;
     /** Come back and drain in this many milliseconds. */
     readonly wake?: (ms: number) => void;
     /** Where a fault that is not a refusal is written. */
     readonly log?: (message: string, error: unknown) => void;
+}
+
+/** How many runs a central automation may start inside a window before a firing is a loop. */
+export interface CentralBurst {
+    readonly max: number;
+    readonly windowMs: number;
 }
 
 /** Which run, if any, the current work is being done on behalf of - so a device
@@ -555,7 +563,13 @@ export function createEngine(ports: EnginePorts) {
         if (!ports.central) return false;
         const key = `${automation.id}|${automation.armedAt.getTime()}|${firingKey}`;
         if (delivered.has(key)) return false;
-        const started = await ports.central(automation, firingKey, cause, depth);
+        const started = await ports.central(
+            automation,
+            firingKey,
+            cause,
+            depth,
+            causedByDevices(cause) ? { max: BURST_MAX, windowMs: BURST_WINDOW_MS } : undefined
+        );
         if (delivered.size >= DELIVERED_KEPT) {
             const oldest = delivered.values().next();
             if (!oldest.done) delivered.delete(oldest.value);

@@ -13,12 +13,14 @@ import * as loops from "@polaris-app/places/src/lib/automation-loops";
 import type { DeviceAction } from "@polaris-app/places/src/lib/device-kinds";
 import {
     BURST_MAX,
+    BURST_WINDOW_MS,
     MAX_DEPTH,
     StepRefusal,
     createEngine,
     type AutomationEngine,
     type AutomationRecord,
     type AutomationStore,
+    type CentralBurst,
     type DeviceReadout,
     type Observation,
     type RunRecord
@@ -121,9 +123,14 @@ let store: MemoryStore;
 let devices: Map<string, DeviceReadout>;
 let acted: { deviceId: string; action: DeviceAction }[];
 let engine: AutomationEngine;
+let central: { firingKey: string; cause: auto.RunCause; depth: number; burst?: CentralBurst }[];
 
 function boot(): AutomationEngine {
     const made = createEngine({
+        central: async (_automation, firingKey, cause, depth, burst) => {
+            central.push({ firingKey, cause, depth, ...(burst ? { burst } : {}) });
+            return true;
+        },
         now: () => now,
         store,
         devices: {
@@ -134,7 +141,8 @@ function boot(): AutomationEngine {
                 acted.push({ deviceId, action });
                 const device = devices.get(deviceId);
                 if (!device) throw new StepRefusal("That device is not here");
-                const state = action === "turn-on" ? "on" : action === "turn-off" ? "off" : "locked";
+                const state =
+                    action === "turn-on" ? "on" : action === "turn-off" ? "off" : "locked";
                 devices.set(deviceId, { ...device, state });
                 // What the device service does after every press: tells the automations.
                 await made.observe(INSTALL, devices.get(deviceId)!);
@@ -188,11 +196,7 @@ function toggles(id: string, deviceId: string): auto.Step {
     return { id, kind: "device", deviceId, do: "toggle" };
 }
 
-function rule(
-    id: string,
-    when: auto.Trigger,
-    ...then: auto.Step[]
-): loops.LoopRule {
+function rule(id: string, when: auto.Trigger, ...then: auto.Step[]): loops.LoopRule {
     return { id, name: `Rule ${id}`, definition: { triggers: [when], actions: then } };
 }
 
@@ -203,6 +207,7 @@ beforeEach(() => {
     store = new MemoryStore();
     devices = new Map();
     acted = [];
+    central = [];
     engine = boot();
 });
 
@@ -305,13 +310,10 @@ describe("a mirror", () => {
     it("asks for two devices, and no more than it can keep", () => {
         expect(auto.definitionSchema.safeParse(definitionOf("a", "b")).success).toBe(true);
         expect(auto.definitionSchema.safeParse(definitionOf("a")).success).toBe(false);
-        const many = auto.mirrorDefinition(
-            ["a", "b", "c", "d", "e", "f", "g", "h"],
-            "UTC"
-        );
-        expect(auto.deviceTargets(many.actions[0] as auto.Step & { deviceId: string })).toHaveLength(
-            auto.MIRROR_MAX
-        );
+        const many = auto.mirrorDefinition(["a", "b", "c", "d", "e", "f", "g", "h"], "UTC");
+        expect(
+            auto.deviceTargets(many.actions[0] as auto.Step & { deviceId: string })
+        ).toHaveLength(auto.MIRROR_MAX);
     });
 });
 
@@ -373,6 +375,70 @@ describe("a runaway pair of ordinary rules", () => {
         expect(store.runsOf("press").filter((run) => run.status === "queued")).toHaveLength(
             BURST_MAX + 3
         );
+    });
+});
+
+describe("a central automation", () => {
+    const CENTRAL = "6f0f9a56-3b0d-4a39-9e5e-5d8a1b1f2c12";
+
+    /** As `centralRecords` hands it over: its triggers only, the run is central's. */
+    function saveCentral(definition: auto.AutomationDefinition): AutomationRecord {
+        const record: AutomationRecord = {
+            id: `central:${CENTRAL}`,
+            installedAppId: INSTALL,
+            placeId: "place-1",
+            ownerId: "owner-1",
+            name: "Fixture central",
+            enabled: true,
+            armedAt: new Date(now.getTime() - 3_600_000),
+            definition: { ...definition, actions: [] },
+            central: { automationId: CENTRAL, legacyId: null }
+        };
+        store.automations.set(record.id, record);
+        return record;
+    }
+
+    it("hands a device-caused firing over with the loop guard, and writes no run here", async () => {
+        saveCentral({
+            timeZone: "UTC",
+            triggers: [onChange("a", "t1")],
+            conditions: { match: "all", groups: [] },
+            actions: []
+        });
+        await reads(light("a", "off"));
+        now = new Date(now.getTime() + 5 * SECOND);
+        await reads(light("a", "on"));
+        expect(central).toHaveLength(1);
+        expect(central[0]?.burst).toEqual({ max: BURST_MAX, windowMs: BURST_WINDOW_MS });
+        expect(store.runs.size).toBe(0);
+    });
+
+    it("hands Run now over without the loop guard", async () => {
+        const record = saveCentral({
+            timeZone: "UTC",
+            triggers: [{ id: "m", kind: "manual" }],
+            conditions: { match: "all", groups: [] },
+            actions: []
+        });
+        await engine.runNow(record, "Fixture person", "p-1");
+        expect(central).toHaveLength(1);
+        expect(central[0]?.burst).toBeUndefined();
+    });
+
+    it("as a mirror, does not answer the change its own device step made", async () => {
+        const definition = definitionOf("a", "b");
+        const record = saveCentral(definition);
+        await reads(light("a", "off"));
+        await reads(light("b", "off"));
+        now = new Date(now.getTime() + 5 * SECOND);
+        await reads(light("a", "on"));
+        expect(central).toHaveLength(1);
+        // The central run's device node, as `automation-central.ts` calls it.
+        const step = definition.actions[0] as Extract<auto.Step, { kind: "device" }>;
+        const outcome = await engine.actFor(record, central[0]!.depth, step, central[0]!.cause);
+        expect(outcome.outcome).toBe("ok");
+        expect(acted).toEqual([{ deviceId: "b", action: "turn-on" }]);
+        expect(central).toHaveLength(1);
     });
 });
 
