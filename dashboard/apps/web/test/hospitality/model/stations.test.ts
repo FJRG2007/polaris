@@ -87,10 +87,10 @@ describe("hospitality station routing", () => {
     });
 
     it("reads a venue's steps, with a row from before steps as every step on", () => {
-        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
-        expect(stepsOf({ prepStep: false, passStep: false, freeAfterPaying: true })).toEqual({ prep: false, prepMode: "none", pass: false, cleaning: false });
-        expect(stepsOf({ freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
-        expect(stepsOf(null)).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
+        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true, fireByPrep: false });
+        expect(stepsOf({ prepStep: false, passStep: false, freeAfterPaying: true })).toEqual({ prep: false, prepMode: "none", pass: false, cleaning: false, fireByPrep: false });
+        expect(stepsOf({ freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true, fireByPrep: false });
+        expect(stepsOf(null)).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true, fireByPrep: false });
     });
 
     it("starts a venue with its kitchen, its bar and every other route its menu uses", () => {
@@ -162,5 +162,16 @@ describe("hospitality default route of a new category", () => {
         for (const name of ["Carnes", "Meat", "Tapas", "Postres", "Tapas y bebidas", "Cafés y postres", "Desayunos", "Ginger", "", "Especiales"]) {
             expect(defaultRoute(name), name).toBe("kitchen");
         }
+    });
+});
+
+describe("a new venue's steps", () => {
+    it("starts with no pass, and an existing row keeps the pass it has", async () => {
+        const { NEW_VENUE_STEPS } = await import("@polaris-app/hospitality/src/model/stations");
+        expect(NEW_VENUE_STEPS).toEqual({ passStep: false });
+        expect(stepsOf({ passStep: NEW_VENUE_STEPS.passStep }).pass).toBe(false);
+        // A venue that exists has passStep stored (true until a manager turns it off) and reads as it did.
+        expect(stepsOf({ passStep: true }).pass).toBe(true);
+        expect(stepsOf({}).pass).toBe(true);
     });
 });

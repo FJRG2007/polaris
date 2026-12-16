@@ -23,6 +23,8 @@
  * "screen", off is "none".
  */
 
+import type { StationFire } from "./fire-by-prep";
+
 /** A line with no station: served by whoever took it, never on a screen or a printer. */
 export const DIRECT = "";
 /** The route that asks for it. */
@@ -53,6 +55,8 @@ export interface Station {
     readonly position: number;
     /** Empty: the venue's mode. Missing on a row read before stations had one. */
     readonly prepMode?: StationPrepMode;
+    /** Stagger by prep time here: "" follows the venue, "on" or "off" is this station's own. Missing on a row read before it. */
+    readonly fireByPrep?: StationFire;
 }
 
 /** A station a screen offers: its key and the name it is shown by. */
@@ -71,9 +75,19 @@ export interface ServiceSteps {
     readonly pass: boolean;
     /** A paid table is left to clean before it takes guests again. */
     readonly cleaning: boolean;
+    /** Lines of one course are released staggered by their prep time so they finish together (model/fire-by-prep). Off until turned on. */
+    readonly fireByPrep: boolean;
 }
 
-type VenueSteps = { prepStep?: boolean | null; prepMode?: string | null; passStep?: boolean | null; freeAfterPaying?: boolean | null };
+type VenueSteps = { prepStep?: boolean | null; prepMode?: string | null; passStep?: boolean | null; freeAfterPaying?: boolean | null; fireByPrep?: boolean | null };
+
+/**
+ * What a venue made from now on starts with: its kitchen and bar (given on
+ * first read, `startingStations`) and no pass, so what a station finishes is
+ * served at once - the simple bar stays simple. Only the path that makes a new
+ * venue writes it; a venue that exists keeps the steps it has.
+ */
+export const NEW_VENUE_STEPS = { passStep: false } as const;
 
 /**
  * The preparation mode a venue row has. prepStep off is "none" whatever the
@@ -88,7 +102,7 @@ export function prepModeOf(venue: Pick<VenueSteps, "prepStep" | "prepMode"> | nu
 /** The steps a venue row has; a row from before steps existed reads as every step on. */
 export function stepsOf(venue: VenueSteps | null | undefined): ServiceSteps {
     const prepMode = prepModeOf(venue);
-    return { prep: prepMode !== "none", prepMode, pass: venue?.passStep !== false, cleaning: venue?.freeAfterPaying !== true };
+    return { prep: prepMode !== "none", prepMode, pass: venue?.passStep !== false, cleaning: venue?.freeAfterPaying !== true, fireByPrep: venue?.fireByPrep === true };
 }
 
 /** The columns a venue row stores for a mode: prepStep stays the switch older readers know. */
