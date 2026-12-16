@@ -8,6 +8,12 @@
  * the server instead, so they hold from the very first beat and whatever the tag
  * says: leaving out the query string, and not counting a browser that sends
  * Do Not Track or Global Privacy Control.
+ *
+ * The visitor id (`visitorId`) is on for every site that has not said otherwise,
+ * so the default is in code and a site stored before the switch existed has it.
+ * `consentRequired` holds that id back in the browser until the page grants
+ * consent; `storeIp` keeps the whole address instead of its network; and
+ * `deviceDetail` asks the browser for the model and the exact system version.
  */
 
 import { z } from "zod";
@@ -21,11 +27,27 @@ export const trackerOptionsSchema = z
         hash: z.boolean().default(false),
         vitals: z.boolean().default(false),
         excludeSearch: z.boolean().default(false),
-        doNotTrack: z.boolean().default(false)
+        doNotTrack: z.boolean().default(false),
+        visitorId: z.boolean().default(true),
+        consentRequired: z.boolean().default(false),
+        storeIp: z.boolean().default(false),
+        deviceDetail: z.boolean().default(false)
     })
     .strict();
 export type TrackerOptions = z.infer<typeof trackerOptionsSchema>;
-export const TRACKER_OPTIONS = ["outbound", "downloads", "forms", "hash", "vitals", "excludeSearch", "doNotTrack"] as const;
+export const TRACKER_OPTIONS = [
+    "outbound",
+    "downloads",
+    "forms",
+    "hash",
+    "vitals",
+    "excludeSearch",
+    "doNotTrack",
+    "visitorId",
+    "consentRequired",
+    "storeIp",
+    "deviceDetail"
+] as const;
 
 const NONE: TrackerOptions = trackerOptionsSchema.parse({});
 
@@ -47,6 +69,9 @@ export function scriptOptions(options: TrackerOptions): Record<string, true> {
     if (options.forms) out["data-forms"] = true;
     if (options.hash) out["data-hash"] = true;
     if (options.vitals) out["data-vitals"] = true;
+    if (options.visitorId) out["data-visitor-id"] = true;
+    if (options.consentRequired) out["data-consent-required"] = true;
+    if (options.deviceDetail) out["data-device-detail"] = true;
     return out;
 }
 

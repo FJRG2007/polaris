@@ -26,9 +26,19 @@ describe("tracker options", () => {
             "data-downloads": true,
             "data-forms": true,
             "data-hash": true,
-            "data-vitals": true
+            "data-vitals": true,
+            "data-visitor-id": true,
+            "data-consent-required": true,
+            "data-device-detail": true
         });
-        expect(options.scriptOptions(options.parseTrackerOptions("{}"))).toEqual({});
+        // A site that never chose anything has only the visitor id, which is on by default.
+        expect(options.scriptOptions(options.parseTrackerOptions("{}"))).toEqual({ "data-visitor-id": true });
+        expect(options.scriptOptions(options.parseTrackerOptions('{"visitorId":false}'))).toEqual({});
+    });
+
+    it("keeps the full address off unless the site opts in", () => {
+        expect(options.parseTrackerOptions("{}")).toMatchObject({ visitorId: true, consentRequired: false, storeIp: false, deviceDetail: false });
+        expect(options.parseTrackerOptions('{"storeIp":true}').storeIp).toBe(true);
     });
 
     it("drops the query string and keeps a hash route", () => {
