@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const CAMERA_ID = "11111111-1111-4111-8111-111111111111";
 const NAS_ID = "33333333-3333-4333-8333-333333333333";
 const UPS_ID = "22222222-2222-4222-8222-222222222222";
-const ADDRESS = "192.168.1.20";
+const ADDRESS = "10.20.30.40";
 const MAC = "AA:BB:CC:DD:EE:01";
 
 const session = vi.hoisted(() => ({
@@ -46,7 +46,7 @@ vi.mock("@/lib/access/grants", () => ({
     spendGrant: async () => true
 }));
 vi.mock("@/lib/storage-whereabouts/neighbors", () => ({
-    readNeighborTable: async () => new Map([["192.168.1.20", "aa:bb:cc:dd:ee:01"]])
+    readNeighborTable: async () => new Map([["10.20.30.40", "aa:bb:cc:dd:ee:01"]])
 }));
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -100,7 +100,7 @@ vi.mock("@/lib/nas/nas-service", async (original) => ({
 }));
 
 vi.mock("@/lib/ups/ups-service", async (original) => {
-    const ups = { id: "22222222-2222-4222-8222-222222222222", host: "192.168.1.20" };
+    const ups = { id: "22222222-2222-4222-8222-222222222222", host: "10.20.30.40" };
     return {
         ...(await original<typeof import("@/lib/ups/ups-service")>()),
         getUps: async () => ups,

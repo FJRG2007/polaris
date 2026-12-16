@@ -14,7 +14,7 @@ const TABLE_MS = 30_000;
 
 let held: { at: number; table: Promise<NeighborTable> } | null = null;
 
-function neighbours(now = Date.now()): Promise<NeighborTable> {
+function neighbors(now = Date.now()): Promise<NeighborTable> {
     if (held && now - held.at < TABLE_MS) return held.table;
     held = { at: now, table: readNeighborTable().catch(() => new Map<string, string>()) };
     return held.table;
@@ -26,5 +26,5 @@ export async function networkDetails(
     stored: string | null | undefined,
     knownMac: string | null = null
 ): Promise<LanDetails | null> {
-    return lanDetails(stored, await neighbours(), knownMac);
+    return lanDetails(stored, await neighbors(), knownMac);
 }
