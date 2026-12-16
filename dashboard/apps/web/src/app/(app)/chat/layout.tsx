@@ -49,7 +49,7 @@ export default async function ChatLayout({ children }: { children: ReactNode }) 
             <ChatShell
                 viewerId={user.id}
                 viewerName={user.name}
-                may={{ spaces, groups, attach, call, meetings }}
+                may={{ spaces, groups, attach, call, meetings, settings: user.isAdmin }}
                 sealed={e2ee !== "off"}
                 sealedHeld={e2ee === "held"}
                 orgId={scope.org?.id ?? null}

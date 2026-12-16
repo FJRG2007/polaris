@@ -21,6 +21,7 @@
  * how most people expect to send a screenshot.
  */
 
+import Link from "next/link";
 import * as core from "@polaris/core";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { EmojiPicker, type PickerCustomEmoji } from "./emoji-picker";
@@ -41,7 +42,7 @@ import { planMediaSend, type EditedMedia } from "./media-edit";
 import { useKeyboardDictates, usePhone } from "@/components/use-phone";
 import { AttachSheet } from "./attach-sheet";
 import { LocalFileViewer, pendingViewableAs } from "./attachment-viewer";
-import { FileDropOverlay, useFileDrop } from "@/components/file-drop";
+import { FileDropOverlay, useFileDrop, useFileDropSink } from "@/components/file-drop";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { watchKeyboard } from "@/lib/chat/keyboard-height";
 import { asksAnApp } from "@/lib/chat/chat-command";
@@ -147,6 +148,7 @@ export function Composer({
     commands,
     rules,
     fixedLimits = false,
+    raiseLimitHref = null,
     disabled,
     attachable = true,
     mentionSource = null,
@@ -201,6 +203,9 @@ export function Composer({
     /** The limits are Polaris's own rather than an administrator's - a call's
      *  chat - so a refusal does not send anybody to a setting that is not it. */
     fixedLimits?: boolean;
+    /** Where the person may raise the size limit themselves (an administrator),
+     *  offered on a refusal for a file over it. Null for everybody else. */
+    raiseLimitHref?: string | null;
     /** Whether @ offers `@everyone` and `@here`. Off for somebody the group's
      *  owner has kept them from; the send refuses them either way. */
     roomMentions?: boolean;
@@ -442,7 +447,12 @@ export function Composer({
     const [once, setOnce] = useState<ReadonlyMap<number, number | null>>(() => new Map());
     /** Where the phone app said each picked file came from. */
     const pickedFrom = useRef(new WeakMap<File, "camera" | "gallery">());
-    const [refused, setRefused] = useState("");
+    // What the box refused, and whether it was a file over the size limit -
+    // which an administrator can raise from right there (`raiseLimitHref`).
+    const [refusal, setRefusal] = useState({ text: "", oversize: false });
+    const refused = refusal.text;
+    const setRefused = (text: string, oversize = false) => setRefusal({ text, oversize });
+    const raiseNote = fixedLimits || raiseLimitHref ? "" : t("composer.refused.raise");
     // The space's moderation rules (docs/chat-e2ee-moderation.md), checked here
     // before anything leaves, since the server cannot read a sealed message. A
     // rule that warns or reports holds the message until the writer chooses.
@@ -533,11 +543,17 @@ export function Composer({
     useEffect(() => setPreferPrivate(privateDictation()), []);
     const [micMenu, setMicMenu] = useState(false);
     // Never where apps are off (sealed, advanced chat privacy): dictation sends the audio away, as Improve sends the words.
-    const askPrivate = !inCall && !appsOff && recordable && (!browserSpeech || preferPrivate || micMenu);
+    const askPrivate =
+        !inCall && !appsOff && recordable && (!browserSpeech || preferPrivate || micMenu);
     const canPrivate = usePrivateDictation(askPrivate);
     const engine = inCall
         ? null
-        : dictationEngine({ browser: browserSpeech, private: canPrivate, preferPrivate, appsOff: Boolean(appsOff) });
+        : dictationEngine({
+              browser: browserSpeech,
+              private: canPrivate,
+              preferPrivate,
+              appsOff: Boolean(appsOff)
+          });
     /** The "Private dictation" switch is in the mic menu: there is a choice. */
     const privateSwitch = browserSpeech && canPrivate;
     const dictation = useDictation({
@@ -779,10 +795,11 @@ export function Composer({
             setRefused(
                 [
                     t("composer.refused.recordingTooBig", { limit: rules.maxAttachmentMib }),
-                    fixedLimits ? "" : t("composer.refused.raise")
+                    raiseNote
                 ]
                     .filter(Boolean)
-                    .join(" ")
+                    .join(" "),
+                true
             );
             return;
         }
@@ -1105,7 +1122,15 @@ export function Composer({
                 ...(viewOnce.length > 0 ? { viewOnce } : {})
             });
         } else {
-            const outcome = await onSend(words, sending, undefined, hidden, staying, undefined, translation);
+            const outcome = await onSend(
+                words,
+                sending,
+                undefined,
+                hidden,
+                staying,
+                undefined,
+                translation
+            );
             // Refused (slow mode, a mute, a sealed send turned down): the words go back in the box with
             // why, never lost with the refusal - unless something new was typed there meanwhile.
             if (outcome && outcome.error !== undefined && !outcome.cancelled) {
@@ -1283,11 +1308,15 @@ export function Composer({
         return accepted.length;
     };
 
+    // Inside a conversation that takes files dropped anywhere over it, the
+    // conversation is the target and hands them here; the box takes them on its
+    // own only where it stands alone.
+    const inDropArea = useFileDropSink((dropped) => void stage(dropped), !disabled);
     const { over: dropping, dropProps } = useFileDrop({
         onFiles: (dropped) => void stage(dropped),
         // Not off where files are not allowed: the drop still lands here, so
         // the composer can say why it took nothing.
-        disabled
+        disabled: disabled || inDropArea
     });
 
     /** Swap one staged file for another, in its place and keeping its marks. */
@@ -1361,11 +1390,17 @@ export function Composer({
         const tooBig = media.find((one) => one.file.size > maxBytes);
         if (tooBig) {
             setRefused(
-                t("composer.refused.tooBig", {
-                    name: tooBig.file.name,
-                    size: (tooBig.file.size / (1024 * 1024)).toFixed(1),
-                    limit: rules.maxAttachmentMib
-                })
+                [
+                    t("composer.refused.tooBig", {
+                        name: tooBig.file.name,
+                        size: (tooBig.file.size / (1024 * 1024)).toFixed(1),
+                        limit: rules.maxAttachmentMib
+                    }),
+                    raiseNote
+                ]
+                    .filter(Boolean)
+                    .join(" "),
+                true
             );
             return;
         }
@@ -1416,7 +1451,7 @@ export function Composer({
             );
             if (alsoLarge.length > 0)
                 notes.push(t("composer.refused.tooBigOthers", { count: alsoLarge.length }));
-            if (!fixedLimits) notes.push(t("composer.refused.raise"));
+            if (raiseNote) notes.push(raiseNote);
         }
         if (accepted.length < small.length) {
             notes.push(
@@ -1425,7 +1460,7 @@ export function Composer({
                     : t("composer.refused.tooMany", { count: rules.maxAttachments })
             );
         }
-        setRefused(notes.join(" "));
+        setRefused(notes.join(" "), Boolean(large));
         // Asked once per pick and forgotten by the app as it answers, so a file
         // pasted afterwards is not taken for one from the camera.
         const source = lastPickSource();
@@ -1562,9 +1597,33 @@ export function Composer({
             )}
 
             {(refused || voice.error) && (
-                <p role="alert" className="mb-2 text-xs text-danger">
-                    {refused || voice.error}
-                </p>
+                <div
+                    role="alert"
+                    className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                >
+                    <span className="min-w-0 flex-[1_1_16rem] text-danger">
+                        {refused || voice.error}
+                    </span>
+                    {refused && refusal.oversize && raiseLimitHref && !fixedLimits ? (
+                        <Link
+                            href={raiseLimitHref}
+                            className="shrink-0 font-medium text-foreground underline-offset-2 hover:underline"
+                        >
+                            {t("composer.raiseLimit")}
+                        </Link>
+                    ) : null}
+                    <button
+                        type="button"
+                        aria-label={t("composer.dismissNotice")}
+                        onClick={() => {
+                            setRefused("");
+                            voice.dismissError();
+                        }}
+                        className="ms-auto -m-2 flex size-11 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground sm:size-7 sm:-m-1"
+                    >
+                        <X className="size-3.5" />
+                    </button>
+                </div>
             )}
 
             {moderationHold &&
@@ -1848,7 +1907,7 @@ export function Composer({
                         // Grows with what is written, up to a part of the screen, and
                         // scrolls after that: a long message on a phone must not push
                         // the conversation it answers out of sight.
-                        className="max-h-[min(16rem,40dvh)] overflow-y-auto overscroll-contain"
+                        className="max-h-[min(16rem,40dvh)] overflow-y-auto overflow-x-hidden overscroll-contain"
                         value={body}
                         reveal={reveal}
                         insert={handed}

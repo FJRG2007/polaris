@@ -824,7 +824,9 @@
         "replace": "Reemplazar",
         "replaceNamed": "Reemplazar {name}",
         "notSentYet": "Aún sin enviar",
-        "dropToAttach": "Suelta aquí"
+        "dropToAttach": "Suelta aquí",
+        "raiseLimit": "Subir límite",
+        "dismissNotice": "Cerrar"
     },
     "sidebar": {
         "listLoadFailed": "No se pudieron cargar tus conversaciones. Reintentando.",
