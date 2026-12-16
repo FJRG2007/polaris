@@ -132,6 +132,7 @@ export async function ensureOwnProtection(): Promise<OwnProtection> {
         await ensureDefaultDestinations(ownerId);
         const destinationId = await destinationFor(ownerId, decision.target);
         const resource = await protectResource(ownerId, { target: { kind: "polaris-database" } });
+        // enigma:allow-query-in-loop - runs once: this branch returns, so only the first admin that needs a plan reaches it.
         const known = await prisma.backupPlan.findFirst({
             where: { ownerId, name: OWN_PLAN_NAME },
             select: { id: true }

@@ -407,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn recognises_the_kernel_lines_of_a_dying_nvme() {
+    fn recognizes_the_kernel_lines_of_a_dying_nvme() {
         for line in [
             "nvme0n1: I/O Cmd(0x2) @ LBA 12345, 8 blocks, I/O Error (sct 0x2 / sc 0x81) MORE DNR",
             "critical medium error, dev nvme0n1, sector 12345 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2",
