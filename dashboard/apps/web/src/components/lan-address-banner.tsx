@@ -6,8 +6,8 @@
  * Shown on every screen to whoever manages the system for a week after a move,
  * because bookmarks, phones and other devices still point at the old address and
  * the person who has to fix that is the one reading this. Carries both addresses
- * that keep working, ready to copy. Dismissed per move, for the account, on every device. Shown
- * the moment a move is recorded, not on the next poll.
+ * that keep working, ready to copy. Dismissed per move, for the account, on
+ * every device. Shown the moment a move is recorded, not on the next poll.
  */
 
 import { Network, X } from "lucide-react";
