@@ -704,7 +704,18 @@ export function screenTuning(
     // size instead is how a 1080p share reached a viewer with a fast
     // connection at 540p (BUG-0036). A game is the exception, and it is caught
     // by what the encoder does with it rather than guessed (BUG-0161).
-    return { hint: motion ? "motion" : "detail", preference: "maintain-resolution" };
+    //
+    // The exception is a share still on the top of its ladder, sent at 30 fps or
+    // more: held to every pixel it overshoots its allowance on any picture that
+    // moves, and the encoder answers by dropping nearly all the frames - the
+    // slideshow of a film or an animated page watched through a call (BUG-0407).
+    // `balanced` lets the encoder give up some size as well as frames, only
+    // while it is actually overused, so a still page, which never overuses it,
+    // stays at its full size and sharp. A screen auto has brought down keeps
+    // `detail` and every pixel.
+    return motion
+        ? { hint: "motion", preference: "balanced" }
+        : { hint: "detail", preference: "maintain-resolution" };
 }
 
 /** One entry of a shared screen's stats report, narrowed to what
