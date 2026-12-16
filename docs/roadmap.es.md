@@ -226,8 +226,9 @@ Fuente: [docs/deploy-roadmap.md](deploy-roadmap.md)
   balanceo y proxies TCP; entornos y variables compartidas; logs, métricas,
   comprobaciones de salud y alarmas; copias y autoescalado en un servidor;
   bases de datos gestionadas con copias, restauración y actualizaciones;
-  servidores remotos por SSH; notificaciones, permisos, estimaciones de uso y
-  coste, una API y un CLI.
+  servidores remotos por SSH con detección de discos que fallan y los propios
+  datos de Polaris respaldados fuera de un disco local que falla por defecto;
+  notificaciones, permisos, estimaciones de uso y coste, una API y un CLI.
 - **Siguiente, en el orden que sugiere el archivo:** despliegues sin corte para
   servicios con un puerto publicado; un comando previo al despliegue y luego
   reutilizar la caché de build; desplegar desde un archivo Compose del

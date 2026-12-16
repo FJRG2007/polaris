@@ -599,6 +599,36 @@
         "movedBody": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router.",
         "movedBodyDns": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. El filtro de red también se movió: los dispositivos que usan {from} como servidor DNS necesitan {to} ahora. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router."
     },
+    "diskHealth": {
+        "thisServer": "Este servidor",
+        "criticalTitle": "Un disco de {server} está fallando",
+        "warningTitle": "Un disco de {server} necesita atención",
+        "actCritical": "Haz una copia ahora y cambia el disco. Polaris ya está copiando sus propios datos fuera de esta máquina; comprueba que también se copian los datos de tus servicios.",
+        "actCriticalLocal": "Haz una copia ahora y cambia el disco. Polaris está copiando sus propios datos, pero solo a este mismo disco: añade un NAS como destino en Copias para que una copia sobreviva.",
+        "actCriticalNoBackup": "Haz ahora una copia de lo que corre en él y cambia el disco antes de que deje de responder.",
+        "actWarning": "Planifica cambiar el disco y guarda una copia de lo que contiene.",
+        "finding": {
+            "smartFailed": "{disk} indica que está fallando.",
+            "nvmeCritical": "{disk} lanzó un aviso crítico propio (código {value}).",
+            "spareLow": "{disk} casi no tiene capacidad de reserva ({value}%), así que ya no puede repararse.",
+            "mediaErrors": "{disk} tiene datos que no pudo leer bien ({value} errores).",
+            "wornOut": "{disk} ha gastado el {value}% de su vida útil.",
+            "wearHigh": "{disk} ha gastado el {value}% de su vida útil y habrá que cambiarlo pronto.",
+            "badSectors": "{disk} tiene {value} zonas dañadas que no puede leer.",
+            "remappedSectors": "{disk} ha sustituido {value} zonas dañadas por otras de reserva.",
+            "hot": "{disk} está demasiado caliente.",
+            "kernelErrors": "El sistema registró {value} lecturas o escrituras fallidas en un disco.",
+            "kernelResets": "El sistema tuvo que reiniciar {value} veces la conexión con un disco.",
+            "filesystemErrors": "Los archivos de {disk} registraron {value} errores.",
+            "readOnly": "{disk} pasó a solo lectura por errores del disco, así que no se puede guardar nada."
+        }
+    },
+    "ownBackup": {
+        "createdTitle": "Polaris ahora se copia a sí mismo cada día",
+        "createdBody": "Ha encontrado {nas} y copia allí sus propios datos a diario, guardando las 14 últimas. Puedes cambiarlo en Copias.",
+        "proposeTitle": "Copia la copia de Polaris a tu NAS",
+        "proposeBody": "Las copias de Polaris se quedan en esta máquina, así que un disco que falla se las llevaria. {nas} está conectado: añádelo al plan en Copias."
+    },
     "deadContainers": {
         "title": "{count, plural, one {Polaris quitó un contenedor que no servía} other {Polaris quitó # contenedores que no servían}}",
         "line": "{name} - {feature}, {reason}",

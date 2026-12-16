@@ -406,9 +406,11 @@ Each app is enabled per account and per role.
   volumes, environment variables, logs, a terminal, a file browser and a domain.
   Public access through your own domain, a Cloudflare tunnel or DuckDNS.
 - **Servers** - enroll a machine over SSH with one generated command, then use its
-  terminal, files, metrics and Docker engine from here.
+  terminal, files, metrics and Docker engine from here. A failing disk is caught
+  early and raised to administrators.
 - **Containers** and **Backups** - what is running on every host, and scheduled
-  backups of it with restore.
+  backups of it with restore. Polaris backs its own data up to a connected NAS by
+  default, so a dying disk does not take it.
 - **Marketplace** - one-click installs: Polaris's own apps from Management >
   Polaris apps, other developers' software from Apps > Marketplace.
 - **Game servers** - Minecraft, ARK and FiveM, with worlds, mods, resources,

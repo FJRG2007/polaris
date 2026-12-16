@@ -340,6 +340,22 @@ export class HostdClient {
     }
 
     /**
+     * How the disks of the host are doing, as the daemon read them: NVMe health
+     * logs, kernel I/O errors, filesystem error counts. The report is returned as
+     * parsed JSON for `lib/disk-health` to validate; null from a daemon that
+     * predates the call, or whose reading did not finish.
+     */
+    public async hostDiskHealth(): Promise<unknown | null> {
+        const response = await this.call("GET", "/v1/host/disk-health");
+        if (response.status === 404 || response.status === 504) return null;
+        if (response.status !== 200) {
+            throw new Error(`hostd disk health reading failed (${response.status})`);
+        }
+        const parsed = JSON.parse(response.body) as { report?: unknown };
+        return parsed.report ?? null;
+    }
+
+    /**
      * The addresses on the host's own interfaces (the dashboard only sees its
      * docker bridge). Null from a daemon that predates the call.
      */
@@ -650,9 +666,15 @@ export class HostdClient {
         contextTar: Buffer,
         builder: "docker" | "nixpacks" = "docker",
         root = "",
-        options: { readonly target?: string; readonly buildArgs?: Readonly<Record<string, string>> } = {}
+        options: {
+            readonly target?: string;
+            readonly buildArgs?: Readonly<Record<string, string>>;
+        } = {}
     ): Promise<IncomingMessage> {
-        const args = options.buildArgs && Object.keys(options.buildArgs).length > 0 ? options.buildArgs : null;
+        const args =
+            options.buildArgs && Object.keys(options.buildArgs).length > 0
+                ? options.buildArgs
+                : null;
         return this.callStream("POST", "/v1/deploy/build", contextTar, {
             // Only sent when set: a daemon too old to read them ignores them, and the
             // caller checks its capability before asking for either.
@@ -871,11 +893,14 @@ export class HostdClient {
     }
 
     /** Create an interactive exec in a container; returns the exec id. */
-    public async execCreate(spec: {
-        container: string;
-        cmd: string[];
-        tty?: boolean;
-    }, options?: CallOptions): Promise<string> {
+    public async execCreate(
+        spec: {
+            container: string;
+            cmd: string[];
+            tty?: boolean;
+        },
+        options?: CallOptions
+    ): Promise<string> {
         const response = await this.call("POST", "/v1/deploy/exec/create", JSON.stringify(spec), {
             idleMs: EXEC_OPEN_MS,
             ...options
@@ -928,7 +953,11 @@ export class HostdClient {
             const onClose = (): void => fail(new Error("hostd closed the exec before it started"));
             const onTimeout = (): void => fail(new Error("hostd did not start the exec in time"));
             const onAbort = (): void =>
-                fail(options?.signal?.reason instanceof Error ? options.signal.reason : new Error("aborted"));
+                fail(
+                    options?.signal?.reason instanceof Error
+                        ? options.signal.reason
+                        : new Error("aborted")
+                );
             socket.once("error", onError);
             socket.once("close", onClose);
             socket.setTimeout(options?.idleMs ?? EXEC_OPEN_MS);
@@ -952,7 +981,8 @@ export class HostdClient {
                 buffer = Buffer.concat([buffer, chunk]);
                 const end = buffer.indexOf("\r\n\r\n");
                 if (end === -1) {
-                    if (buffer.length > 16 * 1024) fail(new Error("hostd exec start header too large"));
+                    if (buffer.length > 16 * 1024)
+                        fail(new Error("hostd exec start header too large"));
                     return;
                 }
                 socket.off("data", onData);
@@ -1033,7 +1063,8 @@ export class HostdClient {
                 // than leaving it pending with nothing left to resolve it.
                 res.on("error", reject);
                 res.on("close", () => {
-                    if (!res.complete) reject(new Error(`hostd ${path} ended before its answer did`));
+                    if (!res.complete)
+                        reject(new Error(`hostd ${path} ended before its answer did`));
                 });
             });
             req.setTimeout(options?.idleMs ?? CALL_IDLE_MS, () =>

@@ -49,6 +49,7 @@
     "dashboard/apps/web/src/app/api/deck/authorize/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
     "dashboard/apps/web/src/app/api/deploy/automations/[id]/[token]/route.ts": "deploy automation hook: capability URL, limited per address",
     "dashboard/apps/web/src/app/api/disk-alerts/route.ts": "poll answered by an action that returns nothing unless the caller manages the instance",
+    "dashboard/apps/web/src/app/api/disk-health/route.ts": "poll answered by an action that returns nothing unless the caller manages the instance",
     "dashboard/apps/web/src/app/api/extension/authorize/claim/route.ts": "browser extension polling its connection request: answers only with the secret it was given, spent on first claim, limited per address",
     "dashboard/apps/web/src/app/api/extension/authorize/route.ts": "browser extension asking to connect: returns a code worth nothing until a signed-in person approves it, limited per address",
     "dashboard/apps/web/src/app/api/guest-call/route.ts": "poll answered by an action that resolves the caller's own seat in the call",
