@@ -39,6 +39,7 @@ import { MusicWatcher } from "./media-detect";
 import { installedGames, lastListedApps } from "./launcher-apps";
 import { gameKinds, gameKindsRevision, onGameKindsChange } from "./game-kinds";
 import { showNotice } from "./notices";
+import { forgetHandoffTickets, keepHandoffTickets as persistHandoffTickets, loadHandoffTickets } from "./handoff-ticket-store";
 import { forgetIpAccess, ipAccessEntries, keepIpAccess } from "./ip-access-store";
 import { domainReplySchema, domainToOffer, IP_ACCESS_PATH, ipAccessHeaderFor, ipAccessPinScope, parseAccessLink, redeemReplySchema, type AccessLink } from "@/shared/access-link";
 import { dropApiKey } from "./key-flow";
@@ -360,6 +361,9 @@ function moveTo(window: BrowserWindow, to: string | null, from = window.webConte
     const primary = current;
     if (!primary) return;
     const origin = to ?? primary;
+    // After a restart the page has not handed any over yet, and the usual address
+    // may be the one that is gone: the ones kept from the last run are used.
+    if (to) handoffTickets ??= loadHandoffTickets(primary);
     if (to) {
         alternate = to;
         watchForPrimary(window);
@@ -422,7 +426,9 @@ function keepHandoffTickets(window: BrowserWindow): void {
         .executeJavaScript(`sessionStorage.getItem(${JSON.stringify(HANDOFF_STORAGE_KEY)})`)
         .then((raw: unknown) => {
             const read = readHandoffTickets(raw);
-            if (read) handoffTickets = read;
+            if (!read) return;
+            handoffTickets = read;
+            if (current) persistHandoffTickets(current, read);
         })
         .catch(() => undefined);
 }
@@ -1204,6 +1210,7 @@ function removeServer(origin: string): Outcome {
         setServerAddress(null);
         current = null;
         handoffTickets = null;
+        forgetHandoffTickets();
         void runner().use(null);
         dropAlternate();
         leaveServer();

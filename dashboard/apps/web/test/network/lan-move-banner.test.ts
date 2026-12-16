@@ -89,3 +89,25 @@ describe("lanMoveLinks", () => {
         ).toEqual(["https://10.0.0.5", "http://nas.local"]);
     });
 });
+
+describe("when the banner is shown", () => {
+    const move = { to: "192.168.10.142", at: "2026-12-16T10:00:00.000Z" };
+
+    it("shows a move nobody has dismissed", async () => {
+        const { lanMoveShown } = await import("@/lib/lan-move-visibility");
+        expect(lanMoveShown({ move, dismissedAt: null, hostname: "polaris.local" })).toBe(true);
+    });
+
+    it("stays hidden once this move was dismissed, and returns for the next", async () => {
+        const { lanMoveShown } = await import("@/lib/lan-move-visibility");
+        expect(lanMoveShown({ move, dismissedAt: move.at, hostname: null })).toBe(false);
+        const next = { to: "192.168.20.5", at: "2026-12-17T10:00:00.000Z" };
+        expect(lanMoveShown({ move: next, dismissedAt: move.at, hostname: null })).toBe(true);
+    });
+
+    it("is not shown to somebody already at the new address", async () => {
+        const { lanMoveShown } = await import("@/lib/lan-move-visibility");
+        expect(lanMoveShown({ move, dismissedAt: null, hostname: "192.168.10.142" })).toBe(false);
+        expect(lanMoveShown({ move: null, dismissedAt: null, hostname: null })).toBe(false);
+    });
+});

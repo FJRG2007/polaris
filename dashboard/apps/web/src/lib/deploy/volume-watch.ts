@@ -37,7 +37,9 @@ import {
 import { DeviceNotConfirmed } from "@/lib/storage-whereabouts/follow";
 import { diagnoseShare, mountSourceHost, sharingPort, type ShareCause } from "@/lib/storage/share-reach";
 
-const FIRST_PASS_MS = 90_000;
+// Soon after boot: Docker's own restart policy may have started a service before
+// its share was mounted, and until this pass it writes to the machine's own disk.
+const FIRST_PASS_MS = 15_000;
 const WATCH_INTERVAL_MS = 3 * 60_000;
 /** A NAS that is off holds a mount call for as long as the kernel's connect
  *  retries take; the pass moves on rather than waiting it out. */
@@ -208,6 +210,12 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
     for (const app of apps) {
         const lost = app.volumes.filter((volume) => unreachable.has(volume.connectionId));
         if (lost.length > 0) {
+            // Held, not left running: a service whose share is missing is either
+            // bound to an empty folder on this machine's disk, where whatever it
+            // writes would never reach the share, or to a mount that does not
+            // answer. Stopped, it does neither; it is started again below when
+            // the share answers.
+            await hold(ports, app);
             const causes = lost.map((volume) => unreachable.get(volume.connectionId) ?? null);
             // One cause only when every lost share agrees on it.
             const cause = causes.every((each) => each === causes[0]) ? causes[0]! : null;
@@ -226,6 +234,15 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
                 await say(app, "unreachable", refused, "not-confirmed", device);
             }
             continue;
+        }
+        // Held earlier because its share was missing, and the share is back.
+        await recall(app.id);
+        if (told.get(app.id) === "unreachable" && !restarted.has(app.id)) {
+            try {
+                await ports.container(container, "start");
+            } catch (error) {
+                console.error(`polaris: could not start ${app.slug} after its share came back:`, error);
+            }
         }
         if (await answers(ports, container, app)) {
             // Restarted onto the share a moment ago, which said so already.
@@ -249,6 +266,16 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
         } else {
             await say(app, "detached", app.volumes);
         }
+    }
+}
+
+/** Stop a service whose share is not there. Never throws. */
+async function hold(ports: RuntimePorts, app: Watched): Promise<void> {
+    const container = deployReleases.serviceRef(app.projectSlug, app.slug, app.id).name;
+    try {
+        await ports.container(container, "stop");
+    } catch (error) {
+        console.error(`polaris: could not hold ${app.slug} while its storage is away:`, error);
     }
 }
 

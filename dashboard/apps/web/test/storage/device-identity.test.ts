@@ -16,6 +16,7 @@ import {
     guidIsName,
     mergeIdentity,
     neighbourhoodOf,
+    searchSpace,
     normalizeMac,
     readRemembered
 } from "@/lib/storage-whereabouts/identity";
@@ -133,6 +134,22 @@ describe("the pieces", () => {
         expect(order).not.toContain("10.0.1.129");
         expect(order).not.toContain("10.0.1.0");
         expect(order).not.toContain("10.0.1.255");
+    });
+
+    it("looks on the networks the server is on now, the old one last", () => {
+        const order = searchSpace("192.168.1.221", ["192.168.10.142"]);
+        // The same lease number on the new range is the first thing asked.
+        expect(order[0]).toBe("192.168.10.221");
+        expect(order).toContain("192.168.1.220");
+        expect(order).not.toContain("192.168.1.221");
+        expect(order).not.toContain("192.168.10.142");
+        expect(order.filter((ip) => ip.startsWith("192.168.10."))).toHaveLength(253);
+    });
+
+    it("falls back to the old network when the server's addresses are unknown", () => {
+        expect(searchSpace("10.0.1.129", [])).toHaveLength(253);
+        expect(searchSpace("10.0.1.129", []).every((ip) => ip.startsWith("10.0.1."))).toBe(true);
+        expect(searchSpace("8.8.8.8", [])).toEqual([]);
     });
 
     it("never sweeps a public network", () => {

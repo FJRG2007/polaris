@@ -51,6 +51,8 @@ export interface FollowedRow {
 export interface Network {
     probe(address: string, fast: boolean): Promise<SmbProbeResult>;
     neighbours(): Promise<NeighbourTable>;
+    /** Every LAN address this server holds now; the networks to look on. */
+    lanAddresses?(): Promise<readonly string[]>;
 }
 
 const realNetwork: Network = {
@@ -61,7 +63,9 @@ const realNetwork: Network = {
                 ? { connectTimeoutMs: 700, timeoutMs: 3_000 }
                 : { connectTimeoutMs: 2_500, timeoutMs: 6_000 }
         ),
-    neighbours: () => readNeighbourTable()
+    neighbours: () => readNeighbourTable(),
+    lanAddresses: async () =>
+        (await import("@/lib/host-address")).getHostLanIps().catch((): string[] => [])
 };
 
 let network: Network = realNetwork;
@@ -414,7 +418,11 @@ async function search(connectionId: string, signal: AbortSignal): Promise<Search
         stranger = identity;
     }
 
-    const neighbourhood = new Set(who.neighbourhoodOf(address));
+    // Where it is looked for: the networks this server is on NOW, then the one
+    // it was last seen on. A moved LAN (new router, another range) leaves the
+    // old /24 empty, and a device is never on a network its neighbor is not.
+    const current = await (network.lanAddresses?.() ?? Promise.resolve([])).catch(() => []);
+    const neighbourhood = new Set(who.searchSpace(address, current));
 
     // The host's table, by hardware address: free, and right whenever the host
     // has spoken to the device since it moved.
@@ -422,7 +430,7 @@ async function search(connectionId: string, signal: AbortSignal): Promise<Search
     if (provable && remembered.mac) {
         for (const [ip, mac] of table) {
             if (signal.aborted) return { kind: "unsupported" };
-            if (mac !== remembered.mac || ip === address || !neighbourhood.has(ip)) continue;
+            if (mac !== remembered.mac || ip === address || !isLocalAddress(ip)) continue;
             const seen = await observe(ip, { table });
             if (!seen.answered) continue;
             const { verdict, identity } = await judge(remembered, ip, seen.identity, table);

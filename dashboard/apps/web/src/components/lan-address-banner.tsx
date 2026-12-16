@@ -6,7 +6,7 @@
  * Shown on every screen to whoever manages the system for a week after a move,
  * because bookmarks, phones and other devices still point at the old address and
  * the person who has to fix that is the one reading this. Carries both addresses
- * that keep working, ready to copy. Dismissed per move, in this browser. Shown
+ * that keep working, ready to copy. Dismissed per move, for the account, on every device. Shown
  * the moment a move is recorded, not on the next poll.
  */
 
@@ -17,7 +17,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useLiveRead } from "@/components/use-live-resource";
 import { useNoticeFrames } from "@/components/use-notice-frames";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { lanAddressMoveAction } from "@/app/(app)/lan-address-actions";
+import { lanMoveShown } from "@/lib/lan-move-visibility";
+import { dismissLanMoveAction, lanAddressMoveAction } from "@/app/(app)/lan-address-actions";
 
 /** A move is rare; once every few minutes is plenty to notice one. */
 const REFRESH_MS = 5 * 60_000;
@@ -43,10 +44,19 @@ export function LanAddressBanner() {
         intervalMs: REFRESH_MS
     });
     useNoticeFrames("lan", refresh);
-    if (!move || dismissed === move.at) return null;
+    if (
+        !move ||
+        !lanMoveShown({
+            move,
+            dismissedAt: dismissed,
+            hostname: typeof window === "undefined" ? null : window.location.hostname
+        })
+    )
+        return null;
 
     const dismiss = () => {
         setDismissed(move.at);
+        void dismissLanMoveAction(move.at).catch(() => undefined);
         try {
             localStorage.setItem(DISMISSED, move.at);
         } catch {

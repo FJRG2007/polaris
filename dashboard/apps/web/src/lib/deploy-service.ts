@@ -2192,6 +2192,11 @@ export async function privateDomainsForHost(
     });
 }
 
+/** Why a deploy or start is refused while a share cannot be mounted. */
+export function shareMissingMessage(storage: string): string {
+    return `The storage ${storage} behind this service's volumes is not reachable, so the service was not started: it would write to an empty folder on this server instead. Polaris starts it again as soon as the storage answers.`;
+}
+
 /**
  * Re-establish NAS volume mounts on server startup, so a NAS-backed volume keeps
  * behaving like a real docker volume across a host reboot. A nas volume binds onto
@@ -3263,11 +3268,21 @@ async function buildAppPlan(
                 .map((volume) => volume.connectionId as string)
         )
     ];
-    const mounts = (
-        await Promise.all(
-            nasConnectionIds.map((id) => resolveMountTarget(id, ownerId).catch(() => null))
-        )
-    ).filter((mount): mount is NonNullable<typeof mount> => mount !== null);
+    // A share that cannot be resolved (its device is away, or is not the one the
+    // connection remembers) is a refusal, never a deploy without the mount: the
+    // volume would bind onto an empty folder on this machine's own disk.
+    const mounts = await Promise.all(
+        nasConnectionIds.map(async (id) => {
+            const mount = await resolveMountTarget(id, ownerId).catch(() => null);
+            if (!mount) {
+                const named = await prisma.storageConnection
+                    .findUnique({ where: { id }, select: { name: true } })
+                    .catch(() => null);
+                throw new Error(shareMissingMessage(named?.name ?? id));
+            }
+            return mount;
+        })
+    );
 
     const replaced =
         cutover && app.currentDeploymentId && app.currentDeploymentId !== release.id

@@ -236,6 +236,38 @@ export function neighbourhoodOf(address: string): string[] {
     return order.map((last) => `${prefix}.${last}`);
 }
 
+/** The same /24, plus every /24 the server is on now. Where a device is looked
+ *  for after its address stopped answering: the network may have been replaced
+ *  (a new router, another range), so the old /24 alone finds nothing. For each
+ *  last octet nearest the old one first, every subnet in turn - a NAS that kept
+ *  its lease number on a new range is the first thing asked. The server's own
+ *  addresses are never asked. Falls back to the old /24 when the server's
+ *  addresses are not known. Pure. */
+export function searchSpace(stored: string, current: readonly string[]): string[] {
+    const nets = new Set<string>();
+    const own = new Set(current);
+    for (const ip of current) if (isLocalAddress(ip)) nets.add(ip.split(".").slice(0, 3).join("."));
+    if (isLocalAddress(stored)) nets.add(stored.split(".").slice(0, 3).join("."));
+    if (nets.size === 0) return [];
+    const base = Number(stored.split(".")[3] ?? 1) || 1;
+    const octets: number[] = [];
+    for (let step = 0; step < 255; step += 1) {
+        if (base + step <= 254) octets.push(base + step);
+        if (step > 0 && base - step >= 1) octets.push(base - step);
+    }
+    // The stored /24 goes last: it just stopped answering at its own address.
+    const storedNet = stored.split(".").slice(0, 3).join(".");
+    const ordered = [...nets].sort((a, b) => Number(a === storedNet) - Number(b === storedNet));
+    const out: string[] = [];
+    for (const octet of octets) {
+        for (const net of ordered) {
+            const ip = `${net}.${octet}`;
+            if (ip !== stored && !own.has(ip)) out.push(ip);
+        }
+    }
+    return out;
+}
+
 /** How a device is named to a person: its name when it gave one, else its
  *  hardware address, else nothing. */
 export function deviceLabel(identity: DeviceIdentity | null | undefined): string | null {
