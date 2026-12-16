@@ -119,8 +119,9 @@ describe("the share explorer", () => {
     it("heads the listing in Spanish once there is something in it", async () => {
         listing([
             {
-                name: "playa.jpg",
-                path: "playa.jpg",
+                // A document: a folder of only photos opens in the photo layout, with no header.
+                name: "informe.pdf",
+                path: "informe.pdf",
                 kind: "file",
                 size: "2048",
                 modifiedAt: "2026-09-01T10:00:00Z",

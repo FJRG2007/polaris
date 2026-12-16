@@ -495,8 +495,8 @@ pub fn apply(legs: &[LegSpec]) -> Result<Report, String> {
     let all = host_nets()?;
     let host: Vec<HostNet> = all
         .iter()
+        .filter(|&net| managed_vlan(&net.iface).is_none())
         .cloned()
-        .filter(|net| managed_vlan(&net.iface).is_none())
         .collect();
     let want = validate(legs, &host)?;
     let present = parse_managed_links(&ip(&["-o", "link", "show"])?);

@@ -99,7 +99,7 @@ function Body({
                     </span>
                 </div>
             </header>
-            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4">
                 <ClientActions routerId={routerId} client={client} onChanged={onChanged} />
                 <Section title={t("devices.detail.identity")}>
                     <Row label={t("devices.detail.name")}>
