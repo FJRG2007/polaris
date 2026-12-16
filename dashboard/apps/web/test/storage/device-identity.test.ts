@@ -137,13 +137,13 @@ describe("the pieces", () => {
     });
 
     it("looks on the networks the server is on now, the old one last", () => {
-        const order = searchSpace("192.168.1.221", ["192.168.10.142"]);
+        const order = searchSpace("10.10.0.221", ["10.20.0.142"]);
         // The same lease number on the new range is the first thing asked.
-        expect(order[0]).toBe("192.168.10.221");
-        expect(order).toContain("192.168.1.220");
-        expect(order).not.toContain("192.168.1.221");
-        expect(order).not.toContain("192.168.10.142");
-        expect(order.filter((ip) => ip.startsWith("192.168.10."))).toHaveLength(253);
+        expect(order[0]).toBe("10.20.0.221");
+        expect(order).toContain("10.10.0.220");
+        expect(order).not.toContain("10.10.0.221");
+        expect(order).not.toContain("10.20.0.142");
+        expect(order.filter((ip) => ip.startsWith("10.20.0."))).toHaveLength(253);
     });
 
     it("falls back to the old network when the server's addresses are unknown", () => {

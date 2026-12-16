@@ -90,7 +90,7 @@ function network() {
             const { mac: _mac, ...smb } = found;
             return { ok: true, identity: smb };
         },
-        neighbours: async () => new Map(table)
+        neighbors: async () => new Map(table)
     });
 }
 
@@ -248,7 +248,7 @@ describe("a search past its deadline", () => {
                     const { mac: _mac, ...smb } = found;
                     return { ok: true, identity: smb };
                 },
-                neighbours: async () => new Map(table)
+                neighbors: async () => new Map(table)
             });
 
             const outcome = follow.searchFor(ID);

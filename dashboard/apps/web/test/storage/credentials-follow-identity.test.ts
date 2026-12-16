@@ -115,7 +115,7 @@ beforeEach(() => {
             const { mac: _mac, ...smb } = found;
             return { ok: true, identity: smb };
         },
-        neighbours: async () => new Map(table)
+        neighbors: async () => new Map(table)
     });
     row = {
         id: ID,

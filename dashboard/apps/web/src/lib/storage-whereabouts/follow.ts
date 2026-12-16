@@ -50,7 +50,7 @@ export interface FollowedRow {
 /** The network it reaches out on, so tests can stand in for it. */
 export interface Network {
     probe(address: string, fast: boolean): Promise<SmbProbeResult>;
-    neighbours(): Promise<NeighbourTable>;
+    neighbors(): Promise<NeighbourTable>;
     /** Every LAN address this server holds now; the networks to look on. */
     lanAddresses?(): Promise<readonly string[]>;
 }
@@ -63,7 +63,7 @@ const realNetwork: Network = {
                 ? { connectTimeoutMs: 700, timeoutMs: 3_000 }
                 : { connectTimeoutMs: 2_500, timeoutMs: 6_000 }
         ),
-    neighbours: () => readNeighbourTable(),
+    neighbors: () => readNeighbourTable(),
     lanAddresses: async () =>
         (await import("@/lib/host-address")).getHostLanIps().catch((): string[] => [])
 };
@@ -107,7 +107,7 @@ async function observe(
 > {
     const probe = await network.probe(address, options.fast ?? false);
     if (!probe.ok) return { answered: false, reason: probe.reason };
-    const table = options.table ?? (options.withMac ? await network.neighbours() : undefined);
+    const table = options.table ?? (options.withMac ? await network.neighbors() : undefined);
     const mac = table?.get(address);
     return {
         answered: true,
@@ -128,7 +128,7 @@ async function judge(
     if (first === "same" || identity.mac || !who.normalizeIdentity(remembered).mac) {
         return { verdict: first, identity };
     }
-    const mac = (table ?? (await network.neighbours())).get(address);
+    const mac = (table ?? (await network.neighbors())).get(address);
     if (!mac) return { verdict: first, identity };
     const withMac = who.normalizeIdentity({ ...identity, mac });
     return { verdict: who.compareIdentity(remembered, withMac), identity: withMac };
@@ -422,11 +422,11 @@ async function search(connectionId: string, signal: AbortSignal): Promise<Search
     // it was last seen on. A moved LAN (new router, another range) leaves the
     // old /24 empty, and a device is never on a network its neighbor is not.
     const current = await (network.lanAddresses?.() ?? Promise.resolve([])).catch(() => []);
-    const neighbourhood = new Set(who.searchSpace(address, current));
+    const nearby = new Set(who.searchSpace(address, current));
 
     // The host's table, by hardware address: free, and right whenever the host
     // has spoken to the device since it moved.
-    let table = await network.neighbours();
+    let table = await network.neighbors();
     if (provable && remembered.mac) {
         for (const [ip, mac] of table) {
             if (signal.aborted) return { kind: "unsupported" };
@@ -441,7 +441,7 @@ async function search(connectionId: string, signal: AbortSignal): Promise<Search
     // Then the sweep: every address on the /24, nearest first, asked on 445.
     const answered: { address: string; identity: who.DeviceIdentity }[] = [];
     let found = false;
-    const queue = [...neighbourhood];
+    const queue = [...nearby];
     const worker = async () => {
         while (queue.length > 0 && !found && !signal.aborted) {
             const ip = queue.shift()!;
@@ -461,7 +461,7 @@ async function search(connectionId: string, signal: AbortSignal): Promise<Search
     // The sweep itself fills the host's table with everyone it reached, so it
     // is read again: a device whose GUID changed is still recognized by its
     // hardware address.
-    table = await network.neighbours();
+    table = await network.neighbors();
     if (provable) {
         for (const candidate of answered) {
             const { verdict, identity } = await judge(

@@ -4,7 +4,7 @@ vi.mock("electron", () => ({ app: { getPath: () => "" }, safeStorage: {} }));
 
 const { ticketsInDate } = await import("../../src/main/handoff-ticket-store");
 
-const SERVER = "https://192.168.1.142";
+const SERVER = "https://10.10.0.142";
 const text = (server: string, expiresAt: number) =>
     JSON.stringify({ server, tickets: { "https://polaris.local": { ticket: "t", expiresAt } } });
 
