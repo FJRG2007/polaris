@@ -80,7 +80,21 @@ A network or internet line added but not applied is kept in the browser (`plan-d
 offered back only over the plan it was made from, to the same account, for 30 days or until
 the router is removed, and marked "Not applied yet" in the list. Wi-Fi passwords are never
 kept there: the screen names the network whose password has to be typed again before Apply
-is offered (BUG-0412).
+is offered (BUG-0412). A draft dropped because the plan under it changed is announced on
+screen, not silently discarded.
+
+### Applying internet lines never cuts the line that carries them
+
+A lone DHCP line manages itself: with no other line to fail over to, Polaris leaves its
+lease's own default route in charge instead of writing one over it, so neither its DHCP
+client nor its routes are touched (`routesLine` in `lib/router/equipment/wan.ts`). A line
+leaving the plan keeps its own route until its replacement proves it has a lease to take
+over with, and Apply is refused first rather than removing the old route with nothing yet
+in its place (`takeover`). The confirmation names any change that would write to a line's
+DHCP client at all (`touchesDhcpClient`), since RouterOS does not document whether that
+renews the lease. The same "somebody turned `vlan-filtering` off" confirmation below applies
+here too: a WAN apply and a client's fixed IP ask before turning it back on, not only a
+network apply (`keepsFiltering` in `lib/router/equipment/network-service.ts`).
 
 ### The port to the access points, found automatically
 
