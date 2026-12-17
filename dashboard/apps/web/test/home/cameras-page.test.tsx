@@ -35,6 +35,8 @@ vi.mock("@/app/(app)/access-actions", () => ({
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
     listCamerasAction: () => listed(),
     liveCamerasAction: async () => ({ live: [] }),
+    machineOptionsAction: async () => ({ items: [], next: null }),
+    homeSettingsAction: async () => ({}),
     listCameraSetsAction: async () => ({ sets: [] }),
     listRoomsAction: async () => ({ rooms: [] }),
     listStorageOptionsAction: async () => ({ options: [] }),
@@ -136,6 +138,37 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+});
+
+describe("arriving from Connect devices with a camera make", () => {
+    it("opens the add form on that make's profile", async () => {
+        render(
+            <CamerasView canManage canControl openId={null} addVendor="tapo-cloud" header={null} />
+        );
+        await painted();
+        const dialog = await screen.findByRole("dialog");
+        expect(dialog.textContent).toContain("password for your TP-Link account");
+    });
+
+    it("opens nothing for a make it does not know, or for a visitor", async () => {
+        const { unmount } = render(
+            <CamerasView canManage canControl openId={null} addVendor="nonsense" header={null} />
+        );
+        await painted();
+        expect(screen.queryByRole("dialog")).toBeNull();
+        unmount();
+        render(
+            <CamerasView
+                canManage={false}
+                canControl={false}
+                openId={null}
+                addVendor="tapo-cloud"
+                header={null}
+            />
+        );
+        await painted();
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
 });
 
 describe("somebody who runs the house", () => {

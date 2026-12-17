@@ -402,6 +402,10 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
         "refusals.thinqCountry"
     ],
     [
+        "LG says the token's account is not in the country picked. Pick the country your LG account was made in, which can differ from where you are now, and connect again.",
+        "refusals.thinqCountryMismatch"
+    ],
+    [
         "LG refused the access token. It may have expired or been deleted. Make a new one and connect again.",
         "refusals.thinqToken"
     ],

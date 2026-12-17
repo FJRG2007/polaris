@@ -266,6 +266,11 @@ const SERVICE_IMAGES: Record<string, string> = {
     // LG's mark as a CC0 vector, in the brand color LG's own brand pages give
     // for it (A50034). LG's trademark, shown only to name the make.
     lg: "/logos/lg.svg",
+    // Tapo's own wordmark, the file tapo.com's header draws
+    // (static.tapo.com/res/new-home/tapo.svg), with only its layer ids taken
+    // out. Not in any vector registry. One flat brand blue (0069BF) that reads
+    // on both surfaces. TP-Link's trademark, shown only to name the make.
+    tapo: "/logos/tapo.svg",
     // The GREE+ app's own icon, the mark a Gree owner sees on their phone and the
     // one they look for in the list: Gree's corporate emblem is a different
     // shape. Taken from the app's Google Play listing (com.gree.greeplus,
