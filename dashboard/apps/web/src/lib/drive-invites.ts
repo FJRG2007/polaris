@@ -262,6 +262,8 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
     });
     if (!invite) return false;
     try {
+        // The level may have stopped taking invitations since this one was sent.
+        await assertShareAllowed(invite.connectionId, "invite");
         // Both or neither: a claim that left no share behind could never be
         // claimed again.
         const taken = await prisma.$transaction(async (tx) => {
@@ -271,6 +273,8 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
                 principalType: "user",
                 principalId: userId
             });
+            // It may have lapsed while this waited for the lock.
+            if (invite.lapsesAt.getTime() <= Date.now()) return false;
             const held = await standingRule(tx, invite.connectionId, invite.path, userId);
             if (held === "denied") return false;
             const share = joined(held, invite);

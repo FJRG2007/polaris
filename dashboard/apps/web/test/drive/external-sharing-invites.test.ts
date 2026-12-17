@@ -236,7 +236,7 @@ vi.mock("@/lib/drive-acl-service", async () => {
     return {
         lockDriveGrant: async () => state.whileLocking(),
         setDriveAcl: async (input: Written) => {
-            if (state.level !== "anyone" && state.level !== "guests") {
+            if (state.level === "members") {
                 throw new SharingBlockedError(state.level as "members", "account");
             }
             return setDriveAcl(input);
@@ -437,6 +437,28 @@ describe("claiming an invitation", () => {
         expect(state.invites[0]!.claimedAt).toBeNull();
         state.level = "anyone";
         expect(await claim()).toBe(1);
+    });
+
+    it("stays pending once the level stops taking invitations, though the person could be shared with", async () => {
+        state.primary.emailVerified = true;
+        state.level = "existing";
+        expect(await claim()).toBe(0);
+        expect(state.invites[0]!.claimedAt).toBeNull();
+        expect(setDriveAcl).not.toHaveBeenCalled();
+    });
+
+    it("grants nothing when it lapses while being claimed", async () => {
+        state.primary.emailVerified = true;
+        state.whileLocking = () => {
+            vi.useFakeTimers({ now: state.invites[0]!.lapsesAt, toFake: ["Date"] });
+        };
+        try {
+            expect(await claim()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(state.invites[0]!.claimedAt).toBeNull();
+        expect(setDriveAcl).not.toHaveBeenCalled();
     });
 });
 
