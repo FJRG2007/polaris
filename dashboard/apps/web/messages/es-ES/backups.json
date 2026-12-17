@@ -47,7 +47,8 @@
         "pause": "Pausar la programación",
         "open": "Abrir",
         "onDemandOnly": "Solo a demanda",
-        "noPlans": "Aún no hay planes: crea uno en Planes"
+        "noPlans": "Aún no hay planes: crea uno en Planes",
+        "actions": "Acciones"
     },
     "kinds": {
         "polarisDatabase": {
@@ -267,7 +268,7 @@
         "download": "Descargar la copia de {where}",
         "restoreFrom": "Restaurar desde {where}",
         "putBack": "Restaurar esta copia",
-        "kept": "Nunca",
+        "kept": "Sin fecha",
         "delete": "Eliminar esta copia",
         "deleteEverywhere": "Eliminar esta copia en todas partes",
         "noRestorePolaris": "Polaris funciona sobre esta base de datos, así que no se puede reescribir desde aquí. Descarga la copia y cárgala con Polaris parado.",
@@ -280,7 +281,34 @@
         "kind": "copia",
         "deleteOne": "Se borran todas sus copias: la de {where}. No se puede deshacer.",
         "deleteAll": "Se borran todas sus copias: las {count}. No se puede deshacer.",
-        "deleteConfirm": "Eliminar de todos"
+        "deleteNone": "Este intento no dejó ninguna copia. Se quita de la lista.",
+        "deleteConfirm": "Eliminar de todos",
+        "where": {
+            "local": "Este servidor",
+            "sourceLocal": "Junto al original"
+        },
+        "searchCopies": "Busca por dónde se guarda",
+        "filterCopies": "Filtrar copias",
+        "cuts": {
+            "all": "Todas",
+            "restorable": "Restaurables",
+            "partial": "Parciales",
+            "failed": "Fallidas",
+            "kept": "Sin fecha"
+        },
+        "noMatch": "Ninguna copia coincide.",
+        "selection": "Copias elegidas",
+        "selectAll": "Elegir todas las mostradas",
+        "selectNamed": "Elegir la copia del {when}",
+        "unfinished": "Escribiéndose",
+        "deleting": "Eliminándose",
+        "unfinishedHint": "Aún se está escribiendo y no se puede borrar todavía",
+        "downloadTitle": "Descargar esta copia",
+        "downloadFrom": "Descargar de {where}",
+        "bulkTitle": "¿Borrar {count, plural, one {# copia} other {# copias}}?",
+        "bulkBody": "Las {count} se quitan de todos los sitios donde se guardan. No se puede deshacer.",
+        "lastWarning": "Incluye la única copia que aún se puede restaurar. No quedará nada desde lo que restaurar.",
+        "skipped": "{count, plural, one {# copia aún se está escribiendo y se conservó.} other {# copias aún se están escribiendo y se conservaron.}}"
     },
     "page": {
         "title": "Copias",
@@ -379,6 +407,9 @@
         "besideSourceMove": "Las copias junto al origen no se pueden mover",
         "moveSameDestination": "Elige otro destino al que mover las copias",
         "alreadyMoving": "Esas copias ya se están moviendo",
-        "nothingToMove": "Ese destino no tiene copias que mover"
+        "alreadyRunning": "Ya se está haciendo una copia de esto",
+        "nothingToMove": "Ese destino no tiene copias que mover",
+        "lastRestorable": "Eso borraría la última copia que se puede restaurar",
+        "stoppedEarly": "Se detuvo antes de terminar"
     }
 }

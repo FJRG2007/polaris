@@ -82,6 +82,14 @@ export interface CopyRow {
     /** Written sealed under a backup key, rather than in the clear. */
     sealed: boolean;
     downloadable: boolean;
+    destinationKind: string;
+}
+
+/** What the copies table is cut by: the status filter and the order. */
+export interface PointCut {
+    status: "all" | "restorable" | "partial" | "failed" | "kept";
+    sort: "takenAt" | "sizeBytes" | "expiresAt";
+    direction: "asc" | "desc";
 }
 
 export interface PointRow {
@@ -91,6 +99,8 @@ export interface PointRow {
     status: string;
     sizeBytes: number;
     error: string | null;
+    restorable: boolean;
+    busy: boolean;
     copies: CopyRow[];
 }
 
@@ -109,7 +119,6 @@ export interface JobRow {
 
 export interface ResourceDetail {
     resource: ResourceRow;
-    points: PointRow[];
     jobs: JobRow[];
 }
 
