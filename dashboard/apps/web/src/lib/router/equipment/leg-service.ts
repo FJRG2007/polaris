@@ -97,10 +97,14 @@ export async function probeLegs(
     }
 }
 
-/** A network the host holds a leg on: its CIDR, and the host's own address on it. */
+/** A network the host holds a leg on: its CIDR, the host's own address on it,
+ *  its VLAN, and the name it was given on the router's screen (null where no
+ *  stored plan names it). */
 export interface LegNetwork {
     readonly network: string;
     readonly address: string;
+    readonly vlan: number;
+    readonly name: string | null;
 }
 
 /** The network an address and prefix sit on, written as a CIDR, or null for anything not IPv4. */
@@ -114,6 +118,28 @@ export function networkCidr(address: string, prefix: number): string | null {
     return `${[base >>> 24, (base >>> 16) & 255, (base >>> 8) & 255, base & 255].join(".")}/${prefix}`;
 }
 
+/** The names the stored router plans give their networks, keyed by VLAN and CIDR. */
+async function plannedNames(): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    try {
+        const [{ storedEquipment }, { storedPlan }] = await Promise.all([
+            import("./service"),
+            import("./network-service")
+        ]);
+        const routers = (await storedEquipment()).filter((one) => one.kind === "routeros");
+        for (const plan of await Promise.all(routers.map((one) => storedPlan(one.id)))) {
+            for (const network of plan.networks) {
+                const [base, bits] = network.cidr.split("/");
+                const cidr = networkCidr(base ?? "", Number(bits));
+                if (cidr) names.set(`${network.vlan} ${cidr}`, network.name);
+            }
+        }
+    } catch {
+        // A plan that cannot be read leaves the leg named by its VLAN alone.
+    }
+    return names;
+}
+
 /**
  * The networks the host holds a leg on, for a scan that has to look through
  * each of them: a datagram to one address of a leg gets out through the host
@@ -123,10 +149,16 @@ export function networkCidr(address: string, prefix: number): string | null {
 export async function legNetworks(): Promise<LegNetwork[]> {
     try {
         const report = await new HostdClient().networkLegs();
-        return (report?.legs ?? []).flatMap((leg) => {
+        const legs = (report?.legs ?? []).flatMap((leg) => {
             const network = networkCidr(leg.address, leg.prefix);
-            return network ? [{ network, address: leg.address }] : [];
+            return network ? [{ network, address: leg.address, vlan: leg.vlan }] : [];
         });
+        if (legs.length === 0) return [];
+        const names = await plannedNames();
+        return legs.map((leg) => ({
+            ...leg,
+            name: names.get(`${leg.vlan} ${leg.network}`) ?? null
+        }));
     } catch {
         return [];
     }

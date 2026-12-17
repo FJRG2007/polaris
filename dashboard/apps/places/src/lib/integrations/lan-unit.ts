@@ -17,7 +17,7 @@ import { isLocalAddress } from "@polaris/core";
 import { HomeError } from "../home-error";
 import { lookup } from "node:dns/promises";
 import { hostsInCidr } from "../discovery";
-import { DriverError } from "../drivers/contract";
+import { DriverError, type UnitNetwork } from "../drivers/contract";
 import { forbiddenAddress, forbiddenError } from "./lan-address";
 
 /** A typed address, as the IPv4 address it is, refused when it is one no unit
@@ -37,14 +37,24 @@ export async function unitAddressOf(typed: string): Promise<string> {
     return address;
 }
 
+type Leg = { network: string; address: string; vlan: number; name: string | null };
+
 /** The networks the host holds a leg on (`host.networkLegs`), none where there
  *  is no daemon, no leg, or a dashboard that predates the call. */
-async function legNetworks(): Promise<Array<{ network: string; address: string }>> {
+async function legNetworks(): Promise<Leg[]> {
     try {
         return (await host.networkLegs.legNetworks()) ?? [];
     } catch {
         return [];
     }
+}
+
+/** The part of a leg a scan looks through: the whole network when it is a /24
+ *  or narrower, else the /24 around the host's own address on it, so a leg
+ *  costs a scan no more than this server's own network does. */
+function scannedPart(leg: Pick<Leg, "network" | "address">): string | null {
+    const prefix = Number.parseInt(leg.network.split("/")[1] ?? "", 10);
+    return prefix >= 24 ? leg.network : networkOf(leg.address);
 }
 
 /** Every other address on this server's own /24 and on every network it holds
@@ -60,8 +70,9 @@ export async function subnetTargets(): Promise<string[]> {
     if (own)
         for (const address of hostsInCidr(`${own}/24`)) if (address !== own) targets.add(address);
     for (const leg of legs) {
-        for (const address of hostsInCidr(leg.network))
-            if (address !== leg.address) targets.add(address);
+        const part = scannedPart(leg);
+        if (!part) continue;
+        for (const address of hostsInCidr(part)) if (address !== leg.address) targets.add(address);
     }
     return [...targets];
 }
@@ -78,12 +89,15 @@ function inCidr(address: string, cidr: string): boolean {
     return Math.floor(number(address) / size) === Math.floor(number(base) / size);
 }
 
-/** A lookup from an address to the leg network it is on, as a CIDR, or null
- *  where it is on this server's own network: what a scan result says about
- *  where a unit is, only when that is somewhere else. Reads the legs once. */
-export async function legNetworkLookup(): Promise<(address: string) => string | null> {
+/** A lookup from an address to the leg network it is on, or null where it is
+ *  on this server's own network: what a scan result says about where a unit
+ *  is, only when that is somewhere else. Reads the legs once. */
+export async function legNetworkLookup(): Promise<(address: string) => UnitNetwork | null> {
     const legs = await legNetworks();
-    return (address) => legs.find((leg) => inCidr(address, leg.network))?.network ?? null;
+    return (address) => {
+        const leg = legs.find((one) => inCidr(address, one.network));
+        return leg ? { cidr: leg.network, vlan: leg.vlan, name: leg.name } : null;
+    };
 }
 
 /** The /24 an IPv4 address is on, written as a network ("192.168.1.0/24"), or

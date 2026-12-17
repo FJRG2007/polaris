@@ -14,7 +14,8 @@ import * as cloud from "@polaris-app/places/src/lib/integrations/midea-cloud";
 import * as protocol from "@polaris-app/places/src/lib/integrations/midea-protocol";
 
 /** The networks the host holds a leg on; the server's own LAN is not known here. */
-let legNetworks: Array<{ network: string; address: string }> = [];
+let legNetworks: Array<{ network: string; address: string; vlan: number; name: string | null }> =
+    [];
 vi.mock("@polaris/app-host", () => ({
     host: {
         hostAddress: { getHostLanIp: async () => null },
@@ -367,7 +368,7 @@ describe("what the driver says when it cannot", () => {
     });
 
     it("sends the scan to every address of the networks the host holds a leg on", async () => {
-        legNetworks = [{ network: "10.20.0.0/24", address: "10.20.0.2" }];
+        legNetworks = [{ network: "10.20.0.0/24", address: "10.20.0.2", vlan: 20, name: null }];
         await driver.mideaLanDriver.list(CREDENTIALS);
         const targets = scans[0]!;
         expect(targets).toContain("10.20.0.40");

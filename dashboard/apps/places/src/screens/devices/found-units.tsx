@@ -163,7 +163,15 @@ export function FoundUnits({
                                         </span>
                                         <span className="truncate font-mono text-[0.6875rem] text-muted-foreground">
                                             {unit.mac ?? t("connect.found.noMac")} - {unit.address}
-                                            {unit.network ? ` - ${unit.network}` : ""}
+                                            {unit.network && (
+                                                <span title={unit.network.cidr}>
+                                                    {" - "}
+                                                    {unit.network.name ??
+                                                        t("connect.found.vlan", {
+                                                            vlan: unit.network.vlan
+                                                        })}
+                                                </span>
+                                            )}
                                         </span>
                                     </span>
                                 </button>

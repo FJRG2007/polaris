@@ -330,7 +330,15 @@ export interface DiscoveredUnit {
      *  neighbor table said. */
     readonly mac: string | null;
     readonly address: string;
-    /** The network the unit is on when that is one Polaris joins as a leg
-     *  ("10.20.0.0/24"); absent on Polaris's own network. */
-    readonly network?: string;
+    /** The network the unit is on when that is one Polaris joins as a leg;
+     *  absent on Polaris's own network. */
+    readonly network?: UnitNetwork;
+}
+
+/** A network Polaris joins as a leg, as a found unit names it: its CIDR
+ *  ("10.20.0.0/24"), its VLAN, and the name the router's screen gave it. */
+export interface UnitNetwork {
+    readonly cidr: string;
+    readonly vlan: number;
+    readonly name: string | null;
 }
