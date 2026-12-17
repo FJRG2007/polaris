@@ -6,7 +6,7 @@
  * here rather than on a till.
  */
 
-import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
     hasPermission,
@@ -24,9 +24,17 @@ interface ManifestDefinition extends Omit<AppPermissionDefinition, "label" | "hi
     readonly label: Record<string, string>;
 }
 
-const manifest = JSON.parse(
-    readFileSync(new URL("../../../apps/hospitality/package.json", import.meta.url), "utf8")
-) as { polaris: { catalog: { permissionDefs: ManifestDefinition[] } } };
+interface AssembledPackage {
+    polaris: { catalog: { permissionDefs: ManifestDefinition[] } };
+}
+
+/** The app's manifest is split across files; the scripts' own reader puts it back together. */
+const { readAppPackage } = (await import(new URL("../../../scripts/app-package.mjs", import.meta.url).href)) as {
+    readAppPackage: (location: string) => AssembledPackage;
+};
+const manifest = readAppPackage(
+    fileURLToPath(new URL("../../../apps/hospitality/package.json", import.meta.url))
+);
 
 const definitions: AppPermissionDefinition[] = manifest.polaris.catalog.permissionDefs.map((definition) => ({
     ...definition,
