@@ -26,11 +26,35 @@ const ANSWER_TOKENS = 2_048;
 /** How often the caller is asked to show Polar writing. */
 const TYPING_EVERY_MS = 2_500;
 
+export interface MentionTurnMessage {
+    readonly role: "user" | "assistant";
+    readonly content: string;
+}
+
+/**
+ * What a turn sends as its input: the prompt alone, or the earlier turns
+ * followed by the prompt as the last user turn. A user turn right before it
+ * is joined into it, so roles keep alternating. Pure.
+ */
+export function turnInput(
+    prompt: string,
+    earlier: readonly MentionTurnMessage[] = []
+): { prompt: string } | { messages: MentionTurnMessage[] } {
+    if (earlier.length === 0) return { prompt };
+    const last = earlier.at(-1)!;
+    return last.role === "user"
+        ? { messages: [...earlier.slice(0, -1), { role: "user", content: `${last.content}\n\n${prompt}` }] }
+        : { messages: [...earlier, { role: "user", content: prompt }] };
+}
+
 export interface MentionTurn {
     readonly userId: string;
     readonly words: Words;
     readonly system: string;
     readonly prompt: string;
+    /** The exchange the prompt continues, as earlier turns of the conversation
+     *  with the model (Polar's own answers as `assistant`); `prompt` follows them. */
+    readonly earlier?: readonly MentionTurnMessage[];
     /** Where it is recorded and named in a log line. */
     readonly where: string;
     /** Shown while it writes, repeated until it is done. */
@@ -161,7 +185,8 @@ export async function answerMentionWithReason(turn: MentionTurn): Promise<Mentio
 
     const signals = {
         ...PLAIN_TURN,
-        contextChars: turn.system.length + turn.prompt.length,
+        contextChars:
+            turn.system.length + turn.prompt.length + (turn.earlier ?? []).reduce((sum, m) => sum + m.content.length, 0),
         lastChars: turn.prompt.length,
         agentic: !!turn.toolkit
     };
@@ -197,7 +222,7 @@ export async function answerMentionWithReason(turn: MentionTurn): Promise<Mentio
                     model: resolved.model,
                     maxOutputTokens: ANSWER_TOKENS,
                     system: turn.system,
-                    prompt: turn.prompt,
+                    ...turnInput(turn.prompt, turn.earlier),
                     ...(kit
                         ? {
                               tools: kit.tools,

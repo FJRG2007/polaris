@@ -22,6 +22,9 @@ let contextWhere: Record<string, unknown> | null = null;
 /** The message the question replies to, when the test gives it one. */
 let repliedRow: { authorId: string | null; authorLabel: string | null; body: string } | null = null;
 let repliedWhere: Record<string, unknown> | null = null;
+/** A chain of messages by id, when a test walks a reply chain; replaces `repliedRow`. */
+let chainRows: Record<string, Record<string, unknown>> | null = null;
+let askedReplyTo: string | null = null;
 /** The asker's tools, when the test offers some, and the change the turn stops on. */
 let kit: Record<string, unknown> | null = null;
 let pendingCall: { tool: string; title: string; input: unknown } | null = null;
@@ -64,9 +67,13 @@ vi.mock("@polaris/db", () => {
                 deleteMany: async () => ({ count: 0 })
             },
             chatMessage: {
-                findUnique: async () => ({ createdAt: new Date(), replyToId: repliedRow ? "r1" : null }),
+                findUnique: async () => ({
+                    createdAt: new Date(),
+                    replyToId: chainRows ? askedReplyTo : repliedRow ? "r1" : null
+                }),
                 findFirst: async ({ where }: { where: Record<string, unknown> }) => {
                     repliedWhere = where;
+                    if (chainRows) return chainRows[where.id as string] ?? null;
                     return repliedRow;
                 },
                 findMany: async ({ where }: { where: Record<string, unknown> }) => {
@@ -283,12 +290,13 @@ describe("Polar's answer in Chat", () => {
         } finally {
             repliedRow = null;
         }
-        const call = asked.at(-1);
-        expect(call?.prompt).toContain(
-            // The user mock names every author Ana.
-            "<replied_to>\nAna: Deploy is broken on staging since 10:00\n</replied_to>"
+        const call = asked.at(-1) as unknown as { system: string; messages: { content: string }[] };
+        // The replied-to message is also the one earlier turn, joined into the last.
+        expect(call.messages.at(-1)?.content).toContain(
+            // Names come from the one lookup of the chain's authors.
+            "<replied_to>\nBea: Deploy is broken on staging since 10:00\n</replied_to>"
         );
-        expect(call?.system).toContain("<replied_to>");
+        expect(call.system).toContain("<replied_to>");
         expect(repliedWhere).toMatchObject({ id: "r1", channelId: mention.channelId, deletedAt: null });
     });
 
@@ -350,6 +358,80 @@ describe("Polar's answer in Chat", () => {
         answer = 'Done.\n<polar_remember>{"text":"x"}</polar_remember>';
         await answerPolarMention(mention);
         expect(posted[0]?.body).toBe("Done.");
+    });
+});
+
+describe("Polar in an exchange it is part of (BUG-0415)", () => {
+    const polarRow = (id: string, body: string, replyToId: string | null, components: unknown = null) => ({
+        id,
+        authorId: null,
+        authorLabel: "Polar",
+        agent: "polar",
+        components,
+        body,
+        replyToId,
+        e2eeDevice: null
+    });
+    const personRow = (id: string, authorId: string, body: string, replyToId: string | null) => ({
+        id,
+        authorId,
+        authorLabel: null,
+        agent: null,
+        components: null,
+        body,
+        replyToId,
+        e2eeDevice: null
+    });
+    const exchange = () => ({
+        q1: personRow("q1", "u1", "@polar que tal?", null),
+        p1: polarRow("p1", "Hola, Javier. Estoy bien, gracias por preguntar! Como estas hoy?", "q1")
+    });
+
+    it("hands Polar's earlier answer and the question it answered over as turns, before the reply", async () => {
+        chainRows = exchange();
+        askedReplyTo = "p1";
+        try {
+            await answerPolarMention({ ...mention, messageId: "q2", body: "bien aqui pasando el rato" });
+        } finally {
+            chainRows = null;
+        }
+        const call = asked.at(-1) as unknown as { prompt?: string; messages?: { role: string; content: string }[] };
+        expect(call.prompt).toBeUndefined();
+        expect(call.messages).toEqual([
+            { role: "user", content: '<message from="Ana">\n@polar que tal?\n</message>' },
+            { role: "assistant", content: "Hola, Javier. Estoy bien, gracias por preguntar! Como estas hoy?" },
+            { role: "user", content: expect.stringContaining("<question from=\"Ana\">\nbien aqui pasando el rato\n</question>") }
+        ]);
+        // The message replied to is quoted as well, and not said twice in <conversation>.
+        expect(call.messages?.at(-1)?.content).toContain("<replied_to>\nPolar: Hola, Javier.");
+        expect(call.messages?.at(-1)?.content).not.toContain("Ana: Earlier line\nPolar");
+    });
+
+    it("walks the whole chain, skips Polar's failure lines, and only what the asker reads", async () => {
+        chainRows = {
+            ...exchange(),
+            p0: polarRow("p0", "I couldn't answer that just now.", "q1", [{ type: "button" }]),
+            q3: personRow("q3", "u2", "ok", "p1"),
+            p3: polarRow("p3", "Anytime.", "q3")
+        };
+        askedReplyTo = "p3";
+        try {
+            await answerPolarMention({ ...mention, messageId: "q4", body: "thanks" });
+        } finally {
+            chainRows = null;
+        }
+        const call = asked.at(-1) as unknown as { messages: { role: string; content: string }[] };
+        expect(call.messages.map((turn) => turn.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+        expect(call.messages[2]?.content).toBe('<message from="Bea">\nok\n</message>');
+        expect(repliedWhere).toMatchObject({ channelId: mention.channelId, deletedAt: null });
+        expect(repliedWhere?.AND).toEqual([{ readerClause: expect.objectContaining({ viewerId: "u1" }) }]);
+    });
+
+    it("keeps one plain prompt when the question replies to nothing", async () => {
+        await answerPolarMention(mention);
+        const call = asked.at(-1) as unknown as { prompt?: string; messages?: unknown };
+        expect(call.messages).toBeUndefined();
+        expect(call.prompt).toContain("<question");
     });
 });
 
