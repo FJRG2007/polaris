@@ -312,7 +312,7 @@ function PortGroupSection({
                         className={ui.cn("size-4 shrink-0 transition-transform", !open && "-rotate-90 rtl:rotate-90")}
                         aria-hidden
                     />
-                    <span className="min-w-0 truncate font-mono">{title}</span>
+                    <span className="min-w-0 truncate font-mono" title={title}>{title}</span>
                     <span className="shrink-0 text-xs font-normal text-muted-foreground">
                         {t("equipment.portsConnected", { connected: up, total: entries.length })}
                     </span>
