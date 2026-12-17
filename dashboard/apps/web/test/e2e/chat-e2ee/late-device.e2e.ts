@@ -17,6 +17,7 @@
  */
 
 import { join } from "node:path";
+import * as keys from "./support/keys";
 import * as server from "./support/server";
 import * as session from "./support/session";
 import { appendFileSync, mkdirSync } from "node:fs";
@@ -106,6 +107,7 @@ async function expectKeyMissing(page: Page, bodies: readonly string[]): Promise<
     expect(await count(page, STRINGS.waiting), `"${STRINGS.waiting}" on a device that can never get the key by waiting`).toBe(0);
     for (const body of bodies) expect(await count(page, body), `"${body}" opened without the key`).toBe(0);
     await page.getByText(WORDS.keyMissing, { exact: false }).first().waitFor({ state: "visible", timeout: 15_000 });
+    await session.uxShot(page, "key-notice-missing");
 }
 
 /** The server's log names the account and conversation whose rows are stuck on a device, with no message in it. */
@@ -118,39 +120,6 @@ async function expectStuckLogged(userId: string, channelId: string, holdsAccount
         (server.serverLog() ?? "").split("\n").find((entry) => entry.includes("stuck on a device") && entry.includes(`account=${userId} conversation=${channelId}`)) ?? "";
     await expect.poll(line, { timeout: STUCK_BUDGET_MS, message: "the server's line about stuck messages" }).toContain(`holdsAccountKey=${holdsAccountKey}`);
     for (const body of bodies) expect(line(), "a message's words in the server log").not.toContain(body);
-}
-
-/** A recovery kit made on a browser that holds the key; answers the code it shows once. */
-async function createRecoveryKit(page: Page): Promise<string> {
-    await page.goto("/account/security");
-    await page.getByRole("button", { name: session.securityText("recoveryKit.create"), exact: true }).first().click();
-    const dialog = page.getByRole("dialog", { name: session.securityText("recoveryKit.shownTitle") });
-    await dialog.waitFor({ state: "visible", timeout: 30_000 });
-    const lines = (await dialog.innerText()).split("\n").map((entry) => entry.trim());
-    const code = lines.find((entry) => /^[0-9A-Z]+(-[0-9A-Z]+)+$/.test(entry) && entry.replace(/-/g, "").length === 32);
-    expect(code, "the recovery code in the kit").toBeTruthy();
-    await dialog.getByRole("button", { name: session.securityText("recoveryKit.done"), exact: true }).click();
-    return code!;
-}
-
-/**
- * Bring the account's key to a browser with the recovery code, from the
- * conversation itself (BUG-0295): the missing-key line's Unlock opens the
- * dialog in place, and nothing navigates away from the chat.
- */
-async function restoreWithCode(page: Page, channel: string, code: string): Promise<void> {
-    await session.openChat(page, channel);
-    await page.getByRole("status").getByRole("button", { name: session.text("chatKeyNotice.unlock"), exact: true }).first().click();
-    const dialog = page.getByRole("dialog", { name: session.text("chatKeyNotice.unlockTitle") });
-    const toCode = dialog.getByRole("button", { name: session.text("chatKeyNotice.useCode"), exact: true });
-    const field = dialog.getByLabel(session.text("chatKeyNotice.codeLabel"));
-    // The account may have a password lock too, which is offered first.
-    await field.or(toCode).first().waitFor({ state: "visible", timeout: LATE_BUDGET_MS });
-    if (await toCode.count()) await toCode.click();
-    await field.fill(code);
-    await dialog.getByRole("button", { name: session.text("chatKeyNotice.unlock"), exact: true }).click();
-    await dialog.waitFor({ state: "hidden", timeout: LATE_BUDGET_MS });
-    expect(new URL(page.url()).pathname, "the unlock stays in the conversation").toContain("/chat");
 }
 
 beforeAll(async () => {
@@ -244,9 +213,9 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
             [adaDesk, adaPhone],
             [benDesk, benPhone]
         ] as const) {
-            const code = await createRecoveryKit(desk);
+            const code = await keys.createRecoveryKit(desk);
             await session.openChat(desk, channel);
-            await restoreWithCode(phone, channel, code);
+            await keys.restoreWithCode(phone, channel, code);
             const restoredAt = Date.now();
             await seenLive(phone, "A phone, once its recovery code brought the key", [...history, back, fresh], restoredAt);
             expect(await count(phone, WORDS.noKey), "rows still missing the key once it arrived").toBe(0);

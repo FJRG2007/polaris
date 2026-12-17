@@ -71,6 +71,102 @@ Encrypted Drive is behind its own flag, off on every install
 | Search, Office, versions                                 | not built                                                                                                                                                                                                               | -                          | Missing                                                                                    |
 | Agent grants                                             | built, not wired into Polar or MCP tools                                                                                                                                                                                | -                          | Missing                                                                                    |
 
+## Proof ledger, 2026-12-14
+
+The gaps the matrix above left, closed one at a time on `test/e2ee-proof`,
+`ci/e2ee-devices` and `feat/drive-e2ee-streaming`. Proven means a test drives
+the real thing (browser, device, binding) and its last run passed; the run is
+named. Anything short of that says what is missing and why.
+
+| # | Item | Covered by | Last result | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Encrypted call between two devices, join mid-call, device switch | `e2e/chat-e2ee/calls.e2e.ts` through livekit-server 1.14.0 (dev mode) with Chromium's fake camera, muted: both ends bound to the conversation's keys, each decoding the other's video, the media server reporting every track as GCM; a phone joining mid-call; the computer leaving | e2e 49405788460: Cal, Dan's computer and Dan's phone all bound (epoch 1, then 2 once the phone joined the group), the phone decoding; failed on the test asking Dan's computer to keep decoding after the phone took the account's one seat (the switch) | Unproven until the next run: the binding is fixed (two bugs below), the test now asks for the switch as the product does it |
+| 1b | Call key wrap is post-quantum | `chat/call-e2ee.test.ts`, `chat/call-e2ee-session.test.ts`, `chat/e2ee/pq-safety.test.ts` | local: pass | Unit; browser run is row 1 |
+| 2 | Desktop app key store | `clients/desktop/test/electron/key-store` (real Electron, real DPAPI) and `test/main/key-wrap.test.ts`; desktop.yml job "Key store in a real Electron (Windows)" | desktop run 49292566864, 49367079348 (PR #1629): pass; locally on Windows: 6/6 | Proven (key store under real DPAPI) |
+| 2b | Desktop app with a sealed chat against web and phone | none | - | Unproven: the desktop window loads the same dashboard page the web e2e drives; its only E2EE code of its own is the key store above. Driving the packaged app against a dashboard would need the Electron build inside the browser workflow, not done here |
+| 3 | Android native key store | `mobile/android/app/src/androidTest` on an API 34 emulator (mobile.yml "Android key store on an emulator"): Keystore round trip, fresh IV, origin binding, every changed byte refused, key not exportable, and `window.PolarisKeyStore` in a real WebView | mobile run 49292538649, 49367079731 (PR #1629): pass | Proven (key store and bridge) |
+| 3b | iOS native key store | `mobile/ios/PolarisTests` on a simulator (mobile.yml "iOS key store on a simulator"): Keychain round trip, origin binding, every changed byte refused, item kept this-device-only, `polarisKeyStore` handler in a real WKWebView | mobile run 49292538649 (PR #1629): pass on the iOS 18.5 simulator; 49367079731: pass on its second attempt (the first was never given a macOS runner and GitHub cancelled it at 15 minutes, as in 49346043760) | Proven (key store and bridge) |
+| 3c | Send and receive inside the Android and iOS apps against a server | none | - | Unproven: the apps are webviews of the page the e2e drives (Pixel 7 profile row above); running the app itself against a dashboard needs that dashboard reachable from the emulator or simulator in the same job (a 20-minute production build on the macOS or emulator runner), not done here |
+| 4a | Network cut mid-send and mid-upload | `e2e/chat-e2ee/edge-cases.e2e.ts` a | e2e 49300598002, 49347137093: pass | Proven |
+| 4b | Lost device, recovery kit restore, lost device signed out and retired | `edge-cases.e2e.ts` b; `late-device.e2e.ts` a | e2e 49347137093: pass (the lost device record and key packages gone after the sign-out) | Proven |
+| 4c | Account key rotation | `edge-cases.e2e.ts` c; `chat/e2ee/key-rotation.test.ts` | e2e 49362625921, 49377362966: pass | Proven |
+| 4d | Removed group member gets nothing new (screen, history keys, welcome) | `edge-cases.e2e.ts` d; `packages/core-rs/test/support/mls.ts` runGroupLife (a removed leaf cannot open the next message, real binding) | e2e 49347137093: pass (member who left the group) | Proven for leaving; a group has no removal by others |
+| 4e | Device away for long returning | `edge-cases.e2e.ts` e (a member removed and messages sent while a laptop was closed); `mls.ts` runLongAbsence (40 epochs with joins and leaves missed, then caught up; a message older than the kept epochs refused) | e2e 49347137093: pass; native binding local: pass | Proven |
+| 4f | Revoked device can no longer decrypt new content | `edge-cases.e2e.ts` b (signed out: device record and key packages gone, nothing addressed to it after) | e2e 49347137093: pass | See note below: cut off from the server at once; cut off cryptographically only after a key rotation |
+| 4g | Multi-GB Drive file | `packages/chat-crypto/test/drive-content-large.test.ts`: 2.25 GiB in CI, 4.5 GiB locally, bounded memory, SHA-256 equal, seeks past 2 GiB and 4 GiB, moved or dropped chunk refused | local: pass (36 s and 75 s) | Proven at the crypto layer; no browser uploads a multi-GB encrypted file (encrypted Drive has no browser flow yet) |
+| 4h | Concurrent edits | `edge-cases.e2e.ts` g: one sealed message edited from two of the author's devices at once; `drive-tree-races.e2e.ts` (real database of the e2e job): two folders of an encrypted Drive moved into each other at once, and a folder made inside one being deleted, ten rounds each | e2e 49347137093, 49377362966: pass (one version stood on every device and after a reload; one move lands and the other is a cycle, nothing outlives a deleted folder) | Proven for chat and for the Drive tree. Drive has no file content edits yet (versions are M5) |
+| 5a | Property and fuzz tests on every sealed format | `packages/chat-crypto/test/envelope-fuzz.test.ts` (message, file, Drive content, wrapped keys, metadata, hybrid and signed history envelopes, ballot, reactions, approval link, support frame); `mls.ts` runJunk (random, cut, extended and bit-flipped MLS input) | local: pass at 40 runs, 400 runs and 3000 runs (seed 7) | Proven |
+| 5b | Server only ever stores and sees ciphertext | `edge-cases.e2e.ts` f: every request body of every browser, every text, json and byte column of every table, and the dashboard's log searched for each sealed word and file prefix; `lifecycle.e2e.ts` | e2e 49347137093: pass | Proven |
+| 5c | Post-quantum | `chat/e2ee/pq-safety.test.ts`: MLS 0x004F only (the delivery service now refuses 0x0001), hybrid envelope refuses any KEM but X-Wing, call keys on X-Wing, and an inventory that fails on any unlisted classical primitive in E2EE code | local: pass | Proven for confidentiality. Signatures are Ed25519 only (no ML-DSA): see note below |
+| 6 | UX of the E2EE screens | code walk of the unlock dialog, key notices, recovery kit, rotation, device trust copy (en-US, es-ES); screenshots and traces of every failing e2e step; frames of the e2e traces at phone width (412 px): a lost only device's unlock dialog, its recovery code path, the sessions list a lost device is signed out from, the rotation dialog while it works and when it is done | e2e 49362625921 traces: nothing clipped, overlapping or unreadable in those five states | Partly: five states looked at rendered; the call lock, device trust approval, key notices in the message list and the desktop width not walked |
+| 7 | Drive streaming, thumbnails, zip (milestone M2) | #1626 (merged): `test/drive` 859 tests; gate checks passed | local and gate: pass | Built and unit-tested; nothing plays a sealed video through the service worker in a browser yet. M3-M5 (sharing, migration, search/Office/versions) not built |
+
+**Revocation.** Signing a device out retires it at once: its device record and
+key packages go, the next send removes its MLS leaf, and the server stops
+serving it. But the account key it held still opens history-key envelopes
+sealed to the account until the account key is rotated, so a stolen device's
+storage, together with ciphertext obtained some other way, reads new messages
+until then. "This device was lost or compromised" asks for that rotation; it
+does not make it. Making rotation automatic on a lost device is a product
+decision, not made here.
+
+**Signatures.** Every key agreement that protects content is hybrid (X-Wing,
+MLS 0x004F). Signatures (MLS leaves, key log, history-key envelopes, trust
+statements, Drive records) are Ed25519 only, and the Android device key that
+signs view-once requests is ECDSA P-256 in the Keystore, which offers nothing
+post-quantum. A signature can only be forged live, not recorded now and broken
+later, but the owner's rule is post-quantum everywhere: hybrid Ed25519 + ML-DSA
+needs a new format for each of those records and an MLS suite OpenMLS does not
+offer, so it is open.
+
+### Bugs found and fixed here
+
+- **Call keys were wrapped with ECDH on P-256**, the one key agreement in
+  end-to-end encryption a recording could later open with a quantum computer.
+  Now the hybrid envelope (X-Wing), the conversation's MLS exporter secret as
+  the PSK; `CALL_E2EE_VERSION` 2 refuses a version 1 tab. Regression:
+  `call-e2ee.test.ts`, `pq-safety.test.ts`.
+- **The delivery service accepted the classic MLS suite 0x0001**, which no
+  client publishes and which would let one modified client move a
+  conversation off post-quantum keys. Refused now. Regression: `pq-safety.test.ts`.
+- **Every native key store sealed what it could not open.** Android, iOS and
+  the desktop app sealed a device lock of up to 4096 characters and refused to
+  open a sealed value longer than 4096, which the longest lock always is.
+  Regressions: `ChatKeyStoreTest` (emulator), `ChatKeyStoreTests` (simulator),
+  `key-wrap.test.ts` and the Electron harness.
+- **A lost only device read as a dead end**: with no other session signed in,
+  the unlock line said to sign in on another device, and the recovery code was
+  behind "Use another way". With a password or a saved kit it now says so and
+  its button is Unlock. Regression: `chat-key-notice.test.tsx`.
+- **Two messages for one short recovery code**: the chat's unlock dialog said
+  it was "not a recovery code", Security that it has 32 letters and digits.
+  Both say the latter.
+- **A call bound to an old epoch never bound.** The key leader read the
+  conversation's epoch once, at joining, and a device that had not read the
+  group's log was still at the epoch before. Both now read again. Regression:
+  `call-e2ee-session.test.ts`.
+- **A call never bound on the device that answered it.** The e2e's log of
+  what each end announced showed one at epoch 0 and the other at none: the
+  answering browser had opened the conversation before its first sealed
+  message, joining the group on opening found no group then and is tried
+  once per page, and the message itself was read through the history key.
+  With no group the call could never be bound to it. Binding a call now joins
+  the group first. Regression: `sealed-browser.test.ts` (the WebAssembly
+  binding in Chromium) and row 1.
+- **A browser that read an older epoch than the call's leader stayed
+  unbound**: the leader wrapped its key unbound and said no epoch, so nothing
+  made it read its group again. It now reads the leader's announced epoch too.
+  Regression: `call-e2ee-session.test.ts`.
+- **Concurrent changes to an encrypted Drive tree could cut folders off.** Two
+  devices moving two folders into each other at once each found no cycle and
+  both moves landed, leaving both unreachable from the root; a folder made
+  inside one being deleted outlived it with no parent. Every create, move and
+  delete now checks and writes under a transaction lock on the account.
+  Regression: `drive-tree-races.e2e.ts`.
+- **A group owner is offered "Remove from the group", which the server always
+  refuses** (`removeChannelMember`: a group is left only by whoever leaves).
+  Not changed: whether groups get removal is a product decision.
+
 ## What this means for the switch
 
 Chat: the browser flows a person uses every day are verified end to end,

@@ -22,6 +22,14 @@
  *   kai/lea   receipts.e2e.ts: Kai watches the ticks while Lea reads on her phone
  *   mia/noa   lifecycle.e2e.ts: a timer, clearing and deleting a sealed one-to-one
  *   oli/pia/rex  lifecycle.e2e.ts: three accounts in one sealed group
+ *   una/vic   edge-cases.e2e.ts: the network cut mid-send and mid-upload
+ *   wes/xia   edge-cases.e2e.ts: Wes loses his only device, restores from his kit, rotates his key
+ *   yan/zoe/ari  edge-cases.e2e.ts: Ari is removed from a sealed group; Zoe's laptop is away meanwhile
+ *   cal/dan   calls.e2e.ts: an encrypted call between two devices, joined mid-call and switched
+ *   eva/hal   edge-cases.e2e.ts: Eva edits one sealed message from two devices at once
+ *   tom       drive-large.e2e.ts: Tom uploads a multi-GB file to his encrypted Drive and downloads it
+ *   uma/ted   desktop.e2e.ts: Uma in the desktop app, Ted on a computer's browser and his phone
+ *   abe/bea   native-app.e2e.ts: Abe in the Android app on an emulator, Bea in a browser
  *
  * Fixture data only. Reads POLARIS_* from the environment and E2E_PASSWORD for
  * every account; writes the ids to E2E_SEED_FILE.
@@ -62,7 +70,23 @@ const PEOPLE = [
     { key: "noa", name: "Noa", admin: false },
     { key: "oli", name: "Oli", admin: false },
     { key: "pia", name: "Pia", admin: false },
-    { key: "rex", name: "Rex", admin: false }
+    { key: "rex", name: "Rex", admin: false },
+    { key: "una", name: "Una", admin: false },
+    { key: "vic", name: "Vic", admin: false },
+    { key: "wes", name: "Wes", admin: false },
+    { key: "xia", name: "Xia", admin: false },
+    { key: "yan", name: "Yan", admin: false },
+    { key: "zoe", name: "Zoe", admin: false },
+    { key: "ari", name: "Ari", admin: false },
+    { key: "cal", name: "Cal", admin: false },
+    { key: "dan", name: "Dan", admin: false },
+    { key: "eva", name: "Eva", admin: false },
+    { key: "hal", name: "Hal", admin: false },
+    { key: "tom", name: "Tom", admin: false },
+    { key: "uma", name: "Uma", admin: false },
+    { key: "ted", name: "Ted", admin: false },
+    { key: "abe", name: "Abe", admin: false },
+    { key: "bea", name: "Bea", admin: false }
 ];
 
 const auth = createAuth();
@@ -144,8 +168,19 @@ const channels = {
     receiptsPlain: await group("Receipts baseline", ids.kai, [ids.lea]),
     // lifecycle.e2e.ts: what happens to a sealed one-to-one over time, and a group of three accounts.
     lifecycle: await directMessage(ids.mia, ids.noa),
-    trio: await group("Sealed trio", ids.oli, [ids.pia, ids.rex])
+    trio: await group("Sealed trio", ids.oli, [ids.pia, ids.rex]),
+    cut: await directMessage(ids.una, ids.vic),
+    lost: await directMessage(ids.wes, ids.xia),
+    edgeGroup: await group("Sealed edge group", ids.yan, [ids.zoe, ids.ari]),
+    call: await directMessage(ids.cal, ids.dan),
+    edits: await directMessage(ids.eva, ids.hal),
+    desktop: await directMessage(ids.uma, ids.ted),
+    native: await directMessage(ids.abe, ids.bea)
 };
+
+// Cal and Dan are friends: a one-to-one call rings only someone whose "who can
+// call me" lets the caller in, and friends is what it allows when never changed.
+await prisma.friendship.create({ data: { requesterId: ids.cal, addresseeId: ids.dan, status: "accepted", respondedAt: new Date() } });
 
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
 const settings = {
@@ -163,7 +198,14 @@ const settings = {
         channels.offline,
         channels.receiptsSealed,
         channels.lifecycle,
-        channels.trio
+        channels.trio,
+        channels.cut,
+        channels.lost,
+        channels.edgeGroup,
+        channels.call,
+        channels.edits,
+        channels.desktop,
+        channels.native
     ]),
     // A fresh instance asks every account to arm a second factor before it can
     // use Polaris (INSTANCE_SECURITY_DEFAULTS), so a seeded account would stop at

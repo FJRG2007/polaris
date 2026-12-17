@@ -15,6 +15,10 @@ const lk = { RoomEvent } as unknown as typeof import("livekit-client");
 
 interface Seat {
     readonly identity: string;
+    /** The conversation's epoch this browser's group is at now; a test may move it on. */
+    epoch: string | null;
+    /** An older epoch the first read answers, as a device that has not read the group's log yet. */
+    lagging?: string;
     readonly attributes: Record<string, string>;
     readonly room: EventEmitter & { localParticipant: unknown; remoteParticipants: Map<string, Seat> };
     /** Every key handed to this seat's cryptor, by slot. */
@@ -32,9 +36,9 @@ function network() {
     const relayed: { payload: Uint8Array; from: Seat; to: string; topic: string }[] = [];
     const settle = () => new Promise((done) => setTimeout(done, 30));
 
-    async function join(identity: string, epoch: string | null = null): Promise<Seat> {
+    async function join(identity: string, epoch: string | null = null, lagging?: string): Promise<Seat> {
         const room = Object.assign(new EventEmitter(), { remoteParticipants: new Map<string, Seat>(), localParticipant: {} });
-        const seat: Seat = { identity, attributes: {}, room, keys: new Map(), puts: [], locks: [] };
+        const seat: Seat = { identity, epoch, lagging, attributes: {}, room, keys: new Map(), puts: [], locks: [] };
         room.localParticipant = {
             identity,
             async setAttributes(next: Record<string, string>) {
@@ -52,7 +56,6 @@ function network() {
             other.room.emit(RoomEvent.ParticipantConnected, seat);
         }
         seats.set(identity, seat);
-        const binding = { epoch: epoch ?? "", secret: new Uint8Array(32).fill(5) };
         const keys = await session.startCallKeys({
             room: room as unknown as Room,
             lk,
@@ -63,7 +66,11 @@ function network() {
                 }
             },
             roomName: "room-1",
-            binding: async () => (epoch === null ? null : binding),
+            binding: async () => {
+                const read = seat.lagging ?? seat.epoch;
+                seat.lagging = undefined;
+                return read === null ? null : { epoch: read, secret: new Uint8Array(32).fill(5) };
+            },
             onLock: (lock) => seat.locks.push(lock)
         });
         seat.stop = () => keys.stop();
@@ -149,6 +156,33 @@ describe("call key exchange", () => {
         expect(current(b)).toBe(current(a));
     });
 
+    it("binds the call when the leader's group moved on after it joined, rather than staying unbound", async () => {
+        const net = network();
+        // The leader read its epoch when it joined; its group has moved on since
+        // (a message it opened meanwhile), and the one who joins next is there already.
+        const a = await net.join("seat-a", "4");
+        a.epoch = "5";
+        const b = await net.join("seat-b", "5");
+        await net.settle();
+        expect(a.locks.at(-1)).toBe("bound");
+        expect(b.locks.at(-1)).toBe("bound");
+        expect(current(b)).toBe(current(a));
+    });
+
+    it("binds the call when the one who joins read an older epoch than the leader's, rather than staying unbound", async () => {
+        const net = network();
+        // The leader is at the conversation's epoch; the browser that joins read
+        // its group before taking in the log, so it said the epoch before, and
+        // the leader wrapped for it unbound. Seeing the leader announce a newer
+        // one, it reads again, and the leader wraps for it bound.
+        const a = await net.join("seat-a", "5");
+        const b = await net.join("seat-b", "5", "4");
+        await net.settle();
+        expect(a.locks.at(-1)).toBe("bound");
+        expect(b.locks.at(-1)).toBe("bound");
+        expect(current(b)).toBe(current(a));
+    });
+
     it("refuses a key message the server plays again, so nobody is put back on a key somebody who left holds", async () => {
         const net = network();
         const a = await net.join("seat-a");
@@ -174,7 +208,7 @@ describe("call key exchange", () => {
         // A message that opens, from a key pair swapped in by whoever relays it.
         const swapped = await e2ee.makeCallKeyPair();
         const bPub = JSON.parse(b.attributes[e2ee.CALL_KEY_ATTRIBUTE]).pub;
-        const forged = await e2ee.wrapCallKey(e2ee.makeCallKey(), swapped.pair, swapped.pub, bPub, {
+        const forged = await e2ee.wrapCallKey(e2ee.makeCallKey(), swapped.pub, bPub, {
             room: "room-1",
             gen: 50,
             leader: "seat-a",
@@ -207,7 +241,7 @@ describe("call key exchange", () => {
         const pair = await e2ee.makeCallKeyPair();
         const bPub = JSON.parse(b.attributes[e2ee.CALL_KEY_ATTRIBUTE]).pub;
         const key = e2ee.makeCallKey();
-        const next = await e2ee.wrapCallKey(key, pair.pair, pair.pub, bPub, {
+        const next = await e2ee.wrapCallKey(key, pair.pub, bPub, {
             room: "room-1",
             gen: message.gen + 1,
             leader: "seat-a",
@@ -218,7 +252,7 @@ describe("call key exchange", () => {
         expect(b.puts.at(-1)).not.toBe(Buffer.from(key).toString("hex"));
         // Then it arrives (here with the key pair that message was wrapped with).
         expect(said).toBeDefined();
-        entry.from.attributes[e2ee.CALL_KEY_ATTRIBUTE] = JSON.stringify({ v: 1, pub: pair.pub, epoch: null });
+        entry.from.attributes[e2ee.CALL_KEY_ATTRIBUTE] = JSON.stringify({ v: 2, pub: pair.pub, epoch: null });
         b.room.emit("participantAttributesChanged", {}, entry.from);
         await net.settle();
         expect(b.puts.at(-1)).toBe(Buffer.from(key).toString("hex"));

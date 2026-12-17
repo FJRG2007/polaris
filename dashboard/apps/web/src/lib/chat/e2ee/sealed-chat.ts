@@ -345,6 +345,32 @@ export async function publicUnsealed(channelId: string): Promise<boolean> {
     return (await sealingIn(channelId).catch(() => null))?.open ?? false;
 }
 
+/** When each call's group was last brought in line with its roster, by `${channelId}/${room}`. */
+const reconciledCalls = new Map<string, { at: number; run: Promise<void> }>();
+const RECONCILED_CALLS_MAX = 64;
+/** How long one roster check serves the reads of a call's binding after it. */
+const RECONCILE_EVERY_MS = 5_000;
+
+/**
+ * Bring the conversation's group in line with its roster at most every few
+ * seconds per call, not on every read of the binding: a rekey burst asks
+ * once, but somebody who joins the call later without a leaf - or whose
+ * device had no key package yet at the first check - is still added. A failed
+ * attempt is forgotten so the next read tries again.
+ */
+function reconcileForCall(mls: { reconcile(channelId: string): Promise<void> }, channelId: string, room: string, now = Date.now()): Promise<void> {
+    const key = `${channelId}/${room}`;
+    const held = reconciledCalls.get(key);
+    if (held && now - held.at < RECONCILE_EVERY_MS) return held.run;
+    reconciledCalls.delete(key);
+    if (reconciledCalls.size >= RECONCILED_CALLS_MAX) reconciledCalls.delete(reconciledCalls.keys().next().value!);
+    const run = mls.reconcile(channelId).catch(() => {
+        if (reconciledCalls.get(key)?.run === run) reconciledCalls.delete(key);
+    });
+    reconciledCalls.set(key, { at: now, run });
+    return run;
+}
+
 /**
  * The conversation's MLS secret one call is bound to, or null when this browser
  * holds no group for it (sealed chat off, a public channel, a guest). See
@@ -353,8 +379,21 @@ export async function publicUnsealed(channelId: string): Promise<boolean> {
 export async function callBinding(channelId: string, room: string): Promise<{ epoch: string; secret: Uint8Array } | null> {
     if (!sealedChatActive()) return null;
     const mls = await device().catch(() => null);
-    if (!mls || !mls.hasGroup(channelId)) return null;
-    return mls.callSecret(channelId, room);
+    if (!mls) return null;
+    // A device that opened the conversation after its first sealed message
+    // went out holds no leaf until someone sends again, and joining on its own
+    // is refused while its account has none (`joinOnOpen`). The end that holds
+    // the group adds the people missing from it now, as the next send would,
+    // so the other end finds its Welcome when it reads its group again (seen
+    // in the call e2e: one end at epoch 0, the other at none, never bound).
+    if (mls.hasGroup(channelId)) await reconcileForCall(mls, channelId, room);
+    // A conversation opened before anything in it was sealed has no group on
+    // this device until the next open: the group made since is joined now, or
+    // the call can never be bound to it (the other end announces its epoch,
+    // this one none).
+    if (!mls.hasGroup(channelId) && (await mls.joinOnOpen(channelId).catch(() => false))) keysArrived(channelId);
+    if (!mls.hasGroup(channelId)) return null;
+    return mls.currentCallSecret(channelId, room);
 }
 
 /**
