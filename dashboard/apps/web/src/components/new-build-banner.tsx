@@ -162,7 +162,8 @@ export function NewBuildBanner({ served }: { served: string | null }) {
                     if (moved && (idle ? isIdle() : !isIdle())) decide();
                 });
         });
-        for (const name of ACTIVITY) window.addEventListener(name, onTouch, { capture: true, passive: true });
+        for (const name of ACTIVITY)
+            window.addEventListener(name, onTouch, { capture: true, passive: true });
         const onFocus = () => void checkForNewBuild();
         window.addEventListener("focus", onFocus);
         // And whatever fails without anybody catching it, which is the case the
@@ -172,7 +173,8 @@ export function NewBuildBanner({ served }: { served: string | null }) {
             clearInterval(timer);
             stopIdle();
             unwatch();
-            for (const name of ACTIVITY) window.removeEventListener(name, onTouch, { capture: true });
+            for (const name of ACTIVITY)
+                window.removeEventListener(name, onTouch, { capture: true });
             window.removeEventListener("focus", onFocus);
         };
     }, [served]);

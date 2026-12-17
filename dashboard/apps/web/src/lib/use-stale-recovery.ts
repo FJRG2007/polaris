@@ -28,7 +28,9 @@ export type StaleRecovery = "none" | "checking" | "transient" | "held" | "reload
  *  where a reload can still be answered by the container on its way out. */
 const RELOAD_LIMIT = 3;
 
-export function useStaleRecovery(error: { name?: string; message?: string } | null | undefined): StaleRecovery {
+export function useStaleRecovery(
+    error: { name?: string; message?: string } | null | undefined
+): StaleRecovery {
     const kind = staleBuildKind(error);
     const [state, setState] = useState<StaleRecovery>(kind ? "checking" : "none");
 

@@ -27,8 +27,11 @@ export const authClient = createAuthClient({
             const path = authPath(String(context.url));
             if (!GUARDED_AUTH_PATHS.has(path)) return context;
             const body = typeof context.body === "string" ? safeJson(context.body) : context.body;
-            const identifier = body && typeof body === "object" ? (body as { email?: unknown }).email : undefined;
-            const proof = await captchaProof(typeof identifier === "string" ? identifier : undefined);
+            const identifier =
+                body && typeof body === "object" ? (body as { email?: unknown }).email : undefined;
+            const proof = await captchaProof(
+                typeof identifier === "string" ? identifier : undefined
+            );
             if (proof) context.headers.set(CAPTCHA_HEADER, proof);
             return context;
         }
@@ -66,7 +69,10 @@ export async function signOut(): Promise<string | null> {
     try {
         // The chat MLS device leaves the conversations' groups while the session can still say so.
         const account = currentAccount();
-        if (account) await import("@/lib/chat/e2ee/mls-browser").then((mls) => mls.retireBrowserDevice(account)).catch(() => undefined);
+        if (account)
+            await import("@/lib/chat/e2ee/mls-browser")
+                .then((mls) => mls.retireBrowserDevice(account))
+                .catch(() => undefined);
         refused = (await signOutDeviceAccount()).error;
     } finally {
         if (!refused) await leaveAccount("/oauth/login", "this");

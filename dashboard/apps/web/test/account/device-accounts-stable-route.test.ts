@@ -11,7 +11,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const listed = {
     accounts: [
-        { id: "s1", userId: "u1", name: "Ada", email: "ada@example.test", image: null, active: true }
+        {
+            id: "s1",
+            userId: "u1",
+            name: "Ada",
+            email: "ada@example.test",
+            image: null,
+            active: true
+        }
     ],
     room: 3,
     max: 4

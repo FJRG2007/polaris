@@ -17,7 +17,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(app)/admin/updates/actions", () => ({
     securityUpdatePolicyAction: async () => ({
-        policy: { critical: "immediate", high: "immediate", medium: "off", low: "off", riskAccepted: null },
+        policy: {
+            critical: "immediate",
+            high: "immediate",
+            medium: "off",
+            low: "off",
+            riskAccepted: null
+        },
         quietHour: 4
     }),
     saveSecurityUpdateAction: async () => ({}),
@@ -118,7 +124,11 @@ function view(kind: "updates" | "both" = "updates") {
                             privacy: "https://polaris.example.com/legal/privacy",
                             terms: "https://polaris.example.com/legal/terms"
                         }}
-                        deployment={{ hostname: "polaris", repo: "example/polaris", branch: "main" }}
+                        deployment={{
+                            hostname: "polaris",
+                            repo: "example/polaris",
+                            branch: "main"
+                        }}
                     />
                 )}
             </>
@@ -166,7 +176,9 @@ describe("reloading onto the new build", () => {
             await vi.advanceTimersByTimeAsync(20_000);
         });
         expect(reload).not.toHaveBeenCalled();
-        expect(container.textContent).toContain("Something on this page is not finished or not saved");
+        expect(container.textContent).toContain(
+            "Something on this page is not finished or not saved"
+        );
 
         release();
         await act(async () => {
@@ -183,6 +195,8 @@ describe("reloading onto the new build", () => {
             await vi.advanceTimersByTimeAsync(15_000);
         });
         expect(reload).not.toHaveBeenCalled();
-        expect(container.textContent).toContain("You are in a call, so this page does not reload by itself");
+        expect(container.textContent).toContain(
+            "You are in a call, so this page does not reload by itself"
+        );
     });
 });
