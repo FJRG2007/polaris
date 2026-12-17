@@ -376,6 +376,8 @@ async function wlanDefaults(controller: UnifiController): Promise<Record<string,
     const existing = (await controller.wlans()) as Record<string, unknown>[];
     const template =
         existing.find((one) => Array.isArray(one.ap_group_ids) && one.ap_group_ids.length > 0) ??
+        // An older controller groups by `wlangroup_id` instead.
+        existing.find((one) => one.attr_hidden_id === undefined) ??
         {};
     const defaults: Record<string, unknown> = Object.fromEntries(
         INHERITED.filter((field) => template[field] !== undefined).map((field) => [
