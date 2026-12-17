@@ -20,9 +20,15 @@ vi.mock("@/lib/download-ticket", () => ({
 vi.mock("@/lib/drive-authz", () => ({
     DriveAccessError: class extends Error {},
     DriveLockedError: class extends Error {},
+    underLock: async () => false,
     requireDriveDriver: async () => ({
         capabilities: { randomRead: true },
-        stat: async () => ({ kind: "file", size: 100n, mime: "image/png" }),
+        stat: async () => ({
+            kind: "file",
+            size: 100n,
+            modifiedAt: new Date(0),
+            mime: "image/png"
+        }),
         readStream: async () => new ReadableStream<Uint8Array>({ start: (c) => c.close() }),
         dispose: async () => undefined
     })
