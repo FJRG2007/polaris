@@ -8,14 +8,15 @@
  * the rest of the schema.
  */
 
-import { createHash } from "node:crypto";
 import { prisma } from "@polaris/db";
 import { shelfFilter } from "@/lib/shelf";
+import { REPEAT_WINDOW_MS, derivedDedupKey } from "@/lib/notifications/alert-identity";
 import { noticeDetails, type NoticeDetail } from "@/lib/notifications/notice-details";
 import { eventFallbackHref, notificationEvent } from "@polaris/core";
 import type { NotificationLevel } from "@polaris/core";
 
 export type { NotificationLevel };
+export { REPEAT_WINDOW_MS };
 
 /**
  * Who the alert went to. Deliberately coarse: a recipient learns that others
@@ -67,22 +68,6 @@ export interface NotificationInput {
      * writes nothing new for whoever it already told.
      */
     once?: boolean;
-}
-
-/** How long an exact repeat folds into the alert already on the bell. */
-export const REPEAT_WINDOW_MS = 60 * 60 * 1000;
-
-/** The identity of an alert that names none: its type, words, link and shelf,
- *  so an exact repeat is always caught. */
-export function derivedDedupKey(
-    input: Pick<NotificationInput, "type" | "title" | "body" | "href" | "shelf">
-): string {
-    const words = [input.type, input.title, input.body ?? null, input.href ?? null];
-    const digest = createHash("sha256")
-        .update(JSON.stringify(input.shelf ? [...words, input.shelf] : words))
-        .digest("hex")
-        .slice(0, 32);
-    return `auto:${digest}`;
 }
 
 /**
@@ -338,6 +323,7 @@ async function foldRepeat(
             body: input.body ?? null,
             ...(input.href !== undefined ? { href: input.href } : {}),
             level: input.level ?? "info",
+            actionRequired: input.actionRequired ?? false,
             metadata: input.metadata ? JSON.stringify(input.metadata) : null,
             repeatCount: { increment: 1 },
             createdAt: now,

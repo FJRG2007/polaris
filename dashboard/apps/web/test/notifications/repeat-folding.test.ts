@@ -20,6 +20,7 @@ interface Row {
     repeatCount: number;
     createdAt: Date;
     readAt: Date | null;
+    actionRequired?: boolean;
 }
 
 let rows: Row[] = [];
@@ -67,6 +68,7 @@ vi.mock("@polaris/db", () => ({
                     if (data.repeatCount) row.repeatCount += 1;
                     if (data.createdAt) row.createdAt = data.createdAt as Date;
                     if (typeof data.title === "string") row.title = data.title;
+                    if (typeof data.actionRequired === "boolean") row.actionRequired = data.actionRequired;
                 }
                 updates += 1;
                 if (between && updates === between.after) {
@@ -254,14 +256,6 @@ describe("a burst of different alerts of one event", () => {
     });
 });
 
-describe("an alert with no key", () => {
-    it("is written as it always was", async () => {
-        await createNotification({ userId: "owner", type: "x", title: "One" });
-        await createNotification({ userId: "owner", type: "x", title: "One" });
-        expect(rows).toHaveLength(2);
-    });
-});
-
 describe("an alert that names no key", () => {
     // Fifty "Backup of Polaris database failed" lines landed one every six
     // minutes because the backup raised its alert with no key at all.
@@ -306,5 +300,20 @@ describe("an alert that names no key", () => {
         expect(await createNotification(keyed("the destination: disk full"))).toBe("collapsed");
 
         expect(rows).toHaveLength(1);
+    });
+
+    it("takes on the action a later repeat asks for", async () => {
+        const keyed = (actionRequired: boolean) => ({
+            ...failed(),
+            level: actionRequired ? ("danger" as const) : ("warning" as const),
+            actionRequired,
+            dedupKey: "backup.failed:resource-1",
+            repeat: { windowMs: REPEAT_WINDOW_MS }
+        });
+        await createNotification(keyed(false));
+        expect(await createNotification(keyed(true))).toBe("collapsed");
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.actionRequired).toBe(true);
     });
 });

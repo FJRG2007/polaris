@@ -13,7 +13,6 @@
  * write - see `notify`, which resolves once the record exists.
  */
 
-import { createHash } from "node:crypto";
 import { prisma } from "@polaris/db";
 import { isViewing } from "./presence";
 import { sendSms } from "./sms-service";
@@ -24,7 +23,6 @@ import { appBaseUrl } from "@/lib/domain-service";
 import { wordsFor } from "./notice-words";
 import { getNotificationHolds, getNotificationPreferences, getQuietHours } from "./preferences";
 import {
-    REPEAT_WINDOW_MS,
     createNotification,
     raiseCondition,
     type RepeatPolicy,
@@ -45,6 +43,8 @@ import {
     type WebhookFormat
 } from "@polaris/core";
 import { recipientShelf } from "@/lib/workspace-scope";
+import { PERSONAL_SHELF } from "@/lib/shelf";
+import { REPEAT_WINDOW_MS, derivedDedupKey as alertIdentity } from "./alert-identity";
 import { deliveryText } from "./delivery-words";
 import { pushToUser, type PushPayload } from "./web-push";
 import { issueReceipt, receiptLine } from "@/lib/receipts/stamp";
@@ -179,12 +179,13 @@ export const HELD_BURST = "Held back: too many of these at once, so they are cou
 export function derivedDedupKey(
     input: Pick<NotifyInput, "event" | "title" | "body" | "href" | "shelf">
 ): string {
-    const words = [input.event, input.title, input.body ?? null, input.href ?? null];
-    const digest = createHash("sha256")
-        .update(JSON.stringify(input.shelf ? [...words, input.shelf.orgId] : words))
-        .digest("hex")
-        .slice(0, 32);
-    return `auto:${digest}`;
+    return alertIdentity({
+        type: input.event,
+        title: input.title,
+        body: input.body,
+        href: input.href,
+        shelf: input.shelf ? (input.shelf.orgId ?? PERSONAL_SHELF) : undefined
+    });
 }
 
 /** How a repeat of this alert is folded. No burst ceiling for a critical
