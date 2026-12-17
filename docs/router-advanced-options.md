@@ -87,13 +87,20 @@ is offered (BUG-0412).
 Wi-Fi with no trunk port needs one chosen before Apply. The screen asks each adopted UniFi
 controller which access points it has, then the router which port each one's MAC sits behind
 (`/interface/bridge/host`), and checks the port found in the unapplied change. Nothing
-reaches the router until Apply, and a port somebody unchecks is not checked again. The search only starts once a
-network is actually being added or changed, never from merely opening the screen, and the
+reaches the router until Apply, and a port somebody unchecks is not checked again. The
+search only starts once a network is actually being added or changed, never from merely opening the screen, and the
 same search behind the Polaris server's own port (2.2) never proposes a port a network
 already keeps as its own. `vlan-filtering=yes` is written to the bridge only for a network
 that keeps a port of its own, so Wi-Fi that only rides a trunk to an access point leaves every
 other port exactly as it was wired (`needsVlanFiltering` in `lib/router/equipment/networks.ts`;
 see also `CLAUDE.md`).
+
+The networks go on the bridge those ports belong to, whatever it is called (`carrierOf` in
+`lib/router/equipment/carrier.ts`). An access point on a port that belongs to no bridge is found
+by the address the router learned there, and its networks go on that port directly, with no
+bridge touched. Ports that share no bridge are refused before anything is written. When somebody
+turned `vlan-filtering` off in the router after Polaris turned it on, the next Apply asks before
+turning it back on.
 
 ### Compatibility
 
@@ -139,7 +146,7 @@ the access points Polaris adopts, searched and filtered on the server.
 | Fixed IP from the list (writes a reservation in the network's plan, 2.1)                                                    | done; only for addresses in a network with DHCP that Polaris manages                                                                                                                                                                                                                                                        |
 | Block a device                                                                                                              | done for RouterOS: `/ip firewall raw` drop on the MAC, over IPv4 and IPv6, ahead of every other rule. Not for a controller's UniFi clients (`block-sta`)                                                                                                                                                                    |
 | Restrict a device (local network but not the internet, or not named destinations), optionally only during a day/time window | P1: `/ip firewall raw` rules ahead of the operator's, also cutting a connection already open when the window starts                                                                                                                                                                                                         |
-| Rate limit                                                                                                                  | done for RouterOS: `/queue simple` on the current address, kept current over IPv4 and IPv6. Not for UniFi (user group)                                                                                                                                                                                                      |
+| Rate limit                                                                                                                  | done for RouterOS: `/queue simple` on the device's IPv4 addresses. IPv6 traffic is not capped. Not for UniFi (user group)                                                                                                                                                                                                      |
 | Group devices into a named policy that carries one restriction and one cap, applied to every member                         | P1 (`router/clients/policy-dialog.tsx`, `clients/policies.ts`); up to 32 policies, 20,000 members, 96 members capped at once; a device's own restriction and cap still apply beside its policy's, with the stricter restriction and the device's own cap winning                                                            |
 | Usage now and total                                                                                                         | Wi-Fi clients of Polaris's own access points, and any device with a cap (its queue counts); not per wired device: RouterOS keeps no per-device counter without `/ip accounting` or Kid Control                                                                                                                              |
 | Device type and vendor from MAC prefix                                                                                      | P1: type guessed from the DHCP vendor class, the device's host name, then its maker, in that order, shown as a guess, never fact (`clients/device-kind.ts`); vendor done against the IEEE's own MA-L/MA-M/MA-S registries, regenerated from their CSVs by `scripts/gen-oui.mjs`; a private (random) MAC is reported as such |

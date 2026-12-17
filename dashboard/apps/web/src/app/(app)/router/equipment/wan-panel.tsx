@@ -154,7 +154,18 @@ export function WanPanel({
         setApplying(true);
         setNotice(null);
         try {
-            const answer = await actions.applyWanPlanAction({ routerId, wan: parsed.data });
+            const send = (allowFiltering: boolean) =>
+                actions.applyWanPlanAction({ routerId, wan: parsed.data, allowFiltering });
+            let answer = await send(false);
+            if (answer.error !== undefined && answer.code === "filteringOff") {
+                const again = await confirm({
+                    title: t("applyTitle"),
+                    description: t("equipment.filteringAgain"),
+                    confirmLabel: t("apply")
+                });
+                if (!again) return;
+                answer = await send(true);
+            }
             if (answer.error !== undefined) setNotice({ tone: "danger", text: answer.error });
             else {
                 read.set({ wan: parsed.data });

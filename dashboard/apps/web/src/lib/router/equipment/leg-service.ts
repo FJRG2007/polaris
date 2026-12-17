@@ -12,7 +12,7 @@
 import type { RouterOs } from "./routeros";
 import type { NetworkPlan } from "./networks";
 import { HostdClient } from "@polaris/hostd-client";
-import { legSpecs, legsWaitingForPort, serverPortByMac, type LegSpec } from "./legs";
+import { legSpecs, legsWaitingForPort, readPortHosts, serverPortByMac, type LegSpec } from "./legs";
 
 export type LegOutcome = "none" | "applied" | "limited" | "update" | "failed" | "needsPort";
 
@@ -76,7 +76,7 @@ export async function detectServerPort(
     const report = await daemon.networkLegs().catch(() => null);
     if (report === null) return { port: null, state: "update" };
     if (!report.mac) return { port: null, state: "ok" };
-    const hosts = await router.list("/interface/bridge/host");
+    const hosts = await readPortHosts(router);
     return { port: serverPortByMac(hosts, report.mac), state: "ok" };
 }
 

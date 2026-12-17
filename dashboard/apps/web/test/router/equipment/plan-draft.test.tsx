@@ -281,6 +281,38 @@ describe("the port to the Polaris server", () => {
         expect(JSON.parse(localStorage.getItem(keyOf("v3"))!).plan.serverPort).toBeNull();
     });
 
+    it("is replaced by a search somebody asks for", async () => {
+        actions.guessServerPortAction.mockResolvedValue({ guess: { port: "ether1", state: "ok" } });
+        keep("v4", EMPTY_NETWORK_PLAN, { ...reached, serverPort: "ether9" });
+        draw("v4");
+        fireEvent.click(await screen.findByRole("button", { name: "Find it" }));
+        await waitFor(() =>
+            expect(JSON.parse(localStorage.getItem(keyOf("v4"))!).plan.serverPort).toBe("ether1")
+        );
+    });
+
+    it("is not chosen once nothing needs it any more", async () => {
+        let answer: (value: object) => void = () => undefined;
+        actions.guessServerPortAction.mockReturnValue(
+            new Promise((resolve) => {
+                answer = resolve;
+            })
+        );
+        const applied = { ...reached, networks: [{ ...reached.networks[0]!, name: "Old" }] };
+        keep("v5", applied, reached);
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: applied, passwordsKept: [] });
+        draw("v5");
+        await waitFor(() => expect(actions.guessServerPortAction).toHaveBeenCalledTimes(1));
+        fireEvent.click(await screen.findByRole("button", { name: /remove|delete/i }));
+        const dialog = screen.queryByRole("dialog");
+        if (dialog) fireEvent.click(within(dialog).getByRole("button", { name: /remove|delete/i }));
+        await waitFor(() =>
+            expect(JSON.parse(localStorage.getItem(keyOf("v5"))!).plan.networks).toEqual([])
+        );
+        await act(async () => answer({ guess: { port: "ether1", state: "ok" } }));
+        expect(JSON.parse(localStorage.getItem(keyOf("v5"))!).plan.serverPort).toBeNull();
+    });
+
     it("never turns opening the screen into a change", async () => {
         actions.readNetworkPlanAction.mockResolvedValue({ plan: reached, passwordsKept: [] });
         draw("v2");
@@ -324,6 +356,34 @@ describe("giving a network a port of its own", () => {
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).queryByText(/can cut the whole wired network/)).toBeNull();
         expect(within(dialog).getByText(/the router undoes the change by itself/)).toBeTruthy();
+    });
+});
+
+describe("a router that stopped filtering", () => {
+    it("asks before turning it back on, and sends nothing else when refused", async () => {
+        const change = { ...DRAFT, networks: [{ ...HOME, name: "Renamed" }] };
+        keep("g1", DRAFT, readNetworkDraft(change), "made-up-pass-1");
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: DRAFT, passwordsKept: ["home1"] });
+        actions.applyNetworkPlanAction.mockResolvedValueOnce({ error: "x", code: "filteringOff" });
+        draw("g1");
+        const apply = async () => {
+            fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+            const asked = await screen.findByRole("dialog");
+            fireEvent.click(within(asked).getByRole("button", { name: "Apply" }));
+        };
+        await apply();
+        const again = await screen.findByText(/which can cut the whole wired network/);
+        expect(actions.applyNetworkPlanAction).toHaveBeenCalledTimes(1);
+        actions.applyNetworkPlanAction.mockResolvedValueOnce({ error: "stop" });
+        fireEvent.click(
+            within(again.closest("[role=dialog]") as HTMLElement).getByRole("button", {
+                name: "Apply"
+            })
+        );
+        await waitFor(() => expect(actions.applyNetworkPlanAction).toHaveBeenCalledTimes(2));
+        expect(
+            actions.applyNetworkPlanAction.mock.calls.map(([sent]) => sent.allowFiltering)
+        ).toEqual([false, true]);
     });
 });
 

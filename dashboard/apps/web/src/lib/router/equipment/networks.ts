@@ -29,6 +29,7 @@ import {
     isUsableCidr,
     normalizeCidr
 } from "@/lib/vpn/networks";
+import { ridesOnPort } from "./carrier";
 import { isRosPortName } from "./port-roles";
 import { legAddress, poolRanges, reachesByDefault } from "./legs";
 import { portalSchema } from "../portal/schema";
@@ -417,20 +418,22 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             "vlan-id": String(network.vlan),
             interface: bridge
         });
-        add("/interface/bridge/vlan", key, {
-            bridge,
-            "vlan-ids": String(network.vlan),
-            // A server behind the same switch as an access point sits on a trunk port
-            // already: named once, since RouterOS refuses a port listed twice.
-            tagged: [
-                ...new Set([
-                    bridge,
-                    ...plan.trunkPorts,
-                    ...(plan.serverPort && network.polarisReach ? [plan.serverPort] : [])
-                ])
-            ].join(","),
-            ...(network.accessPorts.length ? { untagged: network.accessPorts.join(",") } : {})
-        });
+        // A port that belongs to no bridge has no bridge table to write.
+        if (!ridesOnPort(plan))
+            add("/interface/bridge/vlan", key, {
+                bridge,
+                "vlan-ids": String(network.vlan),
+                // A server behind the same switch as an access point sits on a trunk port
+                // already: named once, since RouterOS refuses a port listed twice.
+                tagged: [
+                    ...new Set([
+                        bridge,
+                        ...plan.trunkPorts,
+                        ...(plan.serverPort && network.polarisReach ? [plan.serverPort] : [])
+                    ])
+                ].join(","),
+                ...(network.accessPorts.length ? { untagged: network.accessPorts.join(",") } : {})
+            });
         add("/ip/address", key, {
             address: `${network.gateway}/${prefixOf(network.cidr)}`,
             interface: names.vlanInterface

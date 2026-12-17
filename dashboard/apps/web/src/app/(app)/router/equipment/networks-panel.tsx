@@ -167,8 +167,12 @@ export function NetworksPanel({
         searching.current.server = true;
         setFinding(true);
         setFound(null);
+        const before = latest.current?.serverPort ?? null;
         try {
             const answer = await actions.guessServerPortAction(routerId);
+            const now = latest.current;
+            // Nothing needs the port any more: there would be no picker to clear it with.
+            if (!now?.networks.some((one) => one.polarisReach)) return;
             // Found by itself, it only joins a change already being made.
             if (unasked && (!changing.current || unchecked.current.server)) return;
             if (answer.error !== undefined) return setFound("none");
@@ -176,8 +180,9 @@ export function NetworksPanel({
             if (state !== "ok") return setFound(state);
             if (!port) return setFound("none");
             // Nobody chose it, so it never clashes with a port a network has as its own.
-            if (unasked && latest.current && hasOwnPort(latest.current, port)) return;
-            amend((one) => ({ ...one, serverPort: one.serverPort ?? port }));
+            if (unasked && hasOwnPort(now, port)) return;
+            // A port chosen while the search ran is the newer answer.
+            amend((one) => (one.serverPort === before ? { ...one, serverPort: port } : one));
         } catch {
             setFound("none");
         } finally {
@@ -300,13 +305,25 @@ export function NetworksPanel({
         setApplying(true);
         setNotice(null);
         try {
-            const answer = await actions.applyNetworkPlanAction({
-                routerId,
-                plan: draft,
-                wifiPasswords: Object.fromEntries(
-                    Object.entries(passwords).filter(([id]) => typed.includes(id))
-                )
-            });
+            const send = (allowFiltering: boolean) =>
+                actions.applyNetworkPlanAction({
+                    routerId,
+                    plan: draft,
+                    wifiPasswords: Object.fromEntries(
+                        Object.entries(passwords).filter(([id]) => typed.includes(id))
+                    ),
+                    allowFiltering
+                });
+            let answer = await send(false);
+            if (answer.error !== undefined && answer.code === "filteringOff") {
+                const again = await confirm({
+                    title: t("applyTitle"),
+                    description: t("equipment.filteringAgain"),
+                    confirmLabel: t("apply")
+                });
+                if (!again) return;
+                answer = await send(true);
+            }
             if (answer.error !== undefined) {
                 setNotice({ tone: "danger", text: answer.error });
                 return;

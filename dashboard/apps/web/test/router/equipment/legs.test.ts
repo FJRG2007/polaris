@@ -11,6 +11,8 @@ import {
     legsWaitingForPort,
     poolRanges,
     reachesByDefault,
+    portsByMac,
+    readPortHosts,
     serverPortByMac
 } from "@/lib/router/equipment/legs";
 import { applyLegs, detectServerPort, type LegsDaemon } from "@/lib/router/equipment/leg-service";
@@ -189,6 +191,34 @@ describe("the server's port", () => {
         const router = { list: vi.fn(async () => hosts) };
         expect(await detectServerPort(router, daemon())).toEqual({ port: "ether5", state: "ok" });
         expect(router.list).toHaveBeenCalledWith("/interface/bridge/host");
+    });
+
+    it("is found on a port that belongs to no bridge by the address learned there", async () => {
+        const tables: Record<string, Record<string, string>[]> = {
+            "/interface/bridge/host": [],
+            "/interface": [
+                { name: "ether9", type: "ether" },
+                { name: "lab", type: "bridge" }
+            ],
+            "/ip/arp": [
+                { "mac-address": "02:00:5E:00:53:01", interface: "ether9" },
+                { "mac-address": "02:00:5E:00:53:02", interface: "lab" }
+            ]
+        };
+        const router = { list: vi.fn(async (menu: string) => tables[menu] ?? []) };
+        expect(await detectServerPort(router, daemon())).toEqual({ port: "ether9", state: "ok" });
+        // A bridge is not a port: what it learned says which one it is behind.
+        expect(serverPortByMac(await readPortHosts(router), "02:00:5E:00:53:02")).toBeNull();
+    });
+
+    it("proposes only ports of one bridge", () => {
+        const row = (mac: string, port: string, bridge: string) => ({
+            "mac-address": mac,
+            "on-interface": port,
+            bridge
+        });
+        const seen = [row("A", "ether3", "lan"), row("B", "ether4", "lab"), row("C", "ether5", "lan")];
+        expect(portsByMac(seen, ["A", "B", "C"])).toEqual(["ether3", "ether5"]);
     });
 
     it("says when there is no daemon or an old one", async () => {
