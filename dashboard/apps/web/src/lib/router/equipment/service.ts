@@ -355,7 +355,14 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
             );
         const owned =
             found.kind === "routeros"
-                ? [planKey(id), wanKey(id), wifiKey(id), clientsKey(id), policiesKey(id)]
+                ? [
+                      planKey(id),
+                      wanKey(id),
+                      wifiKey(id),
+                      clientsKey(id),
+                      policiesKey(id),
+                      `router.equipment.wifi-drift.${id}`
+                  ]
                 : [];
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
         return found;

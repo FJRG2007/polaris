@@ -50,6 +50,7 @@ import {
     wanKey,
     wifiKey
 } from "./service";
+import { stuckControllers } from "./wifi-drift-state";
 import { anyWifiPasswordBreached } from "../wifi-breach";
 import {
     EMPTY_WAN_PLAN,
@@ -90,6 +91,8 @@ export interface NetworkPlanView {
     readonly plan: NetworkPlan;
     /** Networks whose Wi-Fi already has a password kept: the form may leave it blank. */
     readonly passwordsKept: readonly string[];
+    /** Controllers the saved Wi-Fi keeps failing to reach, by name: Polaris retries on its own. */
+    readonly wifiStuck?: readonly string[];
 }
 
 async function readJson(key: string): Promise<unknown> {
@@ -125,7 +128,7 @@ async function linePorts(routerId: string): Promise<string[]> {
     return (await storedWan(routerId)).lines.map((one) => one.interface);
 }
 
-async function storedPasswords(routerId: string): Promise<Record<string, string>> {
+export async function storedPasswords(routerId: string): Promise<Record<string, string>> {
     const opened = openText(await getSetting(wifiKey(routerId)));
     if (!opened) return {};
     const parsed = z.record(z.string(), z.string()).safeParse(JSON.parse(opened));
@@ -136,7 +139,11 @@ export async function readNetworkPlan(routerId: string): Promise<NetworkPlanView
     const router = await findEquipment(routerId);
     if (router.kind !== "routeros") throw new EquipmentRefusal("missing");
     const [plan, passwords] = await Promise.all([storedPlan(routerId), storedPasswords(routerId)]);
-    return { plan, passwordsKept: Object.keys(passwords) };
+    return {
+        plan,
+        passwordsKept: Object.keys(passwords),
+        wifiStuck: await stuckControllers(routerId)
+    };
 }
 
 /** One change at a time per router: two tabs applying would each undo the other. */
@@ -428,13 +435,16 @@ async function upsert(
 /**
  * Brings one controller's Wi-Fi networks to the plan's. `save` is handed the map
  * after every record made, so one that fails half-way leaves none unaccounted for.
+ * With `only`, the other networks are left as they are on the controller (they are
+ * still the plan's, so none is taken for a removed one).
  */
 export async function applyToController(
     controller: UnifiController,
     plan: NetworkPlan,
     passwords: Readonly<Record<string, string>>,
     known: UnifiMap,
-    save: (map: UnifiMap) => Promise<void> = async () => undefined
+    save: (map: UnifiMap) => Promise<void> = async () => undefined,
+    only?: ReadonlySet<string>
 ): Promise<UnifiMap> {
     const map: UnifiMap = { ...known };
     const kept = new Set<string>();
@@ -442,6 +452,10 @@ export async function applyToController(
     for (const network of plan.networks) {
         if (!network.wifi) continue;
         const ids = known[network.id];
+        if (only && !only.has(network.id)) {
+            kept.add(network.id);
+            continue;
+        }
         const networkBody = {
             name: network.name,
             purpose: "vlan-only",
@@ -499,6 +513,39 @@ async function removed(
         console.error(`polaris: a controller's ${collection} record could not be removed:`, error);
         return false;
     }
+}
+
+/**
+ * Brings one stored controller's Wi-Fi to the plan's, keeping its map of records.
+ * The one path the Apply button and the reconcile both take.
+ */
+export async function applyToStoredController(
+    routerId: string,
+    controller: StoredEquipment,
+    plan: NetworkPlan,
+    passwords: Readonly<Record<string, string>>,
+    transport?: Transport,
+    only?: ReadonlySet<string>
+): Promise<void> {
+    const mapKey = unifiMapKey(routerId, controller.id);
+    const known = mapSchema.safeParse(await readJson(mapKey));
+    const save = (map: UnifiMap) => setSetting(mapKey, JSON.stringify(map));
+    await save(
+        await applyToController(
+            controllerOf(controller, transport),
+            plan,
+            passwords,
+            known.success ? known.data : {},
+            save,
+            only
+        )
+    );
+}
+
+/** The ids the controller's records of one router's networks are kept under. */
+export async function readUnifiMap(routerId: string, controllerId: string): Promise<UnifiMap> {
+    const known = mapSchema.safeParse(await readJson(unifiMapKey(routerId, controllerId)));
+    return known.success ? known.data : {};
 }
 
 export interface ApplyResult {
@@ -582,19 +629,8 @@ export async function applyNetworkPlan(
             controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");
         }
         for (const controller of controllers) {
-            const mapKey = unifiMapKey(stored.id, controller.id);
-            const known = mapSchema.safeParse(await readJson(mapKey));
-            const save = (map: UnifiMap) => setSetting(mapKey, JSON.stringify(map));
             try {
-                await save(
-                    await applyToController(
-                        controllerOf(controller, transport),
-                        plan,
-                        passwords,
-                        known.success ? known.data : {},
-                        save
-                    )
-                );
+                await applyToStoredController(stored.id, controller, plan, passwords, transport);
             } catch (error) {
                 console.error(
                     "polaris: Wi-Fi networks could not be applied to a controller:",

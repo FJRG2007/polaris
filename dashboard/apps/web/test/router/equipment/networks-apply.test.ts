@@ -303,6 +303,38 @@ describe("applying Wi-Fi to a controller", () => {
         expect(JSON.parse(wlan!.body!)).not.toHaveProperty("x_passphrase");
     });
 
+    it("writes only the networks named, and removes none of the others", async () => {
+        const transport = fx.replay(
+            fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
+            fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) })
+        );
+        const controller = new UnifiController(
+            {
+                base: "https://c:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: false
+            },
+            transport
+        );
+        const known = {
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" }
+        };
+        const map = await applyToController(
+            controller,
+            plan,
+            {},
+            known,
+            async () => undefined,
+            new Set()
+        );
+        expect(map).toEqual(known);
+        expect(
+            transport.sent.filter((one) => one.method !== "GET" && !one.url.endsWith("/api/login"))
+        ).toEqual([]);
+    });
+
     it("makes again a record deleted on the controller instead of failing on it every time", async () => {
         const transport = fx.replay(
             fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
