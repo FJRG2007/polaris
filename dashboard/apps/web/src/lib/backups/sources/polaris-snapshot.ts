@@ -72,7 +72,9 @@ function keysetAfter(fields: readonly string[], row: Row): Record<string, unknow
  */
 export function pagingOf(model: SnapshotModel): Paging {
     const scalars = model.fields.filter((field) => field.kind !== "object");
-    const required = new Set(scalars.filter((field) => field.isRequired).map((field) => field.name));
+    const required = new Set(
+        scalars.filter((field) => field.isRequired).map((field) => field.name)
+    );
     const idField = scalars.find((field) => field.isId);
     const uniqueField = scalars.find((field) => field.isUnique && field.isRequired);
     const key: SnapshotKey | undefined =

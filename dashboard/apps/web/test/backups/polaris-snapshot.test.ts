@@ -34,7 +34,10 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@polaris/core", () => ({ filteredDumpArgv: vi.fn(), SHARDED_DUMP_REFUSAL: "" }));
 vi.mock("@/lib/deploy/runtime", () => ({ getPorts: async () => ({}) }));
-vi.mock("@/lib/database-service", () => ({ databaseClusterNodes: vi.fn(), databaseConnection: vi.fn() }));
+vi.mock("@/lib/database-service", () => ({
+    databaseClusterNodes: vi.fn(),
+    databaseConnection: vi.fn()
+}));
 vi.mock("@/lib/database-ops/restore", () => ({ restoreDumpInto: vi.fn() }));
 vi.mock("@/lib/database-ops/ops", () => ({ instanceContext: vi.fn(), startOperation: vi.fn() }));
 
@@ -84,7 +87,8 @@ function matches(row: Record<string, unknown>, where: Where): boolean {
 
 /** A table of rows sorted by `keys`, served the way Prisma pages it. */
 function fakeTable(rows: Record<string, unknown>[], keys: string[], calls: Args[], held: number[]) {
-    const id = (row: Record<string, unknown>) => keys.map((key) => String(row[key]).padStart(8, "0")).join("|");
+    const id = (row: Record<string, unknown>) =>
+        keys.map((key) => String(row[key]).padStart(8, "0")).join("|");
     const sorted = [...rows].sort((x, y) => id(x).localeCompare(id(y)));
     return {
         sorted,
@@ -147,14 +151,19 @@ describe("snapshotChunks", () => {
     it("pages every model in key order and never reads a whole table", async () => {
         const calls: Args[] = [];
         const held: number[] = [];
-        const lines = Array.from({ length: 2300 }, (_v, i) => ({ id: i, size: BigInt(i) * 10_000_000_000n }));
+        const lines = Array.from({ length: 2300 }, (_v, i) => ({
+            id: i,
+            size: BigInt(i) * 10_000_000_000n
+        }));
         const members = Array.from({ length: 1200 }, (_v, i) => ({ orgId: i % 7, userId: i }));
         const client: SnapshotClient = {
             logLine: fakeTable(lines, ["id"], calls, held),
             member: fakeTable(members, ["orgId", "userId"], calls, held)
         };
         const stats = { models: 0, rows: 0 };
-        const chunks = await collect(snapshotChunks(client, [idModel, compositeModel], new Date(0), stats, 500));
+        const chunks = await collect(
+            snapshotChunks(client, [idModel, compositeModel], new Date(0), stats, 500)
+        );
 
         expect(Math.max(...held)).toBeLessThanOrEqual(500);
         expect(calls.every((call) => call.take === 500)).toBe(true);
@@ -168,22 +177,34 @@ describe("snapshotChunks", () => {
         const parsed = JSON.parse(chunks.join("")) as {
             format: string;
             version: number;
-            tables: Record<string, { id?: number; size?: string; orgId?: number; userId?: number }[]>;
+            tables: Record<
+                string,
+                { id?: number; size?: string; orgId?: number; userId?: number }[]
+            >;
         };
         expect(parsed).toMatchObject({ format: "polaris-backup", version: 1 });
         expect(parsed.tables.LogLine?.map((row) => row.id)).toEqual(lines.map((row) => row.id));
         expect(parsed.tables.LogLine?.[7]?.size).toBe("__bigint__70000000000");
         expect(parsed.tables.Member).toHaveLength(1200);
-        const keys = (parsed.tables.Member ?? []).map((row) => `${String(row.orgId).padStart(3, "0")}|${String(row.userId).padStart(5, "0")}`);
+        const keys = (parsed.tables.Member ?? []).map(
+            (row) => `${String(row.orgId).padStart(3, "0")}|${String(row.userId).padStart(5, "0")}`
+        );
         expect(keys).toEqual([...keys].sort());
     });
 
     it("keeps Bytes in Buffer's JSON shape and skips models the client lacks", async () => {
         const client: SnapshotClient = {
-            logLine: { findMany: async (args: unknown) => ((args as Args).where ? [] : [{ id: 1, size: Buffer.from([1, 2, 3]) }]) }
+            logLine: {
+                findMany: async (args: unknown) =>
+                    (args as Args).where ? [] : [{ id: 1, size: Buffer.from([1, 2, 3]) }]
+            }
         };
         const stats = { models: 0, rows: 0 };
-        const out = JSON.parse((await collect(snapshotChunks(client, [idModel, compositeModel], new Date(0), stats))).join(""));
+        const out = JSON.parse(
+            (
+                await collect(snapshotChunks(client, [idModel, compositeModel], new Date(0), stats))
+            ).join("")
+        );
         expect(out.tables.LogLine[0].size).toEqual({ type: "Buffer", data: [1, 2, 3] });
         expect(out.tables.Member).toBeUndefined();
         expect(stats.models).toBe(1);
@@ -196,7 +217,13 @@ describe("snapshotChunks", () => {
             loose: fakeTable(rows, ["a"], calls, []),
             logLine: fakeTable([], ["id"], [], [])
         };
-        const out = JSON.parse((await collect(snapshotChunks(client, [keylessModel, idModel], new Date(0), undefined, 3))).join(""));
+        const out = JSON.parse(
+            (
+                await collect(
+                    snapshotChunks(client, [keylessModel, idModel], new Date(0), undefined, 3)
+                )
+            ).join("")
+        );
         expect(out.tables.Loose).toHaveLength(7);
         expect(calls.map((call) => call.skip)).toEqual([0, 3, 6]);
         expect(out.tables.LogLine).toEqual([]);
@@ -218,9 +245,18 @@ describe("snapshotChunks while rows are pruned", () => {
                 }
             }
         };
-        const out = JSON.parse((await collect(snapshotChunks(client, [idModel], new Date(0), undefined, 3))).join(""));
-        expect(out.tables.LogLine.map((row: { id: number }) => row.id)).toEqual(rows.map((row) => row.id));
-        expect(calls.map((call) => call.where)).toEqual([undefined, { id: { gt: 2 } }, { id: { gt: 5 } }, { id: { gt: 8 } }]);
+        const out = JSON.parse(
+            (await collect(snapshotChunks(client, [idModel], new Date(0), undefined, 3))).join("")
+        );
+        expect(out.tables.LogLine.map((row: { id: number }) => row.id)).toEqual(
+            rows.map((row) => row.id)
+        );
+        expect(calls.map((call) => call.where)).toEqual([
+            undefined,
+            { id: { gt: 2 } },
+            { id: { gt: 5 } },
+            { id: { gt: 8 } }
+        ]);
     });
 });
 
@@ -228,14 +264,30 @@ describe("polarisDatabaseSource.produce", () => {
     it("writes a gzip file that reads back as a version 1 copy", async () => {
         const calls: Args[] = [];
         hoisted.models = [idModel];
-        hoisted.client = { logLine: fakeTable(Array.from({ length: 1200 }, (_v, i) => ({ id: i, size: BigInt(i) })), ["id"], calls, []) };
+        hoisted.client = {
+            logLine: fakeTable(
+                Array.from({ length: 1200 }, (_v, i) => ({ id: i, size: BigInt(i) })),
+                ["id"],
+                calls,
+                []
+            )
+        };
         const { polarisDatabaseSource } = await import("@/lib/backups/sources/databases");
-        const artifact = await polarisDatabaseSource.produce({ selector: "polaris-database", ownerId: "o", name: "" } as never);
+        const artifact = await polarisDatabaseSource.produce({
+            selector: "polaris-database",
+            ownerId: "o",
+            name: ""
+        } as never);
         try {
             const body = JSON.parse(gunzipSync(await readFile(artifact.path)).toString("utf8"));
             expect(body.version).toBe(1);
             expect(body.tables.LogLine).toHaveLength(1200);
-            expect(artifact.metadata).toMatchObject({ format: "polaris-backup", version: 1, models: 1, rows: 1200 });
+            expect(artifact.metadata).toMatchObject({
+                format: "polaris-backup",
+                version: 1,
+                models: 1,
+                rows: 1200
+            });
             expect(calls.length).toBe(3);
         } finally {
             await artifact.cleanup();
