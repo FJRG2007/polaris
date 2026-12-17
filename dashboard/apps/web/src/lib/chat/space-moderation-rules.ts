@@ -11,6 +11,7 @@
  */
 
 import { z } from "zod";
+import { verifyAsAccount } from "@polaris/chat-crypto/hybrid-signature";
 
 /** What a rule does when it matches. */
 export const MODERATION_ACTIONS = ["block", "warn", "blur", "report"] as const;
@@ -132,7 +133,7 @@ export type ModerationPolicy = z.infer<typeof policySchema>;
 /** The record as stored and served: the signed bytes and who signed them. */
 export const signedPolicySchema = z.object({
     payload: z.string().min(1).max(LIMITS.payload),
-    signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+    signature: z.string().regex(/^(?:[A-Za-z0-9_-]{86}|[A-Za-z0-9_-]{4498})$/),
     signerId: z.string().uuid(),
     akVersion: z.number().int().min(1)
 });
@@ -151,15 +152,24 @@ export function signedBytes(payload: string): Uint8Array {
 
 /** Unpadded base64url to bytes. */
 function fromBase64Url(text: string): Uint8Array {
-    const binary = atob(text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4));
+    const binary = atob(
+        text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4)
+    );
     return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-/** Whether `signature` is the account's over `payload`, under its raw Ed25519 key. */
-export async function verifyPolicySignature(signPublicKey: Uint8Array, payload: string, signature: string): Promise<boolean> {
+/** Whether `signature` is the account's over `payload`, under its published key (Ed25519 or hybrid). */
+export async function verifyPolicySignature(
+    signPublicKey: Uint8Array,
+    payload: string,
+    signature: string
+): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(signPublicKey), { name: "Ed25519" }, false, ["verify"]);
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(fromBase64Url(signature)), new Uint8Array(signedBytes(payload)));
+        return await verifyAsAccount(
+            new Uint8Array(signPublicKey),
+            new Uint8Array(signedBytes(payload)),
+            new Uint8Array(fromBase64Url(signature))
+        );
     } catch {
         return false;
     }
@@ -182,7 +192,10 @@ export function decodePolicy(payload: string): ModerationPolicy | null {
 
 /** Folded for comparison: compatibility forms, case and accents dropped. */
 export function fold(text: string): string {
-    return text.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase();
+    return text
+        .normalize("NFKD")
+        .replace(/\p{M}+/gu, "")
+        .toLowerCase();
 }
 
 /** A listed word as Discord's AutoMod reads one: `*` at either end matches more letters there. */
@@ -197,7 +210,8 @@ function wordMatches(entry: string, tokens: readonly string[], folded: string): 
         const at = folded.indexOf(core);
         if (at === -1) return false;
         const before = at === 0 || !/[\p{L}\p{N}]/u.test(folded[at - 1]!);
-        const after = at + core.length >= folded.length || !/[\p{L}\p{N}]/u.test(folded[at + core.length]!);
+        const after =
+            at + core.length >= folded.length || !/[\p{L}\p{N}]/u.test(folded[at + core.length]!);
         return (head || before) && (tail || after);
     }
     return tokens.some((token) => {
@@ -248,21 +262,34 @@ export interface Verdict {
 /** Strongest first, so the rule that decides is the one that does the most. */
 const RANK: Record<ModerationAction, number> = { block: 0, report: 1, blur: 2, warn: 3 };
 
-function matches(rule: ModerationRule, message: CheckedMessage, folded: string, tokens: readonly string[]): boolean {
+function matches(
+    rule: ModerationRule,
+    message: CheckedMessage,
+    folded: string,
+    tokens: readonly string[]
+): boolean {
     const { match } = rule;
     switch (match.kind) {
         case "words":
             return match.words.some((entry) => wordMatches(entry, tokens, folded));
         case "regex":
             // Re-checked here as well as in the schema: a record is data.
-            return safePattern(match.pattern) && new RegExp(match.pattern, "iu").test(message.text.slice(0, LIMITS.scanned));
+            return (
+                safePattern(match.pattern) &&
+                new RegExp(match.pattern, "iu").test(message.text.slice(0, LIMITS.scanned))
+            );
         case "links": {
             const hosts = linkHosts(message.text.slice(0, LIMITS.scanned));
             if (!hosts.length) return false;
-            return match.hosts.length === 0 || hosts.some((host) => match.hosts.some((listed) => hostMatches(listed, host)));
+            return (
+                match.hosts.length === 0 ||
+                hosts.some((host) => match.hosts.some((listed) => hostMatches(listed, host)))
+            );
         }
         case "files": {
-            const wanted = new Set(match.extensions.map((ext) => ext.trim().toLowerCase().replace(/^\./, "")));
+            const wanted = new Set(
+                match.extensions.map((ext) => ext.trim().toLowerCase().replace(/^\./, ""))
+            );
             return (message.fileNames ?? []).some((name) => wanted.has(extensionOf(name)));
         }
     }
@@ -272,7 +299,10 @@ function matches(rule: ModerationRule, message: CheckedMessage, folded: string, 
  * The rule a message breaks, the strongest when it breaks several; null when
  * it breaks none or the policy is off.
  */
-export function checkMessage(policy: ModerationPolicy | null, message: CheckedMessage): Verdict | null {
+export function checkMessage(
+    policy: ModerationPolicy | null,
+    message: CheckedMessage
+): Verdict | null {
     if (!policy?.enabled || !policy.rules.length) return null;
     const folded = fold(message.text.slice(0, LIMITS.scanned));
     const tokens = folded.match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -285,4 +315,5 @@ export function checkMessage(policy: ModerationPolicy | null, message: CheckedMe
 }
 
 /** What a receiving device does with a verdict: everything but `warn` folds the message away. */
-export const foldsOnReceive = (verdict: Verdict | null): boolean => Boolean(verdict && verdict.action !== "warn");
+export const foldsOnReceive = (verdict: Verdict | null): boolean =>
+    Boolean(verdict && verdict.action !== "warn");

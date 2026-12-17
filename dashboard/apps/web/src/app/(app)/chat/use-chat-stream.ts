@@ -47,6 +47,8 @@ const frameSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("call-settled"), meetingId: z.string() }),
     // A device of this account asked for its end-to-end key, or such a request was answered.
     z.object({ kind: z.literal("device-key") }),
+    // A device of this account was removed or signed out: this one takes it out of the sealed groups.
+    z.object({ kind: z.literal("devices") }),
     // Somebody caught up. Theirs to take an unread count down with, and the
     // other side's to move the ticks under their own messages.
     z.object({
@@ -63,7 +65,11 @@ const frameSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("delivered"), channelId: z.string(), userId: z.string() }),
     // Sealed chat: somebody here is waiting for the keys of earlier messages (`wanted`), or this
     // reader was just given some. Unknown to a server before it.
-    z.object({ kind: z.literal("keys"), channelId: z.string(), wanted: z.literal(true).optional() }),
+    z.object({
+        kind: z.literal("keys"),
+        channelId: z.string(),
+        wanted: z.literal(true).optional()
+    }),
     // Polar's answer to a mention as far as it has written it: the whole text
     // so far, never a piece. Empty takes it back; `messageId` is the answer
     // posted, which the draft stands in for until it is on screen.
@@ -150,15 +156,22 @@ export function useChatStream(
     opened.current = onOpen;
 
     useEffect(() => {
-        return subscribeSharedStream(STREAM_PATH, scope, (event) => {
-            let parsed: unknown;
-            try {
-                parsed = JSON.parse(event.data);
-            } catch {
-                return;
-            }
-            const frame = frameSchema.safeParse(parsed);
-            if (frame.success) handler.current(frame.data, { owner: event.owner });
-        }, () => reopened.current?.(), [], () => opened.current?.());
+        return subscribeSharedStream(
+            STREAM_PATH,
+            scope,
+            (event) => {
+                let parsed: unknown;
+                try {
+                    parsed = JSON.parse(event.data);
+                } catch {
+                    return;
+                }
+                const frame = frameSchema.safeParse(parsed);
+                if (frame.success) handler.current(frame.data, { owner: event.owner });
+            },
+            () => reopened.current?.(),
+            [],
+            () => opened.current?.()
+        );
     }, [scope]);
 }

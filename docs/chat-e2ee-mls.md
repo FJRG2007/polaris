@@ -1100,8 +1100,11 @@ proposal: 30 days by default, 7 to 90 adjustable.
   (`retireBrowserDevice` in `mls-browser.ts`, called by `signOut` before the
   sign-out request; op `retire-device`): the server deletes the device and its
   key packages. It waits at most 3 seconds and never fails the sign-out; a
-  device it did not reach is retired by the limit instead. "Sign out of all"
-  and a session ended from another device are covered by the limit only.
+  device it did not reach is retired by the limit instead. Every retirement -
+  this one, "Sign out of all", a session ended from another device, a
+  compromised-device report - now also takes the leaf out of every sealed
+  group at once (`MlsDevice.sweepRemovals`, "Removing a member and a device"
+  below), with the limit as the fallback for whoever is offline.
 - **Use keeps a device in.** Registering sets `lastSeenAt`; every op a device
   makes as itself (`events`, `commit`, `application` - a send reads the log first) moves it at most
   once an hour (`touchDevice`), so a tab left open for weeks stays in.
@@ -2024,3 +2027,27 @@ Tests: `packages/chat-crypto/test/generations.test.ts`,
 database: chain, password lock, Drive key, refused proposals and commits,
 interruption between start and commit and after a lost commit answer). Not
 run: the screen in a browser, the migration against PostgreSQL.
+
+## Removing a member and a device (owner decisions, 2026-12-15)
+
+- **A device that goes** (removed in Security, signed out, its session ended, or a
+  ghost one an administrator or the server added): the server retires it and tells
+  the account's open screens (`devices` frame). Each one that holds the groups
+  runs `MlsDevice.sweepRemovals`: one removal commit per sealed conversation, so
+  the group moves to a new epoch the device never gets, without anybody sending. A
+  background pass does the same once a day (first 200 conversations). Devices
+  offline do it at the next member's send (`reconcile`), as before.
+- **A member the group's owner removes** (sealed groups only): the server forgets
+  the membership, and the owner's device commits the removal of every leaf the
+  person held (`rotateAfterRemoval`); the next send's roster finds the same leaves
+  if that device could not. A group has an owner, not administrators.
+- **Signatures**: an account's published signing key is Ed25519 (32 bytes) or the
+  hybrid key (Ed25519 then ML-DSA-65, 1984 bytes) a rotation publishes; both
+  halves must verify under a hybrid key, and an Ed25519-only signature under one
+  is refused.
+- **Signing out** asks when this browser is confirmed the last holder of sealed
+  history with nothing backing it up, and also when the server cannot be asked
+  and no backup is known - with a different, uncertain wording for that second
+  case (`sign-out-risk`).
+
+Ledger and status: `docs/e2ee-readiness.md`, "Owner decisions, 2026-12-15".

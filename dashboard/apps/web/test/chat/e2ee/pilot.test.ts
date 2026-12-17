@@ -20,9 +20,15 @@ const db = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/setting-store", () => ({
-    getSettings: async (keys: readonly string[]) => new Map(keys.flatMap((key) => (db.settings.has(key) ? [[key, db.settings.get(key)!] as const] : []))),
+    getSettings: async (keys: readonly string[]) =>
+        new Map(
+            keys.flatMap((key) =>
+                db.settings.has(key) ? [[key, db.settings.get(key)!] as const] : []
+            )
+        ),
     getSetting: async (key: string) => db.settings.get(key) ?? null,
-    setSetting: async (key: string, value: string | null) => void (value === null ? db.settings.delete(key) : db.settings.set(key, value)),
+    setSetting: async (key: string, value: string | null) =>
+        void (value === null ? db.settings.delete(key) : db.settings.set(key, value)),
     swapSetting: async (key: string, expected: string | null, value: string) => {
         if ((db.settings.get(key) ?? null) !== expected) return false;
         db.settings.set(key, value);
@@ -32,20 +38,29 @@ vi.mock("@/lib/setting-store", () => ({
 
 const ids = (where: { channelId?: string | { in?: string[] } } | undefined, from: Set<string>) => {
     const filter = where?.channelId;
-    return [...from].filter((id) => (typeof filter === "string" ? id === filter : filter?.in ? filter.in.includes(id) : true));
+    return [...from].filter((id) =>
+        typeof filter === "string" ? id === filter : filter?.in ? filter.in.includes(id) : true
+    );
 };
 
 vi.mock("@polaris/db", () => ({
     Prisma: { DbNull: null },
     prisma: {
         mlsGroup: {
-            count: async ({ where }: { where?: { channelId?: string } } = {}) => ids(where, db.groups).length,
-            findMany: async ({ where }: { where?: { channelId?: { in: string[] } } }) => ids(where, db.groups).map((channelId) => ({ channelId }))
+            count: async ({ where }: { where?: { channelId?: string } } = {}) =>
+                ids(where, db.groups).length,
+            findMany: async ({ where }: { where?: { channelId?: { in: string[] } } }) =>
+                ids(where, db.groups).map((channelId) => ({ channelId }))
         },
         chatMigration: {
-            count: async ({ where }: { where?: { channelId?: string } } = {}) => ids(where, db.cuts).length,
+            count: async ({ where }: { where?: { channelId?: string } } = {}) =>
+                ids(where, db.cuts).length,
             findMany: async ({ where }: { where?: { channelId?: { in: string[] } } }) =>
-                ids(where, db.cuts).map((channelId) => ({ channelId, state: "cut", cutAt: new Date() }))
+                ids(where, db.cuts).map((channelId) => ({
+                    channelId,
+                    state: "cut",
+                    cutAt: new Date()
+                }))
         },
         chatChannel: {
             findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id }),
@@ -69,13 +84,18 @@ vi.mock("@/lib/chat/e2ee/mls-delivery", () => ({
     createGroup: async (channelId: string) => void db.created.push(channelId)
 }));
 vi.mock("@/lib/chat/e2ee/sealed-messages", () => ({ SealedRefusal: class extends Error {} }));
-vi.mock("@/lib/chat/e2ee/search-segments-service", () => ({ SearchSegmentRefusal: class extends Error {} }));
+vi.mock("@/lib/chat/e2ee/search-segments-service", () => ({
+    SearchSegmentRefusal: class extends Error {}
+}));
 vi.mock("@/lib/chat/access", () => ({
     channelAccess: async () => ({ id: "c" }),
     conversationAudience: async () => [],
     conversationAudiencePage: async () => []
 }));
-vi.mock("@/lib/session", () => ({ backgroundUser: async () => db.user, requirePermission: async () => db.user }));
+vi.mock("@/lib/session", () => ({
+    backgroundUser: async () => db.user,
+    requirePermission: async () => db.user
+}));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
@@ -193,14 +213,25 @@ describe("only chosen conversations", () => {
     it("refuse leaving the pilot once sealed, never before", async () => {
         choosePilot([CHOSEN, OTHER]);
         await pilot.removePilotChat(OTHER);
-        expect([...flag.pilotChannelsFrom(db.settings.get(flag.CHAT_E2EE_PILOT_SETTING)!)]).toEqual([CHOSEN]);
+        expect([...flag.pilotChannelsFrom(db.settings.get(flag.CHAT_E2EE_PILOT_SETTING)!)]).toEqual(
+            [CHOSEN]
+        );
         db.cuts.add(CHOSEN);
-        await expect(pilot.removePilotChat(CHOSEN)).rejects.toMatchObject({ reason: "sealedAlready" });
+        await expect(pilot.removePilotChat(CHOSEN)).rejects.toMatchObject({
+            reason: "sealedAlready"
+        });
     });
 });
 
 describe("the MLS route", () => {
-    const group = (channelId: string) => ({ op: "create-group", channelId, groupId: "A".repeat(22), ciphersuite: 1, groupInfo: "AAAA" }) as never;
+    const group = (channelId: string) =>
+        ({
+            op: "create-group",
+            channelId,
+            groupId: "A".repeat(22),
+            ciphersuite: 0x004f,
+            groupInfo: "AAAA"
+        }) as never;
 
     it("answers 404 while off, and in a pilot makes a group only for a chosen chat", async () => {
         expect((await answerMls("u1", group(CHOSEN))).status).toBe(404);
@@ -212,7 +243,12 @@ describe("the MLS route", () => {
 
     it("tells a browser to seal sends only in a chosen chat", async () => {
         choosePilot([CHOSEN]);
-        const seals = async (channelId: string) => ((await (await answerMls("u1", { op: "group", channelId } as never)).json()) as { seals: boolean }).seals;
+        const seals = async (channelId: string) =>
+            (
+                (await (await answerMls("u1", { op: "group", channelId } as never)).json()) as {
+                    seals: boolean;
+                }
+            ).seals;
         expect(await seals(CHOSEN)).toBe(true);
         expect(await seals(OTHER)).toBe(false);
     });
@@ -223,18 +259,24 @@ describe("who chooses", () => {
         choosePilot([]);
         expect(pilot.mayRunSealedPilot({ isAdmin: false })).toBe(false);
         expect(await sealedPilotAction(CHOSEN)).toBeNull();
-        expect(await chooseSealedPilotAction({ channelId: CHOSEN, chosen: true })).toEqual({ error: "sealedPilot.errors.notAllowed" });
+        expect(await chooseSealedPilotAction({ channelId: CHOSEN, chosen: true })).toEqual({
+            error: "sealedPilot.errors.notAllowed"
+        });
         expect(db.settings.get(flag.CHAT_E2EE_PILOT_SETTING)).toBe("[]");
 
         db.user = { id: "u1", isAdmin: true };
         expect(await sealedPilotAction(CHOSEN)).toMatchObject({ state: "pilot", chosen: false });
-        expect(await chooseSealedPilotAction({ channelId: CHOSEN, chosen: true })).toEqual({ ok: true });
+        expect(await chooseSealedPilotAction({ channelId: CHOSEN, chosen: true })).toEqual({
+            ok: true
+        });
         expect(await flag.sealingAllowed(CHOSEN)).toBe(true);
     });
 
     it("shows nothing while the pilot is off, even to an admin", async () => {
         db.user = { id: "u1", isAdmin: true };
         expect(await sealedPilotAction(CHOSEN)).toBeNull();
-        expect(await chooseSealedPilotAction({ channelId: CHOSEN, chosen: true })).toEqual({ error: "sealedPilot.errors.notPilot" });
+        expect(await chooseSealedPilotAction({ channelId: CHOSEN, chosen: true })).toEqual({
+            error: "sealedPilot.errors.notPilot"
+        });
     });
 });

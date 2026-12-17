@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { ShieldQuestion } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle, PolarisMark, pollWhileVisible } from "@polaris/ui";
 import { RelativeTime } from "@/components/relative-time";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/components/use-sign-out";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 /** How often to ask whether the decision has been made. */
@@ -27,6 +27,7 @@ export function PendingView({
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const [signOut, signOutDialog] = useSignOut();
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -41,6 +42,7 @@ export function PendingView({
 
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
+            {signOutDialog}
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />

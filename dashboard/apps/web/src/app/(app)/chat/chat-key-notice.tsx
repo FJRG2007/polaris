@@ -28,9 +28,31 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useAppUrl } from "@/components/app-url";
 import { sealedCryptoAvailable, secureAddressOf } from "@/lib/chat/e2ee/secure-origin";
 import type { UnlockResult } from "@/lib/chat/e2ee/account-key-client";
-import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { onSealedKeyHere, onSealedWaiting, sealedKeyMissingHere, sealedWaitingIn } from "@/lib/chat/e2ee/sealed-chat";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType } from "@polaris/ui";
+import {
+    useEffect,
+    useId,
+    useState,
+    useSyncExternalStore,
+    type FormEvent,
+    type ReactNode
+} from "react";
+import {
+    onSealedKeyHere,
+    onSealedWaiting,
+    sealedKeyMissingHere,
+    sealedWaitingIn
+} from "@/lib/chat/e2ee/sealed-chat";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    settingType
+} from "@polaris/ui";
 
 type Translate = ReturnType<typeof useTranslations>;
 
@@ -44,7 +66,11 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
     const [unlocking, setUnlocking] = useState(false);
     const [locking, setLocking] = useState(false);
     const keyMissing = useSyncExternalStore(onSealedKeyHere, sealedKeyMissingHere, () => false);
-    const waiting = useSyncExternalStore(onSealedWaiting, () => sealedWaitingIn(channelId), () => false);
+    const waiting = useSyncExternalStore(
+        onSealedWaiting,
+        () => sealedWaitingIn(channelId),
+        () => false
+    );
     const request = useKeyRequest();
 
     useEffect(() => {
@@ -69,22 +95,48 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
     if (status.kind === "missing") {
         if (!keyMissing || !waiting) return null;
         // Handed over by another device of the account with nothing to press: said plainly, with the other ways second.
-        if (request.kind === "asking" || request.kind === "kept" || (request.kind === "waiting" && request.mode === "convenient")) {
+        if (
+            request.kind === "asking" ||
+            request.kind === "kept" ||
+            (request.kind === "waiting" && request.mode === "convenient")
+        ) {
             const nobody = request.kind === "waiting" && request.otherSessions === 0;
+            const other = hasOtherWay(status);
+            // No other device of the account is signed in - the lost or only
+            // device - so waiting is not the way in: the recovery code or the
+            // password is, and it is offered first rather than as an aside.
+            const unlockNow = nobody && other;
             return (
                 <>
                     <NoticeBar
-                        text={nobody ? t("chatKeyNotice.noDeviceBody") : t("chatKeyNotice.waitingBody")}
+                        text={
+                            unlockNow
+                                ? t("chatKeyNotice.noDeviceUnlockBody")
+                                : nobody
+                                  ? t("chatKeyNotice.noDeviceBody")
+                                  : t("chatKeyNotice.waitingBody")
+                        }
                         busy={!nobody}
                         action={
-                            hasOtherWay(status) ? (
-                                <Button size="sm" variant="ghost" onClick={() => setUnlocking(true)}>
-                                    {t("chatKeyNotice.otherWay")}
+                            other ? (
+                                <Button
+                                    size="sm"
+                                    variant={unlockNow ? "outline" : "ghost"}
+                                    onClick={() => setUnlocking(true)}
+                                >
+                                    {unlockNow
+                                        ? t("chatKeyNotice.unlock")
+                                        : t("chatKeyNotice.otherWay")}
                                 </Button>
                             ) : null
                         }
                     />
-                    <UnlockDialog open={unlocking} onOpenChange={setUnlocking} status={status} t={t} />
+                    <UnlockDialog
+                        open={unlocking}
+                        onOpenChange={setUnlocking}
+                        status={status}
+                        t={t}
+                    />
                 </>
             );
         }
@@ -123,7 +175,9 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
                 <LockDialog
                     open={locking}
                     onOpenChange={setLocking}
-                    onLocked={() => setStatus({ ...status, locks: { ...status.locks, password: true } })}
+                    onLocked={() =>
+                        setStatus({ ...status, locks: { ...status.locks, password: true } })
+                    }
                     t={t}
                 />
             </>
@@ -159,11 +213,16 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
  */
 function InsecureNotice({ t }: { t: Translate }) {
     const configured = useAppUrl();
-    const secure = secureAddressOf(configured, typeof window === "undefined" ? null : window.location);
+    const secure = secureAddressOf(
+        configured,
+        typeof window === "undefined" ? null : window.location
+    );
     const host = secure ? new URL(secure).host : null;
     return (
         <NoticeBar
-            text={host ? t("sealedHere.insecureNamed", { address: host }) : t("sealedHere.insecure")}
+            text={
+                host ? t("sealedHere.insecureNamed", { address: host }) : t("sealedHere.insecure")
+            }
             action={
                 secure ? (
                     <Button size="sm" variant="outline" asChild>
@@ -196,9 +255,16 @@ export function NoticeBar({
 }) {
     const Icon = busy ? Loader2 : KeyRound;
     return (
-        <div role="status" aria-busy={busy || undefined} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2">
+        <div
+            role="status"
+            aria-busy={busy || undefined}
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2"
+        >
             <div className="flex min-w-0 flex-[1_1_18rem] items-start gap-2">
-                <Icon className={`mt-0.5 size-4 shrink-0 text-muted-foreground${busy ? " animate-spin" : ""}`} aria-hidden />
+                <Icon
+                    className={`mt-0.5 size-4 shrink-0 text-muted-foreground${busy ? " animate-spin" : ""}`}
+                    aria-hidden
+                />
                 <p className="min-w-0 break-words text-xs">{text}</p>
             </div>
             {later || action ? (
@@ -219,7 +285,8 @@ type Way = "password" | "code";
 
 /** Whether this device can open the key itself: a passkey it can use, the password, or the recovery code. */
 function hasOtherWay(status: Extract<kit.KitStatus, { kind: "missing" }>): boolean {
-    const passkey = status.locks.passkey && typeof window !== "undefined" && "PublicKeyCredential" in window;
+    const passkey =
+        status.locks.passkey && typeof window !== "undefined" && "PublicKeyCredential" in window;
     return passkey || firstWay(status) !== null;
 }
 
@@ -252,7 +319,8 @@ function UnlockDialog({
     const [typed, setTyped] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const passkey = status.locks.passkey && typeof window !== "undefined" && "PublicKeyCredential" in window;
+    const passkey =
+        status.locks.passkey && typeof window !== "undefined" && "PublicKeyCredential" in window;
 
     // Asked again on every open: a lock or a kit made on another device since the page loaded is offered at once.
     useEffect(() => {
@@ -273,7 +341,10 @@ function UnlockDialog({
     const finish = (result: UnlockResult | kit.RestoreResult) => {
         if (result === "unlocked" || result === "restored") return onOpenChange(false);
         if (result === "cancelled") return setError(null);
-        if (result === "wrong") return setError(way === "code" ? t("chatKeyNotice.wrongCode") : t("chatKeyNotice.wrongPassword"));
+        if (result === "wrong")
+            return setError(
+                way === "code" ? t("chatKeyNotice.wrongCode") : t("chatKeyNotice.wrongPassword")
+            );
         if (result === "invalid") return setError(t("chatKeyNotice.invalidCode"));
         setError(t("chatKeyNotice.failed"));
     };
@@ -284,7 +355,8 @@ function UnlockDialog({
         setBusy(true);
         setError(null);
         try {
-            if (way === "code") finish(await kit.restoreWithCode(typed).catch((): kit.RestoreResult => "failed"));
+            if (way === "code")
+                finish(await kit.restoreWithCode(typed).catch((): kit.RestoreResult => "failed"));
             else {
                 const keys = await import("@/lib/chat/e2ee/account-key-client");
                 finish(await keys.unlockWithPassword(typed));
@@ -307,26 +379,45 @@ function UnlockDialog({
         }
     }
 
-    const other: Way | null = way === "password" && status.saved ? "code" : way === "code" && status.locks.password ? "password" : null;
+    const other: Way | null =
+        way === "password" && status.saved
+            ? "code"
+            : way === "code" && status.locks.password
+              ? "password"
+              : null;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
-                <form className="flex min-w-0 flex-col gap-4" onSubmit={(event) => void submit(event)}>
+                <form
+                    className="flex min-w-0 flex-col gap-4"
+                    onSubmit={(event) => void submit(event)}
+                >
                     <DialogHeader>
                         <DialogTitle>{t("chatKeyNotice.unlockTitle")}</DialogTitle>
-                        <DialogDescription>{way || passkey ? t("chatKeyNotice.unlockBody") : t("chatKeyNotice.noLockBody")}</DialogDescription>
+                        <DialogDescription>
+                            {way || passkey
+                                ? t("chatKeyNotice.unlockBody")
+                                : t("chatKeyNotice.noLockBody")}
+                        </DialogDescription>
                     </DialogHeader>
                     <KeyRequestLine />
                     {passkey && (
-                        <Button type="button" variant="outline" disabled={busy} onClick={() => void withPasskey()}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => void withPasskey()}
+                        >
                             {t("chatKeyNotice.usePasskey")}
                         </Button>
                     )}
                     {way && (
                         <div className="flex min-w-0 flex-col gap-1.5">
                             <label htmlFor={fieldId} className={`${settingType.body} font-medium`}>
-                                {way === "code" ? t("chatKeyNotice.codeLabel") : t("chatKeyNotice.passwordLabel")}
+                                {way === "code"
+                                    ? t("chatKeyNotice.codeLabel")
+                                    : t("chatKeyNotice.passwordLabel")}
                             </label>
                             {way === "code" ? (
                                 <Input
@@ -356,7 +447,9 @@ function UnlockDialog({
                                         setError(null);
                                     }}
                                 >
-                                    {other === "code" ? t("chatKeyNotice.useCode") : t("chatKeyNotice.usePassword")}
+                                    {other === "code"
+                                        ? t("chatKeyNotice.useCode")
+                                        : t("chatKeyNotice.usePassword")}
                                 </button>
                             )}
                         </div>
@@ -383,7 +476,17 @@ function UnlockDialog({
 }
 
 /** On the device holding the key: the password, once, so other devices can unlock with it. */
-function LockDialog({ open, onOpenChange, onLocked, t }: { open: boolean; onOpenChange: (open: boolean) => void; onLocked: () => void; t: Translate }) {
+function LockDialog({
+    open,
+    onOpenChange,
+    onLocked,
+    t
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onLocked: () => void;
+    t: Translate;
+}) {
     const fieldId = useId();
     const [typed, setTyped] = useState("");
     const [busy, setBusy] = useState(false);
@@ -406,7 +509,12 @@ function LockDialog({ open, onOpenChange, onLocked, t }: { open: boolean; onOpen
             if (result === "unlocked") {
                 onLocked();
                 onOpenChange(false);
-            } else setError(result === "wrong" ? t("chatKeyNotice.wrongPassword") : t("chatKeyNotice.failed"));
+            } else
+                setError(
+                    result === "wrong"
+                        ? t("chatKeyNotice.wrongPassword")
+                        : t("chatKeyNotice.failed")
+                );
         } finally {
             setBusy(false);
         }
@@ -415,7 +523,10 @@ function LockDialog({ open, onOpenChange, onLocked, t }: { open: boolean; onOpen
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
-                <form className="flex min-w-0 flex-col gap-4" onSubmit={(event) => void submit(event)}>
+                <form
+                    className="flex min-w-0 flex-col gap-4"
+                    onSubmit={(event) => void submit(event)}
+                >
                     <DialogHeader>
                         <DialogTitle>{t("chatKeyNotice.lockTitle")}</DialogTitle>
                         <DialogDescription>{t("chatKeyNotice.lockDialogBody")}</DialogDescription>
@@ -424,7 +535,13 @@ function LockDialog({ open, onOpenChange, onLocked, t }: { open: boolean; onOpen
                         <label htmlFor={fieldId} className={`${settingType.body} font-medium`}>
                             {t("chatKeyNotice.passwordLabel")}
                         </label>
-                        <Input id={fieldId} type="password" value={typed} autoComplete="current-password" onChange={(event) => setTyped(event.target.value)} />
+                        <Input
+                            id={fieldId}
+                            type="password"
+                            value={typed}
+                            autoComplete="current-password"
+                            onChange={(event) => setTyped(event.target.value)}
+                        />
                     </div>
                     {error && (
                         <p role="alert" className="text-xs text-danger">

@@ -18,6 +18,7 @@ import type { QrKeyTransfer } from "@polaris/core";
 import { publishChatChange } from "@/lib/chat/live";
 import { describeOrigin } from "@/lib/session-directory";
 import { requestRotation } from "./account-key-rotation";
+import { announceDeviceRemoval } from "./mls-delivery";
 import * as handover from "@polaris/chat-crypto/device-handover";
 import { offerCommitment } from "@polaris/chat-crypto/qr-approval";
 
@@ -27,7 +28,9 @@ export const REQUEST_TTL_MS = 14 * 24 * 60 * 60_000;
 export const MAX_OPEN_REQUESTS = 20;
 
 export class HandoverRefusal extends Error {
-    constructor(readonly reason: "unknown" | "answered" | "code" | "stale" | "signature" | "no-key") {
+    constructor(
+        readonly reason: "unknown" | "answered" | "code" | "stale" | "signature" | "no-key"
+    ) {
         super(reason);
         this.name = "HandoverRefusal";
     }
@@ -42,9 +45,18 @@ export interface StoredTrust {
 }
 
 export async function deviceTrust(userId: string): Promise<StoredTrust | null> {
-    const row = await prisma.e2eeDeviceTrust.findUnique({ where: { userId }, select: { mode: true, revision: true, akVersion: true, signature: true } });
-    if (!row || !handover.DEVICE_TRUST_MODES.includes(row.mode as handover.DeviceTrustMode)) return null;
-    return { mode: row.mode as handover.DeviceTrustMode, revision: row.revision, akVersion: row.akVersion, signature: new Uint8Array(row.signature) };
+    const row = await prisma.e2eeDeviceTrust.findUnique({
+        where: { userId },
+        select: { mode: true, revision: true, akVersion: true, signature: true }
+    });
+    if (!row || !handover.DEVICE_TRUST_MODES.includes(row.mode as handover.DeviceTrustMode))
+        return null;
+    return {
+        mode: row.mode as handover.DeviceTrustMode,
+        revision: row.revision,
+        akVersion: row.akVersion,
+        signature: new Uint8Array(row.signature)
+    };
 }
 
 /** The mode the server itself acts on: what is stored, else the default. */
@@ -57,20 +69,46 @@ export async function serverMode(userId: string): Promise<handover.DeviceTrustMo
  * a newer revision is taken, so a replayed statement changes nothing.
  */
 export async function setDeviceTrust(userId: string, input: StoredTrust): Promise<void> {
-    const key = await prisma.chatAccountKey.findUnique({ where: { userId }, select: { akVersion: true, signPublicKey: true } });
+    const key = await prisma.chatAccountKey.findUnique({
+        where: { userId },
+        select: { akVersion: true, signPublicKey: true }
+    });
     if (!key) throw new HandoverRefusal("no-key");
     if (key.akVersion !== input.akVersion) throw new HandoverRefusal("stale");
-    const statement = { userId, mode: input.mode, revision: input.revision, akVersion: input.akVersion };
-    if (!(await handover.verifyTrustStatement(new Uint8Array(key.signPublicKey), statement, input.signature))) throw new HandoverRefusal("signature");
-    const data = { mode: input.mode, revision: input.revision, akVersion: input.akVersion, signature: Buffer.from(input.signature) };
-    const current = await prisma.e2eeDeviceTrust.findUnique({ where: { userId }, select: { revision: true } });
+    const statement = {
+        userId,
+        mode: input.mode,
+        revision: input.revision,
+        akVersion: input.akVersion
+    };
+    if (
+        !(await handover.verifyTrustStatement(
+            new Uint8Array(key.signPublicKey),
+            statement,
+            input.signature
+        ))
+    )
+        throw new HandoverRefusal("signature");
+    const data = {
+        mode: input.mode,
+        revision: input.revision,
+        akVersion: input.akVersion,
+        signature: Buffer.from(input.signature)
+    };
+    const current = await prisma.e2eeDeviceTrust.findUnique({
+        where: { userId },
+        select: { revision: true }
+    });
     if (!current) {
         await prisma.e2eeDeviceTrust.create({ data: { userId, ...data } }).catch(() => {
             throw new HandoverRefusal("stale");
         });
         return;
     }
-    const moved = await prisma.e2eeDeviceTrust.updateMany({ where: { userId, revision: { lt: input.revision } }, data });
+    const moved = await prisma.e2eeDeviceTrust.updateMany({
+        where: { userId, revision: { lt: input.revision } },
+        data
+    });
     if (moved.count === 0) throw new HandoverRefusal("stale");
 }
 
@@ -92,10 +130,26 @@ function announce(userId: string): void {
 async function originOf(sessionId: string): Promise<string> {
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
-        select: { ip: true, country: true, userAgent: true, userAgentBrands: true, userAgentPlatform: true }
+        select: {
+            ip: true,
+            country: true,
+            userAgent: true,
+            userAgentBrands: true,
+            userAgentPlatform: true
+        }
     });
-    if (state) return describeOrigin(state.ip, state.country, state.userAgent, state.userAgentBrands, state.userAgentPlatform);
-    const session = await prisma.session.findUnique({ where: { id: sessionId }, select: { ipAddress: true, userAgent: true } });
+    if (state)
+        return describeOrigin(
+            state.ip,
+            state.country,
+            state.userAgent,
+            state.userAgentBrands,
+            state.userAgentPlatform
+        );
+    const session = await prisma.session.findUnique({
+        where: { id: sessionId },
+        select: { ipAddress: true, userAgent: true }
+    });
     return describeOrigin(session?.ipAddress, null, session?.userAgent);
 }
 
@@ -120,18 +174,43 @@ export async function openRequest(
     });
     let requestId: string;
     let created = false;
-    if (existing && Buffer.from(existing.publicKey).equals(Buffer.from(publicKey)) && existing.sessionId === sessionId) {
+    if (
+        existing &&
+        Buffer.from(existing.publicKey).equals(Buffer.from(publicKey)) &&
+        existing.sessionId === sessionId
+    ) {
         requestId = existing.id;
-        await prisma.e2eeDeviceKeyRequest.update({ where: { id: existing.id }, data: { expiresAt } });
+        await prisma.e2eeDeviceKeyRequest.update({
+            where: { id: existing.id },
+            data: { expiresAt }
+        });
     } else {
-        await prisma.e2eeDeviceKeyRequest.deleteMany({ where: { userId, OR: [{ newDeviceId }, { expiresAt: { lt: now } }] } });
-        const open = await prisma.e2eeDeviceKeyRequest.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, skip: MAX_OPEN_REQUESTS - 1, select: { id: true } });
-        if (open.length) await prisma.e2eeDeviceKeyRequest.deleteMany({ where: { id: { in: open.map((row) => row.id) } } });
+        await prisma.e2eeDeviceKeyRequest.deleteMany({
+            where: { userId, OR: [{ newDeviceId }, { expiresAt: { lt: now } }] }
+        });
+        const open = await prisma.e2eeDeviceKeyRequest.findMany({
+            where: { userId },
+            orderBy: { createdAt: "desc" },
+            skip: MAX_OPEN_REQUESTS - 1,
+            select: { id: true }
+        });
+        if (open.length)
+            await prisma.e2eeDeviceKeyRequest.deleteMany({
+                where: { id: { in: open.map((row) => row.id) } }
+            });
         // The same session asking again - its storage cleared, a rotation it catches up on - is
         // the device the account was already told of: no second alert, no second notice (BUG-0313).
         const announcedAt = await sessionAnnounced(userId, sessionId);
         const row = await prisma.e2eeDeviceKeyRequest.create({
-            data: { userId, sessionId, newDeviceId, publicKey: Buffer.from(publicKey), origin: await originOf(sessionId), expiresAt, announcedAt },
+            data: {
+                userId,
+                sessionId,
+                newDeviceId,
+                publicKey: Buffer.from(publicKey),
+                origin: await originOf(sessionId),
+                expiresAt,
+                announcedAt
+            },
             select: { id: true, origin: true }
         });
         requestId = row.id;
@@ -140,11 +219,14 @@ export async function openRequest(
         // device, and that is the one notice it gets - no rewrite that puts it back
         // to unread, no second notice (BUG-0318). Strict says so every time, since
         // nothing reaches the device until somebody approves it.
-        if ((await serverMode(userId)) === "strict") await notifyNewDevice(userId, row.origin, now, true, sessionId);
+        if ((await serverMode(userId)) === "strict")
+            await notifyNewDevice(userId, row.origin, now, true, sessionId);
         else if (!announcedAt) await markAnnounced(userId, sessionId, now);
     }
     announce(userId);
-    const otherSessions = await prisma.session.count({ where: { userId, id: { not: sessionId }, expiresAt: { gt: now } } });
+    const otherSessions = await prisma.session.count({
+        where: { userId, id: { not: sessionId }, expiresAt: { gt: now } }
+    });
     return { requestId, created, otherSessions };
 }
 
@@ -153,7 +235,14 @@ export async function openRequest(
  * when, linking to where it is removed: the session's sign-in alert, rewritten
  * to say so. Answers whether the bell holds it.
  */
-async function notifyNewDevice(userId: string, origin: string, at: Date, strict: boolean, sessionId: string, resurface = true): Promise<boolean> {
+async function notifyNewDevice(
+    userId: string,
+    origin: string,
+    at: Date,
+    strict: boolean,
+    sessionId: string,
+    resurface = true
+): Promise<boolean> {
     try {
         const events = await import("@/lib/notifications/security-events");
         return await events.notifyKeyDeviceAdded(userId, origin, at, strict, sessionId, resurface);
@@ -169,16 +258,28 @@ async function notifyNewDevice(userId: string, origin: string, at: Date, strict:
  * session, and read from its earlier requests for a session with no state row.
  */
 export async function sessionAnnounced(userId: string, sessionId: string): Promise<Date | null> {
-    const state = await prisma.sessionState.findUnique({ where: { sessionId }, select: { userId: true, keyDeviceAnnouncedAt: true } });
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { userId: true, keyDeviceAnnouncedAt: true }
+    });
     if (state?.userId === userId && state.keyDeviceAnnouncedAt) return state.keyDeviceAnnouncedAt;
-    const earlier = await prisma.e2eeDeviceKeyRequest.findFirst({ where: { userId, sessionId, announcedAt: { not: null } }, select: { announcedAt: true } });
+    const earlier = await prisma.e2eeDeviceKeyRequest.findFirst({
+        where: { userId, sessionId, announcedAt: { not: null } },
+        select: { announcedAt: true }
+    });
     return earlier?.announcedAt ?? null;
 }
 
 /** The account was told of this session's key device: no notice for any request of it, this one or later. */
 async function markAnnounced(userId: string, sessionId: string, at: Date): Promise<void> {
-    await prisma.e2eeDeviceKeyRequest.updateMany({ where: { userId, sessionId, announcedAt: null }, data: { announcedAt: at } });
-    await prisma.sessionState.updateMany({ where: { sessionId, userId, keyDeviceAnnouncedAt: null }, data: { keyDeviceAnnouncedAt: at } });
+    await prisma.e2eeDeviceKeyRequest.updateMany({
+        where: { userId, sessionId, announcedAt: null },
+        data: { announcedAt: at }
+    });
+    await prisma.sessionState.updateMany({
+        where: { sessionId, userId, keyDeviceAnnouncedAt: null },
+        data: { keyDeviceAnnouncedAt: at }
+    });
 }
 
 /** What the new device reads back: the sealed key, a refusal, or nothing yet. */
@@ -186,14 +287,26 @@ export async function delivery(
     userId: string,
     sessionId: string,
     requestId: string
-): Promise<{ state: "answered"; transfer: QrKeyTransfer } | { state: "denied" } | { state: "waiting" } | { state: "unknown" }> {
+): Promise<
+    | { state: "answered"; transfer: QrKeyTransfer }
+    | { state: "denied" }
+    | { state: "waiting" }
+    | { state: "unknown" }
+> {
     const row = await prisma.e2eeDeviceKeyRequest.findFirst({
         where: { id: requestId, userId, sessionId },
-        select: { approverDeviceId: true, akVersion: true, envelope: true, signature: true, deniedAt: true }
+        select: {
+            approverDeviceId: true,
+            akVersion: true,
+            envelope: true,
+            signature: true,
+            deniedAt: true
+        }
     });
     if (!row) return { state: "unknown" };
     if (row.deniedAt) return { state: "denied" };
-    if (!row.envelope || !row.signature || !row.akVersion || !row.approverDeviceId) return { state: "waiting" };
+    if (!row.envelope || !row.signature || !row.akVersion || !row.approverDeviceId)
+        return { state: "waiting" };
     return {
         state: "answered",
         transfer: {
@@ -206,20 +319,48 @@ export async function delivery(
 }
 
 /** The requests waiting for an answer, other than the caller's own session's, newest first. */
-export async function pending(userId: string, sessionId: string, now = new Date()): Promise<RequestView[]> {
+export async function pending(
+    userId: string,
+    sessionId: string,
+    now = new Date()
+): Promise<RequestView[]> {
     const rows = await prisma.e2eeDeviceKeyRequest.findMany({
-        where: { userId, sessionId: { not: sessionId }, answeredAt: null, deniedAt: null, expiresAt: { gt: now } },
+        where: {
+            userId,
+            sessionId: { not: sessionId },
+            answeredAt: null,
+            deniedAt: null,
+            expiresAt: { gt: now }
+        },
         orderBy: { createdAt: "desc" },
         take: MAX_OPEN_REQUESTS,
-        select: { id: true, newDeviceId: true, publicKey: true, origin: true, createdAt: true, sessionId: true }
+        select: {
+            id: true,
+            newDeviceId: true,
+            publicKey: true,
+            origin: true,
+            createdAt: true,
+            sessionId: true
+        }
     });
     // A request whose session is gone has nobody left to receive the key.
     const live = new Set(
-        (await prisma.session.findMany({ where: { id: { in: rows.map((row) => row.sessionId) }, expiresAt: { gt: now } }, select: { id: true } })).map((row) => row.id)
+        (
+            await prisma.session.findMany({
+                where: { id: { in: rows.map((row) => row.sessionId) }, expiresAt: { gt: now } },
+                select: { id: true }
+            })
+        ).map((row) => row.id)
     );
     return rows
         .filter((row) => live.has(row.sessionId))
-        .map((row) => ({ requestId: row.id, newDeviceId: row.newDeviceId, publicKey: new Uint8Array(row.publicKey), origin: row.origin, createdAt: row.createdAt }));
+        .map((row) => ({
+            requestId: row.id,
+            newDeviceId: row.newDeviceId,
+            publicKey: new Uint8Array(row.publicKey),
+            origin: row.origin,
+            createdAt: row.createdAt
+        }));
 }
 
 /** A device handed the key lately, as the account's other devices announce it. */
@@ -244,7 +385,13 @@ export async function added(_userId: string, _sessionId: string): Promise<AddedV
  * which the server checks against the key it relayed - an older client that
  * would answer on its own is refused there too.
  */
-export async function answer(userId: string, sessionId: string, requestId: string, transfer: QrKeyTransfer, confirmedCode?: string): Promise<void> {
+export async function answer(
+    userId: string,
+    sessionId: string,
+    requestId: string,
+    transfer: QrKeyTransfer,
+    confirmedCode?: string
+): Promise<void> {
     const row = await prisma.e2eeDeviceKeyRequest.findFirst({
         where: { id: requestId, userId, sessionId: { not: sessionId } },
         select: { newDeviceId: true, publicKey: true, sessionId: true, origin: true }
@@ -252,7 +399,9 @@ export async function answer(userId: string, sessionId: string, requestId: strin
     if (!row) throw new HandoverRefusal("unknown");
     const strict = (await serverMode(userId)) === "strict";
     if (strict) {
-        const code = await handover.handoverCode(await offerCommitment(requestId, row.newDeviceId, new Uint8Array(row.publicKey)));
+        const code = await handover.handoverCode(
+            await offerCommitment(requestId, row.newDeviceId, new Uint8Array(row.publicKey))
+        );
         if (confirmedCode !== code) throw new HandoverRefusal("code");
     }
     const written = await prisma.e2eeDeviceKeyRequest.updateMany({
@@ -268,14 +417,24 @@ export async function answer(userId: string, sessionId: string, requestId: strin
     if (written.count === 0) throw new HandoverRefusal("answered");
     // Strict told the account it was waiting; approved, that same notice now says it reads the
     // encrypted chats, rather than "waiting" for good. Not back to unread: somebody just approved it.
-    if (strict && (await notifyNewDevice(userId, row.origin, new Date(), false, row.sessionId, false))) await markAnnounced(userId, row.sessionId, new Date());
+    if (
+        strict &&
+        (await notifyNewDevice(userId, row.origin, new Date(), false, row.sessionId, false))
+    )
+        await markAnnounced(userId, row.sessionId, new Date());
     announce(userId);
 }
 
 /** "Not mine": the request is closed with no key; the device says so and offers nothing automatic. */
 export async function deny(userId: string, sessionId: string, requestId: string): Promise<void> {
     const written = await prisma.e2eeDeviceKeyRequest.updateMany({
-        where: { id: requestId, userId, sessionId: { not: sessionId }, answeredAt: null, deniedAt: null },
+        where: {
+            id: requestId,
+            userId,
+            sessionId: { not: sessionId },
+            answeredAt: null,
+            deniedAt: null
+        },
         data: { deniedAt: new Date() }
     });
     if (written.count === 0) throw new HandoverRefusal("unknown");
@@ -288,8 +447,16 @@ export async function deny(userId: string, sessionId: string, requestId: string)
  * request of that device does either. Only from another session of the
  * account, like Remove.
  */
-export async function keep(userId: string, sessionId: string, requestId: string, now = new Date()): Promise<void> {
-    const row = await prisma.e2eeDeviceKeyRequest.findFirst({ where: { id: requestId, userId, sessionId: { not: sessionId } }, select: { sessionId: true } });
+export async function keep(
+    userId: string,
+    sessionId: string,
+    requestId: string,
+    now = new Date()
+): Promise<void> {
+    const row = await prisma.e2eeDeviceKeyRequest.findFirst({
+        where: { id: requestId, userId, sessionId: { not: sessionId } },
+        select: { sessionId: true }
+    });
     if (!row) throw new HandoverRefusal("unknown");
     await markAnnounced(userId, row.sessionId, now);
     announce(userId);
@@ -302,9 +469,15 @@ export async function keep(userId: string, sessionId: string, requestId: string,
  * same account, as ending it from the sessions list is.
  */
 export async function remove(userId: string, sessionId: string, requestId: string): Promise<void> {
-    const row = await prisma.e2eeDeviceKeyRequest.findFirst({ where: { id: requestId, userId, sessionId: { not: sessionId } }, select: { sessionId: true } });
+    const row = await prisma.e2eeDeviceKeyRequest.findFirst({
+        where: { id: requestId, userId, sessionId: { not: sessionId } },
+        select: { sessionId: true }
+    });
     if (!row) throw new HandoverRefusal("unknown");
-    await prisma.e2eeDeviceKeyRequest.updateMany({ where: { id: requestId, userId, answeredAt: null, deniedAt: null }, data: { deniedAt: new Date() } });
+    await prisma.e2eeDeviceKeyRequest.updateMany({
+        where: { id: requestId, userId, answeredAt: null, deniedAt: null },
+        data: { deniedAt: new Date() }
+    });
     const { revokeUserSession } = await import("@/lib/session-directory");
     await revokeUserSession(userId, row.sessionId);
     await sessionsEnded(userId);
@@ -317,18 +490,37 @@ export async function remove(userId: string, sessionId: string, requestId: strin
  * drops them at its next send and nobody adds them again, and their open
  * requests go. A session that had been handed the account key leaves the
  * account a rotation to do - the only thing that stops it opening what is
- * sealed to the account key from then on - so Security asks for one.
+ * sealed to the account key from then on - so Security asks for one. The
+ * account's open screens are told only when a device was retired.
  */
 export async function sessionsEnded(userId: string): Promise<void> {
     try {
         const now = new Date();
         const [devices, requests] = await Promise.all([
-            prisma.mlsDevice.findMany({ where: { userId, sessionId: { not: null } }, select: { device: true, sessionId: true } }),
-            prisma.e2eeDeviceKeyRequest.findMany({ where: { userId }, select: { sessionId: true, answeredAt: true } })
+            prisma.mlsDevice.findMany({
+                where: { userId, sessionId: { not: null } },
+                select: { device: true, sessionId: true }
+            }),
+            prisma.e2eeDeviceKeyRequest.findMany({
+                where: { userId },
+                select: { sessionId: true, answeredAt: true }
+            })
         ]);
-        const named = [...new Set([...devices.map((row) => row.sessionId!), ...requests.map((row) => row.sessionId)])];
+        const named = [
+            ...new Set([
+                ...devices.map((row) => row.sessionId!),
+                ...requests.map((row) => row.sessionId)
+            ])
+        ];
         if (!named.length) return;
-        const open = new Set((await prisma.session.findMany({ where: { id: { in: named }, expiresAt: { gt: now } }, select: { id: true } })).map((row) => row.id));
+        const open = new Set(
+            (
+                await prisma.session.findMany({
+                    where: { id: { in: named }, expiresAt: { gt: now } },
+                    select: { id: true }
+                })
+            ).map((row) => row.id)
+        );
         const ended = named.filter((id) => !open.has(id));
         if (!ended.length) return;
         const gone = devices.filter((row) => !open.has(row.sessionId!)).map((row) => row.device);
@@ -339,6 +531,7 @@ export async function sessionsEnded(userId: string): Promise<void> {
             prisma.e2eeDeviceKeyRequest.deleteMany({ where: { userId, sessionId: { in: ended } } })
         ]);
         if (handed) await requestRotation(userId);
+        if (gone.length) announceDeviceRemoval(userId);
     } catch (caught) {
         // The sessions are gone either way; their devices then retire by the session check in `retiredDevices`.
         console.error("polaris: could not retire the devices of ended sessions:", caught);

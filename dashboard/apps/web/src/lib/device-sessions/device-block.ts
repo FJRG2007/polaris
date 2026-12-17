@@ -27,7 +27,11 @@ import { listUserSessions } from "@/lib/session-directory";
 import { listDeviceSessions } from "@/lib/device-sessions/sessions";
 import { notifySessionsClosed } from "@/lib/notifications/session-events";
 import { listExtensionSessions, revokeExtensionSession } from "@/lib/extension/sessions";
-import { deviceMembers, groupByDevice, type DeviceGroup } from "@/lib/device-sessions/device-groups";
+import {
+    deviceMembers,
+    groupByDevice,
+    type DeviceGroup
+} from "@/lib/device-sessions/device-groups";
 
 export { DEVICE_KEY_PATTERN } from "@/lib/device-sessions/device-key";
 
@@ -143,6 +147,10 @@ export async function signOutDevice(
         });
         await notifySessionsClosed({ userId, count, reason: `Everything open on ${label}.` });
     }
+    if (sessions.count > 0)
+        await import("@/lib/chat/e2ee/device-handover")
+            .then((handover) => handover.sessionsEnded(userId))
+            .catch(() => undefined);
     return count;
 }
 
@@ -161,7 +169,11 @@ export async function blockDevice(
             update: {}
         });
     }
-    await recordAudit({ actorId: userId, action: "account.device.blocked", metadata: { device: label } });
+    await recordAudit({
+        actorId: userId,
+        action: "account.device.blocked",
+        metadata: { device: label }
+    });
     return signOutDevice(userId, targets, currentSessionId, label);
 }
 

@@ -34,13 +34,29 @@ let written: {
     /** Channels deleted, and whose stored files were thrown away first. */
     deleted?: string[];
     filesDiscarded?: string[];
+    notices?: { kind: string; subjectId: string; byId?: string | null }[];
 } = {};
 /** Groups the sweep finds with nobody in them. */
 let emptyGroups: string[] = [];
+/** Whether the conversation under test is sealed (end-to-end encrypted). */
+let sealedNow = false;
 
 vi.mock("@/lib/chat/attachments", () => ({
     discardChannelFiles: async (ids: string[]) => {
         written.filesDiscarded = [...(written.filesDiscarded ?? []), ...ids];
+    }
+}));
+vi.mock("@/lib/chat/e2ee/sealed-conversation", () => ({
+    conversationSealed: async () => sealedNow
+}));
+vi.mock("@/lib/chat/notices", async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    postNotice: async (
+        _channelId: string,
+        kind: string,
+        cast: { subjectId: string; byId?: string | null }
+    ) => {
+        written.notices = [...(written.notices ?? []), { kind, ...cast }];
     }
 }));
 vi.mock("@/lib/avatar-service", () => ({ discardAvatars: async () => undefined }));
@@ -144,6 +160,7 @@ beforeEach(() => {
     kind = "group";
     members = ["ada", "grace", "alan"];
     written = {};
+    sealedNow = false;
     emptyGroups = [];
 });
 
@@ -305,6 +322,40 @@ describe("leaving", () => {
 
     it("is not something they may do to somebody else", async () => {
         // The rule that keeps a group a group.
+        await expect(chat.removeChannelMember(ada, "channel-1", "grace")).rejects.toThrow(
+            /Only the person leaving/
+        );
+        expect(written.removed).toBeUndefined();
+    });
+
+    it("is something the owner of a sealed group may do to somebody else, which is what moves its keys on", async () => {
+        sealedNow = true;
+        await chat.removeChannelMember(ada, "channel-1", "grace");
+        expect(written.removed).toEqual(["grace"]);
+    });
+
+    it("tells the group who was removed and by whom", async () => {
+        sealedNow = true;
+        await chat.removeChannelMember(ada, "channel-1", "grace");
+        expect(written.notices).toEqual([{ kind: "removed", subjectId: "grace", byId: "ada" }]);
+    });
+
+    it("tells the group who left on their own, unless they chose to go quietly", async () => {
+        await chat.removeChannelMember(ada, "channel-1", "ada");
+        expect(written.notices).toEqual([{ kind: "left", subjectId: "ada", byId: "ada" }]);
+        written = {};
+        const alan = { id: "alan" };
+        await chat.removeChannelMember(alan, "channel-1", "alan", true);
+        expect(written.notices).toBeUndefined();
+    });
+
+    it("is refused to anybody but the owner of a sealed group, and to the owner of one that is not sealed", async () => {
+        sealedNow = true;
+        const grace = { id: "grace" };
+        await expect(chat.removeChannelMember(grace, "channel-1", "ada")).rejects.toThrow(
+            /Only the person leaving/
+        );
+        sealedNow = false;
         await expect(chat.removeChannelMember(ada, "channel-1", "grace")).rejects.toThrow(
             /Only the person leaving/
         );

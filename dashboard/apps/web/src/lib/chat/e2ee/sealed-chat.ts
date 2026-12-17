@@ -62,8 +62,16 @@ export const sealedFileSchema = z
         type: z.string().min(1).max(200),
         size: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
         shape: mediaShapeSchema.nullable().optional(),
-        durationMs: z.number().int().positive().max(60 * 60 * 1000).optional(),
-        waveform: z.string().regex(/^[0-9]{1,64}$/).optional(),
+        durationMs: z
+            .number()
+            .int()
+            .positive()
+            .max(60 * 60 * 1000)
+            .optional(),
+        waveform: z
+            .string()
+            .regex(/^[0-9]{1,64}$/)
+            .optional(),
         spoiler: z.boolean().optional()
     })
     .strict();
@@ -76,7 +84,12 @@ export type SealedFileRef = z.infer<typeof sealedFileSchema>;
  * and the votes, never their words.
  */
 export const sealedPollSchema = z
-    .object({ options: z.array(z.string().trim().min(1).max(core.MAX_POLL_OPTION)).min(core.MIN_POLL_OPTIONS).max(core.MAX_POLL_OPTIONS) })
+    .object({
+        options: z
+            .array(z.string().trim().min(1).max(core.MAX_POLL_OPTION))
+            .min(core.MIN_POLL_OPTIONS)
+            .max(core.MAX_POLL_OPTIONS)
+    })
     .strict();
 
 export type SealedPoll = z.infer<typeof sealedPollSchema>;
@@ -95,7 +108,10 @@ export const sealedLinkSchema = z
         description: z.string().max(2000),
         author: z.string().max(300),
         siteName: z.string().max(300),
-        accent: z.string().regex(/^#[0-9a-f]{6}$/i).nullable()
+        accent: z
+            .string()
+            .regex(/^#[0-9a-f]{6}$/i)
+            .nullable()
     })
     .strict();
 
@@ -121,8 +137,10 @@ const sealedContent = z
          */
         forwarded: z.literal(true).optional()
     })
-    // i18n-ignore: a decode refusal no screen shows (`decodeSealedContent` answers null)
-    .refine((content) => content.body !== "" || (content.files?.length ?? 0) > 0, { message: "a sealed message says something or carries a file" });
+    .refine((content) => content.body !== "" || (content.files?.length ?? 0) > 0, {
+        // i18n-ignore: a decode refusal no screen shows (`decodeSealedContent` answers null)
+        message: "a sealed message says something or carries a file"
+    });
 
 /** What a sealed message carries inside its seal. */
 export type SealedContent = Omit<z.infer<typeof sealedContent>, "v">;
@@ -182,14 +200,18 @@ const joinedOnOpen = new Map<string, Promise<void>>();
 export type SealedRef = string | { readonly id: string; readonly editedAt?: string };
 
 const versionKey = (id: string, editedAt?: string): string => (editedAt ? `${id}@${editedAt}` : id);
-const refKey = (ref: SealedRef): string => (typeof ref === "string" ? ref : versionKey(ref.id, ref.editedAt));
+const refKey = (ref: SealedRef): string =>
+    typeof ref === "string" ? ref : versionKey(ref.id, ref.editedAt);
 const refId = (ref: SealedRef): string => (typeof ref === "string" ? ref : ref.id);
 
 /**
  * Sealed chat for this account, or off (`null`). Called by the chat provider,
  * which also says whether it is held; a caller that does not say keeps it.
  */
-export function configureSealedChat(viewerId: string | null, options?: { readonly held?: boolean }): void {
+export function configureSealedChat(
+    viewerId: string | null,
+    options?: { readonly held?: boolean }
+): void {
     if (options?.held !== undefined && options.held !== held) {
         held = options.held;
         sealing.clear();
@@ -252,21 +274,40 @@ export async function sealsSendsIn(channelId: string): Promise<boolean> {
     return held ? sealing.sealed : sealing.seals;
 }
 
+/** Whether the server holds a conversation as sealed (`conversationSealed`); false with sealed chat off here or no answer. */
+export async function conversationSealedHere(channelId: string): Promise<boolean> {
+    if (viewer === null) return false;
+    try {
+        return (await sealingIn(channelId)).sealed;
+    } catch {
+        return false;
+    }
+}
+
 /** How long a conversation's sealing answer is kept: a channel made public or private is followed within it. */
 const SEALING_TTL_MS = 60_000;
 type Sealing = { sealed: boolean; seals: boolean; open: boolean };
-const sealing = new Map<string, { readonly at: number; readonly answer: Promise<Sealing>; settled?: Sealing }>();
+const sealing = new Map<
+    string,
+    { readonly at: number; readonly answer: Promise<Sealing>; settled?: Sealing }
+>();
 
 /** Whether this answer has a new send sealed (see `sealsSendsIn`). */
-const sealsBy = (answer: Sealing | undefined): answer is Sealing => (answer ? (held ? answer.sealed : answer.seals) : false);
+const sealsBy = (answer: Sealing | undefined): answer is Sealing =>
+    answer ? (held ? answer.sealed : answer.seals) : false;
 
 function sealingIn(channelId: string): Promise<Sealing> {
     // A switch still on its way to the server decides what this send is: asked before it lands, the answer is the old one.
     const switching = changing.get(channelId);
     if (switching) return switching.then(() => sealingIn(channelId));
     const kept = sealing.get(channelId);
-    if (kept && Date.now() - kept.at < SEALING_TTL_MS) return sealsBy(kept.settled) ? Promise.resolve(kept.settled) : kept.answer;
-    const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: import("./mls-client").then((client) => client.askSealing(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
+    if (kept && Date.now() - kept.at < SEALING_TTL_MS)
+        return sealsBy(kept.settled) ? Promise.resolve(kept.settled) : kept.answer;
+    const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = {
+        at: Date.now(),
+        answer: import("./mls-client").then((client) => client.askSealing(channelId)),
+        ...(kept?.settled ? { settled: kept.settled } : {})
+    };
     sealing.set(channelId, entry);
     entry.answer.then(
         (answer) => {
@@ -324,14 +365,16 @@ const changing = new Map<string, Promise<void>>();
  */
 export function sealingChanging(channelId: string, change: Promise<unknown>): void {
     sealing.delete(channelId);
-    const settled: Promise<void> = change.then(
-        () => undefined,
-        () => undefined
-    ).finally(() => {
-        if (changing.get(channelId) === settled) changing.delete(channelId);
-        sealing.delete(channelId);
-        sealingChanged(channelId);
-    });
+    const settled: Promise<void> = change
+        .then(
+            () => undefined,
+            () => undefined
+        )
+        .finally(() => {
+            if (changing.get(channelId) === settled) changing.delete(channelId);
+            sealing.delete(channelId);
+            sealingChanged(channelId);
+        });
     changing.set(channelId, settled);
 }
 
@@ -345,16 +388,65 @@ export async function publicUnsealed(channelId: string): Promise<boolean> {
     return (await sealingIn(channelId).catch(() => null))?.open ?? false;
 }
 
+/** When each call's group was last brought in line with its roster, by `${channelId}/${room}`. */
+const reconciledCalls = new Map<string, { at: number; run: Promise<void> }>();
+const RECONCILED_CALLS_MAX = 64;
+/** How long one roster check serves the reads of a call's binding after it. */
+const RECONCILE_EVERY_MS = 5_000;
+
+/**
+ * Bring the conversation's group in line with its roster at most every few
+ * seconds per call, not on every read of the binding: a rekey burst asks
+ * once, but somebody who joins the call later without a leaf - or whose
+ * device had no key package yet at the first check - is still added. A failed
+ * attempt is forgotten so the next read tries again.
+ */
+function reconcileForCall(
+    mls: { reconcile(channelId: string): Promise<void> },
+    channelId: string,
+    room: string,
+    now = Date.now()
+): Promise<void> {
+    const key = `${channelId}/${room}`;
+    const held = reconciledCalls.get(key);
+    if (held && now - held.at < RECONCILE_EVERY_MS) return held.run;
+    reconciledCalls.delete(key);
+    if (reconciledCalls.size >= RECONCILED_CALLS_MAX)
+        reconciledCalls.delete(reconciledCalls.keys().next().value!);
+    const run = mls.reconcile(channelId).catch(() => {
+        if (reconciledCalls.get(key)?.run === run) reconciledCalls.delete(key);
+    });
+    reconciledCalls.set(key, { at: now, run });
+    return run;
+}
+
 /**
  * The conversation's MLS secret one call is bound to, or null when this browser
  * holds no group for it (sealed chat off, a public channel, a guest). See
  * `lib/chat/call-e2ee`.
  */
-export async function callBinding(channelId: string, room: string): Promise<{ epoch: string; secret: Uint8Array } | null> {
+export async function callBinding(
+    channelId: string,
+    room: string
+): Promise<{ epoch: string; secret: Uint8Array } | null> {
     if (!sealedChatActive()) return null;
     const mls = await device().catch(() => null);
-    if (!mls || !mls.hasGroup(channelId)) return null;
-    return mls.callSecret(channelId, room);
+    if (!mls) return null;
+    // A device that opened the conversation after its first sealed message
+    // went out holds no leaf until someone sends again, and joining on its own
+    // is refused while its account has none (`joinOnOpen`). The end that holds
+    // the group adds the people missing from it now, as the next send would,
+    // so the other end finds its Welcome when it reads its group again (seen
+    // in the call e2e: one end at epoch 0, the other at none, never bound).
+    if (mls.hasGroup(channelId)) await reconcileForCall(mls, channelId, room);
+    // A conversation opened before anything in it was sealed has no group on
+    // this device until the next open: the group made since is joined now, or
+    // the call can never be bound to it (the other end announces its epoch,
+    // this one none).
+    if (!mls.hasGroup(channelId) && (await mls.joinOnOpen(channelId).catch(() => false)))
+        keysArrived(channelId);
+    if (!mls.hasGroup(channelId)) return null;
+    return mls.currentCallSecret(channelId, room);
 }
 
 /**
@@ -364,7 +456,9 @@ export async function callBinding(channelId: string, room: string): Promise<{ ep
  * account whose key lives on another browser is not given a new one here - that
  * key is brought over by sign-in, a QR from that browser, or recovery.
  */
-export async function accountHpkeFor(keys: Pick<typeof import("./account-key-client"), "deviceAccountHpke" | "setUpAccountKey">) {
+export async function accountHpkeFor(
+    keys: Pick<typeof import("./account-key-client"), "deviceAccountHpke" | "setUpAccountKey">
+) {
     const held = await keys.deviceAccountHpke().catch(() => null);
     if (held) return held;
     if (!(await keys.setUpAccountKey().catch(() => false))) return null;
@@ -399,7 +493,10 @@ export function joinSealedOnOpen(channelId: string): Promise<void> {
         })
         .catch((caught: unknown) => {
             joinedOnOpen.delete(channelId);
-            console.warn("polaris: this device could not join the encrypted conversation it opened:", caught);
+            console.warn(
+                "polaris: this device could not join the encrypted conversation it opened:",
+                caught
+            );
         });
     joinedOnOpen.set(channelId, joining);
     return joining;
@@ -418,8 +515,13 @@ function device(): Promise<MlsDevice> {
             // not missed until the next look half a minute on.
             stopKeyWatch ??= keys.onAccountKeyKept(accountKeyKept);
             keyCheckedAt = Date.now();
-            const mls = await browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined);
+            const mls = await browser.openBrowserDevice(
+                userId,
+                (await accountHpkeFor(keys)) ?? undefined
+            );
             setKeyHere(mls.holdsAccountKey);
+            // After the key is looked for, not before it: a device with no key here cannot commit.
+            if (mls.holdsAccountKey) setTimeout(() => scheduleSweep(userId), 30_000);
             return mls;
         })
         .catch((caught: unknown) => {
@@ -453,7 +555,8 @@ function lookForLateKey(mls: MlsDevice, now = Date.now()): void {
             if (!account || mls.holdsAccountKey) return;
             mls.adoptAccount(account);
             setKeyHere(true);
-            for (const channelId of new Set([...waitingRows.values()].map((row) => row.channelId))) keysArrived(channelId);
+            for (const channelId of new Set([...waitingRows.values()].map((row) => row.channelId)))
+                keysArrived(channelId);
         })
         .catch(() => undefined);
 }
@@ -492,12 +595,21 @@ function searchIndex(): Promise<SealedSearchIndex> {
 }
 
 /** Keep an opened message searchable on this device; a failure costs only the search. */
-function index(channelId: string, id: string, editedAt: string | undefined, content: SealedContent | null): void {
+function index(
+    channelId: string,
+    id: string,
+    editedAt: string | undefined,
+    content: SealedContent | null
+): void {
     const words = searchableWords(content);
     if (!words) return;
     searchIndex()
-        .then((kept) => kept.record({ id, channelId, ...(editedAt ? { editedAt } : {}), body: words }))
-        .catch((caught: unknown) => console.warn("polaris: an opened message could not be kept searchable here:", caught));
+        .then((kept) =>
+            kept.record({ id, channelId, ...(editedAt ? { editedAt } : {}), body: words })
+        )
+        .catch((caught: unknown) =>
+            console.warn("polaris: an opened message could not be kept searchable here:", caught)
+        );
 }
 
 /** The words a message is found by: a forum post's title as well as its text. */
@@ -514,7 +626,10 @@ function sharedSegments(): Promise<SegmentReader> {
             try {
                 if (typeof Worker !== "undefined") host = shared.workerSearchHost();
             } catch (caught) {
-                console.warn("polaris: sealed search runs on the page, its Worker did not start:", caught);
+                console.warn(
+                    "polaris: sealed search runs on the page, its Worker did not start:",
+                    caught
+                );
             }
             return new shared.SegmentReader(mls, host);
         })
@@ -530,22 +645,44 @@ function sharedSegments(): Promise<SegmentReader> {
  * kept: opened here first, and kept only when their words, as they are now,
  * hold it - a segment can hide a match but never show one.
  */
-async function segmentEntries(term: string, channelId: string | null, limit: number, known: ReadonlySet<string>): Promise<IndexedSealed[]> {
+async function segmentEntries(
+    term: string,
+    channelId: string | null,
+    limit: number,
+    known: ReadonlySet<string>
+): Promise<IndexedSealed[]> {
     const reader = await sharedSegments();
-    const refresh = reader.refresh().catch((caught: unknown) => console.warn("polaris: shared search segments could not be read:", caught));
+    const refresh = reader
+        .refresh()
+        .catch((caught: unknown) =>
+            console.warn("polaris: shared search segments could not be read:", caught)
+        );
     await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, SEGMENT_WAIT_MS))]);
-    const candidates = (await reader.search(term, channelId, limit)).filter((hit) => !known.has(hit.id));
+    const candidates = (await reader.search(term, channelId, limit)).filter(
+        (hit) => !known.has(hit.id)
+    );
     const byChannel = new Map<string, SealedRef[]>();
-    for (const hit of candidates) byChannel.set(hit.channelId, [...(byChannel.get(hit.channelId) ?? []), hit.editedAt ? { id: hit.id, editedAt: hit.editedAt } : hit.id]);
+    for (const hit of candidates)
+        byChannel.set(hit.channelId, [
+            ...(byChannel.get(hit.channelId) ?? []),
+            hit.editedAt ? { id: hit.id, editedAt: hit.editedAt } : hit.id
+        ]);
     const out: IndexedSealed[] = [];
     for (const [channel, refs] of byChannel) {
-        const contents = await openVersioned(channel, refs).catch(() => new Map<string, OpenedVersion>());
+        const contents = await openVersioned(channel, refs).catch(
+            () => new Map<string, OpenedVersion>()
+        );
         for (const ref of refs) {
             const found = contents.get(refId(ref));
             const words = searchableWords(found?.content);
             if (!words || !bodyMatches(words, term)) continue;
             // The version that opened, which an edit since the segment was built moved past the ref's.
-            out.push({ id: refId(ref), channelId: channel, ...(found?.editedAt ? { editedAt: found.editedAt } : {}), body: words });
+            out.push({
+                id: refId(ref),
+                channelId: channel,
+                ...(found?.editedAt ? { editedAt: found.editedAt } : {}),
+                body: words
+            });
         }
     }
     return out;
@@ -556,28 +693,42 @@ async function segmentEntries(term: string, channelId: string | null, limit: num
  * when one is named: what this device opened, and what the conversation's
  * shared segments name and opens here. Empty while sealed chat is off.
  */
-export async function searchSealedText(term: string, channelId: string | null, limit: number): Promise<string[]> {
+export async function searchSealedText(
+    term: string,
+    channelId: string | null,
+    limit: number
+): Promise<string[]> {
     return (await searchSealedEntries(term, channelId, limit)).map((entry) => entry.id);
 }
 
 /** As `searchSealedText`, with the words each was found in and the version they are. */
-export async function searchSealedEntries(term: string, channelId: string | null, limit: number): Promise<IndexedSealed[]> {
+export async function searchSealedEntries(
+    term: string,
+    channelId: string | null,
+    limit: number
+): Promise<IndexedSealed[]> {
     if (!sealedChatActive() || !term.trim()) return [];
     const index = await searchIndex();
     const ids = await index.search(term, channelId, limit);
     const own = ids.flatMap((id) => index.entry(id) ?? []);
-    const shared = await segmentEntries(term, channelId, limit, new Set(ids)).catch((caught: unknown) => {
-        console.warn("polaris: shared search segments could not be searched:", caught);
-        return [] as IndexedSealed[];
-    });
+    const shared = await segmentEntries(term, channelId, limit, new Set(ids)).catch(
+        (caught: unknown) => {
+            console.warn("polaris: shared search segments could not be searched:", caught);
+            return [] as IndexedSealed[];
+        }
+    );
     if (!shared.length) return own;
-    return [...own, ...shared].sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)).slice(0, limit);
+    return [...own, ...shared]
+        .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+        .slice(0, limit);
 }
 
 /** Put this conversation's epochs through a segment build soon, each at most every `BUILD_EVERY_MS`. */
 function buildSoon(channelId: string, epochs: Iterable<bigint>): void {
     const now = Date.now();
-    const due = [...new Set(epochs)].filter((epoch) => now - (builtAt.get(`${channelId}/${epoch}`) ?? -Infinity) >= BUILD_EVERY_MS);
+    const due = [...new Set(epochs)].filter(
+        (epoch) => now - (builtAt.get(`${channelId}/${epoch}`) ?? -Infinity) >= BUILD_EVERY_MS
+    );
     if (!due.length) return;
     for (const epoch of due) builtAt.set(`${channelId}/${epoch}`, now);
     const forViewer = viewer;
@@ -587,7 +738,9 @@ function buildSoon(channelId: string, epochs: Iterable<bigint>): void {
             .then(async ([mls, index, shared]) => {
                 for (const epoch of due) await shared.buildSegments(mls, index, channelId, epoch);
             })
-            .catch((caught: unknown) => console.warn("polaris: a shared search segment could not be built:", caught));
+            .catch((caught: unknown) =>
+                console.warn("polaris: a shared search segment could not be built:", caught)
+            );
     }, BUILD_DELAY_MS);
 }
 
@@ -706,11 +859,20 @@ function forgetOtherVersions(id: string, keep: string | null): boolean {
  * still waiting on (BUG-0314).
  */
 export function settleWaiting(
-    messages: readonly { readonly id: string; readonly deleted?: boolean; readonly sealed?: boolean; readonly sealedEditedAt?: string }[]
+    messages: readonly {
+        readonly id: string;
+        readonly deleted?: boolean;
+        readonly sealed?: boolean;
+        readonly sealedEditedAt?: string;
+    }[]
 ): void {
     let changed = false;
     for (const message of messages) {
-        const keep = message.deleted ? null : message.sealed ? versionKey(message.id, message.sealedEditedAt) : undefined;
+        const keep = message.deleted
+            ? null
+            : message.sealed
+              ? versionKey(message.id, message.sealedEditedAt)
+              : undefined;
         // Neither deleted nor sealed: this surface says nothing about the row's seal.
         if (keep === undefined) continue;
         if (forgetOtherVersions(message.id, keep)) changed = true;
@@ -864,7 +1026,9 @@ export async function linkCardFor(channelId: string, body: string): Promise<Seal
     try {
         const { sealedLinkCardAction } = await import("@/app/(app)/chat/actions");
         const asked = sealedLinkCardAction(channelId, link).then((answer) => answer.preview);
-        const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), CARD_WAIT_MS));
+        const timeout = new Promise<null>((resolve) =>
+            setTimeout(() => resolve(null), CARD_WAIT_MS)
+        );
         const view = await Promise.race([asked, timeout]);
         if (!view) return null;
         const card = sealedLinkSchema.safeParse({
@@ -896,7 +1060,12 @@ export interface SealedSendInput extends SealedContent {
     parentId?: string | null;
     replyToId?: string | null;
     /** With `poll`: the rules the server keeps beside its answer rows. */
-    pollRules?: { readonly multiple: boolean; readonly hideResults: boolean; readonly anonymous: boolean; readonly hours: number };
+    pollRules?: {
+        readonly multiple: boolean;
+        readonly hideResults: boolean;
+        readonly anonymous: boolean;
+        readonly hours: number;
+    };
     /** With `title`: the new forum post's tags, which the server keeps beside the post. */
     forumTags?: readonly string[];
     /** Which of `files` are to be seen once, by position (kept beside the seal; their keys stay inside it). */
@@ -919,7 +1088,17 @@ export async function sendSealedMessage(input: SealedSendInput): Promise<string>
         replyToId: input.replyToId ?? null,
         ...(bare.files ? { uploads: bare.files.map((file) => file.id) } : {}),
         ...(bare.files && input.viewOnce?.length ? { viewOnce: input.viewOnce } : {}),
-        ...(bare.poll ? { poll: { options: bare.poll.options.length, multiple: input.pollRules?.multiple ?? false, hideResults: input.pollRules?.hideResults ?? false, anonymous: input.pollRules?.anonymous ?? true, hours: input.pollRules?.hours ?? core.DEFAULT_POLL_HOURS } } : {}),
+        ...(bare.poll
+            ? {
+                  poll: {
+                      options: bare.poll.options.length,
+                      multiple: input.pollRules?.multiple ?? false,
+                      hideResults: input.pollRules?.hideResults ?? false,
+                      anonymous: input.pollRules?.anonymous ?? true,
+                      hours: input.pollRules?.hours ?? core.DEFAULT_POLL_HOURS
+                  }
+              }
+            : {}),
         ...(bare.title ? { forum: { tagIds: input.forumTags ?? [] } } : {})
     });
     const content = await sealed;
@@ -928,7 +1107,9 @@ export async function sendSealedMessage(input: SealedSendInput): Promise<string>
     // Who it names, said beside the seal - account ids and the room, never words (`sealed-mentions.ts`).
     void import("./sealed-mentions-client")
         .then((mentions) => mentions.noteMentions(id, content.body))
-        .catch((caught: unknown) => console.warn("polaris: who a sealed message names was not said:", caught));
+        .catch((caught: unknown) =>
+            console.warn("polaris: who a sealed message names was not said:", caught)
+        );
     return id;
 }
 
@@ -937,7 +1118,9 @@ export async function sendSealedMessage(input: SealedSendInput): Promise<string>
  * (docs/chat-e2ee-mls.md, "Sealed scheduled messages"); answers the waiting
  * row's id. Text and files only, as a plain scheduled message.
  */
-export async function scheduleSealedMessage(input: Omit<SealedSendInput, "pollRules" | "forumTags" | "poll" | "title"> & { sendAt: string }): Promise<string> {
+export async function scheduleSealedMessage(
+    input: Omit<SealedSendInput, "pollRules" | "forumTags" | "poll" | "title"> & { sendAt: string }
+): Promise<string> {
     // As a send: the card is asked beside the catch-up.
     const sealed = withCard(input).then((carded) => encodeSealedContent(contentOf(carded)));
     const mls = await device();
@@ -953,7 +1136,10 @@ export async function scheduleSealedMessage(input: Omit<SealedSendInput, "pollRu
 }
 
 /** Open this account's sealed scheduled messages; answers what each opened to (null for one that did not), by row id. */
-export async function openScheduled(channelId: string, rows: readonly { readonly id: string; readonly sealed: SealedStored }[]): Promise<ReadonlyMap<string, SealedContent | null>> {
+export async function openScheduled(
+    channelId: string,
+    rows: readonly { readonly id: string; readonly sealed: SealedStored }[]
+): Promise<ReadonlyMap<string, SealedContent | null>> {
     const out = new Map<string, SealedContent | null>();
     if (!rows.length) return out;
     const mls = await device();
@@ -969,13 +1155,26 @@ export async function openScheduled(channelId: string, rows: readonly { readonly
  * they still go after its keys changed. Answers how many were sealed again; one
  * that does not open on this device is left as it was.
  */
-export async function resealScheduled(channelId: string, rows: readonly { readonly id: string; readonly sealed: SealedStored }[]): Promise<number> {
+export async function resealScheduled(
+    channelId: string,
+    rows: readonly { readonly id: string; readonly sealed: SealedStored }[]
+): Promise<number> {
     if (!rows.length) return 0;
     const mls = await device();
     await mls.ensureGroup(channelId);
     let done = 0;
     for (const row of rows) {
-        if (await mls.resealScheduled(channelId, row.id, row.sealed).catch((caught: unknown) => (console.warn("polaris: a scheduled message was not sealed again:", caught), false))) done += 1;
+        if (
+            await mls
+                .resealScheduled(channelId, row.id, row.sealed)
+                .catch(
+                    (caught: unknown) => (
+                        console.warn("polaris: a scheduled message was not sealed again:", caught),
+                        false
+                    )
+                )
+        )
+            done += 1;
     }
     return done;
 }
@@ -995,7 +1194,9 @@ export function sealedSendFailure(caught: unknown): "refused" | "unreachable" {
     if (isInsecureOrigin(caught)) return "refused";
     // An edit whose earlier version does not open here: sending it would drop the files it carries.
     if (failure?.name === EDIT_UNOPENED) return "refused";
-    return failure?.name === "MlsRequestError" && status >= 400 && status < 500 && status !== 429 ? "refused" : "unreachable";
+    return failure?.name === "MlsRequestError" && status >= 400 && status < 500 && status !== 429
+        ? "refused"
+        : "unreachable";
 }
 
 /**
@@ -1003,8 +1204,13 @@ export function sealedSendFailure(caught: unknown): "refused" | "unreachable" {
  * to (null for one that did not), by id. Versions already opened on this page
  * are not asked for again.
  */
-export async function openSealed(channelId: string, refs: readonly SealedRef[]): Promise<ReadonlyMap<string, SealedContent | null>> {
-    return new Map([...(await openVersioned(channelId, refs))].map(([id, found]) => [id, found.content]));
+export async function openSealed(
+    channelId: string,
+    refs: readonly SealedRef[]
+): Promise<ReadonlyMap<string, SealedContent | null>> {
+    return new Map(
+        [...(await openVersioned(channelId, refs))].map(([id, found]) => [id, found.content])
+    );
 }
 
 /** Sealed rows that came with a page of messages, by `channelId/messageId`; taken once each. Bounded. */
@@ -1039,13 +1245,17 @@ interface OpenedVersion {
  * search segment built before an edit): what it opened to is kept, and
  * indexed, under the version the server handed out, never under the ref's.
  */
-async function openVersioned(channelId: string, refs: readonly SealedRef[]): Promise<ReadonlyMap<string, OpenedVersion>> {
+async function openVersioned(
+    channelId: string,
+    refs: readonly SealedRef[]
+): Promise<ReadonlyMap<string, OpenedVersion>> {
     const out = new Map<string, OpenedVersion>();
     const missing = new Map<string, SealedRef>();
     for (const ref of refs) {
         const known = opened.get(refKey(ref));
         const editedAt = typeof ref === "string" ? undefined : ref.editedAt;
-        if (known !== undefined) out.set(refId(ref), { content: known, ...(editedAt ? { editedAt } : {}) });
+        if (known !== undefined)
+            out.set(refId(ref), { content: known, ...(editedAt ? { editedAt } : {}) });
         else missing.set(refId(ref), ref);
     }
     if (!missing.size) return out;
@@ -1059,13 +1269,20 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
         const page = ids.slice(start, start + READ_PAGE);
         const rows = await mls.readSealed(channelId, page, takeHanded(channelId, page));
         const byId = new Map(rows.map((row) => [row.id, row]));
-        buildSoon(channelId, rows.filter((row) => row.opened).map((row) => row.epoch));
+        buildSoon(
+            channelId,
+            rows.filter((row) => row.opened).map((row) => row.epoch)
+        );
         for (const id of page) {
             const row = byId.get(id);
             const content = row?.opened ? decodeSealedContent(row.opened) : null;
             const ref = missing.get(id)!;
             // A row handed out is the version it is; one not handed out is kept as missing under the ref.
-            const editedAt = row ? row.editedAt : typeof ref === "string" ? undefined : ref.editedAt;
+            const editedAt = row
+                ? row.editedAt
+                : typeof ref === "string"
+                  ? undefined
+                  : ref.editedAt;
             // Waiting for its key: not kept as did-not-open, so it is opened again once the key arrives.
             if (row?.waiting && !content) {
                 noteWaiting(versionKey(id, editedAt), channelId, row.epoch);
@@ -1083,15 +1300,26 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
     if (decrypted.length) for (const listener of openedListeners) listener(channelId);
     // The account key reached the device while these rows were read without it: the
     // rows it would open were noted waiting after the key's own "opened again" went out.
-    if (!heldAtRead && mls.holdsAccountKey && [...waitingRows.values()].some((row) => row.channelId === channelId)) keysArrived(channelId);
+    if (
+        !heldAtRead &&
+        mls.holdsAccountKey &&
+        [...waitingRows.values()].some((row) => row.channelId === channelId)
+    )
+        keysArrived(channelId);
     askForWaiting(mls, channelId);
     return out;
 }
 
 /** Tell the conversation's people this page waits for keys (at most every `ASK_AGAIN_MS`), so their devices seal them over. */
 function askForWaiting(mls: MlsDevice, channelId: string, now = Date.now()): void {
-    const epochs = new Set([...waitingRows.values()].filter((row) => row.channelId === channelId).map((row) => row.epoch));
-    const due = [...epochs].filter((epoch) => now - (askedAt.get(`${channelId}/${epoch}`) ?? -Infinity) >= ASK_AGAIN_MS);
+    const epochs = new Set(
+        [...waitingRows.values()]
+            .filter((row) => row.channelId === channelId)
+            .map((row) => row.epoch)
+    );
+    const due = [...epochs].filter(
+        (epoch) => now - (askedAt.get(`${channelId}/${epoch}`) ?? -Infinity) >= ASK_AGAIN_MS
+    );
     if (!due.length) return;
     for (const epoch of due) askedAt.set(`${channelId}/${epoch}`, now);
     void mls.askForEpochKeys(channelId, due).catch(() => undefined);
@@ -1099,7 +1327,8 @@ function askForWaiting(mls: MlsDevice, channelId: string, now = Date.now()): voi
 
 /** Let the next `askForWaiting` in this conversation ask for every epoch again. */
 function forgetAsked(channelId: string): void {
-    for (const slot of [...askedAt.keys()]) if (slot.startsWith(`${channelId}/`)) askedAt.delete(slot);
+    for (const slot of [...askedAt.keys()])
+        if (slot.startsWith(`${channelId}/`)) askedAt.delete(slot);
 }
 
 /**
@@ -1117,10 +1346,17 @@ export async function discloseSealed(channelId: string, messageId: string): Prom
  * The keys of these sealed messages for a report of their whole conversation,
  * by id; one that does not open here is left out and goes with no words.
  */
-export async function discloseSealedMany(channelId: string, messageIds: readonly string[]): Promise<Record<string, string>> {
+export async function discloseSealedMany(
+    channelId: string,
+    messageIds: readonly string[]
+): Promise<Record<string, string>> {
     if (!sealedChatActive() || !messageIds.length) return {};
-    const found = await Promise.all(messageIds.map(async (id) => [id, await discloseSealed(channelId, id)] as const));
-    return Object.fromEntries(found.filter((entry): entry is readonly [string, string] => entry[1] !== null));
+    const found = await Promise.all(
+        messageIds.map(async (id) => [id, await discloseSealed(channelId, id)] as const)
+    );
+    return Object.fromEntries(
+        found.filter((entry): entry is readonly [string, string] => entry[1] !== null)
+    );
 }
 
 export interface SealedEditInput extends SealedContent {
@@ -1141,16 +1377,27 @@ export async function editSealedMessage(input: SealedEditInput): Promise<string>
     // Not opened on this page (an edit kept offline and sent after a reload): the version it replaces
     // is opened first, so the files, title and card it carries are sealed again - never dropped for everybody.
     if (before === undefined) {
-        const found = (await openVersioned(input.channelId, [{ id: input.messageId, ...(input.editedAt ? { editedAt: input.editedAt } : {}) }])).get(input.messageId);
+        const found = (
+            await openVersioned(input.channelId, [
+                { id: input.messageId, ...(input.editedAt ? { editedAt: input.editedAt } : {}) }
+            ])
+        ).get(input.messageId);
         if (found?.content) before = found.content;
-        else if (waitingRows.has(versionKey(input.messageId, found?.editedAt ?? input.editedAt))) throw editWaitingError();
+        else if (waitingRows.has(versionKey(input.messageId, found?.editedAt ?? input.editedAt)))
+            throw editWaitingError();
         else throw editUnopenedError();
     }
     if (before === null) throw editUnopenedError();
     // An edit rewrites the words; the files the message carries stay, with their keys, and a forum post keeps its title.
     // Its card too while the first link is the same one; a new link gets a new card.
-    const kept = before.link && core.firstLink(input.body) === before.link.url ? before.link : undefined;
-    let content = contentOf({ ...input, files: input.files ?? before.files, title: input.title ?? before.title, link: input.link ?? kept });
+    const kept =
+        before.link && core.firstLink(input.body) === before.link.url ? before.link : undefined;
+    let content = contentOf({
+        ...input,
+        files: input.files ?? before.files,
+        title: input.title ?? before.title,
+        link: input.link ?? kept
+    });
     keep(shown, content);
     try {
         if (!content.link && !content.poll) {
@@ -1159,7 +1406,11 @@ export async function editSealedMessage(input: SealedEditInput): Promise<string>
         }
         const mls = await device();
         await mls.ensureGroup(input.channelId);
-        const editedAt = await mls.editSealed(input.channelId, input.messageId, encodeSealedContent(content));
+        const editedAt = await mls.editSealed(
+            input.channelId,
+            input.messageId,
+            encodeSealedContent(content)
+        );
         keep(versionKey(input.messageId, editedAt), content);
         index(input.channelId, input.messageId, editedAt, content);
         correctSegments(mls, input.channelId, input.messageId, editedAt, content);
@@ -1171,21 +1422,118 @@ export async function editSealedMessage(input: SealedEditInput): Promise<string>
 }
 
 /** Put an edited message's new words in its conversation's shared segments; a failure costs only the search. */
-function correctSegments(mls: MlsDevice, channelId: string, messageId: string, editedAt: string, content: SealedContent): void {
+function correctSegments(
+    mls: MlsDevice,
+    channelId: string,
+    messageId: string,
+    editedAt: string,
+    content: SealedContent
+): void {
     const epoch = mls.currentEpoch(channelId);
     const words = searchableWords(content);
     if (epoch === null || !words) return;
     void import("./search-segments-client")
-        .then((shared) => shared.writeCorrection(mls, channelId, epoch, { id: messageId, editedAt, body: words }))
-        .catch((caught: unknown) => console.warn("polaris: an edit could not be put in the shared search segments:", caught));
+        .then((shared) =>
+            shared.writeCorrection(mls, channelId, epoch, { id: messageId, editedAt, body: words })
+        )
+        .catch((caught: unknown) =>
+            console.warn("polaris: an edit could not be put in the shared search segments:", caught)
+        );
 }
 
 /** Open the earlier versions of a sealed message its edit history holds; null for one that does not open here. */
-export async function openSealedVersions(channelId: string, messageId: string, versions: readonly SealedStored[]): Promise<(SealedContent | null)[]> {
+export async function openSealedVersions(
+    channelId: string,
+    messageId: string,
+    versions: readonly SealedStored[]
+): Promise<(SealedContent | null)[]> {
     if (!versions.length) return [];
     const mls = await device();
     const bytes = await mls.openVersions(channelId, messageId, versions);
     return bytes.map((opened) => (opened ? decodeSealedContent(opened) : null));
+}
+
+type SweepResult = { rotated: string[]; failed: string[] };
+type SweepAsk = { only?: readonly string[]; limit?: number };
+
+let sweeping: Promise<SweepResult> | null = null;
+let queuedSweep: { ask: SweepAsk; run: Promise<SweepResult> } | null = null;
+
+/** Two sweep requests as one: every conversation either named, and the larger limit; absent on either side means all. */
+export function mergeSweepAsks(a: SweepAsk, b: SweepAsk): SweepAsk {
+    return {
+        only: a.only && b.only ? [...new Set([...a.only, ...b.only])] : undefined,
+        limit:
+            a.limit !== undefined && b.limit !== undefined ? Math.max(a.limit, b.limit) : undefined
+    };
+}
+
+/**
+ * Take every device that should no longer be there - removed, signed out, past the
+ * inactivity limit, or an account that left - out of the sealed groups this
+ * device is in, which moves each one to a new epoch (`MlsDevice.sweepRemovals`).
+ * Without the user doing anything: it runs when the server says one of the
+ * account's devices is gone, and now and then in the background (`scheduleSweep`).
+ * Requests that arrive while one runs fold into one more run after it, covering
+ * everything each of them asked for. A page with sealed chat off or no key here
+ * does nothing.
+ */
+export function sweepSealedGroups(only?: readonly string[], limit?: number): Promise<SweepResult> {
+    if (viewer === null) return Promise.resolve({ rotated: [], failed: [] });
+    if (!sweeping) return startSweep({ only, limit });
+    if (queuedSweep) {
+        queuedSweep.ask = mergeSweepAsks(queuedSweep.ask, { only, limit });
+        return queuedSweep.run;
+    }
+    const queued: { ask: SweepAsk; run: Promise<SweepResult> } = {
+        ask: { only, limit },
+        run: Promise.resolve({ rotated: [], failed: [] })
+    };
+    queued.run = sweeping
+        .catch(() => undefined)
+        .then(() => {
+            queuedSweep = null;
+            return startSweep(queued.ask);
+        });
+    queuedSweep = queued;
+    return queued.run;
+}
+
+function startSweep(ask: SweepAsk): Promise<SweepResult> {
+    const run: Promise<SweepResult> = device()
+        .then((mls) => mls.sweepRemovals(ask.only, ask.limit))
+        .finally(() => {
+            if (sweeping === run) sweeping = null;
+        });
+    sweeping = run;
+    return run;
+}
+
+/** Least time between the background sweeps of one browser, and how many conversations each looks at. */
+export const SWEEP_EVERY_MS = 24 * 60 * 60_000;
+export const SWEEP_BACKGROUND_GROUPS = 200;
+const SWEEP_NOTE = "polaris-e2ee-sweep/";
+
+/**
+ * Background pass over the groups, for the devices nobody announced: a ghost one
+ * added by a server, or one gone quiet past the limit while every screen of the
+ * account was shut. At most once a day per account and browser, and only the first
+ * `SWEEP_BACKGROUND_GROUPS` conversations; an announced removal sweeps all of them.
+ */
+export function scheduleSweep(
+    userId: string,
+    now = Date.now(),
+    notes: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined"
+        ? null
+        : localStorage
+): boolean {
+    if (!notes) return false;
+    const kept = notes.getItem(SWEEP_NOTE + userId);
+    const last = kept === null ? Number.NaN : Number(kept);
+    if (Number.isFinite(last) && now - last < SWEEP_EVERY_MS) return false;
+    notes.setItem(SWEEP_NOTE + userId, String(now));
+    void sweepSealedGroups(undefined, SWEEP_BACKGROUND_GROUPS).catch(() => undefined);
+    return true;
 }
 
 /**
@@ -1194,10 +1542,13 @@ export async function openSealedVersions(channelId: string, messageId: string, v
  * next is sealed to keys they no longer hold. A conversation this device has
  * no group for is left alone: a device that is in it will do it.
  */
-export async function removeSealedAccounts(channelId: string, userIds: readonly string[]): Promise<void> {
+export async function removeSealedAccounts(
+    channelId: string,
+    userIds: readonly string[]
+): Promise<readonly string[]> {
     const mls = await device();
-    if (!mls.hasGroup(channelId)) return;
-    await mls.removeAccounts(channelId, [...userIds]);
+    if (!mls.hasGroup(channelId)) return [];
+    return mls.removeAccounts(channelId, [...userIds]);
 }
 
 /** A stored sealed reaction set as the server hands it out (`sealed-reactions.ts`). */
@@ -1210,7 +1561,11 @@ export interface StoredReactions {
 }
 
 /** Seal this account's whole set of reactions on a message of a sealed conversation. */
-export async function sealReactions(channelId: string, messageId: string, emoji: readonly string[]): Promise<{ setId: string; epoch: string; sealed: string }> {
+export async function sealReactions(
+    channelId: string,
+    messageId: string,
+    emoji: readonly string[]
+): Promise<{ setId: string; epoch: string; sealed: string }> {
     const mls = await device();
     await mls.ensureGroup(channelId);
     // Bound to the account it is for; a page that does not know who it is reacts nowhere.
@@ -1219,7 +1574,10 @@ export async function sealReactions(channelId: string, messageId: string, emoji:
 }
 
 /** The emoji of each of these sets, in order; null for one that does not open here. */
-export async function openReactions(channelId: string, rows: readonly StoredReactions[]): Promise<(string[] | null)[]> {
+export async function openReactions(
+    channelId: string,
+    rows: readonly StoredReactions[]
+): Promise<(string[] | null)[]> {
     if (!rows.length) return [];
     const mls = await device();
     return Promise.all(rows.map((row) => mls.openReactions(channelId, row)));
@@ -1238,7 +1596,12 @@ export interface StoredBallot {
  * Seal this account's vote on a sealed poll: the answer positions it picks,
  * bound to this account on a public poll and to nobody on an anonymous one.
  */
-export async function sealBallot(channelId: string, pollId: string, anonymous: boolean, picks: readonly number[]): Promise<{ ballotId: string; epoch: string; sealed: string }> {
+export async function sealBallot(
+    channelId: string,
+    pollId: string,
+    anonymous: boolean,
+    picks: readonly number[]
+): Promise<{ ballotId: string; epoch: string; sealed: string }> {
     const mls = await device();
     await mls.ensureGroup(channelId);
     return mls.sealBallot(channelId, pollId, anonymous ? null : viewer, picks);
@@ -1249,7 +1612,12 @@ export async function sealBallot(channelId: string, pollId: string, anonymous: b
  * here. A public ballot is opened as its named voter's (or this account's own),
  * so one the server moved to somebody else's row does not open.
  */
-export async function openBallots(channelId: string, pollId: string, anonymous: boolean, rows: readonly StoredBallot[]): Promise<(number[] | null)[]> {
+export async function openBallots(
+    channelId: string,
+    pollId: string,
+    anonymous: boolean,
+    rows: readonly StoredBallot[]
+): Promise<(number[] | null)[]> {
     if (!rows.length) return [];
     const mls = await device();
     const me = viewer;

@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/components/use-sign-out";
 import { MonitorSmartphone } from "lucide-react";
 import { endSessionForSeatAction } from "./actions";
 import type { SeatRow } from "@/lib/session-seat-gate";
@@ -19,6 +19,7 @@ import { Button, Card, CardBody, CardHeader, CardTitle, PolarisMark } from "@pol
 export function SessionLimitView({ cap, sessions }: { cap: number; sessions: SeatRow[] }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const [signOut, signOutDialog] = useSignOut();
     const seatLabel = (row: SeatRow) =>
         row.host ? t("sessionLimit.onHost", { origin: row.origin, host: row.host }) : row.origin;
     const [ending, setEnding] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export function SessionLimitView({ cap, sessions }: { cap: number; sessions: Sea
 
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
+            {signOutDialog}
             <Card className="w-full max-w-md">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />

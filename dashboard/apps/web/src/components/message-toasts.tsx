@@ -131,7 +131,9 @@ export async function withOpenedWords(
             if (!one.sealed) return one;
             sealedChannels.add(one.channelId);
             if (one.locked) return one;
-            const opened = await sealedChat.openSealed(one.channelId, [one.messageId]).catch(() => null);
+            const opened = await sealedChat
+                .openSealed(one.channelId, [one.messageId])
+                .catch(() => null);
             const words = plainExcerpt(opened?.get(one.messageId)?.body ?? "", EXCERPT);
             if (words) return { ...one, excerpt: words };
             return unopened ? { ...one, excerpt: unopened } : one;
@@ -140,9 +142,18 @@ export async function withOpenedWords(
 }
 
 /** Answer a sealed conversation sealed, never in the clear, then read it up to the notice. */
-async function answerSealed(t: Translate, channelId: string, messageId: string | undefined, text: string): Promise<string | null> {
+async function answerSealed(
+    t: Translate,
+    channelId: string,
+    messageId: string | undefined,
+    text: string
+): Promise<string | null> {
     try {
-        await sealedChat.sendSealedMessage({ channelId, clientKey: crypto.randomUUID(), body: text });
+        await sealedChat.sendSealedMessage({
+            channelId,
+            clientKey: crypto.randomUUID(),
+            body: text
+        });
     } catch (caught) {
         console.warn("polaris: a sealed answer from a notice was not sent:", caught);
         return t("messageToasts.notSent");
@@ -204,7 +215,9 @@ async function answerFromDesktop(
  * account here, since a page loaded behind the notice has not done it yet).
  */
 async function newestAnnounced(viewerId: string, channelId: string): Promise<string | undefined> {
-    const { toasts } = await messageToastsAction([channelId], true).catch(() => ({ toasts: [] as MessageToast[] }));
+    const { toasts } = await messageToastsAction([channelId], true).catch(() => ({
+        toasts: [] as MessageToast[]
+    }));
     const newest = toasts.find((one) => one.channelId === channelId);
     if (newest?.sealed && viewerId) {
         sealedChat.configureSealedChat(viewerId);
@@ -326,7 +339,11 @@ export function MessageToasts() {
         // Which client chimes, as the server sees it now: the window in front of
         // the person may have changed since the stream last said.
         noteSounderKind(sounder);
-        const toasts = await withOpenedWords(device.current, arrived, words.current("messageToasts.sealedBody"));
+        const toasts = await withOpenedWords(
+            device.current,
+            arrived,
+            words.current("messageToasts.sealedBody")
+        );
         let sounded = false;
         for (const message of toasts) {
             const inThatChat = showsConversation(here.current, message.channelId);
@@ -422,7 +439,12 @@ export function MessageToasts() {
                         send: async (text) => {
                             replying.current.add(message.channelId);
                             try {
-                                return await answerNotice(t, message.channelId, message.messageId, text);
+                                return await answerNotice(
+                                    t,
+                                    message.channelId,
+                                    message.messageId,
+                                    text
+                                );
                             } finally {
                                 replying.current.delete(message.channelId);
                             }
@@ -506,6 +528,14 @@ export function MessageToasts() {
     useChatStream(
         useCallback(
             (frame, context) => {
+                // One of this account's devices is gone (removed, signed out, session ended): where sealed
+                // chat is on, the tab holding the connection takes its leaves out of the groups now instead of
+                // at somebody's send.
+                if (frame.kind === "devices") {
+                    if (context.owner && sealedChat.sealedChatActive())
+                        void sealedChat.sweepSealedGroups().catch(() => undefined);
+                    return;
+                }
                 // Read, somewhere. The notice and the card belong to the tab
                 // that raised them, which is usually not the tab the reader
                 // caught up in - and a notice offering a message they have just

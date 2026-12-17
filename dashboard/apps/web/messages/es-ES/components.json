@@ -3140,5 +3140,12 @@
             "chromeos": "ChromeOS",
             "linux": "Linux"
         }
+    },
+    "signOutLosesHistory": {
+        "title": "¿Cerrar sesión y perder tus chats cifrados?",
+        "description": "Este es el único sitio que puede leer tu historial de chats cifrados. Ningún otro dispositivo con sesión ni ningún código de recuperación lo guarda, así que al cerrar sesión se borra para siempre. Añade antes un código de recuperación en Seguridad para conservarlo.",
+        "confirm": "Cerrar sesión y borrar",
+        "uncertainTitle": "¿Cerrar sesión sin copia de tus chats?",
+        "uncertainDescription": "Polaris no ha podido comprobar si otro dispositivo o un código de recuperación guarda tu historial de chats cifrados. Si ninguno lo hace, al cerrar sesión se borra para siempre. Añade antes un código de recuperación en Seguridad para conservarlo."
     }
 }

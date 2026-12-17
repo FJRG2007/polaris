@@ -12,7 +12,8 @@
  */
 
 import { KeyRound } from "lucide-react";
-import { authClient, signOut } from "@/lib/auth-client";
+import { authClient } from "@/lib/auth-client";
+import { useSignOut } from "@/components/use-sign-out";
 import { useEffect, useState, type FormEvent } from "react";
 import { rememberLocalPasskey } from "@/lib/local-passkeys";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -38,6 +39,7 @@ export function SecurityKeyView({
     names: string[];
 }) {
     const t = useTranslations("auth");
+    const [signOut, signOutDialog] = useSignOut();
     const ts = useTranslations("accountSecurity");
     const tv = useTranslations("validation");
     const [supported, setSupported] = useState<boolean | null>(null);
@@ -119,6 +121,7 @@ export function SecurityKeyView({
 
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
+            {signOutDialog}
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />

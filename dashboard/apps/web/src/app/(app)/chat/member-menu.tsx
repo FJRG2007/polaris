@@ -40,6 +40,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChat } from "./chat-context";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
+import { groupRemovable, thenRotate } from "@/lib/chat/e2ee/member-removal";
 import {
     useRef,
     useState,
@@ -146,7 +147,7 @@ function mentionOf(member: MenuPerson): string {
  * menu, which is why this is a swap of parts rather than a second component.
  */
 interface MenuParts {
-    readonly Root: ComponentType<{ children: ReactNode }>;
+    readonly Root: ComponentType<{ onOpenChange?: (open: boolean) => void; children: ReactNode }>;
     readonly Trigger: ComponentType<{
         asChild?: boolean;
         onContextMenu?: (event: ReactMouseEvent) => void;
@@ -202,7 +203,10 @@ const PRESS = {
 
 /** What the menu reads from the chat state: who is blocked or a friend, and the
  *  spaces somebody could be invited to. */
-export type MemberMenuPeople = Pick<ReturnType<typeof useChat>, "spaces" | "blocked" | "friends" | "refresh">;
+export type MemberMenuPeople = Pick<
+    ReturnType<typeof useChat>,
+    "spaces" | "blocked" | "friends" | "refresh"
+>;
 
 type MemberMenuProps = {
     member: MenuPerson;
@@ -284,14 +288,19 @@ function PeopleMenu({
      *  from a menu does: it traps focus itself. */
     const [reporting, setReporting] = useState(false);
 
+    const [sealed, setSealed] = useState<boolean | undefined>(undefined);
     /** What this reader may do about them here - see `memberActions`, which is
      *  where the rules live and where they are asserted. */
     const may = memberActions({
         memberId: member.userId,
         viewerId,
-        room: channel,
+        room: { ...channel, sealed },
         spaces
     });
+    const askSealed = (open: boolean) => {
+        if (!open || channel.kind !== "group" || !may.moderate) return;
+        void groupRemovable(channel.id).then(setSealed);
+    };
     const you = !may.any;
     const space = channel.spaceId;
     const invitable = may.invitable;
@@ -330,7 +339,7 @@ function PeopleMenu({
     const working = busy || direct.busy || removingFriend;
 
     return (
-        <menu.Root>
+        <menu.Root onOpenChange={askSealed}>
             {/*
                 The right-click is this menu's and stops here.
 
@@ -645,25 +654,31 @@ function PeopleMenu({
                             </menu.SubContent>
                         </menu.Sub>
 
-                        <menu.Item
-                            disabled={working}
-                            variant="danger"
-                            onSelect={() =>
-                                void run(() =>
-                                    space
-                                        ? actions.removeSpaceMemberAction(space, member.userId)
-                                        : actions.removeChannelMemberAction(
-                                              channel.id,
-                                              member.userId
-                                          )
-                                )
-                            }
-                        >
-                            <UserMinus className="size-3.5" />
-                            {space
-                                ? t("memberMenu.removeFromTheServer")
-                                : t("memberMenu.removeFromTheGroup")}
-                        </menu.Item>
+                        {may.remove && (
+                            <menu.Item
+                                disabled={working}
+                                variant="danger"
+                                onSelect={() =>
+                                    void run(() =>
+                                        space
+                                            ? actions.removeSpaceMemberAction(space, member.userId)
+                                            : thenRotate(
+                                                  actions.removeChannelMemberAction(
+                                                      channel.id,
+                                                      member.userId
+                                                  ),
+                                                  channel.id,
+                                                  [member.userId]
+                                              )
+                                    )
+                                }
+                            >
+                                <UserMinus className="size-3.5" />
+                                {space
+                                    ? t("memberMenu.removeFromTheServer")
+                                    : t("memberMenu.removeFromTheGroup")}
+                            </menu.Item>
+                        )}
 
                         {/* Only a space. See `memberActions`. */}
                         {may.ban && space && (

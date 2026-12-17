@@ -16,7 +16,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { memberActions, type InvitableSpace, type MemberRoom } from "@/app/(app)/chat/member-actions";
+import {
+    memberActions,
+    type InvitableSpace,
+    type MemberRoom
+} from "@/app/(app)/chat/member-actions";
 
 const ME = "me";
 const THEM = "them";
@@ -152,5 +156,24 @@ describe("which room it is", () => {
     it("says a server when there is one, so removing says the right word", () => {
         expect(about(THEM, channel).space).toBe(true);
         expect(about(THEM, group).space).toBe(false);
+    });
+});
+
+describe("removing somebody", () => {
+    it("is offered to a group's owner only once the group is sealed", () => {
+        expect(about(THEM, group).moderate).toBe(true);
+        expect(about(THEM, group).remove).toBe(false);
+        expect(about(THEM, { ...group, sealed: false }).remove).toBe(false);
+        expect(about(THEM, { ...group, sealed: true }).remove).toBe(true);
+    });
+
+    it("is offered out of a server to whoever moderates it, sealed or not", () => {
+        expect(about(THEM, { ...channel, mayModerate: true }).remove).toBe(true);
+        expect(about(THEM, channel).remove).toBe(false);
+    });
+
+    it("is never offered about yourself or in a direct conversation", () => {
+        expect(about(ME, { ...group, sealed: true }).remove).toBe(false);
+        expect(about(THEM, { ...direct, mayModerate: true }).remove).toBe(false);
     });
 });
