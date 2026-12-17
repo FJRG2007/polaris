@@ -21,6 +21,18 @@ const router = () => ({
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     listEquipmentAction: vi.fn(async () => ({ items: [router()] }))
 }));
+
+// A store of this test's own: the runtime's may be missing or shared between files.
+const kept = new Map<string, string>();
+Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+        getItem: (key: string) => kept.get(key) ?? null,
+        setItem: (key: string, value: string) => void kept.set(key, String(value)),
+        removeItem: (key: string) => void kept.delete(key),
+        clear: () => kept.clear()
+    }
+});
 const block = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
 const rename = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
 const limit = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
