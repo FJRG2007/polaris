@@ -26,6 +26,9 @@ Wi-Fi name stayed "Home automation" after the network was renamed.
   failed, the daemon never reported the server's MAC, and the port could not be
   found.
 - The Wi-Fi name was filled from the network's name once, when the form opened.
+- Saving the dialog only left a draft in the browser; a second Apply button
+  below the list sent it. The draft was dropped whenever the plan under it
+  changed, so the network vanished without being applied.
 
 ## Changed
 
@@ -33,12 +36,15 @@ Wi-Fi name stayed "Home automation" after the network was renamed.
   without one it goes on the default group, every access point, with the
   default user group.
 - The daemon recognises the tool by a file only the package installs.
-- The Wi-Fi name follows the network's name until it is set apart.
+- The Wi-Fi name is the network's name unless one is typed; the name shows as
+  its placeholder.
+- The dialog's button applies the network; only turning on VLAN filtering for
+  the first time still asks first.
 - A record id may also be a UUID, as the newest controllers give.
 
 ## Verified
 
 - Vitest: `apps/web/test/router/equipment/networks-apply.test.ts` (fails without
-  the change).
+  the change), `plan-draft.test.tsx` (save applies).
 - `cargo test packages::` in `crates/polaris-hostd`.
 - Not exercised against a real controller or MikroTik.

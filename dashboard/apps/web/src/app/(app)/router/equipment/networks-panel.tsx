@@ -296,37 +296,55 @@ export function NetworksPanel({
         };
     }
 
+    /** Saving a network in its dialog is applying it: the dialog was the confirmation. */
     function put(network: RouterNetwork, password: string | null) {
         if (!plan) return;
         const exists = plan.networks.some((one) => one.id === network.id);
-        setDraft(
-            {
-                ...plan,
-                networks: exists
-                    ? plan.networks.map((one) => (one.id === network.id ? network : one))
-                    : [...plan.networks, network]
-            },
-            password ? network.id : undefined
-        );
-        if (password) setPasswords((now) => ({ ...now, [network.id]: password }));
+        const next = {
+            ...plan,
+            networks: exists
+                ? plan.networks.map((one) => (one.id === network.id ? network : one))
+                : [...plan.networks, network]
+        };
+        setDraft(next, password ? network.id : undefined);
+        const typedNow = password ? { ...passwords, [network.id]: password } : passwords;
+        if (password) setPasswords(typedNow);
         setEditing(null);
+        if (planProblem(next) === null)
+            void apply(next, typedNow, password ? [...typed, network.id] : typed, false);
     }
 
-    async function apply() {
-        if (!draft || applying || needsTrunk || retype.length > 0) return;
-        const yes = await confirm({
-            title: t("applyTitle"),
-            description: [
-                // Said only for the first port of its own: the bridge filters from then on.
-                needsVlanFiltering(draft) && !(saved && needsVlanFiltering(saved))
-                    ? t("equipment.applyFilters")
-                    : "",
-                t("equipment.applyBody", { seconds: ROLLBACK_SECONDS })
-            ]
-                .filter(Boolean)
-                .join(" "),
-            confirmLabel: t("apply")
-        });
+    async function apply(
+        target: NetworkPlan | null = draft,
+        typedNow: Record<string, string> = passwords,
+        typedIds: readonly string[] = typed,
+        ask = true
+    ) {
+        if (!target || applying) return;
+        // A port to the access points is looked for on the way when none is checked.
+        if (ask && wifiWithoutTrunk(target)) return;
+        const missing = target.networks.some(
+            (one) =>
+                one.wifi &&
+                typedNow[one.id] === undefined &&
+                !(read.data?.passwordsKept ?? []).includes(one.id)
+        );
+        if (missing) return;
+        // Turning on the bridge's VLAN filtering can interrupt it for a moment: always asked.
+        const filters = needsVlanFiltering(target) && !(saved && needsVlanFiltering(saved));
+        const yes =
+            !(ask || filters) ||
+            (await confirm({
+                title: t("applyTitle"),
+                description: [
+                    // Said only for the first port of its own: the bridge filters from then on.
+                    filters ? t("equipment.applyFilters") : "",
+                    t("equipment.applyBody", { seconds: ROLLBACK_SECONDS })
+                ]
+                    .filter(Boolean)
+                    .join(" "),
+                confirmLabel: t("apply")
+            }));
         if (!yes) return;
         setApplying(true);
         setNotice(null);
@@ -334,9 +352,9 @@ export function NetworksPanel({
             const send = (allowFiltering: boolean) =>
                 actions.applyNetworkPlanAction({
                     routerId,
-                    plan: draft,
+                    plan: target,
                     wifiPasswords: Object.fromEntries(
-                        Object.entries(passwords).filter(([id]) => typed.includes(id))
+                        Object.entries(typedNow).filter(([id]) => typedIds.includes(id))
                     ),
                     allowFiltering
                 });
@@ -354,7 +372,12 @@ export function NetworksPanel({
                 setNotice({ tone: "danger", text: answer.error });
                 return;
             }
-            read.set({ plan: answer.result.plan, passwordsKept: [...kept] });
+            read.set({
+                plan: answer.result.plan,
+                passwordsKept: [
+                    ...new Set([...(read.data?.passwordsKept ?? []), ...Object.keys(typedNow)])
+                ]
+            });
             onApplied?.(answer.result.plan);
             endDraft();
             const legs = answer.result.legs;
@@ -707,7 +730,9 @@ export function NetworksPanel({
                                   )
                                 : undefined
                         }
-                        onClick={() => !needsTrunk && problem === null && void apply()}
+                        onClick={() =>
+                            !needsTrunk && retype.length === 0 && problem === null && void apply()
+                        }
                     >
                         {applying ? t("applying") : t("apply")}
                     </ui.Button>

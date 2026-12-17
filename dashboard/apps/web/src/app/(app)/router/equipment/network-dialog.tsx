@@ -86,7 +86,11 @@ export function NetworkDialog({
     const [legAddress, setLegAddress] = useState(initial.polarisAddress ?? "");
     const [accessPorts, setAccessPorts] = useState<string[]>([...initial.accessPorts]);
     const [wifiOn, setWifiOn] = useState(initial.wifi !== null);
-    const [ssid, setSsid] = useState(initial.wifi?.ssid ?? initial.name);
+    // Empty means "called like the network": the name shows as its placeholder.
+    const [ssid, setSsid] = useState(
+        initial.wifi && initial.wifi.ssid !== initial.name ? initial.wifi.ssid : ""
+    );
+    const wifiName = ssid.trim() || name.trim();
     const [security, setSecurity] = useState<WifiSecurity>(initial.wifi?.security ?? "wpa2wpa3");
     const [password, setPassword] = useState("");
     const [repeat, setRepeat] = useState("");
@@ -117,7 +121,7 @@ export function NetworkDialog({
         polarisAddress: (reach || portal) && legAddress.trim() ? legAddress.trim() : null,
         portal,
         accessPorts,
-        wifi: wifiOn ? { ssid, security, bands, hidden, isolation } : null,
+        wifi: wifiOn ? { ssid: wifiName, security, bands, hidden, isolation } : null,
         pool: poolFirst.trim() || poolLast.trim() ? { first: poolFirst, last: poolLast } : null,
         leaseMinutes,
         dnsServers: dnsServers.split(/[\s,;]+/).filter((one) => one !== ""),
@@ -177,11 +181,7 @@ export function NetworkDialog({
                                 id="net-name"
                                 value={name}
                                 maxLength={32}
-                                onChange={(event) => {
-                                    // The Wi-Fi is called like its network until it is named apart.
-                                    if (ssid === name) setSsid(event.target.value);
-                                    setName(event.target.value);
-                                }}
+                                onChange={(event) => setName(event.target.value)}
                             />
                         </Field>
                         <Field
@@ -290,12 +290,13 @@ export function NetworkDialog({
                             <>
                                 <Field
                                     id="net-ssid"
-                                    label={`${t("wifiName")} *`}
-                                    error={issueOf("wifi.ssid", ssid)}
+                                    label={t("wifiName")}
+                                    error={issueOf("wifi.ssid", wifiName)}
                                 >
                                     <ui.Input
                                         id="net-ssid"
                                         value={ssid}
+                                        placeholder={name.trim()}
                                         onChange={(event) => setSsid(event.target.value)}
                                     />
                                 </Field>
@@ -720,7 +721,7 @@ export function NetworkDialog({
                             {t("cancel")}
                         </ui.Button>
                         <ui.Button type="submit" size="sm" aria-disabled={!valid}>
-                            {t("save")}
+                            {t("apply")}
                         </ui.Button>
                     </ui.DialogFooter>
                 </form>

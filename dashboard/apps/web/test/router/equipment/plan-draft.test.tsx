@@ -90,7 +90,7 @@ async function addHome() {
         fireEvent.change(dialog.querySelector(`#${id}`)!, {
             target: { value: "made-up-pass-1" }
         });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 }
 
@@ -437,6 +437,33 @@ describe("giving a network a port of its own", () => {
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).queryByText(/can cut the whole wired network/)).toBeNull();
         expect(within(dialog).getByText(/the router undoes the change by itself/)).toBeTruthy();
+    });
+});
+
+describe("a network saved in its dialog", () => {
+    it("is applied right away, with its Wi-Fi password, and no second button to press", async () => {
+        actions.guessTrunkPortsAction.mockResolvedValue({ ports: ["ether9"] });
+        actions.applyNetworkPlanAction.mockImplementation(async ({ plan }) => ({
+            result: {
+                plan,
+                legs: { state: "none", detail: "" },
+                wifiPending: false,
+                wifiFailed: []
+            }
+        }));
+        draw("s1");
+        await addHome();
+        await waitFor(() => expect(actions.applyNetworkPlanAction).toHaveBeenCalledTimes(1));
+        const [sent] = actions.applyNetworkPlanAction.mock.calls[0]!;
+        expect(sent.plan.networks.map((one: { wifi: { ssid: string } }) => one.wifi.ssid)).toEqual([
+            "Home automation"
+        ]);
+        expect(Object.values(sent.wifiPasswords)).toEqual(["made-up-pass-1"]);
+        expect(
+            await screen.findByText("Applied. The router and the Wi-Fi are up to date.")
+        ).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 });
 
