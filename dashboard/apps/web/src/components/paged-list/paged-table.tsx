@@ -16,7 +16,7 @@
  */
 
 import * as ui from "@polaris/ui";
-import { Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -177,6 +177,18 @@ export interface PagedColumn {
     readonly label: string;
     /** Extra classes for the header cell; a row's cells repeat them. */
     readonly className?: string;
+    /** What the header draws instead of the label, for a column that is a
+     *  checkbox: the label stays its name to a screen reader. */
+    readonly header?: ReactNode;
+    /** Makes the header a button that asks for the list sorted by this key. */
+    readonly sortKey?: string;
+}
+
+/** The order a table is read in, when its columns can be sorted. */
+export interface PagedSort {
+    readonly key: string;
+    readonly direction: "asc" | "desc";
+    readonly onSort: (key: string) => void;
 }
 
 /** The sentences the table says between rows. */
@@ -196,7 +208,8 @@ export function PagedTable<T>({
     renderRow,
     empty,
     noMatch,
-    messages
+    messages,
+    sort
 }: {
     state: Pick<PagedTableState<T, unknown>, "list" | "narrowed" | "settled">;
     columns: readonly PagedColumn[];
@@ -209,6 +222,7 @@ export function PagedTable<T>({
     noMatch: string;
     /** The table's own wording; the shared one when left out. */
     messages?: PagedTableMessages;
+    sort?: PagedSort;
 }) {
     const t = useTranslations("components");
     const words = messages ?? {
@@ -243,12 +257,36 @@ export function PagedTable<T>({
                             <th
                                 key={column.label}
                                 scope="col"
+                                aria-sort={
+                                    column.sortKey && sort?.key === column.sortKey
+                                        ? sort.direction === "asc"
+                                            ? "ascending"
+                                            : "descending"
+                                        : undefined
+                                }
                                 className={ui.cn(
                                     "px-3 py-2 text-start font-medium",
                                     column.className
                                 )}
                             >
-                                {column.label}
+                                {column.sortKey && sort ? (
+                                    <button
+                                        type="button"
+                                        className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+                                        onClick={() => sort.onSort(column.sortKey ?? "")}
+                                    >
+                                        {column.label}
+                                        {sort.key === column.sortKey ? (
+                                            sort.direction === "asc" ? (
+                                                <ArrowUp className="size-3.5 shrink-0" aria-hidden />
+                                            ) : (
+                                                <ArrowDown className="size-3.5 shrink-0" aria-hidden />
+                                            )
+                                        ) : null}
+                                    </button>
+                                ) : (
+                                    (column.header ?? column.label)
+                                )}
                             </th>
                         ))}
                     </tr>

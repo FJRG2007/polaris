@@ -39,9 +39,10 @@ import {
 import {
     backupDue,
     copiesToPrune,
+    dueDateFor,
     DEFAULT_POLICY,
     expiresAt,
-    nextBackupAt,
+    nextDueAfterRun,
     readPolicy,
     type RetentionPolicy
 } from "./policy";
@@ -210,6 +211,7 @@ export async function runBackup(
                 error: outcome.failures.length > 0 ? summarize(outcome.failures) : null
             }
         });
+        await settleSchedule(row.id, row.planId);
         if (outcome.status !== "available") await notifyFailure(row, outcome);
         return outcome;
     } catch (error) {
@@ -226,6 +228,7 @@ export async function runBackup(
             where: { id: row.id },
             data: { lastStatus: "failed", lastError: reason }
         });
+        await settleSchedule(row.id, row.planId);
         await notifyFailure(row, {
             pointId: point.id,
             status: "failed",
@@ -235,6 +238,44 @@ export async function runBackup(
         });
         throw error;
     }
+}
+
+/**
+ * Move a resource's due date forward after a run, whatever the run did.
+ *
+ * The due date is derived from the newest copy that exists, so a run that landed
+ * nothing leaves it exactly where it was - in the past - and the sweep takes the
+ * same resource again on every pass, failing and notifying each time. A failure
+ * instead schedules the retry with a growing delay. Paused resources keep none.
+ */
+export async function settleSchedule(resourceId: string, planId: string | null, now: Date = new Date()): Promise<void> {
+    const row = await prisma.protectedResource.findUnique({
+        where: { id: resourceId },
+        select: { status: true }
+    });
+    if (!row) return;
+    if (row.status !== "active") {
+        await prisma.protectedResource.update({ where: { id: resourceId }, data: { nextDueAt: null } });
+        return;
+    }
+    const policy = await policyFor(planId);
+    const newest = await prisma.recoveryPoint.findFirst({
+        where: { resourceId, status: { in: ["available", "partial"] } },
+        orderBy: { takenAt: "desc" },
+        select: { takenAt: true }
+    });
+    const failures = await prisma.backupJob.count({
+        where: {
+            resourceId,
+            type: "backup",
+            status: "failed",
+            ...(newest ? { startedAt: { gt: newest.takenAt } } : {})
+        }
+    });
+    await prisma.protectedResource.update({
+        where: { id: resourceId },
+        data: { nextDueAt: nextDueAfterRun(policy, newest?.takenAt ?? null, now, failures) }
+    });
 }
 
 /** Produce the artifact once and write it everywhere the plan says. */
@@ -548,13 +589,19 @@ export async function refreshResourceCounters(
         orderBy: { takenAt: "desc" }
     });
     const newest = points[0]?.takenAt ?? null;
+    const held = await prisma.protectedResource.findUnique({
+        where: { id: resourceId },
+        select: { status: true }
+    });
     await prisma.protectedResource.update({
         where: { id: resourceId },
         data: {
             copyCount: points.length,
             sizeBytes: points.reduce((sum, point) => sum + point.sizeBytes, 0n),
             lastBackupAt: newest,
-            nextDueAt: nextBackupAt(policy, newest),
+            // A paused resource has no due date, whatever just ran against it:
+            // an emergency or manual copy is not a resume.
+            nextDueAt: dueDateFor(held?.status ?? "active", policy, newest),
             ...(outcome?.lastStatus !== undefined ? { lastStatus: outcome.lastStatus } : {}),
             ...(outcome?.lastError !== undefined ? { lastError: outcome.lastError } : {})
         }
@@ -575,6 +622,11 @@ export async function refreshResourceCounters(
  */
 const SWEEP_BUDGET_MS = Number(process.env.POLARIS_BACKUP_SWEEP_BUDGET_MS) || 10 * 60 * 1000;
 
+const BOOTED_AT = Date.now();
+
+/** How long after the process starts before the schedule may take a backup. */
+const BOOT_GRACE_MS = Number(process.env.POLARIS_BACKUP_BOOT_GRACE_MS ?? 10 * 60 * 1000);
+
 /**
  * Take every backup that is due, for as long as one pass is allowed to run.
  *
@@ -590,12 +642,23 @@ export async function sweepDueBackups(now: Date = new Date()): Promise<{
     /** Due work this pass ran out of time for. Zero on an ordinary pass. */
     left: number;
 }> {
+    // Repair, idempotent: a paused resource carrying a due date is stale data
+    // from before the date was cleared on pause. Overdue active rows are
+    // repaired by the loop below, which re-dates every one it visits.
+    await prisma.protectedResource
+        .updateMany({ where: { status: { not: "active" }, nextDueAt: { not: null } }, data: { nextDueAt: null } })
+        .catch(() => undefined);
     const due = await prisma.protectedResource.findMany({
         where: { status: "active", planId: { not: null }, nextDueAt: { lte: now } },
         select: { id: true, planId: true },
         orderBy: { nextDueAt: "asc" },
         take: 100
     });
+
+    // Right after boot nothing overdue starts: a backup of the instance's own
+    // database runs inside this process, and the first moments are when the
+    // dashboard is serving everybody who was waiting on the restart.
+    if (Date.now() - BOOTED_AT < BOOT_GRACE_MS) return { taken: 0, failed: 0, pruned: 0, left: due.length };
 
     const until = Date.now() + SWEEP_BUDGET_MS;
     let taken = 0;
@@ -630,6 +693,9 @@ export async function sweepDueBackups(now: Date = new Date()): Promise<{
             pruned += outcome.pruned;
         } catch {
             failed += 1;
+            // runBackup normally settles the date itself; this covers it
+            // having died before it could.
+            await settleSchedule(resource.id, resource.planId).catch(() => undefined);
         }
     }
     return { taken, failed, pruned, left };

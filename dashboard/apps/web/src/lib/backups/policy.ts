@@ -135,6 +135,49 @@ export function nextBackupAt(policy: RetentionPolicy, newest: Date | null, now: 
     return new Date(newest.getTime() + MS[policy.every]);
 }
 
+const RETRY_BASE_MS = 15 * 60 * 1000;
+const RETRY_CEILING_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long to wait before trying again after `failures` runs in a row failed.
+ *
+ * Fifteen minutes, doubling, never longer than a day or than the schedule's own
+ * interval (retrying a daily backup less often than every day would be a
+ * schedule nobody asked for). Without it a failing resource is "due" on every
+ * sweep, which is a retry storm and one notification per cycle.
+ */
+export function retryDelayMs(policy: RetentionPolicy, failures: number): number {
+    if (policy.every === "off") return RETRY_CEILING_MS;
+    const doubled = RETRY_BASE_MS * 2 ** Math.min(Math.max(failures, 1) - 1, 10);
+    return Math.min(doubled, RETRY_CEILING_MS, Math.max(MS[policy.every], RETRY_BASE_MS));
+}
+
+/**
+ * The due date to store after a run: the schedule's own, but never earlier than
+ * the backoff when the run failed, and never in the past either way.
+ */
+export function nextDueAfterRun(
+    policy: RetentionPolicy,
+    newest: Date | null,
+    now: Date,
+    failures: number
+): Date | null {
+    const scheduled = nextBackupAt(policy, newest, now);
+    if (scheduled === null) return null;
+    const floor = new Date(now.getTime() + (failures > 0 ? retryDelayMs(policy, failures) : 60 * 1000));
+    return scheduled.getTime() < floor.getTime() ? floor : scheduled;
+}
+
+/** The due date a resource carries: none while it is paused, whatever ran against it. */
+export function dueDateFor(
+    status: string,
+    policy: RetentionPolicy,
+    newest: Date | null,
+    now: Date = new Date()
+): Date | null {
+    return status === "paused" ? null : nextBackupAt(policy, newest, now);
+}
+
 /** When a copy taken now would fall out of retention, or null when age is not a
  *  limit here. */
 export function expiresAt(policy: RetentionPolicy, takenAt: Date): Date | null {

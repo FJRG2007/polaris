@@ -47,7 +47,8 @@
         "pause": "Pause the schedule",
         "open": "Open",
         "onDemandOnly": "On demand only",
-        "noPlans": "No plans yet - make one under Plans"
+        "noPlans": "No plans yet - make one under Plans",
+        "actions": "Actions"
     },
     "kinds": {
         "polarisDatabase": {
@@ -267,7 +268,7 @@
         "download": "Download the copy in {where}",
         "restoreFrom": "Restore from {where}",
         "putBack": "Put this copy back",
-        "kept": "Kept",
+        "kept": "Kept until deleted",
         "delete": "Delete this backup",
         "deleteEverywhere": "Delete this backup everywhere",
         "noRestorePolaris": "Polaris is running on this database, so it cannot be rewritten from here. Download the copy and load it with Polaris stopped.",
@@ -280,7 +281,32 @@
         "kind": "backup",
         "deleteOne": "Every copy of it goes - the one in {where}. This cannot be undone.",
         "deleteAll": "Every copy of it goes - all {count} of them. This cannot be undone.",
-        "deleteConfirm": "Delete everywhere"
+        "deleteConfirm": "Delete everywhere",
+        "where": {
+            "local": "This server",
+            "sourceLocal": "Next to the original"
+        },
+        "searchCopies": "Search by where it is kept",
+        "filterCopies": "Filter copies",
+        "cuts": {
+            "all": "Every copy",
+            "restorable": "Can be restored",
+            "partial": "Partial",
+            "failed": "Failed",
+            "kept": "No expiry"
+        },
+        "noMatch": "No copy matches that.",
+        "selection": "Chosen copies",
+        "selectAll": "Select every copy shown",
+        "selectNamed": "Select the copy from {when}",
+        "unfinished": "Being written",
+        "unfinishedHint": "It is still being written and cannot be deleted yet",
+        "downloadTitle": "Download this copy",
+        "downloadFrom": "Download from {where}",
+        "bulkTitle": "Delete {count, plural, one {# copy} other {# copies}}?",
+        "bulkBody": "All {count} are removed from every place they are kept. This cannot be undone.",
+        "lastWarning": "This includes the only copy that can still be restored. Nothing will be left to restore from.",
+        "skipped": "{count, plural, one {# copy is still being written and was kept.} other {# copies are still being written and were kept.}}"
     },
     "page": {
         "title": "Backups",
@@ -379,6 +405,7 @@
         "besideSourceMove": "Copies beside the source cannot be moved",
         "moveSameDestination": "Choose a different destination to move the copies to",
         "alreadyMoving": "Those copies are already being moved",
-        "nothingToMove": "That destination holds no copies to move"
+        "nothingToMove": "That destination holds no copies to move",
+        "lastRestorable": "That would delete the last copy that can be restored"
     }
 }

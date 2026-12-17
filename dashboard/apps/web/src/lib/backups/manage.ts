@@ -24,13 +24,15 @@ import { appResourceKindWords, resourceKindInfo, sourceFor } from "./sources/reg
 import { isSealedCopy, openSealed, plainName } from "./sealed-copies";
 import { refreshResourceCounters } from "./service";
 import { encryptCredentials } from "@polaris/storage";
-import { nextBackupAt, readPolicy, type RetentionPolicy } from "./policy";
+import { dueDateFor, readPolicy, type RetentionPolicy } from "./policy";
 import { APP_RESOURCE_KIND, type ResourceKind } from "./kinds";
 import { isSourceLocal, openDestination, type DestinationRow } from "./destination";
 import { SourceUnavailableError, stageDir, type SourceResource } from "./sources/types";
 import {
     targetSelector,
+    type DeletePointsInput,
     type DestinationInput,
+    type ListPointsInput,
     type ListResourcesInput,
     type PlanInput,
     type ProtectInput
@@ -203,6 +205,10 @@ export interface CopyRow {
     /** Whether it can be downloaded - a copy beside the source can be read out,
      *  one in a destination can be streamed, a failed one cannot. */
     readonly downloadable: boolean;
+    /** Which kind of destination holds it, so a screen can word it. */
+    readonly destinationKind: string;
+    /** Written sealed under a backup key, rather than in the clear. */
+    readonly sealed: boolean;
 }
 
 export interface PointRow {
@@ -212,6 +218,10 @@ export interface PointRow {
     readonly status: string;
     readonly sizeBytes: number;
     readonly error: string | null;
+    /** Something can be put back from it: a finished point with a readable copy. */
+    readonly restorable: boolean;
+    /** Still being written: it cannot be deleted yet. */
+    readonly busy: boolean;
     readonly copies: readonly CopyRow[];
 }
 
@@ -222,7 +232,6 @@ export async function getResourceDetail(
     locale: Locale = "en-US"
 ): Promise<{
     resource: ResourceRow;
-    points: readonly PointRow[];
     jobs: readonly {
         id: string;
         type: string;
@@ -253,29 +262,6 @@ export async function getResourceDetail(
                     destinations: {
                         orderBy: { position: "asc" },
                         select: { destination: { select: { name: true } } }
-                    }
-                }
-            },
-            points: {
-                orderBy: { takenAt: "desc" },
-                take: 200,
-                select: {
-                    id: true,
-                    takenAt: true,
-                    expiresAt: true,
-                    status: true,
-                    sizeBytes: true,
-                    error: true,
-                    copies: {
-                        select: {
-                            id: true,
-                            status: true,
-                            error: true,
-                            sizeBytes: true,
-                            path: true,
-                            sealedWith: true,
-                            destination: { select: { id: true, name: true, kind: true } }
-                        }
                     }
                 }
             }
@@ -315,24 +301,6 @@ export async function getResourceDetail(
             sizeBytes: Number(row.sizeBytes),
             destinations: row.plan?.destinations.map((entry) => entry.destination.name) ?? []
         },
-        points: row.points.map((point) => ({
-            id: point.id,
-            takenAt: point.takenAt.toISOString(),
-            expiresAt: point.expiresAt?.toISOString() ?? null,
-            status: point.status,
-            sizeBytes: Number(point.sizeBytes),
-            error: point.error,
-            copies: point.copies.map((copy) => ({
-                id: copy.id,
-                destinationId: copy.destination.id,
-                destinationName: copy.destination.name,
-                status: copy.status,
-                error: copy.error,
-                sizeBytes: Number(copy.sizeBytes),
-                sealed: isSealedCopy(copy),
-                downloadable: copy.status === "available"
-            }))
-        })),
         jobs: jobs.map((job) => ({
             id: job.id,
             type: job.type,
@@ -345,6 +313,182 @@ export async function getResourceDetail(
     };
 }
 
+/** What a point's row selects, shared by the list and anything that needs one. */
+const POINT_SELECT = {
+    id: true,
+    takenAt: true,
+    expiresAt: true,
+    status: true,
+    sizeBytes: true,
+    error: true,
+    copies: {
+        select: {
+            id: true,
+            status: true,
+            error: true,
+            sizeBytes: true,
+            path: true,
+            sealedWith: true,
+            destination: { select: { id: true, name: true, kind: true } }
+        }
+    }
+} as const;
+
+/** A finished point with at least one copy that can be read back. */
+const RESTORABLE_POINT = {
+    status: { in: ["available", "partial"] },
+    copies: { some: { status: "available" } }
+} satisfies Prisma.RecoveryPointWhereInput;
+
+function pointWhere(
+    resourceId: string,
+    input: Pick<ListPointsInput, "query" | "filter">
+): Prisma.RecoveryPointWhereInput {
+    return {
+        resourceId,
+        ...(input.filter === "restorable" ? RESTORABLE_POINT : {}),
+        ...(input.filter === "partial" ? { status: "partial" } : {}),
+        ...(input.filter === "failed" ? { status: "failed" } : {}),
+        ...(input.filter === "kept" ? { expiresAt: null } : {}),
+        ...(input.query
+            ? { copies: { some: { destination: { name: { contains: input.query, mode: "insensitive" } } } } }
+            : {})
+    };
+}
+
+/**
+ * One resource's copies, filtered, sorted and paged in the database.
+ *
+ * A resource with a daily plan holds thousands of points inside a few years, and
+ * every one of them carries its copies, so nothing here reads more than a page.
+ */
+export async function listPoints(
+    ownerId: string,
+    input: ListPointsInput
+): Promise<{ items: PointRow[]; next: string | null } | null> {
+    const owned = await prisma.protectedResource.findFirst({
+        where: { id: input.resourceId, ownerId },
+        select: { id: true }
+    });
+    if (!owned) return null;
+    const rows = await prisma.recoveryPoint.findMany({
+        where: pointWhere(owned.id, input),
+        orderBy: [{ [input.sort]: input.direction }, { id: "asc" }],
+        take: input.limit + 1,
+        ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
+        select: POINT_SELECT
+    });
+    const page = rows.slice(0, input.limit);
+    return {
+        items: page.map(toPointRow),
+        next: rows.length > input.limit ? (page[page.length - 1]?.id ?? null) : null
+    };
+}
+
+function toPointRow(point: {
+    id: string;
+    takenAt: Date;
+    expiresAt: Date | null;
+    status: string;
+    sizeBytes: bigint;
+    error: string | null;
+    copies: readonly {
+        id: string;
+        status: string;
+        error: string | null;
+        sizeBytes: bigint;
+        path: string;
+        sealedWith: string | null;
+        destination: { id: string; name: string; kind: string };
+    }[];
+}): PointRow {
+    const finished = point.status === "available" || point.status === "partial";
+    return {
+        id: point.id,
+        takenAt: point.takenAt.toISOString(),
+        expiresAt: point.expiresAt?.toISOString() ?? null,
+        status: point.status,
+        sizeBytes: Number(point.sizeBytes),
+        error: point.error,
+        restorable: finished && point.copies.some((copy) => copy.status === "available"),
+        busy: point.status === "creating" || point.status === "deleting",
+        copies: point.copies.map((copy) => ({
+            id: copy.id,
+            destinationId: copy.destination.id,
+            destinationName: copy.destination.name,
+            destinationKind: copy.destination.kind,
+            status: copy.status,
+            error: copy.error,
+            sizeBytes: Number(copy.sizeBytes),
+            sealed: isSealedCopy(copy),
+            downloadable: copy.status === "available"
+        }))
+    };
+}
+
+/** How many copies a resource has, and how many of them can be put back. */
+export async function countPoints(
+    ownerId: string,
+    resourceId: string
+): Promise<{ total: number; restorable: number } | null> {
+    const owned = await prisma.protectedResource.findFirst({
+        where: { id: resourceId, ownerId },
+        select: { id: true }
+    });
+    if (!owned) return null;
+    const [total, restorable] = await Promise.all([
+        prisma.recoveryPoint.count({ where: { resourceId } }),
+        prisma.recoveryPoint.count({ where: { resourceId, ...RESTORABLE_POINT } })
+    ]);
+    return { total, restorable };
+}
+
+/**
+ * Delete several copies of one resource.
+ *
+ * Refuses, unless told it was meant, to delete every copy that can still be put
+ * back: a history of failed attempts is not a backup, and the person who ticked
+ * every row on the page has not necessarily noticed that they are the only good
+ * ones. A copy still being written is skipped rather than raced.
+ */
+export async function deletePoints(
+    ownerId: string,
+    input: DeletePointsInput
+): Promise<{ deleted: string[]; skipped: number }> {
+    const owned = await prisma.protectedResource.findFirst({
+        where: { id: input.resourceId, ownerId },
+        select: { id: true, planId: true }
+    });
+    if (!owned) throw new SourceUnavailableError("That protected item no longer exists");
+
+    const asked = [...new Set(input.pointIds)];
+    const found = await prisma.recoveryPoint.findMany({
+        where: { id: { in: asked }, resourceId: owned.id },
+        select: { id: true, status: true }
+    });
+    const doomed = found.filter((point) => point.status !== "creating" && point.status !== "deleting");
+    const skipped = asked.length - doomed.length;
+    if (doomed.length === 0) return { deleted: [], skipped };
+
+    const ids = doomed.map((point) => point.id);
+    if (!input.acknowledgeLast) {
+        const [doomedRestorable, restorable] = await Promise.all([
+            prisma.recoveryPoint.count({ where: { id: { in: ids }, ...RESTORABLE_POINT } }),
+            prisma.recoveryPoint.count({ where: { resourceId: owned.id, ...RESTORABLE_POINT } })
+        ]);
+        if (doomedRestorable > 0 && restorable - doomedRestorable <= 0) {
+            throw new SourceUnavailableError("That would delete the last copy that can be restored");
+        }
+    }
+
+    const deleted: string[] = [];
+    for (const id of ids) {
+        await deletePoint(ownerId, id, { refresh: false });
+        deleted.push(id);
+    }
+    await refreshResourceCounters(owned.id, await policyOf(owned.planId));
+    return { deleted, skipped };
+}
 /**
  * Start protecting something.
  *
@@ -380,17 +524,18 @@ export async function protectResource(
     const data = {
         name,
         config: JSON.stringify(config),
-        ...(input.planId !== undefined ? { planId: input.planId } : {}),
-        status: "active"
+        ...(input.planId !== undefined ? { planId: input.planId } : {})
     };
 
     if (existing) {
+        // An operator's pause is a decision: re-protecting a thing that is
+        // already protected updates it and never resumes it.
         await prisma.protectedResource.update({ where: { id: existing.id }, data });
         await touchDueDate(existing.id);
         return { id: existing.id };
     }
     const created = await prisma.protectedResource.create({
-        data: { ownerId, kind, selector, ...data },
+        data: { ownerId, kind, selector, ...data, status: "active" },
         select: { id: true }
     });
     await touchDueDate(created.id);
@@ -405,13 +550,14 @@ function defaultNameFor(kind: ResourceKind): string {
 async function touchDueDate(resourceId: string): Promise<void> {
     const row = await prisma.protectedResource.findUnique({
         where: { id: resourceId },
-        select: { planId: true, lastBackupAt: true }
+        select: { planId: true, lastBackupAt: true, status: true }
     });
     if (!row) return;
     const policy = await policyOf(row.planId);
     await prisma.protectedResource.update({
         where: { id: resourceId },
-        data: { nextDueAt: nextBackupAt(policy, row.lastBackupAt) }
+        // A paused resource has no due date until it is resumed.
+        data: { nextDueAt: dueDateFor(row.status, policy, row.lastBackupAt) }
     });
 }
 
@@ -498,7 +644,11 @@ export async function unprotectResource(
 }
 
 /** Remove one backup: its bytes in every destination, then its rows. */
-export async function deletePoint(ownerId: string, pointId: string): Promise<void> {
+export async function deletePoint(
+    ownerId: string,
+    pointId: string,
+    options: { refresh?: boolean } = {}
+): Promise<void> {
     const point = await prisma.recoveryPoint.findFirst({
         where: { id: pointId, resource: { ownerId } },
         select: {
@@ -554,7 +704,9 @@ export async function deletePoint(ownerId: string, pointId: string): Promise<voi
         }
     }
     await prisma.recoveryPoint.delete({ where: { id: pointId } });
-    await refreshResourceCounters(point.resource.id, await policyOf(point.resource.planId));
+    if (options.refresh !== false) {
+        await refreshResourceCounters(point.resource.id, await policyOf(point.resource.planId));
+    }
 }
 
 function toSourceResource(row: {

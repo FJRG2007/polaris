@@ -177,6 +177,31 @@ export const listResourcesSchema = z.object({
 
 export type ListResourcesInput = z.infer<typeof listResourcesSchema>;
 
+/** The cuts the copies table offers over one resource's history. */
+export const POINT_FILTERS = ["all", "restorable", "partial", "failed", "kept"] as const;
+
+/** What the copies table asks for when it lists one resource's copies. */
+export const listPointsSchema = z.object({
+    resourceId: z.string().uuid(),
+    query: z.string().trim().max(120).default(""),
+    filter: z.enum(POINT_FILTERS).default("all"),
+    cursor: z.string().uuid().nullable().default(null),
+    limit: z.number().int().min(1).max(200).default(50),
+    sort: z.enum(["takenAt", "sizeBytes", "expiresAt"]).default("takenAt"),
+    direction: z.enum(["asc", "desc"]).default("desc")
+});
+
+export type ListPointsInput = z.infer<typeof listPointsSchema>;
+
+/** Deleting copies in bulk. The last restorable copy needs `acknowledgeLast`. */
+export const deletePointsSchema = z.object({
+    resourceId: z.string().uuid(),
+    pointIds: z.array(z.string().uuid()).min(1).max(100),
+    acknowledgeLast: z.boolean().default(false)
+});
+
+export type DeletePointsInput = z.infer<typeof deletePointsSchema>;
+
 export const restoreSchema = z.object({
     copyId: z.string().uuid(),
     /**
