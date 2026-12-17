@@ -42,6 +42,8 @@ export interface NoteSummary {
     /** Whether anything sits under it, which decides the disclosure arrow. */
     readonly hasChildren: boolean;
     readonly updatedAt: string;
+    /** One emoji drawn beside the title, or none. */
+    readonly icon?: string | null;
 }
 
 export interface NoteView {
@@ -53,7 +55,21 @@ export interface NoteView {
     readonly spaceId: string | null;
     readonly folderId: string | null;
     readonly updatedAt: string;
+    readonly icon?: string | null;
+    /** A cover band over the page (`NOTE_COVERS`), or none. */
+    readonly cover?: string | null;
 }
+
+/** A note in the trash, as the trash lists it. */
+export interface TrashedNote {
+    readonly id: string;
+    readonly title: string;
+    readonly icon: string | null;
+    readonly trashedAt: string;
+}
+
+/** How long the trash keeps a note before it is gone for good. */
+export const TRASH_DAYS = 30;
 
 /** An archived note, as the archive lists it. No excerpt: the archive is read
  *  to find one thing and put it back, not to browse. */
@@ -89,6 +105,7 @@ interface Row {
     parentId: string | null;
     folderId: string | null;
     updatedAt: Date;
+    icon: string | null;
 }
 
 /** The clause that says "this shelf and no other". The private one carries the
@@ -117,7 +134,8 @@ export async function listNotes(shelf: Shelf): Promise<NoteSummary[]> {
             pinned: true,
             parentId: true,
             folderId: true,
-            updatedAt: true
+            updatedAt: true,
+            icon: true
         }
     });
 
@@ -146,7 +164,8 @@ export async function listNotes(shelf: Shelf): Promise<NoteSummary[]> {
                 folderId: row.folderId,
                 depth,
                 hasChildren: kids.length > 0,
-                updatedAt: row.updatedAt.toISOString()
+                updatedAt: row.updatedAt.toISOString(),
+                icon: row.icon
             });
             walk(row.id, depth + 1);
         }
@@ -161,6 +180,8 @@ export async function listArchivedNotes(userId: string, spaceIds: readonly strin
     const rows = await prisma.note.findMany({
         where: {
             archived: true,
+            // In the trash is not in the archive, though it is archived too.
+            trashedAt: null,
             OR: [{ spaceId: null, userId }, { spaceId: { in: [...spaceIds] } }]
         },
         orderBy: { updatedAt: "desc" },
@@ -181,7 +202,9 @@ export async function getNote(noteId: string): Promise<NoteView | null> {
             parentId: true,
             spaceId: true,
             folderId: true,
-            updatedAt: true
+            updatedAt: true,
+            icon: true,
+            cover: true
         }
     });
     if (!note) return null;
@@ -251,7 +274,9 @@ export async function updateNote(input: core.NoteUpdateInput): Promise<boolean> 
             ...(input.title !== undefined ? { title: input.title } : {}),
             ...(input.body !== undefined ? { body: input.body } : {}),
             ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
-            ...(input.archived !== undefined ? { archived: input.archived } : {})
+            ...(input.archived !== undefined ? { archived: input.archived } : {}),
+            ...(input.icon !== undefined ? { icon: input.icon } : {}),
+            ...(input.cover !== undefined ? { cover: input.cover } : {})
         }
     });
     if (changed.count > 0 && input.body !== undefined) await syncNoteLinks(input.noteId, input.body);
@@ -404,6 +429,79 @@ export async function moveNote(
 /** Whether a note is still there at all, archived or not. */
 export async function noteExists(noteId: string): Promise<boolean> {
     return (await prisma.note.count({ where: { id: noteId } })) > 0;
+}
+
+/**
+ * Put a note in the trash. Archived as well, so it leaves every list, link
+ * and share that already leaves archived notes out; the notes under it move up
+ * the way they do under an archived one, and go back under it if it returns.
+ * False when it is not there or already in the trash.
+ */
+export async function trashNote(noteId: string): Promise<boolean> {
+    const changed = await prisma.note.updateMany({
+        where: { id: noteId, trashedAt: null },
+        data: { trashedAt: new Date(), archived: true }
+    });
+    return changed.count > 0;
+}
+
+/** Take a note out of the trash, back where it was. */
+export async function restoreNote(noteId: string): Promise<boolean> {
+    const changed = await prisma.note.updateMany({
+        where: { id: noteId, trashedAt: { not: null } },
+        data: { trashedAt: null, archived: false }
+    });
+    return changed.count > 0;
+}
+
+/** Whether a note is in the trash. */
+export async function isTrashed(noteId: string): Promise<boolean> {
+    return (await prisma.note.count({ where: { id: noteId, trashedAt: { not: null } } })) > 0;
+}
+
+/** The clause for the trash of every shelf this account reaches. */
+function trashWhere(userId: string, spaceIds: readonly string[]) {
+    return {
+        trashedAt: { not: null },
+        OR: [{ spaceId: null, userId }, { spaceId: { in: [...spaceIds] } }]
+    };
+}
+
+/** What is in the trash, most recently trashed first. Bounded: a trash is read
+ *  to find one thing, and past this the oldest are the next to go anyway. */
+export async function listTrashedNotes(userId: string, spaceIds: readonly string[]): Promise<TrashedNote[]> {
+    const rows = await prisma.note.findMany({
+        where: trashWhere(userId, spaceIds),
+        orderBy: { trashedAt: "desc" },
+        take: 500,
+        select: { id: true, title: true, icon: true, trashedAt: true }
+    });
+    return rows.map((row) => ({ ...row, trashedAt: (row.trashedAt ?? new Date()).toISOString() }));
+}
+
+/** Notes in the trash longer than `TRASH_DAYS`, on these shelves: what the
+ *  next empty takes. Answers the ids, for the caller to drop what was lent. */
+export async function expiredTrash(userId: string, spaceIds: readonly string[]): Promise<string[]> {
+    const before = new Date(Date.now() - TRASH_DAYS * 24 * 3_600_000);
+    const rows = await prisma.note.findMany({
+        where: { ...trashWhere(userId, spaceIds), trashedAt: { lt: before } },
+        take: 1000,
+        select: { id: true }
+    });
+    return rows.map((row) => row.id);
+}
+
+/** Every note in the trash on these shelves, for emptying it. */
+export async function trashedIds(userId: string, spaceIds: readonly string[]): Promise<string[]> {
+    const rows = await prisma.note.findMany({ where: trashWhere(userId, spaceIds), select: { id: true } });
+    return rows.map((row) => row.id);
+}
+
+/** Gone for good: these notes, if they are in the trash. */
+export async function deleteTrashed(noteIds: readonly string[]): Promise<number> {
+    if (noteIds.length === 0) return 0;
+    const removed = await prisma.note.deleteMany({ where: { id: { in: [...noteIds] }, trashedAt: { not: null } } });
+    return removed.count;
 }
 
 export async function deleteNote(noteId: string): Promise<boolean> {

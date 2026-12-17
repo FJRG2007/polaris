@@ -10,6 +10,8 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const saveNoteTextAction = vi.fn();
+// Note writes go through `/api/notes/write`; handed to the mocked actions here.
+vi.mock("@/lib/poll-fetch", async () => ({ sendAction: (await import("../helpers/note-write-route")).noteWriteRoute }));
 vi.mock("@/app/(app)/notes/actions", () => ({ saveNoteTextAction: (input: unknown) => saveNoteTextAction(input) }));
 vi.mock("@/lib/reachability", () => ({ noteRequestFailure: () => undefined }));
 

@@ -847,7 +847,8 @@
         "showSource": "Código",
         "showDrawing": "Vista",
         "foldSection": "Plegar sección",
-        "unfoldSection": "Desplegar sección"
+        "unfoldSection": "Desplegar sección",
+        "dragBlock": "Arrastrar"
     },
     "picker": {
         "remove": "Quitar a {name}",

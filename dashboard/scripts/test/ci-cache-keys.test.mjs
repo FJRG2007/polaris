@@ -70,5 +70,5 @@ test("every web build in CI runs without the compile cache, and none restores on
             assert.match(step, /POLARIS_BUILD_COMPILE_CACHE:\s*"off"/, `${name} builds the web app with the compile cache`);
         }
     }
-    assert.equal(builds, 3, "dashboard-ci.yml, chat-e2ee-e2e.yml and polar-code-e2e.yml");
+    assert.equal(builds, 4, "dashboard-ci.yml, chat-e2ee-e2e.yml, polar-code-e2e.yml and notes-e2e.yml");
 });

@@ -20,6 +20,7 @@ import * as refs from "./references";
 import { BlockMenu, type SlashCommand } from "./block-menu";
 import { baseExtensions } from "./schema";
 import { FoldableHeadings } from "./document-nodes";
+import { BlockDragHandle } from "./block-drag-handle";
 import { RICH_TEXT_PROSE } from "./prose";
 import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -231,6 +232,12 @@ export interface RichTextEditorProps {
     className?: string;
     /** Headings fold their section away, for a long document read in place. */
     foldableHeadings?: boolean;
+    /** Offer a note on `[[` as well as on `#` - the notes editor's way to link
+     *  one page to another. Off everywhere else. */
+    noteLinks?: boolean;
+    /** A grip beside each block to drag it elsewhere in the document. Off
+     *  unless a surface asks: it widens the editor's left gutter. */
+    blockHandles?: boolean;
 }
 
 /**
@@ -296,7 +303,9 @@ export function RichTextEditor({
     ariaLabel,
     invalid = false,
     className,
-    foldableHeadings = false
+    foldableHeadings = false,
+    noteLinks = false,
+    blockHandles = false
 }: RichTextEditorProps) {
     // Held in a ref rather than in the dependency list: the editor is built once
     // and these change with every render of the parent.
@@ -373,7 +382,8 @@ export function RichTextEditor({
                 mentionsIn !== null && roomMentions,
                 polarMentions ?? mentionsIn !== null,
                 (id) => words.current(`editor.mentions.${id}`),
-                () => seededPeople(known.current)
+                () => seededPeople(known.current),
+                noteLinks
             ),
             ...(writesEmoji ? [CustomEmojiNode, emojiExtension(() => customEmoji.current)] : []),
             ...(foldableHeadings
@@ -382,9 +392,10 @@ export function RichTextEditor({
                           say: () => (key) => words.current(`editor.${key}Section`)
                       })
                   ]
-                : [])
+                : []),
+            ...(blockHandles ? [BlockDragHandle.configure({ say: () => words.current("editor.dragBlock") })] : [])
         ],
-        [hint, search, mentionsIn, polarMentions, roomMentions, writesEmoji, foldableHeadings]
+        [hint, search, mentionsIn, polarMentions, roomMentions, writesEmoji, foldableHeadings, noteLinks, blockHandles]
     );
 
     /** A document with the space's emoji drawn as pictures, where this box

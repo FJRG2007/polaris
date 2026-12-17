@@ -47,6 +47,7 @@ export interface SuggestionHandle {
 const POPUP_KEYS = {
     people: new PluginKey("polarisMentionPeople"),
     work: new PluginKey("polarisMentionWork"),
+    notes: new PluginKey("polarisNoteLinks"),
     blocks: new PluginKey("polarisBlockMenu"),
     emoji: new PluginKey("polarisEmojiMenu")
 } as const;
@@ -479,7 +480,10 @@ export function mentionExtension(
     polar = false,
     words?: RoomWords,
     /** The people the screen already has, read each time the list is drawn. */
-    known: () => readonly MentionCandidate[] = () => []
+    known: () => readonly MentionCandidate[] = () => [],
+    /** Also offer notes on `[[`, the way a notes app links one page to another.
+     *  Off unless the screen asks: it is the notes editor's, not a chat's. */
+    noteLinks = false
 ) {
     return Extension.create({
         name: "polarisMentions",
@@ -501,7 +505,16 @@ export function mentionExtension(
                     editor: this.editor,
                     pluginKey: POPUP_KEYS.work,
                     ...mentionSuggestion("#", ["task", "doc", "note"], search)
-                })
+                }),
+                ...(noteLinks
+                    ? [
+                          Suggestion({
+                              editor: this.editor,
+                              pluginKey: POPUP_KEYS.notes,
+                              ...mentionSuggestion("[[", ["note"], search)
+                          })
+                      ]
+                    : [])
             ];
         }
     });

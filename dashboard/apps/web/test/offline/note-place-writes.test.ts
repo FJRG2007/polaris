@@ -14,6 +14,8 @@ const deleteNoteAction = vi.fn();
 const saveNoteTextAction = vi.fn();
 const updateNoteAction = vi.fn();
 const templateContentsAction = vi.fn();
+// Note writes go through `/api/notes/write`; handed to the mocked actions here.
+vi.mock("@/lib/poll-fetch", async () => ({ sendAction: (await import("../helpers/note-write-route")).noteWriteRoute }));
 vi.mock("@/app/(app)/notes/actions", () => ({
     updateNoteAction: (input: unknown) => updateNoteAction(input),
     templateContentsAction: (ids: unknown) => templateContentsAction(ids),

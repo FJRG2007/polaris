@@ -35,7 +35,11 @@
         "delete": "Borrar",
         "templates": "Plantillas",
         "waiting": "Por enviar",
-        "notSent": "No enviado"
+        "notSent": "No enviado",
+        "addPageInside": "Añadir una página dentro de {name}",
+        "more": "Más",
+        "moreFor": "Más para {name}",
+        "label": "Notas"
     },
     "notebook": {
         "roles": {
@@ -111,14 +115,19 @@
         "saving": "Guardando",
         "unsaved": "Sin guardar",
         "saved": "Guardado <time></time>",
-        "editorPlaceholder": "Escribe / para un bloque, @ para alguien, # para una tarea.",
+        "editorPlaceholder": "Escribe / para un bloque, @ para alguien, [[ para una nota, # para una tarea.",
         "deleteTitle": "Borrar nota",
         "deleteQuestion": "¿Borrar <strong>{name}</strong>?",
         "deleteChildren": "{count, plural, one {Hay una nota} other {Hay # notas}} debajo de esta. Se conservan y suben a donde estaba esta nota.",
-        "deleteAlone": "Nada más enlaza con ella.",
+        "deleteAlone": "Va a la papelera, donde puedes restaurarla durante 30 días.",
         "backlinksTitle": "{count, plural, =0 {Enlazada desde} one {Enlazada desde # nota} other {Enlazada desde # notas}}",
         "backlinksEmpty": "Ninguna nota enlaza aquí todavía. Menciona esta nota en otra para conectarlas.",
-        "needsPolaris": "Disponible cuando la nota llegue a Polaris"
+        "needsPolaris": "Disponible cuando la nota llegue a Polaris",
+        "missingTitle": "Esta nota no está aquí",
+        "missingDescription": "Se eliminó o se archivó, o no está compartida contigo. Elige otra a la izquierda.",
+        "openFailed": "No se pudo abrir esta nota. Comprueba la conexión y vuelve a intentarlo.",
+        "loadingNote": "Abriendo la nota",
+        "bodyLabel": "Contenido"
     },
     "errors": {
         "linkUnavailable": "Este enlace no está disponible.",
@@ -188,7 +197,7 @@
         "archivedAt": "Archivada <time></time>",
         "restore": "Recuperar",
         "deleteNamed": "Borrar {name}",
-        "deleteBody": "Esta desaparece para siempre. Lo que tuviera debajo se queda.",
+        "deleteBody": "Va a la papelera, donde puedes restaurarla durante 30 días. Lo que había debajo se queda.",
         "title": "Archivo",
         "description": "Notas que has guardado. Aquí no se borra nada. Al recuperar una vuelve a donde estaba, o a la raíz si esa nota sigue archivada.",
         "notesTitle": "Notas",
@@ -214,5 +223,46 @@
         "delete": "Eliminar plantilla",
         "confirmDelete": "Eliminar",
         "done": "Listo"
+    },
+    "trash": {
+        "title": "Papelera",
+        "description": "Las notas eliminadas esperan aquí {days} días y después se borran para siempre.",
+        "emptyTitle": "La papelera está vacía.",
+        "emptyDescription": "Las notas eliminadas aparecen aquí y se pueden restaurar durante 30 días.",
+        "count": "{count, plural, one {# nota} other {# notas}}",
+        "trashedAt": "Eliminada <time></time>",
+        "restore": "Restaurar",
+        "restoreNamed": "Restaurar {name}",
+        "deleteNamed": "Borrar {name} para siempre",
+        "deleteForever": "Borrar para siempre",
+        "deleteForeverBody": "No se puede deshacer. Las notas que había debajo se quedan donde están.",
+        "empty": "Vaciar",
+        "emptyConfirmTitle": "¿Vaciar la papelera?",
+        "emptyConfirmQuestion": "{count, plural, one {# nota se borra} other {# notas se borran}} para siempre.",
+        "emptyConfirmBody": "No se puede deshacer. Las notas de un cuaderno que solo puedes leer se quedan para sus miembros."
+    },
+    "header": {
+        "addIcon": "Poner icono",
+        "changeIcon": "Cambiar icono",
+        "removeIcon": "Quitar",
+        "typeIcon": "O escribe un emoji",
+        "addCover": "Portada",
+        "changeCover": "Cambiar portada",
+        "removeCover": "Quitar portada",
+        "covers": {
+            "dawn": "Alba",
+            "ocean": "Océano",
+            "forest": "Bosque",
+            "ember": "Brasa",
+            "slate": "Pizarra",
+            "violet": "Violeta"
+        }
+    },
+    "switcher": {
+        "title": "Ir a una nota",
+        "search": "Buscar notas por título",
+        "open": "Ir a una nota",
+        "create": "Nueva nota \"{title}\"",
+        "empty": "Todavía no hay notas."
     }
 }

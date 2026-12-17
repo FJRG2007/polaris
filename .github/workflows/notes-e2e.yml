@@ -1,0 +1,201 @@
+name: Notes in a browser
+
+# Notes driven in a real, headless browser against a production build of the
+# dashboard and a real PostgreSQL: make, rename, delete and restore from the
+# trash, move, link with [[ and jump with the switcher
+# (dashboard/apps/web/test/e2e/notes). Unit tests passed while deleting the
+# open note froze the screen and every action waited on a full page fetch, so
+# each step here is also held to a short deadline.
+#
+# Runs when Notes or what it is built on changed - on a push to main and on a
+# pull request - and by hand. Free runner only. The paths are filtered on the
+# trigger, so a change elsewhere does not start a runner at all; no check of
+# this repository is required to merge, so a filtered workflow never leaves a
+# pull request waiting on it.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/apps/web/src/app/(app)/notes/**"
+      - "dashboard/apps/web/src/app/api/notes/**"
+      - "dashboard/apps/web/src/lib/notes/**"
+      - "dashboard/apps/web/src/components/rich-text/**"
+      - "dashboard/apps/web/messages/en-US/notes.json"
+      - "dashboard/packages/core/src/schemas/notes.ts"
+      - "dashboard/apps/web/test/e2e/notes/**"
+      - ".github/workflows/notes-e2e.yml"
+  pull_request:
+    paths:
+      - "dashboard/apps/web/src/app/(app)/notes/**"
+      - "dashboard/apps/web/src/app/api/notes/**"
+      - "dashboard/apps/web/src/lib/notes/**"
+      - "dashboard/apps/web/src/components/rich-text/**"
+      - "dashboard/apps/web/messages/en-US/notes.json"
+      - "dashboard/packages/core/src/schemas/notes.ts"
+      - "dashboard/apps/web/test/e2e/notes/**"
+      - ".github/workflows/notes-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notes-e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: dashboard
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NPM_CONFIG_FUND: "false"
+  NPM_CONFIG_AUDIT: "false"
+  # The same downloads and install-script race dashboard-ci.yml explains. The
+  # browser here is Playwright's, installed below.
+  PUPPETEER_SKIP_DOWNLOAD: "true"
+  ONNXRUNTIME_NODE_INSTALL: "skip"
+  NPM_CONFIG_FOREGROUND_SCRIPTS: "true"
+  NPM_CONFIG_FETCH_RETRIES: "5"
+  NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+  NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+  NPM_CONFIG_FETCH_TIMEOUT: "60000"
+  # Throwaway values for a throwaway database; the secrets are made per run.
+  POLARIS_DB_PROVIDER: postgresql
+  POLARIS_DATABASE_URL: postgresql://polaris:polaris@localhost:5432/polaris
+  POLARIS_APP_URL: http://127.0.0.1:3000
+  POLARIS_AUTO_UPDATE: "false"
+  E2E_BASE_URL: http://127.0.0.1:3000
+
+jobs:
+  browser:
+    name: notes flows
+    runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
+    # The build takes about 20 minutes and the scenarios a few.
+    timeout-minutes: 80
+    services:
+      postgres:
+        # The image docker/docker-compose.yml runs in production.
+        image: postgres:16-alpine3.24
+        env:
+          POSTGRES_USER: polaris
+          POSTGRES_PASSWORD: polaris
+          POSTGRES_DB: polaris
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U polaris"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      # The app build needs the disk and memory dashboard-ci.yml's build job makes room for.
+      - name: Free disk space
+        working-directory: .
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell
+          df -h /
+
+      - name: Add swap
+        working-directory: .
+        run: |
+          sudo fallocate -l 12G /polaris-swap
+          sudo chmod 600 /polaris-swap
+          sudo mkswap /polaris-swap
+          sudo swapon /polaris-swap
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+      - run: npm run db:generate
+      - uses: ./.github/actions/workspace-packages
+
+      # Seconds, and a broken test file should not wait on a twenty-minute build.
+      - name: Type-check the test
+        run: npx tsc --noEmit -p apps/web/test/e2e/notes/tsconfig.json
+
+      # Keyed on the lockfile, which pins playwright: a new version downloads a new browser.
+      - uses: actions/cache@v6
+        id: browser-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}
+      - name: Install the browser
+        run: |
+          if [ "${{ steps.browser-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      # Built the way dashboard-ci.yml builds it; that workflow type-checks and lints it.
+      - run: npm run build -w @polaris/web
+        timeout-minutes: 50
+        env:
+          NODE_OPTIONS: --max-old-space-size=10240
+          POLARIS_BUILD_COMPILE_CACHE: "off"  # BUG-0308, see dashboard-ci.yml
+          POLARIS_BUILD_CPUS: "2"
+          POLARIS_BUILD_SKIP_LINT: "1"
+          POLARIS_BUILD_SKIP_TYPECHECK: "1"
+
+      - name: Make this run's secrets
+        run: |
+          auth=$(openssl rand -hex 32)
+          master=$(openssl rand -base64 32)
+          password="E2e-$(openssl rand -hex 16)"
+          echo "::add-mask::$auth"
+          echo "::add-mask::$master"
+          echo "::add-mask::$password"
+          {
+            echo "POLARIS_AUTH_SECRET=$auth"
+            echo "POLARIS_MASTER_KEY=$master"
+            echo "E2E_PASSWORD=$password"
+            echo "POLARIS_DATA_DIR=$RUNNER_TEMP/polaris-data"
+            echo "E2E_SEED_FILE=$RUNNER_TEMP/notes-seed.json"
+            echo "E2E_ARTIFACTS_DIR=$RUNNER_TEMP/notes-artifacts"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/polaris-data" "$RUNNER_TEMP/notes-artifacts"
+
+      - name: Migrate the database
+        run: npm run db:migrate
+
+      - name: Seed the account and notes
+        run: node apps/web/test/e2e/notes/seed.mjs
+
+      - name: Start the dashboard
+        working-directory: dashboard/apps/web
+        env:
+          NODE_ENV: production
+        run: |
+          nohup npx next start -H 127.0.0.1 -p 3000 > "$E2E_ARTIFACTS_DIR/server.log" 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS -o /dev/null "$E2E_BASE_URL/oauth/login"; then
+              echo "The dashboard answered after ${attempt} tries."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The dashboard did not answer in three minutes:"
+          tail -50 "$E2E_ARTIFACTS_DIR/server.log"
+          exit 1
+
+      - name: Run the scenarios
+        timeout-minutes: 15
+        run: npx vitest run --config apps/web/test/e2e/notes/vitest.config.ts
+
+      - name: Keep the trace, screenshots and server log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notes-e2e-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/notes-artifacts
+          if-no-files-found: ignore
+          retention-days: 14
