@@ -87,7 +87,9 @@ screen, not silently discarded.
 
 A lone DHCP line manages itself: with no other line to fail over to, Polaris leaves its
 lease's own default route in charge instead of writing one over it, so neither its DHCP
-client nor its routes are touched (`routesLine` in `lib/router/equipment/wan.ts`). A line
+client nor its routes are touched (`routesLine` in `lib/router/equipment/wan.ts`). Two
+exceptions: choosing whether to use the provider's DNS writes that one setting to the
+client, and a line Polaris already routed while there were others keeps its routes. A line
 leaving the plan keeps its own route until its replacement proves it has a lease to take
 over with, and Apply is refused first rather than removing the old route with nothing yet
 in its place (`takeover`). The confirmation names any change that would write to a line's

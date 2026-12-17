@@ -79,6 +79,26 @@ describe("what the networks ride on", () => {
         expect(keepsPorts(applied, plan({ networks: [] }))).toBe(false);
     });
 
+    it("never keeps a port that changes what it does", () => {
+        const alone = { bridge: "ether9", trunkPorts: ["ether9"] };
+        const applied = plan({ ...alone, serverPort: "ether9" }, { polarisReach: true });
+        // The port the networks ride on is no bridge once nothing says it carries them.
+        const untrunked = plan(
+            { ...alone, trunkPorts: [], serverPort: "ether9" },
+            { polarisReach: true }
+        );
+        expect(keepsPorts(untrunked, applied)).toBe(false);
+        expect(
+            keepsPorts(plan({ ...alone, trunkPorts: [] }, { accessPorts: ["ether9"] }), applied)
+        ).toBe(false);
+        expect(
+            keepsPorts(
+                plan({ trunkPorts: ["ether8"] }, { accessPorts: ["ether9"] }),
+                plan({ trunkPorts: ["ether8", "ether9"] })
+            )
+        ).toBe(false);
+    });
+
     it("needs a single bridge when no port says which", () => {
         const portless = plan({ trunkPorts: [] }, { wifi: null });
         expect(carrierOf(portless, bridges("lan"), [])).toEqual({ name: "lan" });

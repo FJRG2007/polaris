@@ -181,6 +181,43 @@ describe("the port an access point is plugged into", () => {
     });
 });
 
+describe("a saved plan that cannot be read", () => {
+    it("stops the other one from being applied, before anything is written", async () => {
+        const transport = lan();
+        const router = await service.addEquipment(deviceInput("routeros", "10.99.0.1"), transport);
+        const networks = {
+            routerId: router.id,
+            plan: planWith("a1", 30),
+            wifiPasswords: { a1: "a-long-passphrase" }
+        };
+        const lines = { routerId: router.id, wan: { mode: "failover", lines: [] } };
+        await applyNetworkPlan(networks, transport);
+        await applyWanPlan(lines, transport);
+        const keys = [...settings].filter(([, value]) => /^\{"(mode|bridge)"/.test(value));
+        expect(keys).toHaveLength(2);
+        const writes = () => transport.sent.filter((one) => one.method !== "GET").length;
+
+        for (const [key, value] of keys) {
+            const isLines = value.startsWith('{"mode"');
+            for (const broken of ["{", '{"version":9}']) {
+                settings.set(key, broken);
+                const before = writes();
+                await expect(
+                    isLines ? applyNetworkPlan(networks, transport) : applyWanPlan(lines, transport)
+                ).rejects.toMatchObject({
+                    code: isLines ? "linesUnreadable" : "networksUnreadable"
+                });
+                expect(writes()).toBe(before);
+            }
+            // Applying the broken one again is the way out.
+            await (isLines
+                ? applyWanPlan(lines, transport)
+                : applyNetworkPlan(networks, transport));
+            expect(JSON.parse(settings.get(key)!)).toEqual(JSON.parse(value));
+        }
+    });
+});
+
 describe("a bridge that stopped filtering after the last change", () => {
     it("is only made to filter again once that is accepted", async () => {
         const transport = lan(

@@ -75,6 +75,8 @@ export type EquipmentRefusalCode =
     | "noBridge"
     | "portsApart"
     | "filteringOff"
+    | "linesUnreadable"
+    | "networksUnreadable"
     | "noDaemon"
     | "daemonAway"
     | "noAvx"

@@ -336,6 +336,42 @@ describe("the port to the Polaris server", () => {
         );
     });
 
+    it("stays once somebody asked for it, though it was filled in by itself before", async () => {
+        actions.guessServerPortAction.mockResolvedValue({ guess: APART });
+        keep("v9", EMPTY_NETWORK_PLAN, { ...reached, trunkPorts: [] });
+        draw("v9");
+        const server = () => JSON.parse(localStorage.getItem(keyOf("v9"))!).plan.serverPort;
+        await waitFor(() => expect(server()).toBe("ether1"));
+        fireEvent.click(screen.getAllByRole("button", { name: "Find it" }).at(-1)!);
+        await waitFor(() => expect(actions.guessServerPortAction).toHaveBeenCalledTimes(2));
+        await act(async () => undefined);
+        fireEvent.click(screen.getAllByRole("button", { name: /ether9/ })[0]!);
+        await screen.findByText(/This server is on ether1, which the router/);
+        await act(async () => undefined);
+        expect(server()).toBe("ether1");
+    });
+
+    it("keeps the port chosen while the search ran, even the same one again", async () => {
+        let answer: (value: object) => void = () => undefined;
+        actions.guessServerPortAction.mockReturnValue(
+            new Promise((resolve) => {
+                answer = resolve;
+            })
+        );
+        keep("v10", EMPTY_NETWORK_PLAN, { ...reached, serverPort: "ether9" });
+        draw("v10");
+        fireEvent.click(await screen.findByRole("button", { name: "Find it" }));
+        const server = () => JSON.parse(localStorage.getItem(keyOf("v10"))!).plan.serverPort;
+        const pick = () =>
+            fireEvent.click(screen.getAllByRole("button", { name: /ether9/ }).at(-1)!);
+        pick();
+        await waitFor(() => expect(server()).toBeNull());
+        pick();
+        await waitFor(() => expect(server()).toBe("ether9"));
+        await act(async () => answer({ guess: SERVER }));
+        expect(server()).toBe("ether9");
+    });
+
     it("is not chosen once nothing needs it any more", async () => {
         let answer: (value: object) => void = () => undefined;
         actions.guessServerPortAction.mockReturnValue(
@@ -489,6 +525,45 @@ describe("a draft over an old copy of the plan", () => {
         act(() => result.current[1]({ ...EMPTY_NETWORK_PLAN, trunkPorts: ["ether1"] }));
         rerender({ base: APPLIED, confirmed: true });
         expect(result.current[0]).toEqual(DRAFT);
+    });
+});
+
+describe("a draft in two tabs", () => {
+    const OTHER = { ...DRAFT, trunkPorts: ["ether1"] };
+
+    it("outlives the other tab throwing its own away", () => {
+        const first = draftOf("t1", EMPTY_NETWORK_PLAN);
+        act(() => first.result.current[1](DRAFT));
+        const second = draftOf("t1", EMPTY_NETWORK_PLAN);
+        act(() => second.result.current[1](OTHER));
+        act(() => first.result.current[1](null));
+        expect(first.result.current[0]).toBeNull();
+        expect(JSON.parse(localStorage.getItem(keyOf("t1"))!).plan).toEqual(OTHER);
+        act(() => second.result.current[1](null));
+        expect(localStorage.getItem(keyOf("t1"))).toBeNull();
+    });
+});
+
+describe("a draft storage has no room for", () => {
+    it("is announced too when the plan under it changes, and not when it is thrown away", () => {
+        vi.stubGlobal("localStorage", {
+            ...memoryStorage(),
+            setItem: () => {
+                throw new Error("full");
+            }
+        });
+        const { result, rerender } = draftOf("n1", EMPTY_NETWORK_PLAN);
+        act(() => result.current[1](DRAFT));
+        expect(result.current[0]).toEqual(DRAFT);
+        rerender({ base: APPLIED, confirmed: true });
+        expect(result.current[0]).toBeNull();
+        expect(result.current[3]).toBe(true);
+
+        act(() => result.current[1](DRAFT));
+        expect(result.current[3]).toBe(false);
+        act(() => result.current[1](null));
+        rerender({ base: EMPTY_NETWORK_PLAN, confirmed: true });
+        expect(result.current[3]).toBe(false);
     });
 });
 

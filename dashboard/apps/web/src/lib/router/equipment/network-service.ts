@@ -111,6 +111,19 @@ export async function storedWan(routerId: string): Promise<WanPlan> {
     return parsed.success ? parsed.data : EMPTY_WAN_PLAN;
 }
 
+/**
+ * Refuses when something is kept under `key` that cannot be read. Applying one plan also
+ * writes the other as it is kept: taken as empty, it would be removed from the router.
+ */
+async function assertReadable(
+    key: string,
+    schema: z.ZodTypeAny,
+    code: "linesUnreadable" | "networksUnreadable"
+): Promise<void> {
+    if ((await getSetting(key)) && !schema.safeParse(await readJson(key)).success)
+        throw new EquipmentRefusal(code);
+}
+
 /** The ports of the internet lines Polaris manages on this router. */
 async function linePorts(routerId: string): Promise<string[]> {
     return (await storedWan(routerId)).lines.map((one) => one.interface);
@@ -482,6 +495,7 @@ export async function applyNetworkPlan(
     if (await anyWifiPasswordBreached(typed)) throw new EquipmentRefusal("wifiBreached");
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
+    await assertReadable(wanKey(stored.id), wanPlanSchema, "linesUnreadable");
     const passwords = { ...(await storedPasswords(stored.id)), ...parsed.wifiPasswords };
     for (const key of Object.keys(passwords))
         if (!plan.networks.some((one) => one.id === key && one.wifi)) delete passwords[key];
@@ -580,6 +594,7 @@ export async function applyWanPlan(
     const wan = wanPlanSchema.parse(parsed.wan);
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
+    await assertReadable(planKey(stored.id), networkPlanSchema, "networksUnreadable");
     return holdingRouter(stored.id, async () => {
         const [plan, previous] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
         let outcome: RouterApplyOutcome;

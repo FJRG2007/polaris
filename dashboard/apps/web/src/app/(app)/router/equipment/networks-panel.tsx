@@ -128,6 +128,8 @@ export function NetworksPanel({
     const [trunkFound, setTrunkFound] = useState<readonly string[]>([]);
     /** The server's port nobody chose: dropped again if the plan's ports stop fitting it. */
     const filled = useRef<string | null>(null);
+    /** Goes up when somebody chooses the server's port: a search started before is older. */
+    const choices = useRef(0);
     const apart =
         plan !== null &&
         seen !== null &&
@@ -143,6 +145,7 @@ export function NetworksPanel({
         setFound(null);
         setSeen(null);
         filled.current = null;
+        choices.current += 1;
     }
 
     /** Asks for the port the access points are behind; a port found is only proposed. */
@@ -179,7 +182,7 @@ export function NetworksPanel({
         searching.current.server = true;
         setFinding(true);
         setFound(null);
-        const before = latest.current?.serverPort ?? null;
+        const before = choices.current;
         try {
             const answer = await actions.guessServerPortAction(routerId);
             const now = latest.current;
@@ -195,9 +198,10 @@ export function NetworksPanel({
             if (serverPortApart({ ...now, serverPort: port }, members)) return;
             // Nobody chose it, so it never clashes with a port a network has as its own.
             if (unasked && hasOwnPort(now, port)) return;
-            if (unasked && now.serverPort === before) filled.current = port;
             // A port chosen while the search ran is the newer answer.
-            amend((one) => (one.serverPort === before ? { ...one, serverPort: port } : one));
+            if (choices.current !== before) return;
+            filled.current = unasked ? port : null;
+            amend((one) => ({ ...one, serverPort: port }));
         } catch {
             setFound("none");
         } finally {
@@ -616,6 +620,7 @@ export function NetworksPanel({
                         selected={serverPicked}
                         onToggle={(port) => {
                             const checked = plan.serverPort === port;
+                            choices.current += 1;
                             if (checked) unchecked.current.server = true;
                             filled.current = null;
                             setDraft({ ...plan, serverPort: checked ? null : port });
