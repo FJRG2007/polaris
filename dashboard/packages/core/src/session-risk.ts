@@ -98,6 +98,41 @@ export function scoreRisk(reasons: readonly SessionRiskReason[]): {
     return { score, level: riskLevel(score) };
 }
 
+/**
+ * The signals a sign-in itself is judged on. Every other one is noticed while
+ * the session is in use - a new address, a browser update, two tabs racing a
+ * cookie - and each stays on the session once seen.
+ */
+const SIGN_IN_SIGNALS: ReadonlySet<SessionRiskSignal> = new Set([
+    "private-mode",
+    "new-device",
+    "flagged-device",
+    "geo-jump"
+]);
+
+/**
+ * The level that may set how long a session lasts. Only what was known at the
+ * sign-in counts: everyday changes add up over a session's life, and letting
+ * them cut its length signs out somebody who is using it. They still raise the
+ * session's own level, which asks for the second step sooner.
+ */
+export function lifetimeRiskLevel(reasons: readonly SessionRiskReason[]): SessionRiskLevel {
+    return scoreRisk(reasons.filter((reason) => SIGN_IN_SIGNALS.has(reason.code))).level;
+}
+
+/**
+ * Whether a stored ceiling was set by a level that no longer counts towards a
+ * session's length (`lifetimeRiskLevel`), so it has to be worked out again.
+ */
+export function ceilingFromUseSignals(
+    binding: string | undefined,
+    reasons: readonly SessionRiskReason[]
+): boolean {
+    const level = lifetimeRiskLevel(reasons);
+    if (binding === "high-risk") return level !== "high";
+    return binding === "elevated-risk" && level === "low";
+}
+
 export interface SessionRiskDecision {
     readonly revoke: boolean;
     readonly breach: SessionRiskBreach | null;

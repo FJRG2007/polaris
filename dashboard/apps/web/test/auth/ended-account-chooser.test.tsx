@@ -74,6 +74,9 @@ describe("the owner's activity", () => {
             "Signed out by a limit your administrator set"
         );
         expect(endedDetail({ action: "account.device.refused", metadata: "" }, t)).toBe("Signed out: this device is blocked");
+        expect(endedDetail({ action: "account.session.expired", metadata: "{}" }, t)).toBe(
+            "Signed out: the session reached its time limit"
+        );
         expect(endedDetail({ action: "drive.file.uploaded", metadata: "" }, t)).toBeNull();
     });
 });

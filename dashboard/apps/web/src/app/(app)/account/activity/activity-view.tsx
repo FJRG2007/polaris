@@ -91,6 +91,8 @@ export function endedDetail(entry: Pick<AuditEntry, "action" | "metadata">, t: N
             return t("activity.ended.device");
         case "account.session.compromised":
             return t("activity.ended.compromised");
+        case "account.session.expired":
+            return t("activity.ended.expired");
         case "account.lockdown.refused-signin":
             return t("activity.ended.lockdown");
         default:

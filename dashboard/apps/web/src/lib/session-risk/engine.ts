@@ -26,11 +26,13 @@ import { cookies } from "next/headers";
 import { prisma, Prisma } from "@polaris/db";
 import { TRUST_DEVICE_COOKIE_NAMES, currentTrustedDevice } from "@polaris/auth";
 import {
+    ceilingFromUseSignals,
     concurrentUse,
     decideSessionRisk,
     deviceTrustState,
     fingerprintDrift,
     followAddress,
+    lifetimeRiskLevel,
     FINGERPRINT_PARTS,
     platformBreach,
     proofVerdict,
@@ -132,8 +134,10 @@ async function accountLimit(userId: string): Promise<number> {
 /**
  * What the policy allows for this set of signals. Only ever tightens a ceiling
  * already set: a signal that clears later does not lengthen a session that a
- * signal shortened. The default length sets no absolute ceiling, so a session
- * nothing shortened keeps the rolling expiry it always had.
+ * signal shortened. The length answers only to what was known at the sign-in
+ * (`lifetimeRiskLevel`); signals noticed in use shorten the step-up
+ * alone. The default length sets no absolute ceiling, so a session nothing
+ * shortened keeps the rolling expiry it always had.
  */
 async function decide(input: {
     userId: string;
@@ -149,18 +153,24 @@ async function decide(input: {
         accountLimit(input.userId)
     ]);
     const decision = decideSessionRisk(null, input.reasons);
-    const policy = riskSessionPolicy({
+    const signals = {
         profile,
         accountMaxMinutes: limit,
         privateMode: input.privateMode,
-        device: input.device,
-        level: decision.level
-    });
+        device: input.device
+    };
+    const strict = riskSessionPolicy({ ...signals, level: decision.level });
+    const lifetime = riskSessionPolicy({ ...signals, level: lifetimeRiskLevel(input.reasons) });
     const ceiling = tightenedCeiling(
-        policyCeiling(policy),
+        policyCeiling(lifetime),
         input.previousCeiling,
         input.ageMinutes
     );
+    const policy = {
+        ...strict,
+        sessionMinutes: lifetime.sessionMinutes,
+        reasons: orderReasons([...strict.reasons], lifetime.reasons[0])
+    };
     return { decision, policy, ceiling: ceiling > 0 ? ceiling : null };
 }
 
@@ -539,7 +549,8 @@ export async function judgeSessionRisk(input: {
         }
         const reasons = storedReasons(risk.reasons);
         const added = soft.filter((code) => !reasons.some((reason) => reason.code === code));
-        if (added.length > 0) {
+        const overCut = ceilingFromUseSignals(storedStrings(risk.policyReasons)[0], reasons);
+        if (added.length > 0 || overCut) {
             const { rememberMs: _rememberMs, ...columns } = await rescored(
                 risk,
                 [...reasons, ...added.map((code) => riskReason(code))],
@@ -574,7 +585,10 @@ async function rescored(
         reasons,
         privateMode,
         device,
-        previousCeiling: risk.ceilingMinutes,
+        // A ceiling that signals noticed in use had set is worked out again.
+        previousCeiling: ceilingFromUseSignals(storedStrings(risk.policyReasons)[0], reasons)
+            ? null
+            : risk.ceilingMinutes,
         ageMinutes: (Date.now() - sessionCreatedAt.getTime()) / 60_000
     });
     const stepUpFactor = Math.min(risk.stepUpFactor ?? 1, policy.stepUpFactor);

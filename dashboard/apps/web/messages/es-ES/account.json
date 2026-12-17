@@ -314,6 +314,7 @@
             "enforced": "Sesión cerrada por un límite del administrador",
             "device": "Sesión cerrada: este equipo está bloqueado",
             "compromised": "Sesión cerrada: usada desde otro navegador o red",
+            "expired": "Sesión cerrada: llegó a su límite de tiempo",
             "lockdown": "Rechazado: la cuenta está bloqueada"
         }
     },

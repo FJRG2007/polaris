@@ -70,6 +70,25 @@ describe("session ceilings", () => {
         expect(risk.tightenedCeiling(7 * day, day, 0)).toBe(day);
         expect(risk.tightenedCeiling(0, day, 3 * day)).toBe(day);
     });
+
+    it("sets a session's length from what its sign-in showed, not from its use", () => {
+        const inUse = (
+            [
+                "network-jump",
+                "fingerprint-drift",
+                "concurrent-use",
+                "rotor-missing",
+                "device-key-lost"
+            ] as const
+        ).map((code) => risk.riskReason(code));
+        expect(risk.scoreRisk(inUse).level).toBe("high");
+        expect(risk.lifetimeRiskLevel(inUse)).toBe("low");
+        expect(risk.ceilingFromUseSignals("high-risk", inUse)).toBe(true);
+        expect(risk.ceilingFromUseSignals("new-device", inUse)).toBe(false);
+        const signIn = [risk.riskReason("flagged-device"), risk.riskReason("geo-jump")];
+        expect(risk.lifetimeRiskLevel(signIn)).toBe("high");
+        expect(risk.ceilingFromUseSignals("high-risk", signIn)).toBe(false);
+    });
 });
 
 describe("rotating session token", () => {
