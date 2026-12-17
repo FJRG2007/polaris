@@ -169,6 +169,15 @@ export async function guessServerPortAction(
     }
 }
 
+export async function guessTrunkPortsAction(routerId: string): Promise<Result<{ ports: string[] }>> {
+    await requireAdmin();
+    try {
+        return { ports: await networks.guessTrunkPorts(z.string().uuid().parse(routerId)) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
 export async function readWanPlanAction(input: unknown): Promise<Result<{ wan: WanPlan }>> {
     await requireAdmin();
     try {

@@ -6,6 +6,7 @@
  * the set the host daemon is asked for, and the server's port found by its MAC.
  */
 
+import { isRosPortName } from "./port-roles";
 import { dhcpRange } from "@/lib/vpn/networks";
 import type { NetworkPlan, RouterNetwork } from "./networks";
 
@@ -95,4 +96,13 @@ export function serverPortByMac(
             host["on-interface"]
     );
     return found?.["on-interface"] ?? null;
+}
+
+/** Every router port these devices sit behind, each once, in the order they are found. */
+export function portsByMac(
+    hosts: Parameters<typeof serverPortByMac>[0],
+    macs: readonly string[]
+): string[] {
+    const found = macs.map((mac) => serverPortByMac(hosts, mac)).filter((port) => port !== null);
+    return [...new Set(found)].filter(isRosPortName);
 }

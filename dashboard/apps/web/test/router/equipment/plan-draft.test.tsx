@@ -15,7 +15,8 @@ import { EMPTY_NETWORK_PLAN, readNetworkDraft } from "@/lib/router/equipment/net
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
     applyNetworkPlanAction: vi.fn(),
-    guessServerPortAction: vi.fn()
+    guessServerPortAction: vi.fn(),
+    guessTrunkPortsAction: vi.fn()
 }));
 vi.mock("@/app/(app)/router/equipment/actions", () => actions);
 vi.mock("@/app/(app)/router/equipment/portal-dialog", () => ({ PortalDialog: () => null }));
@@ -81,6 +82,7 @@ beforeEach(() => {
 });
 afterEach(() => {
     cleanup();
+    vi.clearAllMocks();
     vi.unstubAllGlobals();
 });
 
@@ -112,6 +114,26 @@ describe("networks that were not applied", () => {
         screen.getByRole("button").click();
         expect(await screen.findByText("untouched")).toBeTruthy();
         expect(localStorage.getItem(keyOf("typed"))).toBeNull();
+    });
+});
+
+describe("the port to the access point", () => {
+    const untrunked = { ...DRAFT, trunkPorts: [] };
+
+    it("is checked by itself, and says where the access point is", async () => {
+        actions.guessTrunkPortsAction.mockResolvedValue({ ports: ["ether9"] });
+        keep("r3", EMPTY_NETWORK_PLAN, untrunked);
+        draw("r3");
+        expect(await screen.findByText("Your access point is on ether9.")).toBeTruthy();
+        expect(JSON.parse(localStorage.getItem(keyOf("r3"))!).plan.trunkPorts).toEqual(["ether9"]);
+    });
+
+    it("is asked for when it is not found", async () => {
+        actions.guessTrunkPortsAction.mockResolvedValue({ ports: [] });
+        keep("r4", EMPTY_NETWORK_PLAN, untrunked);
+        draw("r4");
+        expect(await screen.findByText(/Wi-Fi needs the port to your access point/)).toBeTruthy();
+        expect(actions.guessTrunkPortsAction).toHaveBeenCalledTimes(1);
     });
 });
 

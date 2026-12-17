@@ -7,7 +7,7 @@
  */
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { NetworkDialog } from "./network-dialog";
@@ -93,9 +93,41 @@ export function NetworksPanel({
     const problem = dirty && draft ? planProblem(draft) : null;
     const reaching = plan !== null && plan.networks.some((one) => one.polarisReach);
 
+    // What is on screen by the time a port search answers, not when it was asked.
+    const latest = useRef(plan);
+    latest.current = plan;
+    function amend(change: (now: NetworkPlan) => NetworkPlan) {
+        if (!latest.current) return;
+        latest.current = change(latest.current);
+        setDraft(latest.current);
+    }
+
+    /** Each port is looked for once, the first time a network needs it. */
+    const looked = useRef({ trunk: false, server: false });
+    const [trunkSearch, setTrunkSearch] = useState<"looking" | "done" | null>(null);
+    const [trunkFound, setTrunkFound] = useState<readonly string[]>([]);
+
+    async function findTrunkPorts() {
+        setTrunkSearch("looking");
+        try {
+            const answer = await actions.guessTrunkPortsAction(routerId);
+            const now = latest.current;
+            if (answer.error !== undefined || !now || !wifiWithoutTrunk(now)) return;
+            const taken = new Set(now.networks.flatMap((one) => one.accessPorts));
+            const free = answer.ports.filter((port) => !taken.has(port));
+            if (free.length === 0) return;
+            amend((one) => ({ ...one, trunkPorts: free }));
+            setTrunkFound(free);
+        } catch {
+            // Not found: the screen already asks for the port to be checked by hand.
+        } finally {
+            setTrunkSearch("done");
+        }
+    }
+
     /** Asks the router which port the server is behind; a port found is only proposed. */
     async function findServerPort() {
-        if (!plan || finding) return;
+        if (finding) return;
         setFinding(true);
         setFound(null);
         try {
@@ -103,7 +135,7 @@ export function NetworksPanel({
             if (answer.error !== undefined) return setFound("none");
             const { port, state } = answer.guess;
             if (state !== "ok") return setFound(state);
-            if (port) setDraft({ ...plan, serverPort: port });
+            if (port) amend((one) => ({ ...one, serverPort: one.serverPort ?? port }));
             else setFound("none");
         } catch {
             setFound("none");
@@ -111,6 +143,21 @@ export function NetworksPanel({
             setFinding(false);
         }
     }
+    const needsServer = reaching && !plan?.serverPort;
+    useEffect(() => {
+        if (homeAutomationOnly) return;
+        if (needsTrunk && !looked.current.trunk) {
+            looked.current.trunk = true;
+            void findTrunkPorts();
+        }
+        if (needsServer && !looked.current.server) {
+            looked.current.server = true;
+            void findServerPort();
+        }
+        // The searches read the plan when they answer, so only the need starts them.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [needsTrunk, needsServer, homeAutomationOnly]);
+
     const trunked = plan?.trunkPorts;
     const networks = plan?.networks;
     const serverPort = plan?.serverPort ?? null;
@@ -395,7 +442,16 @@ export function NetworksPanel({
                     <legend className="text-sm font-medium">{t("equipment.trunkPorts")}</legend>
                     <p className="text-xs text-muted-foreground">{t("equipment.trunkPortsHint")}</p>
                     {needsTrunk ? (
-                        <p className="text-xs text-warning">{t("equipment.needsTrunk")}</p>
+                        <p role="status" className="text-xs text-warning">
+                            {trunkSearch === "looking"
+                                ? t("equipment.trunkFinding")
+                                : t("equipment.needsTrunk")}
+                        </p>
+                    ) : trunkFound.length > 0 &&
+                      trunkFound.every((port) => plan.trunkPorts.includes(port)) ? (
+                        <p role="status" className="text-xs text-success">
+                            {t("equipment.trunkFound", { ports: trunkFound.join(", ") })}
+                        </p>
                     ) : null}
                     {trunksFull ? (
                         <p className="text-xs text-warning">

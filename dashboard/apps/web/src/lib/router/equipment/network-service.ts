@@ -19,7 +19,9 @@ import { getHostLanIp } from "@/lib/host-address";
 import { controllerAddress, controllerView, unifiControllerWanted } from "./controller-service";
 import { applyLegs, detectServerPort, type LegResult, type ServerPortGuess } from "./leg-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { UnifiError } from "./unifi";
+import { portsByMac } from "./legs";
+import type { StoredEquipment } from "./schema";
+import { readDevices, UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, type RosRecord } from "./routeros";
 import { syncPortalFiles } from "../portal/files";
@@ -51,6 +53,7 @@ import {
     desiredState,
     networkPlanSchema,
     EMPTY_NETWORK_PLAN,
+    MAX_PLAN_PORTS,
     WIFI_PASSWORD,
     wifiWithoutTrunk,
     type NetworkPlan,
@@ -442,6 +445,7 @@ export async function applyNetworkPlan(
         if (!plan.networks.some((one) => one.id === key && one.wifi)) delete passwords[key];
     if (plan.networks.some((one) => one.wifi && !passwords[one.id]))
         throw new EquipmentRefusal("wifiPassword");
+    if (wifiWithoutTrunk(plan)) plan = await withTrunkPorts(plan, stored, transport);
     if (wifiWithoutTrunk(plan)) throw new EquipmentRefusal("wifiNeedsTrunk");
     return holdingRouter(stored.id, async () => {
         const [previous, wan] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
@@ -556,6 +560,54 @@ async function withServerPort(plan: NetworkPlan, router: () => RouterOs): Promis
         return next.success ? next.data : plan;
     } catch {
         return plan;
+    }
+}
+
+/**
+ * The router ports the access points and switches of every controller are plugged
+ * into: the controller knows their MACs, and the router which port each MAC is on.
+ * A controller that does not answer leaves its devices out.
+ */
+async function detectTrunkPorts(router: StoredEquipment, transport?: Transport): Promise<string[]> {
+    const controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");
+    const macs = await Promise.all(
+        controllers.map(async (one) => {
+            try {
+                return readDevices(await controllerOf(one, transport).devices())
+                    .filter((device) => device.adopted && device.state === "connected")
+                    .map((device) => device.mac);
+            } catch (error) {
+                console.error("polaris: a controller did not list its access points:", error);
+                return [];
+            }
+        })
+    );
+    if (macs.flat().length === 0) return [];
+    return portsByMac(
+        await routerOf(router, transport).list("/interface/bridge/host"),
+        macs.flat()
+    ).slice(0, MAX_PLAN_PORTS);
+}
+
+/** The plan with its access point's port found, or as it came when nothing was. */
+async function withTrunkPorts(
+    plan: NetworkPlan,
+    router: StoredEquipment,
+    transport?: Transport
+): Promise<NetworkPlan> {
+    const trunkPorts = await detectTrunkPorts(router, transport).catch(() => []);
+    const next = networkPlanSchema.safeParse({ ...plan, trunkPorts });
+    return next.success ? next.data : plan;
+}
+
+/** The ports that lead to access points, for the screen to propose. */
+export async function guessTrunkPorts(routerId: string, transport?: Transport): Promise<string[]> {
+    const stored = await findEquipment(routerId);
+    if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
+    try {
+        return await detectTrunkPorts(stored, transport);
+    } catch (error) {
+        throw refusalFrom(error);
     }
 }
 
