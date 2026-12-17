@@ -8,10 +8,11 @@ import test from "node:test";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
+import { appManifests } from "../app-catalog.mjs";
 import { splitManifest } from "../app-manifest-split.mjs";
 import { manifestProblems } from "../app-manifest-rules.mjs";
-import { assembleAppPackage, readAppPackage } from "../app-package.mjs";
+import { MANIFEST_DIR, appPackages, assembleAppPackage, readAppPackage } from "../app-package.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 
 const apps = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "apps");
@@ -92,6 +93,7 @@ test("it refuses what it cannot assemble, naming the problem", () => {
         const ref = (path) => ({ ...base, polaris: { id: "bakery", catalog: { a: { $ref: path } } } });
         assert.throws(() => assembleAppPackage(ref("../outside.json"), dir), /leaves the app folder/);
         assert.throws(() => assembleAppPackage(ref("/etc/passwd.json"), dir), /relative path/);
+        assert.throws(() => assembleAppPackage(ref("sections/a.json"), dir), /must be under manifest\//);
         assert.throws(() => assembleAppPackage(ref("manifest/a.txt"), dir), /\.json file/);
         assert.throws(() => assembleAppPackage(ref("manifest/none.json"), dir), /not there/);
         assert.throws(
@@ -108,6 +110,42 @@ test("it refuses what it cannot assemble, naming the problem", () => {
     inFolder({ "manifest/loop.json": { $ref: "manifest/loop.json" } }, (dir) => {
         assert.throws(() => assembleAppPackage({ ...base, polaris: { id: "bakery", catalog: { $ref: "manifest/loop.json" } } }, dir), /nests too deeply/);
     });
+});
+
+test("an app whose manifest cannot be assembled is still listed, so it stops the publish", () => {
+    const files = {
+        "apps/bakery/package.json": { name: "@polaris-app/bakery", polaris: { id: "bakery", catalog: { $ref: "manifest/none.json" } } },
+        "apps/web/package.json": { name: "web" },
+        "apps/notes/readme.json": {}
+    };
+    inFolder(files, (dir) => {
+        assert.deepEqual(appPackages(dir), [join(dir, "apps", "bakery")]);
+        assert.throws(() => appManifests(dir), /manifest\/none\.json" names a file that is not there/);
+        writeFileSync(join(dir, "apps", "web", "package.json"), "{");
+        assert.throws(() => appPackages(dir), SyntaxError);
+    });
+});
+
+/** Every file a module of scripts/ imports from its own folder, itself included. */
+function localImports(file, seen = new Set()) {
+    if (seen.has(file)) return seen;
+    seen.add(file);
+    for (const [, next] of readFileSync(file, "utf8").matchAll(/from "(\.\.?\/[^"]+)"/g)) localImports(join(dirname(file), next), seen);
+    return seen;
+}
+
+test("the catalogue job checks out every script it runs and every split manifest", () => {
+    const root = join(apps, "..", "..");
+    const workflow = readFileSync(join(root, ".github", "workflows", "dashboard-publish.yml"), "utf8");
+    const job = workflow.slice(workflow.indexOf("\n  app-catalog:"), workflow.indexOf("\n  provider-catalog:"));
+    const listed = /sparse-checkout: \|\r?\n((?: {12}\S.*\r?\n)+)/.exec(job)[1].split(/\r?\n/).map((line) => line.trim());
+    for (const entry of ["scripts/app-catalog.mjs", "scripts/test/app-catalog.test.mjs"]) {
+        for (const file of localImports(join(root, "dashboard", entry))) {
+            const path = relative(root, file).split(sep).join("/");
+            assert.ok(listed.includes(path), `${path} is not checked out`);
+        }
+    }
+    assert.ok(listed.includes(`dashboard/apps/*/${MANIFEST_DIR}/**`));
 });
 
 /** Every app folder with a manifest, with its package as it is on disk. */

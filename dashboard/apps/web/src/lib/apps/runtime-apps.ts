@@ -92,7 +92,13 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     retainAppNodes(views.filter((view) => view.automationNodes).map((view) => view.id));
     for (const view of views) if (view.automationNodes) registerAppNodes(view.id, view.name, view.automationNodes);
     // The choices it adds to its notification card, kept for the settings page to draw.
-    replaceAppNotificationSettings(views.filter((view) => view.notificationSettings).map((view) => ({ id: view.id, name: view.name, settings: view.notificationSettings ?? [] })));
+    replaceAppNotificationSettings(
+        views.flatMap((view) =>
+            view.notificationSettings
+                ? [{ id: view.id, name: view.notificationSettings.appName, settings: view.notificationSettings.settings }]
+                : []
+        )
+    );
     // Its kinds of alert, under a group of its own named after it in Account > Notifications ("apps"
     // only when that group cannot be made); a withdrawn app's are refused like any undeclared one.
     retainAppNotificationKinds(views.filter((view) => view.notificationKinds).map((view) => view.id));

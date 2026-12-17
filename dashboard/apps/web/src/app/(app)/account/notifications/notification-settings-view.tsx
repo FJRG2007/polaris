@@ -35,8 +35,6 @@ import { DEFAULT_SOUND_VOLUME } from "@/lib/notifications/sound-volume";
 import type { AppNotificationSettingsCard } from "@/lib/notifications/app-settings";
 import { PolarisAppIcon } from "@/components/polaris-app-icon";
 import { aliasedAppId } from "@/lib/app-aliases";
-
-/** The app that shows Chat messages in a game, until the page says another does. */
 import {
     useCallback,
     useEffect,

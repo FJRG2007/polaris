@@ -9,6 +9,7 @@ import { hasAppLogo } from "@polaris/ui";
 import { POLARIS_APPS } from "@/lib/apps";
 import { describe, expect, it } from "vitest";
 import { APP_ALIASES, aliasedAppId } from "@/lib/app-aliases";
+import { appMuteTargets } from "@/lib/app-mutes";
 import {
     NON_APP_GROUPS,
     notificationGroupGate,
@@ -59,6 +60,21 @@ describe("notification group marks", () => {
     it("aliases an app to its switcher id from its own manifest's nav.id", () => {
         expect(aliasedAppId("game-servers")).toBe("games");
         expect(aliasedAppId("places")).toBe("home");
+    });
+
+    it("gates, draws and mutes a group an app registered by its switcher id", () => {
+        const kind = { id: "game-servers.down", label: "Down", description: "A server went down.", level: "info", target: "/games", group: "game-servers" } as const;
+        core.registerAppNotificationKinds("game-servers", "Game servers", [kind], {
+            own: { namespaces: [], groups: [{ id: "game-servers", label: "Game servers" }] }
+        });
+        try {
+            expect(core.notificationGroupApp("game-servers")).toBe("game-servers");
+            expect(notificationGroupMark("game-servers")).toEqual({ kind: "app", appId: "games" });
+            expect(visibleNotificationGroups(new Set(["games"]))).toContain("game-servers");
+            expect(appMuteTargets("games")).toContainEqual({ kind: "group", id: "game-servers" });
+        } finally {
+            core.retainAppNotificationKinds([]);
+        }
     });
 });
 

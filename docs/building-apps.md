@@ -202,8 +202,9 @@ them, and optionally `unavailable` (`message`, optional `action` with a
 `label` and a host `path`) shown while the choice cannot be made. The host
 draws it, validates the value against the options and stores it; the app's
 extension answers `notificationSettingReady(settingId, userId)` when a choice
-needs something first. A choice the account already held before apps could
-declare one names a host `binding` (today `inGameMessages`); any other
+needs something first. An account that cannot open the app is offered a choice
+only while that answer is yes, so whoever it already acts on can turn it off.
+A choice the account already held before apps could declare one names a host `binding` (today `inGameMessages`); any other
 choice is kept in the host's own table and needs no setup.
 
 ## MCP and Polar

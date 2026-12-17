@@ -515,6 +515,15 @@ export async function notificationSettingReady(appId: string, settingId: string,
     return extension.notificationSettingReady(settingId, userId).catch(() => false);
 }
 
+/** Whether one of an installed app's declared choices already acts on this account,
+ *  by the app's own answer: a player a game server knows gets Chat messages there
+ *  without being able to open the app. False for an app that does not say. */
+export async function notificationSettingInUse(appId: string, settingId: string, userId: string): Promise<boolean> {
+    const extension = extensions().find((one) => one.id === appId);
+    if (!extension?.notificationSettingReady || !(await isAppInstalled(appId).catch(() => false))) return false;
+    return extension.notificationSettingReady(settingId, userId).catch(() => false);
+}
+
 /**
  * The accounts any installed app could show a Chat message to in a game right
  * now, or null when one of them cannot say (an older version of it), and then

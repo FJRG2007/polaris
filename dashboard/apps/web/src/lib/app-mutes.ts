@@ -17,6 +17,7 @@ import { z } from "zod";
 import * as core from "@polaris/core";
 import { POLARIS_APPS } from "@/lib/apps";
 import { appIdSchema } from "@/lib/app-locks";
+import { aliasedAppId } from "@/lib/app-aliases";
 
 const APP_HOLDS: readonly string[] = core.APP_HOLD_IDS;
 
@@ -26,7 +27,10 @@ export function appMuteTargets(appId: string): core.HoldTarget[] {
         ? [{ kind: "app", id: appId as core.AppHoldId }]
         : [];
     const groups = new Set<string>(POLARIS_APPS.find((app) => app.id === appId)?.notificationGroups ?? []);
-    for (const group of core.notificationGroups()) if (core.notificationGroupApp(group) === appId) groups.add(group);
+    for (const group of core.notificationGroups()) {
+        const owner = core.notificationGroupApp(group);
+        if (owner !== null && aliasedAppId(owner) === appId) groups.add(group);
+    }
     return [...own, ...[...groups].map((id): core.HoldTarget => ({ kind: "group", id }))];
 }
 

@@ -22,7 +22,9 @@
  *    the core schema (`catalog.coreTables`: only the image carries their migrations);
  *  - its package.json changed in nothing but its version, and that version went
  *    up - a published build is kept over the image's only while it is newer, and
- *    a new host API, dependency or catalogue field is the image's to bring.
+ *    a new host API, dependency or catalogue field is the image's to bring. The
+ *    sections and texts a split manifest keeps under `manifest/` count as that
+ *    manifest (app-package.mjs reads them from nowhere else).
  * The version bump itself touches three files outside the app (the lockfile's
  * workspace entry, the dashboard's pin and the generated shell metadata); those
  * are accepted when they differ in exactly those fields and nothing else.
@@ -102,6 +104,7 @@ export function classify({ files, apps = {}, json = {}, native }) {
         if (special.has(file)) continue;
         const match = APP_FILE.exec(file);
         if (!match || NOT_BUNDLES.has(match[1])) return all(`${file} is part of Polaris itself`);
+        if (match[2].startsWith("manifest/")) return all(`${file} is part of the app's manifest`);
         dirs.add(match[1]);
     }
     if (dirs.size === 0) return all("no app's own files changed");

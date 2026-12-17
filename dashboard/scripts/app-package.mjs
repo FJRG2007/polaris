@@ -13,7 +13,7 @@
  * - Section files. Any value inside `polaris` written as `{ "$ref": "<file>" }`
  *   is replaced by that JSON file's contents (itself resolved, so a section may
  *   reference more). The path is relative to the app folder, ends in `.json`,
- *   and stays inside it.
+ *   and stays under its `manifest/` folder.
  * - Locale files. `polaris.locales` names a folder (`manifest/locales`) holding
  *   one flat `<locale>.json` per language, `{ "key": "text" }`. A string that is
  *   exactly `%key%` anywhere in the manifest becomes the localized text
@@ -26,7 +26,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const BASE_LOCALE = "en-US";
@@ -35,6 +35,12 @@ const PLACEHOLDER = /^%([A-Za-z0-9_.:-]+)%$/;
 const MAX_DEPTH = 8;
 
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/** The one folder of an app its split manifest may live in. A change under it is a
+ *  change to the manifest, which `app-only-publish.mjs` relies on. */
+export const MANIFEST_DIR = "manifest";
+
+const inManifestDir = (path) => path.split(sep)[0] === MANIFEST_DIR;
 
 /** The JSON file `ref` names, refused unless it is a `.json` file inside `root`. */
 function readSection(root, ref, who) {
@@ -45,6 +51,9 @@ function readSection(root, ref, who) {
     const inside = relative(root, file);
     if (inside.startsWith("..") || isAbsolute(inside)) {
         throw new Error(`${who}: $ref "${ref}" leaves the app folder`);
+    }
+    if (!inManifestDir(inside)) {
+        throw new Error(`${who}: $ref "${ref}" must be under ${MANIFEST_DIR}/`);
     }
     if (!existsSync(file)) throw new Error(`${who}: $ref "${ref}" names a file that is not there`);
     try {
@@ -77,6 +86,9 @@ function readLocales(root, folder, who) {
     const inside = relative(root, dir);
     if (inside.startsWith("..") || isAbsolute(inside) || !existsSync(dir)) {
         throw new Error(`${who}: polaris.locales "${folder}" is not a folder inside the app`);
+    }
+    if (!inManifestDir(inside)) {
+        throw new Error(`${who}: polaris.locales "${folder}" must be under ${MANIFEST_DIR}/`);
     }
     const locales = {};
     for (const name of readdirSync(dir).sort()) {
@@ -140,6 +152,26 @@ export function assembleAppPackage(pkg, dir) {
         }
     }
     return { ...pkg, polaris };
+}
+
+/**
+ * Every app package under dashboard/apps/: each folder whose package.json has a
+ * `polaris` section. Decided from the file as written, so a manifest that cannot
+ * be assembled, or a package.json that is not valid JSON, fails where it is read
+ * instead of leaving the app out.
+ *
+ * @param {string} dashboard the dashboard workspace's folder
+ * @returns {string[]}
+ */
+export function appPackages(dashboard) {
+    const apps = join(dashboard, "apps");
+    return readdirSync(apps)
+        .map((name) => join(apps, name))
+        .filter((dir) => {
+            const file = join(dir, "package.json");
+            return existsSync(file) && Boolean(JSON.parse(readFileSync(file, "utf8")).polaris);
+        })
+        .sort();
 }
 
 /**

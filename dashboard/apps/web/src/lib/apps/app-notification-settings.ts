@@ -22,7 +22,7 @@ export interface NotificationSettingWords {
 }
 
 interface Registered {
-    readonly appName: string;
+    readonly appName: Readonly<Record<string, string>>;
     readonly settings: readonly DeclaredNotificationSetting[];
 }
 
@@ -30,7 +30,7 @@ const registered = new Map<string, Registered>();
 
 /** Replace the settings of the apps listed; an app not listed loses its own. */
 export function replaceAppNotificationSettings(
-    apps: readonly { id: string; name: string; settings: readonly DeclaredNotificationSetting[] }[]
+    apps: readonly { id: string; name: Readonly<Record<string, string>>; settings: readonly DeclaredNotificationSetting[] }[]
 ): void {
     registered.clear();
     for (const app of apps) {
@@ -48,8 +48,10 @@ export function declaredNotificationSettings(appId: string): readonly DeclaredNo
     return registered.get(appId)?.settings ?? [];
 }
 
-export function notificationSettingsAppName(appId: string): string | null {
-    return registered.get(appId)?.appName ?? null;
+/** The app's name in `locale`, or null for one that declares none. */
+export function notificationSettingsAppName(appId: string, locale: string): string | null {
+    const name = registered.get(appId)?.appName;
+    return name ? entryText(name, locale) : null;
 }
 
 /** The declaration worded in `locale`. */

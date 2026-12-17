@@ -10,6 +10,7 @@ import { doNotDisturbOf } from "@/lib/presence-service";
 import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { accessFor, requireUser, sessionCan } from "@/lib/session";
 import { reachableApps } from "@/lib/app-access";
+import { aliasedAppId } from "@/lib/app-aliases";
 import { notificationEvent } from "@polaris/core";
 import { visibleNotificationGroups } from "@/lib/notifications/group-apps";
 import { listDeliveries } from "@/lib/notification-service";
@@ -71,7 +72,7 @@ export default async function NotificationsPage() {
     const shownRules = rules.filter((entry) => {
         const group = notificationEvent(entry.event)?.group;
         // An installed app's own kinds (`<app>.<kind>`) only to who can open that app.
-        if (group === "apps") return reachable.has(entry.event.split(".")[0] ?? "");
+        if (group === "apps") return reachable.has(aliasedAppId(entry.event.split(".")[0] ?? ""));
         return group !== undefined && groups.has(group);
     });
 

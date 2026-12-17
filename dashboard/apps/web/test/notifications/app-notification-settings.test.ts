@@ -11,10 +11,14 @@ import { deliverApps, deliverManifests, manifestEntry } from "../helpers/app-man
 const updates: unknown[] = [];
 const upserts: unknown[] = [];
 let ready = true;
+let inUse = false;
 let account: { inGameMessages: string | null } | null = { inGameMessages: null };
 let rows = new Map<string, string>();
 
-vi.mock("@/lib/app-extensions/registry", () => ({ notificationSettingReady: async () => ready }));
+vi.mock("@/lib/app-extensions/registry", () => ({
+    notificationSettingReady: async () => ready,
+    notificationSettingInUse: async () => inUse
+}));
 vi.mock("@/lib/setting-store", () => ({ getSettings: async () => rows, forgetSettingReads: () => {} }));
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -41,13 +45,17 @@ const { appNotificationSettingsFor, saveAppNotificationSetting, notificationSett
 const { declaredNotificationSettings } = await import("@/lib/apps/app-notification-settings");
 const { IN_GAME_CHOICES, SMALL_GROUP_SIZE } = await import("@/lib/chat/in-game-choice");
 
-const REACHABLE = new Set(["game-servers"]);
+const { reachableApps } = await import("@/lib/app-access");
+
+/** What the page and the action pass: the switcher ids of every app somebody holding every permission opens. */
+const REACHABLE = new Set((await reachableApps({ isAdmin: false, can: async () => true })).map((app) => app.id));
 const KEY = "app-notification-setting:game-servers:messagesInGame:u1";
 
 beforeEach(() => {
     updates.length = 0;
     upserts.length = 0;
     ready = true;
+    inUse = false;
     account = { inGameMessages: null };
     rows = new Map();
     deliverManifests(["game-servers"]);
@@ -69,6 +77,7 @@ describe("the Game servers manifest's Messages in Minecraft choice", () => {
     it("is drawn from the app's own words, in the reader's language", async () => {
         const [english] = await appNotificationSettingsFor("u1", REACHABLE, "en-US");
         expect(english?.appId).toBe("game-servers");
+        expect(english?.appName).toBe("Game servers");
         expect(english?.settings[0]).toMatchObject({
             label: "Messages in Minecraft",
             value: "all",
@@ -76,6 +85,7 @@ describe("the Game servers manifest's Messages in Minecraft choice", () => {
             options: [{ label: "Direct" }, { label: "Everything" }, { label: "Off" }]
         });
         const [spanish] = await appNotificationSettingsFor("u1", REACHABLE, "es-ES");
+        expect(spanish?.appName).toBe("Hosting juegos");
         expect(spanish?.settings[0]?.label).toBe("Mensajes en Minecraft");
         expect(spanish?.settings[0]?.unavailable?.action?.label).toBe("Cuentas conectadas");
     });
@@ -87,8 +97,17 @@ describe("the Game servers manifest's Messages in Minecraft choice", () => {
         expect((await appNotificationSettingsFor("u1", REACHABLE, "en-US"))[0]?.settings[0]?.value).toBe("all");
     });
 
-    it("has no card for an account that cannot open the app", async () => {
+    it("has no card for an account that cannot open the app and is no player of it", async () => {
         expect(await appNotificationSettingsFor("u1", new Set(["chat"]), "en-US")).toEqual([]);
+    });
+
+    it("can be turned off by a player a server knows who cannot open the app", async () => {
+        inUse = true;
+        const [card] = await appNotificationSettingsFor("u1", new Set(["chat"]), "en-US");
+        expect(card?.settings[0]).toMatchObject({ id: "messagesInGame", value: "all", ready: true });
+        const saved = await saveAppNotificationSetting("u1", new Set(["chat"]), "game-servers", "messagesInGame", "off");
+        expect(saved).toEqual({ ok: true });
+        expect(updates).toEqual([{ where: { id: "u1" }, data: { inGameMessages: "off" } }]);
     });
 
     it("saves each choice on the account, where the relay reads it", async () => {

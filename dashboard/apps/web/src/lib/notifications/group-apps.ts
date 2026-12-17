@@ -47,9 +47,9 @@ function isNonApp(group: NotificationGroup): group is NonAppGroup {
     return Object.hasOwn(NON_APP_GROUPS, group);
 }
 
-/** The app whose alerts a group holds: the one that registered it, else by name. */
+/** The switcher id of the app whose alerts a group holds: the one that registered it, else by name. */
 function groupApp(group: NotificationGroup): string {
-    return notificationGroupApp(group) ?? aliasedAppId(group);
+    return aliasedAppId(notificationGroupApp(group) ?? group);
 }
 
 /** The mark a group wears beside its name. */

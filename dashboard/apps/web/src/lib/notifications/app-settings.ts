@@ -19,7 +19,8 @@ import {
     type DeclaredNotificationSetting,
     type NotificationSettingWords
 } from "@/lib/apps/app-notification-settings";
-import { notificationSettingReady } from "@/lib/app-extensions/registry";
+import { aliasedAppId } from "@/lib/app-aliases";
+import { notificationSettingInUse, notificationSettingReady } from "@/lib/app-extensions/registry";
 import { IN_GAME_CHOICES } from "@/lib/chat/in-game-choice";
 import { forgetSettingReads, getSettings } from "@/lib/setting-store";
 
@@ -65,7 +66,24 @@ function chosen(setting: DeclaredNotificationSetting, stored: string | null | un
 }
 
 /**
- * The cards for the apps this account can open that declare choices, in the
+ * Whether a choice is offered to this account, and whether it can be made yet.
+ * Offered to whoever can open the app (`reachable` holds switcher ids), and to
+ * whoever it already acts on without that: they need a way to turn it off.
+ */
+async function offerOf(
+    userId: string,
+    reachable: ReadonlySet<string>,
+    appId: string,
+    settingId: string
+): Promise<{ offered: boolean; ready: boolean }> {
+    if (reachable.has(aliasedAppId(appId)))
+        return { offered: true, ready: await notificationSettingReady(appId, settingId, userId) };
+    const inUse = await notificationSettingInUse(appId, settingId, userId);
+    return { offered: inUse, ready: inUse };
+}
+
+/**
+ * The cards of the apps that declare choices this account is offered, in the
  * reader's language. An app with none has no card; one whose bundle cannot say
  * whether a choice is available yet shows it as not yet available.
  */
@@ -74,11 +92,17 @@ export async function appNotificationSettingsFor(
     reachable: ReadonlySet<string>,
     locale: string
 ): Promise<AppNotificationSettingsCard[]> {
-    const apps = appsWithNotificationSettings().filter((id) => reachable.has(id));
-    if (apps.length === 0) return [];
-    const declared = apps.flatMap((appId) =>
-        declaredNotificationSettings(appId).map((setting) => ({ appId, setting }))
+    const offers = await Promise.all(
+        appsWithNotificationSettings().flatMap((appId) =>
+            declaredNotificationSettings(appId).map(async (setting) => ({
+                appId,
+                setting,
+                ...(await offerOf(userId, reachable, appId, setting.id))
+            }))
+        )
     );
+    const declared = offers.filter((one) => one.offered);
+    if (declared.length === 0) return [];
     const needsAccount = declared.some(({ setting }) => bindingOf(setting) !== null);
     const [account, rows] = await Promise.all([
         needsAccount
@@ -90,31 +114,25 @@ export async function appNotificationSettingsFor(
             )
         )
     ]);
-    return Promise.all(
-        apps.map(async (appId) => ({
-            appId,
-            appName: notificationSettingsAppName(appId) ?? appId,
-            settings: await Promise.all(
-                declaredNotificationSettings(appId).map(async (setting) => {
-                    const binding = bindingOf(setting);
-                    const stored = binding
-                        ? (account?.[binding.field] ?? null)
-                        : (rows.get(notificationSettingKey(appId, setting.id, userId)) ?? null);
-                    return {
-                        ...wordNotificationSetting(setting, locale),
-                        value: chosen(setting, stored),
-                        ready: await notificationSettingReady(appId, setting.id, userId)
-                    };
-                })
-            )
-        }))
-    );
+    return [...new Set(declared.map((one) => one.appId))].map((appId) => ({
+        appId,
+        appName: notificationSettingsAppName(appId, locale) ?? appId,
+        settings: declared
+            .filter((one) => one.appId === appId)
+            .map(({ setting, ready }) => {
+                const binding = bindingOf(setting);
+                const stored = binding
+                    ? (account?.[binding.field] ?? null)
+                    : (rows.get(notificationSettingKey(appId, setting.id, userId)) ?? null);
+                return { ...wordNotificationSetting(setting, locale), value: chosen(setting, stored), ready };
+            })
+    }));
 }
 
 export type SaveRefusal = "unknown" | "invalid" | "unavailable";
 
 /**
- * Save one choice for an account that can open the app. Refused when the app
+ * Save one choice for an account it is offered to. Refused when the app
  * declares no such choice, the value is not one of its options, or its bundle
  * says the choice cannot be made yet.
  */
@@ -126,9 +144,11 @@ export async function saveAppNotificationSetting(
     value: string
 ): Promise<{ ok: true } | { ok: false; refusal: SaveRefusal }> {
     const setting = declaredNotificationSettings(appId).find((one) => one.id === settingId);
-    if (!setting || !reachable.has(appId)) return { ok: false, refusal: "unknown" };
+    if (!setting) return { ok: false, refusal: "unknown" };
+    const { offered, ready } = await offerOf(userId, reachable, appId, settingId);
+    if (!offered) return { ok: false, refusal: "unknown" };
     if (!setting.options.some((option) => option.value === value)) return { ok: false, refusal: "invalid" };
-    if (!(await notificationSettingReady(appId, settingId, userId))) return { ok: false, refusal: "unavailable" };
+    if (!ready) return { ok: false, refusal: "unavailable" };
     const binding = bindingOf(setting);
     if (binding) {
         // The host only ever writes a value its own list allows, whatever the app declared.

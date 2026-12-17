@@ -24,31 +24,13 @@
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { readAppPackage } from "./app-package.mjs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appPackages, readAppPackage } from "./app-package.mjs";
 import { assertManifest } from "./app-manifest-rules.mjs";
 
 const KEY_ID = "addons-2026-11";
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,6}$/;
 const HOST_API = /^\d{1,4}\.\d{1,4}$/;
-
-/**
- * Every app package under dashboard/apps/, as the bundler finds them. Not
- * imported from the bundler, which needs esbuild: this runs with Node alone.
- */
-function appPackages(dashboard) {
-    const apps = join(dashboard, "apps");
-    return readdirSync(apps)
-        .map((name) => join(apps, name))
-        .filter((dir) => {
-            try {
-                return Boolean(readAppPackage(dir).polaris);
-            } catch {
-                return false;
-            }
-        })
-        .sort();
-}
 
 /** The default host API an app is written against, as the bundler reads it. */
 function defaultHostApi(dashboard) {

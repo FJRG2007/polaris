@@ -71,6 +71,13 @@ test("an app's package.json changing beyond its version publishes everything", (
     }
 });
 
+test("a split manifest's sections and texts are the manifest, not the app's own code", () => {
+    for (const file of ["dashboard/apps/bakery/manifest/catalog/events.json", "dashboard/apps/bakery/manifest/locales/es-ES.json"]) {
+        assert.match(verdict({ files: ["dashboard/apps/bakery/package.json", file], apps: bumped }).all, /manifest/, file);
+    }
+    assert.ok(verdict({ files: ["dashboard/apps/bakery/src/manifest/a.ts"], apps: bumped }).apps);
+});
+
 test("apps that cannot be delivered alone publish everything", () => {
     const one = (before, after) => verdict({ files: ["dashboard/apps/bakery/a.ts"], apps: { bakery: { before, after } } }).all;
     assert.match(one(null, app("0.1.1")), /new or gone/);

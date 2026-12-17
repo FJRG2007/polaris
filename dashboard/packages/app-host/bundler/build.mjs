@@ -36,7 +36,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { catalogEntry } from "../../../scripts/app-catalog.mjs";
-import { readAppPackage } from "../../../scripts/app-package.mjs";
+import { appPackages, readAppPackage } from "../../../scripts/app-package.mjs";
 import { assertManifest } from "../../../scripts/app-manifest-rules.mjs";
 import {
     existsSync,
@@ -532,20 +532,7 @@ export function changeLine(dir) {
         : undefined;
 }
 
-/** The app packages in this workspace: every one with a `polaris` section. */
-export function appPackages(dashboard) {
-    const apps = join(dashboard, "apps");
-    return readdirSync(apps)
-        .map((name) => join(apps, name))
-        .filter((dir) => {
-            try {
-                return Boolean(readAppPackage(dir).polaris);
-            } catch {
-                return false;
-            }
-        })
-        .sort();
-}
+export { appPackages };
 
 /** The empty JSON object an OCI artifact carries as its config. */
 const EMPTY_CONFIG = {

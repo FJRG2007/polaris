@@ -619,8 +619,11 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly mcpResources?: readonly AppMcpResourceDefinition[];
     /** Its MCP prompts, worded in the reader's language. */
     readonly mcpPrompts?: readonly AppMcpPromptDefinition[];
-    /** The choices it adds to its notification card, in every language so a reader gets theirs. */
-    readonly notificationSettings?: RuntimeAppEntry["notificationSettings"];
+    /** The choices it adds to its notification card and the name over them, in every language so a reader gets theirs. */
+    readonly notificationSettings?: {
+        readonly appName: RuntimeAppEntry["name"];
+        readonly settings: RuntimeAppEntry["notificationSettings"];
+    };
     /** Its kinds of alert, labeled in the reader's language. */
     readonly notificationKinds?: readonly {
         id: string;
@@ -808,7 +811,7 @@ export function runtimeViews(
             ...(mcpResources.length ? { mcpResources } : {}),
             ...(mcpPrompts.length ? { mcpPrompts } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
-            ...(entry.notificationSettings.length ? { notificationSettings: entry.notificationSettings } : {}),
+            ...(entry.notificationSettings.length ? { notificationSettings: { appName: entry.name, settings: entry.notificationSettings } } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
             ...(entry.feeds.provides.length || entry.feeds.consumes.length ? { feeds: entry.feeds } : {}),
             ...(hasNodeWords ? { automationNodes } : {}),
