@@ -22,6 +22,7 @@ import { portRoles } from "@/lib/router/equipment/port-roles";
 import { CutNote, ShowMore, useVisible } from "../port-filter";
 import { ReadFailure } from "../read-failure";
 import { NetworksPanel } from "./networks-panel";
+import { forgetPlanDrafts } from "./plan-draft";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import { AccessPointsPanel } from "./access-points-panel";
 import { LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
@@ -307,7 +308,9 @@ function EquipmentCard({
         if (answer.error !== undefined) {
             onRestore();
             await confirm({ title: answer.error, alert: true });
+            return;
         }
+        forgetPlanDrafts(item.id);
     }
 
     async function reveal() {

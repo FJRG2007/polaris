@@ -77,9 +77,17 @@ export function NetworksPanel({
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
     const saved = read.data?.plan ?? null;
-    const [draft, setDraft] = usePlanDraft(`networks:${routerId}`, saved, readNetworkDraft);
+    const [draft, setDraft, typed] = usePlanDraft(
+        `${homeAutomationOnly ? "home-networks" : "networks"}:${routerId}`,
+        saved,
+        readNetworkDraft,
+        read.confirmed
+    );
     const plan = draft ?? saved;
-    const kept = new Set([...(read.data?.passwordsKept ?? []), ...Object.keys(passwords)]);
+    const kept = new Set([
+        ...(read.data?.passwordsKept ?? []).filter((id) => !typed.includes(id)),
+        ...typed.filter((id) => passwords[id] !== undefined)
+    ]);
     const shown = (plan?.networks ?? []).filter((one) => !homeAutomationOnly || one.homeAutomation);
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
@@ -181,12 +189,15 @@ export function NetworksPanel({
     function put(network: RouterNetwork, password: string | null) {
         if (!plan) return;
         const exists = plan.networks.some((one) => one.id === network.id);
-        setDraft({
-            ...plan,
-            networks: exists
-                ? plan.networks.map((one) => (one.id === network.id ? network : one))
-                : [...plan.networks, network]
-        });
+        setDraft(
+            {
+                ...plan,
+                networks: exists
+                    ? plan.networks.map((one) => (one.id === network.id ? network : one))
+                    : [...plan.networks, network]
+            },
+            password ? network.id : undefined
+        );
         if (password) setPasswords((now) => ({ ...now, [network.id]: password }));
         setEditing(null);
     }
@@ -205,7 +216,9 @@ export function NetworksPanel({
             const answer = await actions.applyNetworkPlanAction({
                 routerId,
                 plan: draft,
-                wifiPasswords: passwords
+                wifiPasswords: Object.fromEntries(
+                    Object.entries(passwords).filter(([id]) => typed.includes(id))
+                )
             });
             if (answer.error !== undefined) {
                 setNotice({ tone: "danger", text: answer.error });

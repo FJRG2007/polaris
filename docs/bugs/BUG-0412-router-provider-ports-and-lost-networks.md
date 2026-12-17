@@ -31,9 +31,13 @@
   of the `WAN` list as internet. A router that refuses that read still has a status.
 - Up to eight lines, with a probe address each.
 - Networks and internet lines not applied yet are kept in the browser and offered
-  back, only over the plan they were made from. Each network not on the router is
+  back, only over the plan they were made from, to the same account, for 30 days
+  or until the router is removed. Each network and line not on the router is
   marked "Not applied yet". Wi-Fi passwords are not kept: the screen names the
-  network whose password has to be typed again.
+  network whose password has to be typed again, a changed one included.
+- Places > Home network keeps a draft of its own, so it never applies what was
+  left unapplied on Router.
+- A new line starts on a port the router keeps for providers when one is left.
 
 ## Not verified
 

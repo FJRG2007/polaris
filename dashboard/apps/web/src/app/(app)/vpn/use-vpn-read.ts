@@ -20,6 +20,9 @@ export interface VpnRead<T> {
     /** The newest answer, or null before the first one arrives. */
     readonly data: T | null;
     readonly error: string | null;
+    /** Whether the server has answered since this screen opened; until then
+     *  `data` may be an older answer this tab kept. */
+    readonly confirmed: boolean;
     readonly reload: () => void;
     /** `reload`, skipped while an answer is still on its way, for timers. */
     readonly poll: () => void;
@@ -35,6 +38,7 @@ export function useVpnRead<T>(
 ): VpnRead<T> {
     const [data, setData] = useState<T | null>(() => (last.get(key) as T | undefined) ?? null);
     const [error, setError] = useState<string | null>(null);
+    const [confirmed, setConfirmed] = useState(false);
     const loader = useRef(load);
     loader.current = load;
     const asking = useRef(0);
@@ -76,6 +80,7 @@ export function useVpnRead<T>(
                 setError(null);
                 const before = JSON.stringify(last.get(key) ?? null);
                 if (JSON.stringify(answer) !== before) set(answer as T);
+                setConfirmed(true);
             })
             .catch((error: unknown) => {
                 // The action never answered (the page outlived an update, or the
@@ -98,5 +103,5 @@ export function useVpnRead<T>(
 
     useEffect(() => reload(), [reload]);
 
-    return { data, error, reload, poll, set };
+    return { data, error, confirmed, reload, poll, set };
 }
