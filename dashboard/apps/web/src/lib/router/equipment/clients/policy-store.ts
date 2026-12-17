@@ -27,7 +27,12 @@ export const MAX_POLICY_LIMITED = 96;
 
 export const policySchema = z.object({
     id: z.string().uuid(),
-    name: z.string().trim().min(1, "policyName").max(40, "policyName").regex(/^[^\p{Cc}]*$/u, "policyName"),
+    name: z
+        .string()
+        .trim()
+        .min(1, "policyName")
+        .max(40, "policyName")
+        .regex(/^[^\p{Cc}]*$/u, "policyName"),
     restriction: restrictionSchema.nullable().default(null),
     limit: limitSchema.nullable().default(null)
 });
@@ -70,11 +75,17 @@ const writing = new Map<string, Promise<unknown>>();
  * left: whatever writes rules derived from the policies goes through here, or it could
  * write them from policies that have just been replaced.
  */
-export function withStore<T>(routerId: string, run: (store: PolicyStore) => Promise<T>): Promise<T> {
+export function withStore<T>(
+    routerId: string,
+    run: (store: PolicyStore) => Promise<T>
+): Promise<T> {
     const start = async () => run(await readStore(routerId));
     const before = writing.get(routerId) ?? Promise.resolve();
     const next = before.then(start, start);
-    writing.set(routerId, next.catch(() => undefined));
+    writing.set(
+        routerId,
+        next.catch(() => undefined)
+    );
     return next;
 }
 
@@ -85,7 +96,9 @@ export function withStore<T>(routerId: string, run: (store: PolicyStore) => Prom
  */
 export function changeStore<T>(
     routerId: string,
-    change: (store: PolicyStore) => Promise<{ store: PolicyStore; result: T }> | { store: PolicyStore; result: T }
+    change: (
+        store: PolicyStore
+    ) => Promise<{ store: PolicyStore; result: T }> | { store: PolicyStore; result: T }
 ): Promise<T> {
     return withStore(routerId, async (store) => {
         const made = await change(store);

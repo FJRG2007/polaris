@@ -11,7 +11,11 @@ import { z } from "zod";
 export const LIMIT_MBPS = { min: 1, max: 10_000 } as const;
 
 export const limitSchema = z.object({
-    down: z.number().int("badLimit").min(LIMIT_MBPS.min, "badLimit").max(LIMIT_MBPS.max, "badLimit"),
+    down: z
+        .number()
+        .int("badLimit")
+        .min(LIMIT_MBPS.min, "badLimit")
+        .max(LIMIT_MBPS.max, "badLimit"),
     up: z.number().int("badLimit").min(LIMIT_MBPS.min, "badLimit").max(LIMIT_MBPS.max, "badLimit")
 });
 export type Limit = z.infer<typeof limitSchema>;
@@ -38,7 +42,9 @@ export function isDestination(value: string): boolean {
     const found = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(value);
     if (!found) return false;
     const octets = found.slice(1, 5).map(Number);
-    return octets.every((octet) => octet <= 255) && (found[5] === undefined || Number(found[5]) <= 32);
+    return (
+        octets.every((octet) => octet <= 255) && (found[5] === undefined || Number(found[5]) <= 32)
+    );
 }
 
 export const restrictionSchema = z
@@ -50,5 +56,8 @@ export const restrictionSchema = z
             .default([]),
         schedule: scheduleSchema.nullable().default(null)
     })
-    .refine((one) => (one.scope === "destinations") === (one.destinations.length > 0), "badDestination");
+    .refine(
+        (one) => (one.scope === "destinations") === one.destinations.length > 0,
+        "badDestination"
+    );
 export type Restriction = z.infer<typeof restrictionSchema>;

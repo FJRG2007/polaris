@@ -10,7 +10,20 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { LucideIcon } from "lucide-react";
 import { SystemMark } from "@/components/client-marks";
 import type { DeviceGuess, DeviceKind } from "@/lib/router/equipment/clients/device-kind";
-import { CircleHelp, Cctv, Cpu, Gamepad2, Laptop, Printer, Router, Server, Smartphone, Speaker, Tablet, Tv } from "lucide-react";
+import {
+    CircleHelp,
+    Cctv,
+    Cpu,
+    Gamepad2,
+    Laptop,
+    Printer,
+    Router,
+    Server,
+    Smartphone,
+    Speaker,
+    Tablet,
+    Tv
+} from "lucide-react";
 
 const KIND_ICONS: Readonly<Record<DeviceKind, LucideIcon>> = {
     computer: Laptop,
@@ -28,7 +41,10 @@ const KIND_ICONS: Readonly<Record<DeviceKind, LucideIcon>> = {
 };
 
 /** What a device's icon stands for, in words: its model where there is one, else its kind. */
-export function deviceKindText(t: NamespaceTranslator<"router">, client: { device: DeviceGuess }): string {
+export function deviceKindText(
+    t: NamespaceTranslator<"router">,
+    client: { device: DeviceGuess }
+): string {
     return client.device.model ?? t(`devices.kind.${client.device.kind}`);
 }
 

@@ -180,7 +180,9 @@ export function wanDesiredState(
                 fields: {
                     "add-default-route": "no",
                     script: dhcpScript(line),
-                    ...(line.peerDns === null ? {} : { "use-peer-dns": line.peerDns ? "yes" : "no" })
+                    ...(line.peerDns === null
+                        ? {}
+                        : { "use-peer-dns": line.peerDns ? "yes" : "no" })
                 },
                 release: {
                     "add-default-route": "yes",

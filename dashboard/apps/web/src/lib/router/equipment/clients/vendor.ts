@@ -55,5 +55,10 @@ export function vendorOf(mac: string): string | null {
     if (hex === null || isPrivateMac(mac)) return null;
     const { large, medium, small } = held();
     // The finest block wins: a 24-bit block the IEEE shares out is listed finer.
-    return small.get(hex.slice(0, 9)) ?? medium.get(hex.slice(0, 7)) ?? large.get(hex.slice(0, 6)) ?? null;
+    return (
+        small.get(hex.slice(0, 9)) ??
+        medium.get(hex.slice(0, 7)) ??
+        large.get(hex.slice(0, 6)) ??
+        null
+    );
 }

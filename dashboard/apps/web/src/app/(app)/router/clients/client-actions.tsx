@@ -121,7 +121,8 @@ export function ClientActions({
 
     const restriction = restrictionOf(draft);
     const limit = limitOf(draft);
-    const restrictionChanged = restriction.ok && !sameRestriction(restriction.value, shown.restriction);
+    const restrictionChanged =
+        restriction.ok && !sameRestriction(restriction.value, shown.restriction);
     const limitChanged = limit.ok && !sameLimit(limit.value, shown.limit);
     const accessReady = restriction.ok && limit.ok && (restrictionChanged || limitChanged);
     const inPolicy = shown.policy !== null;
@@ -132,7 +133,8 @@ export function ClientActions({
     async function applyAccess() {
         if (!restriction.ok || !limit.ok) return;
         const cutsOff = restriction.value !== null && restriction.value.scope !== "destinations";
-        if (restrictionChanged && cutsOff && !(await confirmSelf(t("devices.self.restrictBody")))) return;
+        if (restrictionChanged && cutsOff && !(await confirmSelf(t("devices.self.restrictBody"))))
+            return;
         if (restrictionChanged) {
             const done = await run(
                 "restrict",
@@ -259,7 +261,9 @@ export function ClientActions({
                                 aria-label={t("devices.access.policy")}
                                 value={shown.policy?.id ?? NO_POLICY}
                                 disabled={working}
-                                onValueChange={(value) => void assign(value === NO_POLICY ? null : value)}
+                                onValueChange={(value) =>
+                                    void assign(value === NO_POLICY ? null : value)
+                                }
                                 options={[
                                     { value: NO_POLICY, label: t("devices.access.policyNone") },
                                     ...(policies.data?.items ?? []).map((one) => ({
@@ -267,7 +271,8 @@ export function ClientActions({
                                         label: one.name
                                     })),
                                     // A policy the list has not loaded yet is still named.
-                                    ...(shown.policy && !policies.data?.items.some((one) => one.id === shown.policy?.id)
+                                    ...(shown.policy &&
+                                    !policies.data?.items.some((one) => one.id === shown.policy?.id)
                                         ? [{ value: shown.policy.id, label: shown.policy.name }]
                                         : [])
                                 ]}
@@ -294,7 +299,10 @@ export function ClientActions({
                 />
                 {shown.limit ? (
                     <p className="min-w-0 text-xs text-muted-foreground">
-                        {t("devices.actions.limitNow", { down: shown.limit.down, up: shown.limit.up })}
+                        {t("devices.actions.limitNow", {
+                            down: shown.limit.down,
+                            up: shown.limit.up
+                        })}
                     </p>
                 ) : null}
                 <>
@@ -305,7 +313,11 @@ export function ClientActions({
                             aria-disabled={working || !accessReady}
                             onClick={() => void applyAccess()}
                         >
-                            {busy === "restrict" || busy === "limit" ? spinner : <Gauge className="size-4" aria-hidden />}
+                            {busy === "restrict" || busy === "limit" ? (
+                                spinner
+                            ) : (
+                                <Gauge className="size-4" aria-hidden />
+                            )}
                             {t("devices.access.apply")}
                         </ui.Button>
                         {shown.restriction ? (
@@ -353,11 +365,20 @@ export function ClientActions({
                                 )
                             }
                         >
-                            {busy === "block" ? spinner : <ShieldCheck className="size-4" aria-hidden />}
+                            {busy === "block" ? (
+                                spinner
+                            ) : (
+                                <ShieldCheck className="size-4" aria-hidden />
+                            )}
                             {t("devices.actions.unblock")}
                         </ui.Button>
                     ) : (
-                        <ui.Button size="sm" variant="outline" disabled={working} onClick={() => void block()}>
+                        <ui.Button
+                            size="sm"
+                            variant="outline"
+                            disabled={working}
+                            onClick={() => void block()}
+                        >
                             {busy === "block" ? spinner : <Ban className="size-4" aria-hidden />}
                             {t("devices.actions.block")}
                         </ui.Button>
@@ -383,7 +404,9 @@ export function ClientActions({
                         }
                     >
                         {busy === "fixed" ? spinner : <Pin className="size-4" aria-hidden />}
-                        {shown.fixed ? t("devices.actions.fixedRelease") : t("devices.actions.fixedMake")}
+                        {shown.fixed
+                            ? t("devices.actions.fixedRelease")
+                            : t("devices.actions.fixedMake")}
                     </ui.Button>
                 </div>
                 <p className="text-xs text-muted-foreground">{t("devices.actions.fixedHint")}</p>

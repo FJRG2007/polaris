@@ -139,7 +139,10 @@ function Devices({
 
     const open = state?.items.find((one) => one.mac === opened) ?? null;
     const filtered =
-        filters.q !== "" || filters.network !== "" || filters.online !== "all" || filters.via !== "all";
+        filters.q !== "" ||
+        filters.network !== "" ||
+        filters.online !== "all" ||
+        filters.via !== "all";
     const networks = state?.meta.networks ?? [];
 
     function clear() {
@@ -345,7 +348,10 @@ function DeviceList({
     }, [hasMore, loadingMore, failed, lastDrawn, items.length, onMore]);
 
     return (
-        <div ref={scroller} className="max-h-[min(70vh,48rem)] min-w-0 overflow-y-auto overscroll-contain">
+        <div
+            ref={scroller}
+            className="max-h-[min(70vh,48rem)] min-w-0 overflow-y-auto overscroll-contain"
+        >
             <ul className="relative min-w-0" style={{ height: rows.getTotalSize() }}>
                 {rows.getVirtualItems().map((row) => {
                     const client = items[row.index]!;
@@ -380,7 +386,11 @@ function DeviceRow({ client, onOpen }: { client: Client; onOpen: () => void }) {
         client.vendor ?? (client.privateMac ? t("devices.privateMac") : t("devices.unknownMaker"));
     const kind = deviceKindText(t, client);
     return (
-        <button type="button" onClick={onOpen} className={`${ROW} transition-colors hover:bg-muted/50`}>
+        <button
+            type="button"
+            onClick={onOpen}
+            className={`${ROW} transition-colors hover:bg-muted/50`}
+        >
             <span className="flex min-w-0 items-center gap-3">
                 <DeviceIcon guess={client.device} title={kind} />
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -392,7 +402,9 @@ function DeviceRow({ client, onOpen }: { client: Client; onOpen: () => void }) {
                         <span className="min-w-0 truncate text-sm font-medium">
                             {client.name || t("devices.unnamed")}
                         </span>
-                        {client.self ? <ui.Badge variant="primary">{t("devices.thisDevice")}</ui.Badge> : null}
+                        {client.self ? (
+                            <ui.Badge variant="primary">{t("devices.thisDevice")}</ui.Badge>
+                        ) : null}
                         {client.blocked ? (
                             <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
                         ) : null}
@@ -409,8 +421,14 @@ function DeviceRow({ client, onOpen }: { client: Client; onOpen: () => void }) {
                 </span>
             </span>
             <span className="min-w-0 truncate font-mono text-xs">
-                {client.ip ?? <span className="font-sans text-muted-foreground">{t("devices.noAddress")}</span>}
-                <span className="block truncate text-muted-foreground" title={client.mac}>{client.mac}</span>
+                {client.ip ?? (
+                    <span className="font-sans text-muted-foreground">
+                        {t("devices.noAddress")}
+                    </span>
+                )}
+                <span className="block truncate text-muted-foreground" title={client.mac}>
+                    {client.mac}
+                </span>
             </span>
             <span className="min-w-0 truncate text-xs text-muted-foreground">
                 {client.network?.name ?? "-"}
@@ -420,18 +438,27 @@ function DeviceRow({ client, onOpen }: { client: Client; onOpen: () => void }) {
                     <>
                         <Wifi className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                         <span className="min-w-0 truncate">
-                            {t("devices.wifiOn", { ssid: path.ssid || "-", ap: path.ap || path.apMac })}
+                            {t("devices.wifiOn", {
+                                ssid: path.ssid || "-",
+                                ap: path.ap || path.apMac
+                            })}
                             {path.band ? ` - ${BAND_NAMES[path.band]}` : ""}
-                            {path.signal !== null ? ` - ${t("devices.signal", { dbm: path.signal })}` : ""}
+                            {path.signal !== null
+                                ? ` - ${t("devices.signal", { dbm: path.signal })}`
+                                : ""}
                         </span>
                     </>
                 ) : path?.kind === "wired" ? (
                     <>
                         <Cable className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                        <span className="min-w-0 truncate">{t("devices.wiredOn", { port: path.port || "-" })}</span>
+                        <span className="min-w-0 truncate">
+                            {t("devices.wiredOn", { port: path.port || "-" })}
+                        </span>
                     </>
                 ) : (
-                    <span className="min-w-0 truncate text-muted-foreground">{t("devices.notConnected")}</span>
+                    <span className="min-w-0 truncate text-muted-foreground">
+                        {t("devices.notConnected")}
+                    </span>
                 )}
             </span>
             <span className="min-w-0 text-xs md:text-end">

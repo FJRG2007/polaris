@@ -104,11 +104,15 @@ function Body({
                     <ui.DialogTitle className="min-w-0 break-words">{label}</ui.DialogTitle>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    {client.self ? <ui.Badge variant="primary">{t("devices.thisDevice")}</ui.Badge> : null}
+                    {client.self ? (
+                        <ui.Badge variant="primary">{t("devices.thisDevice")}</ui.Badge>
+                    ) : null}
                     {client.restriction ? (
                         <ui.Badge variant="warning">{t("devices.restrictedBadge")}</ui.Badge>
                     ) : null}
-                    {client.policy ? <ui.Badge variant="neutral">{client.policy.name}</ui.Badge> : null}
+                    {client.policy ? (
+                        <ui.Badge variant="neutral">{client.policy.name}</ui.Badge>
+                    ) : null}
                     <ui.Badge variant={client.online ? "success" : "neutral"}>
                         {client.online ? t("devices.online") : t("devices.offline")}
                     </ui.Badge>
@@ -127,7 +131,10 @@ function Body({
                 </div>
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4">
-                <ClientActions routerId={routerId} client={client} onChanged={onChanged}
+                <ClientActions
+                    routerId={routerId}
+                    client={client}
+                    onChanged={onChanged}
                     onManagePolicies={onManagePolicies}
                 />
                 <Section title={t("devices.detail.identity")}>
@@ -214,7 +221,9 @@ function Body({
                     {client.lease ? (
                         <>
                             {client.lease.server ? (
-                                <Row label={t("devices.detail.dhcpServer")}>{client.lease.server}</Row>
+                                <Row label={t("devices.detail.dhcpServer")}>
+                                    {client.lease.server}
+                                </Row>
                             ) : null}
                             <Row label={t("devices.detail.leaseEnds")}>
                                 {client.lease.expiresIn === null

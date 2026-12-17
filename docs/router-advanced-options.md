@@ -26,51 +26,51 @@ Network `wlanconf` record.
 
 ### Internet lines (WAN)
 
-| Option | Today | RouterOS / UniFi field | Plan |
-| --- | --- | --- | --- |
-| Failover or balance across lines | done | recursive `/ip route`, `/ip firewall mangle` PCC | - |
-| Probe address, one per line | done | `/ip route` `check-gateway=ping` through the probe | - |
-| Weight in balance mode | done | PCC slots | - |
-| DHCP or static gateway | done | `/ip dhcp-client`, `/ip route gateway` | - |
-| Distance (priority) per line | P1 | `/ip route distance` | Advanced, empty = place in the list; two lines may not tie |
-| MSS clamp | P1 | `/ip firewall mangle` `change-mss`, `new-mss=clamp-to-pmtu` | Advanced checkbox per line |
-| DNS from the line, yes/no/leave | P1 | `/ip dhcp-client use-peer-dns` | Advanced, DHCP lines; given back on release |
+| Option                               | Today     | RouterOS / UniFi field                                                                                                    | Plan                                                                                                                                                                                          |
+| ------------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Failover or balance across lines     | done      | recursive `/ip route`, `/ip firewall mangle` PCC                                                                          | -                                                                                                                                                                                             |
+| Probe address, one per line          | done      | `/ip route` `check-gateway=ping` through the probe                                                                        | -                                                                                                                                                                                             |
+| Weight in balance mode               | done      | PCC slots                                                                                                                 | -                                                                                                                                                                                             |
+| DHCP or static gateway               | done      | `/ip dhcp-client`, `/ip route gateway`                                                                                    | -                                                                                                                                                                                             |
+| Distance (priority) per line         | P1        | `/ip route distance`                                                                                                      | Advanced, empty = place in the list; two lines may not tie                                                                                                                                    |
+| MSS clamp                            | P1        | `/ip firewall mangle` `change-mss`, `new-mss=clamp-to-pmtu`                                                               | Advanced checkbox per line                                                                                                                                                                    |
+| DNS from the line, yes/no/leave      | P1        | `/ip dhcp-client use-peer-dns`                                                                                            | Advanced, DHCP lines; given back on release                                                                                                                                                   |
 | Check interval and failure threshold | remaining | `check-gateway=ping` has a fixed interval; custom values need `/tool netwatch` with up/down scripts that toggle the route | Reason: the scripts toggle a route state that the reconcile would fight on every apply, and the undo job cannot restore a state the router decided later. Needs its own design (phase 2, WAN) |
-| Several probes per line | remaining | one recursive route per probe, line down when all fail | Needs the same Netwatch design; one probe is not a limit of RouterOS but of the current check |
-| PPPoE | remaining | `/interface pppoe-client` (user, password, `add-default-route=no`) | Needs a sealed secret per line like the router password; phase 2 |
-| MTU per line | remaining | `/interface ethernet mtu`, `/interface pppoe-client` `max-mtu` | Changes the physical link; needs the operator's confirmation flow; phase 2 |
-| Outage history | no | Polaris-side probe log | Phase 2 |
+| Several probes per line              | remaining | one recursive route per probe, line down when all fail                                                                    | Needs the same Netwatch design; one probe is not a limit of RouterOS but of the current check                                                                                                 |
+| PPPoE                                | remaining | `/interface pppoe-client` (user, password, `add-default-route=no`)                                                        | Needs a sealed secret per line like the router password; phase 2                                                                                                                              |
+| MTU per line                         | remaining | `/interface ethernet mtu`, `/interface pppoe-client` `max-mtu`                                                            | Changes the physical link; needs the operator's confirmation flow; phase 2                                                                                                                    |
+| Outage history                       | no        | Polaris-side probe log                                                                                                    | Phase 2                                                                                                                                                                                       |
 
 ### Networks (VLAN)
 
-| Option | Today | RouterOS / UniFi field | Plan |
-| --- | --- | --- | --- |
-| VLAN id, subnet, router address | done | `/interface vlan`, `/ip address` | - |
-| Role (trusted, guests, home automation), internet yes/no | done | `/ip firewall filter` | - |
-| DHCP on/off | done | `/ip dhcp-server` | - |
-| Dedicated access ports, trunk ports | done | `/interface bridge vlan`, `/interface bridge port pvid` | - |
-| DHCP range | P1 | `/ip pool ranges` | Advanced, empty = usual range; may not leave the subnet or hold the router's address |
-| Lease time | P1 | `/ip dhcp-server lease-time` | Advanced, 10 min to 30 days in presets; written as `30m`, `4h`, `7d` as RouterOS reports them |
-| DNS servers handed out | P1 | `/ip dhcp-server network dns-server` | Advanced, up to 4, empty = the router |
-| Search domain | P1 | `/ip dhcp-server network domain` | Advanced |
-| NTP server handed out | P1 | `/ip dhcp-server network ntp-server` | Advanced |
-| Fixed addresses (reservations by MAC) | P1 | `/ip dhcp-server lease` (`mac-address`, `address`, `server`) | Advanced, up to 64; removed before their server; the operator's own leases are never touched |
-| Isolation between clients (wired) | remaining | `/interface bridge port horizon` or a filter rule | Needs the port to be a bridge horizon member, which changes forwarding for every network on the bridge; phase 2 with the firewall templates |
-| mDNS between networks | no | `/ip dns` is not enough; needs a UDP 5353 reflector, RouterOS has none natively | Needs a Polaris-side reflector or the Polaris VLAN interfaces (see 2.7); phase 2 |
-| Inter-VLAN rules beyond the three roles | no | `/ip firewall filter` | Phase 2, firewall |
+| Option                                                   | Today     | RouterOS / UniFi field                                                          | Plan                                                                                                                                        |
+| -------------------------------------------------------- | --------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| VLAN id, subnet, router address                          | done      | `/interface vlan`, `/ip address`                                                | -                                                                                                                                           |
+| Role (trusted, guests, home automation), internet yes/no | done      | `/ip firewall filter`                                                           | -                                                                                                                                           |
+| DHCP on/off                                              | done      | `/ip dhcp-server`                                                               | -                                                                                                                                           |
+| Dedicated access ports, trunk ports                      | done      | `/interface bridge vlan`, `/interface bridge port pvid`                         | -                                                                                                                                           |
+| DHCP range                                               | P1        | `/ip pool ranges`                                                               | Advanced, empty = usual range; may not leave the subnet or hold the router's address                                                        |
+| Lease time                                               | P1        | `/ip dhcp-server lease-time`                                                    | Advanced, 10 min to 30 days in presets; written as `30m`, `4h`, `7d` as RouterOS reports them                                               |
+| DNS servers handed out                                   | P1        | `/ip dhcp-server network dns-server`                                            | Advanced, up to 4, empty = the router                                                                                                       |
+| Search domain                                            | P1        | `/ip dhcp-server network domain`                                                | Advanced                                                                                                                                    |
+| NTP server handed out                                    | P1        | `/ip dhcp-server network ntp-server`                                            | Advanced                                                                                                                                    |
+| Fixed addresses (reservations by MAC)                    | P1        | `/ip dhcp-server lease` (`mac-address`, `address`, `server`)                    | Advanced, up to 64; removed before their server; the operator's own leases are never touched                                                |
+| Isolation between clients (wired)                        | remaining | `/interface bridge port horizon` or a filter rule                               | Needs the port to be a bridge horizon member, which changes forwarding for every network on the bridge; phase 2 with the firewall templates |
+| mDNS between networks                                    | no        | `/ip dns` is not enough; needs a UDP 5353 reflector, RouterOS has none natively | Needs a Polaris-side reflector or the Polaris VLAN interfaces (see 2.7); phase 2                                                            |
+| Inter-VLAN rules beyond the three roles                  | no        | `/ip firewall filter`                                                           | Phase 2, firewall                                                                                                                           |
 
 ### Wi-Fi (UniFi `wlanconf`)
 
-| Option | Today | UniFi field | Plan |
-| --- | --- | --- | --- |
-| SSID, WPA2 / WPA2+WPA3 / WPA3, passphrase | done | `name`, `wpa_mode`, `wpa3_support`, `wpa3_transition`, `x_passphrase` | - |
-| Bands 2.4 / 5 / 6 GHz | P1 | `wlan_bands` | Advanced, none checked = 2.4 + 5; 6 GHz only with WPA3 |
-| Hidden SSID | P1 | `hide_ssid` | Advanced |
-| Client isolation | P1 | `l2_isolation` | Advanced |
-| Fast roaming (802.11r) | remaining | `fast_roaming_enabled` | Not verified against a live controller in this pass; phase 2 |
-| Minimum data rate | remaining | `minrate_ng_*`, `minrate_na_*` | Same |
-| Band steering | remaining | `band_steering_mode` | Same |
-| WPA3 PMF mode for 6 GHz | remaining | `pmf_mode` | Same; today 6 GHz is accepted only with WPA3 and the controller's default PMF applies |
+| Option                                    | Today     | UniFi field                                                           | Plan                                                                                  |
+| ----------------------------------------- | --------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| SSID, WPA2 / WPA2+WPA3 / WPA3, passphrase | done      | `name`, `wpa_mode`, `wpa3_support`, `wpa3_transition`, `x_passphrase` | -                                                                                     |
+| Bands 2.4 / 5 / 6 GHz                     | P1        | `wlan_bands`                                                          | Advanced, none checked = 2.4 + 5; 6 GHz only with WPA3                                |
+| Hidden SSID                               | P1        | `hide_ssid`                                                           | Advanced                                                                              |
+| Client isolation                          | P1        | `l2_isolation`                                                        | Advanced                                                                              |
+| Fast roaming (802.11r)                    | remaining | `fast_roaming_enabled`                                                | Not verified against a live controller in this pass; phase 2                          |
+| Minimum data rate                         | remaining | `minrate_ng_*`, `minrate_na_*`                                        | Same                                                                                  |
+| Band steering                             | remaining | `band_steering_mode`                                                  | Same                                                                                  |
+| WPA3 PMF mode for 6 GHz                   | remaining | `pmf_mode`                                                            | Same; today 6 GHz is accepted only with WPA3 and the controller's default PMF applies |
 
 ### Compatibility
 
@@ -91,16 +91,16 @@ before the second vendor is started, not after.
 
 ### 2.1 Networks, VLAN, DHCP, DNS
 
-| Item | Today |
-| --- | --- |
-| VLAN, subnet, role, DHCP, access and trunk ports | done |
-| Advanced DHCP (range, lease, DNS, domain, NTP, fixed addresses) | P1 |
-| Local DNS names (`nas.home` to an address; static `/ip dns static`, owned records) | no |
-| Per-network ad and tracker blocking (a DNS blocklist applied to the DNS servers handed to that network; the router forwards to a Polaris resolver) | no |
-| NTP service on the router itself (`/system ntp server`) | no |
-| mDNS between chosen networks (reflector, see 2.7) | no |
-| Per-network IPv6 (prefix delegation, RA) | no |
-| Plan history and one-click restore of an earlier plan | no (the undo job covers one change only) |
+| Item                                                                                                                                               | Today                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| VLAN, subnet, role, DHCP, access and trunk ports                                                                                                   | done                                     |
+| Advanced DHCP (range, lease, DNS, domain, NTP, fixed addresses)                                                                                    | P1                                       |
+| Local DNS names (`nas.home` to an address; static `/ip dns static`, owned records)                                                                 | no                                       |
+| Per-network ad and tracker blocking (a DNS blocklist applied to the DNS servers handed to that network; the router forwards to a Polaris resolver) | no                                       |
+| NTP service on the router itself (`/system ntp server`)                                                                                            | no                                       |
+| mDNS between chosen networks (reflector, see 2.7)                                                                                                  | no                                       |
+| Per-network IPv6 (prefix delegation, RA)                                                                                                           | no                                       |
+| Plan history and one-click restore of an earlier plan                                                                                              | no (the undo job covers one change only) |
 
 Order: local DNS names, NTP, ad blocking, mDNS, IPv6, history.
 
@@ -109,21 +109,21 @@ Order: local DNS names, NTP, ad blocking, mDNS, IPv6, history.
 Screen: Router > Clients (`/router/clients`), a page of devices read from the router and
 the access points Polaris adopts, searched and filtered on the server.
 
-| Item | Today |
-| --- | --- |
-| Live list: name, MAC, maker, address, network, port or access point, signal, first and last seen | done (RouterOS leases, ARP, bridge hosts; native access point informs) |
-| Rename a device (kept in Polaris, shown everywhere) | done |
-| Fixed IP from the list (writes a reservation in the network's plan, 2.1) | done; only for addresses in a network with DHCP that Polaris manages |
-| Block a device | done for RouterOS: `/ip firewall raw` drop on the MAC, over IPv4 and IPv6, ahead of every other rule. Not for a controller's UniFi clients (`block-sta`) |
-| Restrict a device (local network but not the internet, or not named destinations), optionally only during a day/time window | P1: `/ip firewall raw` rules ahead of the operator's, also cutting a connection already open when the window starts |
-| Rate limit | done for RouterOS: `/queue simple` on the current address, kept current over IPv4 and IPv6. Not for UniFi (user group) |
-| Group devices into a named policy that carries one restriction and one cap, applied to every member | P1 (`router/clients/policy-dialog.tsx`, `clients/policies.ts`); up to 32 policies, 20,000 members, 96 members capped at once; a device's own restriction and cap still apply beside its policy's, with the stricter restriction and the device's own cap winning |
-| Usage now and total | Wi-Fi clients of Polaris's own access points, and any device with a cap (its queue counts); not per wired device: RouterOS keeps no per-device counter without `/ip accounting` or Kid Control |
-| Device type and vendor from MAC prefix | P1: type guessed from the DHCP vendor class, the device's host name, then its maker, in that order, shown as a guess, never fact (`clients/device-kind.ts`); vendor done against the IEEE's own MA-L/MA-M/MA-S registries, regenerated from their CSVs by `scripts/gen-oui.mjs`; a private (random) MAC is reported as such |
-| This device, marked on the operator's own connection | P1: blocking, restricting or capping it refuses unless the operator confirms cutting off the device they are using; a protected address (the router itself) always refuses |
-| A scheduled pass keeps every policy member's addresses current | P1: a device's new DHCP lease or new IPv6 address is folded into its policy's rules within a minute (`api/cron/router-device-policies`), so a restriction is not something a reconnect walks around |
-| Move a device to another network (reservation plus Wi-Fi/VLAN assignment) | remaining: a lease in another subnet does nothing unless the device is also moved to that VLAN (port PVID or SSID), which changes forwarding for others; needs its own design |
-| Clients behind a UniFi controller (`stat/sta`) | no: the list reads the router and Polaris's own access points |
+| Item                                                                                                                        | Today                                                                                                                                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live list: name, MAC, maker, address, network, port or access point, signal, first and last seen                            | done (RouterOS leases, ARP, bridge hosts; native access point informs)                                                                                                                                                                                                                                                      |
+| Rename a device (kept in Polaris, shown everywhere)                                                                         | done                                                                                                                                                                                                                                                                                                                        |
+| Fixed IP from the list (writes a reservation in the network's plan, 2.1)                                                    | done; only for addresses in a network with DHCP that Polaris manages                                                                                                                                                                                                                                                        |
+| Block a device                                                                                                              | done for RouterOS: `/ip firewall raw` drop on the MAC, over IPv4 and IPv6, ahead of every other rule. Not for a controller's UniFi clients (`block-sta`)                                                                                                                                                                    |
+| Restrict a device (local network but not the internet, or not named destinations), optionally only during a day/time window | P1: `/ip firewall raw` rules ahead of the operator's, also cutting a connection already open when the window starts                                                                                                                                                                                                         |
+| Rate limit                                                                                                                  | done for RouterOS: `/queue simple` on the current address, kept current over IPv4 and IPv6. Not for UniFi (user group)                                                                                                                                                                                                      |
+| Group devices into a named policy that carries one restriction and one cap, applied to every member                         | P1 (`router/clients/policy-dialog.tsx`, `clients/policies.ts`); up to 32 policies, 20,000 members, 96 members capped at once; a device's own restriction and cap still apply beside its policy's, with the stricter restriction and the device's own cap winning                                                            |
+| Usage now and total                                                                                                         | Wi-Fi clients of Polaris's own access points, and any device with a cap (its queue counts); not per wired device: RouterOS keeps no per-device counter without `/ip accounting` or Kid Control                                                                                                                              |
+| Device type and vendor from MAC prefix                                                                                      | P1: type guessed from the DHCP vendor class, the device's host name, then its maker, in that order, shown as a guess, never fact (`clients/device-kind.ts`); vendor done against the IEEE's own MA-L/MA-M/MA-S registries, regenerated from their CSVs by `scripts/gen-oui.mjs`; a private (random) MAC is reported as such |
+| This device, marked on the operator's own connection                                                                        | P1: blocking, restricting or capping it refuses unless the operator confirms cutting off the device they are using; a protected address (the router itself) always refuses                                                                                                                                                  |
+| A scheduled pass keeps every policy member's addresses current                                                              | P1: a device's new DHCP lease or new IPv6 address is folded into its policy's rules within a minute (`api/cron/router-device-policies`), so a restriction is not something a reconnect walks around                                                                                                                         |
+| Move a device to another network (reservation plus Wi-Fi/VLAN assignment)                                                   | remaining: a lease in another subnet does nothing unless the device is also moved to that VLAN (port PVID or SSID), which changes forwarding for others; needs its own design                                                                                                                                               |
+| Clients behind a UniFi controller (`stat/sta`)                                                                              | no: the list reads the router and Polaris's own access points                                                                                                                                                                                                                                                               |
 
 Remaining decisions: a cap follows the address it was set on, not the MAC (RouterOS queues
 match addresses); fix the address first to keep it. A block or restriction holds against
@@ -131,17 +131,17 @@ traffic through the router, not between two devices on the same switch.
 
 ### 2.3 Internet and inbound
 
-| Item | Today |
-| --- | --- |
-| Failover, balance, probe, weight, static gateway or DHCP | done |
-| Distance, MSS clamp, DNS from the line | P1 |
-| PPPoE | no |
-| Check interval, failure threshold, several probes (Netwatch design) | no |
-| Port forwards (`/ip firewall nat dst-nat`, with hairpin) | partial (the Router app has a forward dialog for the Linux machine, not for RouterOS) |
-| UPnP / NAT-PMP (`/ip upnp`) with the list of active mappings | no |
-| Dynamic DNS (provider update from Polaris, or `/ip cloud`) | no |
-| VPN into the router (WireGuard server and peers) | partial (VPN app exists on its own; not bound to the router) |
-| Outage history and uptime per line | no |
+| Item                                                                | Today                                                                                 |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Failover, balance, probe, weight, static gateway or DHCP            | done                                                                                  |
+| Distance, MSS clamp, DNS from the line                              | P1                                                                                    |
+| PPPoE                                                               | no                                                                                    |
+| Check interval, failure threshold, several probes (Netwatch design) | no                                                                                    |
+| Port forwards (`/ip firewall nat dst-nat`, with hairpin)            | partial (the Router app has a forward dialog for the Linux machine, not for RouterOS) |
+| UPnP / NAT-PMP (`/ip upnp`) with the list of active mappings        | no                                                                                    |
+| Dynamic DNS (provider update from Polaris, or `/ip cloud`)          | no                                                                                    |
+| VPN into the router (WireGuard server and peers)                    | partial (VPN app exists on its own; not bound to the router)                          |
+| Outage history and uptime per line                                  | no                                                                                    |
 
 Order: port forwards, PPPoE, Netwatch design (interval, threshold, probes), outage history,
 DDNS, UPnP, VPN.
@@ -151,16 +151,16 @@ DDNS, UPnP, VPN.
 Goal: Polaris talks to adopted UniFi access points and switches itself, with no controller
 container.
 
-| Item | Today |
-| --- | --- |
-| SSID per VLAN, security, bands, hidden, isolation | P1, through a UniFi controller (the managed container or an existing one) |
-| Adoption through DHCP option 43 | done (needs a controller) |
-| Direct adoption and configuration of an AP without a controller (inform protocol, then a signed config push) | no |
-| Fast roaming, minimum rate, band steering | no |
-| Channel and transmit power per radio, channel planning | no |
-| PoE per switch port, port profiles, port mirroring | no |
-| Firmware list, update and schedule | no |
-| Client signal and AP load | no |
+| Item                                                                                                         | Today                                                                     |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| SSID per VLAN, security, bands, hidden, isolation                                                            | P1, through a UniFi controller (the managed container or an existing one) |
+| Adoption through DHCP option 43                                                                              | done (needs a controller)                                                 |
+| Direct adoption and configuration of an AP without a controller (inform protocol, then a signed config push) | no                                                                        |
+| Fast roaming, minimum rate, band steering                                                                    | no                                                                        |
+| Channel and transmit power per radio, channel planning                                                       | no                                                                        |
+| PoE per switch port, port profiles, port mirroring                                                           | no                                                                        |
+| Firmware list, update and schedule                                                                           | no                                                                        |
+| Client signal and AP load                                                                                    | no                                                                        |
 
 Order: direct adoption (`inform` receiver exists for the controller path: `test/router/equipment/inform/`), then SSID push with
 the P1 fields, then roaming/rates/steering, channels, switch ports and PoE, firmware.
@@ -169,14 +169,14 @@ be verified and must degrade to the controller path.
 
 ### 2.5 Firewall between networks
 
-| Item | Today |
-| --- | --- |
-| Three roles (trusted, guests, home automation) | done |
-| Rule table between networks (from, to, ports, action), as a matrix | no |
-| Templates: "guests reach the internet only", "cameras reach Polaris only", "printer reachable from trusted", "kids network with schedule" | no |
-| Rules by device or group, not only by network | no |
-| Counters and a log of drops | no |
-| Show the router's own rules (not Polaris's) read only | no |
+| Item                                                                                                                                      | Today |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| Three roles (trusted, guests, home automation)                                                                                            | done  |
+| Rule table between networks (from, to, ports, action), as a matrix                                                                        | no    |
+| Templates: "guests reach the internet only", "cameras reach Polaris only", "printer reachable from trusted", "kids network with schedule" | no    |
+| Rules by device or group, not only by network                                                                                             | no    |
+| Counters and a log of drops                                                                                                               | no    |
+| Show the router's own rules (not Polaris's) read only                                                                                     | no    |
 
 Order: matrix (read), templates, custom rules, device rules, counters.
 All rules are owned records placed before the operator's, as the roles are today.
@@ -186,15 +186,15 @@ All rules are owned records placed before the operator's, as the roles are today
 Flow: an open or password SSID, a page asks the guest to register or enter a code or voucher,
 only then access.
 
-| Item | Today |
-| --- | --- |
-| Guest network with internet only | done |
-| Walled garden: unauthenticated clients may reach only the Polaris portal and DNS (RouterOS `/ip hotspot` on the network's VLAN interface) | done on RouterOS; UniFi guest portal no |
-| Portal page: name and email or phone form, terms, branding | done (branding is the Polaris name and the network's name) |
-| Vouchers and codes: generate, print, expire, limit time and data per code | done |
-| Session list and revoke | done |
-| Rate limit per guest | done (per address and per network) |
-| Guest data retention and deletion | done |
+| Item                                                                                                                                      | Today                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Guest network with internet only                                                                                                          | done                                                       |
+| Walled garden: unauthenticated clients may reach only the Polaris portal and DNS (RouterOS `/ip hotspot` on the network's VLAN interface) | done on RouterOS; UniFi guest portal no                    |
+| Portal page: name and email or phone form, terms, branding                                                                                | done (branding is the Polaris name and the network's name) |
+| Vouchers and codes: generate, print, expire, limit time and data per code                                                                 | done                                                       |
+| Session list and revoke                                                                                                                   | done                                                       |
+| Rate limit per guest                                                                                                                      | done (per address and per network)                         |
+| Guest data retention and deletion                                                                                                         | done                                                       |
 
 Design and the reasons for it: [router-captive-portal.md](router-captive-portal.md).
 
@@ -209,30 +209,30 @@ IoT devices on isolated networks. Referenced, not built here. Dependencies from 
 roadmap: the mDNS reflection of 2.1 and the captive portal of 2.6 use these interfaces; the
 home automation role keeps its rule that only Polaris is reachable.
 
-| Item | Today |
-| --- | --- |
-| Polaris reaches the home automation network by an allowed firewall rule | done |
+| Item                                                                       | Today            |
+| -------------------------------------------------------------------------- | ---------------- |
+| Polaris reaches the home automation network by an allowed firewall rule    | done             |
 | A VLAN interface of the Polaris host on each network, with its own address | no (other agent) |
 
 ### 2.8 Monitoring and safety (cross-cutting)
 
-| Item | Today |
-| --- | --- |
-| Confirm-or-revert on every change (router-side undo job) | done |
-| Reachability probe of equipment | partial (status per equipment) |
-| Backup of the router configuration before the first apply, download and restore (`/export`, `/system backup`) | no |
-| Audit log of who changed what | no |
-| Alerts: line down, AP offline, new unknown device | no |
+| Item                                                                                                          | Today                          |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Confirm-or-revert on every change (router-side undo job)                                                      | done                           |
+| Reachability probe of equipment                                                                               | partial (status per equipment) |
+| Backup of the router configuration before the first apply, download and restore (`/export`, `/system backup`) | no                             |
+| Audit log of who changed what                                                                                 | no                             |
+| Alerts: line down, AP offline, new unknown device                                                             | no                             |
 
 ### 2.9 Vendors
 
-| Vendor | Today | Plan |
-| --- | --- | --- |
-| MikroTik RouterOS (REST) | done for networks and lines | First, complete 2.1 to 2.6 |
-| UniFi (controller API) | done for Wi-Fi networks and listing | First; then native (2.4) |
-| OpenWrt (ubus / uci over HTTP) | partial (the VPN app can set up an OpenWrt node by script; not the Router app) | Second |
-| pfSense / OPNsense (REST / API) | no | Third |
-| TP-Link Omada (controller API) | no | Fourth |
+| Vendor                          | Today                                                                          | Plan                       |
+| ------------------------------- | ------------------------------------------------------------------------------ | -------------------------- |
+| MikroTik RouterOS (REST)        | done for networks and lines                                                    | First, complete 2.1 to 2.6 |
+| UniFi (controller API)          | done for Wi-Fi networks and listing                                            | First; then native (2.4)   |
+| OpenWrt (ubus / uci over HTTP)  | partial (the VPN app can set up an OpenWrt node by script; not the Router app) | Second                     |
+| pfSense / OPNsense (REST / API) | no                                                                             | Third                      |
+| TP-Link Omada (controller API)  | no                                                                             | Fourth                     |
 
 Before the second vendor: extract the vendor-neutral model (network, line, reservation,
 Wi-Fi, firewall rule, client) from `networks.ts` and `wan.ts`, which today render RouterOS

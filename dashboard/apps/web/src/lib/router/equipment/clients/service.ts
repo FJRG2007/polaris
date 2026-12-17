@@ -65,7 +65,9 @@ function serialized<T>(change: () => Promise<T>): Promise<T> {
 }
 
 /** Keeps the newest `MAX_KNOWN`, named devices first. */
-export function trimKnown(known: Record<string, merge.KnownClient>): Record<string, merge.KnownClient> {
+export function trimKnown(
+    known: Record<string, merge.KnownClient>
+): Record<string, merge.KnownClient> {
     const entries = Object.entries(known);
     if (entries.length <= MAX_KNOWN) return known;
     entries.sort(([, a], [, b]) => {

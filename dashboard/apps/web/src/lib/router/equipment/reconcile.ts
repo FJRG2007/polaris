@@ -222,8 +222,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                 });
         }
         for (const one of ours)
-            if (!wantedKeys.has(ownedKey(one)!))
-                removes.push(removal(desired, menu, one));
+            if (!wantedKeys.has(ownedKey(one)!)) removes.push(removal(desired, menu, one));
     }
     for (const set of desired.foreign) {
         const records = current.get(set.menu) ?? [];

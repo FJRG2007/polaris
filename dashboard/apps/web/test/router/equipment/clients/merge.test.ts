@@ -263,7 +263,12 @@ const ask = (query: Record<string, unknown> = {}) => merge.clientQuerySchema.par
 
 describe("the query", () => {
     it("fills in a page and trims the search", () => {
-        expect(ask({ q: "  pi  " })).toMatchObject({ q: "pi", online: "all", via: "all", limit: 50 });
+        expect(ask({ q: "  pi  " })).toMatchObject({
+            q: "pi",
+            online: "all",
+            via: "all",
+            limit: 50
+        });
     });
 
     it("refuses what is out of range or not one of the choices", () => {

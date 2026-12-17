@@ -40,7 +40,9 @@ export function RestrictionFields({
     const toggleDay = (day: Day) =>
         onChange({
             ...draft,
-            days: draft.days.includes(day) ? draft.days.filter((one) => one !== day) : [...draft.days, day]
+            days: draft.days.includes(day)
+                ? draft.days.filter((one) => one !== day)
+                : [...draft.days, day]
         });
 
     return (
@@ -69,7 +71,8 @@ export function RestrictionFields({
                     label={t("devices.access.destinations")}
                     hint={t("devices.access.destinationsHint")}
                     error={
-                        restrictionError === "badDestination" || restrictionError === "tooManyDestinations"
+                        restrictionError === "badDestination" ||
+                        restrictionError === "tooManyDestinations"
                             ? t(`devices.access.errors.${restrictionError}`)
                             : null
                     }
@@ -82,7 +85,9 @@ export function RestrictionFields({
                         spellCheck={false}
                         className="font-mono text-xs"
                         placeholder="203.0.113.7"
-                        onChange={(event) => onChange({ ...draft, destinations: event.target.value })}
+                        onChange={(event) =>
+                            onChange({ ...draft, destinations: event.target.value })
+                        }
                     />
                 </Field>
             ) : null}
@@ -92,13 +97,19 @@ export function RestrictionFields({
                         <ui.Checkbox
                             checked={draft.scheduled}
                             disabled={disabled}
-                            onChange={(event) => onChange({ ...draft, scheduled: event.target.checked })}
+                            onChange={(event) =>
+                                onChange({ ...draft, scheduled: event.target.checked })
+                            }
                         />
                         {t("devices.access.scheduled")}
                     </label>
                     {draft.scheduled ? (
                         <div className="flex min-w-0 flex-col gap-2 ps-6">
-                            <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t("devices.access.days")}>
+                            <div
+                                className="flex min-w-0 flex-wrap gap-1.5"
+                                role="group"
+                                aria-label={t("devices.access.days")}
+                            >
                                 {DAYS.map((day) => (
                                     <ui.Button
                                         key={day}
@@ -121,7 +132,9 @@ export function RestrictionFields({
                                         className="w-32"
                                         value={draft.from}
                                         disabled={disabled}
-                                        onChange={(event) => onChange({ ...draft, from: event.target.value })}
+                                        onChange={(event) =>
+                                            onChange({ ...draft, from: event.target.value })
+                                        }
                                     />
                                 </Field>
                                 <Field id={`${id}-to`} label={t("devices.access.to")}>
@@ -131,7 +144,9 @@ export function RestrictionFields({
                                         className="w-32"
                                         value={draft.to}
                                         disabled={disabled}
-                                        onChange={(event) => onChange({ ...draft, to: event.target.value })}
+                                        onChange={(event) =>
+                                            onChange({ ...draft, to: event.target.value })
+                                        }
                                     />
                                 </Field>
                             </div>
@@ -140,7 +155,9 @@ export function RestrictionFields({
                                     {t(`devices.access.errors.${restrictionError}`)}
                                 </p>
                             ) : (
-                                <p className="text-xs text-muted-foreground">{t("devices.access.scheduleHint")}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {t("devices.access.scheduleHint")}
+                                </p>
                             )}
                         </div>
                     ) : null}
@@ -152,7 +169,11 @@ export function RestrictionFields({
                     <Field
                         id={`${id}-down`}
                         label={t("devices.actions.down")}
-                        error={limitError && draft.down.trim() !== "" && mbps(draft.down) === null ? t("devices.actions.badLimit") : null}
+                        error={
+                            limitError && draft.down.trim() !== "" && mbps(draft.down) === null
+                                ? t("devices.actions.badLimit")
+                                : null
+                        }
                     >
                         <ui.Input
                             id={`${id}-down`}
@@ -167,7 +188,11 @@ export function RestrictionFields({
                     <Field
                         id={`${id}-up`}
                         label={t("devices.actions.up")}
-                        error={limitError && draft.up.trim() !== "" && mbps(draft.up) === null ? t("devices.actions.badLimit") : null}
+                        error={
+                            limitError && draft.up.trim() !== "" && mbps(draft.up) === null
+                                ? t("devices.actions.badLimit")
+                                : null
+                        }
                     >
                         <ui.Input
                             id={`${id}-up`}

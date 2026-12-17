@@ -77,7 +77,8 @@ function router(raw: unknown[] = [], queues: unknown[] = []) {
 const written = (transport: ReturnType<typeof router>) =>
     transport.sent.filter((one) => one.method !== "GET");
 
-const body = (request: { body?: string }) => JSON.parse(request.body ?? "{}") as Record<string, string>;
+const body = (request: { body?: string }) =>
+    JSON.parse(request.body ?? "{}") as Record<string, string>;
 
 const PLAN = {
     bridge: "bridge",
@@ -143,7 +144,9 @@ describe("blocking a device", () => {
         ]);
         const [job, rule] = written(transport);
         // The undo is what the job runs after its delay.
-        expect(body(job!).script).toContain(`/ip firewall raw remove [find comment="polaris:client:block:${PC}"]`);
+        expect(body(job!).script).toContain(
+            `/ip firewall raw remove [find comment="polaris:client:block:${PC}"]`
+        );
         expect(body(rule!)).toMatchObject({
             chain: "prerouting",
             "src-mac-address": PC,
@@ -199,7 +202,6 @@ describe("blocking a device", () => {
             apply.setBlocked({ routerId: "not-an-id", mac: PC, blocked: "yes" }, router())
         ).rejects.toThrow();
     });
-
 });
 
 describe("capping a device", () => {
@@ -220,7 +222,11 @@ describe("capping a device", () => {
     });
 
     it("refuses a speed that is not whole megabits in range", async () => {
-        for (const limit of [{ down: 0, up: 5 }, { down: 20, up: 99_999 }, { down: 1.5, up: 5 }])
+        for (const limit of [
+            { down: 0, up: 5 },
+            { down: 20, up: 99_999 },
+            { down: 1.5, up: 5 }
+        ])
             await expect(
                 apply.setLimit({ routerId: ROUTER_ID, mac: PC, limit }, router())
             ).rejects.toThrow();
@@ -255,7 +261,10 @@ describe("a fixed address", () => {
             networks: [
                 {
                     ...PLAN.networks[0]!,
-                    reservations: [...PLAN.networks[0]!.reservations, { mac: PC, address: "10.99.20.20" }]
+                    reservations: [
+                        ...PLAN.networks[0]!.reservations,
+                        { mac: PC, address: "10.99.20.20" }
+                    ]
                 }
             ]
         };

@@ -240,9 +240,9 @@ describe("policies on the router", () => {
         const queues = desired.owned.filter((one) => one.menu === rules.QUEUE);
         expect(queues.map((one) => one.key)).toEqual([`client:limit:${second}`]);
         expect(queues[0]!.fields["max-limit"]).toBe("20M/50M");
-        expect(desired.owned.filter((one) => one.key.startsWith("client:pm:")).map((one) => one.key)).toEqual([
-            `client:pm:${short}:10.0.0.1`
-        ]);
+        expect(
+            desired.owned.filter((one) => one.key.startsWith("client:pm:")).map((one) => one.key)
+        ).toEqual([`client:pm:${short}:10.0.0.1`]);
     });
 
     it("covers every address of a device, in its list and under its one queue", () => {
@@ -267,7 +267,11 @@ describe("policies on the router", () => {
                 rules
                     .desiredRules(none, [], timed)
                     .owned.filter((one) => one.menu === rules.RAW)
-                    .map((one, index) => ({ ".id": `*${index}`, ...one.fields, comment: `polaris:${one.key}` }))
+                    .map((one, index) => ({
+                        ".id": `*${index}`,
+                        ...one.fields,
+                        comment: `polaris:${one.key}`
+                    }))
             ]
         ]);
         const ops = reconcile
@@ -288,7 +292,11 @@ describe("policies on the router", () => {
                 menu,
                 made.owned
                     .filter((one) => one.menu === menu)
-                    .map((one, index) => ({ ".id": `*${index}`, ...one.fields, comment: `polaris:${one.key}` }))
+                    .map((one, index) => ({
+                        ".id": `*${index}`,
+                        ...one.fields,
+                        comment: `polaris:${one.key}`
+                    }))
             ])
         );
         const gone = rules.desiredRules(current, [], { policies: [], members: {} });
@@ -301,7 +309,11 @@ describe("policies on the router", () => {
     it("keeps a device's own restriction beside its policy's", () => {
         const held = store(1, false);
         const mac = Object.keys(held.members)[0]!;
-        const desired = rules.desiredRules(none, { kind: "restrict", mac, restriction: everything }, held);
+        const desired = rules.desiredRules(
+            none,
+            { kind: "restrict", mac, restriction: everything },
+            held
+        );
         const keys = desired.owned.map((one) => one.key);
         expect(keys.some((key) => key.startsWith(`client:deny:${mac}:everything`))).toBe(true);
         expect(keys.some((key) => key.startsWith("client:policy:"))).toBe(true);
@@ -310,7 +322,12 @@ describe("policies on the router", () => {
 
 describe("the address list shared with the WAN plan", () => {
     const LIST = "/ip/firewall/address-list";
-    const entry = (key: string) => ({ ".id": "*1", list: "x", address: "192.0.2.9", comment: `polaris:${key}` });
+    const entry = (key: string) => ({
+        ".id": "*1",
+        list: "x",
+        address: "192.0.2.9",
+        comment: `polaris:${key}`
+    });
 
     it("is never emptied of a device's entries by the WAN plan's apply, nor of the WAN's by ours", () => {
         const current: reconcile.CurrentState = new Map([
@@ -324,10 +341,14 @@ describe("the address list shared with the WAN plan", () => {
             scope: { [LIST]: "wan:" },
             writable: { [LIST]: ["list", "address"] }
         };
-        const removed = reconcile.diff(wan, current).map((op) => (op.kind === "remove" ? op.before.comment : ""));
+        const removed = reconcile
+            .diff(wan, current)
+            .map((op) => (op.kind === "remove" ? op.before.comment : ""));
         expect(removed).toEqual(["polaris:wan:local:10.0.0.0/8"]);
         const ours = rules.desiredRules(current, [], { policies: [], members: {} });
-        const gone = reconcile.diff(ours, current).flatMap((op) => (op.kind === "remove" ? [op.before.comment] : []));
+        const gone = reconcile
+            .diff(ours, current)
+            .flatMap((op) => (op.kind === "remove" ? [op.before.comment] : []));
         expect(gone).toEqual(["polaris:client:pm:abc:AA:11:22:33:44:01"]);
     });
 });
@@ -338,18 +359,29 @@ describe("the IPv6 twin of each rule", () => {
             none,
             [
                 { kind: "block", mac: OTHER, on: true },
-                { kind: "restrict", mac: MAC, restriction: { scope: "internet", destinations: [], schedule: null } },
+                {
+                    kind: "restrict",
+                    mac: MAC,
+                    restriction: { scope: "internet", destinations: [], schedule: null }
+                },
                 {
                     kind: "restrict",
                     mac: OTHER,
-                    restriction: { scope: "destinations", destinations: ["203.0.113.7"], schedule: null }
+                    restriction: {
+                        scope: "destinations",
+                        destinations: ["203.0.113.7"],
+                        schedule: null
+                    }
                 }
             ],
             undefined,
             true
         );
         const six = desired.owned.filter((one) => one.menu === rules.RAW6);
-        expect(six.map((one) => one.key)).toEqual([`client:v6:block:${OTHER}`, `client:v6:deny:${MAC}:internet:a:0`]);
+        expect(six.map((one) => one.key)).toEqual([
+            `client:v6:block:${OTHER}`,
+            `client:v6:deny:${MAC}:internet:a:0`
+        ]);
         expect(six[1]!.fields["dst-address-list"]).toBe("!polaris-private6");
         expect(desired.menus).toContain(rules.RAW6);
         expect(desired.ahead).toContain(rules.RAW6);

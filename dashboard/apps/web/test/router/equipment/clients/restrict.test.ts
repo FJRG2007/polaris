@@ -25,7 +25,9 @@ vi.mock("@/lib/tls/managed-certificates", () => ({
         stored?.startsWith("sealed:") ? Buffer.from(stored.slice(7), "base64").toString() : null
 }));
 vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.0.2.2" }));
-vi.mock("@/lib/router/equipment/inform/service", () => ({ nativeView: async () => ({ devices: [] }) }));
+vi.mock("@/lib/router/equipment/inform/service", () => ({
+    nativeView: async () => ({ devices: [] })
+}));
 
 const service = await import("@/lib/router/equipment/service");
 const clients = await import("@/lib/router/equipment/clients/service");
@@ -36,7 +38,13 @@ const PC = "AA:11:22:33:44:01";
 const TV = "AA:11:22:33:44:05";
 
 const LEASES = [
-    { ".id": "*1", "mac-address": PC, address: "10.99.20.20", dynamic: "true", "host-name": "DESKTOP-4F2K9QD" },
+    {
+        ".id": "*1",
+        "mac-address": PC,
+        address: "10.99.20.20",
+        dynamic: "true",
+        "host-name": "DESKTOP-4F2K9QD"
+    },
     { ".id": "*2", "mac-address": TV, address: "10.99.20.25", dynamic: "true" }
 ];
 const ARP = LEASES.map((one) => ({
@@ -56,7 +64,11 @@ function router(
         ...extra,
         fx.on("GET", "/rest/ip/dhcp-server/lease", { body: leases }),
         fx.on("GET", "/rest/ip/arp", {
-            body: leases.map((one) => ({ ...ARP[0], address: one.address, "mac-address": one["mac-address"] }))
+            body: leases.map((one) => ({
+                ...ARP[0],
+                address: one.address,
+                "mac-address": one["mac-address"]
+            }))
         }),
         fx.on("GET", "/rest/interface/bridge/host", { body: [] }),
         fx.on("GET", "/rest/ip/firewall/raw", { body: raw }),
@@ -107,7 +119,11 @@ beforeEach(() => {
     );
 });
 
-const NIGHT = { days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], from: "22:00", to: "07:00" };
+const NIGHT = {
+    days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+    from: "22:00",
+    to: "07:00"
+};
 
 describe("restricting a device", () => {
     it("lets the local network through, then drops the internet only in the window", async () => {
@@ -128,7 +144,11 @@ describe("restricting a device", () => {
         const ranges = transport.sent
             .filter((one) => one.method === "PUT" && one.url.includes("/ip/firewall/address-list"))
             .map((one) => JSON.parse(one.body ?? "{}") as Record<string, string>);
-        expect(ranges.map((one) => one.address)).toEqual(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]);
+        expect(ranges.map((one) => one.address)).toEqual([
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16"
+        ]);
         expect(ranges.every((one) => one.list === "polaris-private")).toBe(true);
         // Past midnight: the evening, and the morning after, each its own rule.
         expect(rules.map((one) => one.time)).toEqual(["22:00:00-23:59:59", "00:00:00-07:00:00"]);
@@ -141,7 +161,11 @@ describe("restricting a device", () => {
             {
                 routerId: ROUTER_ID,
                 mac: PC,
-                restriction: { scope: "destinations", destinations: ["203.0.113.7", "198.51.100.0/24"], schedule: null }
+                restriction: {
+                    scope: "destinations",
+                    destinations: ["203.0.113.7", "198.51.100.0/24"],
+                    schedule: null
+                }
             },
             transport
         );
@@ -168,7 +192,9 @@ describe("restricting a device", () => {
         const transport = router([block, drop]);
         await apply.setRestriction({ routerId: ROUTER_ID, mac: PC, restriction: null }, transport);
         expect(rulesWritten(transport)).toEqual([]);
-        const removed = transport.sent.filter((one) => one.method === "DELETE" && one.url.includes("/raw/"));
+        const removed = transport.sent.filter(
+            (one) => one.method === "DELETE" && one.url.includes("/raw/")
+        );
         expect(removed.map((one) => one.url.split("/raw/")[1])).toEqual(["*B"]);
     });
 
@@ -189,7 +215,11 @@ describe("restricting a device", () => {
         const restriction = { scope: "internet", destinations: [], schedule: null };
         const transport = router();
         await expect(
-            apply.setRestriction({ routerId: ROUTER_ID, mac: PC, restriction }, transport, "10.99.20.20")
+            apply.setRestriction(
+                { routerId: ROUTER_ID, mac: PC, restriction },
+                transport,
+                "10.99.20.20"
+            )
         ).rejects.toMatchObject({ code: "clientSelf" });
         expect(rulesWritten(transport)).toEqual([]);
         await expect(
@@ -201,13 +231,21 @@ describe("restricting a device", () => {
         ).resolves.toBe("applied");
         // Another device's address is nobody's warning.
         await expect(
-            apply.setRestriction({ routerId: ROUTER_ID, mac: PC, restriction }, router(), "10.99.20.99")
+            apply.setRestriction(
+                { routerId: ROUTER_ID, mac: PC, restriction },
+                router(),
+                "10.99.20.99"
+            )
         ).resolves.toBe("applied");
     });
 
     it("blocks the device the operator is using only when they confirmed", async () => {
         await expect(
-            apply.setBlocked({ routerId: ROUTER_ID, mac: PC, blocked: true }, router(), "10.99.20.20")
+            apply.setBlocked(
+                { routerId: ROUTER_ID, mac: PC, blocked: true },
+                router(),
+                "10.99.20.20"
+            )
         ).rejects.toMatchObject({ code: "clientSelf" });
         await expect(
             apply.setBlocked(
@@ -222,19 +260,51 @@ describe("restricting a device", () => {
 describe("what the list says about a device", () => {
     it("reads the restriction back from the router's own rules", async () => {
         const rows = [
-            { ".id": "*1", chain: "prerouting", "src-mac-address": PC, "dst-address": "10.0.0.0/8", action: "accept", comment: `polaris:client:allow:${PC}:0` },
-            { ".id": "*2", chain: "prerouting", "src-mac-address": PC, action: "drop", time: "22:00:00-23:59:59", comment: `polaris:client:deny:${PC}:internet:a:0` },
-            { ".id": "*3", chain: "prerouting", "src-mac-address": PC, action: "drop", time: "00:00:00-07:00:00", comment: `polaris:client:deny:${PC}:internet:b:0` }
+            {
+                ".id": "*1",
+                chain: "prerouting",
+                "src-mac-address": PC,
+                "dst-address": "10.0.0.0/8",
+                action: "accept",
+                comment: `polaris:client:allow:${PC}:0`
+            },
+            {
+                ".id": "*2",
+                chain: "prerouting",
+                "src-mac-address": PC,
+                action: "drop",
+                time: "22:00:00-23:59:59",
+                comment: `polaris:client:deny:${PC}:internet:a:0`
+            },
+            {
+                ".id": "*3",
+                chain: "prerouting",
+                "src-mac-address": PC,
+                action: "drop",
+                time: "00:00:00-07:00:00",
+                comment: `polaris:client:deny:${PC}:internet:b:0`
+            }
         ];
-        const { clients: list } = await clients.readClients(ROUTER_ID, { transport: router(rows), fresh: true });
+        const { clients: list } = await clients.readClients(ROUTER_ID, {
+            transport: router(rows),
+            fresh: true
+        });
         const pc = list.find((one) => one.mac === PC)!;
-        expect(pc.restriction).toEqual({ scope: "internet", destinations: [], schedule: { ...NIGHT } });
+        expect(pc.restriction).toEqual({
+            scope: "internet",
+            destinations: [],
+            schedule: { ...NIGHT }
+        });
         expect(pc.device).toMatchObject({ kind: "computer", os: "Windows" });
         expect(list.find((one) => one.mac === TV)!.restriction).toBeNull();
     });
 
     it("marks the machine the request came from", async () => {
-        const page = await clients.listClients(ROUTER_ID, {}, { transport: router(), fresh: true, selfIp: "10.99.20.25" });
+        const page = await clients.listClients(
+            ROUTER_ID,
+            {},
+            { transport: router(), fresh: true, selfIp: "10.99.20.25" }
+        );
         expect(page.items.find((one) => one.mac === TV)!.self).toBe(true);
         expect(page.items.find((one) => one.mac === PC)!.self).toBe(false);
     });
@@ -262,8 +332,12 @@ describe("policies", () => {
 
     it("is saved by name, listed with its members, and refused a second time under one name", async () => {
         await policies.savePolicy(policy, router());
-        expect((await policies.listPolicies(ROUTER_ID)).policies).toMatchObject([{ name: "Kids", members: 0 }]);
-        await expect(policies.savePolicy({ ...policy, name: "kids" }, router())).rejects.toMatchObject({
+        expect((await policies.listPolicies(ROUTER_ID)).policies).toMatchObject([
+            { name: "Kids", members: 0 }
+        ]);
+        await expect(
+            policies.savePolicy({ ...policy, name: "kids" }, router())
+        ).rejects.toMatchObject({
             code: "policyName"
         });
     });
@@ -281,7 +355,10 @@ describe("policies", () => {
             .map((one) => JSON.parse(one.body ?? "{}") as Record<string, string>);
         expect(entries.filter((one) => one.address === "10.99.20.20")).toHaveLength(1);
         const page = await clients.listClients(ROUTER_ID, {}, { transport: router(), fresh: true });
-        expect(page.items.find((one) => one.mac === PC)!.policy).toEqual({ id: saved!.id, name: "Kids" });
+        expect(page.items.find((one) => one.mac === PC)!.policy).toEqual({
+            id: saved!.id,
+            name: "Kids"
+        });
 
         // The policy now keeps named places off instead: its rules are rewritten, once.
         const change = router();
@@ -289,7 +366,11 @@ describe("policies", () => {
             {
                 ...policy,
                 id: saved!.id,
-                restriction: { scope: "destinations", destinations: ["203.0.113.7"], schedule: null },
+                restriction: {
+                    scope: "destinations",
+                    destinations: ["203.0.113.7"],
+                    schedule: null
+                },
                 confirmSelf: true
             },
             change
@@ -311,7 +392,10 @@ describe("policies", () => {
     it("takes a device out of its policy and off every member of a deleted one", async () => {
         await policies.savePolicy(policy, router());
         const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
-        await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, router());
+        await policies.assignPolicy(
+            { routerId: ROUTER_ID, mac: PC, policyId: saved!.id },
+            router()
+        );
         const gone = router();
         await policies.deletePolicy({ routerId: ROUTER_ID, id: saved!.id }, gone);
         expect((await policies.listPolicies(ROUTER_ID)).policies).toEqual([]);
@@ -326,7 +410,11 @@ describe("policies", () => {
         await policies.savePolicy(policy, router());
         const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
         await expect(
-            policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, router(), "10.99.20.20")
+            policies.assignPolicy(
+                { routerId: ROUTER_ID, mac: PC, policyId: saved!.id },
+                router(),
+                "10.99.20.20"
+            )
         ).rejects.toMatchObject({ code: "clientSelf" });
     });
 
@@ -379,12 +467,14 @@ describe("IPv6", () => {
         );
         const rules = puts(transport, "/rest/ipv6/firewall/raw");
         expect(rules).toHaveLength(1);
-        expect(rules[0]).toMatchObject({ "src-mac-address": PC, "dst-address-list": "!polaris-private6", action: "drop" });
-        expect(puts(transport, "/rest/ipv6/firewall/address-list").map((one) => one.address)).toEqual([
-            "fc00::/7",
-            "fe80::/10",
-            "ff00::/8"
-        ]);
+        expect(rules[0]).toMatchObject({
+            "src-mac-address": PC,
+            "dst-address-list": "!polaris-private6",
+            action: "drop"
+        });
+        expect(
+            puts(transport, "/rest/ipv6/firewall/address-list").map((one) => one.address)
+        ).toEqual(["fc00::/7", "fe80::/10", "ff00::/8"]);
     });
 
     it("blocks a device over IPv6 too, and writes nothing for a router with no IPv6", async () => {
@@ -395,7 +485,9 @@ describe("IPv6", () => {
         ]);
         const without = router();
         await apply.setBlocked({ routerId: ROUTER_ID, mac: PC, blocked: true }, without);
-        expect(without.sent.some((one) => one.url.includes("/ipv6/") && one.method !== "GET")).toBe(false);
+        expect(without.sent.some((one) => one.url.includes("/ipv6/") && one.method !== "GET")).toBe(
+            false
+        );
     });
 
     it("puts a policy member's IPv6 neighbors in the policy's list, and follows when they change", async () => {
@@ -411,7 +503,9 @@ describe("IPv6", () => {
         const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
         const give = router([], [], ipv6([NEIGHBOR]));
         await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, give);
-        const added = puts(give, "/rest/ipv6/firewall/address-list").filter((one) => one.list.startsWith("polaris-p-"));
+        const added = puts(give, "/rest/ipv6/firewall/address-list").filter((one) =>
+            one.list.startsWith("polaris-p-")
+        );
         expect(added.map((one) => one.address)).toEqual(["2001:db8:1::20"]);
         expect(puts(give, "/rest/ipv6/firewall/raw")[0]!["src-address-list"]).toBe(added[0]!.list);
 
@@ -419,18 +513,24 @@ describe("IPv6", () => {
         const later = router([], [], ipv6([NEIGHBOR, { ...NEIGHBOR, address: "2001:db8:1::99" }]));
         const seen = await clients.readClients(ROUTER_ID, { transport: later, fresh: true });
         expect(await policies.syncAddresses(ROUTER_ID, seen, later, Date.now(), 0)).toBe(true);
-        expect(puts(later, "/rest/ipv6/firewall/address-list").map((one) => one.address)).toContain("2001:db8:1::99");
+        expect(puts(later, "/rest/ipv6/firewall/address-list").map((one) => one.address)).toContain(
+            "2001:db8:1::99"
+        );
         // Nothing moved since: nothing is written.
         const same = router([], [], ipv6([NEIGHBOR, { ...NEIGHBOR, address: "2001:db8:1::99" }]));
         expect(await policies.syncAddresses(ROUTER_ID, seen, same, Date.now(), 0)).toBe(false);
     });
 
     it("keeps no IPv6 address that is link-local or that the router could not reach", async () => {
-        const transport = router([], [], ipv6([
-            { address: "fe80::1", "mac-address": PC, status: "reachable" },
-            { address: "2001:db8:1::5", "mac-address": PC, status: "failed" },
-            NEIGHBOR
-        ]));
+        const transport = router(
+            [],
+            [],
+            ipv6([
+                { address: "fe80::1", "mac-address": PC, status: "reachable" },
+                { address: "2001:db8:1::5", "mac-address": PC, status: "failed" },
+                NEIGHBOR
+            ])
+        );
         const read = await clients.readClients(ROUTER_ID, { transport, fresh: true });
         expect(read.clients.find((one) => one.mac === PC)!.ip6).toEqual(["2001:db8:1::20"]);
         // A router with no IPv6 at all gave a whole answer, not a partial one.
@@ -451,7 +551,10 @@ describe("the scheduler's pass over policies", () => {
             router()
         );
         const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
-        await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, router());
+        await policies.assignPolicy(
+            { routerId: ROUTER_ID, mac: PC, policyId: saved!.id },
+            router()
+        );
         const movedLeases = LEASES.map((one) =>
             one["mac-address"] === PC ? { ...one, address: "10.99.20.77" } : one
         );
@@ -460,9 +563,14 @@ describe("the scheduler's pass over policies", () => {
         expect(await policies.syncAllPolicies(down)).toEqual({ synced: 0, skipped: 1 });
         const moved = router([], [], [], movedLeases);
         expect(await policies.syncAllPolicies(moved)).toEqual({ synced: 1, skipped: 0 });
-        expect(puts(moved, "/rest/ip/firewall/address-list").map((one) => one.address)).toContain("10.99.20.77");
+        expect(puts(moved, "/rest/ip/firewall/address-list").map((one) => one.address)).toContain(
+            "10.99.20.77"
+        );
         // Once moved, the next pass finds nothing to do.
-        expect(await policies.syncAllPolicies(router([], [], [], movedLeases))).toEqual({ synced: 0, skipped: 0 });
+        expect(await policies.syncAllPolicies(router([], [], [], movedLeases))).toEqual({
+            synced: 0,
+            skipped: 0
+        });
     });
 });
 
@@ -489,24 +597,39 @@ function keeping(leases: typeof LEASES = LEASES) {
             const list = url.searchParams.get("list");
             return { body: list ? rows.filter((one) => one.list === list) : rows };
         }
-        if (request.method === "DELETE") menus.set(menu, rows.filter((one) => one[".id"] !== found?.[2]));
+        if (request.method === "DELETE")
+            menus.set(
+                menu,
+                rows.filter((one) => one[".id"] !== found?.[2])
+            );
         else {
             const { "place-before": _anchor, ...fields } = JSON.parse(request.body ?? "{}");
-            if (fields.list && rows.some((one) => one.list === fields.list && one.address === fields.address))
+            if (
+                fields.list &&
+                rows.some((one) => one.list === fields.list && one.address === fields.address)
+            )
                 return { status: 400, body: { error: 400, detail: "already have such entry" } };
-            menus.set(menu, [...rows, { ...fields, ".id": `*${(serial++).toString(16).toUpperCase()}` }]);
+            menus.set(menu, [
+                ...rows,
+                { ...fields, ".id": `*${(serial++).toString(16).toUpperCase()}` }
+            ]);
         }
         return { body: {} };
     });
     const listed = (menu = "/ip/firewall/address-list") =>
-        (menus.get(menu) ?? []).filter((one) => one.list!.startsWith("polaris-p-")).map((one) => one.address);
+        (menus.get(menu) ?? [])
+            .filter((one) => one.list!.startsWith("polaris-p-"))
+            .map((one) => one.address);
     return Object.assign(transport, { menus, down, listed });
 }
 
 const OFFLINE = { scope: "internet" as const, destinations: [], schedule: null };
 
 async function policyWith(transport: ReturnType<typeof keeping>, limit: object | null = null) {
-    await policies.savePolicy({ routerId: ROUTER_ID, name: "Kids", restriction: OFFLINE, limit }, transport);
+    await policies.savePolicy(
+        { routerId: ROUTER_ID, name: "Kids", restriction: OFFLINE, limit },
+        transport
+    );
     const id = (await policies.listPolicies(ROUTER_ID)).policies[0]!.id;
     await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: id }, transport);
     return id;
@@ -514,15 +637,25 @@ async function policyWith(transport: ReturnType<typeof keeping>, limit: object |
 
 describe("the operator's own device, by any address it has", () => {
     it("is known over IPv6, and by a second IPv4 address", async () => {
-        const transport = router([], [], [
-            ...ipv6([NEIGHBOR]),
-            fx.on("GET", "/rest/ip/arp", { body: [...ARP, { ...ARP[0], address: "10.99.20.60" }] })
-        ]);
+        const transport = router(
+            [],
+            [],
+            [
+                ...ipv6([NEIGHBOR]),
+                fx.on("GET", "/rest/ip/arp", {
+                    body: [...ARP, { ...ARP[0], address: "10.99.20.60" }]
+                })
+            ]
+        );
         for (const selfIp of ["2001:db8:1::20", "10.99.20.20", "10.99.20.60"]) {
             await expect(
                 apply.setBlocked({ routerId: ROUTER_ID, mac: PC, blocked: true }, transport, selfIp)
             ).rejects.toMatchObject({ code: "clientSelf" });
-            const page = await clients.listClients(ROUTER_ID, {}, { transport, fresh: true, selfIp });
+            const page = await clients.listClients(
+                ROUTER_ID,
+                {},
+                { transport, fresh: true, selfIp }
+            );
             expect(page.items.filter((one) => one.self).map((one) => one.mac)).toEqual([PC]);
         }
     });
@@ -536,7 +669,10 @@ describe("a policy that holds", () => {
         transport.down.add("GET /ip/dhcp-server/lease");
         transport.down.add("GET /ipv6/neighbor");
         expect(await policies.syncAllPolicies(transport)).toEqual({ synced: 0, skipped: 0 });
-        await policies.savePolicy({ routerId: ROUTER_ID, id, name: "Teens", restriction: OFFLINE, limit: null }, transport);
+        await policies.savePolicy(
+            { routerId: ROUTER_ID, id, name: "Teens", restriction: OFFLINE, limit: null },
+            transport
+        );
         expect(transport.listed()).toEqual(["10.99.20.20"]);
         expect(transport.listed("/ipv6/firewall/address-list")).toEqual(["2001:db8:1::20"]);
     });
@@ -545,7 +681,9 @@ describe("a policy that holds", () => {
         const transport = keeping();
         const id = await policyWith(transport);
         transport.down.add("DELETE /ip/firewall/address-list");
-        await expect(policies.deletePolicy({ routerId: ROUTER_ID, id }, transport)).rejects.toBeTruthy();
+        await expect(
+            policies.deletePolicy({ routerId: ROUTER_ID, id }, transport)
+        ).rejects.toBeTruthy();
         transport.down.clear();
         transport.menus.set("/ip/firewall/raw", []);
         expect(await policies.syncAllPolicies(transport)).toEqual({ synced: 1, skipped: 0 });
@@ -555,23 +693,30 @@ describe("a policy that holds", () => {
 
     it("is not undone by a block asked for while it is being given", async () => {
         const transport = keeping();
-        await policies.savePolicy({ routerId: ROUTER_ID, name: "Kids", restriction: OFFLINE, limit: null }, transport);
+        await policies.savePolicy(
+            { routerId: ROUTER_ID, name: "Kids", restriction: OFFLINE, limit: null },
+            transport
+        );
         const id = (await policies.listPolicies(ROUTER_ID)).policies[0]!.id;
         await Promise.all([
             policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: id }, transport),
             apply.setBlocked({ routerId: ROUTER_ID, mac: TV, blocked: true }, transport)
         ]);
         expect(transport.listed()).toEqual(["10.99.20.20"]);
-        expect(transport.menus.get("/ip/firewall/raw")!.map((one) => one.comment!.split(":")[2]).sort()).toEqual([
-            "block",
-            "policy"
-        ]);
+        expect(
+            transport.menus
+                .get("/ip/firewall/raw")!
+                .map((one) => one.comment!.split(":")[2])
+                .sort()
+        ).toEqual(["block", "policy"]);
     });
 
     it("reads only its own address lists, never the operator's", async () => {
         const transport = keeping();
         await policyWith(transport);
-        const reads = transport.sent.filter((one) => one.method === "GET" && one.url.includes("/address-list"));
+        const reads = transport.sent.filter(
+            (one) => one.method === "GET" && one.url.includes("/address-list")
+        );
         expect(reads.length).toBeGreaterThan(0);
         expect(reads.every((one) => one.url.includes("list=polaris-p"))).toBe(true);
     });
@@ -600,17 +745,20 @@ describe("a policy that holds", () => {
         const key = service.policiesKey(ROUTER_ID);
         const stored = JSON.parse(settings.get(key)!);
         for (let index = 0; index < 120; index += 1)
-            stored.members[`AA:22:00:00:00:${index.toString(16).padStart(2, "0").toUpperCase()}`] = {
-                policy: id,
-                ips: [],
-                ip6: []
-            };
+            stored.members[`AA:22:00:00:00:${index.toString(16).padStart(2, "0").toUpperCase()}`] =
+                {
+                    policy: id,
+                    ips: [],
+                    ip6: []
+                };
         settings.set(key, JSON.stringify(stored));
         expect((await policies.listPolicies(ROUTER_ID)).capped).toBe(121);
         await expect(
             policies.assignPolicy({ routerId: ROUTER_ID, mac: TV, policyId: id }, transport)
         ).rejects.toMatchObject({ code: "clientTooMany" });
-        const moved = LEASES.map((one) => (one["mac-address"] === PC ? { ...one, address: "10.99.20.77" } : one));
+        const moved = LEASES.map((one) =>
+            one["mac-address"] === PC ? { ...one, address: "10.99.20.77" } : one
+        );
         const later = keeping(moved);
         for (const [menu, rows] of transport.menus) later.menus.set(menu, rows);
         expect(await policies.syncAllPolicies(later)).toEqual({ synced: 1, skipped: 0 });

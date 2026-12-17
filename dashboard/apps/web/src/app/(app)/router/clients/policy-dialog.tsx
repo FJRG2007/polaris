@@ -44,12 +44,22 @@ export function PolicySummary({ policy }: { policy: PolicyView }) {
                 t("devices.access.window", {
                     from: schedule.from,
                     to: schedule.to,
-                    days: schedule.days.length === 7 ? t("devices.access.everyDay") : schedule.days.map((day) => t(`devices.access.dayNames.${day}`)).join(", ")
+                    days:
+                        schedule.days.length === 7
+                            ? t("devices.access.everyDay")
+                            : schedule.days
+                                  .map((day) => t(`devices.access.dayNames.${day}`))
+                                  .join(", ")
                 })
             );
     }
-    if (policy.limit) parts.push(t("devices.actions.limitNow", { down: policy.limit.down, up: policy.limit.up }));
-    return <span className="min-w-0 break-words text-xs text-muted-foreground">{parts.join(" - ") || t("devices.policies.nothing")}</span>;
+    if (policy.limit)
+        parts.push(t("devices.actions.limitNow", { down: policy.limit.down, up: policy.limit.up }));
+    return (
+        <span className="min-w-0 break-words text-xs text-muted-foreground">
+            {parts.join(" - ") || t("devices.policies.nothing")}
+        </span>
+    );
 }
 
 export function PoliciesDialog({
@@ -115,7 +125,9 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
             const yes = await confirm({
                 title: t("devices.policies.changeTitle", { name }),
                 description: t(
-                    restriction.value ? "devices.policies.changeBodyCut" : "devices.policies.changeBody",
+                    restriction.value
+                        ? "devices.policies.changeBodyCut"
+                        : "devices.policies.changeBody",
                     { count: members }
                 ),
                 confirmLabel: t("devices.policies.save"),
@@ -145,7 +157,11 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
             confirmLabel: t("devices.policies.delete"),
             danger: true
         });
-        if (yes) await run(() => actions.deletePolicyAction({ routerId, id: policy.id }), t("devices.policies.deleted"));
+        if (yes)
+            await run(
+                () => actions.deletePolicyAction({ routerId, id: policy.id }),
+                t("devices.policies.deleted")
+            );
     }
 
     return (
@@ -166,7 +182,9 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                             maxLength={40}
                             autoFocus
                             placeholder={t("devices.policies.namePlaceholder")}
-                            onChange={(event) => setEditing({ ...editing, name: event.target.value })}
+                            onChange={(event) =>
+                                setEditing({ ...editing, name: event.target.value })
+                            }
                         />
                     </Field>
                     <RestrictionFields
@@ -186,10 +204,21 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                         </p>
                     ) : null}
                     <div className="flex min-w-0 flex-wrap justify-end gap-2">
-                        <ui.Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditing(null)}>
+                        <ui.Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => setEditing(null)}
+                        >
                             {t("devices.policies.cancel")}
                         </ui.Button>
-                        <ui.Button type="submit" size="sm" disabled={!ready || busy} aria-disabled={!ready || busy}>
+                        <ui.Button
+                            type="submit"
+                            size="sm"
+                            disabled={!ready || busy}
+                            aria-disabled={!ready || busy}
+                        >
                             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
                             {t("devices.policies.save")}
                         </ui.Button>
@@ -204,14 +233,21 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                                 <ui.Skeleton className="h-12 w-full" />
                             </div>
                         ) : (
-                            <p role="alert" className="text-sm text-danger">{policies.error}</p>
+                            <p role="alert" className="text-sm text-danger">
+                                {policies.error}
+                            </p>
                         )
                     ) : items.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t("devices.policies.empty")}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {t("devices.policies.empty")}
+                        </p>
                     ) : (
                         <ul className="flex min-h-0 min-w-0 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-lg border border-border">
                             {items.map((policy) => (
-                                <li key={policy.id} className="flex min-w-0 items-center gap-2 px-3 py-2">
+                                <li
+                                    key={policy.id}
+                                    className="flex min-w-0 items-center gap-2 px-3 py-2"
+                                >
                                     <button
                                         type="button"
                                         className="flex min-w-0 flex-1 flex-col text-start"
@@ -223,10 +259,17 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                                             })
                                         }
                                     >
-                                        <span className="min-w-0 truncate text-sm font-medium" title={policy.name}>{policy.name}</span>
+                                        <span
+                                            className="min-w-0 truncate text-sm font-medium"
+                                            title={policy.name}
+                                        >
+                                            {policy.name}
+                                        </span>
                                         <PolicySummary policy={policy} />
                                         <span className="text-xs text-muted-foreground">
-                                            {t("devices.policies.members", { count: policy.members })}
+                                            {t("devices.policies.members", {
+                                                count: policy.members
+                                            })}
                                         </span>
                                     </button>
                                     <ui.Button
@@ -247,7 +290,9 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                         <ui.Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setEditing({ id: null, name: "", draft: draftOf(null, null) })}
+                            onClick={() =>
+                                setEditing({ id: null, name: "", draft: draftOf(null, null) })
+                            }
                         >
                             <Plus className="size-4" aria-hidden />
                             {t("devices.policies.new")}

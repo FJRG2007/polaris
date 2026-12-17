@@ -56,7 +56,8 @@ export type Checked<T> =
           readonly ok: false;
           /** Nothing typed yet: the form waits rather than complaining. */
           readonly incomplete: boolean;
-          readonly error: "badDestination" | "tooManyDestinations" | "badDays" | "badTime" | "badLimit" | null;
+          readonly error:
+              "badDestination" | "tooManyDestinations" | "badDays" | "badTime" | "badLimit" | null;
       };
 
 /** The addresses typed, one per line or separated by commas and spaces, as typed. */

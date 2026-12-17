@@ -75,7 +75,6 @@ const PREFIX = "client:";
 const blockKey = (mac: string) => `${PREFIX}block:${mac}`;
 const limitKey = (mac: string) => `${PREFIX}limit:${mac}`;
 
-
 /** The queue's name: stable per device, free of anything RouterOS would need quoted. */
 export function queueName(mac: string): string {
     return `polaris-${mac.replace(/:/g, "").toLowerCase()}`;
@@ -95,12 +94,13 @@ export type RuleChange =
           readonly limit: (Limit & { readonly ip: string }) | null;
       };
 
-
 /** RouterOS's `time` value: `22:00:00-23:59:59,mon,tue`; all seven days are written as none. */
 export function timeOf(from: string, to: string, days: readonly Day[]): string {
     const full = (clockTime: string) => (clockTime.length === 5 ? `${clockTime}:00` : clockTime);
     const range = `${full(from)}-${full(to)}`;
-    return days.length === 7 ? range : `${range},${DAYS.filter((day) => days.includes(day)).join(",")}`;
+    return days.length === 7
+        ? range
+        : `${range},${DAYS.filter((day) => days.includes(day)).join(",")}`;
 }
 
 /** The rule windows a schedule comes to: one, or two when it runs past midnight. */
@@ -112,7 +112,8 @@ export function windowsOf(schedule: Schedule): { part: "a" | "b"; time: string }
     const windows: { part: "a" | "b"; time: string }[] = [
         { part: "a", time: timeOf(schedule.from, "23:59:59", schedule.days) }
     ];
-    if (schedule.to !== "00:00") windows.push({ part: "b", time: timeOf("00:00", schedule.to, next) });
+    if (schedule.to !== "00:00")
+        windows.push({ part: "b", time: timeOf("00:00", schedule.to, next) });
     return windows;
 }
 
@@ -128,14 +129,7 @@ const WRITABLE: Readonly<Record<string, readonly string[]>> = {
     ],
     [QUEUE]: ["name", "target", "max-limit"],
     [ADDRESS_LIST]: ["list", "address"],
-    [RAW6]: [
-        "chain",
-        "src-mac-address",
-        "src-address-list",
-        "dst-address-list",
-        "time",
-        "action"
-    ],
+    [RAW6]: ["chain", "src-mac-address", "src-address-list", "dst-address-list", "time", "action"],
     [ADDRESS_LIST6]: ["list", "address"]
 };
 
@@ -155,7 +149,8 @@ export function listName(policyId: string): string {
     return `polaris-p-${policyId.replace(/-/g, "").slice(0, 12)}`;
 }
 
-const policyKeyOf = (policyId: string) => `${PREFIX}policy:${policyId.replace(/-/g, "").slice(0, 12)}:`;
+const policyKeyOf = (policyId: string) =>
+    `${PREFIX}policy:${policyId.replace(/-/g, "").slice(0, 12)}:`;
 /** Named by the address, not the device: a list holds each address once, whoever has it. */
 const memberKey = (policyId: string, address: string) =>
     `pm:${policyId.replace(/-/g, "").slice(0, 12)}:${address}`;
@@ -202,17 +197,18 @@ function restrictionRecords(
  * of each member, and a queue per capped member. A member with no address is not
  * written until it has one; a device's own cap replaces its policy's.
  */
-export function policyRecords(
-    store: PolicyStore,
-    ownLimits: ReadonlySet<string>
-): OwnedRecord[] {
+export function policyRecords(store: PolicyStore, ownLimits: ReadonlySet<string>): OwnedRecord[] {
     const records: OwnedRecord[] = [];
     for (const policy of store.policies) {
         if (!policy.restriction && !policy.limit) continue;
         const list = listName(policy.id);
         if (policy.restriction)
             records.push(
-                ...restrictionRecords(policyKeyOf(policy.id), { "src-address-list": list }, policy.restriction)
+                ...restrictionRecords(
+                    policyKeyOf(policy.id),
+                    { "src-address-list": list },
+                    policy.restriction
+                )
             );
         for (const [mac, member] of Object.entries(store.members)) {
             if (member.policy !== policy.id || member.ips.length === 0) continue;
@@ -279,7 +275,8 @@ export function desiredRules(
                 });
             else owned.delete(key);
         } else if (change.kind === "restrict") {
-            for (const key of [...owned.keys()]) if (key.startsWith(denyKey(change.mac))) owned.delete(key);
+            for (const key of [...owned.keys()])
+                if (key.startsWith(denyKey(change.mac))) owned.delete(key);
             if (change.restriction)
                 for (const record of restrictionRecords(
                     denyKey(change.mac),
@@ -366,7 +363,10 @@ function mirror6(
         out.push({
             menu: RAW6,
             key: `${V6}${record.key.slice(PREFIX.length)}`,
-            fields: negated === undefined ? { ...rest } : { ...rest, "dst-address-list": `!${PRIVATE_LIST6}` }
+            fields:
+                negated === undefined
+                    ? { ...rest }
+                    : { ...rest, "dst-address-list": `!${PRIVATE_LIST6}` }
         });
     }
     const entries = new Map<string, OwnedRecord>();
@@ -388,7 +388,10 @@ function mirror6(
 export interface ClientRules {
     /** Uppercase MACs with a block rule. */
     readonly blocked: ReadonlySet<string>;
-    readonly limits: ReadonlyMap<string, { readonly up: number; readonly down: number; readonly bytes: number | null }>;
+    readonly limits: ReadonlyMap<
+        string,
+        { readonly up: number; readonly down: number; readonly bytes: number | null }
+    >;
     /** Uppercase MAC -> what it is kept from, read back from the rules on the router. */
     readonly restrictions: ReadonlyMap<string, Restriction>;
 }
@@ -429,7 +432,9 @@ export function readRules(
         // Counters come as `sent/received`.
         const counted = (record.bytes ?? "").split("/").map(Number);
         const bytes =
-            counted.length === 2 && counted.every(Number.isFinite) ? counted[0]! + counted[1]! : null;
+            counted.length === 2 && counted.every(Number.isFinite)
+                ? counted[0]! + counted[1]!
+                : null;
         limits.set(mac, { up: rate[0], down: rate[1], bytes });
     }
     interface Group {
@@ -441,14 +446,21 @@ export function readRules(
     for (const record of raw) {
         const key = ownedKey(record);
         const found = key
-            ? /^client:deny:([0-9A-Fa-f:]{17}):(internet|everything|destinations):([ab]):\d+$/.exec(key)
+            ? /^client:deny:([0-9A-Fa-f:]{17}):(internet|everything|destinations):([ab]):\d+$/.exec(
+                  key
+              )
             : null;
         const mac = found ? macOf(found[1]) : null;
         if (!found || !mac || record.disabled === "true") continue;
-        const group = groups.get(mac) ?? { scope: found[2] as Group["scope"], destinations: [], times: {} };
+        const group = groups.get(mac) ?? {
+            scope: found[2] as Group["scope"],
+            destinations: [],
+            times: {}
+        };
         groups.set(mac, group);
         // Both windows name the same destinations; one reading is enough.
-        if (record["dst-address"] && found[3] === "a") group.destinations.push(record["dst-address"]);
+        if (record["dst-address"] && found[3] === "a")
+            group.destinations.push(record["dst-address"]);
         if (record.time) group.times[found[3]!] = record.time;
     }
     const restrictions = new Map<string, Restriction>();

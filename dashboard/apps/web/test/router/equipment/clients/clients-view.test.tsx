@@ -126,7 +126,9 @@ beforeEach(() => {
     rename.mockClear();
     limit.mockClear();
     answer = () => page([client(), PHONE]);
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 960, 640));
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, 0, 960, 640)
+    );
     vi.stubGlobal(
         "fetch",
         vi.fn(async (input: string) => {
@@ -210,7 +212,9 @@ describe("the list", () => {
             vi.fn(async (input: string) => {
                 asked.push(input);
                 return input.includes("cursor=CURSOR")
-                    ? new Response(JSON.stringify({ error: "Polaris could not reach it." }), { status: 502 })
+                    ? new Response(JSON.stringify({ error: "Polaris could not reach it." }), {
+                          status: 502
+                      })
                     : new Response(JSON.stringify(first), { status: 200 });
             })
         );

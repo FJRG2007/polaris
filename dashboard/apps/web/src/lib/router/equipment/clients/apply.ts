@@ -35,7 +35,10 @@ const target = z.object({
 });
 
 /** `confirmSelf` is the operator's yes to cutting off the very device they are using. */
-export const blockSchema = target.extend({ blocked: z.boolean(), confirmSelf: z.boolean().default(false) });
+export const blockSchema = target.extend({
+    blocked: z.boolean(),
+    confirmSelf: z.boolean().default(false)
+});
 export const limitInputSchema = target.extend({ limit: rules.limitSchema.nullable() });
 export const restrictSchema = target.extend({
     restriction: rules.restrictionSchema.nullable(),
@@ -71,7 +74,11 @@ export async function refuseProtected(client: merge.Client, routerAddress: strin
  * address the request came from, worked out on the server; it is never taken from
  * the screen. Unknown (a proxy hid it) reads as "not this device".
  */
-export function refuseSelf(client: merge.Client, selfIp: string | null | undefined, confirmed: boolean): void {
+export function refuseSelf(
+    client: merge.Client,
+    selfIp: string | null | undefined,
+    confirmed: boolean
+): void {
     if (!confirmed && merge.holdsAddress(client, selfIp)) throw new EquipmentRefusal("clientSelf");
 }
 
@@ -85,7 +92,11 @@ export interface ChangeOptions {
 }
 
 /** The entries of the lists named, a few requests at a time: a router takes only so many at once. */
-async function entriesOf(router: RouterOs, menu: string, names: readonly string[]): Promise<RosRecord[]> {
+async function entriesOf(
+    router: RouterOs,
+    menu: string,
+    names: readonly string[]
+): Promise<RosRecord[]> {
     const found: RosRecord[] = [];
     for (let from = 0; from < names.length; from += LISTS_AT_ONCE)
         found.push(
@@ -101,7 +112,10 @@ async function entriesOf(router: RouterOs, menu: string, names: readonly string[
 }
 
 /** What the router holds of ours, read from our own lists only: it may hold a blocklist of thousands. */
-async function readOwn(router: RouterOs, lists: readonly string[]): Promise<Map<string, RosRecord[]>> {
+async function readOwn(
+    router: RouterOs,
+    lists: readonly string[]
+): Promise<Map<string, RosRecord[]>> {
     const [raw, queues, raw6] = await Promise.all([
         router.list(rules.RAW),
         router.list(rules.QUEUE),
@@ -114,7 +128,10 @@ async function readOwn(router: RouterOs, lists: readonly string[]): Promise<Map<
     const current = new Map([
         [rules.RAW, raw],
         [rules.QUEUE, queues],
-        [rules.ADDRESS_LIST, await entriesOf(router, rules.ADDRESS_LIST, [rules.PRIVATE_LIST, ...lists])]
+        [
+            rules.ADDRESS_LIST,
+            await entriesOf(router, rules.ADDRESS_LIST, [rules.PRIVATE_LIST, ...lists])
+        ]
     ]);
     if (raw6)
         current
@@ -129,7 +146,9 @@ async function readOwn(router: RouterOs, lists: readonly string[]): Promise<Map<
 /** Whether `desired` takes the router past a ceiling it was not already past. */
 function exceeds(desired: DesiredState, current: CurrentState): boolean {
     const over = (menu: string, prefix: string, most: number) => {
-        const wanted = desired.owned.filter((one) => one.menu === menu && one.key.startsWith(prefix));
+        const wanted = desired.owned.filter(
+            (one) => one.menu === menu && one.key.startsWith(prefix)
+        );
         const held = (current.get(menu) ?? []).filter((one) => ownedKey(one)?.startsWith(prefix));
         return wanted.length > most && wanted.length > held.length;
     };
@@ -151,9 +170,13 @@ export async function changeRules(
     const write = (policies: PolicyStore) =>
         holdingRouter(routerId, async () => {
             const router = routerOf(stored, transport);
-            const current = await readOwn(router, rules.listsOf(policies, options.previous ?? policies));
+            const current = await readOwn(
+                router,
+                rules.listsOf(policies, options.previous ?? policies)
+            );
             const desired = rules.desiredRules(current, change, policies, current.has(rules.RAW6));
-            if (!options.syncing && exceeds(desired, current)) throw new EquipmentRefusal("clientTooMany");
+            if (!options.syncing && exceeds(desired, current))
+                throw new EquipmentRefusal("clientTooMany");
             return applyDesired(router, desired, () => routerOf(stored, transport, true), current);
         });
     try {
@@ -190,7 +213,11 @@ export async function setLimit(input: unknown, transport?: Transport): Promise<C
     const parsed = limitInputSchema.parse(input);
     const stored = await findRouter(parsed.routerId);
     if (parsed.limit === null)
-        return changeRules(parsed.routerId, { kind: "limit", mac: parsed.mac, limit: null }, transport);
+        return changeRules(
+            parsed.routerId,
+            { kind: "limit", mac: parsed.mac, limit: null },
+            transport
+        );
     const client = await deviceOf(parsed.routerId, parsed.mac, transport);
     if (!client.ip) throw new EquipmentRefusal("clientNoAddress");
     await refuseProtected(client, stored.host);
@@ -214,7 +241,11 @@ export async function setRestriction(
     const parsed = restrictSchema.parse(input);
     const stored = await findRouter(parsed.routerId);
     if (parsed.restriction === null)
-        return changeRules(parsed.routerId, { kind: "restrict", mac: parsed.mac, restriction: null }, transport);
+        return changeRules(
+            parsed.routerId,
+            { kind: "restrict", mac: parsed.mac, restriction: null },
+            transport
+        );
     const client = await deviceOf(parsed.routerId, parsed.mac, transport);
     await refuseProtected(client, stored.host);
     // Keeping a device off named places cannot cut the operator off from Polaris itself.

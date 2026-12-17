@@ -476,7 +476,10 @@ export function pageClients(
     }
     const last = items.at(-1);
     return {
-        items: selfIp === null ? items : items.map((one) => (holdsAddress(one, selfIp) ? { ...one, self: true } : one)),
+        items:
+            selfIp === null
+                ? items
+                : items.map((one) => (holdsAddress(one, selfIp) ? { ...one, self: true } : one)),
         next: last && more ? encodeCursor(sortKey(last)) : null,
         matching,
         total: all.length,

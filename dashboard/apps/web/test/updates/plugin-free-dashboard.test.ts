@@ -21,7 +21,19 @@ const REPO = join(__dirname, "..", "..", "..", "..", "..");
 const PLUGINS = join(REPO, "clients", "device-plugins");
 /** What the web image is built from, as far as words and code go. */
 const SCANNED = ["dashboard/apps/web/src", "dashboard/apps/web/messages", "dashboard/packages"];
-const SKIPPED_DIRS = new Set(["node_modules", "dist", ".next", "test", "tests", "__tests__", ".turbo", "generated", "wasm", "wasm-mls", "native"]);
+const SKIPPED_DIRS = new Set([
+    "node_modules",
+    "dist",
+    ".next",
+    "test",
+    "tests",
+    "__tests__",
+    ".turbo",
+    "generated",
+    "wasm",
+    "wasm-mls",
+    "native"
+]);
 const SCANNED_FILES = /\.(ts|tsx|js|mjs|cjs|json|css)$/;
 
 interface Manifest {
@@ -70,7 +82,8 @@ function filesUnder(dir: string): string[] {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
         if (entry.isDirectory()) {
             if (!SKIPPED_DIRS.has(entry.name)) out.push(...filesUnder(join(dir, entry.name)));
-        } else if (entry.isFile() && SCANNED_FILES.test(entry.name)) out.push(join(dir, entry.name));
+        } else if (entry.isFile() && SCANNED_FILES.test(entry.name))
+            out.push(join(dir, entry.name));
     }
     return out;
 }
@@ -84,7 +97,9 @@ describe("the dashboard names no device plugin", () => {
     });
 
     it("keeps every plugin's names, words and codes out of the dashboard's sources and messages", () => {
-        const terms = plugins.flatMap((manifest) => pluginTerms(manifest).map((term) => ({ id: manifest.id, term })));
+        const terms = plugins.flatMap((manifest) =>
+            pluginTerms(manifest).map((term) => ({ id: manifest.id, term }))
+        );
         const found: string[] = [];
         for (const root of SCANNED) {
             for (const file of filesUnder(join(REPO, root))) {
@@ -92,7 +107,11 @@ describe("the dashboard names no device plugin", () => {
                 const lines = readFileSync(file, "utf8").split("\n");
                 lines.forEach((line, index) => {
                     const lower = line.toLowerCase();
-                    for (const { id, term } of terms) if (lower.includes(term)) found.push(`${relative(REPO, file).split("\\").join("/")}:${index + 1} names ${id} ("${term}")`);
+                    for (const { id, term } of terms)
+                        if (lower.includes(term))
+                            found.push(
+                                `${relative(REPO, file).split("\\").join("/")}:${index + 1} names ${id} ("${term}")`
+                            );
                 });
             }
         }

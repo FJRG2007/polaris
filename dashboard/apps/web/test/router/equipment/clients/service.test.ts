@@ -200,7 +200,11 @@ describe("listClients", () => {
     it("refuses a query that is not valid, and a router that is not a router", async () => {
         await expect(clients.listClients(ROUTER_ID, { limit: "9999" })).rejects.toThrow();
         await expect(
-            clients.listClients("5f1a2b3c-0000-4000-8000-000000000000", {}, { transport: replies() })
+            clients.listClients(
+                "5f1a2b3c-0000-4000-8000-000000000000",
+                {},
+                { transport: replies() }
+            )
         ).rejects.toMatchObject({ code: "missing" });
     });
 
@@ -281,7 +285,10 @@ describe("what Polaris keeps", () => {
             { online: "offline" },
             { transport: gone, now: NOW + 3_600_000, fresh: true }
         );
-        expect(list.items.map((one) => one.mac)).toEqual(["AA:11:22:33:44:01", "B8:27:EB:00:00:01"]);
+        expect(list.items.map((one) => one.mac)).toEqual([
+            "AA:11:22:33:44:01",
+            "B8:27:EB:00:00:01"
+        ]);
         expect(list.items[0]).toMatchObject({
             online: false,
             firstSeen: "2026-12-16T12:00:00.000Z",

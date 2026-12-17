@@ -64,22 +64,38 @@ describe("guessDevice", () => {
     });
 
     it("takes the system from the class when the name gives only the kind", () => {
-        expect(guessDevice(hints({ classId: "MSFT 5.0", hostName: "Anas-Laptop-Win" }))).toMatchObject({
+        expect(
+            guessDevice(hints({ classId: "MSFT 5.0", hostName: "Anas-Laptop-Win" }))
+        ).toMatchObject({
             os: "Windows"
         });
-        expect(guessDevice(hints({ classId: "android-dhcp-14", hostName: "Galaxy-S23" }))).toMatchObject({
+        expect(
+            guessDevice(hints({ classId: "android-dhcp-14", hostName: "Galaxy-S23" }))
+        ).toMatchObject({
             kind: "phone",
             os: "Android"
         });
     });
 
     it("trusts a maker only when it makes one kind of thing", () => {
-        expect(guessDevice(hints({ vendor: "Brother" }))).toMatchObject({ kind: "printer", basis: "maker" });
-        expect(guessDevice(hints({ vendor: "Raspberry Pi" }))).toMatchObject({ kind: "server", os: "Linux" });
+        expect(guessDevice(hints({ vendor: "Brother" }))).toMatchObject({
+            kind: "printer",
+            basis: "maker"
+        });
+        expect(guessDevice(hints({ vendor: "Raspberry Pi" }))).toMatchObject({
+            kind: "server",
+            os: "Linux"
+        });
         expect(guessDevice(hints({ vendor: "Ubiquiti" }))).toMatchObject({ kind: "network" });
         // Samsung makes phones, TVs and washing machines: nothing is claimed.
-        expect(guessDevice(hints({ vendor: "Samsung" }))).toMatchObject({ kind: "unknown", basis: null });
-        expect(guessDevice(hints({ vendor: "Apple" }))).toMatchObject({ kind: "unknown", model: "Apple" });
+        expect(guessDevice(hints({ vendor: "Samsung" }))).toMatchObject({
+            kind: "unknown",
+            basis: null
+        });
+        expect(guessDevice(hints({ vendor: "Apple" }))).toMatchObject({
+            kind: "unknown",
+            model: "Apple"
+        });
     });
 
     it("does not read a person's name as a device", () => {
@@ -88,6 +104,11 @@ describe("guessDevice", () => {
     });
 
     it("says unknown when there is nothing to go on", () => {
-        expect(guessDevice(hints())).toEqual({ kind: "unknown", os: null, model: null, basis: null });
+        expect(guessDevice(hints())).toEqual({
+            kind: "unknown",
+            os: null,
+            model: null,
+            basis: null
+        });
     });
 });

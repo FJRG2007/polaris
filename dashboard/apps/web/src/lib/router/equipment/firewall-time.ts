@@ -19,7 +19,13 @@ export interface FirewallTime {
     readonly days: readonly WeekDay[];
 }
 
-const UNIT_SECONDS: Readonly<Record<string, number>> = { w: 604_800, d: 86_400, h: 3_600, m: 60, s: 1 };
+const UNIT_SECONDS: Readonly<Record<string, number>> = {
+    w: 604_800,
+    d: 86_400,
+    h: 3_600,
+    m: 60,
+    s: 1
+};
 
 /** A RouterOS duration (`1d2h3m4s`) in seconds, or null when it is not one. */
 export function durationSeconds(value: string | undefined): number | null {
@@ -38,7 +44,9 @@ function secondsOf(text: string): number | null {
 }
 
 export function parseFirewallTime(value: string | undefined): FirewallTime | null {
-    const found = /^([^-,]+)-([^,]+)(?:,(.*))?$/.exec((value ?? "").replace(/\s/g, "").toLowerCase());
+    const found = /^([^-,]+)-([^,]+)(?:,(.*))?$/.exec(
+        (value ?? "").replace(/\s/g, "").toLowerCase()
+    );
     if (!found) return null;
     const from = secondsOf(found[1]!);
     const to = secondsOf(found[2]!);

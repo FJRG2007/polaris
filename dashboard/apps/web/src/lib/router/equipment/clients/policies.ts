@@ -58,7 +58,11 @@ type Addresses = Pick<Held, "clients" | "addressed">;
  * What a member's list entries become. A read that lacked a source says nothing about
  * the addresses it did not find, so those stay: dropping one would lift the policy.
  */
-function addressesNow(found: readonly string[], before: readonly string[], whole: boolean): string[] {
+function addressesNow(
+    found: readonly string[],
+    before: readonly string[],
+    whole: boolean
+): string[] {
     const all = whole ? found : [...new Set([...found, ...before])];
     return all.slice(0, store.MAX_ADDRESSES).sort();
 }
@@ -183,7 +187,8 @@ export async function savePolicy(
             const client = read.clients.find((one) => one.mac === mac);
             if (!client) continue;
             await refuseProtected(client, stored.host);
-            if (policy.restriction.scope !== "destinations") refuseSelf(client, selfIp, parsed.confirmSelf);
+            if (policy.restriction.scope !== "destinations")
+                refuseSelf(client, selfIp, parsed.confirmSelf);
         }
     try {
         const outcome = await commit(parsed.routerId, read, transport, (current) => {
@@ -237,7 +242,9 @@ export async function assignPolicy(
     const client = read.clients.find((one) => one.mac === parsed.mac);
     if (!client) throw new EquipmentRefusal("missing");
     const held = await store.readStore(parsed.routerId);
-    const policy = parsed.policyId ? (held.policies.find((one) => one.id === parsed.policyId) ?? null) : null;
+    const policy = parsed.policyId
+        ? (held.policies.find((one) => one.id === parsed.policyId) ?? null)
+        : null;
     if (parsed.policyId && !policy) throw new EquipmentRefusal("policyMissing");
     if (policy?.limit && !client.ip) throw new EquipmentRefusal("clientNoAddress");
     if (policy) {
@@ -297,7 +304,9 @@ export async function syncAddresses(
  * The scheduler's pass: every router that has devices in a policy, once. A router
  * that does not answer is skipped, and tried again at the next pass.
  */
-export async function syncAllPolicies(transport?: Transport): Promise<{ synced: number; skipped: number }> {
+export async function syncAllPolicies(
+    transport?: Transport
+): Promise<{ synced: number; skipped: number }> {
     let synced = 0;
     let skipped = 0;
     for (const one of await listEquipment()) {

@@ -25,7 +25,9 @@ describe("vendorOf", () => {
         // A block whose first byte has the locally administered bit set is never looked up.
         const listed = (rows: readonly (readonly [string, string])[]) => {
             for (const [name, prefixes] of rows) {
-                const prefix = prefixes.split(" ").find((one) => (Number.parseInt(one.slice(0, 2), 16) & 2) === 0);
+                const prefix = prefixes
+                    .split(" ")
+                    .find((one) => (Number.parseInt(one.slice(0, 2), 16) & 2) === 0);
                 if (prefix) return { name, mac: prefix.padEnd(12, "0") };
             }
             throw new Error("no listed block");

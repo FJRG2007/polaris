@@ -53,7 +53,9 @@ function rows(text) {
 }
 
 const LEGAL = new Set(
-    "inc incorporated co ltd limited llc llp lp gmbh ag sa srl spa sas bv nv ab as oy kg ohg pte pty plc corp corporation company kk bhd sdn tbk ooo zao".split(" ")
+    "inc incorporated co ltd limited llc llp lp gmbh ag sa srl spa sas bv nv ab as oy kg ohg pte pty plc corp corporation company kk bhd sdn tbk ooo zao".split(
+        " "
+    )
 );
 
 /** One maker registers many blocks under many spellings; the screen names the brand. */

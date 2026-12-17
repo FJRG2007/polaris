@@ -74,38 +74,62 @@ function fromClass(classId: string): DeviceGuess | null {
 const NAMES: readonly (readonly [RegExp, DeviceGuess])[] = [
     [/iphone/i, guess("phone", "name", "iOS", "iPhone")],
     [/ipad/i, guess("tablet", "name", "iOS", "iPad")],
-    [/macbook|imac|mac-?mini|mac-?studio|(^|[-_ ])(mbp|mba)\b/i, guess("computer", "name", "macOS", "Mac")],
+    [
+        /macbook|imac|mac-?mini|mac-?studio|(^|[-_ ])(mbp|mba)\b/i,
+        guess("computer", "name", "macOS", "Mac")
+    ],
     [/apple-?tv|appletv/i, guess("tv", "name", null, "Apple TV")],
     [/homepod/i, guess("speaker", "name", null, "HomePod")],
     [/^(desktop|laptop|win|pc)-[a-z0-9]{5,}/i, guess("computer", "name", "Windows")],
     [/galaxy-?tab/i, guess("tablet", "name", "Android", "Galaxy Tab")],
-    [/galaxy|pixel|redmi|oneplus|oppo|realme|poco|huawei-?p|android/i, guess("phone", "name", "Android")],
+    [
+        /galaxy|pixel|redmi|oneplus|oppo|realme|poco|huawei-?p|android/i,
+        guess("phone", "name", "Android")
+    ],
     [/playstation|^ps[45]\b|^ps[45]-/i, guess("console", "name", null, "PlayStation")],
     [/xbox/i, guess("console", "name", null, "Xbox")],
     [/nintendo|^switch\b/i, guess("console", "name", null, "Nintendo")],
     [/steam-?deck/i, guess("console", "name", "Linux", "Steam Deck")],
     [/chromecast|google-?home|nest-?(mini|hub|audio)|echo|alexa|sonos/i, guess("speaker", "name")],
-    [/bravia|roku|fire-?tv|firestick|webos|smart-?tv|^tv\b|-tv$|samsung-?tv|tizen/i, guess("tv", "name")],
-    [/printer|laserjet|officejet|deskjet|epson|brother|canon|^hp[0-9a-f]{6}|^npi[0-9a-f]{6}/i, guess("printer", "name")],
+    [
+        /bravia|roku|fire-?tv|firestick|webos|smart-?tv|^tv\b|-tv$|samsung-?tv|tizen/i,
+        guess("tv", "name")
+    ],
+    [
+        /printer|laserjet|officejet|deskjet|epson|brother|canon|^hp[0-9a-f]{6}|^npi[0-9a-f]{6}/i,
+        guess("printer", "name")
+    ],
     [/cam(era)?\b|ipcam|reolink|hikvision|dahua|amcrest|doorbell|^ring-/i, guess("camera", "name")],
     [/raspberr|^rpi/i, guess("server", "name", "Linux", "Raspberry Pi")],
     [/^nas\b|[-_ ]nas\b|synology|diskstation|qnap|unraid|truenas/i, guess("server", "name")],
-    [/^esp(8266|32|[-_]?[0-9a-f]{4,})|tasmota|shelly|wled|homeassistant|^wiz|tuya|sonoff|zigbee/i, guess("iot", "name")],
+    [
+        /^esp(8266|32|[-_]?[0-9a-f]{4,})|tasmota|shelly|wled|homeassistant|^wiz|tuya|sonoff|zigbee/i,
+        guess("iot", "name")
+    ],
     [/ubuntu|debian|fedora|archlinux|linux/i, guess("computer", "name", "Linux")]
 ];
 
 /** Makers that make one kind of thing, matched against the registry's short name. */
 const MAKERS: readonly (readonly [RegExp, DeviceGuess])[] = [
-    [/^(brother|canon|epson|lexmark|xerox|ricoh|kyocera|konica|oki |zebra|sharp printer)/i, guess("printer", "maker")],
+    [
+        /^(brother|canon|epson|lexmark|xerox|ricoh|kyocera|konica|oki |zebra|sharp printer)/i,
+        guess("printer", "maker")
+    ],
     [/^sony interactive/i, guess("console", "maker", null, "PlayStation")],
     [/^nintendo/i, guess("console", "maker", null, "Nintendo")],
     [/^(roku|vizio|tcl|hisense)/i, guess("tv", "maker")],
     [/^(sonos|bose)/i, guess("speaker", "maker")],
     [/^(hikvision|dahua|reolink|axis comm|amcrest|wyze|arlo|eufy)/i, guess("camera", "maker")],
-    [/^(espressif|tuya|shelly|allterco|sonoff|itead|ihome|lifx|philips lighting|signify|ecobee|tp-?link smart|ring)/i, guess("iot", "maker")],
+    [
+        /^(espressif|tuya|shelly|allterco|sonoff|itead|ihome|lifx|philips lighting|signify|ecobee|tp-?link smart|ring)/i,
+        guess("iot", "maker")
+    ],
     [/^raspberry pi/i, guess("server", "maker", "Linux", "Raspberry Pi")],
     [/^(synology|qnap|western digital|asustor)/i, guess("server", "maker")],
-    [/^(ubiquiti|mikrotik|netgear|tp-?link|cisco|zyxel|d-link|aruba|ruckus|juniper|fortinet|avm|draytek|engenius)/i, guess("network", "maker")],
+    [
+        /^(ubiquiti|mikrotik|netgear|tp-?link|cisco|zyxel|d-link|aruba|ruckus|juniper|fortinet|avm|draytek|engenius)/i,
+        guess("network", "maker")
+    ],
     [/^(dell|lenovo|asus|acer|msi|gigabyte|intel|framework)/i, guess("computer", "maker")],
     [/^apple/i, guess("unknown", "maker", null, "Apple")]
 ];
@@ -121,6 +145,8 @@ export function guessDevice(hints: DeviceHints): DeviceGuess {
     }
     if (fromDhcp) return fromDhcp;
     if (named) return named;
-    const maker = hints.vendor ? (MAKERS.find(([pattern]) => pattern.test(hints.vendor!))?.[1] ?? null) : null;
+    const maker = hints.vendor
+        ? (MAKERS.find(([pattern]) => pattern.test(hints.vendor!))?.[1] ?? null)
+        : null;
     return maker ?? NONE;
 }
