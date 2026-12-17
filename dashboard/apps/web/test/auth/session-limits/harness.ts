@@ -42,6 +42,8 @@ function makeWorld() {
         signIn: { method: "password", secondFactor: null as string | null, authorizedBy: null },
         settings: new Map<string, string>(),
         accountLimits: null as unknown,
+        sessionMaxMinutes: 0,
+        realRisk: false,
         orgLimits: [] as unknown[],
         audits: [] as Array<{ action: string; targetId?: string }>,
         notices: [] as string[]
@@ -70,6 +72,8 @@ export function resetWorld(): void {
     world.signIn = { method: "password", secondFactor: null, authorizedBy: null };
     world.settings.clear();
     world.accountLimits = null;
+    world.sessionMaxMinutes = 0;
+    world.realRisk = false;
     world.orgLimits = [];
     world.audits.length = 0;
     world.notices.length = 0;
@@ -217,7 +221,7 @@ export const prisma = {
             phones: [],
             security: {
                 idleLockMinutes: 0,
-                sessionMaxMinutes: 0,
+                sessionMaxMinutes: world.sessionMaxMinutes,
                 requireLoginApproval: false,
                 pinHash: null,
                 bindSessionsToClient: true,
@@ -228,7 +232,10 @@ export const prisma = {
         })
     },
     userSecurity: {
-        findUnique: async () => ({ sessionLimits: world.accountLimits })
+        findUnique: async () => ({
+            sessionLimits: world.accountLimits,
+            sessionMaxMinutes: world.sessionMaxMinutes
+        })
     },
     session: {
         findUnique: async ({ where }: { where: { id: string } }) =>

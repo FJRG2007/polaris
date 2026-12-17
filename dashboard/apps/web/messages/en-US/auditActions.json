@@ -109,6 +109,7 @@
     "account.session-limits.updated": "Changed the session limits",
     "account.session.compromised": "Ended a session that looked stolen",
     "account.session.device-bound": "Bound to the browser's key ({via}, {alg})",
+    "account.session.expired": "A session reached its time limit",
     "account.session.limit-ended": "Ended a session to stay within the limit",
     "account.session.phone-proven": "Confirmed a session with the phone",
     "account.session.pinned": "Pinned a session",

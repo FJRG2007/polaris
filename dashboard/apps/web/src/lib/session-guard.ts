@@ -42,6 +42,7 @@ import {
     judgeSessionRisk,
     noteDeviceMarks,
     openSessionRisk,
+    standingCeiling,
     type RiskVerdict
 } from "@/lib/session-risk/engine";
 import {
@@ -481,12 +482,25 @@ export async function guardSession({
     //    window, a new device) - only ever shorter, never past the profile.
     const ceilingMinutes = shorterCeiling(
         sessionCeilingMinutes(settings?.sessionMaxMinutes ?? 0, profile, sessionCreatedAt),
-        state?.risk?.ceilingMinutes
+        state?.risk ? await standingCeiling(state.risk, sessionCreatedAt) : null
     );
     if (ceilingMinutes > 0) {
         const expiresAt = sessionCreatedAt.getTime() + ceilingMinutes * 60_000;
         if (now >= expiresAt) {
-            await revokeSession(sessionId, "expired");
+            if (await revokeSession(sessionId, "expired")) {
+                await recordAudit({
+                    actorId: userId,
+                    action: "account.session.expired",
+                    targetType: "session",
+                    targetId: sessionId,
+                    metadata: {
+                        sessionMinutes: ceilingMinutes,
+                        level: state?.risk?.level ?? null,
+                        reasons: state?.risk?.reasons ?? [],
+                        policy: state?.risk?.policyReasons ?? []
+                    }
+                });
+            }
             return { ok: false, redirect: "/oauth/login?expired=1" };
         }
     }
