@@ -228,9 +228,9 @@ function endsAfter(a: Date | null, b: Date | null): boolean {
  * date has passed - to be put back then, since a row holds a single end date.
  */
 export function joined(
-    held: { actions: string; expiresAt: Date | null; note: string | null; } | null,
-    invite: { actions: string; expiresAt: Date | null; note: string | null; }
-): { row: Reach & { note: string | null; }; after: Reach | null; } {
+    held: { actions: string; expiresAt: Date | null; note: string | null } | null,
+    invite: { actions: string; expiresAt: Date | null; note: string | null }
+): { row: Reach & { note: string | null }; after: Reach | null } {
     const offered = decodeActions(invite.actions);
     if (!held) {
         const row = { actions: offered, expiresAt: invite.expiresAt, note: invite.note };
@@ -415,6 +415,7 @@ export async function listOpenInvites(userId: string): Promise<OpenInvite[]> {
         sender: people.get(row.createdById) ?? ""
     }));
 }
+
 /**
  * Where one invitation stands for the account looking at it:
  *
@@ -476,7 +477,7 @@ function sameActions(stored: string, wanted: string | null): boolean {
  */
 export async function restoreDriveInviteRemainders(
     now: Date = new Date()
-): Promise<{ restored: number; more: boolean; }> {
+): Promise<{ restored: number; more: boolean }> {
     const due = await prisma.driveInvite.findMany({
         where: { afterActions: { not: null }, afterFrom: { lte: now } },
         orderBy: { afterFrom: "asc" },
@@ -542,6 +543,7 @@ export async function restoreDriveInviteRemainders(
     }
     return { restored, more: due.length === RESTORE_BATCH };
 }
+
 /** What the landing page says about one invitation, with the address masked. */
 export interface InviteLanding {
     readonly maskedEmail: string;
