@@ -165,6 +165,15 @@ export async function revokeInvite(connectionId: string, inviteId: string): Prom
     return done.count > 0;
 }
 
+/** Whether an invitation on this connection has become a share. */
+export async function inviteClaimed(connectionId: string, inviteId: string): Promise<boolean> {
+    const row = await prisma.driveInvite.findFirst({
+        where: { id: inviteId, connectionId, claimedAt: { not: null } },
+        select: { id: true }
+    });
+    return row !== null;
+}
+
 /** The access rule this account already has on the invited item, while it applies. */
 async function standingRule(connectionId: string, path: string, userId: string) {
     const row = await prisma.driveAcl.findFirst({

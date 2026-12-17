@@ -1102,6 +1102,7 @@
         "inviteLink": "Enlace",
         "inviteSaved": "Invitación guardada. Copia el enlace.",
         "waiting": "Esperando acceso",
+        "alreadyAccepted": "Ya la ha aceptado. Quita su acceso desde la lista.",
         "withdraw": "Retirar",
         "withdrawNamed": "Retirar invitación de {name}",
         "blocked": "Bloqueado",

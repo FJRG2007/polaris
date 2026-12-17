@@ -1102,6 +1102,7 @@
         "inviteLink": "Invitation link",
         "inviteSaved": "Invitation saved. Copy the link below.",
         "waiting": "Waiting for sign-in",
+        "alreadyAccepted": "They already accepted it. Remove their access from the list.",
         "withdraw": "Withdraw",
         "withdrawNamed": "Withdraw invitation for {name}",
         "blocked": "Blocked",

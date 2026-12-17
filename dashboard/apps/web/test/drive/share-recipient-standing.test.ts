@@ -41,7 +41,9 @@ vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: vi.fn() }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/drive-acl-service", () => ({ listDriveAcls: vi.fn() }));
 vi.mock("@/lib/drive-authz", () => ({ canManageDriveConnection: async () => state.manages }));
-vi.mock("@/lib/drive-invites", () => ({}));
+const revokeInvite = vi.fn(async () => true);
+const inviteClaimed = vi.fn(async () => false);
+vi.mock("@/lib/drive-invites", () => ({ revokeInvite, inviteClaimed }));
 vi.mock("@/lib/drive-sharing", () => ({}));
 vi.mock("@/lib/external-sharing", () => ({
     SharingBlockedError: class extends Error {},
@@ -49,8 +51,9 @@ vi.mock("@/lib/external-sharing", () => ({
     judgeRecipients
 }));
 
-const { findSharePeopleAction, myShareGroupsAction } =
-    await import("@/app/(app)/drive/sharing-actions");
+const { findSharePeopleAction, myShareGroupsAction, revokeInviteAction } = await import(
+    "@/app/(app)/drive/sharing-actions"
+);
 
 const PLAIN = [
     { id: "member", name: "Mia" },
@@ -96,4 +99,14 @@ it("says nothing on a drive no organization governs, or with no item named", asy
     expect((await findSharePeopleAction("someone")).results).toEqual(PLAIN);
     expect((await findSharePeopleAction("someone", "container:x")).results).toEqual(PLAIN);
     expect(judgeRecipients).not.toHaveBeenCalled();
+});
+
+it("says so when the invitation being withdrawn was already accepted", async () => {
+    expect(await revokeInviteAction(CONNECTION, "invite-1")).toEqual({});
+    revokeInvite.mockResolvedValue(false);
+    expect(await revokeInviteAction(CONNECTION, "invite-1")).toEqual({});
+    inviteClaimed.mockResolvedValue(true);
+    expect(await revokeInviteAction(CONNECTION, "invite-1")).toEqual({
+        error: "peopleShare.alreadyAccepted"
+    });
 });

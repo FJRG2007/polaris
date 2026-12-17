@@ -42,7 +42,7 @@ import type {
 import { recordAudit } from "@/lib/audit-service";
 import { listDriveAcls } from "@/lib/drive-acl-service";
 import { canManageDriveConnection } from "@/lib/drive-authz";
-import { inviteByEmail, listItemInvites, revokeInvite } from "@/lib/drive-invites";
+import { inviteByEmail, inviteClaimed, listItemInvites, revokeInvite } from "@/lib/drive-invites";
 import {
     DEFAULT_EXTERNAL_SHARING_LEVEL,
     inviteByEmailInputSchema,
@@ -329,8 +329,12 @@ export async function revokeInviteAction(
             ...(await auditOrg(connectionId)),
             metadata: { inviteId }
         });
+        return {};
     }
-    return {};
+    // Gone already is what was asked for; accepted meanwhile is not.
+    return (await inviteClaimed(connectionId, inviteId))
+        ? { error: (await getTranslations("drive"))("peopleShare.alreadyAccepted") }
+        : {};
 }
 
 /** Take a share back. */
@@ -449,27 +453,31 @@ export async function listItemSharesAction(
         ...orgs.map((row) => [`org:${row.id}`, row.name] as const)
     ]);
 
-    const principals = grants.map((grant): SharePrincipal => ({
-        type:
-            grant.principalType === "group" || grant.principalType === "org"
-                ? grant.principalType
-                : "user",
-        id: grant.principalId
-    }));
+    const principals = grants.map(
+        (grant): SharePrincipal => ({
+            type:
+                grant.principalType === "group" || grant.principalType === "org"
+                    ? grant.principalType
+                    : "user",
+            id: grant.principalId
+        })
+    );
     const blocked = await blockedAudiences(
         principals.map((principal) => ({ governor, principal }))
     );
-    const people = grants.map((grant, index): ItemShare => ({
-        grantId: grant.id,
-        type: principals[index]?.type ?? "user",
-        id: grant.principalId,
-        name:
-            names.get(`${grant.principalType}:${grant.principalId}`) ??
-            "Someone who is no longer here",
-        role: shareRoleOf(grant.actions),
-        expiresAt: grant.expiresAt?.toISOString() ?? null,
-        blocked: (blocked[index] ?? null) !== null
-    }));
+    const people = grants.map(
+        (grant, index): ItemShare => ({
+            grantId: grant.id,
+            type: principals[index]?.type ?? "user",
+            id: grant.principalId,
+            name:
+                names.get(`${grant.principalType}:${grant.principalId}`) ??
+                "Someone who is no longer here",
+            role: shareRoleOf(grant.actions),
+            expiresAt: grant.expiresAt?.toISOString() ?? null,
+            blocked: (blocked[index] ?? null) !== null
+        })
+    );
     return { people, invites, context };
 }
 /** What has been shared with this account, for the Shared with me screen. */
