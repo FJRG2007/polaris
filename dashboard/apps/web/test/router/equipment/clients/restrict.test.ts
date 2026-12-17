@@ -145,7 +145,7 @@ describe("restricting a device", () => {
             .filter((one) => one.method === "PUT" && one.url.includes("/ip/firewall/address-list"))
             .map((one) => JSON.parse(one.body ?? "{}") as Record<string, string>);
         expect(ranges.map((one) => one.address)).toEqual([
-            "10.0.0.0/8",
+            "10.0.0.0/8", // enigma:allow-private-value - RFC 1918 range
             "172.16.0.0/12",
             "192.168.0.0/16"
         ]);
@@ -264,7 +264,7 @@ describe("what the list says about a device", () => {
                 ".id": "*1",
                 chain: "prerouting",
                 "src-mac-address": PC,
-                "dst-address": "10.0.0.0/8",
+                "dst-address": "10.0.0.0/8", // enigma:allow-private-value - RFC 1918 range
                 action: "accept",
                 comment: `polaris:client:allow:${PC}:0`
             },

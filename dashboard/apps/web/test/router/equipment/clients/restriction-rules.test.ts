@@ -331,7 +331,7 @@ describe("the address list shared with the WAN plan", () => {
 
     it("is never emptied of a device's entries by the WAN plan's apply, nor of the WAN's by ours", () => {
         const current: reconcile.CurrentState = new Map([
-            [LIST, [entry("client:pm:abc:AA:11:22:33:44:01"), entry("wan:local:10.0.0.0/8")]]
+            [LIST, [entry("client:pm:abc:AA:11:22:33:44:01"), entry("wan:local:10.0.0.0/8")]] // enigma:allow-private-value - RFC 1918 range
         ]);
         const wan: reconcile.DesiredState = {
             menus: [LIST],
@@ -344,7 +344,7 @@ describe("the address list shared with the WAN plan", () => {
         const removed = reconcile
             .diff(wan, current)
             .map((op) => (op.kind === "remove" ? op.before.comment : ""));
-        expect(removed).toEqual(["polaris:wan:local:10.0.0.0/8"]);
+        expect(removed).toEqual(["polaris:wan:local:10.0.0.0/8"]); // enigma:allow-private-value - RFC 1918 range
         const ours = rules.desiredRules(current, [], { policies: [], members: {} });
         const gone = reconcile
             .diff(ours, current)

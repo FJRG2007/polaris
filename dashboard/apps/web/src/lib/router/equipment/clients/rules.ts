@@ -24,24 +24,20 @@
  */
 
 import { macOf } from "./merge";
-import {
+import { DAYS, type Day, type Limit, type Restriction, type Schedule } from "./shapes";
+import type { PolicyStore } from "./policy-store";
+import { clockText, parseFirewallTime } from "../firewall-time";
+import { ownedKey, type CurrentState, type DesiredState, type OwnedRecord } from "../reconcile";
+
+export {
     DAYS,
     limitSchema,
     LIMIT_MBPS,
     MAX_DESTINATIONS,
     restrictionSchema,
-    scheduleSchema,
-    type Day,
-    type Limit,
-    type Restriction,
-    type Schedule
+    scheduleSchema
 } from "./shapes";
-
-export { DAYS, limitSchema, LIMIT_MBPS, MAX_DESTINATIONS, restrictionSchema, scheduleSchema };
-export type { Day, Limit, Restriction, Schedule };
-import type { PolicyStore } from "./policy-store";
-import { clockText, parseFirewallTime } from "../firewall-time";
-import { ownedKey, type CurrentState, type DesiredState, type OwnedRecord } from "../reconcile";
+export type { Day, Limit, Restriction, Schedule } from "./shapes";
 
 export const RAW = "/ip/firewall/raw";
 export const QUEUE = "/queue/simple";
@@ -70,7 +66,7 @@ export const MAX_RAW_RULES = 1024;
 export const MAX_QUEUES = 256;
 
 /** The ranges that are the local network: what an "internet only" restriction leaves open. */
-export const PRIVATE_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] as const;
+export const PRIVATE_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] as const; // enigma:allow-private-value - RFC 1918 range
 const PREFIX = "client:";
 const blockKey = (mac: string) => `${PREFIX}block:${mac}`;
 const limitKey = (mac: string) => `${PREFIX}limit:${mac}`;
