@@ -7,7 +7,6 @@
  * Node runtime because Prisma and the drivers need it.
  */
 
-import { headers } from "next/headers";
 import { baseName } from "@polaris/core";
 import { mimeForName, untrustedFileHeaders } from "@/lib/mime";
 import { pipeThenDispose } from "@/lib/drive-stream";
@@ -16,11 +15,10 @@ import { getDriverForConnection } from "@/lib/storage-service";
 import { logShareAccess, registerDownload, resolveWithinShare } from "@/lib/share-service";
 import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { drawsItsOwnFrame } from "@/lib/drive-thumbnail-kind";
+import { planRead, validatorHeaders, validatorsOf } from "@/lib/http-range";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const RANGE = /^bytes=(\d+)-(\d*)$/;
 
 export async function GET(
     request: Request,
@@ -69,9 +67,33 @@ export async function GET(
         const stat = await driver.stat(target);
         if (stat.kind !== "file") return deny(400, "not_a_file");
 
-        // Count the download atomically before streaming; if the cap was hit by a
-        // concurrent request this returns false and we serve nothing.
-        if (!frame) {
+        const validators = validatorsOf(stat.size, stat.modifiedAt);
+        const plan = planRead(
+            request.headers.get("range"),
+            request.headers.get("if-range"),
+            Number(stat.size),
+            validators
+        );
+        if (plan.kind === "unsatisfiable") {
+            return new Response(null, {
+                status: 416,
+                headers: { "content-range": `bytes */${stat.size}`, "cache-control": "no-store" }
+            });
+        }
+
+        // A later part of a file played in the preview is the same open being
+        // seeked, not another download: counting each drag of the bar filled the
+        // log with one "download" per seek. Only on a link with no cap and only
+        // for a preview - on a capped link or an attachment every read counts,
+        // or asking for "bytes=1-" would be a way around the cap.
+        const continuing =
+            inline &&
+            share.maxDownloads === null &&
+            plan.kind === "partial" &&
+            plan.range.from > 0;
+        if (!frame && !continuing) {
+            // Count the download atomically before streaming; if the cap was hit
+            // by a concurrent request this returns false and we serve nothing.
             if (!(await registerDownload(share.id))) return deny(410, "exhausted");
             await logShareAccess({
                 shareId: share.id,
@@ -82,7 +104,6 @@ export async function GET(
             });
         }
 
-        const headerStore = await headers();
         const contentType =
             stat.mime ?? mimeForName(baseName(target)) ?? "application/octet-stream";
         const responseHeaders = new Headers({
@@ -91,20 +112,18 @@ export async function GET(
             // HTML file previewed inline would run its script on this origin.
             ...untrustedFileHeaders(contentType),
             "accept-ranges": "bytes",
+            ...validatorHeaders(validators),
             // Says "this download has started" to the page that asked for it - see
             // `download-ticket`. Nothing at all when no ticket was sent.
             ...downloadTicketHeaders(request),
             "content-disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(baseName(target))}`
         });
 
-        const rangeHeader = headerStore.get("range");
-        const match = rangeHeader ? RANGE.exec(rangeHeader) : null;
-        if (match && driver.capabilities.randomRead) {
-            const start = Number(match[1]);
-            const end = match[2] ? Number(match[2]) : Number(stat.size) - 1;
-            const stream = await driver.readStream(target, { start, end });
-            responseHeaders.set("content-range", `bytes ${start}-${end}/${stat.size}`);
-            responseHeaders.set("content-length", String(end - start + 1));
+        if (plan.kind === "partial" && driver.capabilities.randomRead) {
+            const { from, to } = plan.range;
+            const stream = await driver.readStream(target, { start: from, end: to });
+            responseHeaders.set("content-range", `bytes ${from}-${to}/${stat.size}`);
+            responseHeaders.set("content-length", String(to - from + 1));
             // The stream owns the driver's lifetime now; dispose when it ends.
             disposed = true;
             return new Response(pipeThenDispose(stream, driver), {

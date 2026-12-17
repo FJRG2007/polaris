@@ -26,6 +26,7 @@
  */
 
 import { dropAllSnapshots } from "@/lib/snapshot-cache";
+import { dropStills } from "@/lib/drive/video-still";
 import { dropMailCache } from "@/lib/mailbox/mail-cache";
 import { dropChatStore } from "@/lib/chat/offline/chat-cache";
 import { dropOfflineStore } from "@/lib/offline/app-writes";
@@ -52,6 +53,7 @@ export { ACCOUNT_MARKER_KEY };
 /** Forget everything this browser kept for the account it was acting as. */
 export async function forgetAccountTraces(): Promise<void> {
     dropAllSnapshots();
+    dropStills();
     try {
         const doomed: string[] = [];
         for (let index = 0; index < window.localStorage.length; index += 1) {

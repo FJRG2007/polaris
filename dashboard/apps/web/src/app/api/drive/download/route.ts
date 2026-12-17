@@ -12,11 +12,10 @@ import { sessionCan } from "@/lib/session";
 import { baseName, normalizeRelPath } from "@polaris/core";
 import { requireDriveDriver, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
 import { downloadTicketCookie, validDownloadTicket } from "@/lib/download-ticket";
+import { planRead, validatorHeaders, validatorsOf } from "@/lib/http-range";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const RANGE = /^bytes=(\d+)-(\d*)$/;
 
 /** The audit action a read of a file is recorded under. */
 function readAction(
@@ -83,26 +82,50 @@ export async function GET(request: Request): Promise<Response> {
         // still recorded, under their own actions that neither the feed nor
         // Recent lists, so what the caller asks for never decides whether a
         // read leaves a record.
-        const start = Number(RANGE.exec(request.headers.get("range") ?? "")?.[1] ?? 0);
+        const rangeHeader = request.headers.get("range");
+        const validators = validatorsOf(stat.size, stat.modifiedAt);
+        const plan = planRead(
+            rangeHeader,
+            request.headers.get("if-range"),
+            Number(stat.size),
+            validators
+        );
+        if (plan.kind === "unsatisfiable") {
+            return new Response(null, {
+                status: 416,
+                headers: { "content-range": `bytes */${stat.size}`, "cache-control": "no-store" }
+            });
+        }
+        const start = plan.kind === "partial" ? plan.range.from : 0;
+        const continuing = start > 0;
         const thumbnail = inline && url.searchParams.get("purpose") === "thumbnail";
         const preload = inline && url.searchParams.get("purpose") === "preload";
-        await recordAudit({
+        const note = recordAudit({
             actorId: user.id,
-            action: readAction(inline, thumbnail, start > 0, preload),
+            action: readAction(inline, thumbnail, continuing, preload),
             targetType: "connection",
             targetId: connectionId,
             metadata: {
                 path,
                 size: stat.size.toString(),
-                ...(start > 0
+                ...(continuing
                     ? { from: String(start), disposition: inline ? "inline" : "attachment" }
                     : {})
             }
         });
+        // A player's first byte and every seek waited on this write before the
+        // file was opened. Only a download proper is held for its record; a view
+        // is written alongside the read, and one that fails is logged.
+        if (inline || continuing) {
+            void note.catch((error: unknown) => console.warn("drive: a read was not recorded:", error));
+        } else {
+            await note;
+        }
         const contentType = stat.mime ?? mimeForName(baseName(path)) ?? "application/octet-stream";
         const headers = new Headers({
             "content-type": contentType,
             "accept-ranges": "bytes",
+            ...validatorHeaders(validators),
             "content-disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(baseName(path))}`,
             ...untrustedFileHeaders(contentType)
         });
@@ -113,14 +136,11 @@ export async function GET(request: Request): Promise<Response> {
         const ticket = url.searchParams.get("dl");
         if (validDownloadTicket(ticket)) headers.append("set-cookie", downloadTicketCookie(ticket));
 
-        const rangeHeader = request.headers.get("range");
-        const match = rangeHeader ? RANGE.exec(rangeHeader) : null;
-        if (match && driver.capabilities.randomRead) {
-            const start = Number(match[1]);
-            const end = match[2] ? Number(match[2]) : Number(stat.size) - 1;
-            const stream = await driver.readStream(path, { start, end });
-            headers.set("content-range", `bytes ${start}-${end}/${stat.size}`);
-            headers.set("content-length", String(end - start + 1));
+        if (plan.kind === "partial" && driver.capabilities.randomRead) {
+            const { from, to } = plan.range;
+            const stream = await driver.readStream(path, { start: from, end: to });
+            headers.set("content-range", `bytes ${from}-${to}/${stat.size}`);
+            headers.set("content-length", String(to - from + 1));
             streaming = true;
             return new Response(pipeThenDispose(stream, driver), { status: 206, headers });
         }

@@ -33,10 +33,11 @@ import {
 } from "../driver.js";
 
 const SMB_CAPABILITIES: StorageDriverCapabilities = {
-    // The pure-JS client streams whole files reliably; byte-range reads and offset
-    // writes are left off until proven against real servers, so downloads fetch
-    // the whole object and uploads always start fresh.
-    randomRead: false,
+    // The client reads at an offset (`start`/`end` on `createReadStream` become
+    // the SMB2 READ offset and length), so a seek costs the bytes asked for and
+    // not the file from its first byte. Offset writes stay off: uploads always
+    // start fresh.
+    randomRead: true,
     randomWrite: false,
     move: true,
     usage: false,
@@ -85,7 +86,10 @@ interface SmbStat {
 export interface SmbSession {
     readdir(path: string, options: { stats: true }): Promise<SmbStat[] | SmbStat[][]>;
     stat(path: string): Promise<SmbStat>;
-    createReadStream(path: string): Promise<Readable>;
+    createReadStream(
+        path: string,
+        options?: { start?: number; end?: number }
+    ): Promise<Readable>;
     createWriteStream(path: string): Promise<Writable>;
     mkdir(path: string): Promise<void>;
     rmdir(path: string): Promise<void>;
@@ -236,8 +240,11 @@ export class SmbDriver implements StorageDriver {
         }
     }
 
-    public async readStream(path: string, _range?: ReadRange): Promise<ReadableStream<Uint8Array>> {
-        const nodeStream = await this.c().createReadStream(this.smbPath(normalizeRelPath(path)));
+    public async readStream(path: string, range?: ReadRange): Promise<ReadableStream<Uint8Array>> {
+        const abs = this.smbPath(normalizeRelPath(path));
+        const nodeStream = range
+            ? await this.c().createReadStream(abs, { start: range.start, end: range.end })
+            : await this.c().createReadStream(abs);
         // When a client aborts a download mid-stream, the SMB library tears down the
         // file handle and can emit STATUS_FILE_CLOSED as an 'error' AFTER the web
         // stream has already removed its own listener. With no listener that becomes
