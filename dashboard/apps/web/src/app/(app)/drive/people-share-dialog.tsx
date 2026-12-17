@@ -1,41 +1,62 @@
 "use client";
 
 /**
- * Giving a file or folder to somebody on this instance.
+ * Giving a file or folder to somebody on this instance: a person, a group, a
+ * whole organization, or an address that has no account yet.
  *
  * The other share dialog mints a link for whoever holds it; this one names
- * people, which is the one somebody reaches for first and the only one that
+ * recipients, which is the one somebody reaches for first and the only one that
  * works when what is being shared should stay inside the instance. They are kept
  * apart rather than tabbed together because the questions have nothing in common
  * - a link asks about passwords, download caps and which countries may open it,
- * a person asks who and whether they may change it.
+ * a recipient asks who and whether they may change it.
+ *
+ * What the owning organization's sharing level forbids is switched off here with
+ * the reason beside it, never offered and then refused - and the server asks the
+ * same question again, because this screen is not what decides.
  *
  * Who already holds the item is listed underneath, because "who can see this"
  * is the question people actually open a share dialog to answer, and a dialog
  * that only ever adds leaves them guessing.
  */
 
+import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { ItemShare } from "./sharing-types";
-import { DRIVE_GRANT_NOTE_MAX } from "@polaris/core";
-import { Loader2, Trash2, Users } from "lucide-react";
+import type { ItemShare, PendingInvite, ShareContext } from "./sharing-types";
+import {
+    DEFAULT_EXTERNAL_SHARING_LEVEL,
+    DRIVE_GRANT_NOTE_MAX,
+    DRIVE_SHARE_PRESETS,
+    sharingLevelAllows,
+    type FoundOrg
+} from "@polaris/core";
+import { Building2, Loader2, Mail, ShieldAlert, Trash2, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ExpirySelect } from "@/components/expiry-select";
 import { useDisplayFormat } from "@/components/display-format";
 import type { DriveShareRole, SharePerson } from "@/lib/drive-sharing";
 import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
-import { findSharePeopleAction, shareItemAction, stopSharingAction } from "./sharing-actions";
+import { OrgPicker } from "./org-picker";
+import {
+    findSharePeopleAction,
+    inviteByEmailAction,
+    revokeInviteAction,
+    shareItemAction,
+    stopSharingAction
+} from "./sharing-actions";
 import {
     Badge,
     Button,
+    CopyButton,
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
     Input,
+    SegmentedControl,
     Select
 } from "@polaris/ui";
 import * as polls from "./drive-reads";
@@ -47,17 +68,29 @@ export interface PeopleShareTarget {
     isDir: boolean;
 }
 
-const ROLE_OPTIONS = [
-    { value: "viewer", label: "roles.viewer" },
-    { value: "editor", label: "roles.editor" }
-] as const satisfies readonly { value: DriveShareRole; label: NamespaceKey<"drive"> }[];
+type Kind = "people" | "org" | "email";
+
+const PRESET_LABELS = {
+    view: "peopleShare.presets.view",
+    add: "peopleShare.presets.add",
+    together: "peopleShare.presets.together"
+} as const satisfies Record<(typeof DRIVE_SHARE_PRESETS)[number]["id"], NamespaceKey<"drive">>;
+
+const PRESET_HINTS = {
+    view: "peopleShare.presetHints.view",
+    add: "peopleShare.presetHints.add",
+    together: "peopleShare.presetHints.together"
+} as const satisfies Record<(typeof DRIVE_SHARE_PRESETS)[number]["id"], NamespaceKey<"drive">>;
 
 /** What a grant made outside this dialog reads as, so nothing is rounded up. */
 const ROLE_LABELS = {
     viewer: "roles.viewer",
+    contributor: "roles.contributor",
     editor: "roles.editor",
     custom: "roles.custom"
 } as const satisfies Record<DriveShareRole | "custom", NamespaceKey<"drive">>;
+
+const OPEN: ShareContext = { orgId: null, orgName: null, level: DEFAULT_EXTERNAL_SHARING_LEVEL };
 
 export function PeopleShareDialog({
     target,
@@ -71,13 +104,19 @@ export function PeopleShareDialog({
 }) {
     const t = useTranslations("drive");
     const format = useDisplayFormat();
+    const [kind, setKind] = useState<Kind>("people");
     const [picked, setPicked] = useState<readonly PickedPerson[]>([]);
+    const [pickedOrg, setPickedOrg] = useState<FoundOrg | null>(null);
+    const [email, setEmail] = useState("");
+    const [inviteUrl, setInviteUrl] = useState<string | null>(null);
     const [groups, setGroups] = useState<SharePerson[]>([]);
     const [groupId, setGroupId] = useState("");
     const [role, setRole] = useState<DriveShareRole>("viewer");
     const [note, setNote] = useState("");
     const [expiresAt, setExpiresAt] = useState("");
     const [holders, setHolders] = useState<ItemShare[] | null>(null);
+    const [invites, setInvites] = useState<PendingInvite[]>([]);
+    const [context, setContext] = useState<ShareContext>(OPEN);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +127,8 @@ export function PeopleShareDialog({
         if (connectionId === undefined || path === undefined) return;
         const result = await polls.itemShares(connectionId, path);
         setHolders(result.people);
+        setInvites(result.invites);
+        setContext(result.context);
         if (result.error) setError(result.error);
     }, [connectionId, path]);
 
@@ -96,11 +137,18 @@ export function PeopleShareDialog({
             setHolders(null);
             return;
         }
+        // A dialog opens empty: nothing from the last item it was opened for.
+        setKind("people");
         setPicked([]);
+        setPickedOrg(null);
+        setEmail("");
+        setInviteUrl(null);
         setGroupId("");
         setRole("viewer");
         setNote("");
         setExpiresAt("");
+        setInvites([]);
+        setContext(OPEN);
         setError(null);
         void reload();
         // Somebody in no groups gets no group field at all rather than an empty
@@ -109,6 +157,16 @@ export function PeopleShareDialog({
     }, [connectionId, path, reload]);
 
     if (!target) return null;
+
+    // What the owning organization's level allows, so a switch it forbids is
+    // shown off with the reason instead of failing after the press.
+    const governed = context.orgId !== null;
+    const orgAllowed = !governed || sharingLevelAllows(context.level, "account");
+    const emailAllowed = !governed || sharingLevelAllows(context.level, "invite");
+    const reason = t("peopleShare.kindOff", { org: context.orgName ?? "" });
+    // Said once, when somebody could be let in from outside, so nobody shares to a
+    // stranger without having been told that is what it is.
+    const outsideNotice = governed && context.level !== "members";
 
     const held = (type: ItemShare["type"]) =>
         (holders ?? []).filter((holder) => holder.type === type).map((holder) => holder.id);
@@ -119,36 +177,56 @@ export function PeopleShareDialog({
     // Changing what a holder may do is done on their row underneath.
     const heldGroups = new Set(held("group"));
     const groupOptions = groups.filter((group) => !heldGroups.has(group.id));
-    const nobodyChosen = picked.length === 0 && groupId === "";
+    const ready =
+        kind === "people"
+            ? picked.length > 0 || groupId !== ""
+            : kind === "org"
+              ? pickedOrg !== null
+              : /^\S+@\S+\.\S+$/.test(email.trim());
 
     async function share() {
-        if (!target || nobodyChosen) return;
+        if (!target || !ready) return;
         setBusy(true);
         setError(null);
+        setInviteUrl(null);
+        const common = {
+            connectionId: target.connectionId,
+            path: target.path,
+            role,
+            note: note.trim() || undefined,
+            expiresAt: expiresAt || undefined
+        };
 
-        const recipients: Array<{ principalType: "user" | "group"; principalId: string }> = [
-            ...picked.map((person) => ({ principalType: "user" as const, principalId: person.id })),
-            ...(groupId ? [{ principalType: "group" as const, principalId: groupId }] : [])
-        ];
-
-        // One at a time so that one refusal - somebody who left, a group that was
-        // deleted while the dialog was open - does not silently drop the rest.
         let failed: string | null = null;
-        for (const recipient of recipients) {
-            const result = await shareItemAction({
-                connectionId: target.connectionId,
-                path: target.path,
-                principalType: recipient.principalType,
-                principalId: recipient.principalId,
-                role,
-                note: note.trim() || undefined,
-                expiresAt: expiresAt || undefined
-            });
+        if (kind === "email") {
+            const result = await inviteByEmailAction({ ...common, email: email.trim() });
             if (result.error) failed = result.error;
+            else {
+                setInviteUrl(result.url ?? null);
+                setEmail("");
+            }
+        } else {
+            const recipients: Array<{ principalType: "user" | "group" | "org"; principalId: string }> =
+                kind === "org" && pickedOrg
+                    ? [{ principalType: "org", principalId: pickedOrg.id }]
+                    : [
+                          ...picked.map((person) => ({
+                              principalType: "user" as const,
+                              principalId: person.id
+                          })),
+                          ...(groupId ? [{ principalType: "group" as const, principalId: groupId }] : [])
+                      ];
+            // One at a time so that one refusal - somebody who left, a group that
+            // was deleted while the dialog was open - does not silently drop the rest.
+            for (const recipient of recipients) {
+                const result = await shareItemAction({ ...common, ...recipient });
+                if (result.error) failed = result.error;
+            }
+            setPicked([]);
+            setPickedOrg(null);
+            setGroupId("");
         }
 
-        setPicked([]);
-        setGroupId("");
         setNote("");
         await reload();
         setError(failed);
@@ -166,11 +244,24 @@ export function PeopleShareDialog({
         onChanged?.();
     }
 
+    async function withdraw(invite: PendingInvite) {
+        if (!target) return;
+        setBusy(true);
+        const result = await revokeInviteAction(target.connectionId, invite.id);
+        setError(result.error ?? null);
+        await reload();
+        setBusy(false);
+    }
+
+    const preset = DRIVE_SHARE_PRESETS.find((one) => one.role === role) ?? DRIVE_SHARE_PRESETS[0];
+
     return (
         <Dialog open onOpenChange={onOpenChange}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{t("peopleShare.title", { name: target.name })}</DialogTitle>
+                    <DialogTitle className="min-w-0 break-words">
+                        {t("peopleShare.title", { name: target.name })}
+                    </DialogTitle>
                     <DialogDescription>
                         {target.isDir
                             ? t("peopleShare.whoeverYouNameCanOpen")
@@ -179,52 +270,137 @@ export function PeopleShareDialog({
                 </DialogHeader>
 
                 <div className="flex flex-col gap-3">
-                    <PeoplePicker
-                        picked={picked}
-                        onChange={setPicked}
-                        exclude={alreadyHeld}
-                        label={t("peopleShare.shareWith")}
-                        search={findSharePeopleAction}
-                    />
+                    {outsideNotice && (
+                        <p className="flex items-start gap-2 rounded-md bg-muted px-2.5 py-2 text-xs text-muted-foreground">
+                            <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />
+                            <span className="min-w-0">
+                                {t("peopleShare.outsideNotice", { org: context.orgName ?? "" })}
+                            </span>
+                        </p>
+                    )}
 
-                    {groupOptions.length > 0 && (
+                    <div className="flex flex-col gap-1 text-sm">
+                        <span className="text-xs text-muted-foreground">
+                            {t("peopleShare.shareWith")}
+                        </span>
+                        <SegmentedControl<Kind>
+                            aria-label={t("peopleShare.shareWith")}
+                            value={kind}
+                            onValueChange={(next) => {
+                                setKind(next);
+                                setError(null);
+                                setInviteUrl(null);
+                            }}
+                            options={[
+                                { value: "people", label: t("peopleShare.kind.people") },
+                                {
+                                    value: "org",
+                                    label: t("peopleShare.kind.org"),
+                                    disabled: !orgAllowed,
+                                    title: orgAllowed ? undefined : reason
+                                },
+                                {
+                                    value: "email",
+                                    label: t("peopleShare.kind.email"),
+                                    disabled: !emailAllowed,
+                                    title: emailAllowed ? undefined : reason
+                                }
+                            ]}
+                        />
+                        {(!orgAllowed || !emailAllowed) && (
+                            <p className="text-xs text-muted-foreground">{reason}</p>
+                        )}
+                    </div>
+
+                    {kind === "people" && (
+                        <>
+                            <PeoplePicker
+                                picked={picked}
+                                onChange={setPicked}
+                                exclude={alreadyHeld}
+                                label={t("peopleShare.people")}
+                                search={findSharePeopleAction}
+                            />
+
+                            {groupOptions.length > 0 && (
+                                <label className="flex flex-col gap-1 text-sm">
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("peopleShare.orAGroup")}
+                                    </span>
+                                    <Select
+                                        value={groupId}
+                                        onValueChange={setGroupId}
+                                        placeholder={t("peopleShare.noGroup")}
+                                        options={groupOptions.map((group) => ({
+                                            value: group.id,
+                                            label: group.name
+                                        }))}
+                                    />
+                                </label>
+                            )}
+                        </>
+                    )}
+
+                    {kind === "org" && (
+                        <OrgPicker
+                            picked={pickedOrg}
+                            onChange={setPickedOrg}
+                            exclude={held("org")}
+                            disabled={!orgAllowed}
+                        />
+                    )}
+
+                    {kind === "email" && (
                         <label className="flex flex-col gap-1 text-sm">
                             <span className="text-xs text-muted-foreground">
-                                {t("peopleShare.orAGroup")}
+                                {t("peopleShare.emailLabel")}
                             </span>
-                            <Select
-                                value={groupId}
-                                onValueChange={setGroupId}
-                                placeholder={t("peopleShare.noGroup")}
-                                options={groupOptions.map((group) => ({
-                                    value: group.id,
-                                    label: group.name
-                                }))}
+                            <Input
+                                type="email"
+                                value={email}
+                                disabled={!emailAllowed}
+                                onChange={(event) => setEmail(event.target.value)}
+                                placeholder={t("peopleShare.emailPlaceholder")}
                             />
+                            <span className="text-xs text-muted-foreground">
+                                {t("peopleShare.emailHint")}
+                            </span>
                         </label>
                     )}
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <label className="flex flex-col gap-1 text-sm">
-                            <span className="text-xs text-muted-foreground">
-                                {t("peopleShare.theyMay")}
-                            </span>
-                            <Select
-                                value={role}
-                                onValueChange={(value) => setRole(value as DriveShareRole)}
-                                options={ROLE_OPTIONS.map((one) => ({
-                                    value: one.value,
-                                    label: t(one.label)
-                                }))}
-                            />
-                        </label>
-                        <label className="flex flex-col gap-1 text-sm">
-                            <span className="text-xs text-muted-foreground">
-                                {t("peopleShare.until")}
-                            </span>
-                            <ExpirySelect onChange={setExpiresAt} />
-                        </label>
+                    <div className="flex flex-col gap-1 text-sm">
+                        <span className="text-xs text-muted-foreground">
+                            {t("peopleShare.theyMay")}
+                        </span>
+                        <SegmentedControl<DriveShareRole>
+                            aria-label={t("peopleShare.theyMay")}
+                            value={role}
+                            onValueChange={setRole}
+                            options={DRIVE_SHARE_PRESETS.map((one) => ({
+                                value: one.role,
+                                label: t(PRESET_LABELS[one.id])
+                            }))}
+                        />
+                        <p className="text-xs text-muted-foreground">{t(PRESET_HINTS[preset.id])}</p>
+                        {target.isDir && (
+                            <p className="text-xs text-muted-foreground">
+                                {t("peopleShare.dropPointPrefix")}{" "}
+                                <Link
+                                    href="/drive/drop-points"
+                                    className="text-primary hover:underline"
+                                >
+                                    {t("peopleShare.dropPointLink")}
+                                </Link>
+                            </p>
+                        )}
                     </div>
+
+                    <label className="flex flex-col gap-1 text-sm">
+                        <span className="text-xs text-muted-foreground">
+                            {t("peopleShare.until")}
+                        </span>
+                        <ExpirySelect onChange={setExpiresAt} />
+                    </label>
 
                     <label className="flex flex-col gap-1 text-sm">
                         <span className="text-xs text-muted-foreground">
@@ -239,13 +415,30 @@ export function PeopleShareDialog({
                     </label>
 
                     <div className="flex justify-end">
-                        <Button onClick={() => void share()} disabled={busy || nobodyChosen}>
+                        <Button onClick={() => void share()} disabled={busy || !ready}>
                             {busy && <Loader2 className="size-4 animate-spin" />}
-                            {t("peopleShare.share")}
+                            {kind === "email" ? t("peopleShare.invite") : t("peopleShare.share")}
                         </Button>
                     </div>
 
                     {error && <p className="text-sm text-danger">{error}</p>}
+
+                    {inviteUrl && (
+                        <div className="flex flex-col gap-1 rounded-md border border-border p-2 text-sm">
+                            <span className="text-xs text-muted-foreground">
+                                {t("peopleShare.inviteLink")}
+                            </span>
+                            <div className="flex min-w-0 items-center gap-2">
+                                <code className="min-w-0 flex-1 truncate text-xs" title={inviteUrl}>
+                                    {inviteUrl}
+                                </code>
+                                <CopyButton value={inviteUrl} label={t("peopleShare.inviteLink")} />
+                            </div>
+                            <span className="text-xs text-muted-foreground">
+                                {t("peopleShare.inviteSaved")}
+                            </span>
+                        </div>
+                    )}
 
                     <div className="flex flex-col gap-2 border-t border-border pt-3">
                         <h3 className="text-xs font-medium text-muted-foreground">
@@ -255,7 +448,7 @@ export function PeopleShareDialog({
                             <p className="text-sm text-muted-foreground">
                                 {t("peopleShare.looking")}
                             </p>
-                        ) : holders.length === 0 ? (
+                        ) : holders.length === 0 && invites.length === 0 ? (
                             <p className="text-sm text-muted-foreground">
                                 {t("peopleShare.onlyYouSoFar")}
                             </p>
@@ -272,22 +465,34 @@ export function PeopleShareDialog({
                                     return (
                                         <li
                                             key={holder.grantId}
-                                            className="flex items-center gap-2 rounded-md px-1 py-1"
+                                            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-1 py-1"
                                         >
-                                            {holder.type === "group" ? (
-                                                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
-                                                    <Users className="size-3.5" />
-                                                </span>
-                                            ) : (
+                                            {holder.type === "user" ? (
                                                 <Avatar
                                                     person={{ id: holder.id, name: holder.name }}
                                                     size={24}
                                                 />
+                                            ) : (
+                                                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
+                                                    {holder.type === "org" ? (
+                                                        <Building2 className="size-3.5" />
+                                                    ) : (
+                                                        <Users className="size-3.5" />
+                                                    )}
+                                                </span>
                                             )}
-                                            <span className="min-w-0 flex-1 truncate text-sm">
+                                            <span
+                                                className="min-w-0 flex-1 basis-32 truncate text-sm"
+                                                title={holder.name}
+                                            >
                                                 {holder.name}
                                             </span>
                                             <Badge>{t(ROLE_LABELS[holder.role])}</Badge>
+                                            {holder.blocked && (
+                                                <Badge variant="danger" title={t("peopleShare.blockedTitle")}>
+                                                    {t("peopleShare.blocked")}
+                                                </Badge>
+                                            )}
                                             {holder.expiresAt && (
                                                 <Badge variant={lapsed ? "neutral" : "warning"}>
                                                     {lapsed
@@ -311,6 +516,44 @@ export function PeopleShareDialog({
                                         </li>
                                     );
                                 })}
+                                {invites.map((invite) => (
+                                    <li
+                                        key={invite.id}
+                                        className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-1 py-1"
+                                    >
+                                        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
+                                            <Mail className="size-3.5" />
+                                        </span>
+                                        <span
+                                            className="min-w-0 flex-1 basis-32 truncate text-sm"
+                                            title={invite.email}
+                                        >
+                                            {invite.email}
+                                        </span>
+                                        <Badge>{t(ROLE_LABELS[invite.role])}</Badge>
+                                        <Badge variant={invite.blocked ? "danger" : "warning"}>
+                                            {invite.blocked
+                                                ? t("peopleShare.blocked")
+                                                : t("peopleShare.waiting")}
+                                        </Badge>
+                                        <CopyButton
+                                            value={`${window.location.origin}/drive/invite/${invite.id}`}
+                                            label={t("peopleShare.inviteLink")}
+                                        />
+                                        <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            disabled={busy}
+                                            title={t("peopleShare.withdraw")}
+                                            aria-label={t("peopleShare.withdrawNamed", {
+                                                name: invite.email
+                                            })}
+                                            onClick={() => void withdraw(invite)}
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </Button>
+                                    </li>
+                                ))}
                             </ul>
                         )}
                     </div>

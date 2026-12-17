@@ -22,6 +22,7 @@ const DENIALS: Readonly<Record<string, NamespaceKey<"publicPages">>> = {
     ip_flagged: "denied.network",
     sign_in_required: "denied.signIn",
     not_invited: "denied.notInvited",
+    sharing_blocked: "denied.sharingBlocked",
     password_required: "denied.protected",
     rate_limited: "denied.rateLimited"
 };

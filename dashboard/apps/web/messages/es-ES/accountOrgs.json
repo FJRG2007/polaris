@@ -397,6 +397,30 @@
             "button": "Eliminar organización",
             "dialogBody": "Se eliminan con ella {spaces, plural, one {# espacio} other {# espacios}} y {tasks, plural, one {# tarea} other {# tareas}}, junto con sus equipos, roles y dominios.",
             "cannotUndo": "Esto no se puede deshacer."
+        },
+        "sharing": {
+            "title": "Compartir fuera de la organización",
+            "label": "Quien puede recibir",
+            "hint": "Vale para todo lo que comparte esta organización. Lo ya compartido se conserva y deja de funcionar con un nivel más estricto.",
+            "blockedNote": "Este nivel bloquea algunos elementos. Vuelven a funcionar si lo relajas.",
+            "levels": {
+                "anyone": {
+                    "name": "Todos",
+                    "detail": "Enlaces que abre cualquiera, invitados, otras organizaciónes y gente sin cuenta."
+                },
+                "guests": {
+                    "name": "Invitados con sesión",
+                    "detail": "Quien inicia sesión, pero sin enlaces abiertos a todos."
+                },
+                "existing": {
+                    "name": "Invitados actuales",
+                    "detail": "Solo miembros e invitados que ya están en la lista."
+                },
+                "members": {
+                    "name": "Solo miembros",
+                    "detail": "Solo la gente de la organización."
+                }
+            }
         }
     },
     "successor": {

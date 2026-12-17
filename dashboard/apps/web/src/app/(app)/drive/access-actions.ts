@@ -17,10 +17,16 @@ import { loadEnv } from "@polaris/config";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
+import { sharingRefusal } from "@/lib/external-sharing-message";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit-service";
 import type { AccessPrincipal, AccessSettings } from "./access-types";
 import { authorizeDrive, canManageDriveConnection } from "@/lib/drive-authz";
-import { DRIVE_ACTIONS, normalizeRelPath, type DriveAction } from "@polaris/core";
+import {
+    DRIVE_ACTIONS,
+    normalizeRelPath,
+    type DriveAction,
+    type DrivePrincipalType
+} from "@polaris/core";
 import { listDriveAcls, removeDriveAcl, setDriveAcl } from "@/lib/drive-acl-service";
 import {
     createLock,
@@ -65,7 +71,10 @@ export async function getAccessSettingsAction(connectionId: string): Promise<Acc
     const groupIds = acls
         .filter((acl) => acl.principalType === "group")
         .map((acl) => acl.principalId);
-    const [users, groups] = await Promise.all([
+    const orgIds = acls
+        .filter((acl) => acl.principalType === "org")
+        .map((acl) => acl.principalId);
+    const [users, groups, orgs] = await Promise.all([
         userIds.length === 0
             ? []
             : prisma.user.findMany({
@@ -77,9 +86,16 @@ export async function getAccessSettingsAction(connectionId: string): Promise<Acc
             : prisma.group.findMany({
                   where: { id: { in: groupIds } },
                   select: { id: true, name: true }
+              }),
+        orgIds.length === 0
+            ? []
+            : prisma.organization.findMany({
+                  where: { id: { in: orgIds } },
+                  select: { id: true, name: true }
               })
     ]);
     const principals: AccessPrincipal[] = [
+        ...orgs.map((org) => ({ type: "org" as const, id: org.id, label: org.name })),
         ...groups.map((group) => ({ type: "group" as const, id: group.id, label: group.name })),
         // The handle under the name rather than the address: whoever manages a
         // connection is not owed the address of everybody on the instance, and
@@ -98,7 +114,7 @@ export async function getAccessSettingsAction(connectionId: string): Promise<Acc
 export async function setDriveAclAction(input: {
     connectionId: string;
     path: string;
-    principalType: "user" | "group";
+    principalType: DrivePrincipalType;
     principalId: string;
     actions: DriveAction[];
     effect: "allow" | "deny";
@@ -112,6 +128,8 @@ export async function setDriveAclAction(input: {
     try {
         await setDriveAcl({ ...input, actions, createdById: userId });
     } catch (caught) {
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
         return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("access.errors.saveFailed") };
     }
     await recordAudit({

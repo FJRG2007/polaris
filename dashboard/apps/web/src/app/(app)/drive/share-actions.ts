@@ -44,6 +44,7 @@ import {
 import { recordAudit } from "@/lib/audit-service";
 import { DriveAccessError, DriveLockedError, authorizeDrive } from "@/lib/drive-authz";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit-service";
+import { sharingRefusal } from "@/lib/external-sharing-message";
 import { clientIp, hashForLog } from "@/lib/request-context";
 
 /** Attempts allowed before a public password gate blocks, and the window. */
@@ -131,7 +132,15 @@ export async function createShareAction(input: unknown): Promise<{ url?: string;
         if (error) return { error };
         throw caught;
     }
-    const { id, token } = await createShare(user.id, parsed.data);
+    let created: { id: string; token: string };
+    try {
+        created = await createShare(user.id, parsed.data);
+    } catch (caught) {
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
+        throw caught;
+    }
+    const { id, token } = created;
     await recordAudit({
         actorId: user.id,
         action: "share.create",
@@ -191,7 +200,8 @@ export async function updateShareAction(
         if (error) return { error };
         throw caught;
     }
-    await updateShare(user.id, shareId, {
+    try {
+        await updateShare(user.id, shareId, {
         password: edit.password ? edit.password : edit.clearPassword ? null : undefined,
         maxDownloads: edit.maxDownloads,
         expiresAt: edit.expiresAt,
@@ -209,7 +219,12 @@ export async function updateShareAction(
         schedule: edit.schedule,
         requireLogin: edit.requireLogin,
         allowedUsers: edit.allowedUsers
-    });
+        });
+    } catch (caught) {
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
+        throw caught;
+    }
     await recordAudit({
         actorId: user.id,
         action: "share.update",

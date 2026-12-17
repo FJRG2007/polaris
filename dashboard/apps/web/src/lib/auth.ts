@@ -94,6 +94,14 @@ const requestAuth = createRequestAuth({
     onSessionCreated: async (session) => {
         const { liftBanOnSignIn } = await import("./waf-intel-service");
         await liftBanOnSignIn(session.ipAddress, session.userId);
+        // Files shared with an address this account has proved it owns become
+        // shares now. Never a reason to fail a sign-in.
+        try {
+            const { claimDriveInvites } = await import("./drive-invites");
+            await claimDriveInvites(session.userId);
+        } catch (caught) {
+            console.error("polaris: drive invitations could not be claimed on sign-in:", caught);
+        }
     }
 });
 

@@ -18,14 +18,23 @@
 import { prisma } from "@polaris/db";
 import { getUserGroupIds, resolvePrincipalPolicyStatements } from "@polaris/auth";
 import {
+    assertPrincipalAllowed,
+    connectionGovernor,
+    orgsBlockingRequester,
+    requesterAllowed,
+    rosterOrgIds
+} from "@/lib/external-sharing";
+import {
     DRIVE_ACTIONS,
     DRIVE_GRANT_NOTE_MAX,
+    DRIVE_PRINCIPAL_TYPES,
     driveResource,
     driveResourcePatterns,
     evaluateStatements,
     normalizeRelPath,
     type AuthzDecision,
     type DriveAction,
+    type DrivePrincipalType,
     type PolicyStatement
 } from "@polaris/core";
 
@@ -55,6 +64,25 @@ export function liveGrants(principals: Array<{ principalType: string; principalI
         OR: principals,
         AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }]
     };
+}
+
+/**
+ * Every principal a grant can reach this account through: themselves, each group
+ * they are in, and each organization whose roster they are fully on.
+ *
+ * An organization is read live from its roster, so joining one gives its shares
+ * and leaving one takes them away on the next request - nothing is copied per
+ * person. A guest or a suspended member is not on the roster for this purpose.
+ */
+export async function driveGrantPrincipals(
+    userId: string
+): Promise<Array<{ principalType: string; principalId: string }>> {
+    const [groupIds, orgIds] = await Promise.all([getUserGroupIds(userId), rosterOrgIds(userId)]);
+    return [
+        { principalType: "user", principalId: userId },
+        ...groupIds.map((id) => ({ principalType: "group", principalId: id })),
+        ...orgIds.map((id) => ({ principalType: "org", principalId: id }))
+    ];
 }
 
 /** Decode a stored actions JSON string into known Drive verbs (drops unknowns). */
@@ -107,12 +135,14 @@ export async function listDriveAcls(connectionId: string): Promise<DriveAclRow[]
  * owner's own list of who can reach their files as "someone who is no longer
  * here", which is indistinguishable from an account that was actually deleted.
  */
-async function principalExists(type: "user" | "group", id: string): Promise<boolean> {
+async function principalExists(type: DrivePrincipalType, id: string): Promise<boolean> {
     if (!id) return false;
     const found =
         type === "group"
             ? await prisma.group.findUnique({ where: { id }, select: { id: true } })
-            : await prisma.user.findUnique({ where: { id }, select: { id: true } });
+            : type === "org"
+              ? await prisma.organization.findUnique({ where: { id }, select: { id: true } })
+              : await prisma.user.findUnique({ where: { id }, select: { id: true } });
     return found !== null;
 }
 
@@ -120,7 +150,7 @@ async function principalExists(type: "user" | "group", id: string): Promise<bool
 export async function setDriveAcl(input: {
     connectionId: string;
     path: string;
-    principalType: "user" | "group";
+    principalType: DrivePrincipalType;
     principalId: string;
     actions: DriveAction[];
     effect: "allow" | "deny";
@@ -138,11 +168,20 @@ export async function setDriveAcl(input: {
         (DRIVE_ACTIONS as readonly string[]).includes(action)
     );
     if (actions.length === 0) throw new Error("Select at least one action");
-    if (input.principalType !== "user" && input.principalType !== "group") {
+    if (!(DRIVE_PRINCIPAL_TYPES as readonly string[]).includes(input.principalType)) {
         throw new Error("Choose who to grant access to");
     }
     if (!(await principalExists(input.principalType, input.principalId))) {
-        throw new Error("That person or group is no longer here");
+        throw new Error("That person, group or organization is no longer here");
+    }
+    // The owning organization's external sharing level, asked where every grant is
+    // written so no screen can go around it. Only an allow is refused: a deny only
+    // ever narrows, and an organization must always be able to say no.
+    if (input.effect === "allow") {
+        await assertPrincipalAllowed(input.connectionId, {
+            type: input.principalType,
+            id: input.principalId
+        });
     }
     const note = input.note?.trim() || null;
     if (note && note.length > DRIVE_GRANT_NOTE_MAX) throw new Error("That note is too long");
@@ -191,15 +230,26 @@ export async function removeDriveAcl(connectionId: string, aclId: string): Promi
     await prisma.driveAcl.deleteMany({ where: { id: aclId, connectionId } });
 }
 
-/** Compile a user's ACL rows on a connection into engine statements. */
-async function aclStatements(userId: string, connectionId: string): Promise<PolicyStatement[]> {
-    const groupIds = await getUserGroupIds(userId);
-    const principals = [
-        { principalType: "user", principalId: userId },
-        ...groupIds.map((id) => ({ principalType: "group", principalId: id }))
-    ];
+/**
+ * Compile a user's ACL rows on a connection into engine statements.
+ *
+ * `dropAllows` is the owning organization's external sharing level shutting this
+ * reader out: what they were granted stops working, while every deny that names
+ * them still applies. The rows are not touched, so loosening the level brings the
+ * access back as it was.
+ */
+async function aclStatements(
+    userId: string,
+    connectionId: string,
+    dropAllows: boolean
+): Promise<PolicyStatement[]> {
+    const principals = await driveGrantPrincipals(userId);
     const rows = await prisma.driveAcl.findMany({
-        where: { connectionId, ...liveGrants(principals) },
+        where: {
+            connectionId,
+            ...(dropAllows ? { effect: "deny" } : {}),
+            ...liveGrants(principals)
+        },
         select: { path: true, actions: true, effect: true }
     });
     return rows.map((row) => ({
@@ -236,14 +286,22 @@ export async function driveDecider(
         prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }),
         prisma.storageConnection.findUnique({
             where: { id: connectionId },
-            select: { ownerId: true }
+            select: { ownerId: true, orgId: true }
         })
     ]);
     if (!connection) return async () => "implicit-deny";
     if (user?.isAdmin || connection.ownerId === userId) return async () => "allow";
 
+    // An organization's Drive answers to the organization's sharing level. Asked
+    // per request and never kept across them, so a tightened level is felt on the
+    // next call. The roster itself is never shut out by it.
+    const governor = connection.orgId ? await connectionGovernor(connectionId) : null;
+    const dropAllows = governor
+        ? !(await requesterAllowed(governor.orgId, governor.level, userId))
+        : false;
+
     const [acls, policies] = await Promise.all([
-        aclStatements(userId, connectionId),
+        aclStatements(userId, connectionId, dropAllows),
         resolvePrincipalPolicyStatements(userId)
     ]);
     const statements = [...acls, ...policies];
@@ -272,11 +330,7 @@ export async function grantedRootPath(
     userId: string,
     connectionId: string
 ): Promise<string | null> {
-    const groupIds = await getUserGroupIds(userId);
-    const principals = [
-        { principalType: "user", principalId: userId },
-        ...groupIds.map((id) => ({ principalType: "group", principalId: id }))
-    ];
+    const principals = await driveGrantPrincipals(userId);
     const rows = await prisma.driveAcl.findMany({
         where: { connectionId, effect: "allow", ...liveGrants(principals) },
         select: { path: true }
@@ -294,14 +348,22 @@ export async function grantedRootPath(
 
 /** Connection ids (beyond those they own) a user has an allow ACL on. */
 export async function grantedConnectionIds(userId: string): Promise<string[]> {
-    const groupIds = await getUserGroupIds(userId);
-    const principals = [
-        { principalType: "user", principalId: userId },
-        ...groupIds.map((id) => ({ principalType: "group", principalId: id }))
-    ];
+    const principals = await driveGrantPrincipals(userId);
     const rows = await prisma.driveAcl.findMany({
         where: { effect: "allow", ...liveGrants(principals) },
-        select: { connectionId: true }
+        select: { connectionId: true, connection: { select: { orgId: true } } }
     });
-    return [...new Set(rows.map((row) => row.connectionId))];
+    // What an organization's sharing level shuts this account out of is not a
+    // location worth offering: opening it would only refuse them.
+    const blocking = await orgsBlockingRequester(
+        userId,
+        rows.map((row) => row.connection.orgId).filter((id): id is string => id !== null)
+    );
+    return [
+        ...new Set(
+            rows
+                .filter((row) => !row.connection.orgId || !blocking.has(row.connection.orgId))
+                .map((row) => row.connectionId)
+        )
+    ];
 }

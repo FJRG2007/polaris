@@ -845,6 +845,7 @@ export async function writeGrant(
         throw new GrantError("This already has as many shares as it can hold");
     }
     const orgId = await owningOrg(subject, subjectId);
+    await assertGrantsAllowed(orgId, [input]);
     const written = await prisma.accessGrant.create({ data: { ...data, orgId }, select: { id: true } });
     return written.id;
 }
@@ -871,8 +872,27 @@ export async function writeGrants(
         throw new GrantError("This already has as many shares as it can hold");
     }
     const orgId = await owningOrg(subject, subjectId);
+    await assertGrantsAllowed(orgId, inputs);
     const written = await prisma.accessGrant.createMany({ data: data.map((row) => ({ ...row, orgId })) });
     return written.count;
+}
+
+/**
+ * The owning organization's external sharing level, asked of every person a grant
+ * names. A team or a role belongs to the organization, so only a person can be
+ * somebody the level turns away. A thing no organization owns is not governed.
+ */
+async function assertGrantsAllowed(
+    orgId: string | null,
+    inputs: readonly core.AccessGrantInput[]
+): Promise<void> {
+    if (!orgId) return;
+    const { assertOrgPrincipalAllowed } = await import("@/lib/external-sharing");
+    for (const input of inputs) {
+        if (input.principalType === "user") {
+            await assertOrgPrincipalAllowed(orgId, { type: "user", id: input.principalId });
+        }
+    }
 }
 
 /**
@@ -991,6 +1011,15 @@ export async function writeGrantLink(
     if (held >= core.MAX_GRANTS_PER_SUBJECT) {
         throw new GrantError("This already has as many shares as it can hold");
     }
+    // The owning organization's level: a link for the roster is always fine, one
+    // anybody can open is a link of the shape the level may forbid.
+    if (audience !== "org") {
+        const { assertOrgLinkAllowed } = await import("@/lib/external-sharing");
+        await assertOrgLinkAllowed(await owningOrg(subject, subjectId), {
+            requireLogin: audience === "restricted" || input.requireLogin,
+            allowedUsers: JSON.stringify(input.allowedUsers)
+        });
+    }
     const token = randomBytes(32).toString("base64url");
     const written = await prisma.accessGrant.create({
         data: {
@@ -1070,7 +1099,8 @@ async function judgeLink(token: string, now: Date, paid: boolean): Promise<LinkR
             linkOrgId: true,
             linkPasswordHash: true,
             linkRequireLogin: true,
-            linkAllowedUsers: true
+            linkAllowedUsers: true,
+            orgId: true
         }
     });
     if (!found) return null;
@@ -1085,6 +1115,16 @@ async function judgeLink(token: string, now: Date, paid: boolean): Promise<LinkR
     const ip = await clientIp().catch(() => undefined);
     if (await linkAddressDenial(row, ip)) return { standing: "elsewhere", ...base };
     const audience = core.linkAudienceOf(row.linkAudience);
+    // The owning organization's level, read now: a link made while it was open
+    // stops when it tightens and works again when it is loosened.
+    if (audience !== "org" && row.orgId) {
+        const { linkStillAllowed } = await import("@/lib/external-sharing");
+        const open = await linkStillAllowed(row.orgId, {
+            requireLogin: audience === "restricted" || row.linkRequireLogin,
+            allowedUsers: row.linkAllowedUsers
+        });
+        if (!open) return { standing: "denied", ...base };
+    }
     if (audience !== "anyone") {
         const refused = await audienceRefusal(audience, row, now);
         if (refused) return { standing: refused, ...base };

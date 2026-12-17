@@ -14,6 +14,7 @@
  * deciding that.
  */
 
+import { sharingRefusal } from "@/lib/external-sharing-message";
 import * as core from "@polaris/core";
 import { getTranslations } from "@/lib/i18n/request";
 import { requireUser } from "@/lib/session";
@@ -48,6 +49,9 @@ export async function createLinkAction(documentId: string, input: unknown) {
         const made = await links.createLink(documentId, user.id, parsed.data);
         return { url: made.url, view: made.view, links: await links.listLinks(documentId) };
     } catch (caught) {
+        // The organization that owns the document may not allow links like this.
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
         return failure(caught, "That link could not be made.");
     }
 }

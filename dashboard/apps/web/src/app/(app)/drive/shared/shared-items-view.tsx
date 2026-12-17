@@ -19,11 +19,12 @@ import { stopSharingAction } from "../sharing-actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Badge, Button, Card, CardBody } from "@polaris/ui";
 import { useDisplayFormat } from "@/components/display-format";
-import { FolderOpen, Share2, Trash2, Users } from "lucide-react";
+import { Building2, FolderOpen, Share2, Trash2, Users } from "lucide-react";
 import type { DriveShareRole, SharedItem } from "@/lib/drive-sharing";
 
 const ROLE_LABELS = {
     viewer: "roles.viewer",
+    contributor: "roles.contributor",
     editor: "roles.editor",
     custom: "roles.custom"
 } as const satisfies Record<DriveShareRole | "custom", NamespaceKey<"drive">>;
@@ -111,7 +112,7 @@ function ItemRow({
     action
 }: {
     item: SharedItem;
-    person: { type: "user" | "group"; id: string; name: string };
+    person: { type: "user" | "group" | "org"; id: string; name: string };
     /** Whether the face beside it is who it came from or who it went to. */
     label: string;
     action?: React.ReactNode;
@@ -128,16 +129,29 @@ function ItemRow({
                         <FolderOpen className="size-4 text-muted-foreground" />
                     </span>
                     <div className="min-w-0 flex-1">
-                        <Link
-                            href={href}
-                            className="block truncate text-sm font-medium hover:underline"
-                        >
-                            {item.name}
-                        </Link>
+                        {item.blocked ? (
+                            // Kept, not deleted: it works again if the
+                            // organization loosens its sharing setting.
+                            <span
+                                className="block truncate text-sm font-medium text-muted-foreground"
+                                title={item.name}
+                            >
+                                {item.name}
+                            </span>
+                        ) : (
+                            <Link
+                                href={href}
+                                className="block truncate text-sm font-medium hover:underline"
+                            >
+                                {item.name}
+                            </Link>
+                        )}
                         <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
                             <span>{label}</span>
                             {person.type === "group" ? (
                                 <Users className="size-3 shrink-0" />
+                            ) : person.type === "org" ? (
+                                <Building2 className="size-3 shrink-0" />
                             ) : (
                                 <Avatar person={{ id: person.id, name: person.name }} size={16} />
                             )}
@@ -147,6 +161,11 @@ function ItemRow({
                             <span aria-hidden>-</span>
                             <span>{format.date(item.sharedAt)}</span>
                         </p>
+                        {item.via && (
+                            <p className="truncate text-xs text-muted-foreground" title={item.via.name}>
+                                {t("sharedItems.via", { org: item.via.name })}
+                            </p>
+                        )}
                         {item.note && (
                             <p className="truncate text-xs text-muted-foreground" title={item.note}>
                                 {item.note}
@@ -154,6 +173,11 @@ function ItemRow({
                         )}
                     </div>
                     <Badge>{t(ROLE_LABELS[item.role])}</Badge>
+                    {item.blocked && (
+                        <Badge variant="danger" title={t("sharedItems.blockedTitle")}>
+                            {t("sharedItems.blocked")}
+                        </Badge>
+                    )}
                     {item.expiresAt && (
                         <Badge variant="warning">{t("sharedItems.until", { date: format.date(item.expiresAt) })}</Badge>
                     )}

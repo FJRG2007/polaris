@@ -16,20 +16,33 @@
  * shows up here honestly as its own thing rather than being rounded to a role.
  */
 
-import { getUserGroupIds } from "@polaris/auth";
 import { prisma, VISIBLE_USER } from "@polaris/db";
 import { memberOrgIds } from "@/lib/orgs/org-service";
-import { baseName, normalizeRelPath, type DriveAction } from "@polaris/core";
-import { liveGrants, removeDriveAcl, setDriveAcl } from "@/lib/drive-acl-service";
+import {
+    baseName,
+    DRIVE_SHARE_ROLE_NAMES,
+    normalizeRelPath,
+    type DriveAction,
+    type DrivePrincipalType
+} from "@polaris/core";
+import {
+    driveGrantPrincipals,
+    liveGrants,
+    removeDriveAcl,
+    setDriveAcl
+} from "@/lib/drive-acl-service";
+import { blockedAudience, connectionGovernor, orgsBlockingRequester } from "@/lib/external-sharing";
 
 /** What one person may do with something somebody shared with them. */
-export const DRIVE_SHARE_ROLES = ["viewer", "editor"] as const;
+export const DRIVE_SHARE_ROLES = DRIVE_SHARE_ROLE_NAMES;
 export type DriveShareRole = (typeof DRIVE_SHARE_ROLES)[number];
 
-/** The verbs each role stands for. A viewer may open it and take a copy; an
- *  editor may also change, rename and remove what is inside it. */
+/** The verbs each role stands for. A viewer may open it and take a copy; a
+ *  contributor may also add files, and may not rename or remove what is there; an
+ *  editor may change, rename and remove everything inside it. */
 const ROLE_ACTIONS: Record<DriveShareRole, DriveAction[]> = {
     viewer: ["read", "download"],
+    contributor: ["read", "download", "write", "copy"],
     editor: ["read", "download", "write", "rename", "copy", "delete"]
 };
 
@@ -55,7 +68,7 @@ export function shareRoleOf(actions: readonly DriveAction[]): DriveShareRole | "
 
 /** Who a share is with, or who it came from. */
 export interface SharePerson {
-    readonly type: "user" | "group";
+    readonly type: DrivePrincipalType;
     readonly id: string;
     readonly name: string;
 }
@@ -79,13 +92,19 @@ export interface SharedItem {
     /** Who it was given to. Absent on the list of what was shared with you -
      *  there it is you. */
     readonly recipient?: SharePerson;
+    /** The organization of yours it reached you through, when it was shared with
+     *  a whole organization rather than with you. */
+    readonly via?: SharePerson;
+    /** The owning organization's sharing level currently shuts this out. The
+     *  share is kept and comes back when the level is loosened. */
+    readonly blocked: boolean;
 }
 
 /** Give somebody a file or folder. Replaces whatever they held on it before. */
 export async function shareWithPerson(input: {
     readonly connectionId: string;
     readonly path: string;
-    readonly principalType: "user" | "group";
+    readonly principalType: DrivePrincipalType;
     readonly principalId: string;
     readonly role: DriveShareRole;
     readonly note?: string | null;
@@ -126,7 +145,7 @@ interface GrantRow {
     // Null on an organization's Drive, which belongs to no account. Every
     // caller here is about what one person handed another, so those rows are
     // filtered out before they reach this.
-    connection: { name: string; ownerId: string | null };
+    connection: { name: string; ownerId: string | null; orgId: string | null };
 }
 
 const GRANT_SELECT = {
@@ -161,11 +180,7 @@ function decodeActions(raw: string): DriveAction[] {
  * somebody else's that they can now open.
  */
 export async function listSharedWithMe(userId: string): Promise<SharedItem[]> {
-    const groupIds = await getUserGroupIds(userId);
-    const principals = [
-        { principalType: "user", principalId: userId },
-        ...groupIds.map((id) => ({ principalType: "group", principalId: id }))
-    ];
+    const principals = await driveGrantPrincipals(userId);
     const rows = await prisma.driveAcl.findMany({
         where: {
             effect: "allow",
@@ -196,6 +211,37 @@ export async function listSharedWithMe(userId: string): Promise<SharedItem[]> {
     );
     if (shared.length === 0) return [];
 
+    // The organizations of the reader that a share arrived through, by name, and
+    // which owning organizations' levels currently shut this reader out.
+    const viaIds = shared
+        .filter((row) => row.principalType === "org")
+        .map((row) => row.principalId);
+    const [viaOrgs, blocking] = await Promise.all([
+        viaIds.length === 0
+            ? []
+            : prisma.organization.findMany({
+                  where: { id: { in: [...new Set(viaIds)] } },
+                  select: { id: true, name: true }
+              }),
+        orgsBlockingRequester(
+            userId,
+            shared.map((row) => row.connection.orgId).filter((id): id is string => id !== null)
+        )
+    ]);
+    const viaName = new Map(viaOrgs.map((org) => [org.id, org.name]));
+    const withVia = (row: GrantRow, item: SharedItem): SharedItem => ({
+        ...item,
+        blocked: row.connection.orgId !== null && blocking.has(row.connection.orgId),
+        ...(row.principalType === "org"
+            ? {
+                  via: {
+                      type: "org" as const,
+                      id: row.principalId,
+                      name: viaName.get(row.principalId) ?? "An organization that is no longer here"
+                  }
+              }
+            : {})
+    });
     const [owners, orgs] = await Promise.all([
         peopleByIds(shared.map((row) => row.connection.ownerId).filter((id) => id !== null)),
         prisma.organization.findMany({
@@ -217,15 +263,20 @@ export async function listSharedWithMe(userId: string): Promise<SharedItem[]> {
     const byOrg = new Map(orgs.map((org) => [org.id, org.name]));
     return shared.map((row) => {
         const ownerId = row.connection.ownerId;
-        if (ownerId !== null) return itemOf(row, owners.get(ownerId) ?? unknownPerson(ownerId));
+        if (ownerId !== null) {
+            return withVia(row, itemOf(row, owners.get(ownerId) ?? unknownPerson(ownerId)));
+        }
         const orgId = row.connection.orgId ?? "";
-        // An organization stands in the sender's place, as a group rather than
-        // a person - which is what it is, and what the screen already draws.
-        return itemOf(row, {
-            type: "group",
-            id: orgId,
-            name: byOrg.get(orgId) ?? "An organization that is no longer here"
-        });
+        // An organization stands in the sender's place, as an organization, which
+        // is what it is and what the screen draws.
+        return withVia(
+            row,
+            itemOf(row, {
+                type: "org",
+                id: orgId,
+                name: byOrg.get(orgId) ?? "An organization that is no longer here"
+            })
+        );
     });
 }
 
@@ -262,14 +313,34 @@ export async function listSharedByMe(userId: string): Promise<SharedItem[]> {
     const [owner] = await Promise.all([peopleByIds([userId])]);
     const me = owner.get(userId) ?? unknownPerson(userId);
     const recipients = await recipientsOf(rows);
-    return rows.map((row) => ({
-        ...itemOf(row, me),
-        recipient: recipients.get(`${row.principalType}:${row.principalId}`) ?? {
-            type: row.principalType === "group" ? "group" : "user",
-            id: row.principalId,
-            name: "Someone who is no longer here"
-        }
-    }));
+    // Whether each one is currently shut out by the owning organization's level,
+    // so the sharer sees a share that does nothing for what it is.
+    const governors = new Map<string, Awaited<ReturnType<typeof connectionGovernor>>>();
+    for (const id of new Set(rows.map((row) => row.connectionId))) {
+        governors.set(id, await connectionGovernor(id));
+    }
+    const out: SharedItem[] = [];
+    for (const row of rows) {
+        const type = asPrincipalType(row.principalType);
+        out.push({
+            ...itemOf(row, me),
+            blocked:
+                (await blockedAudience(governors.get(row.connectionId) ?? null, {
+                    type,
+                    id: row.principalId
+                })) !== null,
+            recipient: recipients.get(`${row.principalType}:${row.principalId}`) ?? {
+                type,
+                id: row.principalId,
+                name: "Someone who is no longer here"
+            }
+        });
+    }
+    return out;
+}
+
+function asPrincipalType(raw: string): DrivePrincipalType {
+    return raw === "group" || raw === "org" ? raw : "user";
 }
 
 function itemOf(row: GrantRow, owner: SharePerson): SharedItem {
@@ -284,7 +355,8 @@ function itemOf(row: GrantRow, owner: SharePerson): SharedItem {
         note: row.note,
         expiresAt: row.expiresAt?.toISOString() ?? null,
         sharedAt: row.createdAt.toISOString(),
-        owner
+        owner,
+        blocked: false
     };
 }
 
@@ -315,12 +387,19 @@ async function recipientsOf(
     const groupIds = rows
         .filter((row) => row.principalType === "group")
         .map((row) => row.principalId);
-    const [users, groups] = await Promise.all([
+    const orgIds = rows.filter((row) => row.principalType === "org").map((row) => row.principalId);
+    const [users, groups, orgs] = await Promise.all([
         peopleByIds(userIds),
         groupIds.length === 0
             ? []
             : prisma.group.findMany({
                   where: { id: { in: [...new Set(groupIds)] } },
+                  select: { id: true, name: true }
+              }),
+        orgIds.length === 0
+            ? []
+            : prisma.organization.findMany({
+                  where: { id: { in: [...new Set(orgIds)] } },
                   select: { id: true, name: true }
               })
     ]);
@@ -329,5 +408,24 @@ async function recipientsOf(
     for (const group of groups) {
         out.set(`group:${group.id}`, { type: "group", id: group.id, name: group.name });
     }
+    for (const org of orgs) out.set(`org:${org.id}`, { type: "org", id: org.id, name: org.name });
     return out;
+}
+
+/**
+ * What other drives have given to one organization as a whole, for the entry on
+ * that organization's own Drive shelf. The caller has already shown the reader is
+ * on that roster; this only counts, so the shelf can say there is something and
+ * link to the list that names who shares it.
+ */
+export async function sharedWithOrgSummary(
+    orgId: string
+): Promise<{ name: string; count: number } | null> {
+    const [org, count] = await Promise.all([
+        prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
+        prisma.driveAcl.count({
+            where: { effect: "allow", ...liveGrants([{ principalType: "org", principalId: orgId }]) }
+        })
+    ]);
+    return org && count > 0 ? { name: org.name, count } : null;
 }

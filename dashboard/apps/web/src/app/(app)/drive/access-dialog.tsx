@@ -14,6 +14,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import Link from "next/link";
 import {
     ArrowUpRight,
+    Building2,
     Loader2,
     Lock,
     ShieldCheck,
@@ -236,6 +237,8 @@ export function AccessDialog({
                                                 <div className="flex min-w-0 items-start gap-2">
                                                     {grant.principalType === "group" ? (
                                                         <Users className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                                    ) : grant.principalType === "org" ? (
+                                                        <Building2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                                     ) : (
                                                         <User className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                                     )}

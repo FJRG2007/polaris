@@ -13,6 +13,7 @@
  * open - so the sentence comes back and the caller shows it where it happened.
  */
 
+import { sharingRefusal } from "@/lib/external-sharing-message";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { getTranslations } from "@/lib/i18n/request";
@@ -680,6 +681,9 @@ export async function publishNoteAction(
         refresh();
         return published;
     } catch (caught) {
+        // The organization that owns the shelf may not allow links like this one.
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
         return failure(caught, (await getTranslations("notes"))("errors.notePublish"));
     }
 }

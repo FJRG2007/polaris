@@ -66,6 +66,17 @@ export async function orgResourceAccess(
         core.atLeast(subject, grant.capability, capability)
     );
     if (held.length === 0) return { allowed: false, via: null, member };
+    // What a share gave somebody who is not a full member of the owning
+    // organization stops working while its external sharing level shuts them out,
+    // and comes back when it is loosened: the rows are never touched. Asked here,
+    // where every kind of thing that organizations own is judged, so no app has
+    // to remember to.
+    if (orgId) {
+        const { orgSharingLevel, requesterAllowed } = await import("@/lib/external-sharing");
+        if (!(await requesterAllowed(orgId, await orgSharingLevel(orgId), actor.id))) {
+            return { allowed: false, via: null, member };
+        }
+    }
     if (member) return { allowed: true, via: "grant", member };
     const direct = await prisma.accessGrant.count({
         where: { id: { in: held.map((grant) => grant.id) }, principalType: "user", principalId: actor.id }

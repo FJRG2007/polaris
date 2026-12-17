@@ -14,20 +14,36 @@
  * found stays out of it. A Drive screen is not a way around that.
  */
 
-import { z } from "zod";
+import type { z } from "zod";
 import { getTranslations } from "@/lib/i18n/request";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { getUserGroupIds } from "@polaris/auth";
 import { findPeople } from "@/lib/people-search";
-import type { ItemShare } from "./sharing-types";
+import { rateLimit } from "@/lib/rate-limit-service";
+import { findShareOrgs } from "@/lib/org-share-search";
+import { sharingRefusal } from "@/lib/external-sharing-message";
+import { blockedAudience, connectionGovernor } from "@/lib/external-sharing";
+import type { ItemShare, PendingInvite, ShareContext } from "./sharing-types";
 import { recordAudit } from "@/lib/audit-service";
 import { listDriveAcls } from "@/lib/drive-acl-service";
 import { canManageDriveConnection } from "@/lib/drive-authz";
-import { DRIVE_GRANT_NOTE_MAX, normalizeRelPath } from "@polaris/core";
 import {
-    DRIVE_SHARE_ROLES,
+    claimForAddress,
+    inviteByEmail,
+    listItemInvites,
+    revokeInvite
+} from "@/lib/drive-invites";
+import {
+    DEFAULT_EXTERNAL_SHARING_LEVEL,
+    inviteByEmailInputSchema,
+    normalizeRelPath,
+    orgShareSearchSchema,
+    shareItemInputSchema,
+    type FoundOrg
+} from "@polaris/core";
+import {
     listSharedByMe,
     listSharedWithMe,
     shareRoleOf,
@@ -79,40 +95,58 @@ export async function myShareGroupsAction(): Promise<SharePerson[]> {
     return groups.map((group) => ({ type: "group" as const, id: group.id, name: group.name }));
 }
 
-/**
- * What a share request may say.
- *
- * A server action is an endpoint: the shape the browser sends is checked here
- * rather than trusted from the dialog that usually sends it, so a hand-made call
- * cannot write a grant naming nobody or a note nothing would ever display.
- */
-const shareItemSchema = z.object({
-    connectionId: z.string().min(1),
-    path: z.string(),
-    principalType: z.enum(["user", "group"]),
-    principalId: z.string().uuid("Choose who to share it with"),
-    role: z.enum(DRIVE_SHARE_ROLES),
-    note: z.string().trim().max(DRIVE_GRANT_NOTE_MAX, "That note is too long").optional(),
-    /** A date, as the browser's date field writes it. Empty means indefinite. */
-    expiresAt: z.string().optional()
-});
+/** Who may be offered the item as an organization. Nothing is listed: see `findShareOrgs`. */
+export async function findShareOrgsAction(query: string): Promise<{ results?: FoundOrg[] }> {
+    const user = await requireUser();
+    const parsed = orgShareSearchSchema.safeParse({ query: String(query ?? "") });
+    if (!parsed.success) return { results: [] };
+    // A search that is also an existence check for a handle is rate limited per
+    // account, so it cannot be used to walk the namespace.
+    const allowed = await rateLimit(`share-org-search:${user.id}`, 60, 60_000);
+    if (!allowed.ok) return { results: [] };
+    return { results: await findShareOrgs(user.id, parsed.data.query) };
+}
+
+/** The organization whose rules govern a connection, for stamping its audit lines. */
+async function auditOrg(connectionId: string): Promise<{ orgId?: string }> {
+    const governor = await connectionGovernor(connectionId);
+    return governor ? { orgId: governor.orgId } : {};
+}
+
+/** The date a form wrote, or a reason it is not one. */
+async function parseExpiry(raw: string | undefined): Promise<{ date: Date | null; error?: string }> {
+    if (!raw) return { date: null };
+    const t = await getTranslations("drive");
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return { date: null, error: t("errors.notADate") };
+    if (date.getTime() <= Date.now()) return { date: null, error: t("errors.futureDate") };
+    return { date };
+}
 
 /** Give somebody an item, or change what they may do with one they already have. */
 export async function shareItemAction(
-    input: z.input<typeof shareItemSchema>
+    input: z.input<typeof shareItemInputSchema>
 ): Promise<{ error?: string }> {
-    const parsed = shareItemSchema.safeParse(input);
+    const parsed = shareItemInputSchema.safeParse(input);
     if (!parsed.success) {
         return { error: parsed.error.issues[0]?.message ?? (await getTranslations("drive"))("errors.notShareable") };
     }
     const share = parsed.data;
     const userId = await requireOwner(share.connectionId);
 
-    const expiresAt = share.expiresAt ? new Date(share.expiresAt) : null;
-    if (expiresAt && Number.isNaN(expiresAt.getTime())) return { error: (await getTranslations("drive"))("errors.notADate") };
-    if (expiresAt && expiresAt.getTime() <= Date.now()) {
-        return { error: (await getTranslations("drive"))("errors.futureDate") };
-    }
+    const expiry = await parseExpiry(share.expiresAt);
+    if (expiry.error) return { error: expiry.error };
+
+    const path = normalizeRelPath(share.path);
+    const before = await prisma.driveAcl.findFirst({
+        where: {
+            connectionId: share.connectionId,
+            path,
+            principalType: share.principalType,
+            principalId: share.principalId
+        },
+        select: { id: true }
+    });
 
     try {
         await shareWithPerson({
@@ -122,26 +156,106 @@ export async function shareItemAction(
             principalId: share.principalId,
             role: share.role,
             note: share.note ?? null,
-            expiresAt,
+            expiresAt: expiry.date,
             sharedById: userId
         });
     } catch (caught) {
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
         return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.shareFailed") };
     }
 
     await recordAudit({
         actorId: userId,
-        action: "drive.share.person",
+        action: before ? "drive.share.change" : "drive.share.person",
         targetType: "connection",
         targetId: share.connectionId,
+        ...(await auditOrg(share.connectionId)),
         metadata: {
-            path: normalizeRelPath(share.path),
+            path,
             principal: `${share.principalType}:${share.principalId}`,
             role: share.role
         }
     });
     revalidatePath("/drive");
     revalidatePath("/drive/shared");
+    return {};
+}
+
+/**
+ * Leave a pending share for an address, and answer with the link to copy.
+ *
+ * Nothing is sent: Polaris has no outbound email channel, and the screen says so.
+ * The answer is the same whether or not the address has an account, so this is no
+ * way to learn who has one.
+ */
+export async function inviteByEmailAction(
+    input: z.input<typeof inviteByEmailInputSchema>
+): Promise<{ url?: string; error?: string }> {
+    const parsed = inviteByEmailInputSchema.safeParse(input);
+    if (!parsed.success) {
+        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("drive"))("errors.notShareable") };
+    }
+    const invite = parsed.data;
+    const userId = await requireOwner(invite.connectionId);
+    const allowed = await rateLimit(`drive-invite:${userId}`, 60, 60 * 60_000);
+    if (!allowed.ok) return { error: (await getTranslations("drive"))("errors.tooManyInvites") };
+
+    const expiry = await parseExpiry(invite.expiresAt);
+    if (expiry.error) return { error: expiry.error };
+
+    let created: { id: string; url: string };
+    try {
+        created = await inviteByEmail({
+            connectionId: invite.connectionId,
+            path: invite.path,
+            email: invite.email,
+            role: invite.role,
+            note: invite.note ?? null,
+            expiresAt: expiry.date,
+            invitedById: userId
+        });
+    } catch (caught) {
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
+        return { error: (await getTranslations("drive"))("errors.shareFailed") };
+    }
+    await recordAudit({
+        actorId: userId,
+        action: "drive.share.invite",
+        targetType: "connection",
+        targetId: invite.connectionId,
+        ...(await auditOrg(invite.connectionId)),
+        metadata: { path: normalizeRelPath(invite.path), inviteId: created.id, role: invite.role }
+    });
+    // Whoever already holds this address as a verified one is let in at once. The
+    // answer above does not change with it.
+    await claimForAddress(invite.email).catch(() => undefined);
+    revalidatePath("/drive/shared");
+    return { url: created.url };
+}
+
+/** Withdraw a pending invitation. */
+export async function revokeInviteAction(
+    connectionId: string,
+    inviteId: string
+): Promise<{ error?: string }> {
+    let userId: string;
+    try {
+        userId = await requireOwner(connectionId);
+    } catch (caught) {
+        return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.ownerOnly") };
+    }
+    if (await revokeInvite(connectionId, inviteId)) {
+        await recordAudit({
+            actorId: userId,
+            action: "drive.share.invite.revoke",
+            targetType: "connection",
+            targetId: connectionId,
+            ...(await auditOrg(connectionId)),
+            metadata: { inviteId }
+        });
+    }
     return {};
 }
 
@@ -156,13 +270,21 @@ export async function stopSharingAction(
     } catch (caught) {
         return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.ownerOnly") };
     }
+    const grant = await prisma.driveAcl.findFirst({
+        where: { id: grantId, connectionId },
+        select: { path: true, principalType: true, principalId: true }
+    });
     await stopSharing(connectionId, grantId);
     await recordAudit({
         actorId: userId,
         action: "drive.share.stop",
         targetType: "connection",
         targetId: connectionId,
-        metadata: { grantId }
+        ...(await auditOrg(connectionId)),
+        metadata: {
+            grantId,
+            ...(grant ? { path: grant.path, principal: `${grant.principalType}:${grant.principalId}` } : {})
+        }
     });
     revalidatePath("/drive");
     revalidatePath("/drive/shared");
@@ -173,56 +295,73 @@ export async function stopSharingAction(
 export async function listItemSharesAction(
     connectionId: string,
     path: string
-): Promise<{ people: ItemShare[]; error?: string }> {
+): Promise<{ people: ItemShare[]; invites: PendingInvite[]; context: ShareContext; error?: string }> {
+    const open: ShareContext = { orgId: null, orgName: null, level: DEFAULT_EXTERNAL_SHARING_LEVEL };
     try {
         await requireOwner(connectionId);
     } catch (caught) {
         return {
             people: [],
+            invites: [],
+            context: open,
             error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.ownerOnlySee")
         };
     }
+    const governor = await connectionGovernor(connectionId);
+    const context: ShareContext = governor
+        ? {
+              orgId: governor.orgId,
+              level: governor.level,
+              orgName:
+                  (
+                      await prisma.organization.findUnique({
+                          where: { id: governor.orgId },
+                          select: { name: true }
+                      })
+                  )?.name ?? null
+          }
+        : open;
+    const invites = await listItemInvites(connectionId, path);
     const wanted = normalizeRelPath(path);
     const grants = (await listDriveAcls(connectionId)).filter(
         (grant) => grant.path === wanted && grant.effect === "allow"
     );
-    if (grants.length === 0) return { people: [] };
+    if (grants.length === 0) return { people: [], invites, context };
 
-    const userIds = grants.filter((g) => g.principalType === "user").map((g) => g.principalId);
-    const groupIds = grants.filter((g) => g.principalType === "group").map((g) => g.principalId);
-    const [users, groups] = await Promise.all([
-        userIds.length === 0
+    const idsOf = (type: string) =>
+        grants.filter((g) => g.principalType === type).map((g) => g.principalId);
+    const [users, groups, orgs] = await Promise.all([
+        idsOf("user").length === 0
             ? []
-            : prisma.user.findMany({
-                  where: { id: { in: userIds } },
-                  select: { id: true, name: true }
-              }),
-        groupIds.length === 0
+            : prisma.user.findMany({ where: { id: { in: idsOf("user") } }, select: { id: true, name: true } }),
+        idsOf("group").length === 0
             ? []
-            : prisma.group.findMany({
-                  where: { id: { in: groupIds } },
-                  select: { id: true, name: true }
-              })
+            : prisma.group.findMany({ where: { id: { in: idsOf("group") } }, select: { id: true, name: true } }),
+        idsOf("org").length === 0
+            ? []
+            : prisma.organization.findMany({ where: { id: { in: idsOf("org") } }, select: { id: true, name: true } })
     ]);
     const names = new Map<string, string>([
         ...users.map((row) => [`user:${row.id}`, row.name] as const),
-        ...groups.map((row) => [`group:${row.id}`, row.name] as const)
+        ...groups.map((row) => [`group:${row.id}`, row.name] as const),
+        ...orgs.map((row) => [`org:${row.id}`, row.name] as const)
     ]);
 
-    return {
-        people: grants.map((grant) => ({
+    const people: ItemShare[] = [];
+    for (const grant of grants) {
+        const type = grant.principalType === "group" || grant.principalType === "org" ? grant.principalType : "user";
+        people.push({
             grantId: grant.id,
-            type: grant.principalType === "group" ? "group" : "user",
+            type,
             id: grant.principalId,
-            name:
-                names.get(`${grant.principalType}:${grant.principalId}`) ??
-                "Someone who is no longer here",
+            name: names.get(`${grant.principalType}:${grant.principalId}`) ?? "Someone who is no longer here",
             role: shareRoleOf(grant.actions),
-            expiresAt: grant.expiresAt?.toISOString() ?? null
-        }))
-    };
+            expiresAt: grant.expiresAt?.toISOString() ?? null,
+            blocked: (await blockedAudience(governor, { type, id: grant.principalId })) !== null
+        });
+    }
+    return { people, invites, context };
 }
-
 /** What has been shared with this account, for the Shared with me screen. */
 export async function sharedWithMeAction(): Promise<SharedItem[]> {
     const user = await requireUser();

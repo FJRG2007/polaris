@@ -28,6 +28,7 @@ import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { hashLinkPassword, verifyLinkPassword } from "@polaris/core/link-password";
 import {
     linkUsability,
+    parseStringList,
     readLinkGuards,
     signUnlock,
     storedPeopleRules,
@@ -157,6 +158,22 @@ export async function publishNote(
 ): Promise<{ url: string; share: NoteShareView }> {
     await access.requireNote(actor, noteId, "member");
 
+    // The owning organization's external sharing level, before anything is made
+    // or changed: a published note is a link anybody can open.
+    const owning = await prisma.note.findUnique({
+        where: { id: noteId },
+        select: { space: { select: { orgId: true } } }
+    });
+    const current = await prisma.noteShare.findUnique({
+        where: { noteId },
+        select: { requireLogin: true, allowedUsers: true }
+    });
+    const { assertOrgLinkAllowed } = await import("@/lib/external-sharing");
+    await assertOrgLinkAllowed(owning?.space?.orgId, {
+        requireLogin: input.requireLogin ?? current?.requireLogin ?? false,
+        allowedUsers: JSON.stringify(input.allowedUsers ?? parseStringList(current?.allowedUsers ?? "[]"))
+    });
+
     const existing = await prisma.noteShare.findUnique({
         where: { noteId },
         select: { id: true, passwordHash: true }
@@ -272,7 +289,10 @@ export async function resolveNoteShareByToken(token: string) {
             allowedContinents: true,
             expiresAt: true,
             revokedAt: true,
-            ...LINK_GUARD_FIELDS
+            ...LINK_GUARD_FIELDS,
+            // The organization that owns the shelf the note is on, whose external
+            // sharing level a link to it answers to.
+            note: { select: { space: { select: { orgId: true } } } }
         }
     });
 }
