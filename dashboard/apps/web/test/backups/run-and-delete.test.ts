@@ -304,31 +304,41 @@ describe("paging the copies", () => {
         return seen;
     };
 
-    it.each(["asc", "desc"])("shows each row once when some never expire (%s)", async (direction) => {
-        const never = [await point(), await point(), await point()];
-        const dated = [
-            await point({ expiresAt: new Date("2027-01-01") }),
-            await point({ expiresAt: new Date("2027-01-01") }),
-            await point({ expiresAt: new Date("2027-02-01") })
-        ];
-        expect(await walk("expiresAt", direction)).toEqual(
-            direction === "asc" ? [...dated, ...never] : [...never, dated[2], dated[0], dated[1]]
-        );
-    });
+    it.each(["asc", "desc"])(
+        "shows each row once when some never expire (%s)",
+        async (direction) => {
+            const never = [await point(), await point(), await point()];
+            const dated = [
+                await point({ expiresAt: new Date("2027-01-01") }),
+                await point({ expiresAt: new Date("2027-01-01") }),
+                await point({ expiresAt: new Date("2027-02-01") })
+            ];
+            expect(await walk("expiresAt", direction)).toEqual(
+                direction === "asc"
+                    ? [...dated, ...never]
+                    : [...never, dated[2], dated[0], dated[1]]
+            );
+        }
+    );
 
-    it.each(["takenAt", "sizeBytes"])("goes on when the last row read is deleted (%s)", async (sort) => {
-        for (let index = 0; index < 5; index += 1)
-            await point({ takenAt: ago(index * DAY), sizeBytes: BigInt(10 - index) });
-        const all = points().map((row) => row.id);
-        const seen = await walk(sort, "desc", (last) => {
-            const at = points().findIndex((row) => row.id === last);
-            points().splice(at, 1);
-        });
-        expect(seen).toEqual(all);
-    });
+    it.each(["takenAt", "sizeBytes"])(
+        "goes on when the last row read is deleted (%s)",
+        async (sort) => {
+            for (let index = 0; index < 5; index += 1)
+                await point({ takenAt: ago(index * DAY), sizeBytes: BigInt(10 - index) });
+            const all = points().map((row) => row.id);
+            const seen = await walk(sort, "desc", (last) => {
+                const at = points().findIndex((row) => row.id === last);
+                points().splice(at, 1);
+            });
+            expect(seen).toEqual(all);
+        }
+    );
 
     it("refuses a cursor it did not write", () => {
         for (const cursor of ["nonsense", '{"v":"x","id":"1"}', '{"v":null,"id":null}'])
-            expect(listPointsSchema.safeParse({ resourceId: RESOURCE, cursor }).success).toBe(false);
+            expect(listPointsSchema.safeParse({ resourceId: RESOURCE, cursor }).success).toBe(
+                false
+            );
     });
 });

@@ -69,7 +69,10 @@ export interface ResourceRow {
  * here, in the reader's language, from the app's catalogs. A kind nothing
  * provides any more shows as it is stored, and cannot be restored.
  */
-function kindFacts(kind: string, locale: Locale): { kindLabel: string; canRestore: boolean; restoreNote: string | null } {
+function kindFacts(
+    kind: string,
+    locale: Locale
+): { kindLabel: string; canRestore: boolean; restoreNote: string | null } {
     const info = resourceKindInfo(kind);
     const words = appResourceKindWords(kind, locale);
     return {
@@ -354,7 +357,13 @@ function pointWhere(
         ...(input.filter === "failed" ? { status: "failed" } : {}),
         ...(input.filter === "kept" ? { expiresAt: null } : {}),
         ...(input.query
-            ? { copies: { some: { destination: { name: { contains: input.query, mode: "insensitive" } } } } }
+            ? {
+                  copies: {
+                      some: {
+                          destination: { name: { contains: input.query, mode: "insensitive" } }
+                      }
+                  }
+              }
             : {})
     };
 }

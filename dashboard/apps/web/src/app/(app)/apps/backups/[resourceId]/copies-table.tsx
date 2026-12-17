@@ -60,7 +60,10 @@ const DELETING_POLL_MS = 2500;
 type Words = NamespaceTranslator<"backups">;
 
 /** Where a copy is, in words: the two seeded destinations by what they are, the rest by their name. */
-export function whereLabel(t: Words, copy: Pick<CopyRow, "destinationKind" | "destinationName">): string {
+export function whereLabel(
+    t: Words,
+    copy: Pick<CopyRow, "destinationKind" | "destinationName">
+): string {
     if (copy.destinationKind === "source-local") return t("detail.where.sourceLocal");
     if (copy.destinationKind === "local" && copy.destinationName === DEFAULT_LOCAL_DESTINATION) {
         return t("detail.where.local");
@@ -294,7 +297,9 @@ export function CopiesTable({
                                 ? deleteBody(t, doomed[0])
                                 : t("detail.bulkBody", { count: doomed.length })}
                             {lastOne ? (
-                                <span className="mt-2 block font-medium text-danger">{t("detail.lastWarning")}</span>
+                                <span className="mt-2 block font-medium text-danger">
+                                    {t("detail.lastWarning")}
+                                </span>
                             ) : null}
                         </>
                     }
@@ -345,7 +350,9 @@ function CopyLine({
                 >
                     <td className={`${CELL} w-8 px-2`}>
                         <Checkbox
-                            aria-label={t("detail.selectNamed", { when: format.dateTime(point.takenAt) })}
+                            aria-label={t("detail.selectNamed", {
+                                when: format.dateTime(point.takenAt)
+                            })}
                             checked={chosen}
                             onClick={(event) => {
                                 event.stopPropagation();
@@ -375,7 +382,10 @@ function CopyLine({
                     <td className={CELL}>
                         <ul className="flex flex-col gap-1">
                             {point.copies.map((copy) => (
-                                <li key={copy.id} className="flex min-w-0 items-center gap-2 text-xs">
+                                <li
+                                    key={copy.id}
+                                    className="flex min-w-0 items-center gap-2 text-xs"
+                                >
                                     <span
                                         className={`min-w-0 truncate ${copy.status === "available" ? "text-foreground" : "text-danger"}`}
                                         title={copy.destinationName}
@@ -384,18 +394,29 @@ function CopyLine({
                                     </span>
                                     {copy.status === "available" ? (
                                         copy.sealed ? (
-                                            <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-label={t("detail.encrypted")}>
+                                            <Lock
+                                                className="size-3.5 shrink-0 text-muted-foreground"
+                                                aria-label={t("detail.encrypted")}
+                                            >
                                                 <title>{t("detail.encryptedHint")}</title>
                                             </Lock>
                                         ) : (
-                                            <LockOpen className="size-3.5 shrink-0 text-muted-foreground" aria-label={t("detail.plain")}>
+                                            <LockOpen
+                                                className="size-3.5 shrink-0 text-muted-foreground"
+                                                aria-label={t("detail.plain")}
+                                            >
                                                 <title>{t("detail.plainHint")}</title>
                                             </LockOpen>
                                         )
                                     ) : (
-                                        <span className="shrink-0 text-danger" title={copy.error ?? ""}>
+                                        <span
+                                            className="shrink-0 text-danger"
+                                            title={copy.error ?? ""}
+                                        >
                                             {COPY_STATUSES.has(copy.status)
-                                                ? t(`detail.copyStatuses.${copy.status}` as NamespaceKey<"backups">)
+                                                ? t(
+                                                      `detail.copyStatuses.${copy.status}` as NamespaceKey<"backups">
+                                                  )
                                                 : copy.status}
                                         </span>
                                     )}
@@ -412,7 +433,9 @@ function CopyLine({
                                 <Button
                                     size="icon"
                                     variant="ghost"
-                                    aria-label={t("detail.download", { where: whereLabel(t, first) })}
+                                    aria-label={t("detail.download", {
+                                        where: whereLabel(t, first)
+                                    })}
                                     title={t("detail.downloadTitle")}
                                     onClick={() => download(first)}
                                 >
@@ -423,7 +446,9 @@ function CopyLine({
                                 <Button
                                     size="icon"
                                     variant="ghost"
-                                    aria-label={t("detail.restoreFrom", { where: whereLabel(t, first) })}
+                                    aria-label={t("detail.restoreFrom", {
+                                        where: whereLabel(t, first)
+                                    })}
                                     title={t("detail.putBack")}
                                     onClick={() => onRestore(first.id, whereLabel(t, first))}
                                 >
@@ -459,7 +484,10 @@ function CopyLine({
                 ))}
                 {canRestore
                     ? readable.map((copy) => (
-                          <ContextMenuItem key={`r-${copy.id}`} onSelect={() => onRestore(copy.id, whereLabel(t, copy))}>
+                          <ContextMenuItem
+                              key={`r-${copy.id}`}
+                              onSelect={() => onRestore(copy.id, whereLabel(t, copy))}
+                          >
                               {t("detail.restoreFrom", { where: whereLabel(t, copy) })}
                           </ContextMenuItem>
                       ))

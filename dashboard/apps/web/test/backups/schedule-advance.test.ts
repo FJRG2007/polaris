@@ -8,7 +8,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_POLICY, dueDateFor, nextDueAfterRun, retryDelayMs, type RetentionPolicy } from "@/lib/backups/policy";
+import {
+    DEFAULT_POLICY,
+    dueDateFor,
+    nextDueAfterRun,
+    retryDelayMs,
+    type RetentionPolicy
+} from "@/lib/backups/policy";
 
 const MIN = 60 * 1000;
 const daily: RetentionPolicy = { ...DEFAULT_POLICY, every: "daily" };
@@ -66,6 +72,8 @@ describe("a paused resource", () => {
     it("carries no due date, whatever ran against it", () => {
         expect(dueDateFor("paused", daily, null, now)).toBeNull();
         expect(dueDateFor("paused", daily, now, now)).toBeNull();
-        expect(dueDateFor("active", daily, now, now)?.getTime()).toBe(now.getTime() + 24 * 60 * MIN);
+        expect(dueDateFor("active", daily, now, now)?.getTime()).toBe(
+            now.getTime() + 24 * 60 * MIN
+        );
     });
 });

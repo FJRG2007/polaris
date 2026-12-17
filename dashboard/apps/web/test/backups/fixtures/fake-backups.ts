@@ -140,7 +140,9 @@ export function createFakeBackups() {
             aggregate: async (args: Row) => {
                 const rows = chosen(args.where);
                 const max = (key: string) =>
-                    rows.map((row) => row[key]).reduce((a, b) => (compare(a, b) >= 0 ? a : b), null);
+                    rows
+                        .map((row) => row[key])
+                        .reduce((a, b) => (compare(a, b) >= 0 ? a : b), null);
                 return {
                     _count: { _all: rows.length },
                     _max: Object.fromEntries(

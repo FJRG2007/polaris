@@ -278,9 +278,15 @@ export function PagedTable<T>({
                                         {column.label}
                                         {sort.key === column.sortKey ? (
                                             sort.direction === "asc" ? (
-                                                <ArrowUp className="size-3.5 shrink-0" aria-hidden />
+                                                <ArrowUp
+                                                    className="size-3.5 shrink-0"
+                                                    aria-hidden
+                                                />
                                             ) : (
-                                                <ArrowDown className="size-3.5 shrink-0" aria-hidden />
+                                                <ArrowDown
+                                                    className="size-3.5 shrink-0"
+                                                    aria-hidden
+                                                />
                                             )
                                         ) : null}
                                     </button>

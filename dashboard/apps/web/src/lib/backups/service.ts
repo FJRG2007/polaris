@@ -656,7 +656,10 @@ export async function sweepDueBackups(now: Date = new Date()): Promise<{
     // from before the date was cleared on pause. Overdue active rows are
     // repaired by the loop below, which re-dates every one it visits.
     await prisma.protectedResource
-        .updateMany({ where: { status: { not: "active" }, nextDueAt: { not: null } }, data: { nextDueAt: null } })
+        .updateMany({
+            where: { status: { not: "active" }, nextDueAt: { not: null } },
+            data: { nextDueAt: null }
+        })
         .catch(() => undefined);
     await closeAbandonedRuns().catch(() => undefined);
     const due = await prisma.protectedResource.findMany({
