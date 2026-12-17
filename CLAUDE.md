@@ -250,6 +250,11 @@ there. An email compares trimmed and lowercased.
   another comparison; `findListed` takes the entry's own `keyOf`, so a list of
   objects - not bare strings - still compares through the same key.
 
+## A password field fills itself in, one way
+
+A new password field's "Generate" button, what each context generates, and the
+Wi-Fi breach check on top - see `docs/notes/password-generate.md`.
+
 ## Agent session environment
 
 The host daemon refuses to start a container if any environment value contains

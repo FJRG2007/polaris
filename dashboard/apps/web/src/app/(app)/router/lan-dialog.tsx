@@ -4,6 +4,7 @@
  *  until Apply. A private network from the VPN fills in its own subnet. */
 
 import { useState } from "react";
+import { usePasswordBreached } from "@/lib/use-password-safety";
 import * as ui from "@polaris/ui";
 import { Field, HelpNote, VlanField } from "./router-field";
 import {
@@ -142,8 +143,14 @@ export function LanDialog({
     const pool = isUsableCidr(clean) ? dhcpRange(clean) : null;
     const wifiComplete =
         !airing || (ssid.trim() !== "" && (hasPassword || wifiPassword !== "") && vlan === null);
+    const wifiLeaked = usePasswordBreached(wifiPassword, 8);
     const valid =
-        parsed.success && !subnetTaken && wifiComplete && !clash && vlanError(vlan) === null;
+        parsed.success &&
+        !subnetTaken &&
+        wifiComplete &&
+        !wifiLeaked &&
+        !clash &&
+        vlanError(vlan) === null;
 
     function changeCidr(next: string): void {
         setCidr(next);
@@ -300,6 +307,7 @@ export function LanDialog({
                                 <ui.Input
                                     id="lan-wifi-password"
                                     type="password"
+                                    generate="wifi"
                                     autoComplete="new-password"
                                     placeholder={hasPassword ? t("keepPassword") : undefined}
                                     value={wifiPassword}
@@ -331,6 +339,11 @@ export function LanDialog({
                                     onChange={(event) => setCountry(event.target.value)}
                                 />
                             </Field>
+                            {wifiLeaked ? (
+                                <p role="alert" className="text-xs text-danger sm:col-span-2">
+                                    {t("problems.wifiBreached")}
+                                </p>
+                            ) : null}
                             {wifiBad && (ssid !== "" || wifiPassword !== "") ? (
                                 <p role="alert" className="text-xs text-danger sm:col-span-2">
                                     {t("problems.badWifi")}
