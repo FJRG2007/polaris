@@ -402,6 +402,7 @@
         "applyBody": "Si Polaris no puede llegar al router después, el router deshace el cambio por sí solo en {seconds} segundos.",
         "applied": "Aplicado. El router y el Wi-Fi están al día.",
         "wifiFailed": "El router se actualizó, pero el Wi-Fi no pudo actualizarse en: {names}. Aplica de nuevo para reintentar.",
+        "wifiPending": "El router se actualizó, pero el controlador UniFi aún no está listo, así que el Wi-Fi no llegó a los puntos de acceso. Aplica de nuevo en un minuto.",
         "homeAutomationName": "Domótica",
         "addHomeAutomation": "Añadir red de domótica",
         "homeNetworkTitle": "Red de casa",
@@ -464,7 +465,8 @@
             "startingBody": "Descargando e iniciando. El primer arranque puede tardar varios minutos; esta tarjeta avanza sola.",
             "setupFailed": {
                 "refused": "Polaris no pudo completar la configuración: el controlador rechazó un paso.",
-                "signIn": "Polaris no pudo completar la configuración: el controlador ya tiene otro administrador.",
+                "signIn": "Polaris aún no pudo iniciar sesión en el controlador. Está creando su propia cuenta allí y lo reintenta solo.",
+                "unreachable": "Polaris no alcanza el controlador en {address}. Un firewall de esta máquina puede estar bloqueando ese puerto. Lo reintenta solo.",
                 "unexpected": "Polaris no pudo completar la configuración del controlador. Lo reintenta solo."
             },
             "setupIntro": "El controlador está en marcha. Completa una vez su configuración inicial, en su propia página:",

@@ -8,11 +8,11 @@
  * Server-only.
  */
 
-import type { Transport } from "./transport";
+import { UnreachableError, type Transport } from "./transport";
 import { UnifiController, UnifiError, unwrapEnvelope } from "./unifi";
 
 /** Why the automatic setup stopped, for the card to say. */
-export type SetupFailure = "refused" | "signIn" | "unexpected";
+export type SetupFailure = "refused" | "signIn" | "unreachable" | "unexpected";
 
 /** How the setup ended; `loginRefused` when it stopped on a failed sign-in. */
 export interface SetupResult {
@@ -123,6 +123,9 @@ export async function finishSetup(
         return ended(null);
     } catch (error) {
         if (refused(error)) return ended("refused");
+        // The controller did not answer at the address Polaris dials: a restart
+        // in the middle of setup, or a firewall; the panel names the address.
+        if (error instanceof UnreachableError) return ended("unreachable");
         console.error("polaris: the UniFi controller's setup could not be finished:", error);
         return ended("unexpected");
     }

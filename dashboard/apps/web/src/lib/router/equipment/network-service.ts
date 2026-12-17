@@ -16,7 +16,7 @@ import { z } from "zod";
 import type { Transport } from "./transport";
 import type { UnifiController } from "./unifi";
 import { getHostLanIp } from "@/lib/host-address";
-import { controllerAddress } from "./controller-service";
+import { controllerAddress, controllerView, unifiControllerWanted } from "./controller-service";
 import { applyLegs, detectServerPort, type LegResult, type ServerPortGuess } from "./leg-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { UnifiError } from "./unifi";
@@ -413,6 +413,9 @@ export interface ApplyResult {
     readonly router: RouterApplyOutcome;
     /** Controllers whose Wi-Fi could not be brought in line, by name. */
     readonly wifiFailed: readonly string[];
+    /** The plan has Wi-Fi and Polaris runs a controller that is not on the
+     *  equipment list yet, so there was nowhere to send it; applying again later does. */
+    readonly wifiPending: boolean;
     /** What happened to Polaris's own legs on the host: see `LegOutcome`. */
     readonly legs: LegResult;
     /** The plan as applied: the server's port may have been found on the way. */
@@ -462,7 +465,16 @@ export async function applyNetworkPlan(
         const legs = await applyLegs(plan, previous);
 
         const wifiFailed: string[] = [];
-        for (const controller of (await storedEquipment()).filter((one) => one.kind === "unifi")) {
+        let controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");
+        const wantsWifi = plan.networks.some((one) => one.wifi);
+        const unhanded = wantsWifi && controllers.length === 0 && (await unifiControllerWanted());
+        if (unhanded) {
+            // Polaris runs the controller but has not been handed it yet: the view
+            // signs in (repairing its own account when needed) and lists it.
+            await controllerView(transport).catch(() => undefined);
+            controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");
+        }
+        for (const controller of controllers) {
             const mapKey = unifiMapKey(stored.id, controller.id);
             const known = mapSchema.safeParse(await readJson(mapKey));
             const save = (map: UnifiMap) => setSetting(mapKey, JSON.stringify(map));
@@ -484,7 +496,13 @@ export async function applyNetworkPlan(
                 wifiFailed.push(controller.name);
             }
         }
-        return { router: outcome, wifiFailed, legs, plan };
+        return {
+            router: outcome,
+            wifiFailed,
+            wifiPending: unhanded && controllers.length === 0,
+            legs,
+            plan
+        };
     });
 }
 

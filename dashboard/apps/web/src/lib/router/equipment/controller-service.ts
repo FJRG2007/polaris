@@ -27,6 +27,7 @@ import { readFile } from "node:fs/promises";
 import { getHostLanIp } from "@/lib/host-address";
 import { randomBytes, randomUUID } from "node:crypto";
 import { UnifiController, UnifiError } from "./unifi";
+import { ensureServiceAdmin } from "./controller-admin";
 import { finishSetup, hostTimezone, type SetupFailure, type SetupResult } from "./controller-setup";
 import { getCapabilities } from "@polaris/config";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -250,6 +251,8 @@ export interface ControllerView {
     readonly equipmentId: string | null;
     /** For `setup`: why Polaris could not finish the setup itself; null while it can. */
     readonly setupFailure: SetupFailure | null;
+    /** The address Polaris dials the controller on, for `unreachable`; else null. */
+    readonly dialed: string | null;
     /** Whether this edition can start containers at all. */
     readonly canRun: boolean;
 }
@@ -262,7 +265,8 @@ const OFF: Omit<ControllerView, "lanAddress" | "canRun"> = {
     username: null,
     password: null,
     equipmentId: null,
-    setupFailure: null
+    setupFailure: null,
+    dialed: null
 };
 
 /**
@@ -302,6 +306,7 @@ export async function controllerView(transport?: Transport): Promise<ControllerV
         canRun,
         failure: null,
         setupFailure: null,
+        dialed: null,
         startedAt: state.startedAt,
         lanAddress,
         port: CONTROLLER_PORT,
@@ -318,7 +323,13 @@ export async function controllerView(transport?: Transport): Promise<ControllerV
             password: null,
             equipmentId: (await readState())?.equipmentId ?? null
         };
-    return { ...base, phase, password, equipmentId: null, setupFailure };
+    const dialed =
+        setupFailure === "unreachable"
+            ? await dialTarget()
+                  .then((one) => `${one.host}:${one.port}`)
+                  .catch(() => null)
+            : null;
+    return { ...base, phase, password, equipmentId: null, setupFailure, dialed };
 }
 
 interface Reached {
@@ -362,6 +373,18 @@ function completeSetup(
     return settingUp;
 }
 
+/** How long a controller may take to come up before not answering is a fault
+ *  worth showing, not a start still going on. */
+const STALLED_MS = 10 * 60_000;
+
+let lastAnswered: { readonly run: string | null; readonly at: number } | null = null;
+
+function stalled(state: ControllerState): boolean {
+    if (!state.startedAt) return false;
+    const answeredAt = lastAnswered?.run === state.startedAt ? lastAnswered.at : 0;
+    return Date.now() - Math.max(Date.parse(state.startedAt), answeredAt) > STALLED_MS;
+}
+
 async function reach(
     state: ControllerState,
     password: string,
@@ -381,7 +404,9 @@ async function reach(
         url: `${baseUrl(target)}/status`,
         headers: { accept: "application/json" }
     }).catch(() => null);
-    if (!status || !controllerUp(status.text)) return reached("starting");
+    if (!status || !controllerUp(status.text))
+        return reached("starting", stalled(state) ? "unreachable" : null);
+    lastAnswered = { run: state.startedAt, at: Date.now() };
     const controller = new UnifiController(
         { base: baseUrl(target), username: state.username, password, site: SITE, unifiOs: false },
         send
@@ -391,27 +416,38 @@ async function reach(
         await controller.sites();
     } catch (error) {
         if (!(error instanceof UnifiError && (error.code === "auth" || error.code === "rejected")))
-            return reached("starting");
+            return reached("starting", stalled(state) ? "unreachable" : null);
         signedIn = false;
     }
     if (!signedIn || state.setupFinished === false) {
-        if (state.setupFinished === true) return reached("setup");
         const run = `${state.startedAt}|${state.sealedPassword}`;
         if (heldFailure?.run === run && Date.now() - heldFailure.at < SETUP_RETRY_MS)
             return reached("setup", heldFailure.failure);
-        const { failure, loginRefused } = await completeSetup(
-            {
-                base: baseUrl(target),
-                username: state.username,
-                password,
-                site: SITE,
-                name: "Polaris",
-                email: `${state.username}@localhost`,
-                timezone: hostTimezone()
-            },
-            send,
-            signedIn
-        );
+        // A finished setup whose account no longer signs in needs no wizard calls,
+        // only the account back.
+        let { failure, loginRefused } =
+            signedIn || state.setupFinished !== true
+                ? await completeSetup(
+                      {
+                          base: baseUrl(target),
+                          username: state.username,
+                          password,
+                          site: SITE,
+                          name: "Polaris",
+                          email: `${state.username}@localhost`,
+                          timezone: hostTimezone()
+                      },
+                      send,
+                      signedIn
+                  )
+                : { failure: "signIn" as SetupFailure | null, loginRefused: true };
+        // Someone else's setup, or the account was removed or changed: Polaris
+        // owns the database, so it writes its own account back and signs in.
+        if (failure && loginRefused && (await repairedAccount(state, password, controller))) {
+            failure = null;
+            const latest = await readState();
+            if (latest?.active) await writeState({ ...latest, setupFinished: true });
+        }
         heldFailure = failure && loginRefused ? { run, at: Date.now(), failure } : null;
         if (failure) return reached("setup", failure);
         try {
@@ -437,6 +473,43 @@ async function reach(
         addedAt: new Date().toISOString()
     };
     return reached(await handedOver(stored));
+}
+
+let repairing: Promise<boolean> | null = null;
+
+/** Writes Polaris's account into the controller's database, then signs in with it;
+ *  once however many views ask at the same time. */
+function repairedAccount(
+    state: ControllerState,
+    password: string,
+    controller: UnifiController
+): Promise<boolean> {
+    repairing ??= writeAccount(state, password, controller).finally(() => {
+        repairing = null;
+    });
+    return repairing;
+}
+
+async function writeAccount(
+    state: ControllerState,
+    password: string,
+    controller: UnifiController
+): Promise<boolean> {
+    const ports = await hostd().catch(() => null);
+    if (!ports) return false;
+    try {
+        const written = await ensureServiceAdmin(
+            { username: state.username, password, email: `${state.username}@localhost` },
+            (container, argv) => ports.runIn(container, argv)
+        );
+        if (!written) return false;
+        await controller.sites();
+        return true;
+    } catch {
+        return false;
+    } finally {
+        await ports.dispose().catch(() => undefined);
+    }
 }
 
 let handoff: Promise<unknown> = Promise.resolve();

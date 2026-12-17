@@ -35,7 +35,12 @@ vi.mock("@polaris/config", async (importOriginal) => ({
     getCapabilities: () => capabilities
 }));
 const composed: string[] = [];
-const daemon: { failure: Error | null } = { failure: null };
+const daemon: {
+    failure: Error | null;
+    /** What a command run in the database container answers; refuses by default. */
+    run: (container: string, argv: readonly string[]) => { code: number; output: string };
+} = { failure: null, run: () => ({ code: 1, output: "" }) };
+const ran: { container: string; argv: readonly string[] }[] = [];
 vi.mock("@/lib/deploy/ports-hostd", () => ({
     HostdPorts: class {
         async composeUp(spec: { project: string }) {
@@ -45,11 +50,17 @@ vi.mock("@/lib/deploy/ports-hostd", () => ({
         async composeDown(project: string) {
             composed.push(`down:${project}`);
         }
+        async runIn(container: string, argv: readonly string[]) {
+            ran.push({ container, argv });
+            return daemon.run(container, argv);
+        }
         async dispose() {}
     }
 }));
 
 const controller = await import("@/lib/router/equipment/controller");
+const { UnreachableError } = await import("@/lib/router/equipment/transport");
+const { sha512Crypt } = await import("@/lib/router/equipment/sha-crypt");
 const controllerService = await import("@/lib/router/equipment/controller-service");
 const service = await import("@/lib/router/equipment/service");
 const { desiredState, networkPlanSchema, option43 } =
@@ -62,7 +73,9 @@ const CONTROL = /\p{Cc}/u;
 beforeEach(() => {
     settings.clear();
     composed.length = 0;
+    ran.length = 0;
     daemon.failure = null;
+    daemon.run = () => ({ code: 1, output: "" });
     store.slow = false;
 });
 
@@ -536,7 +549,155 @@ describe("running the controller", () => {
         expect(bodiesTo(transport, "/api/cmd/system")).toEqual([]);
     });
 
-    it("leaves a controller set up by hand alone", async () => {
+    /** The database container, answering as a MongoDB that takes the script. */
+    const takesTheAccount = (transport: ReturnType<typeof freshController>) => {
+        daemon.run = () => {
+            transport.world.open = true;
+            return { code: 0, output: "POLARIS_ADMIN_DONE\n" };
+        };
+    };
+    const scriptRun = () => ran[0]!.argv[4]!;
+
+    it("writes its own administrator into the database when someone else finished the setup, then hands over", async () => {
+        const password = await started();
+        const transport = freshController({ foreign: true });
+        takesTheAccount(transport);
+        const view = await controllerService.controllerView(transport);
+        expect(view.phase).toBe("ready");
+        expect(view.password).toBeNull();
+        expect(ran).toHaveLength(1);
+        expect(ran[0]!.container).toBe("polaris-unifi-db");
+        const { argv } = ran[0]!;
+        // The password never travels in the command; the script is one argument,
+        // read by `sh` as "$1", and holds the hash and the shape the controller reads.
+        expect(argv.slice(0, 2)).toEqual(["sh", "-c"]);
+        expect(argv.join("\n")).not.toContain(password);
+        expect(argv[2]).toContain('"$MONGO_INITDB_ROOT_PASSWORD"');
+        const hash = /"(\$6\$[^"]+)"/.exec(scriptRun())![1]!;
+        expect(hash).toBe(sha512Crypt(password, hash.split("$")[2]!));
+        expect(scriptRun()).toContain("db.privilege.updateOne");
+        expect(scriptRun()).toContain('role: "admin"');
+        // The wizard the other administrator finished is not run again.
+        expect(bodiesTo(transport, "/api/cmd/system")).toEqual([]);
+        expect(JSON.parse(settings.get(controllerService.CONTROLLER_KEY)!)).toMatchObject({
+            setupFinished: true,
+            equipmentId: expect.any(String)
+        });
+        expect(await service.listEquipment()).toEqual([
+            expect.objectContaining({ kind: "unifi", managed: true, username: "polaris" })
+        ]);
+    });
+
+    it("repairs its account when the stored password no longer signs in", async () => {
+        await started();
+        const key = controllerService.CONTROLLER_KEY;
+        settings.set(
+            key,
+            JSON.stringify({ ...JSON.parse(settings.get(key)!), setupFinished: true })
+        );
+        const transport = freshController({ foreign: true });
+        takesTheAccount(transport);
+        expect((await controllerService.controllerView(transport)).phase).toBe("ready");
+        expect(ran).toHaveLength(1);
+        expect(bodiesTo(transport, "/api/cmd/sitemgr")).toEqual([]);
+    });
+
+    it("only ever writes the account named polaris", async () => {
+        await started();
+        const transport = freshController({ foreign: true });
+        takesTheAccount(transport);
+        await controllerService.controllerView(transport);
+        expect(scriptRun()).toContain('const name = "polaris";');
+        expect(scriptRun()).toContain("db.admin.findOneAndUpdate(");
+        expect(scriptRun()).toContain("{ name: name }");
+        expect(scriptRun()).toContain("upsert: true");
+        expect(scriptRun()).not.toContain("insertOne");
+        expect(scriptRun()).not.toMatch(/deleteMany|deleteOne|drop\(|remove\(/);
+    });
+
+    it("names the address when the controller stops answering during setup", async () => {
+        await started();
+        const inner = freshController();
+        let logins = 0;
+        const transport: typeof inner = Object.assign(
+            async (request: Parameters<typeof inner>[0]) => {
+                if (request.url.endsWith("/api/login") && ++logins > 1)
+                    throw new UnreachableError(new Error("connect ECONNREFUSED"));
+                return inner(request);
+            },
+            { sent: inner.sent, world: inner.world }
+        ) as typeof inner;
+        const view = await controllerService.controllerView(transport);
+        expect(view.phase).toBe("setup");
+        expect(view.setupFailure).toBe("unreachable");
+        expect(view.dialed).toBe("192.168.88.10:8443");
+    });
+
+    it("says so when a controller started long ago still does not answer, and not while it boots", async () => {
+        await started();
+        const key = controllerService.CONTROLLER_KEY;
+        const silent = async () => {
+            throw new UnreachableError(new Error("connect ETIMEDOUT"));
+        };
+        const booting = await controllerService.controllerView(silent as never);
+        expect(booting.phase).toBe("starting");
+        expect(booting.setupFailure).toBeNull();
+        const long = new Date(Date.now() - 11 * 60_000).toISOString();
+        settings.set(key, JSON.stringify({ ...JSON.parse(settings.get(key)!), startedAt: long }));
+        const stuck = await controllerService.controllerView(silent as never);
+        expect(stuck.phase).toBe("starting");
+        expect(stuck.setupFailure).toBe("unreachable");
+        expect(stuck.dialed).toBe("192.168.88.10:8443");
+    });
+
+    it("times a stall from the last answer, not from the first start", async () => {
+        await started();
+        const key = controllerService.CONTROLLER_KEY;
+        const long = new Date(Date.now() - 11 * 60_000).toISOString();
+        settings.set(key, JSON.stringify({ ...JSON.parse(settings.get(key)!), startedAt: long }));
+        const inner = freshController();
+        let silent = false;
+        const transport = Object.assign(
+            async (request: Parameters<typeof inner>[0]) => {
+                if (silent) throw new UnreachableError(new Error("connect ECONNREFUSED"));
+                if (request.url.endsWith("/api/login"))
+                    return { status: 500, cookies: [], header: () => null, text: "{}" };
+                return inner(request);
+            },
+            { sent: inner.sent, world: inner.world }
+        ) as typeof inner;
+        const erroring = await controllerService.controllerView(transport);
+        expect(erroring.phase).toBe("starting");
+        expect(erroring.setupFailure).toBeNull();
+        silent = true;
+        const restarting = await controllerService.controllerView(transport);
+        expect(restarting.phase).toBe("starting");
+        expect(restarting.setupFailure).toBeNull();
+    });
+
+    it("writes the account once when several views ask at the same time", async () => {
+        await started();
+        const transport = freshController({ foreign: true });
+        takesTheAccount(transport);
+        store.slow = true;
+        const views = await Promise.all([
+            controllerService.controllerView(transport),
+            controllerService.controllerView(transport),
+            controllerService.controllerView(transport)
+        ]);
+        expect(views.map((one) => one.phase)).toEqual(["ready", "ready", "ready"]);
+        expect(ran).toHaveLength(1);
+    });
+
+    it("does not try the database again for a minute after it failed", async () => {
+        await started();
+        const transport = freshController({ foreign: true });
+        expect((await controllerService.controllerView(transport)).setupFailure).toBe("signIn");
+        expect((await controllerService.controllerView(transport)).setupFailure).toBe("signIn");
+        expect(ran).toHaveLength(1);
+    });
+
+    it("leaves a controller set up by hand alone when its account cannot be written", async () => {
         await started();
         const key = controllerService.CONTROLLER_KEY;
         settings.set(
@@ -546,8 +707,9 @@ describe("running the controller", () => {
         const transport = freshController({ foreign: true });
         const view = await controllerService.controllerView(transport);
         expect(view.phase).toBe("setup");
-        expect(view.setupFailure).toBeNull();
+        expect(view.setupFailure).toBe("signIn");
         expect(bodiesTo(transport, "/api/cmd/sitemgr")).toEqual([]);
+        expect(bodiesTo(transport, "/api/cmd/system")).toEqual([]);
     });
 
     it("keeps its secrets for the data that stays, so running it again needs no new setup", async () => {
