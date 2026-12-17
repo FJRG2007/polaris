@@ -39,7 +39,13 @@
 
 - `lib/drive/video-still.ts` keeps each frame by the file's address and version
   (modification time and size), in memory, bounded to 400 frames and 10 minutes,
-  and forgotten when the account is forgotten (`forgetAccountTraces`). A tile
+  and forgotten when the account is forgotten (`forgetAccountTraces`). The same frames are also kept on the device in Cache
+  Storage (`lib/drive/still-store.ts`, key: account, address, version), so a reload
+  or a new tab does not redraw the folder: 500 frames, 64 KB each, 7 days, oldest
+  dropped first, cleared on sign-out and account switch, memory only on public
+  shares, never for an encrypted drive, and never for a path under an access lock
+  (the route answers `x-polaris-gated` to a frame's one-byte check). A browser
+  without the store falls back to memory. A tile
   reads it in its first render, so a returning folder paints with no icon. Frames
   in flight are shared, at most 3 are drawn at once, a draw still waiting when
   its tile has gone is dropped, and a file that could not be drawn is left alone
@@ -58,6 +64,42 @@
   no download cap. On a capped link and for attachments every read counts, so a
   `Range` header cannot get around the cap.
 
+## The player, read
+
+- The viewer hands `<video>` the direct address at once (`file-viewer.tsx`
+  `FilePreview`, `driveByteUrl`): no action, stat or probe before it. `src` does
+  not change on a re-render, and the element is remounted only when the file
+  does (`key` on the file in `FileViewer`, `key={src}` in `media-player.tsx`).
+  The viewer now asks for `preload="auto"`, since opening it is the intent to
+  watch; the default elsewhere stays `metadata`.
+- The Drive grid is not unmounted when the viewer opens: it is hidden with CSS
+  (`files-view.tsx`, `viewerTarget && "hidden"`), so tiles of the plain grid keep
+  their state. The photo grid's virtualizer measures a hidden box, drops its
+  rows and loses its scroll, so its tiles do remount on return, which is what the
+  frame cache covers. Closing does not refetch the listing: the load effect in
+  `drive-explorer.tsx` depends on the location, not on the viewer.
+- No overlay state is attached to the Drive player, so the time and spinner do
+  not fight a seek. The duration repair seeks only for a file with no duration.
+- Aborts: a cancelled response body cancels the driver stream and returns the
+  lease (`pipeThenDispose`, covered by `download-stream.test.ts`); the local,
+  SFTP (ssh2) and SMB streams close their handle on destroy and S3's fetch body
+  aborts. Read, not run against a real storage.
+
+## Cost before the first byte of a seek
+
+Session, `drive.read` permission, authorization with the lock check, driver
+lease, `stat`, audit write, `readStream` (an SMB open). Changed: the permission
+and authorization are now asked together, the audit write no longer waits, and a
+seek reuses the `stat` of the request a few seconds before (`lib/drive/range-reads.ts`).
+Authorization is not remembered: the test refuses the next seek once access is
+withdrawn. The session, the authorization and the open stay per request.
+
+On a capped public link a preview with a `Range` is not counted again when the
+same visitor (hashed address and browser) already spent a download on that file in
+the last 10 minutes. A request without a range, an attachment and a new visitor
+are always counted. There is no visitor cookie to key on, so this is the hashed
+address and browser the share log already uses.
+
 ## Verified
 
 `download-range.test.ts` runs the real Drive route over a driver holding real
@@ -73,9 +115,12 @@ because the shared environment cannot run the repository's setup files.
 - The SMB range read against a real server: the client's offset and length
   handling was read, not run.
 - Playback in a browser, and the time a real NAS takes to a first frame.
-- The frame cache is memory only, so a full page reload still draws the frames
-  again. Encrypted folders have no video previews and were not changed.
-- The full web test suite and a typecheck of the whole app.
+- Encrypted folders have no video previews and were not changed.
+- The full web test suite. A typecheck of the touched source files showed no
+  error in them; the whole app runs out of memory here and the stale environment
+  reports thousands elsewhere.
+- Cache Storage in a real browser (the tests use a fake), and the one-byte
+  `x-polaris-gated` check against a locked folder.
 
 ## If it happens again
 

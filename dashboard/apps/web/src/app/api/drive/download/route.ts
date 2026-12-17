@@ -10,7 +10,13 @@ import { recordAudit } from "@/lib/audit-service";
 import { pipeThenDispose } from "@/lib/drive-stream";
 import { sessionCan } from "@/lib/session";
 import { baseName, normalizeRelPath } from "@polaris/core";
-import { requireDriveDriver, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
+import {
+    requireDriveDriver,
+    underLock,
+    DriveAccessError,
+    DriveLockedError
+} from "@/lib/drive-authz";
+import { recentStat } from "@/lib/drive/range-reads";
 import { downloadTicketCookie, validDownloadTicket } from "@/lib/download-ticket";
 import { planRead, validatorHeaders, validatorsOf } from "@/lib/http-range";
 
@@ -35,10 +41,6 @@ function readAction(
 export async function GET(request: Request): Promise<Response> {
     const user = await apiUser();
     if (user instanceof Response) return user;
-    if (!(await sessionCan(user, "drive.read"))) {
-        return new Response("Forbidden", { status: 403 });
-    }
-
     const url = new URL(request.url);
     const connectionId = url.searchParams.get("c");
     const rawPath = url.searchParams.get("p") ?? "";
@@ -51,10 +53,22 @@ export async function GET(request: Request): Promise<Response> {
         return new Response("Invalid path", { status: 400 });
     }
 
-    let driver;
-    try {
-        driver = await requireDriveDriver(user.id, connectionId, path, "download");
-    } catch (caught) {
+    // The two checks are independent, so they are asked together rather than one
+    // after the other: that is a database round trip off every read, a seek
+    // included. Neither answer is remembered - the next request asks again - and
+    // nothing is served until both have passed.
+    const [may, opened] = await Promise.allSettled([
+        sessionCan(user, "drive.read"),
+        requireDriveDriver(user.id, connectionId, path, "download")
+    ]);
+    const driver = opened.status === "fulfilled" ? opened.value : null;
+    if (may.status === "rejected" || !may.value) {
+        await driver?.dispose().catch(() => undefined);
+        if (may.status === "rejected") throw may.reason;
+        return new Response("Forbidden", { status: 403 });
+    }
+    if (!driver) {
+        const caught = (opened as PromiseRejectedResult).reason;
         if (caught instanceof DriveLockedError) return new Response("Locked", { status: 423 });
         if (caught instanceof DriveAccessError) return new Response("Forbidden", { status: 403 });
         throw caught;
@@ -64,7 +78,11 @@ export async function GET(request: Request): Promise<Response> {
     // on anything else, now.
     let streaming = false;
     try {
-        const stat = await driver.stat(path);
+        // A seek reuses the stat of the request a moment before it: the access
+        // checks above have already run for this one.
+        const stat = await recentStat(`${connectionId}\0${path}`, request.headers.has("range"), () =>
+            driver.stat(path)
+        );
         if (stat.kind !== "file") return new Response("Not a file", { status: 400 });
 
         // An inline request feeds an in-dashboard viewer (image/pdf/media); the default
@@ -129,6 +147,11 @@ export async function GET(request: Request): Promise<Response> {
             "content-disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(baseName(path))}`,
             ...untrustedFileHeaders(contentType)
         });
+        // A frame taken out of a video may be kept on the device, unless the file
+        // is under an access lock: the tile cannot know, so the answer says.
+        if (thumbnail && (await underLock(connectionId, path))) {
+            headers.set("x-polaris-gated", "1");
+        }
         // The page asked to be told when this began. A file on a share behind a
         // fresh connection can be many seconds before its first byte, and until
         // now the button that asked for it said nothing at all - see

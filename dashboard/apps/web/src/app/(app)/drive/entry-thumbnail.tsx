@@ -32,6 +32,8 @@
 
 import { cn } from "@polaris/ui";
 import { useEffect, useRef, useState } from "react";
+import { readStoredStill, writeStoredStill } from "@/lib/drive/still-store";
+import { ENCRYPTED_SOURCE } from "./types";
 import {
     cachedStill,
     loseInterest,
@@ -121,6 +123,27 @@ function drawFrame(source: string): Promise<string | null> {
     });
 }
 
+/**
+ * Whether a frame of this file may be kept on the device.
+ *
+ * Asked of the server, because a tile cannot tell whether a folder sits under an
+ * access lock: one byte of the file is read with the same purpose the frame was,
+ * and the route says so in a header when the path is gated. A refusal, a failure
+ * or no answer all mean no.
+ */
+async function mayKeep(source: string): Promise<boolean> {
+    try {
+        const answer = await fetch(source, {
+            headers: { range: "bytes=0-0" },
+            credentials: "same-origin"
+        });
+        await answer.body?.cancel();
+        return answer.ok && answer.headers.get("x-polaris-gated") !== "1";
+    } catch {
+        return false;
+    }
+}
+
 /** Where a tile's picture comes from: the drawn thumbnail, and the file itself
  *  for a video the browser takes a frame out of. Drive's own routes by default;
  *  a public share hands in its token routes. */
@@ -177,6 +200,7 @@ export function EntryThumbnail({
     // and the picture the server drew for everything else.
     const from = urls ?? driveThumbnailUrls(connectionId, path, version);
     const source = moving ? from.video : from.picture;
+    const shared = Boolean(urls);
     /** What a drawn frame is kept under: where it is read from and which
      *  version of the file that is. Null for everything that is not a video. */
     const frameId = moving ? stillKey(source, version) : null;
@@ -209,14 +233,26 @@ export function EntryThumbnail({
     useEffect(() => {
         if (!asked || !frameId || frame || stillFailed(frameId)) return;
         let live = true;
-        void stillFor(frameId, () => drawFrame(source)).then((still) => {
+        // On the device only for the signed-in reader's own drives: a public
+        // share's frames stay in memory, and an encrypted drive's are never
+        // written anywhere.
+        const store =
+            shared || connectionId === ENCRYPTED_SOURCE
+                ? undefined
+                : {
+                      read: () => readStoredStill(frameId),
+                      write: async (still: string) => {
+                          if (await mayKeep(source)) await writeStoredStill(frameId, still);
+                      }
+                  };
+        void stillFor(frameId, () => drawFrame(source), store).then((still) => {
             if (live && still) setFrame(still);
         });
         return () => {
             live = false;
             loseInterest(frameId);
         };
-    }, [asked, frameId, frame, source]);
+    }, [asked, frameId, frame, source, shared, connectionId]);
 
     useEffect(() => {
         if (asked) return;

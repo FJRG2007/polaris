@@ -126,6 +126,12 @@ async function lockedGate(
     return gate(path);
 }
 
+/** Whether an access lock covers this path at all, unlocked by this reader or
+ *  not. What decides if anything about it may be kept on a device. */
+export async function underLock(connectionId: string, path: string): Promise<boolean> {
+    return coveringLock(await connectionLocks(connectionId), path) !== null;
+}
+
 /**
  * The lock question for a connection, asked once and answered many times.
  *

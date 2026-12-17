@@ -15,6 +15,7 @@ import { getDriverForConnection } from "@/lib/storage-service";
 import { logShareAccess, registerDownload, resolveWithinShare } from "@/lib/share-service";
 import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { drawsItsOwnFrame } from "@/lib/drive-thumbnail-kind";
+import { countPlayback, playbackCounted, recentStat } from "@/lib/drive/range-reads";
 import { planRead, validatorHeaders, validatorsOf } from "@/lib/http-range";
 
 export const runtime = "nodejs";
@@ -64,7 +65,10 @@ export async function GET(
     const driver = await getDriverForConnection(share.connectionId);
     let disposed = false;
     try {
-        const stat = await driver.stat(target);
+        const ranged = request.headers.has("range");
+        const stat = await recentStat(`${share.connectionId}\0${target}`, ranged, () =>
+            driver.stat(target)
+        );
         if (stat.kind !== "file") return deny(400, "not_a_file");
 
         const validators = validatorsOf(stat.size, stat.modifiedAt);
@@ -81,20 +85,25 @@ export async function GET(
             });
         }
 
-        // A later part of a file played in the preview is the same open being
-        // seeked, not another download: counting each drag of the bar filled the
-        // log with one "download" per seek. Only on a link with no cap and only
-        // for a preview - on a capped link or an attachment every read counts,
-        // or asking for "bytes=1-" would be a way around the cap.
+        // A player opens a file and then seeks, and each seek is a range request:
+        // counting every one spent a capped link on a single playback. A preview
+        // that carries a `Range` is not counted again when this visitor already
+        // spent a download on this file in the last minutes, or, on a link with
+        // no cap to spend, when it asks for a later part of the file. Anything else is counted - a request with no
+        // `Range`, an attachment, a visitor not seen before - so a header cannot
+        // be used to get downloads the cap would have refused.
+        const visitor = ipHash ? `${share.id}\0${ipHash}\0${userAgentHash}\0${target}` : null;
         const continuing =
             inline &&
-            share.maxDownloads === null &&
+            ranged &&
             plan.kind === "partial" &&
-            plan.range.from > 0;
+            ((visitor !== null && playbackCounted(visitor)) ||
+                (share.maxDownloads === null && plan.range.from > 0));
         if (!frame && !continuing) {
             // Count the download atomically before streaming; if the cap was hit
             // by a concurrent request this returns false and we serve nothing.
             if (!(await registerDownload(share.id))) return deny(410, "exhausted");
+            if (inline && visitor) countPlayback(visitor);
             await logShareAccess({
                 shareId: share.id,
                 action: "download",

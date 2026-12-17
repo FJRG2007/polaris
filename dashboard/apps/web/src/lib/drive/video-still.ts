@@ -22,10 +22,12 @@
  * only a few frames are drawn at once, so a folder of two hundred clips opens a
  * handful of connections, not two hundred.
  *
- * Bounded in count and in age. Memory only, on purpose: a still is a picture of
- * somebody's file, and `dropStills` is what signing out and switching account
- * call, so the next person on the tab never sees it. The age limit is what
- * makes access that was withdrawn stop showing the frame without a reload.
+ * Bounded in count and in age. This layer is memory; a caller may hand
+ * `stillFor` a `StillStore` (`still-store`) that keeps the frame on the device
+ * and refills this one after a reload. `dropStills` and the store's own drop
+ * are what signing out and switching account call, so the next person on the
+ * device never sees it. The age limit is what makes access that was withdrawn
+ * stop showing the frame.
  */
 
 /** Frames held at once. A still is a few kilobytes, so this is a couple of
@@ -107,6 +109,12 @@ function release(): void {
     else running -= 1;
 }
 
+/** Where a frame is kept beyond this page, when it may be. */
+export interface StillStore {
+    read(): Promise<string | null>;
+    write(still: string): Promise<void>;
+}
+
 /** How many tiles want each frame that has not been drawn yet. */
 const interest = new Map<string, number>();
 
@@ -122,7 +130,8 @@ const interest = new Map<string, number>();
  */
 export function stillFor(
     key: string,
-    draw: () => Promise<string | null>
+    draw: () => Promise<string | null>,
+    store?: StillStore
 ): Promise<string | null | undefined> {
     const entry = held.get(key);
     if (fresh(entry)) return Promise.resolve(entry.still);
@@ -130,11 +139,20 @@ export function stillFor(
     const shared = underway.get(key);
     if (shared) return shared;
     const started = (async (): Promise<string | null | undefined> => {
+        // The device's own copy first, and before waiting for a turn: reading it
+        // costs nothing like a draw, and a folder that was drawn before should
+        // not queue behind clips that were not.
+        const stored = await store?.read().catch(() => null);
+        if (stored) {
+            keep(key, stored);
+            return stored;
+        }
         await turn();
         try {
             if (!interest.get(key)) return undefined;
             const still = await draw();
             keep(key, still);
+            if (still && store) void store.write(still).catch(() => undefined);
             return still;
         } finally {
             release();

@@ -20,6 +20,7 @@ vi.mock("@/lib/download-ticket", () => ({
 vi.mock("@/lib/drive-authz", () => ({
     DriveAccessError: class extends Error {},
     DriveLockedError: class extends Error {},
+    underLock: async () => false,
     requireDriveDriver: async () => ({
         capabilities: { randomRead: true },
         stat: async () => ({

@@ -48,6 +48,10 @@ export function MediaView({
                     src={src}
                     kind={kind}
                     download={download}
+                    // Opening a video in the viewer is the intent to watch it:
+                    // the browser starts filling its buffer now rather than on
+                    // the first press of play.
+                    preload="auto"
                     // The viewer's toolbar sits above it.
                     maxVideoHeight="calc(100dvh - 9rem)"
                     className="p-4"

@@ -27,6 +27,7 @@
 
 import { dropAllSnapshots } from "@/lib/snapshot-cache";
 import { dropStills } from "@/lib/drive/video-still";
+import { dropStoredStills } from "@/lib/drive/still-store";
 import { dropMailCache } from "@/lib/mailbox/mail-cache";
 import { dropChatStore } from "@/lib/chat/offline/chat-cache";
 import { dropOfflineStore } from "@/lib/offline/app-writes";
@@ -73,6 +74,8 @@ export async function forgetAccountTraces(): Promise<void> {
     await globalThis.caches?.delete(SHELL_CACHE).catch(() => undefined);
     // The media fetched ahead for offline reading (`chat/media-download`).
     await globalThis.caches?.delete("polaris-chat-media").catch(() => undefined);
+    // The video frames kept for Drive's grid (`drive/still-store`).
+    await dropStoredStills();
 }
 
 const ACCOUNT_KEYS: ReadonlySet<string> = new Set([
@@ -179,6 +182,7 @@ export function reconcileAccount(userId: string): void {
 export function listenForAccountChange(userId: string): () => void {
     const reload = (): void => {
         dropAllSnapshots();
+        void dropStoredStills();
         window.location.assign("/");
     };
     const onStorage = (event: StorageEvent): void => {

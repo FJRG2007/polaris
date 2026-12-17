@@ -28,24 +28,39 @@ vi.mock("@/lib/download-ticket", () => ({
     downloadTicketCookie: () => "",
     validDownloadTicket: () => false
 }));
-vi.mock("@/lib/drive-authz", () => ({
-    DriveAccessError: class extends Error {},
-    DriveLockedError: class extends Error {},
-    requireDriveDriver: async () => ({
+const stat = vi.fn(async () => ({
+    kind: "file",
+    size: BigInt(BYTES.length),
+    modifiedAt: MODIFIED,
+    mime: "video/mp4"
+}));
+let refused = false;
+
+vi.mock("@/lib/drive-authz", () => {
+    class DriveAccessError extends Error {}
+    return {
+        DriveAccessError,
+        DriveLockedError: class extends Error {},
+        underLock: async () => false,
+        requireDriveDriver: async () => {
+            if (refused) throw new DriveAccessError();
+            return driverOf();
+        }
+    };
+});
+
+function driverOf() {
+    return {
         capabilities: { randomRead: true },
-        stat: async () => ({
-            kind: "file",
-            size: BigInt(BYTES.length),
-            modifiedAt: MODIFIED,
-            mime: "video/mp4"
-        }),
+        stat,
         readStream: (path: string, range?: { start: number; end?: number }) =>
             readStream(path, range),
         dispose: async () => undefined
-    })
-}));
+    };
+}
 
 const route = await import("../../src/app/api/drive/download/route");
+const { forgetRangeReads } = await import("../../src/lib/drive/range-reads");
 
 function play(headers: Record<string, string> = {}): Promise<Response> {
     return route.GET(
@@ -61,6 +76,9 @@ async function bodyOf(answer: Response): Promise<Uint8Array> {
 }
 
 beforeEach(() => {
+    refused = false;
+    forgetRangeReads();
+    stat.mockClear();
     readStream.mockClear();
     recordAudit.mockClear();
 });
@@ -130,5 +148,22 @@ describe("a range of a drive file", () => {
         const answer = await play({ range: "bytes=500-" });
         expect(answer.status).toBe(206);
         release();
+    });
+
+    it("asks the storage for the file's stat once for a run of seeks", async () => {
+        await play({ range: "bytes=0-" });
+        await play({ range: "bytes=500-" });
+        await play({ range: "bytes=700-" });
+        expect(stat).toHaveBeenCalledTimes(1);
+        await play();
+        expect(stat).toHaveBeenCalledTimes(2);
+    });
+
+    it("refuses the next seek of somebody whose access was withdrawn", async () => {
+        expect((await play({ range: "bytes=0-" })).status).toBe(206);
+        refused = true;
+        const answer = await play({ range: "bytes=500-" });
+        expect(answer.status).toBe(403);
+        expect(readStream).toHaveBeenCalledTimes(1);
     });
 });
