@@ -12,26 +12,21 @@ import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { NetworkDialog } from "./network-dialog";
 import { PortalDialog } from "./portal-dialog";
-import { useConfirm } from "@/components/confirm-dialog";
 import { Cable, DoorOpen, Pencil, Plus, Search, Trash2, Wifi } from "lucide-react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
-import { suggestCidr, firstHost } from "@/lib/vpn/networks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import { PortGrid } from "./port-grid";
 import { ReadFailure } from "../read-failure";
 import { usePlanDraft } from "./plan-draft";
+import { useApplyNetworks } from "./use-apply-networks";
 import { serverPortApart } from "@/lib/router/equipment/carrier";
 import type { RosPort, RosRecord } from "@/lib/router/equipment/routeros";
 import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment/port-roles";
-import type { LegOutcome } from "@/lib/router/equipment/leg-service";
 import {
     homeAutomationNetwork,
-    LEASE_MINUTES,
+    blankNetwork,
     planProblem,
-    needsVlanFiltering,
     readNetworkDraft,
-    newNetworkId,
     wifiWithoutTrunk,
     MAX_NETWORKS,
     MAX_PLAN_PORTS,
@@ -69,16 +64,9 @@ export function NetworksPanel({
         () => actions.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
-    const [confirm, confirmElement] = useConfirm();
     const [passwords, setPasswords] = useState<Record<string, string>>({});
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
-    const [applying, setApplying] = useState(false);
-    const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
-    const [legNote, setLegNote] = useState<{
-        state: Exclude<LegOutcome, "none" | "applied">;
-        names: string;
-    } | null>(null);
     const [finding, setFinding] = useState(false);
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
@@ -93,6 +81,29 @@ export function NetworksPanel({
         read.confirmed
     );
     const plan = draft ?? saved;
+    const {
+        apply: send,
+        applying,
+        notice,
+        legNote,
+        confirmElement
+    } = useApplyNetworks({
+        routerId,
+        read,
+        saved,
+        onApplied: (applied) => {
+            onApplied?.(applied);
+            endDraft();
+        }
+    });
+    async function apply(
+        target: NetworkPlan | null = draft,
+        typedNow: Record<string, string> = passwords,
+        typedIds: readonly string[] = typed,
+        ask = true
+    ) {
+        await send(target, typedNow, typedIds, ask);
+    }
     const kept = new Set([
         ...(read.data?.passwordsKept ?? []).filter((id) => !typed.includes(id)),
         ...typed.filter((id) => passwords[id] !== undefined)
@@ -267,35 +278,6 @@ export function NetworksPanel({
         );
     }, [ports, trunked, networks, serverPort, lines, editingId, t]);
 
-    function blank(): RouterNetwork {
-        const taken = plan?.networks ?? [];
-        const cidr = suggestCidr(taken.map((one) => one.cidr));
-        let vlan = 10;
-        while (taken.some((one) => one.vlan === vlan)) vlan += 10;
-        return {
-            id: newNetworkId(),
-            name: "",
-            vlan,
-            cidr,
-            gateway: firstHost(cidr),
-            dhcp: true,
-            role: "trusted",
-            internet: true,
-            accessPorts: [],
-            wifi: null,
-            homeAutomation: false,
-            polarisReach: false,
-            polarisAddress: null,
-            portal: null,
-            pool: null,
-            leaseMinutes: LEASE_MINUTES.default,
-            dnsServers: [],
-            domain: "",
-            ntpServer: "",
-            reservations: []
-        };
-    }
-
     /** Saving a network in its dialog is applying it: the dialog was the confirmation. */
     function put(network: RouterNetwork, password: string | null) {
         if (!plan) return;
@@ -312,97 +294,6 @@ export function NetworksPanel({
         setEditing(null);
         if (planProblem(next) === null)
             void apply(next, typedNow, password ? [...typed, network.id] : typed, false);
-    }
-
-    async function apply(
-        target: NetworkPlan | null = draft,
-        typedNow: Record<string, string> = passwords,
-        typedIds: readonly string[] = typed,
-        ask = true
-    ) {
-        if (!target || applying) return;
-        // A port to the access points is looked for on the way when none is checked.
-        if (ask && wifiWithoutTrunk(target)) return;
-        const missing = target.networks.some(
-            (one) =>
-                one.wifi &&
-                typedNow[one.id] === undefined &&
-                !(read.data?.passwordsKept ?? []).includes(one.id)
-        );
-        if (missing) return;
-        // Turning on the bridge's VLAN filtering can interrupt it for a moment: always asked.
-        const filters = needsVlanFiltering(target) && !(saved && needsVlanFiltering(saved));
-        const yes =
-            !(ask || filters) ||
-            (await confirm({
-                title: t("applyTitle"),
-                description: [
-                    // Said only for the first port of its own: the bridge filters from then on.
-                    filters ? t("equipment.applyFilters") : "",
-                    t("equipment.applyBody", { seconds: ROLLBACK_SECONDS })
-                ]
-                    .filter(Boolean)
-                    .join(" "),
-                confirmLabel: t("apply")
-            }));
-        if (!yes) return;
-        setApplying(true);
-        setNotice(null);
-        try {
-            const send = (allowFiltering: boolean) =>
-                actions.applyNetworkPlanAction({
-                    routerId,
-                    plan: target,
-                    wifiPasswords: Object.fromEntries(
-                        Object.entries(typedNow).filter(([id]) => typedIds.includes(id))
-                    ),
-                    allowFiltering
-                });
-            let answer = await send(false);
-            if (answer.error !== undefined && answer.code === "filteringOff") {
-                const again = await confirm({
-                    title: t("applyTitle"),
-                    description: t("equipment.filteringAgain"),
-                    confirmLabel: t("apply")
-                });
-                if (!again) return;
-                answer = await send(true);
-            }
-            if (answer.error !== undefined) {
-                setNotice({ tone: "danger", text: answer.error });
-                return;
-            }
-            read.set({
-                plan: answer.result.plan,
-                passwordsKept: [
-                    ...new Set([...(read.data?.passwordsKept ?? []), ...Object.keys(typedNow)])
-                ]
-            });
-            onApplied?.(answer.result.plan);
-            endDraft();
-            const legs = answer.result.legs;
-            setLegNote(
-                legs.state === "none" || legs.state === "applied"
-                    ? null
-                    : { state: legs.state, names: legs.detail }
-            );
-            setNotice(
-                answer.result.wifiPending
-                    ? { tone: "danger", text: t("equipment.wifiPending") }
-                    : answer.result.wifiFailed.length
-                      ? {
-                            tone: "danger",
-                            text: t("equipment.wifiFailed", {
-                                names: answer.result.wifiFailed.join(", ")
-                            })
-                        }
-                      : { tone: "success", text: t("equipment.applied") }
-            );
-        } catch {
-            setNotice({ tone: "danger", text: t("errors.generic") });
-        } finally {
-            setApplying(false);
-        }
     }
 
     const trunkStatus = needsTrunk ? (
@@ -475,7 +366,9 @@ export function NetworksPanel({
                             variant="outline"
                             aria-disabled={!plan || plan.networks.length >= MAX_NETWORKS}
                             onClick={() =>
-                                plan && plan.networks.length < MAX_NETWORKS && setEditing(blank())
+                                plan &&
+                                plan.networks.length < MAX_NETWORKS &&
+                                setEditing(blankNetwork(plan))
                             }
                         >
                             <Plus className="size-4" aria-hidden />

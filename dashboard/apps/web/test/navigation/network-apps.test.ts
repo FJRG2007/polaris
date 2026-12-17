@@ -91,6 +91,7 @@ describe("the Router app's rail", () => {
         expect(visible.map((section) => section.href)).toEqual([
             "/router",
             "/router/equipment",
+            "/router/wifi",
             "/router/clients",
             "/router/sites"
         ]);

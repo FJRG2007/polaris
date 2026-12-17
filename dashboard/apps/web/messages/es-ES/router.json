@@ -714,6 +714,44 @@
             "invalid": "Revisa el nombre e inténtalo de nuevo."
         }
     },
+    "wifiPage": {
+        "intro": "Todas las redes Wi-Fi del router: nombre, seguridad y bandas. Abre una para cambiarla.",
+        "router": "Router",
+        "search": "Buscar por nombre Wi-Fi o red",
+        "columns": {
+            "ssid": "Nombre Wi-Fi",
+            "network": "Red",
+            "security": "Seguridad",
+            "bands": "Bandas",
+            "hidden": "Oculta",
+            "isolation": "Aislamiento"
+        },
+        "filters": {
+            "security": "Seguridad",
+            "securityAll": "Cualquiera",
+            "band": "Banda",
+            "bandAll": "Cualquiera",
+            "role": "Rol",
+            "roleAll": "Cualquiera",
+            "visibility": "Visibilidad",
+            "visibilityAll": "Ocultas o no",
+            "hidden": "Solo ocultas",
+            "visible": "No ocultas"
+        },
+        "hiddenYes": "Oculta",
+        "hiddenNo": "No",
+        "isolatedYes": "Aislada",
+        "isolatedNo": "No",
+        "open": "Editar {name}",
+        "noMatch": "Ninguna red Wi-Fi coincide",
+        "emptyTitle": "Aún no hay redes Wi-Fi",
+        "emptyBody": "Añade una red con Wi-Fi y sus equipos podrán conectarse.",
+        "add": "Añadir red Wi-Fi",
+        "full": "El router ya tiene el máximo de redes.",
+        "noRouter": "Sin router MikroTik",
+        "noRouterBody": "Añade uno en Equipos de red y sus redes Wi-Fi aparecen aquí.",
+        "needsTrunk": "El Wi-Fi necesita el puerto del router al que está conectado tu punto de acceso."
+    },
     "devices": {
         "title": "Clientes",
         "intro": "Todos los dispositivos de las redes del router, en vivo: quién es, en qué puerto está o a qué Wi-Fi se conecta, y cuándo estuvo por última vez.",
