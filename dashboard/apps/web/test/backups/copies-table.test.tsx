@@ -116,6 +116,37 @@ describe("the copies of one resource", () => {
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
+    it("chooses a run of copies with Shift and deletes them in one request", async () => {
+        rows = ["a", "b", "c", "d"].map((id) => point(id));
+        actions.pointCountsAction.mockResolvedValue({ total: 4, restorable: 4 });
+        actions.deletePointsAction.mockImplementation(async () => {
+            rows = [point("d")];
+            return { skipped: 0 };
+        });
+        draw();
+        const boxes = () => screen.getAllByRole("checkbox", { name: /^Select the copy from/ });
+        expect(await trash()).toHaveLength(4);
+        fireEvent.click(boxes()[0]!);
+        fireEvent.click(boxes()[2]!, { shiftKey: true });
+        await waitFor(() =>
+            expect(boxes().map((box) => (box as HTMLInputElement).checked)).toEqual([true, true, true, false])
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Delete 3" }));
+        const dialog = within(await screen.findByRole("dialog"));
+        expect(dialog.getByText("Delete 3 copies?")).toBeTruthy();
+        fireEvent.click(dialog.getByRole("button", { name: "Delete everywhere" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(actions.deletePointsAction).toHaveBeenCalledTimes(1);
+        expect(actions.deletePointsAction.mock.calls[0]![0]).toMatchObject({
+            pointIds: ["a", "b", "c"],
+            acknowledgeLast: false
+        });
+        await waitFor(() => expect(boxes()).toHaveLength(1));
+        expect((boxes()[0] as HTMLInputElement).checked).toBe(false);
+    });
+
     it("says a failed attempt left no copy", async () => {
         rows = [point("a", { status: "failed", restorable: false, copies: [] })];
         draw();
