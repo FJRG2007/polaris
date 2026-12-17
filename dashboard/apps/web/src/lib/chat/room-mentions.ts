@@ -107,14 +107,16 @@ export async function refuseRoomNamed(actor: ChatActor, access: ChannelAccess): 
     });
     if (!channel) return;
     if (channel.kind === "group") {
-        if (!roomMentionsAllowed(channel, actor.id)) throw new ChatAccessError(ROOM_MENTION_REFUSED);
+        if (!roomMentionsAllowed(channel, actor.id))
+            throw new ChatAccessError(ROOM_MENTION_REFUSED);
         return;
     }
     if (!channel.spaceId || channel.space?.membersMayMentionEveryone) return;
     // Asked only when the space has not handed it out: one more read, and only
     // for a message that names the room.
     const admin = runsSpace(await spaceAccess(actor, channel.spaceId));
-    if (!roomMentionsAllowed(channel, actor.id, admin)) throw new ChatAccessError(ROOM_MENTION_SPACE_REFUSED);
+    if (!roomMentionsAllowed(channel, actor.id, admin))
+        throw new ChatAccessError(ROOM_MENTION_SPACE_REFUSED);
 }
 
 /**
@@ -244,7 +246,7 @@ export const ROOM_MENTION_PAGE = 500;
 /** How many notifications of one page are written at once. */
 export const ROOM_MENTION_CONCURRENCY = 16;
 
-type Room = { readonly id: string; readonly spaceId: string | null; readonly private: boolean; };
+type Room = { readonly id: string; readonly spaceId: string | null; readonly private: boolean };
 
 /**
  * Everybody the message reaches, a page at a time in id order, the last id

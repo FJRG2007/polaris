@@ -1112,7 +1112,9 @@ export async function onRecordEvents(
         where: { ...shelfWhere(actor.shelf), object, enabled: true },
         take: model.MAX_WORKFLOWS
     })) as StoredWorkflow[];
-    await (await import("./automation-central"))
+    await (
+        await import("./automation-central")
+    )
         .fireRecordEvents(actor, object, events, inRun)
         .catch((caught: unknown) => console.error("crm: automations were not set off", caught));
     if (rows.length === 0) return;
@@ -1161,7 +1163,9 @@ export async function runDueSchedules(now: Date = new Date()): Promise<number> {
         await runWorkflow(row, { object: row.object as CrmObject, recordId: null, event: null });
         ran += 1;
     }
-    const central = await (await import("./automation-central"))
+    const central = await (
+        await import("./automation-central")
+    )
         .fireDueSchedules(now)
         .catch((caught: unknown) => {
             console.error("crm: scheduled automations were not set off", caught);

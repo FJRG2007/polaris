@@ -256,7 +256,11 @@ function rowData(input: NotificationInput, now: Date) {
 export async function createNotification(raw: NotificationInput): Promise<NotificationOutcome> {
     const input: NotificationInput =
         raw.dedupKey === undefined
-            ? { ...raw, dedupKey: derivedDedupKey(raw), repeat: raw.repeat ?? { windowMs: REPEAT_WINDOW_MS } }
+            ? {
+                  ...raw,
+                  dedupKey: derivedDedupKey(raw),
+                  repeat: raw.repeat ?? { windowMs: REPEAT_WINDOW_MS }
+              }
             : raw;
     try {
         const now = new Date();

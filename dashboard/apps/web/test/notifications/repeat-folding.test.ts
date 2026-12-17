@@ -68,7 +68,8 @@ vi.mock("@polaris/db", () => ({
                     if (data.repeatCount) row.repeatCount += 1;
                     if (data.createdAt) row.createdAt = data.createdAt as Date;
                     if (typeof data.title === "string") row.title = data.title;
-                    if (typeof data.actionRequired === "boolean") row.actionRequired = data.actionRequired;
+                    if (typeof data.actionRequired === "boolean")
+                        row.actionRequired = data.actionRequired;
                 }
                 updates += 1;
                 if (between && updates === between.after) {
@@ -268,7 +269,8 @@ describe("an alert that names no key", () => {
 
     it("folds an exact repeat into the row already on the bell", async () => {
         expect(await createNotification(failed())).toBe("created");
-        for (let i = 0; i < 49; i += 1) expect(await createNotification(failed())).toBe("collapsed");
+        for (let i = 0; i < 49; i += 1)
+            expect(await createNotification(failed())).toBe("collapsed");
 
         expect(rows).toHaveLength(1);
         expect(rows[0]?.repeatCount).toBe(50);
@@ -282,7 +284,12 @@ describe("an alert that names no key", () => {
     });
 
     it("never folds what a person wrote, marked with a null key", async () => {
-        const mention = { userId: "owner", type: "chat.mention", title: "Ana mentioned you", dedupKey: null };
+        const mention = {
+            userId: "owner",
+            type: "chat.mention",
+            title: "Ana mentioned you",
+            dedupKey: null
+        };
         await createNotification(mention);
         await createNotification(mention);
 

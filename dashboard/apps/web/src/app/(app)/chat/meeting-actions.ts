@@ -353,7 +353,12 @@ export async function callTokenAction(
     }
 
     const token = await calls.joinToken(endpoint, meetingId, seat.participantId);
-    return { url: endpoint.url, token, e2ee: callEncrypted(facts.stage), channelId: facts.channelId };
+    return {
+        url: endpoint.url,
+        token,
+        e2ee: callEncrypted(facts.stage),
+        channelId: facts.channelId
+    };
 }
 
 /**
