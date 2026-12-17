@@ -37,8 +37,6 @@ export const APP_ALIASES: Readonly<Record<string, string>> = {
     deploy: "apps",
     // The network's own alerts belong to the Router app.
     network: "router",
-    // Missed calls, invitations and reminders are Chat's.
-    people: "chat",
     // Alerts arrive at an automation's "When an alert arrives" trigger.
     alerts: "automations",
     // The file viewer is part of Drive.

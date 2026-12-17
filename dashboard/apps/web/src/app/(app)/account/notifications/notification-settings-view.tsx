@@ -26,13 +26,15 @@ import { CallSoundsCard } from "./call-sounds-card";
 import {
     saveNotificationRuleAction,
     saveSoundVolumeAction,
-    setMessagesInGameAction,
+    setAppNotificationSettingAction,
     setBadgesClearOnVisitAction,
     setNotificationMuteAction,
     setNotificationScheduleAction
 } from "./actions";
 import { DEFAULT_SOUND_VOLUME } from "@/lib/notifications/sound-volume";
-import * as inGame from "@/lib/chat/in-game-choice";
+import type { AppNotificationSettingsCard } from "@/lib/notifications/app-settings";
+import { PolarisAppIcon } from "@/components/polaris-app-icon";
+import { aliasedAppId } from "@/lib/app-aliases";
 import {
     useCallback,
     useEffect,
@@ -103,8 +105,7 @@ export function NotificationSettingsView({
     destinations,
     senders,
     deliveries,
-    messagesInGame = null,
-    inGameReady = true,
+    appSettings = [],
     badgesClearOnVisit = null,
     quiet = null,
     holds: initialHolds = EMPTY_NOTIFICATION_HOLDS,
@@ -115,11 +116,8 @@ export function NotificationSettingsView({
     destinations: DestinationView[];
     senders: SmsSenderView[];
     deliveries: DeliveryView[];
-    /** Which Chat messages are shown inside a game, or null where no app can. */
-    messagesInGame?: inGame.InGameChoice | null;
-    /** Whether a server knows which of its players this account is; until then
-     *  there is nothing to choose. */
-    inGameReady?: boolean;
+    /** The choices installed apps declared for their own cards, drawn after their alerts. */
+    appSettings?: readonly AppNotificationSettingsCard[];
     /** Whether opening a screen clears its badge, or null for an account with
      *  no such badge. */
     badgesClearOnVisit?: boolean | null;
@@ -203,7 +201,12 @@ export function NotificationSettingsView({
     return (
         <div className="flex flex-col gap-4">
             {error ? (
-                <p className={cn(settingType.body, "flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink"
+                    )}
+                >
                     <AlertTriangle className="size-4 shrink-0" />
                     {error}
                 </p>
@@ -222,27 +225,21 @@ export function NotificationSettingsView({
                 state={state}
                 destinations={destinations}
                 onChange={update}
-                hold={{ holds, timeZone, onMute: mute, onSchedule: schedule, onMuteMentions: muteMentions }}
+                hold={{
+                    holds,
+                    timeZone,
+                    onMute: mute,
+                    onSchedule: schedule,
+                    onMuteMentions: muteMentions
+                }}
                 appHolds={appHolds}
             />
 
-            {/* What installed apps add. Absent, heading and all, until one does:
-                the Minecraft row exists only where Game servers can show a
-                message in a game. */}
-            {messagesInGame !== null ? (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t("groups.apps")}</CardTitle>
-                    </CardHeader>
-                    <CardBody className="p-0">
-                        <ul className="divide-y divide-border">
-                            <li className="px-4 py-3">
-                                <InGameRow initial={messagesInGame} ready={inGameReady} />
-                            </li>
-                        </ul>
-                    </CardBody>
-                </Card>
-            ) : null}
+            {/* Each installed app that declares choices of its own (its manifest's
+                notificationSettings) gets a card, drawn like a group. */}
+            {appSettings.map((card) => (
+                <AppSettingsCard key={card.appId} card={card} />
+            ))}
 
             <DestinationsCard
                 destinations={destinations}
@@ -254,31 +251,64 @@ export function NotificationSettingsView({
     );
 }
 
+/** An installed app's own choices, as it declared them. */
+function AppSettingsCard({ card }: { card: AppNotificationSettingsCard }) {
+    return (
+        <Card>
+            <CardHeader className="flex-row items-center gap-2">
+                <PolarisAppIcon appId={aliasedAppId(card.appId)} label={card.appName} />
+                <CardTitle className="min-w-0 truncate" title={card.appName}>
+                    {card.appName}
+                </CardTitle>
+            </CardHeader>
+            <CardBody className="p-0">
+                <ul className="divide-y divide-border">
+                    {card.settings.map((setting) => (
+                        <li key={setting.id} className="px-4 py-3">
+                            <AppChoiceRow appId={card.appId} setting={setting} />
+                        </li>
+                    ))}
+                </ul>
+            </CardBody>
+        </Card>
+    );
+}
+
+/** The sentence a hint ends: one full stop, whatever the app wrote. */
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 /**
- * Chat messages in the game somebody is playing.
+ * One declared choice.
  *
- * On the account rather than the device, unlike the chime: it is about where
- * this person is, not which machine they are at. Optimistic, and put back with
- * the reason if the save is refused.
+ * On the account rather than the device, unlike the chime: it is about the
+ * person, not which machine they are at. Optimistic, and put back with the
+ * reason if the save is refused.
  */
-function InGameRow({ initial, ready }: { initial: inGame.InGameChoice; ready: boolean }) {
+function AppChoiceRow({
+    appId,
+    setting
+}: {
+    appId: string;
+    setting: AppNotificationSettingsCard["settings"][number];
+}) {
     const t = useTranslations("accountNotifications");
     const connectionsLink = useConnectionsHref();
-    const hint = (option: inGame.InGameChoice) =>
-        t(`inGame.hints.${option}` as const, { size: inGame.SMALL_GROUP_SIZE });
-    const [choice, setChoice] = useState(initial);
+    const ready = setting.ready;
+    const [choice, setChoice] = useState(setting.value);
     const [problem, setProblem] = useState<string | null>(null);
     const [, startSaving] = useTransition();
 
-    function choose(next: inGame.InGameChoice) {
+    function choose(next: string) {
         if (next === choice) return;
         const previous = choice;
         setChoice(next);
         setProblem(null);
         startSaving(async () => {
-            const result = await setMessagesInGameAction(next).catch(() => ({
-                error: t("errors.notSavedTryAgain")
-            }));
+            const result = await setAppNotificationSettingAction(appId, setting.id, next).catch(
+                () => ({
+                    error: t("errors.notSavedTryAgain")
+                })
+            );
             if ("error" in result && result.error) {
                 setChoice(previous);
                 setProblem(result.error);
@@ -286,45 +316,56 @@ function InGameRow({ initial, ready }: { initial: inGame.InGameChoice; ready: bo
         });
     }
 
+    const hint = setting.options.find((option) => option.value === choice)?.hint;
+    const unavailable = setting.unavailable;
     return (
         <div className="flex flex-col gap-2">
             {/* Wraps instead of squeezing: beside a three-way choice the
                 description would be a column of single words. */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <div className="min-w-[min(100%,16rem)] flex-1">
-                    <p className={cn(settingType.body, "font-medium")}>{t("inGame.title")}</p>
+                    <p className={cn(settingType.body, "font-medium")}>{setting.label}</p>
                     <p className={settingType.hint}>
-                        {ready
-                            ? t("inGame.descriptionWith", { hint: hint(choice) })
-                            : t("inGame.description")}
+                        {ready && hint
+                            ? `${setting.description} ${sentence(hint)}`
+                            : setting.description}
                     </p>
                 </div>
                 <SegmentedControl
                     value={choice}
                     onValueChange={choose}
-                    aria-label={t("inGame.label")}
+                    aria-label={setting.label}
                     className="shrink-0"
-                    options={inGame.IN_GAME_CHOICES.map((option) => ({
-                        value: option,
-                        label: t(`inGame.choices.${option}` as const),
-                        title: ready ? hint(option) : t("inGame.notReady"),
+                    options={setting.options.map((option) => ({
+                        value: option.value,
+                        label: option.label,
+                        title: ready ? option.hint : unavailable?.message,
                         disabled: !ready
                     }))}
                 />
             </div>
-            {ready ? null : (
+            {ready || !unavailable ? null : (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                    <p className={cn(settingType.hint, "min-w-0")}>{t("inGame.notReady")}</p>
-                    <Button asChild size="sm" variant="outline" className="shrink-0">
-                        <Link href={connectionsLink}>{t("inGame.connectedAccounts")}</Link>
-                    </Button>
+                    <p className={cn(settingType.hint, "min-w-0")}>{unavailable.message}</p>
+                    {unavailable.action ? (
+                        <Button asChild size="sm" variant="outline" className="shrink-0">
+                            <Link
+                                href={
+                                    unavailable.action.path === "/account/connections"
+                                        ? connectionsLink
+                                        : unavailable.action.path
+                                }
+                            >
+                                {unavailable.action.label}
+                            </Link>
+                        </Button>
+                    ) : null}
                 </div>
             )}
             {problem ? <p className={settingType.error}>{problem}</p> : null}
         </div>
     );
 }
-
 /**
  * What this browser may draw outside the tab, and which of it.
  *
@@ -483,9 +524,7 @@ function BrowserNoticesCard() {
                     </div>
                 )}
 
-                {phoneApp ? null : (
-                    <p className={settingType.hint}>{t("browser.keptHere")}</p>
-                )}
+                {phoneApp ? null : <p className={settingType.hint}>{t("browser.keptHere")}</p>}
             </CardBody>
         </Card>
     );

@@ -1,0 +1,58 @@
+[
+    {
+        "type": "hospitality.action.setAvailability",
+        "label": "%catalog.automationSteps.hospitality.action.setAvailability.label%",
+        "description": "%catalog.automationSteps.hospitality.action.setAvailability.description%",
+        "permission": "hospitality.menu.write",
+        "fields": [
+            {
+                "key": "productId",
+                "kind": "id",
+                "label": "%catalog.automationSteps.hospitality.action.setAvailability.fields.productId.label%",
+                "hint": "%catalog.automationSteps.hospitality.action.setAvailability.fields.productId.hint%",
+                "required": true
+            },
+            {
+                "key": "venueId",
+                "kind": "id",
+                "label": "%catalog.automationSteps.hospitality.action.setAvailability.fields.venueId.label%",
+                "hint": "%catalog.automationSteps.hospitality.action.setAvailability.fields.venueId.hint%"
+            },
+            {
+                "key": "available",
+                "kind": "boolean",
+                "label": "%catalog.automationSteps.hospitality.action.setAvailability.fields.available.label%"
+            }
+        ],
+        "output": {
+            "productId": "id",
+            "available": "boolean"
+        }
+    },
+    {
+        "type": "hospitality.action.fireOrder",
+        "label": "%catalog.automationSteps.hospitality.action.fireOrder.label%",
+        "description": "%catalog.automationSteps.hospitality.action.fireOrder.description%",
+        "permission": "hospitality.orders.write",
+        "fields": [
+            {
+                "key": "orderId",
+                "kind": "id",
+                "label": "%catalog.automationSteps.hospitality.action.fireOrder.fields.orderId.label%",
+                "required": true
+            },
+            {
+                "key": "course",
+                "kind": "number",
+                "label": "%catalog.automationSteps.hospitality.action.fireOrder.fields.course.label%",
+                "hint": "%catalog.automationSteps.hospitality.action.fireOrder.fields.course.hint%",
+                "min": 0,
+                "max": 9
+            }
+        ],
+        "output": {
+            "orderId": "id",
+            "sent": "number"
+        }
+    }
+]
