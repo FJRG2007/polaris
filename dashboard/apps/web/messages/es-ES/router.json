@@ -466,7 +466,7 @@
             "setupFailed": {
                 "refused": "Polaris no pudo completar la configuración: el controlador rechazó un paso.",
                 "signIn": "Polaris aún no pudo iniciar sesión en el controlador. Está creando su propia cuenta allí y lo reintenta solo.",
-                "unreachable": "Polaris no alcanza el controlador en {address}. Un firewall de esta máquina puede estar bloqueando el puerto 8443. Lo reintenta solo.",
+                "unreachable": "Polaris no alcanza el controlador en {address}. Un firewall de esta máquina puede estar bloqueando ese puerto. Lo reintenta solo.",
                 "unexpected": "Polaris no pudo completar la configuración del controlador. Lo reintenta solo."
             },
             "setupIntro": "El controlador está en marcha. Completa una vez su configuración inicial, en su propia página:",

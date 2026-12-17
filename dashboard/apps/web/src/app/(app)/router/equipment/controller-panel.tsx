@@ -101,7 +101,7 @@ export function ControllerPanel({
                 </ui.Badge>
             </ui.CardHeader>
             <ui.CardBody className="flex min-w-0 flex-col gap-3" aria-live="polite">
-                {view.phase === "starting" ? (
+                {view.phase === "starting" && !view.setupFailure ? (
                     <p className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground">
                         <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
                         <span className="min-w-0">{t("equipment.controller.startingBody")}</span>

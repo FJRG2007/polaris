@@ -377,8 +377,12 @@ function completeSetup(
  *  worth showing, not a start still going on. */
 const STALLED_MS = 10 * 60_000;
 
+let lastAnswered: { readonly run: string | null; readonly at: number } | null = null;
+
 function stalled(state: ControllerState): boolean {
-    return !!state.startedAt && Date.now() - Date.parse(state.startedAt) > STALLED_MS;
+    if (!state.startedAt) return false;
+    const answeredAt = lastAnswered?.run === state.startedAt ? lastAnswered.at : 0;
+    return Date.now() - Math.max(Date.parse(state.startedAt), answeredAt) > STALLED_MS;
 }
 
 async function reach(
@@ -402,6 +406,7 @@ async function reach(
     }).catch(() => null);
     if (!status || !controllerUp(status.text))
         return reached("starting", stalled(state) ? "unreachable" : null);
+    lastAnswered = { run: state.startedAt, at: Date.now() };
     const controller = new UnifiController(
         { base: baseUrl(target), username: state.username, password, site: SITE, unifiOs: false },
         send
@@ -470,8 +475,22 @@ async function reach(
     return reached(await handedOver(stored));
 }
 
-/** Writes Polaris's account into the controller's database, then signs in with it. */
-async function repairedAccount(
+let repairing: Promise<boolean> | null = null;
+
+/** Writes Polaris's account into the controller's database, then signs in with it;
+ *  once however many views ask at the same time. */
+function repairedAccount(
+    state: ControllerState,
+    password: string,
+    controller: UnifiController
+): Promise<boolean> {
+    repairing ??= writeAccount(state, password, controller).finally(() => {
+        repairing = null;
+    });
+    return repairing;
+}
+
+async function writeAccount(
     state: ControllerState,
     password: string,
     controller: UnifiController

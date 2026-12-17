@@ -40,24 +40,22 @@ export function adminScript(input: {
         `const name = ${JSON.stringify(input.username)};`,
         `const sites = db.site.find({}, { _id: 1 }).toArray();`,
         `if (sites.length === 0) { print(${JSON.stringify(ADMIN_NO_SITE)}); quit(0); }`,
-        "const found = db.admin.findOne({ name: name });",
-        "let id;",
-        "if (found) {",
-        `    db.admin.updateOne({ _id: found._id }, { $set: { x_shadow: ${JSON.stringify(input.hash)} } });`,
-        "    id = found._id;",
-        "} else {",
-        "    id = db.admin.insertOne({",
-        "        name: name,",
-        `        email: ${JSON.stringify(input.email)},`,
-        `        x_shadow: ${JSON.stringify(input.hash)},`,
-        "        last_site_name: \"default\",",
-        "        time_created: NumberLong(Math.floor(Date.now() / 1000))",
-        "    }).insertedId;",
-        "}",
+        "const id = db.admin.findOneAndUpdate(",
+        "    { name: name },",
+        "    {",
+        `        $set: { x_shadow: ${JSON.stringify(input.hash)} },`,
+        "        $setOnInsert: {",
+        `            email: ${JSON.stringify(input.email)},`,
+        '            last_site_name: "default",',
+        "            time_created: NumberLong(Math.floor(Date.now() / 1000))",
+        "        }",
+        "    },",
+        '    { upsert: true, returnDocument: "after", projection: { _id: 1 } }',
+        ")._id;",
         "for (const site of sites) {",
         "    db.privilege.updateOne(",
         "        { admin_id: id.toString(), site_id: site._id.toString() },",
-        "        { $set: { role: \"admin\", permissions: [] } },",
+        '        { $set: { role: "admin", permissions: [] } },',
         "        { upsert: true }",
         "    );",
         "}",
@@ -96,7 +94,10 @@ export async function ensureServiceAdmin(
         const result = await run(DATABASE_SERVICE, adminCommand(script));
         return result.code === 0 && result.output.includes(ADMIN_DONE);
     } catch (error) {
-        console.error("polaris: the UniFi controller's own administrator could not be written:", error);
+        console.error(
+            "polaris: the UniFi controller's own administrator could not be written:",
+            error
+        );
         return false;
     }
 }

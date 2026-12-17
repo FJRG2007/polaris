@@ -591,7 +591,10 @@ describe("running the controller", () => {
     it("repairs its account when the stored password no longer signs in", async () => {
         await started();
         const key = controllerService.CONTROLLER_KEY;
-        settings.set(key, JSON.stringify({ ...JSON.parse(settings.get(key)!), setupFinished: true }));
+        settings.set(
+            key,
+            JSON.stringify({ ...JSON.parse(settings.get(key)!), setupFinished: true })
+        );
         const transport = freshController({ foreign: true });
         takesTheAccount(transport);
         expect((await controllerService.controllerView(transport)).phase).toBe("ready");
@@ -605,7 +608,10 @@ describe("running the controller", () => {
         takesTheAccount(transport);
         await controllerService.controllerView(transport);
         expect(scriptRun()).toContain('const name = "polaris";');
-        expect(scriptRun()).toContain("db.admin.findOne({ name: name })");
+        expect(scriptRun()).toContain("db.admin.findOneAndUpdate(");
+        expect(scriptRun()).toContain("{ name: name }");
+        expect(scriptRun()).toContain("upsert: true");
+        expect(scriptRun()).not.toContain("insertOne");
         expect(scriptRun()).not.toMatch(/deleteMany|deleteOne|drop\(|remove\(/);
     });
 
@@ -642,6 +648,45 @@ describe("running the controller", () => {
         expect(stuck.phase).toBe("starting");
         expect(stuck.setupFailure).toBe("unreachable");
         expect(stuck.dialed).toBe("192.168.88.10:8443");
+    });
+
+    it("times a stall from the last answer, not from the first start", async () => {
+        await started();
+        const key = controllerService.CONTROLLER_KEY;
+        const long = new Date(Date.now() - 11 * 60_000).toISOString();
+        settings.set(key, JSON.stringify({ ...JSON.parse(settings.get(key)!), startedAt: long }));
+        const inner = freshController();
+        let silent = false;
+        const transport = Object.assign(
+            async (request: Parameters<typeof inner>[0]) => {
+                if (silent) throw new UnreachableError(new Error("connect ECONNREFUSED"));
+                if (request.url.endsWith("/api/login"))
+                    return { status: 500, cookies: [], header: () => null, text: "{}" };
+                return inner(request);
+            },
+            { sent: inner.sent, world: inner.world }
+        ) as typeof inner;
+        const erroring = await controllerService.controllerView(transport);
+        expect(erroring.phase).toBe("starting");
+        expect(erroring.setupFailure).toBeNull();
+        silent = true;
+        const restarting = await controllerService.controllerView(transport);
+        expect(restarting.phase).toBe("starting");
+        expect(restarting.setupFailure).toBeNull();
+    });
+
+    it("writes the account once when several views ask at the same time", async () => {
+        await started();
+        const transport = freshController({ foreign: true });
+        takesTheAccount(transport);
+        store.slow = true;
+        const views = await Promise.all([
+            controllerService.controllerView(transport),
+            controllerService.controllerView(transport),
+            controllerService.controllerView(transport)
+        ]);
+        expect(views.map((one) => one.phase)).toEqual(["ready", "ready", "ready"]);
+        expect(ran).toHaveLength(1);
     });
 
     it("does not try the database again for a minute after it failed", async () => {

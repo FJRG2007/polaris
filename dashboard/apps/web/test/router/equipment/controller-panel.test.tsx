@@ -64,6 +64,24 @@ describe("ControllerPanel on the setup page", () => {
         expect(screen.queryByText(/Finish its first-run setup once/)).toBeNull();
     });
 
+    it("does not say it is still downloading once a started controller is unreachable", () => {
+        render(
+            <ControllerPanel
+                view={{
+                    ...BASE,
+                    phase: "starting",
+                    setupFailure: "unreachable",
+                    dialed: "192.168.88.10:8443"
+                }}
+                onView={() => {}}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+        expect(screen.getByRole("alert").textContent).toContain("192.168.88.10:8443");
+        expect(screen.getByRole("alert").textContent!.split("8443")).toHaveLength(2);
+        expect(screen.queryByText(/Downloading and starting/)).toBeNull();
+    });
+
     it("says the controller refused a step", () => {
         render(<ControllerPanel view={{ ...BASE, setupFailure: "refused" }} onView={() => {}} />, {
             wrapper: MessagesWrapper
