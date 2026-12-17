@@ -42,7 +42,8 @@ vi.mock("@polaris/db", () => ({
             }): Promise<Row[]> => {
                 const wanted = rows.filter(
                     (row) =>
-                        (args.where.archived === undefined || row.archived === args.where.archived) &&
+                        (args.where.archived === undefined ||
+                            row.archived === args.where.archived) &&
                         (args.where.spaceId === undefined || row.spaceId === args.where.spaceId)
                 );
                 // The real query orders by pinned then updatedAt; the service
@@ -87,8 +88,11 @@ function row(id: string, parentId: string | null, extra: Partial<Row> = {}): Row
 }
 
 /** A move as the action sends one: every destination named together. */
-const move = (noteId: string, parentId: string | null, extra: Partial<{ spaceId: string | null; folderId: string | null }> = {}) =>
-    notes.moveNote("u1", { noteId, parentId, spaceId: null, folderId: null, ...extra });
+const move = (
+    noteId: string,
+    parentId: string | null,
+    extra: Partial<{ spaceId: string | null; folderId: string | null }> = {}
+) => notes.moveNote("u1", { noteId, parentId, spaceId: null, folderId: null, ...extra });
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -232,7 +236,10 @@ describe("moving a note", () => {
             })
         );
         expect(restamp).toHaveBeenCalledWith({
-            where: { subjectType: "note.note", subjectId: { in: ["a", "a-child", "a-grandchild"] } },
+            where: {
+                subjectType: "note.note",
+                subjectId: { in: ["a", "a-child", "a-grandchild"] }
+            },
             data: { orgId: "org-1" }
         });
     });

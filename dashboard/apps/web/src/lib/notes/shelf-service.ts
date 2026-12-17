@@ -230,7 +230,10 @@ export async function deleteSpace(spaceId: string): Promise<void> {
     const notes = await prisma.note.findMany({ where: { spaceId }, select: { id: true } });
     await prisma.noteSpace.delete({ where: { id: spaceId } });
     // The notes cascade; what was lent of them, and of the space, does not.
-    await forgetSubject("note.note", notes.map((note) => note.id));
+    await forgetSubject(
+        "note.note",
+        notes.map((note) => note.id)
+    );
     await forgetSubject("note.space", spaceId);
 }
 
