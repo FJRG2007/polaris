@@ -100,10 +100,21 @@ export class RouterOs {
     }
 
     /** Every record of a menu, or one menu's single record (`/system/resource`). */
-    async list(menu: string, proplist?: readonly string[]): Promise<RosRecord[]> {
+    async list(
+        menu: string,
+        proplist?: readonly string[],
+        /** Only the records whose fields equal these: `{ list: "name" }`. */
+        where?: Readonly<Record<string, string>>
+    ): Promise<RosRecord[]> {
         if (!MENU.test(menu)) throw new Error(`bad menu ${menu}`);
-        const query = proplist?.length ? `?.proplist=${proplist.join(",")}` : "";
-        const reply = await this.call("GET", `${menu}${query}`);
+        const parts = [
+            ...(proplist?.length ? [`.proplist=${proplist.join(",")}`] : []),
+            ...Object.entries(where ?? {}).map(([field, value]) => {
+                if (!/^[a-z][a-z0-9-]*$/.test(field)) throw new Error(`bad field ${field}`);
+                return `${field}=${encodeURIComponent(value)}`;
+            })
+        ];
+        const reply = await this.call("GET", `${menu}${parts.length ? `?${parts.join("&")}` : ""}`);
         return (Array.isArray(reply) ? reply : [reply]).filter(isRecord);
     }
 

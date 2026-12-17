@@ -6,6 +6,7 @@
  * tooltip, never through a different look.
  */
 
+import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { LucideIcon } from "lucide-react";
 import { SystemMark } from "@/components/client-marks";
 import type { DeviceGuess, DeviceKind } from "@/lib/router/equipment/clients/device-kind";
@@ -27,7 +28,7 @@ const KIND_ICONS: Readonly<Record<DeviceKind, LucideIcon>> = {
 };
 
 /** What a device's icon stands for, in words: its model where there is one, else its kind. */
-export function deviceKindText(t: (key: string) => string, client: { device: DeviceGuess }): string {
+export function deviceKindText(t: NamespaceTranslator<"router">, client: { device: DeviceGuess }): string {
     return client.device.model ?? t(`devices.kind.${client.device.kind}`);
 }
 

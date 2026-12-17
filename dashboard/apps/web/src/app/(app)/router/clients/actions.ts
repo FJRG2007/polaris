@@ -112,12 +112,15 @@ export async function restrictClientAction(input: unknown): Promise<Result> {
     }
 }
 
-type PolicyList = { error: string } | { error?: undefined; items: policies.PolicyView[] };
+type PolicyList =
+    | { error: string }
+    | ({ error?: undefined } & { items: policies.PolicyView[]; capped: number; cappedMax: number });
 
 export async function listPoliciesAction(routerId: string): Promise<PolicyList> {
     await requireAdmin();
     try {
-        return { items: await policies.listPolicies(z.string().uuid().parse(routerId)) };
+        const found = await policies.listPolicies(z.string().uuid().parse(routerId));
+        return { items: found.policies, capped: found.capped, cappedMax: found.cappedMax };
     } catch (error) {
         return failed(error);
     }
@@ -127,7 +130,7 @@ export async function savePolicyAction(input: unknown): Promise<Result> {
     await requireAdmin();
     try {
         const parsed = policies.savePolicySchema.parse(input);
-        const outcome = await policies.savePolicy(parsed);
+        const outcome = await policies.savePolicy(parsed, undefined, (await clientIp()) ?? null);
         await audited("router.equipment.policy.save", parsed.routerId, parsed.name, "policy");
         return { outcome };
     } catch (error) {

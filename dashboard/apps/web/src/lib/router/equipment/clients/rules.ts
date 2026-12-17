@@ -39,16 +39,23 @@ import {
 
 export { DAYS, limitSchema, LIMIT_MBPS, MAX_DESTINATIONS, restrictionSchema, scheduleSchema };
 export type { Day, Limit, Restriction, Schedule };
+import type { PolicyStore } from "./policy-store";
+import { parseFirewallTime } from "../firewall-time";
 import { ownedKey, type CurrentState, type DesiredState, type OwnedRecord } from "../reconcile";
 
 export const RAW = "/ip/firewall/raw";
 export const QUEUE = "/queue/simple";
+export const ADDRESS_LIST = "/ip/firewall/address-list";
+/** The local ranges, as one list: "no internet" is a drop on what is not in it. */
+export const PRIVATE_LIST = "polaris-private";
 
 /** Most devices blocked or capped at once: a household, not a fleet. */
 export const MAX_BLOCKED = 256;
 export const MAX_LIMITED = 128;
-/** Raw rules in all: a block is one, a restriction up to 3 + 2 x 8. */
-export const MAX_RAW_RULES = 512;
+/** Raw rules in all: a block is one, a restriction at most 2 x 8, a policy the same. */
+export const MAX_RAW_RULES = 1024;
+/** Queues in all: a device's own cap and a policy's, each its own record. */
+export const MAX_QUEUES = 256;
 
 /** The ranges that are the local network: what an "internet only" restriction leaves open. */
 export const PRIVATE_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] as const;
@@ -98,8 +105,17 @@ export function windowsOf(schedule: Schedule): { part: "a" | "b"; time: string }
 }
 
 const WRITABLE: Readonly<Record<string, readonly string[]>> = {
-    [RAW]: ["chain", "src-mac-address", "dst-address", "time", "action"],
-    [QUEUE]: ["name", "target", "max-limit"]
+    [RAW]: [
+        "chain",
+        "src-mac-address",
+        "src-address-list",
+        "dst-address",
+        "dst-address-list",
+        "time",
+        "action"
+    ],
+    [QUEUE]: ["name", "target", "max-limit"],
+    [ADDRESS_LIST]: ["list", "address"]
 };
 
 function pick(record: Readonly<Record<string, string>>, menu: string): Record<string, string> {
@@ -112,30 +128,44 @@ function pick(record: Readonly<Record<string, string>>, menu: string): Record<st
 }
 
 const denyKey = (mac: string) => `${PREFIX}deny:${mac}:`;
-const allowKey = (mac: string) => `${PREFIX}allow:${mac}:`;
 
-/** The raw rules a restriction is: the private ranges let through, then the drops. */
-function restrictionRecords(mac: string, one: Restriction): OwnedRecord[] {
-    const base = { chain: "prerouting", "src-mac-address": mac };
+/** A policy's address list on the router: its own, named by its id. */
+export function listName(policyId: string): string {
+    return `polaris-p-${policyId.replace(/-/g, "").slice(0, 12)}`;
+}
+
+const policyKeyOf = (policyId: string) => `${PREFIX}policy:${policyId.replace(/-/g, "").slice(0, 12)}:`;
+const memberKey = (policyId: string, mac: string) =>
+    `${PREFIX}pm:${policyId.replace(/-/g, "").slice(0, 12)}:${mac}`;
+const policyLimitKey = (mac: string) => `${PREFIX}plimit:${mac}`;
+
+/** Keys the policies derive from the stored policies, never carried over from the router. */
+const DERIVED = [`${PREFIX}policy:`, `${PREFIX}pm:`, `${PREFIX}plimit:`, `${PREFIX}private:`];
+
+/**
+ * The raw rules a restriction is, for whoever `source` selects (one MAC, or a
+ * policy's address list). "No internet" drops what is not the local network: one
+ * rule on the shared list of private ranges, never an `accept` exception, so rules
+ * from a device's own restriction and its policy add up and the stricter wins.
+ */
+function restrictionRecords(
+    keyBase: string,
+    source: Readonly<Record<string, string>>,
+    one: Restriction
+): OwnedRecord[] {
+    const base = { chain: "prerouting", ...source };
     const windows = one.schedule ? windowsOf(one.schedule) : [{ part: "a" as const, time: "" }];
-    const records: OwnedRecord[] = [];
-    if (one.scope === "internet")
-        PRIVATE_RANGES.forEach((range, index) =>
-            records.push({
-                menu: RAW,
-                key: `${allowKey(mac)}${index}`,
-                fields: { ...base, "dst-address": range, action: "accept" }
-            })
-        );
     const targets = one.scope === "destinations" ? one.destinations : [null];
+    const records: OwnedRecord[] = [];
     for (const window of windows)
         targets.forEach((destination, index) =>
             records.push({
                 menu: RAW,
-                key: `${denyKey(mac)}${one.scope}:${window.part}:${index}`,
+                key: `${keyBase}${one.scope}:${window.part}:${index}`,
                 fields: {
                     ...base,
                     ...(destination ? { "dst-address": destination } : {}),
+                    ...(one.scope === "internet" ? { "dst-address-list": `!${PRIVATE_LIST}` } : {}),
                     ...(window.time === "" ? {} : { time: window.time }),
                     action: "drop"
                 }
@@ -144,22 +174,76 @@ function restrictionRecords(mac: string, one: Restriction): OwnedRecord[] {
     return records;
 }
 
-/** Blocks first, then a restriction's exceptions, then its drops: an exception only reaches its own drop. */
-function rank(key: string): number {
-    if (key.startsWith(blockKey(""))) return 0;
-    return key.startsWith(`${PREFIX}allow:`) ? 1 : 2;
+/**
+ * What the stored policies come to on the router: for each, rules that match its
+ * list (a handful, however many devices belong to it), one list entry per member
+ * with an address, and a queue per capped member. A member with no address is not
+ * written until it has one; a device's own cap replaces its policy's.
+ */
+export function policyRecords(
+    store: PolicyStore,
+    ownLimits: ReadonlySet<string>
+): OwnedRecord[] {
+    const records: OwnedRecord[] = [];
+    for (const policy of store.policies) {
+        if (!policy.restriction && !policy.limit) continue;
+        const list = listName(policy.id);
+        if (policy.restriction)
+            records.push(
+                ...restrictionRecords(policyKeyOf(policy.id), { "src-address-list": list }, policy.restriction)
+            );
+        for (const [mac, member] of Object.entries(store.members)) {
+            if (member.policy !== policy.id || !member.ip) continue;
+            if (policy.restriction)
+                records.push({
+                    menu: ADDRESS_LIST,
+                    key: memberKey(policy.id, mac),
+                    fields: { list, address: member.ip }
+                });
+            if (policy.limit && !ownLimits.has(mac))
+                records.push({
+                    menu: QUEUE,
+                    key: policyLimitKey(mac),
+                    fields: {
+                        name: queueName(mac),
+                        target: `${member.ip}/32`,
+                        "max-limit": maxLimit(policy.limit)
+                    }
+                });
+        }
+    }
+    return records;
 }
 
-/** What the router holds of ours, then the change(s): the full set to reconcile to. */
+/** Blocks first, then everything else: a block is absolute. */
+function rank(key: string): number {
+    return key.startsWith(blockKey("")) ? 0 : 1;
+}
+
+/** The address-list names the router may hold of ours: read them to know what is there. */
+export function listsOf(...stores: readonly PolicyStore[]): string[] {
+    const names = new Set<string>([PRIVATE_LIST]);
+    for (const store of stores) for (const policy of store.policies) names.add(listName(policy.id));
+    return [...names];
+}
+
+/**
+ * What the router holds of ours, then the change(s): the full set to reconcile to.
+ * With `policies`, what they come to is derived afresh and replaces whatever the
+ * router holds of it, so a policy is never left half applied.
+ */
 export function desiredRules(
     current: CurrentState,
-    changes: RuleChange | readonly RuleChange[]
+    changes: RuleChange | readonly RuleChange[],
+    policies?: PolicyStore
 ): DesiredState {
     const owned = new Map<string, OwnedRecord>();
     for (const menu of [RAW, QUEUE])
         for (const record of current.get(menu) ?? []) {
             const key = ownedKey(record);
-            if (key?.startsWith(PREFIX)) owned.set(key, { menu, key, fields: pick(record, menu) });
+            if (!key?.startsWith(PREFIX)) continue;
+            if (policies && DERIVED.some((prefix) => key.startsWith(prefix))) continue;
+            owned.set(key, { menu, key, fields: pick(record, menu) });
         }
     for (const change of "kind" in changes ? [changes] : changes) {
         if (change.kind === "block") {
@@ -172,11 +256,13 @@ export function desiredRules(
                 });
             else owned.delete(key);
         } else if (change.kind === "restrict") {
-            for (const key of [...owned.keys()])
-                if (key.startsWith(denyKey(change.mac)) || key.startsWith(allowKey(change.mac)))
-                    owned.delete(key);
+            for (const key of [...owned.keys()]) if (key.startsWith(denyKey(change.mac))) owned.delete(key);
             if (change.restriction)
-                for (const record of restrictionRecords(change.mac, change.restriction))
+                for (const record of restrictionRecords(
+                    denyKey(change.mac),
+                    { "src-mac-address": change.mac },
+                    change.restriction
+                ))
                     owned.set(record.key, record);
         } else {
             const key = limitKey(change.mac);
@@ -193,17 +279,41 @@ export function desiredRules(
             else owned.delete(key);
         }
     }
+    if (policies) {
+        const ownLimits = new Set(
+            [...owned.keys()]
+                .filter((key) => key.startsWith(limitKey("")))
+                .map((key) => key.slice(limitKey("").length))
+        );
+        for (const record of policyRecords(policies, ownLimits)) owned.set(record.key, record);
+    }
     const all = [...owned.values()];
+    const raws = all.filter((one) => one.menu === RAW);
+    // The shared list of local ranges exists exactly while some rule needs it.
+    const needsPrivate = raws.some((one) => one.fields["dst-address-list"] === `!${PRIVATE_LIST}`);
+    const entries: OwnedRecord[] = [
+        ...all.filter((one) => one.menu === ADDRESS_LIST),
+        ...(needsPrivate
+            ? PRIVATE_RANGES.map((range) => ({
+                  menu: ADDRESS_LIST,
+                  key: `${PREFIX}private:${range}`,
+                  fields: { list: PRIVATE_LIST, address: range }
+              }))
+            : [])
+    ];
     return {
-        menus: [RAW, QUEUE],
+        menus: [RAW, QUEUE, ADDRESS_LIST],
         // Array sort is stable: a device's own rules keep the order they were made in.
         owned: [
-            ...all.filter((one) => one.menu === RAW).sort((a, b) => rank(a.key) - rank(b.key)),
-            ...all.filter((one) => one.menu === QUEUE)
+            ...raws.sort((a, b) => rank(a.key) - rank(b.key)),
+            ...all.filter((one) => one.menu === QUEUE),
+            ...entries
         ],
         foreign: [],
         // Both are read top down: ours go ahead of the operator's, or theirs would win.
+        // The list entries are matched one by one, so a member joining is one record.
         ordered: [RAW, QUEUE],
+        scope: { [ADDRESS_LIST]: PREFIX },
         writable: WRITABLE
     };
 }
@@ -223,23 +333,16 @@ function megabits(text: string | undefined): [number, number] | null {
     return found ? [Number(found[1]), Number(found[2])] : null;
 }
 
-/** RouterOS's `time` back to a window; no day names means every day. */
-function windowOf(text: string): { from: string; to: string; days: Day[] } | null {
-    const found = /^(\d\d:\d\d):\d\d-(\d\d:\d\d):\d\d(?:,(.+))?$/.exec(text);
-    if (!found) return null;
-    const named = (found[3] ?? "").split(",");
-    // RouterOS prints the days in its own order: the week's order is the one compared.
-    const days = DAYS.filter((day) => named.includes(day));
-    return { from: found[1]!, to: found[2]!, days: days.length > 0 ? days : [...DAYS] };
-}
-
 /** The window(s) a restriction's drops carry, joined back into one schedule. */
 function scheduleOf(evening: string | undefined, morning: string | undefined): Schedule | null {
-    const first = evening ? windowOf(evening) : null;
+    const first = evening ? parseFirewallTime(evening) : null;
     if (!first) return null;
-    const second = morning ? windowOf(morning) : null;
+    const second = morning ? parseFirewallTime(morning) : null;
+    const clock = (seconds: number) =>
+        `${String(Math.floor(seconds / 3_600)).padStart(2, "0")}:${String(Math.floor((seconds % 3_600) / 60)).padStart(2, "0")}`;
     // A window that ends at the last second of the day is one that runs to midnight.
-    return { days: first.days, from: first.from, to: second ? second.to : first.to === "23:59" ? "00:00" : first.to };
+    const to = second ? second.to : first.to >= 86_399 ? 0 : first.to;
+    return { days: [...first.days], from: clock(first.from), to: clock(to) };
 }
 
 export function readRules(

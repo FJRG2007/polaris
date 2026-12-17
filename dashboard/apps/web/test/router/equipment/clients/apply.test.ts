@@ -64,6 +64,7 @@ function router(raw: unknown[] = [], queues: unknown[] = []) {
         fx.on("GET", "/rest/interface/bridge/host", { body: [] }),
         fx.on("GET", "/rest/ip/firewall/raw", { body: raw }),
         fx.on("GET", "/rest/queue/simple", { body: queues }),
+        fx.on("GET", "/rest/ip/firewall/address-list", { body: [] }),
         fx.on("POST", "/rest/execute", { body: { ret: "*5" } }),
         fx.on("PUT", "/rest/ip/firewall/raw", { body: {} }),
         fx.on("PUT", "/rest/queue/simple", { body: {} }),
@@ -313,6 +314,7 @@ describe("a change that cannot be confirmed", () => {
             fx.on("GET", "/rest/interface/bridge/host", { body: [] }),
             fx.on("GET", "/rest/ip/firewall/raw", { body: [] }),
             fx.on("GET", "/rest/queue/simple", { body: [] }),
+            fx.on("GET", "/rest/ip/firewall/address-list", { body: [] }),
             fx.on("POST", "/rest/execute", { body: { ret: "*5" } }),
             fx.on("PUT", "/rest/ip/firewall/raw", { body: {} }),
             fx.on("GET", "/rest/system/resource", { status: 401, body: { error: 401 } })

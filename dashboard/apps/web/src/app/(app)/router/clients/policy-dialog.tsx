@@ -105,6 +105,20 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
 
     async function save() {
         if (!editing || !restriction?.ok || !limit?.ok) return;
+        const members = items?.find((one) => one.id === editing.id)?.members ?? 0;
+        // Every member follows at once, the operator's own device included: say so first.
+        if (members > 0) {
+            const yes = await confirm({
+                title: t("devices.policies.changeTitle", { name }),
+                description: t(
+                    restriction.value ? "devices.policies.changeBodyCut" : "devices.policies.changeBody",
+                    { count: members }
+                ),
+                confirmLabel: t("devices.policies.save"),
+                danger: restriction.value !== null
+            });
+            if (!yes) return;
+        }
         const saved = await run(
             () =>
                 actions.savePolicyAction({
@@ -112,7 +126,8 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                     id: editing.id ?? undefined,
                     name,
                     restriction: restriction.value,
-                    limit: limit.value
+                    limit: limit.value,
+                    confirmSelf: members > 0
                 }),
             t("devices.policies.saved")
         );
@@ -156,6 +171,14 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                         disabled={busy}
                         onChange={(draft) => setEditing({ ...editing, draft })}
                     />
+                    {limit?.ok && limit.value ? (
+                        <p className="text-xs text-muted-foreground">
+                            {t("devices.policies.capCeiling", {
+                                used: policies.data?.capped ?? 0,
+                                max: policies.data?.cappedMax ?? 0
+                            })}
+                        </p>
+                    ) : null}
                     <div className="flex min-w-0 flex-wrap justify-end gap-2">
                         <ui.Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditing(null)}>
                             {t("devices.policies.cancel")}
@@ -180,7 +203,7 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                     ) : items.length === 0 ? (
                         <p className="text-sm text-muted-foreground">{t("devices.policies.empty")}</p>
                     ) : (
-                        <ul className="flex min-h-0 min-w-0 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                        <ul className="flex min-h-0 min-w-0 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-lg border border-border">
                             {items.map((policy) => (
                                 <li key={policy.id} className="flex min-w-0 items-center gap-2 px-3 py-2">
                                     <button

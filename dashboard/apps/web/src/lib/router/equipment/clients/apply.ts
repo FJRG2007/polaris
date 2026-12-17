@@ -20,6 +20,7 @@ import { nativeView } from "../inform/service";
 import { networkPlanSchema } from "../networks";
 import type { CurrentState } from "../reconcile";
 import { getHostLanIp } from "@/lib/host-address";
+import { readStore, type PolicyStore } from "./policy-store";
 import { forgetClients, readClients } from "./service";
 import { EquipmentRefusal, findEquipment, refusalFrom, routerOf } from "../service";
 import { applyDesired, applyNetworkPlan, holdingRouter, storedPlan } from "../network-service";
@@ -77,25 +78,42 @@ export function refuseSelf(client: merge.Client, selfIp: string | null | undefin
     if (!confirmed && selfIp && client.ip === selfIp) throw new EquipmentRefusal("clientSelf");
 }
 
+export interface ChangeOptions {
+    /** The policies to leave the router matching; the stored ones when absent. */
+    readonly store?: PolicyStore;
+    /** The policies the router matches now, when they are not the stored ones. */
+    readonly previous?: PolicyStore;
+}
+
 export async function changeRules(
     routerId: string,
     change: rules.RuleChange | readonly rules.RuleChange[],
-    transport?: Transport
+    transport?: Transport,
+    options: ChangeOptions = {}
 ): Promise<ChangeOutcome> {
     const stored = await routerOnly(routerId);
+    const policies = options.store ?? (await readStore(routerId));
     try {
         return await holdingRouter(routerId, async () => {
             const router = routerOf(stored, transport);
-            const lists = await Promise.all([router.list(rules.RAW), router.list(rules.QUEUE)]);
-            const current: CurrentState = new Map([
-                [rules.RAW, lists[0]],
-                [rules.QUEUE, lists[1]]
+            const names = rules.listsOf(policies, options.previous ?? policies);
+            const [raw, queues, ...entries] = await Promise.all([
+                router.list(rules.RAW),
+                router.list(rules.QUEUE),
+                // Only the lists that are ours: a router may hold a blocklist of thousands.
+                ...names.map((list) => router.list(rules.ADDRESS_LIST, undefined, { list }))
             ]);
-            const desired = rules.desiredRules(current, change);
-            // Each device may hold a block and a restriction's rules: room for all of them.
+            const current: CurrentState = new Map([
+                [rules.RAW, raw],
+                [rules.QUEUE, queues],
+                [rules.ADDRESS_LIST, entries.flat()]
+            ]);
+            const desired = rules.desiredRules(current, change, policies);
+            const raws = desired.owned.filter((one) => one.menu === rules.RAW);
             if (
-                desired.owned.filter((one) => one.menu === rules.RAW).length > rules.MAX_RAW_RULES ||
-                desired.owned.filter((one) => one.menu === rules.QUEUE).length > rules.MAX_LIMITED
+                raws.filter((one) => one.key.startsWith("client:block:")).length > rules.MAX_BLOCKED ||
+                raws.length > rules.MAX_RAW_RULES ||
+                desired.owned.filter((one) => one.menu === rules.QUEUE).length > rules.MAX_QUEUES
             )
                 throw new EquipmentRefusal("clientTooMany");
             return applyDesired(router, desired, () => routerOf(stored, transport, true));

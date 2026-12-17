@@ -10,10 +10,16 @@ import { MessagesWrapper } from "../../../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const ROUTER = { id: "0b6f1c0e-5a3d-4c1e-9d7a-2f4b8c6d1e90", kind: "routeros", name: "Core router" };
+/** A router of its own for each test: the screen keeps the last list it read per router. */
+let routerNumber = 0;
+const router = () => ({
+    id: `0b6f1c0e-5a3d-4c1e-9d7a-${String(routerNumber).padStart(12, "0")}`,
+    kind: "routeros",
+    name: "Core router"
+});
 
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
-    listEquipmentAction: vi.fn(async () => ({ items: [ROUTER] }))
+    listEquipmentAction: vi.fn(async () => ({ items: [router()] }))
 }));
 const block = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
 const rename = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
@@ -27,7 +33,7 @@ vi.mock("@/app/(app)/router/clients/actions", () => ({
     assignPolicyAction: vi.fn(async () => ({ outcome: "applied" })),
     savePolicyAction: vi.fn(async () => ({ outcome: "applied" })),
     deletePolicyAction: vi.fn(async () => ({ outcome: "applied" })),
-    listPoliciesAction: vi.fn(async () => ({ items: [] }))
+    listPoliciesAction: vi.fn(async () => ({ items: [], capped: 0, cappedMax: 96 }))
 }));
 
 const { ClientsSection } = await import("@/app/(app)/router/clients/clients-view");
@@ -100,6 +106,8 @@ const asked: string[] = [];
 let answer: (url: URL) => unknown;
 
 beforeEach(() => {
+    routerNumber += 1;
+    window.localStorage.clear();
     asked.length = 0;
     block.mockClear();
     rename.mockClear();
@@ -233,7 +241,7 @@ describe("a device's sheet", () => {
         fireEvent.change(field, { target: { value: " Wall display " } });
         await act(async () => fireEvent.click(save));
         expect(rename).toHaveBeenCalledWith({
-            routerId: ROUTER.id,
+            routerId: router().id,
             mac: "AA:11:22:33:44:01",
             name: " Wall display "
         });
@@ -254,7 +262,7 @@ describe("a device's sheet", () => {
         const confirmButtons = screen.getAllByRole("button", { name: "Block device" });
         await act(async () => fireEvent.click(confirmButtons.at(-1)!));
         expect(block).toHaveBeenCalledWith({
-            routerId: ROUTER.id,
+            routerId: router().id,
             mac: "AA:11:22:33:44:01",
             blocked: true,
             confirmSelf: false
@@ -276,7 +284,7 @@ describe("a device's sheet", () => {
         expect(apply.hasAttribute("disabled")).toBe(false);
         await act(async () => fireEvent.click(apply));
         expect(limit).toHaveBeenCalledWith({
-            routerId: ROUTER.id,
+            routerId: router().id,
             mac: "AA:11:22:33:44:01",
             limit: { down: 20, up: 5 }
         });

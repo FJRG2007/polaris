@@ -58,6 +58,13 @@ function manifests(): Manifest[] {
         .map((path) => JSON.parse(readFileSync(path, "utf8")) as Manifest);
 }
 
+/**
+ * Registry data, not dashboard code: the IEEE vendor list holds every company that
+ * registered a MAC prefix, some of them a plugin's maker. Nothing in it is a
+ * reference to a plugin, so only this one generated file is left out.
+ */
+const DATA_FILES = new Set(["dashboard/apps/web/src/lib/router/equipment/clients/oui-data.json"]);
+
 function filesUnder(dir: string): string[] {
     const out: string[] = [];
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -81,6 +88,7 @@ describe("the dashboard names no device plugin", () => {
         const found: string[] = [];
         for (const root of SCANNED) {
             for (const file of filesUnder(join(REPO, root))) {
+                if (DATA_FILES.has(relative(REPO, file).split("\\").join("/"))) continue;
                 const lines = readFileSync(file, "utf8").split("\n");
                 lines.forEach((line, index) => {
                     const lower = line.toLowerCase();

@@ -39,7 +39,7 @@ describe("windowsOf", () => {
 });
 
 describe("desiredRules with a restriction", () => {
-    it("puts blocks, then exceptions, then drops, whatever order they were asked in", () => {
+    it("puts blocks first, then the drops, then the list of local ranges they leave alone", () => {
         const desired = rules.desiredRules(none, [
             {
                 kind: "restrict",
@@ -50,10 +50,10 @@ describe("desiredRules with a restriction", () => {
         ]);
         expect(desired.owned.map((one) => one.key.split(":")[1])).toEqual([
             "block",
-            "allow",
-            "allow",
-            "allow",
-            "deny"
+            "deny",
+            "private",
+            "private",
+            "private"
         ]);
     });
 
@@ -125,6 +125,21 @@ describe("readRules", () => {
         });
     });
 
+    it("reads the durations RouterOS may print in place of clock times", () => {
+        const read = rules.readRules(
+            [
+                row(`client:deny:${MAC}:internet:a:0`, { time: "22h-23h59m59s,fri,sun" }),
+                row(`client:deny:${MAC}:internet:b:0`, { time: "0s-8h,sat,mon" })
+            ],
+            []
+        );
+        expect(read.restrictions.get(MAC)!.schedule).toEqual({
+            days: ["fri", "sun"],
+            from: "22:00",
+            to: "08:00"
+        });
+    });
+
     it("does not read a block as a restriction, nor a disabled rule as anything", () => {
         const read = rules.readRules(
             [
@@ -149,6 +164,12 @@ describe("normalizeTime", () => {
         expect(reconcile.normalizeTime(undefined)).toBe("");
     });
 
+    it("reads durations and clock times alike", () => {
+        expect(reconcile.normalizeTime("22h-23h59m59s,mon,tue")).toBe("22:00:00-23:59:59,mon,tue");
+        expect(reconcile.normalizeTime("0s-8h")).toBe("00:00:00-08:00:00");
+        expect(reconcile.normalizeTime("bogus")).toBe("bogus");
+    });
+
     it("leaves an unchanged restriction unchanged on the router", () => {
         const desired = rules.desiredRules(none, {
             kind: "restrict",
@@ -171,5 +192,87 @@ describe("normalizeTime", () => {
             [rules.QUEUE, []]
         ]);
         expect(reconcile.diff(desired, current)).toEqual([]);
+    });
+});
+
+describe("policies on the router", () => {
+    const ID = "70fb2488-853f-4c01-aa71-607a44e2539f";
+    const short = ID.replace(/-/g, "").slice(0, 12);
+    const store = (members: number, limit: boolean) => ({
+        policies: [
+            {
+                id: ID,
+                name: "Kids",
+                restriction: { scope: "internet" as const, destinations: [], schedule: null },
+                limit: limit ? { down: 5, up: 2 } : null
+            }
+        ],
+        members: Object.fromEntries(
+            Array.from({ length: members }, (_, index) => {
+                const hi = Math.floor(index / 65536);
+                const mid = Math.floor(index / 256) % 256;
+                const lo = index % 256;
+                const hex = (value: number) => value.toString(16).padStart(2, "0").toUpperCase();
+                return [
+                    `AA:11:22:${hex(hi)}:${hex(mid)}:${hex(lo)}`,
+                    { policy: ID, ip: `10.${hi}.${mid}.${lo}` as string | null }
+                ];
+            })
+        )
+    });
+
+    it("is one set of rules however many devices belong to it", () => {
+        const desired = rules.desiredRules(none, [], store(5000, false));
+        expect(desired.owned.filter((one) => one.menu === rules.RAW)).toHaveLength(1);
+        expect(desired.owned.filter((one) => one.key.startsWith("client:pm:"))).toHaveLength(5000);
+        expect(desired.owned.filter((one) => one.menu === rules.QUEUE)).toHaveLength(0);
+    });
+
+    it("leaves a device with no address out, and a cap of its own over the policy's", () => {
+        const held = store(2, true);
+        const [first, second] = Object.keys(held.members);
+        held.members[first!]!.ip = null;
+        const desired = rules.desiredRules(
+            none,
+            { kind: "limit", mac: second!, limit: { down: 50, up: 20, ip: "10.0.0.1" } },
+            held
+        );
+        const queues = desired.owned.filter((one) => one.menu === rules.QUEUE);
+        expect(queues.map((one) => one.key)).toEqual([`client:limit:${second}`]);
+        expect(queues[0]!.fields["max-limit"]).toBe("20M/50M");
+        expect(desired.owned.some((one) => one.key === `client:pm:${short}:${first}`)).toBe(false);
+    });
+
+    it("keeps a device's own restriction beside its policy's", () => {
+        const held = store(1, false);
+        const mac = Object.keys(held.members)[0]!;
+        const desired = rules.desiredRules(none, { kind: "restrict", mac, restriction: everything }, held);
+        const keys = desired.owned.map((one) => one.key);
+        expect(keys.some((key) => key.startsWith(`client:deny:${mac}:everything`))).toBe(true);
+        expect(keys.some((key) => key.startsWith("client:policy:"))).toBe(true);
+    });
+});
+
+describe("the address list shared with the WAN plan", () => {
+    const LIST = "/ip/firewall/address-list";
+    const entry = (key: string) => ({ ".id": "*1", list: "x", address: "192.0.2.9", comment: `polaris:${key}` });
+
+    it("is never emptied of a device's entries by the WAN plan's apply, nor of the WAN's by ours", () => {
+        const current: reconcile.CurrentState = new Map([
+            [LIST, [entry("client:pm:abc:AA:11:22:33:44:01"), entry("wan:local:10.0.0.0/8")]]
+        ]);
+        const wan: reconcile.DesiredState = {
+            menus: [LIST],
+            owned: [],
+            foreign: [],
+            ordered: [],
+            scope: { [LIST]: "wan:" },
+            writable: { [LIST]: ["list", "address"] }
+        };
+        const removed = reconcile.diff(wan, current).map((op) => (op.kind === "remove" ? op.before.comment : ""));
+        expect(removed).toEqual(["polaris:wan:local:10.0.0.0/8"]);
+        const ours = rules.desiredRules(current, [], { policies: [], members: {} });
+        const gone = reconcile.diff(ours, current).flatMap((op) => (op.kind === "remove" ? [op.before.comment] : []));
+        expect(gone).toEqual(["polaris:client:pm:abc:AA:11:22:33:44:01"]);
     });
 });

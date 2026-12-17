@@ -53,6 +53,8 @@ function router(raw: unknown[] = [], queues: unknown[] = []) {
         fx.on("GET", "/rest/interface/bridge/host", { body: [] }),
         fx.on("GET", "/rest/ip/firewall/raw", { body: raw }),
         fx.on("GET", "/rest/queue/simple", { body: queues }),
+        fx.on("GET", "/rest/ip/firewall/address-list", { body: [] }),
+        fx.on("PUT", "/rest/ip/firewall/address-list", { body: {} }),
         fx.on("POST", "/rest/execute", { body: { ret: "*5" } }),
         fx.on("PUT", "/rest/ip/firewall/raw", { body: {} }),
         fx.on("PUT", "/rest/queue/simple", { body: {} }),
@@ -112,17 +114,16 @@ describe("restricting a device", () => {
         );
         expect(outcome).toBe("applied");
         const rules = rulesWritten(transport);
-        expect(rules.map((one) => one.action)).toEqual(["accept", "accept", "accept", "drop", "drop"]);
-        expect(rules.slice(0, 3).map((one) => one["dst-address"])).toEqual([
-            "10.0.0.0/8",
-            "172.16.0.0/12",
-            "192.168.0.0/16"
-        ]);
+        // The local ranges are one list the drop is told to leave alone.
+        expect(rules.map((one) => one.action)).toEqual(["drop", "drop"]);
+        expect(rules.every((one) => one["dst-address-list"] === "!polaris-private")).toBe(true);
+        const ranges = transport.sent
+            .filter((one) => one.method === "PUT" && one.url.includes("/ip/firewall/address-list"))
+            .map((one) => JSON.parse(one.body ?? "{}") as Record<string, string>);
+        expect(ranges.map((one) => one.address)).toEqual(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]);
+        expect(ranges.every((one) => one.list === "polaris-private")).toBe(true);
         // Past midnight: the evening, and the morning after, each its own rule.
-        expect(rules.slice(3).map((one) => one.time)).toEqual([
-            "22:00:00-23:59:59",
-            "00:00:00-07:00:00"
-        ]);
+        expect(rules.map((one) => one.time)).toEqual(["22:00:00-23:59:59", "00:00:00-07:00:00"]);
         expect(rules.every((one) => one["src-mac-address"] === PC)).toBe(true);
     });
 
@@ -253,41 +254,59 @@ describe("policies", () => {
 
     it("is saved by name, listed with its members, and refused a second time under one name", async () => {
         await policies.savePolicy(policy, router());
-        expect(await policies.listPolicies(ROUTER_ID)).toMatchObject([{ name: "Kids", members: 0 }]);
+        expect((await policies.listPolicies(ROUTER_ID)).policies).toMatchObject([{ name: "Kids", members: 0 }]);
         await expect(policies.savePolicy({ ...policy, name: "kids" }, router())).rejects.toMatchObject({
             code: "policyName"
         });
     });
 
-    it("gives a device the policy's rules, and follows when the policy changes", async () => {
+    it("gives a device the policy's rules through one list, and follows when the policy changes", async () => {
         await policies.savePolicy(policy, router());
-        const [saved] = await policies.listPolicies(ROUTER_ID);
+        const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
         const give = router();
         await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, give);
-        expect(rulesWritten(give).map((one) => one.action)).toEqual(["accept", "accept", "accept", "drop", "drop"]);
+        const given = rulesWritten(give);
+        expect(given.map((one) => one.action)).toEqual(["drop", "drop"]);
+        expect(given.every((one) => one["src-address-list"]?.startsWith("polaris-p-"))).toBe(true);
+        const entries = give.sent
+            .filter((one) => one.method === "PUT" && one.url.includes("/ip/firewall/address-list"))
+            .map((one) => JSON.parse(one.body ?? "{}") as Record<string, string>);
+        expect(entries.filter((one) => one.address === "10.99.20.20")).toHaveLength(1);
         const page = await clients.listClients(ROUTER_ID, {}, { transport: router(), fresh: true });
         expect(page.items.find((one) => one.mac === PC)!.policy).toEqual({ id: saved!.id, name: "Kids" });
 
-        // The policy now keeps named places off instead: its member's rules are rewritten.
+        // The policy now keeps named places off instead: its rules are rewritten, once.
         const change = router();
         await policies.savePolicy(
             {
                 ...policy,
                 id: saved!.id,
-                restriction: { scope: "destinations", destinations: ["203.0.113.7"], schedule: null }
+                restriction: { scope: "destinations", destinations: ["203.0.113.7"], schedule: null },
+                confirmSelf: true
             },
             change
         );
         expect(rulesWritten(change).map((one) => one["dst-address"])).toEqual(["203.0.113.7"]);
     });
 
-    it("takes the rules off a device that leaves, and off every member of a deleted policy", async () => {
+    it("does not keep a policy the router would not take", async () => {
+        const refusing = fx.replay(
+            fx.on("GET", "/rest/ip/dhcp-server/lease", { body: LEASES }),
+            fx.on("GET", "/rest/ip/arp", { body: ARP }),
+            fx.on("GET", "/rest/interface/bridge/host", { body: [] }),
+            fx.on("GET", "/rest/system/resource", { status: 401, body: { error: 401 } })
+        );
+        await expect(policies.savePolicy(policy, refusing)).rejects.toBeTruthy();
+        expect((await policies.listPolicies(ROUTER_ID)).policies).toEqual([]);
+    });
+
+    it("takes a device out of its policy and off every member of a deleted one", async () => {
         await policies.savePolicy(policy, router());
-        const [saved] = await policies.listPolicies(ROUTER_ID);
+        const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
         await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, router());
         const gone = router();
         await policies.deletePolicy({ routerId: ROUTER_ID, id: saved!.id }, gone);
-        expect(await policies.listPolicies(ROUTER_ID)).toEqual([]);
+        expect((await policies.listPolicies(ROUTER_ID)).policies).toEqual([]);
         // The router held none of its rules in this replay: nothing is left to write.
         expect(rulesWritten(gone)).toEqual([]);
         await expect(
@@ -297,9 +316,30 @@ describe("policies", () => {
 
     it("warns before putting the operator's own device in a policy that cuts it off", async () => {
         await policies.savePolicy(policy, router());
-        const [saved] = await policies.listPolicies(ROUTER_ID);
+        const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
         await expect(
             policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, router(), "10.99.20.20")
         ).rejects.toMatchObject({ code: "clientSelf" });
+    });
+
+    it("warns again before a change to the policy reaches the operator's own device", async () => {
+        await policies.savePolicy(policy, router());
+        const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
+        await policies.assignPolicy(
+            { routerId: ROUTER_ID, mac: PC, policyId: saved!.id, confirmSelf: true },
+            router(),
+            "10.99.20.20"
+        );
+        await expect(
+            policies.savePolicy({ ...policy, id: saved!.id }, router(), "10.99.20.20")
+        ).rejects.toMatchObject({ code: "clientSelf" });
+    });
+
+    it("leaves a device's own restriction alone when it joins a policy", async () => {
+        await policies.savePolicy(policy, router());
+        const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
+        const give = router();
+        await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, give);
+        expect(rulesWritten(give).some((one) => one["src-mac-address"] === PC)).toBe(false);
     });
 });

@@ -714,7 +714,6 @@
         "notConnected": "Sin conexión",
         "lastSeen": "Visto {when}",
         "neverSeen": "Nunca visto",
-        "showMore": "Mostrar más",
         "refresh": "Actualizar",
         "refreshing": "Actualizando",
         "empty": "Sin dispositivos",
@@ -835,7 +834,7 @@
             "policyManage": "Políticas",
             "policyApplied": "Política aplicada",
             "policyCleared": "Política quitada",
-            "byPolicy": "Lo fija la política {name}. Cambia la política para cambiar este dispositivo.",
+            "byPolicy": "La política {name} también se aplica. Gana la restricción más estricta; un límite propio sustituye al de la política.",
             "scope": "Restringir",
             "scopes": {
                 "none": "Nada",
@@ -878,6 +877,10 @@
             "remove": "Quitar restricción"
         },
         "policies": {
+            "changeTitle": "¿Cambiar {name}?",
+            "changeBody": "Todos sus dispositivos siguen el cambio.",
+            "changeBodyCut": "Todos sus dispositivos siguen el cambio, también este si es miembro. Podrías perder la conexión.",
+            "capCeiling": "Límites de velocidad: {used} de {max} dispositivos.",
             "open": "Políticas",
             "title": "Políticas",
             "intro": "Una política es una restricción y un límite de velocidad que das a varios dispositivos de una vez. Cámbiala una vez y todos la siguen.",

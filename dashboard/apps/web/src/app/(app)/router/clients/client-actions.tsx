@@ -157,11 +157,8 @@ export function ClientActions({
         if (cutsOff && !(await confirmSelf(t("devices.self.restrictBody")))) return;
         await run(
             "policy",
-            {
-                policy: policy ? { id: policy.id, name: policy.name } : null,
-                restriction: policy?.restriction ?? null,
-                limit: policy?.limit ?? null
-            },
+            // Its own restriction and cap stay: a policy adds to them, it never replaces them.
+            { policy: policy ? { id: policy.id, name: policy.name } : null },
             () =>
                 actions.assignPolicyAction({
                     routerId,
@@ -258,13 +255,13 @@ export function ClientActions({
                         {t("devices.access.byPolicy", { name: shown.policy!.name })}
                     </p>
                 ) : null}
-                <RestrictionFields id="client" draft={draft} onChange={setDraft} disabled={working || inPolicy} />
+                <RestrictionFields id="client" draft={draft} onChange={setDraft} disabled={working} />
                 {shown.limit ? (
                     <p className="min-w-0 text-xs text-muted-foreground">
                         {t("devices.actions.limitNow", { down: shown.limit.down, up: shown.limit.up })}
                     </p>
                 ) : null}
-                {inPolicy ? null : (
+                <>
                     <div className="flex min-w-0 flex-wrap gap-2">
                         <ui.Button
                             size="sm"
@@ -320,7 +317,7 @@ export function ClientActions({
                             </ui.Button>
                         ) : null}
                     </div>
-                )}
+                </>
             </div>
 
             <div className="flex min-w-0 flex-col gap-1">

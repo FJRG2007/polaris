@@ -714,7 +714,6 @@
         "notConnected": "Not connected",
         "lastSeen": "Last seen {when}",
         "neverSeen": "Never seen",
-        "showMore": "Show more",
         "refresh": "Refresh",
         "refreshing": "Refreshing",
         "empty": "No devices yet",
@@ -835,7 +834,7 @@
             "policyManage": "Policies",
             "policyApplied": "Policy applied",
             "policyCleared": "Policy removed",
-            "byPolicy": "Set by the policy {name}. Change the policy to change this device.",
+            "byPolicy": "The policy {name} applies too. The stricter restriction wins, and a limit set here replaces the policy's.",
             "scope": "Restrict",
             "scopes": {
                 "none": "Nothing",
@@ -878,6 +877,10 @@
             "remove": "Remove restriction"
         },
         "policies": {
+            "changeTitle": "Change {name}?",
+            "changeBody": "Every device in it follows the change.",
+            "changeBodyCut": "Every device in it follows the change, this one included if it is a member. You may lose your connection.",
+            "capCeiling": "Speed limits: {used} of {max} devices.",
             "open": "Policies",
             "title": "Device policies",
             "intro": "A policy is a restriction and a speed limit you give to devices in one step. Change it once and every device in it follows.",

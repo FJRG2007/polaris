@@ -14,6 +14,7 @@
  */
 
 import type { RosRecord } from "./routeros";
+import { normalizeTime } from "./firewall-time";
 
 export const OWNED_PREFIX = "polaris:";
 /** How long a change has to be confirmed before the router undoes it. */
@@ -45,6 +46,12 @@ export interface DesiredState {
     readonly foreign: readonly ForeignSet[];
     /** Menus where order matters: every Polaris record is placed before the operator's. */
     readonly ordered: readonly string[];
+    /**
+     * Per menu, the key prefix of the records that are this state's, for a menu two
+     * kinds of Polaris record share (the WAN's address lists, a device's): neither
+     * one's apply empties the menu of the other's.
+     */
+    readonly scope?: Readonly<Record<string, string>>;
     /** The fields Polaris writes in each menu: all that is written back when undoing a remove. */
     readonly writable: Readonly<Record<string, readonly string[]>>;
 }
@@ -91,23 +98,7 @@ function same(current: string | undefined, wanted: string): boolean {
     return fold(current) === fold(wanted);
 }
 
-const WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-
-/**
- * A firewall `time` in one form: RouterOS prints the days in its own order and
- * leaves them out when all seven are named, so `22:00:00-06:00:00,mon,tue` and the
- * same with the days shuffled are the one rule. Anything else is left as written.
- */
-export function normalizeTime(value: string | undefined): string {
-    const found = /^(\d\d:\d\d(?::\d\d)?)-(\d\d:\d\d(?::\d\d)?)(?:,(.*))?$/.exec((value ?? "").replace(/\s/g, "").toLowerCase());
-    if (!found) return (value ?? "").replace(/\s/g, "").toLowerCase();
-    const full = (clock: string) => (clock.length === 5 ? `${clock}:00` : clock);
-    const days = new Set((found[3] ?? "").split(",").filter(Boolean));
-    const range = `${full(found[1]!)}-${full(found[2]!)}`;
-    return days.size === 0 || days.size === 7
-        ? range
-        : `${range},${WEEK.filter((day) => days.has(day)).join(",")}`;
-}
+export { normalizeTime };
 
 function differs(current: RosRecord, wanted: Readonly<Record<string, string>>): boolean {
     return Object.entries(wanted).some(([field, value]) =>
@@ -124,7 +115,11 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
     const removes: Op[] = [];
     for (const menu of desired.menus) {
         const records = current.get(menu) ?? [];
-        const ours = records.filter((one) => ownedKey(one) !== null);
+        const ours = records.filter((one) => {
+            const key = ownedKey(one);
+            const prefix = desired.scope?.[menu];
+            return key !== null && (prefix === undefined || key.startsWith(prefix));
+        });
         const wanted = desired.owned.filter((one) => one.menu === menu);
         if (desired.ordered.includes(menu)) {
             // Rules are compared as a sequence: any difference replaces all of ours, so

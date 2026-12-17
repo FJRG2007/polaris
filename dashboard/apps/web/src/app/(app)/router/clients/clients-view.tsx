@@ -359,8 +359,9 @@ function DeviceList({
                 })}
             </ul>
             {loadingMore ? (
-                <div className="flex justify-center p-2">
-                    <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />
+                <div className="flex flex-col gap-1 p-2" aria-hidden>
+                    <ui.Skeleton className="h-14 w-full" />
+                    <ui.Skeleton className="h-14 w-full" />
                 </div>
             ) : null}
         </div>
