@@ -42,15 +42,18 @@ export interface AppMuteState {
     readonly until: string | null;
 }
 
-/** Whether every hold the app owns is muted at `now`. One muted on its own in
- *  Account > Notifications leaves the app unmuted, so the menu still offers it. */
+/** Whether the app is muted at `now`: by its own hold where it has one (Chat's
+ *  messages, so a mute from before its alerts had a group still reads as one),
+ *  else by every group it owns. One group muted on its own in Account >
+ *  Notifications leaves the app unmuted, so the menu still offers it. */
 export function appMuteState(
     holds: core.NotificationHolds,
     appId: string,
     now: Date
 ): AppMuteState {
     const targets = appMuteTargets(appId);
-    const mutes = targets.map((target) => holds.mutes[core.holdKey(target)]);
+    const own = targets.filter((target) => target.kind === "app");
+    const mutes = (own.length > 0 ? own : targets).map((target) => holds.mutes[core.holdKey(target)]);
     if (targets.length === 0 || !mutes.every((mute) => core.muteActive(mute, now))) {
         return { muted: false, until: null };
     }

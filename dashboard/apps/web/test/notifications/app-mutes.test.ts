@@ -73,11 +73,17 @@ describe("muting and unmuting an app", () => {
         expect(holds.schedules).toEqual(start.schedules);
     });
 
-    it("reads as unmuted once the mute ran out, or when only part of it is muted", () => {
+    it("reads as unmuted once the mute ran out, or when only its alerts are muted", () => {
         const lapsed = applyAppMute(EMPTY, "mail", "1h", NOW);
         expect(appMuteState(lapsed, "mail", new Date(NOW.getTime() + 61 * 60_000)).muted).toBe(false);
-        const partly: core.NotificationHolds = { mutes: { "app:chat": { until: null } }, schedules: {} };
-        expect(appMuteState(partly, "chat", NOW).muted).toBe(false);
+        const alerts: core.NotificationHolds = { mutes: { "group:chat": { until: null } }, schedules: {} };
+        expect(appMuteState(alerts, "chat", NOW).muted).toBe(false);
+    });
+
+    it("still reads a Chat mute stored before its alerts had a group, and lifts it", () => {
+        const before: core.NotificationHolds = { mutes: { "app:chat": { until: null } }, schedules: {} };
+        expect(appMuteState(before, "chat", NOW)).toEqual({ muted: true, until: null });
+        expect(applyAppMute(before, "chat", null, NOW).mutes).toEqual({});
     });
 });
 

@@ -147,7 +147,7 @@ export function EventGroups({
     // with no group on the page keeps a card of its own.
     const foldedInto = new Map<string, core.AppHoldId>();
     for (const group of groups) {
-        const app = appHolds.find((id) => notificationGroupGate(group) === id && !foldedInto.has(group));
+        const app = appHolds.find((id) => notificationGroupGate(group) === id);
         if (app) foldedInto.set(group, app);
     }
     const folded = new Set(foldedInto.values());
