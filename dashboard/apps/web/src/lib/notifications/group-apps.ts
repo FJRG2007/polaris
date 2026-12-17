@@ -54,7 +54,9 @@ function groupApp(group: NotificationGroup): string {
 
 /** The mark a group wears beside its name. */
 export function notificationGroupMark(group: NotificationGroup): NotificationGroupMark {
-    return isNonApp(group) ? { kind: NON_APP_GROUPS[group] } : { kind: "app", appId: groupApp(group) };
+    return isNonApp(group)
+        ? { kind: NON_APP_GROUPS[group] }
+        : { kind: "app", appId: groupApp(group) };
 }
 
 /** The app whose access decides whether the account sees the group, or null

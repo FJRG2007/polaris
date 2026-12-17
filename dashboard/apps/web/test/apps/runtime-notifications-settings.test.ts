@@ -47,9 +47,24 @@ const bakery = {
             target: "/x/bakery/ovens"
         },
         // Not its own id, a built-in id, a page that is not its own: all left out.
-        { id: "deploy.failed", label: { "en-US": "x" }, description: { "en-US": "x" }, target: "/x/bakery" },
-        { id: "other.kind", label: { "en-US": "x" }, description: { "en-US": "x" }, target: "/x/bakery" },
-        { id: "bakery.elsewhere", label: { "en-US": "x" }, description: { "en-US": "x" }, target: "/admin/users" }
+        {
+            id: "deploy.failed",
+            label: { "en-US": "x" },
+            description: { "en-US": "x" },
+            target: "/x/bakery"
+        },
+        {
+            id: "other.kind",
+            label: { "en-US": "x" },
+            description: { "en-US": "x" },
+            target: "/x/bakery"
+        },
+        {
+            id: "bakery.elsewhere",
+            label: { "en-US": "x" },
+            description: { "en-US": "x" },
+            target: "/admin/users"
+        }
     ],
     settingsAt: "/x/bakery/settings",
     bundle: { file: "bakery.zip", digest: `sha256:${"e".repeat(64)}`, size: 1024 },
@@ -58,7 +73,11 @@ const bakery = {
 
 const deliver = (apps: unknown[], locale = "en-US") =>
     registerRuntimeApps(
-        runtimeViews(readAppCatalog({ schema: 1, kind: "apps", issued: "2026-11-28T00:00:00.000Z", apps }), KNOWN_PERMISSIONS, locale)
+        runtimeViews(
+            readAppCatalog({ schema: 1, kind: "apps", issued: "2026-11-28T00:00:00.000Z", apps }),
+            KNOWN_PERMISSIONS,
+            locale
+        )
     );
 
 afterEach(() => deliver([]));
@@ -75,7 +94,11 @@ describe("an app's kinds of alert, from its manifest", () => {
             defaults: { inapp: true, email: false }
         });
         expect(notificationEvents().map((kind) => kind.id)).toContain("bakery.oven-hot");
-        expect(resolveRule({}, "bakery.oven-hot")).toEqual({ inapp: true, email: false, destinations: [] });
+        expect(resolveRule({}, "bakery.oven-hot")).toEqual({
+            inapp: true,
+            email: false,
+            destinations: []
+        });
         // Only Polaris's own alerts break through do not disturb.
         expect(breaksDoNotDisturb("bakery.oven-hot")).toBe(false);
         expect(notificationGroups()).toContain("bakery");
@@ -91,7 +114,9 @@ describe("an app's kinds of alert, from its manifest", () => {
         expect(isNotificationEvent("other.kind")).toBe(false);
         expect(isNotificationEvent("bakery.elsewhere")).toBe(false);
         expect(notificationEvent("deploy.failed")?.group).toBe("deploy");
-        expect(notificationEvents().slice(0, NOTIFICATION_EVENTS.length)).toEqual(NOTIFICATION_EVENTS);
+        expect(notificationEvents().slice(0, NOTIFICATION_EVENTS.length)).toEqual(
+            NOTIFICATION_EVENTS
+        );
     });
 
     it("is labeled in the reader's language and goes when the app is withdrawn", () => {

@@ -13,7 +13,15 @@ import { appManifests } from "../app-catalog.mjs";
 import { splitManifest } from "../app-manifest-split.mjs";
 import { manifestProblems } from "../app-manifest-rules.mjs";
 import { MANIFEST_DIR, appPackages, assembleAppPackage, readAppPackage } from "../app-package.mjs";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    readdirSync,
+    rmSync,
+    writeFileSync,
+    existsSync
+} from "node:fs";
 
 const apps = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "apps");
 
@@ -47,7 +55,13 @@ test("an inline manifest comes back exactly as parsed", () => {
 });
 
 test("a section file replaces the reference, anywhere in the manifest", () => {
-    const split = { ...inline, polaris: { id: "bakery", catalog: { name: inline.polaris.catalog.name, events: { $ref: "manifest/events.json" } } } };
+    const split = {
+        ...inline,
+        polaris: {
+            id: "bakery",
+            catalog: { name: inline.polaris.catalog.name, events: { $ref: "manifest/events.json" } }
+        }
+    };
     inFolder({ "manifest/events.json": inline.polaris.catalog.events }, (dir) => {
         assert.deepEqual(assembleAppPackage(split, dir), inline);
     });
@@ -75,7 +89,10 @@ test("a %key% becomes the text of every locale that has it, en-US first", () => 
 });
 
 test("a text a locale lacks is left out of that locale, so the rules name it", () => {
-    const split = { ...inline, polaris: { id: "bakery", locales: "manifest/locales", catalog: { name: "%name%" } } };
+    const split = {
+        ...inline,
+        polaris: { id: "bakery", locales: "manifest/locales", catalog: { name: "%name%" } }
+    };
     inFolder({ "manifest/locales/en-US.json": { name: "Bakery" } }, (dir) => {
         const result = assembleAppPackage(split, dir);
         assert.deepEqual(result.polaris.catalog.name, { "en-US": "Bakery" });
@@ -85,42 +102,81 @@ test("a text a locale lacks is left out of that locale, so the rules name it", (
 test("it refuses what it cannot assemble, naming the problem", () => {
     const base = { name: "@polaris-app/bakery" };
     inFolder({ "manifest/locales/en-US.json": { used: "A" } }, (dir) => {
-        const polaris = (catalog) => ({ ...base, polaris: { id: "bakery", locales: "manifest/locales", catalog } });
-        assert.throws(() => assembleAppPackage(polaris({ a: "%missing%" }), dir), /"%missing%" has no en-US entry/);
-        assert.throws(() => assembleAppPackage(polaris({ a: "text" }), dir), /never used, first "%used%"/);
+        const polaris = (catalog) => ({
+            ...base,
+            polaris: { id: "bakery", locales: "manifest/locales", catalog }
+        });
+        assert.throws(
+            () => assembleAppPackage(polaris({ a: "%missing%" }), dir),
+            /"%missing%" has no en-US entry/
+        );
+        assert.throws(
+            () => assembleAppPackage(polaris({ a: "text" }), dir),
+            /never used, first "%used%"/
+        );
     });
     inFolder({}, (dir) => {
-        const ref = (path) => ({ ...base, polaris: { id: "bakery", catalog: { a: { $ref: path } } } });
-        assert.throws(() => assembleAppPackage(ref("../outside.json"), dir), /leaves the app folder/);
+        const ref = (path) => ({
+            ...base,
+            polaris: { id: "bakery", catalog: { a: { $ref: path } } }
+        });
+        assert.throws(
+            () => assembleAppPackage(ref("../outside.json"), dir),
+            /leaves the app folder/
+        );
         assert.throws(() => assembleAppPackage(ref("/etc/passwd.json"), dir), /relative path/);
-        assert.throws(() => assembleAppPackage(ref("sections/a.json"), dir), /must be under manifest\//);
+        assert.throws(
+            () => assembleAppPackage(ref("sections/a.json"), dir),
+            /must be under manifest\//
+        );
         assert.throws(() => assembleAppPackage(ref("manifest/a.txt"), dir), /\.json file/);
         assert.throws(() => assembleAppPackage(ref("manifest/none.json"), dir), /not there/);
         assert.throws(
-            () => assembleAppPackage({ ...base, polaris: { id: "bakery", locales: "manifest/locales" } }, dir),
+            () =>
+                assembleAppPackage(
+                    { ...base, polaris: { id: "bakery", locales: "manifest/locales" } },
+                    dir
+                ),
             /not a folder inside the app/
         );
     });
     inFolder({ "manifest/locales/es-ES.json": { a: "A" } }, (dir) => {
         assert.throws(
-            () => assembleAppPackage({ ...base, polaris: { id: "bakery", locales: "manifest/locales" } }, dir),
+            () =>
+                assembleAppPackage(
+                    { ...base, polaris: { id: "bakery", locales: "manifest/locales" } },
+                    dir
+                ),
             /has no en-US\.json/
         );
     });
     inFolder({ "manifest/loop.json": { $ref: "manifest/loop.json" } }, (dir) => {
-        assert.throws(() => assembleAppPackage({ ...base, polaris: { id: "bakery", catalog: { $ref: "manifest/loop.json" } } }, dir), /nests too deeply/);
+        assert.throws(
+            () =>
+                assembleAppPackage(
+                    { ...base, polaris: { id: "bakery", catalog: { $ref: "manifest/loop.json" } } },
+                    dir
+                ),
+            /nests too deeply/
+        );
     });
 });
 
 test("an app whose manifest cannot be assembled is still listed, so it stops the publish", () => {
     const files = {
-        "apps/bakery/package.json": { name: "@polaris-app/bakery", polaris: { id: "bakery", catalog: { $ref: "manifest/none.json" } } },
+        "apps/bakery/package.json": {
+            name: "@polaris-app/bakery",
+            polaris: { id: "bakery", catalog: { $ref: "manifest/none.json" } }
+        },
         "apps/web/package.json": { name: "web" },
         "apps/notes/readme.json": {}
     };
     inFolder(files, (dir) => {
         assert.deepEqual(appPackages(dir), [join(dir, "apps", "bakery")]);
-        assert.throws(() => appManifests(dir), /manifest\/none\.json" names a file that is not there/);
+        assert.throws(
+            () => appManifests(dir),
+            /manifest\/none\.json" names a file that is not there/
+        );
         writeFileSync(join(dir, "apps", "web", "package.json"), "{");
         assert.throws(() => appPackages(dir), SyntaxError);
     });
@@ -130,15 +186,25 @@ test("an app whose manifest cannot be assembled is still listed, so it stops the
 function localImports(file, seen = new Set()) {
     if (seen.has(file)) return seen;
     seen.add(file);
-    for (const [, next] of readFileSync(file, "utf8").matchAll(/from "(\.\.?\/[^"]+)"/g)) localImports(join(dirname(file), next), seen);
+    for (const [, next] of readFileSync(file, "utf8").matchAll(/from "(\.\.?\/[^"]+)"/g))
+        localImports(join(dirname(file), next), seen);
     return seen;
 }
 
 test("the catalogue job checks out every script it runs and every split manifest", () => {
     const root = join(apps, "..", "..");
-    const workflow = readFileSync(join(root, ".github", "workflows", "dashboard-publish.yml"), "utf8");
-    const job = workflow.slice(workflow.indexOf("\n  app-catalog:"), workflow.indexOf("\n  provider-catalog:"));
-    const listed = /sparse-checkout: \|\r?\n((?: {12}\S.*\r?\n)+)/.exec(job)[1].split(/\r?\n/).map((line) => line.trim());
+    const workflow = readFileSync(
+        join(root, ".github", "workflows", "dashboard-publish.yml"),
+        "utf8"
+    );
+    const job = workflow.slice(
+        workflow.indexOf("\n  app-catalog:"),
+        workflow.indexOf("\n  provider-catalog:")
+    );
+    const listed = /sparse-checkout: \|\r?\n((?: {12}\S.*\r?\n)+)/
+        .exec(job)[1]
+        .split(/\r?\n/)
+        .map((line) => line.trim());
     for (const entry of ["scripts/app-catalog.mjs", "scripts/test/app-catalog.test.mjs"]) {
         for (const file of localImports(join(root, "dashboard", entry))) {
             const path = relative(root, file).split(sep).join("/");
@@ -151,14 +217,21 @@ test("the catalogue job checks out every script it runs and every split manifest
 /** Every app folder with a manifest, with its package as it is on disk. */
 const real = readdirSync(apps)
     .filter((name) => existsSync(join(apps, name, "package.json")))
-    .map((name) => ({ name, dir: join(apps, name), raw: JSON.parse(readFileSync(join(apps, name, "package.json"), "utf8")) }))
+    .map((name) => ({
+        name,
+        dir: join(apps, name),
+        raw: JSON.parse(readFileSync(join(apps, name, "package.json"), "utf8"))
+    }))
     .filter((app) => app.raw.polaris);
 
 test("every real manifest, split and put back together, is itself", () => {
     assert.ok(real.length >= 10);
     for (const app of real) {
         const whole = readAppPackage(app.dir);
-        const { files, pkg } = splitManifest(whole, { minLines: 10, keep: ["orgPermissionDefs", "shareSubjects", "linkPreview"] });
+        const { files, pkg } = splitManifest(whole, {
+            minLines: 10,
+            keep: ["orgPermissionDefs", "shareSubjects", "linkPreview"]
+        });
         const back = inFolder(files, (dir) => assembleAppPackage(pkg, dir));
         assert.equal(JSON.stringify(back.polaris), JSON.stringify(whole.polaris), app.name);
     }
@@ -174,7 +247,9 @@ test("an assembled manifest holds no reference, no %key% and no locales folder",
 });
 
 test("the apps that are split still declare every surface once assembled", () => {
-    const split = real.filter((app) => JSON.stringify(app.raw.polaris).includes('"$ref"') || app.raw.polaris.locales);
+    const split = real.filter(
+        (app) => JSON.stringify(app.raw.polaris).includes('"$ref"') || app.raw.polaris.locales
+    );
     assert.ok(split.length >= 2, "the proof apps are split");
     for (const app of split) {
         assert.deepEqual(manifestProblems(readAppPackage(app.dir), app.dir), [], app.name);
@@ -186,7 +261,11 @@ test("code that imports an app's package.json reads sections that are written in
     // disk: a section it reads cannot be a reference or hold a %key%.
     const walk = (dir) =>
         readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-            entry.isDirectory() ? walk(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) ? [join(dir, entry.name)] : []
+            entry.isDirectory()
+                ? walk(join(dir, entry.name))
+                : /\.tsx?$/.test(entry.name)
+                  ? [join(dir, entry.name)]
+                  : []
         );
     for (const app of real) {
         const src = join(app.dir, "src");
@@ -194,11 +273,17 @@ test("code that imports an app's package.json reads sections that are written in
         for (const file of walk(src)) {
             const text = readFileSync(file, "utf8");
             if (!/from "(\.\.\/)+package\.json"/.test(text)) continue;
-            for (const [, section] of text.matchAll(/manifest\.polaris\.(?:catalog\.)?([A-Za-z]+)/g)) {
+            for (const [, section] of text.matchAll(
+                /manifest\.polaris\.(?:catalog\.)?([A-Za-z]+)/g
+            )) {
                 if (section === "id") continue;
                 const value = app.raw.polaris[section] ?? app.raw.polaris.catalog?.[section];
                 const written = JSON.stringify(value ?? null);
-                assert.doesNotMatch(written, /"\$ref"|"%[A-Za-z0-9_.:-]+%"/, `${app.name}: ${file} reads ${section}`);
+                assert.doesNotMatch(
+                    written,
+                    /"\$ref"|"%[A-Za-z0-9_.:-]+%"/,
+                    `${app.name}: ${file} reads ${section}`
+                );
             }
         }
     }

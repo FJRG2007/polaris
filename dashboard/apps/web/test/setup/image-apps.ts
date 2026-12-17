@@ -13,7 +13,19 @@ import { readAppPackage } from "../../../../scripts/app-package.mjs";
 const APPS = join(__dirname, "../../..");
 
 for (const name of readdirSync(APPS)) {
-    let app: { id?: string; catalog?: { name?: Record<string, string>; permissionDefs?: { key: string; label: Record<string, string>; hint?: Record<string, string>; implies?: string[]; writes?: boolean }[] } };
+    let app: {
+        id?: string;
+        catalog?: {
+            name?: Record<string, string>;
+            permissionDefs?: {
+                key: string;
+                label: Record<string, string>;
+                hint?: Record<string, string>;
+                implies?: string[];
+                writes?: boolean;
+            }[];
+        };
+    };
     try {
         app = readAppPackage(join(APPS, name, "package.json")).polaris ?? {};
     } catch {

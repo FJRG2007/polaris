@@ -54,7 +54,8 @@ describe("notification group marks", () => {
 
     it("keeps no event in a group core does not list", () => {
         const known = new Set<string>(core.NOTIFICATION_GROUPS);
-        for (const event of core.NOTIFICATION_EVENTS) expect(known.has(event.group), event.id).toBe(true);
+        for (const event of core.NOTIFICATION_EVENTS)
+            expect(known.has(event.group), event.id).toBe(true);
     });
 
     it("aliases an app to its switcher id from its own manifest's nav.id", () => {
@@ -63,7 +64,14 @@ describe("notification group marks", () => {
     });
 
     it("gates, draws and mutes a group an app registered by its switcher id", () => {
-        const kind = { id: "game-servers.down", label: "Down", description: "A server went down.", level: "info", target: "/games", group: "game-servers" } as const;
+        const kind = {
+            id: "game-servers.down",
+            label: "Down",
+            description: "A server went down.",
+            level: "info",
+            target: "/games",
+            group: "game-servers"
+        } as const;
         core.registerAppNotificationKinds("game-servers", "Game servers", [kind], {
             own: { namespaces: [], groups: [{ id: "game-servers", label: "Game servers" }] }
         });

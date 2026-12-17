@@ -17,7 +17,9 @@ vi.mock("next/navigation", () => ({
     usePathname: () => "/account/notifications"
 }));
 
-vi.mock("@/app/(app)/app-launcher-actions", () => ({ setAppMuteMentionsAction: vi.fn(async () => ({})) }));
+vi.mock("@/app/(app)/app-launcher-actions", () => ({
+    setAppMuteMentionsAction: vi.fn(async () => ({}))
+}));
 vi.mock("@/app/(app)/account/notifications/actions", () => ({
     saveNotificationRuleAction: vi.fn(),
     saveSoundVolumeAction: vi.fn(),
@@ -31,7 +33,9 @@ const { runtimeAppEntrySchema } = await import("@/lib/apps/runtime-catalog-schem
 
 /** The card the page builds for Game servers, from its own manifest. */
 function gameServersCard(ready: boolean, value = "auto") {
-    const [declared] = runtimeAppEntrySchema.parse(manifestEntry("game-servers")).notificationSettings;
+    const [declared] = runtimeAppEntrySchema.parse(
+        manifestEntry("game-servers")
+    ).notificationSettings;
     return {
         appId: "game-servers",
         appName: "Game servers",
@@ -42,7 +46,13 @@ function gameServersCard(ready: boolean, value = "auto") {
 function page(cards: ReturnType<typeof gameServersCard>[]): string {
     return renderToStaticMarkup(
         withMessages(
-            <NotificationSettingsView rules={[]} destinations={[]} senders={[]} deliveries={[]} appSettings={cards} />
+            <NotificationSettingsView
+                rules={[]}
+                destinations={[]}
+                senders={[]}
+                deliveries={[]}
+                appSettings={cards}
+            />
         )
     );
 }

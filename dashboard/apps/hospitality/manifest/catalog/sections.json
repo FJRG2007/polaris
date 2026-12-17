@@ -27,10 +27,7 @@
         "path": "/hospitality/delivery",
         "icon": "Bike",
         "group": "Floor",
-        "keywords": [
-            "%catalog.sections.2.keywords.0%",
-            "%catalog.sections.2.keywords.1%"
-        ]
+        "keywords": ["%catalog.sections.2.keywords.0%", "%catalog.sections.2.keywords.1%"]
     },
     {
         "label": "%catalog.sections.3.label%",
@@ -48,10 +45,7 @@
         "path": "/hospitality/display",
         "icon": "Monitor",
         "group": "Floor",
-        "keywords": [
-            "%catalog.sections.4.keywords.0%",
-            "%catalog.sections.4.keywords.1%"
-        ]
+        "keywords": ["%catalog.sections.4.keywords.0%", "%catalog.sections.4.keywords.1%"]
     },
     {
         "label": "%catalog.sections.5.label%",
@@ -69,10 +63,7 @@
         "path": "/hospitality/pass",
         "icon": "HandPlatter",
         "group": "Kitchen",
-        "keywords": [
-            "%catalog.sections.6.keywords.0%",
-            "%catalog.sections.6.keywords.1%"
-        ]
+        "keywords": ["%catalog.sections.6.keywords.0%", "%catalog.sections.6.keywords.1%"]
     },
     {
         "label": "%catalog.sections.7.label%",
@@ -93,10 +84,7 @@
         "icon": "ChartColumn",
         "group": "Sales",
         "permission": "hospitality.reports.read",
-        "keywords": [
-            "%catalog.sections.8.keywords.0%",
-            "%catalog.sections.8.keywords.1%"
-        ]
+        "keywords": ["%catalog.sections.8.keywords.0%", "%catalog.sections.8.keywords.1%"]
     },
     {
         "label": "%catalog.sections.9.label%",

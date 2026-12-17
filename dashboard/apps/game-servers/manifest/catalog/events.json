@@ -29,9 +29,7 @@
             "restarts": "number",
             "cause": "string"
         },
-        "nullable": [
-            "cause"
-        ],
+        "nullable": ["cause"],
         "permission": "games.read"
     },
     {

@@ -19,7 +19,10 @@ vi.mock("@/lib/app-extensions/registry", () => ({
     notificationSettingReady: async () => ready,
     notificationSettingInUse: async () => inUse
 }));
-vi.mock("@/lib/setting-store", () => ({ getSettings: async () => rows, forgetSettingReads: () => {} }));
+vi.mock("@/lib/setting-store", () => ({
+    getSettings: async () => rows,
+    forgetSettingReads: () => {}
+}));
 vi.mock("@polaris/db", () => ({
     prisma: {
         user: {
@@ -39,16 +42,17 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { appNotificationSettingsFor, saveAppNotificationSetting, notificationSettingKey } = await import(
-    "@/lib/notifications/app-settings"
-);
+const { appNotificationSettingsFor, saveAppNotificationSetting, notificationSettingKey } =
+    await import("@/lib/notifications/app-settings");
 const { declaredNotificationSettings } = await import("@/lib/apps/app-notification-settings");
 const { IN_GAME_CHOICES, SMALL_GROUP_SIZE } = await import("@/lib/chat/in-game-choice");
 
 const { reachableApps } = await import("@/lib/app-access");
 
 /** What the page and the action pass: the switcher ids of every app somebody holding every permission opens. */
-const REACHABLE = new Set((await reachableApps({ isAdmin: false, can: async () => true })).map((app) => app.id));
+const REACHABLE = new Set(
+    (await reachableApps({ isAdmin: false, can: async () => true })).map((app) => app.id)
+);
 const KEY = "app-notification-setting:game-servers:messagesInGame:u1";
 
 beforeEach(() => {
@@ -92,9 +96,13 @@ describe("the Game servers manifest's Messages in Minecraft choice", () => {
 
     it("reads what the account holds, and the default for a value it does not know", async () => {
         account = { inGameMessages: "off" };
-        expect((await appNotificationSettingsFor("u1", REACHABLE, "en-US"))[0]?.settings[0]?.value).toBe("off");
+        expect(
+            (await appNotificationSettingsFor("u1", REACHABLE, "en-US"))[0]?.settings[0]?.value
+        ).toBe("off");
         account = { inGameMessages: "later" };
-        expect((await appNotificationSettingsFor("u1", REACHABLE, "en-US"))[0]?.settings[0]?.value).toBe("all");
+        expect(
+            (await appNotificationSettingsFor("u1", REACHABLE, "en-US"))[0]?.settings[0]?.value
+        ).toBe("all");
     });
 
     it("has no card for an account that cannot open the app and is no player of it", async () => {
@@ -104,28 +112,61 @@ describe("the Game servers manifest's Messages in Minecraft choice", () => {
     it("can be turned off by a player a server knows who cannot open the app", async () => {
         inUse = true;
         const [card] = await appNotificationSettingsFor("u1", new Set(["chat"]), "en-US");
-        expect(card?.settings[0]).toMatchObject({ id: "messagesInGame", value: "all", ready: true });
-        const saved = await saveAppNotificationSetting("u1", new Set(["chat"]), "game-servers", "messagesInGame", "off");
+        expect(card?.settings[0]).toMatchObject({
+            id: "messagesInGame",
+            value: "all",
+            ready: true
+        });
+        const saved = await saveAppNotificationSetting(
+            "u1",
+            new Set(["chat"]),
+            "game-servers",
+            "messagesInGame",
+            "off"
+        );
         expect(saved).toEqual({ ok: true });
         expect(updates).toEqual([{ where: { id: "u1" }, data: { inGameMessages: "off" } }]);
     });
 
     it("saves each choice on the account, where the relay reads it", async () => {
         for (const value of IN_GAME_CHOICES) {
-            const saved = await saveAppNotificationSetting("u1", REACHABLE, "game-servers", "messagesInGame", value);
+            const saved = await saveAppNotificationSetting(
+                "u1",
+                REACHABLE,
+                "game-servers",
+                "messagesInGame",
+                value
+            );
             expect(saved).toEqual({ ok: true });
         }
-        expect(updates).toEqual(IN_GAME_CHOICES.map((value) => ({ where: { id: "u1" }, data: { inGameMessages: value } })));
+        expect(updates).toEqual(
+            IN_GAME_CHOICES.map((value) => ({
+                where: { id: "u1" },
+                data: { inGameMessages: value }
+            }))
+        );
         expect(upserts).toEqual([]);
     });
 
     it("refuses a value that is not an option, an unknown choice or app, and writes nothing", async () => {
         const save = (app: string, id: string, value: string, reachable = REACHABLE) =>
             saveAppNotificationSetting("u1", reachable, app, id, value);
-        expect(await save("game-servers", "messagesInGame", "yes")).toEqual({ ok: false, refusal: "invalid" });
-        expect(await save("game-servers", "other", "all")).toEqual({ ok: false, refusal: "unknown" });
-        expect(await save("chat", "messagesInGame", "all")).toEqual({ ok: false, refusal: "unknown" });
-        expect(await save("game-servers", "messagesInGame", "all", new Set())).toEqual({ ok: false, refusal: "unknown" });
+        expect(await save("game-servers", "messagesInGame", "yes")).toEqual({
+            ok: false,
+            refusal: "invalid"
+        });
+        expect(await save("game-servers", "other", "all")).toEqual({
+            ok: false,
+            refusal: "unknown"
+        });
+        expect(await save("chat", "messagesInGame", "all")).toEqual({
+            ok: false,
+            refusal: "unknown"
+        });
+        expect(await save("game-servers", "messagesInGame", "all", new Set())).toEqual({
+            ok: false,
+            refusal: "unknown"
+        });
         expect(updates).toEqual([]);
         expect(upserts).toEqual([]);
     });
@@ -135,7 +176,13 @@ describe("the Game servers manifest's Messages in Minecraft choice", () => {
         const [card] = await appNotificationSettingsFor("u1", REACHABLE, "en-US");
         expect(card?.settings[0]?.ready).toBe(false);
         for (const value of IN_GAME_CHOICES) {
-            const saved = await saveAppNotificationSetting("u1", REACHABLE, "game-servers", "messagesInGame", value);
+            const saved = await saveAppNotificationSetting(
+                "u1",
+                REACHABLE,
+                "game-servers",
+                "messagesInGame",
+                value
+            );
             expect(saved).toEqual({ ok: false, refusal: "unavailable" });
         }
         expect(updates).toEqual([]);
@@ -147,24 +194,44 @@ describe("a choice that names no binding the host knows", () => {
         const entry = manifestEntry("game-servers");
         const [declared] = entry.notificationSettings as Record<string, unknown>[];
         const { binding: _own, ...setting } = declared as Record<string, unknown>;
-        deliverApps([{ ...entry, notificationSettings: [{ ...setting, ...(binding ? { binding } : {}) }] }]);
+        deliverApps([
+            { ...entry, notificationSettings: [{ ...setting, ...(binding ? { binding } : {}) }] }
+        ]);
     }
 
-    it.each([undefined, "somethingTheHostDoesNotKnow"])("is kept in its own row, bound to %s", async (binding) => {
-        declare(binding);
-        rows = new Map([[notificationSettingKey("game-servers", "messagesInGame", "u1"), "auto"]]);
-        expect((await appNotificationSettingsFor("u1", REACHABLE, "en-US"))[0]?.settings[0]?.value).toBe("auto");
-        const saved = await saveAppNotificationSetting("u1", REACHABLE, "game-servers", "messagesInGame", "off");
-        expect(saved).toEqual({ ok: true });
-        expect(updates).toEqual([]);
-        expect(upserts).toEqual([
-            {
-                where: { key: KEY },
-                create: { key: KEY, value: "off", scope: "app-notification-setting", userId: "u1" },
-                update: { value: "off" }
-            }
-        ]);
-    });
+    it.each([undefined, "somethingTheHostDoesNotKnow"])(
+        "is kept in its own row, bound to %s",
+        async (binding) => {
+            declare(binding);
+            rows = new Map([
+                [notificationSettingKey("game-servers", "messagesInGame", "u1"), "auto"]
+            ]);
+            expect(
+                (await appNotificationSettingsFor("u1", REACHABLE, "en-US"))[0]?.settings[0]?.value
+            ).toBe("auto");
+            const saved = await saveAppNotificationSetting(
+                "u1",
+                REACHABLE,
+                "game-servers",
+                "messagesInGame",
+                "off"
+            );
+            expect(saved).toEqual({ ok: true });
+            expect(updates).toEqual([]);
+            expect(upserts).toEqual([
+                {
+                    where: { key: KEY },
+                    create: {
+                        key: KEY,
+                        value: "off",
+                        scope: "app-notification-setting",
+                        userId: "u1"
+                    },
+                    update: { value: "off" }
+                }
+            ]);
+        }
+    );
 
     it("never lets a binding take a value the host's own list does not allow", async () => {
         const entry = manifestEntry("game-servers");
@@ -174,7 +241,13 @@ describe("a choice that names no binding the host knows", () => {
             { value: "everyone", label: { "en-US": "Everyone", "es-ES": "Todo el mundo" } }
         ];
         deliverApps([{ ...entry, notificationSettings: [{ ...setting, options }] }]);
-        const saved = await saveAppNotificationSetting("u1", REACHABLE, "game-servers", "messagesInGame", "everyone");
+        const saved = await saveAppNotificationSetting(
+            "u1",
+            REACHABLE,
+            "game-servers",
+            "messagesInGame",
+            "everyone"
+        );
         expect(saved).toEqual({ ok: false, refusal: "invalid" });
         expect(updates).toEqual([]);
     });

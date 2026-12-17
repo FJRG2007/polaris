@@ -79,7 +79,9 @@ describe("which servers have a build", () => {
             join(__dirname, "..", "..", "..", "..", "docker", "Dockerfile"),
             "utf8"
         );
-        const assets = readAppPackage(join(__dirname, "..", "..", "..", "game-servers", "package.json")).polaris.assets as Record<string, string>;
+        const assets = readAppPackage(
+            join(__dirname, "..", "..", "..", "game-servers", "package.json")
+        ).polaris.assets as Record<string, string>;
         const staged = `./apps/game-servers/${assets["minecraft-mods"]?.replace(/^\.\//, "")}`;
         for (const stage of ["minecraft-mods", "minecraft-plugins"]) {
             expect(dockerfile).toContain(`COPY --from=${stage} /out ${staged}`);

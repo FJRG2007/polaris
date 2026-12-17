@@ -58,7 +58,8 @@ describe("the sharing inventory", () => {
     });
 
     it("names every subject a grant can be about", () => {
-        for (const subject of [...core.GRANT_SUBJECTS, ...declared]) expect(named, subject).toContain(subject);
+        for (const subject of [...core.GRANT_SUBJECTS, ...declared])
+            expect(named, subject).toContain(subject);
     });
 
     it("says why an object is not shareable", () => {

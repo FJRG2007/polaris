@@ -30,11 +30,16 @@ const registered = new Map<string, Registered>();
 
 /** Replace the settings of the apps listed; an app not listed loses its own. */
 export function replaceAppNotificationSettings(
-    apps: readonly { id: string; name: Readonly<Record<string, string>>; settings: readonly DeclaredNotificationSetting[] }[]
+    apps: readonly {
+        id: string;
+        name: Readonly<Record<string, string>>;
+        settings: readonly DeclaredNotificationSetting[];
+    }[]
 ): void {
     registered.clear();
     for (const app of apps) {
-        if (app.settings.length > 0) registered.set(app.id, { appName: app.name, settings: app.settings });
+        if (app.settings.length > 0)
+            registered.set(app.id, { appName: app.name, settings: app.settings });
     }
 }
 
@@ -44,7 +49,9 @@ export function appsWithNotificationSettings(): string[] {
 }
 
 /** What an app declared, as the host validates a value against. Empty for an app with none. */
-export function declaredNotificationSettings(appId: string): readonly DeclaredNotificationSetting[] {
+export function declaredNotificationSettings(
+    appId: string
+): readonly DeclaredNotificationSetting[] {
     return registered.get(appId)?.settings ?? [];
 }
 
@@ -55,7 +62,10 @@ export function notificationSettingsAppName(appId: string, locale: string): stri
 }
 
 /** The declaration worded in `locale`. */
-export function wordNotificationSetting(setting: DeclaredNotificationSetting, locale: string): NotificationSettingWords {
+export function wordNotificationSetting(
+    setting: DeclaredNotificationSetting,
+    locale: string
+): NotificationSettingWords {
     return {
         id: setting.id,
         label: entryText(setting.label, locale),

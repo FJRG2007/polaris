@@ -70,7 +70,12 @@ export function NotificationsPageView({
     return (
         <div className="flex flex-col gap-4">
             {paused?.on ? (
-                <div className={cn(settingType.body, "rounded-md border border-border bg-muted/40 px-3 py-2")}>
+                <div
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-border bg-muted/40 px-3 py-2"
+                    )}
+                >
                     <p className="font-medium">
                         {paused.until
                             ? t("dnd.pausedUntil", { time: untilLabel(paused.until) })
@@ -90,7 +95,8 @@ export function NotificationsPageView({
                         onClick={() => setTab(entry.id)}
                         aria-current={tab === entry.id ? "page" : undefined}
                         className={cn(
-                            settingType.body, "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
+                            settingType.body,
+                            "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
                             tab === entry.id
                                 ? "border-primary text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"

@@ -116,7 +116,10 @@ export async function updateNotificationHolds(
     change: (holds: NotificationHolds) => NotificationHolds
 ): Promise<NotificationHolds> {
     const stored = await storedHolds(userId);
-    const next = pruneHolds(change(pruneHolds(parseNotificationHolds(stored), new Date())), new Date());
+    const next = pruneHolds(
+        change(pruneHolds(parseNotificationHolds(stored), new Date())),
+        new Date()
+    );
     await prisma.user.update({
         where: { id: userId },
         data: { notifyHolds: stringifyNotificationHolds(next, stored) }

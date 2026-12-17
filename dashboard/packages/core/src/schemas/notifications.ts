@@ -1574,7 +1574,9 @@ export function isNotificationGroup(id: string): boolean {
 
 /** The groups of apps delivered by the published catalog, which kept their kinds in "apps" before they had their own. */
 export function catalogAppGroups(): string[] {
-    return [...groupRegistry.values()].filter((group) => group.source === "catalog").map((group) => group.id);
+    return [...groupRegistry.values()]
+        .filter((group) => group.source === "catalog")
+        .map((group) => group.id);
 }
 
 /** The app that registered a group, or null for one of core's (or none). */

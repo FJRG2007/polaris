@@ -288,7 +288,9 @@ async function dropSessions(userId: string): Promise<number> {
     await endTerminalSessions(userId);
     await markPrincipalsMoved([userId]);
     // Their sealed-chat devices and key requests leave with them (`device-handover.ts`).
-    await import("@/lib/chat/e2ee/device-handover").then((handover) => handover.sessionsEnded(userId)).catch(() => undefined);
+    await import("@/lib/chat/e2ee/device-handover")
+        .then((handover) => handover.sessionsEnded(userId))
+        .catch(() => undefined);
     return count + extensions + terminals;
 }
 
@@ -584,7 +586,10 @@ export async function revokeSessionForUser(
     sessionId: string
 ): Promise<{ error?: string }> {
     const result = await prisma.session.deleteMany({ where: { id: sessionId, userId } });
-    if (result.count > 0) await import("@/lib/chat/e2ee/device-handover").then((handover) => handover.sessionsEnded(userId)).catch(() => undefined);
+    if (result.count > 0)
+        await import("@/lib/chat/e2ee/device-handover")
+            .then((handover) => handover.sessionsEnded(userId))
+            .catch(() => undefined);
     if (result.count === 0)
         return { error: (await readerWords("api"))("refusals.users.sessionEnded") };
     await recordAudit({

@@ -17,7 +17,9 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ refresh: vi.fn(), push: vi.fn() })
 }));
 
-vi.mock("@/app/(app)/app-launcher-actions", () => ({ setAppMuteMentionsAction: vi.fn(async () => ({})) }));
+vi.mock("@/app/(app)/app-launcher-actions", () => ({
+    setAppMuteMentionsAction: vi.fn(async () => ({}))
+}));
 vi.mock("@/app/(app)/account/notifications/actions", () => ({
     saveNotificationRuleAction: vi.fn(),
     saveSoundVolumeAction: vi.fn(),
@@ -62,7 +64,9 @@ describe("the badges switch", () => {
     it("goes back with the reason when the save is refused", async () => {
         save.mockResolvedValueOnce({ error: "That could not be saved." });
         render(view(true), { wrapper: MessagesWrapper });
-        fireEvent.click(screen.getByRole("switch", { name: "Clear a badge when I open its screen" }));
+        fireEvent.click(
+            screen.getByRole("switch", { name: "Clear a badge when I open its screen" })
+        );
         await waitFor(() => expect(screen.getByText("That could not be saved.")).toBeTruthy());
         expect(screen.getByText(/stops counting once you have opened its screen/)).toBeTruthy();
     });

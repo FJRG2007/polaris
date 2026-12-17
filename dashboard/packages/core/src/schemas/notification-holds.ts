@@ -38,7 +38,10 @@ export const holdTargetSchema = z.discriminatedUnion("kind", [
         kind: z.literal("event"),
         id: z.string().refine((id) => notificationEvent(id) !== null, "Unknown event")
     }),
-    z.object({ kind: z.literal("group"), id: z.string().refine(isNotificationGroup, "Unknown group") }),
+    z.object({
+        kind: z.literal("group"),
+        id: z.string().refine(isNotificationGroup, "Unknown group")
+    }),
     z.object({ kind: z.literal("app"), id: z.enum(APP_HOLD_IDS) })
 ]);
 
@@ -144,17 +147,29 @@ export function stringifyNotificationHolds(
  * and "apps" still hold kinds of their own and keep theirs. An entry already on
  * the new group wins. The move into catalog groups waits until one exists.
  */
-const GROUP_MOVES: readonly { id: string; from: string; to: () => readonly string[]; keep: boolean }[] = [
+const GROUP_MOVES: readonly {
+    id: string;
+    from: string;
+    to: () => readonly string[];
+    keep: boolean;
+}[] = [
     { id: "agents-polar", from: "agents", to: () => ["polar"], keep: false },
     { id: "people-chat", from: "people", to: () => ["chat"], keep: true },
     { id: "apps-catalog", from: "apps", to: catalogAppGroups, keep: true }
 ];
 
-function readStoredHolds(raw: string | null | undefined): NotificationHolds & { carried: string[] } {
+function readStoredHolds(
+    raw: string | null | undefined
+): NotificationHolds & { carried: string[] } {
     const record = storedRecord(raw);
     const mutes = validEntries(record?.mutes, notificationMuteSchema);
     const schedules = validEntries(record?.schedules, notificationScheduleSchema);
-    const done = new Set(z.array(z.string()).catch([]).parse(record?.carried ?? []));
+    const done = new Set(
+        z
+            .array(z.string())
+            .catch([])
+            .parse(record?.carried ?? [])
+    );
     const carried: string[] = [];
     for (const move of GROUP_MOVES) {
         if (done.has(move.id)) {
@@ -165,7 +180,8 @@ function readStoredHolds(raw: string | null | undefined): NotificationHolds & { 
         const to = move.to();
         if (!(key in mutes) && !(key in schedules)) carried.push(move.id);
         else if (to.length > 0) {
-            for (const entries of [mutes, schedules] as Record<string, unknown>[]) carryGroup(entries, key, to, move.keep);
+            for (const entries of [mutes, schedules] as Record<string, unknown>[])
+                carryGroup(entries, key, to, move.keep);
             carried.push(move.id);
         }
     }
@@ -187,7 +203,12 @@ function storedRecord(raw: string | null | undefined): Record<string, unknown> |
     return record.success ? record.data : null;
 }
 
-function carryGroup(entries: Record<string, unknown>, key: string, to: readonly string[], keep: boolean): void {
+function carryGroup(
+    entries: Record<string, unknown>,
+    key: string,
+    to: readonly string[],
+    keep: boolean
+): void {
     const entry = entries[key];
     if (entry === undefined) return;
     for (const group of to) if (!(`group:${group}` in entries)) entries[`group:${group}`] = entry;
@@ -203,7 +224,8 @@ function validEntries<T>(raw: unknown, value: z.ZodType<T>): Record<string, T> {
     if (!map.success) return entries;
     for (const [key, entry] of Object.entries(map.data)) {
         const parsed = value.safeParse(entry);
-        if (parsed.success && (holdKeySchema.safeParse(key).success || storedHoldKeyKept(key))) entries[key] = parsed.data;
+        if (parsed.success && (holdKeySchema.safeParse(key).success || storedHoldKeyKept(key)))
+            entries[key] = parsed.data;
     }
     return entries;
 }

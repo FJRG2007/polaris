@@ -17,18 +17,30 @@ const state = vi.hoisted(() => ({
     venue: { name: "Bar Sol", currency: "EUR" } as null | { name: string; currency: string }
 }));
 
-vi.mock("@polaris/db", () => ({ prisma: { hospitalityVenue: { findUnique: vi.fn(async () => state.venue) } } }));
+vi.mock("@polaris/db", () => ({
+    prisma: { hospitalityVenue: { findUnique: vi.fn(async () => state.venue) } }
+}));
 vi.mock("@polaris/app-host", () => ({
     host: {
         accessHolders: { usersWithPermission: vi.fn(async () => state.managers) },
-        i18nLocaleService: { getUserLocale: vi.fn(async (id: string) => state.locales[id] ?? "en-US") },
+        i18nLocaleService: {
+            getUserLocale: vi.fn(async (id: string) => state.locales[id] ?? "en-US")
+        },
         notificationsDispatch: { notify: state.notify }
     }
 }));
 
-const { tellZClosed, Z_CLOSED_EVENT } = await import("@polaris-app/hospitality/src/lib/manager-alerts");
+const { tellZClosed, Z_CLOSED_EVENT } =
+    await import("@polaris-app/hospitality/src/lib/manager-alerts");
 
-const z = { venueId: VENUE, shiftId: "s1", zNumber: 12, sales: 125_000, counted: 30_000, expected: 30_500 };
+const z = {
+    venueId: VENUE,
+    shiftId: "s1",
+    zNumber: 12,
+    sales: 125_000,
+    counted: 30_000,
+    expected: 30_500
+};
 
 describe("telling the managers a till closed", () => {
     beforeEach(() => {
@@ -40,7 +52,13 @@ describe("telling the managers a till closed", () => {
         await tellZClosed(z);
         expect(state.notify).toHaveBeenCalledTimes(2);
         const [english, spanish] = state.notify.mock.calls.map((call) => call[0]);
-        expect(english).toMatchObject({ userId: "m1", event: Z_CLOSED_EVENT, href: "/hospitality/reports", level: "warning", dedupKey: `${Z_CLOSED_EVENT}:s1` });
+        expect(english).toMatchObject({
+            userId: "m1",
+            event: Z_CLOSED_EVENT,
+            href: "/hospitality/reports",
+            level: "warning",
+            dedupKey: `${Z_CLOSED_EVENT}:s1`
+        });
         expect(english!.title).toBe("Z 12 closed at Bar Sol");
         expect(english!.body).toMatch(/1,250\.00/);
         expect(english!.body).toMatch(/5\.00.* short$/);
@@ -65,7 +83,12 @@ describe("telling the managers a till closed", () => {
 
     it("is a kind of alert the app declares, opening the reports", () => {
         const manifest = readAppPackage(join(process.cwd(), "..", "hospitality", "package.json"));
-        const kind = manifest.polaris.catalog.notificationKinds.find((k: { id: string }) => k.id === Z_CLOSED_EVENT);
-        expect(kind).toMatchObject({ target: "/hospitality/reports", defaults: { inapp: true, email: false } });
+        const kind = manifest.polaris.catalog.notificationKinds.find(
+            (k: { id: string }) => k.id === Z_CLOSED_EVENT
+        );
+        expect(kind).toMatchObject({
+            target: "/hospitality/reports",
+            defaults: { inapp: true, email: false }
+        });
     });
 });

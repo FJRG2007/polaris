@@ -26,7 +26,9 @@ export function appMuteTargets(appId: string): core.HoldTarget[] {
     const own: core.HoldTarget[] = APP_HOLDS.includes(appId)
         ? [{ kind: "app", id: appId as core.AppHoldId }]
         : [];
-    const groups = new Set<string>(POLARIS_APPS.find((app) => app.id === appId)?.notificationGroups ?? []);
+    const groups = new Set<string>(
+        POLARIS_APPS.find((app) => app.id === appId)?.notificationGroups ?? []
+    );
     for (const group of core.notificationGroups()) {
         const owner = core.notificationGroupApp(group);
         if (owner !== null && aliasedAppId(owner) === appId) groups.add(group);
@@ -57,14 +59,18 @@ export function appMuteState(
 ): AppMuteState {
     const targets = appMuteTargets(appId);
     const own = targets.filter((target) => target.kind === "app");
-    const mutes = (own.length > 0 ? own : targets).map((target) => holds.mutes[core.holdKey(target)]);
+    const mutes = (own.length > 0 ? own : targets).map(
+        (target) => holds.mutes[core.holdKey(target)]
+    );
     if (targets.length === 0 || !mutes.every((mute) => core.muteActive(mute, now))) {
         return { muted: false, until: null };
     }
     const ends = mutes.flatMap((mute) => (mute?.until ? [mute.until] : []));
     const until = ends.reduce<string | null>(
         (soonest, end) =>
-            soonest === null || new Date(end).getTime() < new Date(soonest).getTime() ? end : soonest,
+            soonest === null || new Date(end).getTime() < new Date(soonest).getTime()
+                ? end
+                : soonest,
         null
     );
     return { muted: true, until };
@@ -113,11 +119,7 @@ export function mentionsMutable(appId: string): boolean {
 }
 
 /** Whether the app is muted at `now` and that mute holds back mentions too. */
-export function appMutesMentions(
-    holds: core.NotificationHolds,
-    appId: string,
-    now: Date
-): boolean {
+export function appMutesMentions(holds: core.NotificationHolds, appId: string, now: Date): boolean {
     return mentionsMutable(appId) && core.appHoldMutesMentions(holds, appId as core.AppHoldId, now);
 }
 
@@ -138,9 +140,7 @@ export function applyAppMuteMentions(
 }
 
 /** What the menu sends to hold mentions back too: the app and yes or no. */
-export const setAppMuteMentionsSchema = z
-    .object({ appId: appIdSchema, on: z.boolean() })
-    .strict();
+export const setAppMuteMentionsSchema = z.object({ appId: appIdSchema, on: z.boolean() }).strict();
 
 /** What the menu sends: the app and how long, never an end time. */
 export const setAppMuteSchema = z

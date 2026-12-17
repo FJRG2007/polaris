@@ -72,9 +72,7 @@ function inlineRefs(value, root, who, depth = 0) {
         if (depth >= MAX_DEPTH) throw new Error(`${who}: $ref "${value.$ref}" nests too deeply`);
         return inlineRefs(readSection(root, value.$ref, who), root, who, depth + 1);
     }
-    return Object.fromEntries(
-        keys.map((key) => [key, inlineRefs(value[key], root, who, depth)])
-    );
+    return Object.fromEntries(keys.map((key) => [key, inlineRefs(value[key], root, who, depth)]));
 }
 
 /** The flat texts of each locale file under `folder`, by locale. */
@@ -110,14 +108,18 @@ function expandTexts(value, locales, who, used) {
         const key = PLACEHOLDER.exec(value)?.[1];
         if (key === undefined) return value;
         if (locales[BASE_LOCALE][key] === undefined) {
-            throw new Error(`${who}: text "%${key}%" has no ${BASE_LOCALE} entry in polaris.locales`);
+            throw new Error(
+                `${who}: text "%${key}%" has no ${BASE_LOCALE} entry in polaris.locales`
+            );
         }
         used.add(key);
         const names = Object.keys(locales).sort((a, b) =>
             a === BASE_LOCALE ? -1 : b === BASE_LOCALE ? 1 : a.localeCompare(b)
         );
         return Object.fromEntries(
-            names.filter((name) => locales[name][key] !== undefined).map((name) => [name, locales[name][key]])
+            names
+                .filter((name) => locales[name][key] !== undefined)
+                .map((name) => [name, locales[name][key]])
         );
     }
     if (!isObject(value)) return value;

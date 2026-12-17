@@ -83,9 +83,18 @@ function matches(name: string, payload: unknown): boolean {
 
 // The apps' events come from their manifests (BUG-0231 part 3), as the catalog registers them.
 for (const folder of ["game-servers", "calendar"]) {
-    const catalog = (readAppPackage(join(__dirname, "../../..", folder, "package.json")) as {
-        polaris: { id: string; catalog: { events: core.AppEventDefinition[]; eventNamespaces?: string[]; permissions?: string[] } };
-    }).polaris;
+    const catalog = (
+        readAppPackage(join(__dirname, "../../..", folder, "package.json")) as {
+            polaris: {
+                id: string;
+                catalog: {
+                    events: core.AppEventDefinition[];
+                    eventNamespaces?: string[];
+                    permissions?: string[];
+                };
+            };
+        }
+    ).polaris;
     core.registerAppEvents(catalog.id, catalog.catalog.events, catalog.id, {
         namespaces: catalog.catalog.eventNamespaces ?? [],
         permissions: catalog.catalog.permissions ?? []

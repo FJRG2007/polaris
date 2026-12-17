@@ -216,7 +216,9 @@ describe("the new permissions in the manifest", () => {
     interface ManifestDefinition extends Omit<AppPermissionDefinition, "label" | "hint"> {
         readonly label: Record<string, string>;
     }
-    const manifest = readAppPackage(new URL("../../../remote-desktops/package.json", import.meta.url)) as { polaris: { catalog: { permissions: string[]; permissionDefs: ManifestDefinition[] } } };
+    const manifest = readAppPackage(
+        new URL("../../../remote-desktops/package.json", import.meta.url)
+    ) as { polaris: { catalog: { permissions: string[]; permissionDefs: ManifestDefinition[] } } };
     const definitions: AppPermissionDefinition[] = manifest.polaris.catalog.permissionDefs.map(
         (definition) => ({
             ...definition,

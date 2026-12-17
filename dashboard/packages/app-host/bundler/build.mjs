@@ -613,12 +613,7 @@ async function main() {
         const ref = { file: `${manifest.id}.zip`, digest, size };
         // The app's catalog entry rides in the index, so the image registers the
         // apps it carries from their own manifests without the published catalog.
-        const catalog = catalogEntry(
-            readAppPackage(dir),
-            ref,
-            manifest.hostApi,
-            IMAGE_PUBLISHED
-        );
+        const catalog = catalogEntry(readAppPackage(dir), ref, manifest.hostApi, IMAGE_PUBLISHED);
         index.apps[manifest.id] = { ...ref, manifest: oci.digest, ...(catalog ? { catalog } : {}) };
         process.stdout.write(
             `[app-bundles] ${manifest.id}: ${(size / 1024).toFixed(0)} KiB ${digest}\n`

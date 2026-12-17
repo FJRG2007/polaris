@@ -97,7 +97,12 @@ export function splitManifest(pkg, { minLines = 40, keep = [] } = {}) {
         return { $ref: file };
     };
     for (const [key, value] of Object.entries(lifted)) {
-        if (KEPT_INLINE.has(key) || keep.includes(key) || value === null || typeof value !== "object") {
+        if (
+            KEPT_INLINE.has(key) ||
+            keep.includes(key) ||
+            value === null ||
+            typeof value !== "object"
+        ) {
             out[key] = value;
         } else if (!Array.isArray(value) && (key === "catalog" || key === "integrations")) {
             out[key] = Object.fromEntries(
@@ -144,7 +149,10 @@ function main() {
     for (const [file, value] of Object.entries(files)) write(join(dir, file), value);
     write(join(dir, "package.json"), pkg);
     // And once more from what is now on disk.
-    const again = assembleAppPackage(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")), dir);
+    const again = assembleAppPackage(
+        JSON.parse(readFileSync(join(dir, "package.json"), "utf8")),
+        dir
+    );
     if (JSON.stringify(again.polaris) !== JSON.stringify(original.polaris)) {
         throw new Error("the files written do not assemble back to the same manifest");
     }
@@ -161,7 +169,6 @@ function assembleFromMemory(pkg, files) {
         rmSync(root, { recursive: true, force: true });
     }
 }
-
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     try {

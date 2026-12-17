@@ -72,12 +72,20 @@ const DELETERS: Record<GrantSubject, readonly Deleter[] | string> = {
  * BUG-0230): each is dropped by the app's own code where it deletes the thing.
  */
 const APP_DELETERS: Readonly<Record<string, readonly Deleter[]>> = {
-    "status.page": [{ file: "status-pages/src/lib/manage.ts", call: `dropGrantsFor("status.page"` }],
-    "calendar.calendar": [{ file: "calendar/src/lib/trash.ts", call: `dropGrantsFor("calendar.calendar"` }],
-    "calendar.booking": [{ file: "calendar/src/lib/booking.ts", call: `dropGrantsFor("calendar.booking"` }],
+    "status.page": [
+        { file: "status-pages/src/lib/manage.ts", call: `dropGrantsFor("status.page"` }
+    ],
+    "calendar.calendar": [
+        { file: "calendar/src/lib/trash.ts", call: `dropGrantsFor("calendar.calendar"` }
+    ],
+    "calendar.booking": [
+        { file: "calendar/src/lib/booking.ts", call: `dropGrantsFor("calendar.booking"` }
+    ],
     "crm.record": [{ file: "crm/src/lib/records.ts", call: `dropGrantsFor("crm.record"` }],
     "crm.dashboard": [{ file: "crm/src/lib/dashboards.ts", call: `dropGrantsFor("crm.dashboard"` }],
-    "remote-desktops.computer": [{ file: "remote-desktops/src/lib/computers.ts", call: "dropGrantsFor(COMPUTER_SUBJECT" }]
+    "remote-desktops.computer": [
+        { file: "remote-desktops/src/lib/computers.ts", call: "dropGrantsFor(COMPUTER_SUBJECT" }
+    ]
 };
 
 /** Every subject an app under `apps/` declares in its manifest. */
@@ -97,8 +105,14 @@ function declaredAppSubjects(): string[] {
 
 /** Deletes that take more with them by cascade than they can name. */
 const SWEEPS = [
-    { file: "web/src/lib/user-admin-service.ts", calls: ['forgetPrincipal("user"', "sweepOrphanGrants()"] },
-    { file: "web/src/lib/orgs/org-service.ts", calls: ['forgetPrincipal("team"', "sweepOrphanGrants()"] },
+    {
+        file: "web/src/lib/user-admin-service.ts",
+        calls: ['forgetPrincipal("user"', "sweepOrphanGrants()"]
+    },
+    {
+        file: "web/src/lib/orgs/org-service.ts",
+        calls: ['forgetPrincipal("team"', "sweepOrphanGrants()"]
+    },
     { file: "web/src/lib/orgs/role-service.ts", calls: ['forgetPrincipal("role"'] },
     { file: "places/src/lib/places.ts", calls: ["sweepOrphanGrants()"] }
 ];

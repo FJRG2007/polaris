@@ -67,7 +67,11 @@ export default async function NotificationsPage() {
     ]);
     const reachable = new Set(apps.map((app) => app.id));
     // What the installed apps declared for their own cards: unreadable, it only means none are drawn.
-    const appSettings = await appNotificationSettingsFor(user.id, reachable, await getLocale()).catch(() => []);
+    const appSettings = await appNotificationSettingsFor(
+        user.id,
+        reachable,
+        await getLocale()
+    ).catch(() => []);
     const groups = new Set(visibleNotificationGroups(reachable));
     const shownRules = rules.filter((entry) => {
         const group = notificationEvent(entry.event)?.group;
@@ -82,7 +86,9 @@ export default async function NotificationsPage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("settings.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("settings.page.intro")}
+                </p>
             </div>
             <NotificationsPageView
                 rules={shownRules}

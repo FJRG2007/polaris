@@ -509,7 +509,11 @@ async function chatRelays(): Promise<AppExtension[]> {
 /** Whether this account can make one of an installed app's declared notification
  *  choices yet. An app that does not say can always be chosen; one that fails to
  *  answer cannot. */
-export async function notificationSettingReady(appId: string, settingId: string, userId: string): Promise<boolean> {
+export async function notificationSettingReady(
+    appId: string,
+    settingId: string,
+    userId: string
+): Promise<boolean> {
     const extension = extensions().find((one) => one.id === appId);
     if (!extension?.notificationSettingReady) return true;
     return extension.notificationSettingReady(settingId, userId).catch(() => false);
@@ -518,9 +522,14 @@ export async function notificationSettingReady(appId: string, settingId: string,
 /** Whether one of an installed app's declared choices already acts on this account,
  *  by the app's own answer: a player a game server knows gets Chat messages there
  *  without being able to open the app. False for an app that does not say. */
-export async function notificationSettingInUse(appId: string, settingId: string, userId: string): Promise<boolean> {
+export async function notificationSettingInUse(
+    appId: string,
+    settingId: string,
+    userId: string
+): Promise<boolean> {
     const extension = extensions().find((one) => one.id === appId);
-    if (!extension?.notificationSettingReady || !(await isAppInstalled(appId).catch(() => false))) return false;
+    if (!extension?.notificationSettingReady || !(await isAppInstalled(appId).catch(() => false)))
+        return false;
     return extension.notificationSettingReady(settingId, userId).catch(() => false);
 }
 

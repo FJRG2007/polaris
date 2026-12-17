@@ -128,9 +128,11 @@ export function EventGroups({
     useEffect(() => setOpen(readOpenGroups()), []);
     // A group with no rule handed in is one the account cannot open: the page
     // leaves out the rules of apps it has no access to.
-    const groups = core.notificationGroups().filter((group) =>
-        core.notificationEvents().some((entry) => entry.group === group && state.has(entry.id))
-    );
+    const groups = core
+        .notificationGroups()
+        .filter((group) =>
+            core.notificationEvents().some((entry) => entry.group === group && state.has(entry.id))
+        );
 
     function toggle(group: string) {
         setOpen((current) => {
@@ -191,7 +193,10 @@ function AppHoldCard({ app, hold }: { app: core.AppHoldId; hold: HoldControls })
                     <span className={cn(settingType.body, "truncate font-semibold")} title={label}>
                         {label}
                     </span>
-                    <span className={cn(settingType.hint, "hidden truncate sm:inline")} title={hint}>
+                    <span
+                        className={cn(settingType.hint, "hidden truncate sm:inline")}
+                        title={hint}
+                    >
                         {hint}
                     </span>
                 </div>
@@ -252,7 +257,10 @@ export function EventGroup({
                     <span className={cn(settingType.body, "truncate font-semibold")} title={label}>
                         {label}
                     </span>
-                    <span className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")} title={t("holds.summary", { on, total })}>
+                    <span
+                        className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")}
+                        title={t("holds.summary", { on, total })}
+                    >
                         {t("holds.summary", { on, total })}
                     </span>
                 </button>
@@ -265,15 +273,26 @@ export function EventGroup({
                     {appHold && appTarget ? (
                         <li className="flex items-center gap-1 px-3 py-2">
                             <div className="min-w-0 flex-1">
-                                <p className={cn(settingType.body, "truncate font-medium")} title={t(`appHolds.${appHold}`)}>
+                                <p
+                                    className={cn(settingType.body, "truncate font-medium")}
+                                    title={t(`appHolds.${appHold}`)}
+                                >
                                     {t(`appHolds.${appHold}`)}
                                 </p>
-                                <p className={cn(settingType.hint, "truncate")} title={t(`appHolds.${appHold}Hint`)}>
+                                <p
+                                    className={cn(settingType.hint, "truncate")}
+                                    title={t(`appHolds.${appHold}Hint`)}
+                                >
                                     {t(`appHolds.${appHold}Hint`)}
                                 </p>
                             </div>
                             <HoldState target={appTarget} hold={hold} compact />
-                            <HoldMenu target={appTarget} name={t(`appHolds.${appHold}`)} hold={hold} schedulable={false} />
+                            <HoldMenu
+                                target={appTarget}
+                                name={t(`appHolds.${appHold}`)}
+                                hold={hold}
+                                schedulable={false}
+                            />
                         </li>
                     ) : null}
                     {events.map((entry) => {
@@ -288,7 +307,10 @@ export function EventGroup({
                             >
                                 <div className="min-w-0 sm:flex-1">
                                     <div className="flex min-w-0 items-center gap-2">
-                                        <p className={cn(settingType.body, "truncate font-medium")} title={name}>
+                                        <p
+                                            className={cn(settingType.body, "truncate font-medium")}
+                                            title={name}
+                                        >
                                             {name}
                                         </p>
                                         {core.isMuted(rule) ? (
@@ -382,7 +404,9 @@ function HoldState({
     }
 
     return (
-        <div className={cn(settingType.hint, "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5")}>
+        <div
+            className={cn(settingType.hint, "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5")}
+        >
             {muted ? (
                 <span className="flex min-w-0 items-center gap-1">
                     <BellOff className="size-3.5 shrink-0" aria-hidden />
@@ -732,7 +756,8 @@ function Chip({
             title={title ?? label}
             aria-pressed={on}
             className={cn(
-                settingType.small, "inline-flex max-w-48 items-center gap-1 rounded-full border px-2 py-0.5 font-medium transition-colors",
+                settingType.small,
+                "inline-flex max-w-48 items-center gap-1 rounded-full border px-2 py-0.5 font-medium transition-colors",
                 on
                     ? "border-transparent bg-primary/15 text-primary"
                     : "border-border bg-muted text-muted-foreground hover:text-foreground",

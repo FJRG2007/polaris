@@ -39,7 +39,9 @@ export const NOTIFICATION_SETTING_BINDINGS = {
 
 type BindingName = keyof typeof NOTIFICATION_SETTING_BINDINGS;
 
-function bindingOf(setting: DeclaredNotificationSetting): (typeof NOTIFICATION_SETTING_BINDINGS)[BindingName] | null {
+function bindingOf(
+    setting: DeclaredNotificationSetting
+): (typeof NOTIFICATION_SETTING_BINDINGS)[BindingName] | null {
     return setting.binding && Object.hasOwn(NOTIFICATION_SETTING_BINDINGS, setting.binding)
         ? NOTIFICATION_SETTING_BINDINGS[setting.binding as BindingName]
         : null;
@@ -62,7 +64,9 @@ export interface AppNotificationSettingsCard {
 
 /** `stored` when it is one of the options, else the declared default. */
 function chosen(setting: DeclaredNotificationSetting, stored: string | null | undefined): string {
-    return setting.options.some((option) => option.value === stored) ? (stored as string) : setting.default;
+    return setting.options.some((option) => option.value === stored)
+        ? (stored as string)
+        : setting.default;
 }
 
 /**
@@ -109,9 +113,9 @@ export async function appNotificationSettingsFor(
             ? prisma.user.findUnique({ where: { id: userId }, select: { inGameMessages: true } })
             : null,
         getSettings(
-            declared.filter(({ setting }) => bindingOf(setting) === null).map(({ appId, setting }) =>
-                notificationSettingKey(appId, setting.id, userId)
-            )
+            declared
+                .filter(({ setting }) => bindingOf(setting) === null)
+                .map(({ appId, setting }) => notificationSettingKey(appId, setting.id, userId))
         )
     ]);
     return [...new Set(declared.map((one) => one.appId))].map((appId) => ({
@@ -124,7 +128,11 @@ export async function appNotificationSettingsFor(
                 const stored = binding
                     ? (account?.[binding.field] ?? null)
                     : (rows.get(notificationSettingKey(appId, setting.id, userId)) ?? null);
-                return { ...wordNotificationSetting(setting, locale), value: chosen(setting, stored), ready };
+                return {
+                    ...wordNotificationSetting(setting, locale),
+                    value: chosen(setting, stored),
+                    ready
+                };
             })
     }));
 }
@@ -147,7 +155,8 @@ export async function saveAppNotificationSetting(
     if (!setting) return { ok: false, refusal: "unknown" };
     const { offered, ready } = await offerOf(userId, reachable, appId, settingId);
     if (!offered) return { ok: false, refusal: "unknown" };
-    if (!setting.options.some((option) => option.value === value)) return { ok: false, refusal: "invalid" };
+    if (!setting.options.some((option) => option.value === value))
+        return { ok: false, refusal: "invalid" };
     if (!ready) return { ok: false, refusal: "unavailable" };
     const binding = bindingOf(setting);
     if (binding) {

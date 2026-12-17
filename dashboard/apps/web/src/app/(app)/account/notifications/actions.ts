@@ -75,7 +75,11 @@ export async function setAppNotificationSettingAction(
     const user = await requireUser();
     const t = await getTranslations("accountNotifications");
     const parsed = z
-        .object({ appId: z.string().max(48), settingId: z.string().max(40), value: z.string().max(32) })
+        .object({
+            appId: z.string().max(48),
+            settingId: z.string().max(40),
+            value: z.string().max(32)
+        })
         .safeParse({ appId, settingId, value });
     if (!parsed.success) return { error: t("errors.notSaved") };
     const reachable = new Set((await reachableApps(accessFor(user))).map((app) => app.id));
@@ -89,8 +93,12 @@ export async function setAppNotificationSettingAction(
     if (saved.ok) return { value: parsed.data.value };
     if (saved.refusal === "unavailable") {
         // Said in the app's own words, the same sentence the card shows in its place.
-        const words = declaredNotificationSettings(parsed.data.appId).find((one) => one.id === parsed.data.settingId);
-        const message = words?.unavailable ? entryText(words.unavailable.message, await getLocale()) : null;
+        const words = declaredNotificationSettings(parsed.data.appId).find(
+            (one) => one.id === parsed.data.settingId
+        );
+        const message = words?.unavailable
+            ? entryText(words.unavailable.message, await getLocale())
+            : null;
         return { error: message ?? t("errors.notSaved") };
     }
     return { error: t("errors.notSaved") };

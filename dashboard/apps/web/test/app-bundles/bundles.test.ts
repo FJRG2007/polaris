@@ -114,11 +114,18 @@ describe("app bundles", () => {
     // BUG-0229: how each app plugs into core's shared surfaces travels in its bundle.
     it("carry each app's `polaris.integrations` as its package.json writes it", () => {
         for (const bundle of built) {
-            const dir = appPackageDirs.find((one) => readAppPackage(join(one, "package.json")).polaris.id === bundle.manifest.id)!;
+            const dir = appPackageDirs.find(
+                (one) => readAppPackage(join(one, "package.json")).polaris.id === bundle.manifest.id
+            )!;
             const declared = readAppPackage(join(dir, "package.json")).polaris.integrations;
-            expect((bundle.manifest as { integrations?: unknown }).integrations, bundle.manifest.id).toEqual(declared);
+            expect(
+                (bundle.manifest as { integrations?: unknown }).integrations,
+                bundle.manifest.id
+            ).toEqual(declared);
         }
-        expect(built.some((bundle) => (bundle.manifest as { integrations?: unknown }).integrations)).toBe(true);
+        expect(
+            built.some((bundle) => (bundle.manifest as { integrations?: unknown }).integrations)
+        ).toBe(true);
     });
 
     it("leave the Minecraft worlds out of Game servers, which downloads them on demand", async () => {

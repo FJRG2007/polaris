@@ -14,7 +14,17 @@
  * newer Polaris"; it never takes the rest of the catalog down with it.
  */
 
-import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField, AppFeeds } from "@polaris/core";
+import type {
+    AppChatCommandDefinition,
+    AppMcpPromptDefinition,
+    AppMcpResourceDefinition,
+    AppMcpSearchDefinition,
+    AppMcpToolDefinition,
+    AppProvides,
+    AppStepDefinition,
+    AppStepField,
+    AppFeeds
+} from "@polaris/core";
 import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
 import { appIcon } from "./bundled-apps";
@@ -23,7 +33,8 @@ import type { AppNodeWords, AppTemplateDefinition } from "@polaris/core";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 
 /** Where the signed catalog is published: the same repository releases the device plugin catalog lives on. */
-export const APP_CATALOG_URL = "https://github.com/FJRG2007/polaris/releases/download/app-catalog/catalog.json";
+export const APP_CATALOG_URL =
+    "https://github.com/FJRG2007/polaris/releases/download/app-catalog/catalog.json";
 
 /** The largest catalog read. */
 export const APP_CATALOG_MAX_BYTES = 1024 * 1024;
@@ -37,15 +48,29 @@ const ASSET_PREFIX = "https://github.com/FJRG2007/polaris/releases/download/app-
 const APP_ID = /^[a-z][a-z0-9-]{1,47}$/;
 const PERMISSION = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9.-]{0,47}$/;
 
-const CATEGORIES: readonly AppCategory[] = ["Messaging", "Productivity", "AI", "Games", "Game servers", "Home", "Tools"];
+const CATEGORIES: readonly AppCategory[] = [
+    "Messaging",
+    "Productivity",
+    "AI",
+    "Games",
+    "Game servers",
+    "Home",
+    "Tools"
+];
 
 /** A page of the dashboard, with at most one query value (`/crm/companies?new=1`). */
-const SHELL_PATH = z.string().regex(/^\/[a-z][a-z0-9-]{0,47}(\/[a-z0-9-]{1,48}){0,4}(\?[a-z][a-zA-Z0-9]{0,31}=[a-z0-9-]{1,32})?$/);
+const SHELL_PATH = z
+    .string()
+    .regex(
+        /^\/[a-z][a-z0-9-]{0,47}(\/[a-z0-9-]{1,48}){0,4}(\?[a-z][a-zA-Z0-9]{0,31}=[a-z0-9-]{1,32})?$/
+    );
 /** A lucide icon's name. */
 const SHELL_ICON = z.string().regex(/^[A-Z][A-Za-z0-9]{1,47}$/);
 
 const localized = (max: number) =>
-    z.object({ "en-US": z.string().trim().min(1).max(max) }).catchall(z.string().trim().min(1).max(max));
+    z
+        .object({ "en-US": z.string().trim().min(1).max(max) })
+        .catchall(z.string().trim().min(1).max(max));
 
 /** Typed settings or input an app declares: drawn and checked by the host, never by its bundle. */
 const declaredFields = z
@@ -70,7 +95,10 @@ const declaredFields = z
 const declaredOutput = z.record(z.enum(["string", "number", "boolean", "id"])).default({});
 
 /** Ids a manifest names a bundle surface by. */
-const KEYS = z.array(z.string().regex(/^[a-z][a-zA-Z0-9._:-]{0,95}$/)).max(32).default([]);
+const KEYS = z
+    .array(z.string().regex(/^[a-z][a-zA-Z0-9._:-]{0,95}$/))
+    .max(32)
+    .default([]);
 
 export const runtimeAppEntrySchema = z.object({
     id: z.string().regex(APP_ID),
@@ -83,7 +111,10 @@ export const runtimeAppEntrySchema = z.object({
      * version that moves whenever the contract does; the dashboard's package
      * version does not move with releases, so it never gates anything.
      */
-    minPolaris: z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,6}$/).optional(),
+    minPolaris: z
+        .string()
+        .regex(/^\d{1,4}\.\d{1,4}\.\d{1,6}$/)
+        .optional(),
     name: localized(60),
     summary: localized(140),
     description: localized(1_000),
@@ -143,7 +174,10 @@ export const runtimeAppEntrySchema = z.object({
                 label: localized(80),
                 fields: z.record(z.enum(["string", "number", "boolean", "id"])).default({}),
                 /** Fields that may also be null; apart from `fields`, so an older host still reads the entry. */
-                nullable: z.array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).max(32).default([]),
+                nullable: z
+                    .array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/))
+                    .max(32)
+                    .default([]),
                 /** Fields read more strictly than their kind (`datetime`: an ISO-8601 string). */
                 formats: z.record(z.enum(["datetime"])).default({}),
                 /** What a person needs to pick it as a trigger: one of the app's own permissions. */
@@ -160,10 +194,20 @@ export const runtimeAppEntrySchema = z.object({
     feeds: z
         .object({
             provides: z
-                .array(z.object({ contract: z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/), permission: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/) }))
+                .array(
+                    z.object({
+                        contract: z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/),
+                        permission: z
+                            .string()
+                            .regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/)
+                    })
+                )
                 .max(8)
                 .default([]),
-            consumes: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/)).max(8).default([])
+            consumes: z
+                .array(z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/))
+                .max(8)
+                .default([])
         })
         .default({}),
     /**
@@ -171,7 +215,10 @@ export const runtimeAppEntrySchema = z.object({
      * stored before the app moved out of core (`game-server.started`), kept so
      * nothing stored has to change. Never one Polaris itself or another app uses.
      */
-    eventNamespaces: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,47}$/)).max(4).default([]),
+    eventNamespaces: z
+        .array(z.string().regex(/^[a-z][a-z0-9-]{1,47}$/))
+        .max(4)
+        .default([]),
     /** Ready-made automations on its own events, offered in the gallery while it is installed. */
     automationTemplates: z
         .array(
@@ -179,7 +226,10 @@ export const runtimeAppEntrySchema = z.object({
                 key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9-]{0,47}$/),
                 event: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/),
                 step: z.enum(["notify", "message"]),
-                needs: z.array(z.enum(["chat"])).max(4).default([]),
+                needs: z
+                    .array(z.enum(["chat"]))
+                    .max(4)
+                    .default([]),
                 params: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).default({}),
                 name: localized(80),
                 description: localized(200),
@@ -213,7 +263,11 @@ export const runtimeAppEntrySchema = z.object({
     automationNodes: z
         .array(
             z.object({
-                type: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.(trigger|condition|action)\.[a-z][a-zA-Z0-9-]{0,47}$/),
+                type: z
+                    .string()
+                    .regex(
+                        /^[a-z][a-z0-9-]{1,47}\.(trigger|condition|action)\.[a-z][a-zA-Z0-9-]{0,47}$/
+                    ),
                 kind: z.enum(["trigger", "condition", "action"]),
                 icon: SHELL_ICON.optional(),
                 label: localized(80),
@@ -356,12 +410,23 @@ export const runtimeAppEntrySchema = z.object({
     launcherCommands: z
         .array(
             z.object({
-                words: z.array(localized(24).refine((all) => Object.values(all).every((one) => /^\S+$/.test(one)))).min(1).max(4),
-                label: localized(60).refine((all) => Object.values(all).every((one) => one.includes("{value}"))),
+                words: z
+                    .array(
+                        localized(24).refine((all) =>
+                            Object.values(all).every((one) => /^\S+$/.test(one))
+                        )
+                    )
+                    .min(1)
+                    .max(4),
+                label: localized(60).refine((all) =>
+                    Object.values(all).every((one) => one.includes("{value}"))
+                ),
                 path: z
                     .string()
                     .max(200)
-                    .regex(/^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,48}|\/\{value\})*(\?[a-z][a-zA-Z0-9]{0,31}=\{value\})?$/)
+                    .regex(
+                        /^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,48}|\/\{value\})*(\?[a-z][a-zA-Z0-9]{0,31}=\{value\})?$/
+                    )
                     .refine((path) => path.split("{value}").length === 2)
             })
         )
@@ -422,15 +487,24 @@ export const runtimeAppEntrySchema = z.object({
                         .object({
                             message: localized(300),
                             action: z
-                                .object({ label: localized(40), path: z.string().regex(/^\/[a-z0-9][a-z0-9/_-]{0,100}$/) })
+                                .object({
+                                    label: localized(40),
+                                    path: z.string().regex(/^\/[a-z0-9][a-z0-9/_-]{0,100}$/)
+                                })
                                 .optional()
                         })
                         .optional(),
                     /** Where the host keeps the choice when it is one the account already holds (`NOTIFICATION_SETTING_BINDINGS`); unknown, it keeps it in its own table. */
                     binding: z.string().max(40).optional()
                 })
-                .refine((setting) => setting.options.some((option) => option.value === setting.default))
-                .refine((setting) => new Set(setting.options.map((option) => option.value)).size === setting.options.length)
+                .refine((setting) =>
+                    setting.options.some((option) => option.value === setting.default)
+                )
+                .refine(
+                    (setting) =>
+                        new Set(setting.options.map((option) => option.value)).size ===
+                        setting.options.length
+                )
         )
         .max(8)
         .default([]),
@@ -445,7 +519,10 @@ export const runtimeAppEntrySchema = z.object({
     /** The day it entered the catalog, which "Recently added" sorts by. */
     store: z
         .object({
-            released: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+            released: z
+                .string()
+                .regex(/^\d{4}-\d{2}-\d{2}$/)
+                .optional()
         })
         .optional(),
     // --- end shell metadata ------------------------------------------------------
@@ -453,7 +530,11 @@ export const runtimeAppEntrySchema = z.object({
     bundle: z.object({
         file: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,95}\.zip$/),
         digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
-        size: z.number().int().positive().max(200 * 1024 * 1024)
+        size: z
+            .number()
+            .int()
+            .positive()
+            .max(200 * 1024 * 1024)
     }),
     /**
      * Tables the app keeps in the core schema. An app with core tables needs the
@@ -517,12 +598,18 @@ export function appEntryFit(
 ): RuntimeAppFit {
     const verdict = hostApiVerdict(entry.hostApi, hostApi);
     if (!verdict.ok && verdict.update === "app") return { ok: false, needs: "app" };
-    const newer = { ok: false, needs: "polaris", version: entry.minPolaris ?? NEWER_POLARIS } as const;
+    const newer = {
+        ok: false,
+        needs: "polaris",
+        version: entry.minPolaris ?? NEWER_POLARIS
+    } as const;
     if (!verdict.ok || (entry.coreTables && !carried.has(entry.id))) return newer;
     const uses = entry.nav ? [...entry.permissions, entry.nav.permission] : entry.permissions;
     // Its own permissions it brings with it; any other must be one this dashboard has.
     const own = new Set(
-        entry.permissionDefs.map((definition) => definition.key).filter((key) => key.startsWith(`${entry.id}.`) && !known.has(key))
+        entry.permissionDefs
+            .map((definition) => definition.key)
+            .filter((key) => key.startsWith(`${entry.id}.`) && !known.has(key))
     );
     if (uses.some((permission) => !known.has(permission) && !own.has(permission))) return newer;
     if (entry.nav && !entry.permissions.includes(entry.nav.permission)) return newer;
@@ -537,13 +624,19 @@ export function entryText(words: Readonly<Record<string, string>>, locale: strin
 }
 
 /** A runtime entry as the screens read a manifest, in one locale. Serializable apart from the icon. */
-export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, locale: string): AppManifest {
+export function runtimeManifest(
+    entry: RuntimeAppEntry,
+    fit: RuntimeAppFit,
+    locale: string
+): AppManifest {
     return {
         id: entry.id,
         name: entryText(entry.name, locale),
         summary: entryText(entry.summary, locale),
         description: entryText(entry.description, locale),
-        category: (CATEGORIES as readonly string[]).includes(entry.category) ? (entry.category as AppCategory) : "Tools",
+        category: (CATEGORIES as readonly string[]).includes(entry.category)
+            ? (entry.category as AppCategory)
+            : "Tools",
         icon: appIcon(entry.icon),
         keywords: entry.keywords,
         installMethod: "builtin",
@@ -554,7 +647,9 @@ export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, loca
         opensAt: `${RUNTIME_APP_BASE}/${entry.id}`,
         ...(entry.logo ? { logo: entry.logo } : {}),
         // Only a page among its own screens: an entry cannot point Settings at another app's.
-        ...(entry.settingsAt?.startsWith(`${RUNTIME_APP_BASE}/${entry.id}/`) ? { settingsAt: entry.settingsAt } : {}),
+        ...(entry.settingsAt?.startsWith(`${RUNTIME_APP_BASE}/${entry.id}/`)
+            ? { settingsAt: entry.settingsAt }
+            : {}),
         ...(entry.store ? { store: entry.store } : {}),
         ...(fit.ok ? {} : { needsPolaris: entry.minPolaris ?? NEWER_POLARIS }),
         runtime: { version: entry.version }
@@ -604,11 +699,23 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     /** How its extension's automation nodes, their run errors and its origins read, in the reader's language. */
     readonly automationNodes?: AppNodeWords;
     /** Its screens, worded in the reader's language; only its own pages. */
-    readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean; icon?: string; group?: string }[];
+    readonly sections?: readonly {
+        label: string;
+        href: string;
+        permission?: string;
+        keywords: readonly string[];
+        hidden: boolean;
+        icon?: string;
+        group?: string;
+    }[];
     /** What its bundle may add to the surfaces that are still code; set on every runnable entry. */
     readonly provides?: AppProvides;
     /** Its launcher commands that take a value, worded in the reader's language (and English). */
-    readonly launcherCommands?: readonly { words: readonly string[]; label: string; path: string }[];
+    readonly launcherCommands?: readonly {
+        words: readonly string[];
+        label: string;
+        path: string;
+    }[];
     /** Its Chat slash commands, worded in the reader's language. */
     readonly chatCommands?: readonly AppChatCommandDefinition[];
     /** Its MCP tools, worded in the reader's language. */
@@ -636,9 +743,12 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
 };
 
 /** A template the manifest declares, its words kept in every language so a reader gets theirs. */
-function templateOf(template: z.infer<typeof runtimeAppEntrySchema>["automationTemplates"][number]): AppTemplateDefinition {
+function templateOf(
+    template: z.infer<typeof runtimeAppEntrySchema>["automationTemplates"][number]
+): AppTemplateDefinition {
     const locales = Object.keys(template.name);
-    const pick = (text: Record<string, string>, locale: string) => text[locale] ?? text["en-US"] ?? "";
+    const pick = (text: Record<string, string>, locale: string) =>
+        text[locale] ?? text["en-US"] ?? "";
     return {
         key: template.key,
         event: template.event,
@@ -670,7 +780,12 @@ function fieldsIn(fields: z.infer<typeof declaredFields>, locale: string): AppSt
         ...(field.min !== undefined ? { min: field.min } : {}),
         ...(field.max !== undefined ? { max: field.max } : {}),
         ...(field.options
-            ? { options: field.options.map((option) => ({ value: option.value, label: entryText(option.label, locale) })) }
+            ? {
+                  options: field.options.map((option) => ({
+                      value: option.value,
+                      label: entryText(option.label, locale)
+                  }))
+              }
             : {})
     }));
 }
@@ -729,7 +844,9 @@ export function runtimeViews(
             fields: fieldsIn(step.fields, locale)
         }));
         const localizedWords = (words: Record<string, Record<string, string>>) =>
-            Object.fromEntries(Object.entries(words).map(([key, text]) => [key, entryText(text, locale)]));
+            Object.fromEntries(
+                Object.entries(words).map(([key, text]) => [key, entryText(text, locale)])
+            );
         const automationNodes: AppNodeWords = {
             nodes: entry.automationNodes.map((node) => ({
                 type: node.type,
@@ -750,7 +867,9 @@ export function runtimeViews(
         const own = `${RUNTIME_APP_BASE}/${entry.id}`;
         const sections = entry.sections
             .filter((section) => section.path === own || section.path.startsWith(`${own}/`))
-            .filter((section) => !section.permission || section.permission.startsWith(`${entry.id}.`))
+            .filter(
+                (section) => !section.permission || section.permission.startsWith(`${entry.id}.`)
+            )
             .map((section) => ({
                 label: entryText(section.label, locale),
                 href: section.path,
@@ -792,14 +911,24 @@ export function runtimeViews(
             title: entryText(prompt.title, locale),
             description: entryText(prompt.description, locale),
             permission: prompt.permission,
-            arguments: prompt.arguments.map((argument) => ({ ...argument, description: entryText(argument.description, locale) })),
+            arguments: prompt.arguments.map((argument) => ({
+                ...argument,
+                description: entryText(argument.description, locale)
+            })),
             text: entryText(prompt.text, locale)
         }));
         // Only its own pages; a command starts with its words in the reader's language or in English.
         const launcherCommands = entry.launcherCommands
-            .filter((command) => command.path.startsWith(`${own}/`) || command.path.startsWith(`${own}?`))
+            .filter(
+                (command) =>
+                    command.path.startsWith(`${own}/`) || command.path.startsWith(`${own}?`)
+            )
             .map((command) => ({
-                words: [...new Set(command.words.flatMap((word) => [entryText(word, locale), word["en-US"]]))],
+                words: [
+                    ...new Set(
+                        command.words.flatMap((word) => [entryText(word, locale), word["en-US"]])
+                    )
+                ],
                 label: entryText(command.label, locale),
                 path: command.path
             }));
@@ -811,9 +940,18 @@ export function runtimeViews(
             ...(mcpResources.length ? { mcpResources } : {}),
             ...(mcpPrompts.length ? { mcpPrompts } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
-            ...(entry.notificationSettings.length ? { notificationSettings: { appName: entry.name, settings: entry.notificationSettings } } : {}),
+            ...(entry.notificationSettings.length
+                ? {
+                      notificationSettings: {
+                          appName: entry.name,
+                          settings: entry.notificationSettings
+                      }
+                  }
+                : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
-            ...(entry.feeds.provides.length || entry.feeds.consumes.length ? { feeds: entry.feeds } : {}),
+            ...(entry.feeds.provides.length || entry.feeds.consumes.length
+                ? { feeds: entry.feeds }
+                : {}),
             ...(hasNodeWords ? { automationNodes } : {}),
             ...(mcpTools.length ? { mcpTools } : {}),
             ...(sections.length ? { sections } : {}),
@@ -821,8 +959,12 @@ export function runtimeViews(
             ...(entry.nav ? { nav: entry.nav } : {}),
             ...(permissionDefs.length ? { permissionDefs } : {}),
             ...(events.length ? { events, eventPermissions: entry.permissions } : {}),
-            ...(events.length && entry.eventNamespaces.length ? { eventNamespaces: entry.eventNamespaces } : {}),
-            ...(entry.automationTemplates.length ? { automationTemplates: entry.automationTemplates.map(templateOf) } : {})
+            ...(events.length && entry.eventNamespaces.length
+                ? { eventNamespaces: entry.eventNamespaces }
+                : {}),
+            ...(entry.automationTemplates.length
+                ? { automationTemplates: entry.automationTemplates.map(templateOf) }
+                : {})
         });
     }
     return views;

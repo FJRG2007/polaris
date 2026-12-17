@@ -189,7 +189,12 @@ describe("noticePullEvent", () => {
 
 describe("catalog", () => {
     it("declares every kind, on the bell by default and switchable", () => {
-        for (const id of ["agent.approval", "agent.ci.failed", "agent.pr.ready", "agent.pr.merged"]) {
+        for (const id of [
+            "agent.approval",
+            "agent.ci.failed",
+            "agent.pr.ready",
+            "agent.pr.merged"
+        ]) {
             const event = notificationEvent(id);
             expect(event?.group).toBe("polar");
             expect(event?.critical).not.toBe(true);

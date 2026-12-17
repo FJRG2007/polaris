@@ -201,7 +201,12 @@ export function NotificationSettingsView({
     return (
         <div className="flex flex-col gap-4">
             {error ? (
-                <p className={cn(settingType.body, "flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink"
+                    )}
+                >
                     <AlertTriangle className="size-4 shrink-0" />
                     {error}
                 </p>
@@ -220,7 +225,13 @@ export function NotificationSettingsView({
                 state={state}
                 destinations={destinations}
                 onChange={update}
-                hold={{ holds, timeZone, onMute: mute, onSchedule: schedule, onMuteMentions: muteMentions }}
+                hold={{
+                    holds,
+                    timeZone,
+                    onMute: mute,
+                    onSchedule: schedule,
+                    onMuteMentions: muteMentions
+                }}
                 appHolds={appHolds}
             />
 
@@ -241,7 +252,7 @@ export function NotificationSettingsView({
 }
 
 /** An installed app's own choices, as it declared them. */
-function AppSettingsCard({ card }: { card: AppNotificationSettingsCard; }) {
+function AppSettingsCard({ card }: { card: AppNotificationSettingsCard }) {
     return (
         <Card>
             <CardHeader className="flex-row items-center gap-2">
@@ -293,9 +304,11 @@ function AppChoiceRow({
         setChoice(next);
         setProblem(null);
         startSaving(async () => {
-            const result = await setAppNotificationSettingAction(appId, setting.id, next).catch(() => ({
-                error: t("errors.notSavedTryAgain")
-            }));
+            const result = await setAppNotificationSettingAction(appId, setting.id, next).catch(
+                () => ({
+                    error: t("errors.notSavedTryAgain")
+                })
+            );
             if ("error" in result && result.error) {
                 setChoice(previous);
                 setProblem(result.error);
@@ -313,7 +326,9 @@ function AppChoiceRow({
                 <div className="min-w-[min(100%,16rem)] flex-1">
                     <p className={cn(settingType.body, "font-medium")}>{setting.label}</p>
                     <p className={settingType.hint}>
-                        {ready && hint ? `${setting.description} ${sentence(hint)}` : setting.description}
+                        {ready && hint
+                            ? `${setting.description} ${sentence(hint)}`
+                            : setting.description}
                     </p>
                 </div>
                 <SegmentedControl
@@ -334,7 +349,13 @@ function AppChoiceRow({
                     <p className={cn(settingType.hint, "min-w-0")}>{unavailable.message}</p>
                     {unavailable.action ? (
                         <Button asChild size="sm" variant="outline" className="shrink-0">
-                            <Link href={unavailable.action.path === "/account/connections" ? connectionsLink : unavailable.action.path}>
+                            <Link
+                                href={
+                                    unavailable.action.path === "/account/connections"
+                                        ? connectionsLink
+                                        : unavailable.action.path
+                                }
+                            >
                                 {unavailable.action.label}
                             </Link>
                         </Button>
@@ -503,9 +524,7 @@ function BrowserNoticesCard() {
                     </div>
                 )}
 
-                {phoneApp ? null : (
-                    <p className={settingType.hint}>{t("browser.keptHere")}</p>
-                )}
+                {phoneApp ? null : <p className={settingType.hint}>{t("browser.keptHere")}</p>}
             </CardBody>
         </Card>
     );
