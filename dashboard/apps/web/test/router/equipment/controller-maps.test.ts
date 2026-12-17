@@ -126,7 +126,7 @@ describe("the port an access point is plugged into", () => {
     const seen = (mac: string, port: string) => ({ "mac-address": mac, "on-interface": port });
     const equip = async (transport: ReturnType<typeof lan>) => {
         await service.addEquipment(deviceInput("unifi", CONTROLLER_HOST), transport);
-        return service.addEquipment(deviceInput("routeros", "192.168.88.1"), transport);
+        return service.addEquipment(deviceInput("routeros", "10.99.0.1"), transport);
     };
     const apply = (routerId: string, transport: ReturnType<typeof lan>) =>
         applyNetworkPlan(
