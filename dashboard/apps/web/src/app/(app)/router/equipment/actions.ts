@@ -22,8 +22,7 @@ import { placeNewRouter } from "@/lib/router/sites-service";
 import { equipmentRef } from "@/lib/router/sites";
 
 type Result<T = object> =
-    | { error: string; code?: service.EquipmentRefusalCode }
-    | ({ error?: undefined } & T);
+    { error: string; code?: service.EquipmentRefusalCode } | ({ error?: undefined } & T);
 
 const idSchema = z.object({ id: z.string().uuid() });
 
