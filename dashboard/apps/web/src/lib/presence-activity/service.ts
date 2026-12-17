@@ -41,6 +41,7 @@ import { artRefOfReport, warmPicture } from "./game-art";
 import { activityKindOf, artRoute, refOfArtRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
 import { genericGameNameSql } from "./generic-games-sql";
+import { pickGame } from "./game-choice";
 import { LOCAL_KEY_PREFIX, isLastfmKey, isLocalKey } from "@/lib/connections/spotify-search";
 import { findSpotifyCover } from "@/lib/connections/spotify";
 
@@ -59,11 +60,22 @@ async function gameKindsOf(
                 .filter((ref): ref is string => ref !== null)
         )
     ];
+    return kindsOfRefs(refs);
+}
+
+/** The kind each store id was kept as, in one query. */
+async function kindsOfRefs(refs: readonly string[]): Promise<Map<string, string | null>> {
     if (refs.length === 0) return new Map();
-    const kept = await prisma.gameArt
-        .findMany({ where: { ref: { in: refs } }, select: { ref: true, kind: true } })
-        .catch(() => []);
-    return new Map(kept.map((row) => [row.ref, row.kind]));
+    try {
+        const kept = await prisma.gameArt.findMany({
+            where: { ref: { in: [...refs] } },
+            select: { ref: true, kind: true }
+        });
+        return new Map(kept.map((row) => [row.ref, row.kind]));
+    } catch {
+        // No classification is a game: nothing is lost by not knowing.
+        return new Map();
+    }
 }
 
 function kindOf(kinds: ReadonlyMap<string, string | null>, imageUrl: string | null) {
@@ -233,9 +245,12 @@ export async function reportGame(
     now: Date = new Date()
 ): Promise<GameReportOutcome> {
     // A folder's or a runtime's name ("bin") is nothing running; the schema
-    // already reads it so, and this holds for a caller that skipped it.
-    const game = report.game && !core.isGenericGameName(report.game.name) ? report.game : null;
-    if (!game) {
+    // already reads it so, and this holds for a caller that skipped it. So is
+    // software that only runs beside what somebody does (a live wallpaper).
+    const running = (report.game ? [report.game, ...(report.game.also ?? [])] : []).filter(
+        (entry) => !core.isGenericGameName(entry.name) && !core.isAmbientGame(entry)
+    );
+    if (running.length === 0) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "none" };
     }
@@ -247,22 +262,60 @@ export async function reportGame(
     // One game is one key and one name, whichever of its programs or names this
     // desktop app sent - an older one sends whatever it saw - so it is listed,
     // hidden and timed as one.
-    const identity = core.identifyGame(game, seenGames, customKeysOf(settings));
-    await rememberSeenGame(userId, identity, now);
-    if (core.isGameHidden(settings.hiddenGames, game, identity)) {
+    const custom = customKeysOf(settings);
+    const known = running.map((entry) => ({
+        entry,
+        identity: core.identifyGame(entry, seenGames, custom)
+    }));
+    const arts = await Promise.all(
+        known.map(
+            async ({ entry, identity }) =>
+                (await artRefOfReport(identity.key, entry.store).catch(() => null)) ??
+                nameRefOf(identity.name)
+        )
+    );
+    const kinds = await kindsOfRefs(arts.filter((art): art is string => art !== null));
+    const options = known.map((one, index) => ({
+        ...one,
+        art: arts[index] ?? null,
+        hidden: core.isGameHidden(settings.hiddenGames, one.entry, one.identity)
+    }));
+    const chosen = pickGame(
+        options.map((one) => ({
+            game: one,
+            hidden: one.hidden,
+            kind: activityKindOf(one.art, one.art ? kinds.get(one.art) : null)
+        }))
+    );
+    // What is shown is remembered, and so is a game hidden by name (the first
+    // running), so it can be shown again from settings after it has closed.
+    const first = options[0];
+    if (chosen) await rememberSeenGame(userId, chosen.identity, now);
+    else if (first) await rememberSeenGame(userId, first.identity, now);
+    if (!chosen) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "hidden" };
     }
-    const claimed = Date.parse(game.startedAt);
+    const { entry: game, identity, art } = chosen;
+    // The app dates the program it put first. Another one it listed beside it
+    // keeps the time it was first shown here, or starts now.
+    const primary = report.game !== null && game === report.game;
+    const shownBefore = primary
+        ? null
+        : await prisma.userActivity.findUnique({
+              where: { userId_source: { userId, source: "game" } },
+              select: { key: true, startedAt: true, expiresAt: true }
+          });
+    const claimed = primary
+        ? Date.parse(report.game?.startedAt ?? "")
+        : shownBefore?.key === identity.key && shownBefore.expiresAt > now
+          ? shownBefore.startedAt.getTime()
+          : now.getTime();
     const startedAt = new Date(
         Math.min(now.getTime(), Math.max(now.getTime() - OLDEST_START_MS, claimed))
     );
     // The picture is the store's, fetched by this server: the report names the
     // game's store id at most, never an image.
-    // A game with no store id this server asks is looked up by its name.
-    const art =
-        (await artRefOfReport(identity.key, game.store).catch(() => null)) ??
-        nameRefOf(identity.name);
     if (art) warmPicture(art);
     await Promise.all([
         putActivity(
@@ -509,6 +562,12 @@ export async function activitiesFor(
         if (source === "game" && core.isGameHidden(own.hiddenGames, row)) continue;
         // Stored by an older desktop app before such names were refused.
         if (source === "game" && core.isGenericGameName(row.name)) continue;
+        // Stored before ambient software (a live wallpaper) stopped being reported.
+        if (
+            source === "game" &&
+            core.isAmbientGame({ key: row.key, name: row.name, store: refOfArtRoute(row.imageUrl) })
+        )
+            continue;
         push(answer, row.userId, {
             source,
             key: row.key,

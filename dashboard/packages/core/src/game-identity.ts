@@ -196,3 +196,40 @@ export function isGameHidden(
     const keys = new Set([game.key, ...gameProgramsOf(identity.key)]);
     return hidden.some((key) => keys.has(key));
 }
+
+/**
+ * Software that runs all day beside whatever somebody does and is never what
+ * they are doing: a desktop wallpaper, the VR runtime's services. Discord does
+ * not show these either. They are never the current activity and never a line
+ * in Recent activity, by store id, by program, or - for a desktop app that
+ * reports neither - by name.
+ */
+export const AMBIENT_STORE_REFS: ReadonlySet<string> = new Set([
+    "steam:431960", // Wallpaper Engine
+    "steam:250820" // SteamVR
+]);
+
+/** Program names (lowercased) of ambient software and its helpers. */
+export const AMBIENT_PROGRAMS: ReadonlySet<string> = new Set([
+    "wallpaper32.exe",
+    "wallpaper64.exe",
+    "wallpaperservice32.exe",
+    "webwallpaper32.exe",
+    "vrserver.exe",
+    "vrmonitor.exe",
+    "vrcompositor.exe",
+    "vrdashboard.exe",
+    "vrstartup.exe",
+    "vrwebhelper.exe"
+]);
+
+const AMBIENT_NAMES: ReadonlySet<string> = new Set(["wallpaper engine", "steamvr"]);
+
+/** Whether this is ambient software (see `AMBIENT_STORE_REFS`) rather than something being done. */
+export function isAmbientGame(game: { key?: string; name?: string; store?: string | null }): boolean {
+    return (
+        (game.store != null && AMBIENT_STORE_REFS.has(game.store)) ||
+        (game.key !== undefined && AMBIENT_PROGRAMS.has(game.key.trim().toLowerCase())) ||
+        (game.name !== undefined && AMBIENT_NAMES.has(game.name.trim().toLowerCase()))
+    );
+}

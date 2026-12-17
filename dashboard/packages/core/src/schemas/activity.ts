@@ -205,7 +205,21 @@ export const gameReportSchema = z.object({
             startedAt: z.string().datetime(),
             // Sent by desktop apps that know it. One that is not a store id is
             // dropped rather than refusing the report: the game still shows.
-            store: gameStoreRefSchema.optional().catch(undefined)
+            store: gameStoreRefSchema.optional().catch(undefined),
+            // The other programs the app took for games at the same moment, in
+            // its own order of preference. The server picks among them: it
+            // knows which of them its store calls software, and the app does not.
+            also: z
+                .array(
+                    z.object({
+                        key: gameKeySchema,
+                        name: gameNameSchema,
+                        store: gameStoreRefSchema.optional().catch(undefined)
+                    })
+                )
+                .max(5)
+                .optional()
+                .catch(undefined)
         })
         .nullable()
         // A game named after a folder or a runtime ("bin", "java") is what an

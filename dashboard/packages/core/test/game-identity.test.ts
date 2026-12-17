@@ -13,6 +13,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    isAmbientGame,
     gameProgramsOf,
     identifyGame,
     isGameHidden,
@@ -160,5 +161,18 @@ describe("folding remembered games", () => {
         ).toBe(true);
         expect(isGameHidden(["celeste.exe"], { key: FORTNITE, name: "Fortnite" })).toBe(false);
         expect(gameProgramsOf("tetris.exe")).toEqual(["tetris.exe"]);
+    });
+});
+
+describe("ambient software", () => {
+    it("is Wallpaper Engine and the VR runtime, by store id, program or name", () => {
+        expect(isAmbientGame({ store: "steam:431960" })).toBe(true);
+        expect(isAmbientGame({ key: "Wallpaper64.exe" })).toBe(true);
+        expect(isAmbientGame({ name: " SteamVR " })).toBe(true);
+    });
+
+    it("is never a game", () => {
+        expect(isAmbientGame({ key: "datacentertycoon.exe", name: "Data Center Tycoon", store: "steam:2000001" })).toBe(false);
+        expect(isAmbientGame({})).toBe(false);
     });
 });
