@@ -182,6 +182,31 @@ describe("the port to the access point", () => {
     });
 });
 
+describe("the port to the Polaris server", () => {
+    const reached = readNetworkDraft({
+        ...EMPTY_NETWORK_PLAN,
+        trunkPorts: ["ether9"],
+        networks: [{ ...HOME, wifi: null, polarisReach: true }]
+    })!;
+
+    it("is found by itself for a change being made", async () => {
+        actions.guessServerPortAction.mockResolvedValue({ guess: { port: "ether1", state: "ok" } });
+        keep("v1", EMPTY_NETWORK_PLAN, reached);
+        draw("v1");
+        await waitFor(() =>
+            expect(JSON.parse(localStorage.getItem(keyOf("v1"))!).plan.serverPort).toBe("ether1")
+        );
+    });
+
+    it("never turns opening the screen into a change", async () => {
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: reached, passwordsKept: [] });
+        draw("v2");
+        expect(await screen.findByText("Home")).toBeTruthy();
+        expect(actions.guessServerPortAction).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    });
+});
+
 describe("a draft made on Router", () => {
     it("is not what Places shows or applies", async () => {
         keep("p1", APPLIED, { ...APPLIED, networks: [] });

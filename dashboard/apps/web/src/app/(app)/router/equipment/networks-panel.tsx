@@ -105,6 +105,8 @@ export function NetworksPanel({
     // What is on screen by the time a port search answers, not when it was asked.
     const latest = useRef(plan);
     latest.current = plan;
+    const changing = useRef(dirty);
+    changing.current = dirty;
     function amend(change: (now: NetworkPlan) => NetworkPlan) {
         if (!latest.current) return;
         latest.current = change(latest.current);
@@ -135,12 +137,14 @@ export function NetworksPanel({
     }
 
     /** Asks the router which port the server is behind; a port found is only proposed. */
-    async function findServerPort() {
+    async function findServerPort(unasked = false) {
         if (finding) return;
         setFinding(true);
         setFound(null);
         try {
             const answer = await actions.guessServerPortAction(routerId);
+            // Found by itself, it only joins a change already being made.
+            if (unasked && !changing.current) return;
             if (answer.error !== undefined) return setFound("none");
             const { port, state } = answer.guess;
             if (state !== "ok") return setFound(state);
@@ -152,7 +156,7 @@ export function NetworksPanel({
             setFinding(false);
         }
     }
-    const needsServer = reaching && !plan?.serverPort;
+    const needsServer = dirty && reaching && !plan?.serverPort;
     useEffect(() => {
         if (homeAutomationOnly) return;
         if (needsTrunk && !looked.current.trunk) {
@@ -161,7 +165,7 @@ export function NetworksPanel({
         }
         if (needsServer && !looked.current.server) {
             looked.current.server = true;
-            void findServerPort();
+            void findServerPort(true);
         }
         // The searches read the plan when they answer, so only the need starts them.
         // eslint-disable-next-line react-hooks/exhaustive-deps
