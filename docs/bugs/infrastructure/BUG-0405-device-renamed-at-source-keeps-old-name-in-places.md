@@ -51,3 +51,25 @@ running is never put back.
 the source, keeps a name set here, keeps a rename on a legacy row, keeps a
 legacy row's name and records its source, follows the source once a legacy row
 is renamed to it, keeps a rename made during a sync, never blanks.
+
+## Seen again (2026-12-17)
+
+Two Tuya switches imported on 2026-12-16, before the fix reached the owner's
+server, still showed "1gang touch (WIFI+BLE)" after being named "Living Room"
+and "Kitchen" in Tuya. As described above, their first sync recorded the Tuya
+names as the source names and kept the old ones, and nothing on screen said so:
+the way out (renaming once) could not be found.
+
+Their names were set to the Tuya ones on the owner's server. For every other
+install, a device whose shown name differs from its maker's now says so in its
+dialog ("Its maker's app calls it ...") with a button that takes that name;
+from then on it follows the app. It is offered, never applied unasked, because a
+name set here before the fix cannot be told from one that fell behind.
+
+Guard: `test/home/device-source-name.test.tsx`.
+
+## Kept from happening again
+
+A rule that leaves old data in a state only a hidden action resolves is not a
+fix: whatever a migration cannot decide for the reader is shown to them, with
+the button that decides it.

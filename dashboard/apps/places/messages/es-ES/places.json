@@ -2234,6 +2234,8 @@
         "shareName": "Compartir {name}"
     },
     "deviceDialog": {
+        "sourceName": "En la app del fabricante se llama \"{name}\".",
+        "useSourceName": "Usar ese nombre",
         "connected": "Conectado a través de la cuenta en la que está.",
         "readBack": "Todo lo demás se lee de esa cuenta.",
         "optional": "opcional",
