@@ -33,6 +33,7 @@ const EXACT: Readonly<Record<string, Key>> = {
     "That plan does not exist": "refusals.planMissing",
     "That copy does not exist": "refusals.copyMissing",
     "That would delete the last copy that can be restored": "refusals.lastRestorable",
+    "Stopped before it finished": "refusals.stoppedEarly",
     "That copy did not finish being written": "refusals.copyUnfinished",
     "That copy cannot be read back": "refusals.copyUnreadable",
     "One of those destinations does not exist": "refusals.someDestinationMissing",

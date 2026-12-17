@@ -18,6 +18,7 @@ import * as keyring from "@/lib/backups/keyring";
 import * as relocate from "@/lib/backups/relocate";
 import { recordAudit } from "@/lib/audit-service";
 import { dropGrantsFor } from "@/lib/access/grants";
+import { inBatches } from "@/lib/chat/bounded";
 import { runBackup } from "@/lib/backups/service";
 import {
     deletePointsSchema,
@@ -168,8 +169,16 @@ export async function listPointsAction(
         });
         if (!parsed.success) return { error: await say("errors.filters") };
         const page = await manage.listPoints(user.id, parsed.data);
-        // The server's rows are read-only views of the same fields.
-        return page ? { items: [...page.items] as unknown as PointRow[], next: page.next } : { error: await say("errors.notFound") };
+        if (!page) return { error: await say("errors.notFound") };
+        const t = await getTranslations("backups");
+        return {
+            items: page.items.map((point) => ({
+                ...point,
+                error: point.error && backupRefusalText(t, point.error),
+                copies: [...point.copies]
+            })),
+            next: page.next
+        };
     } catch (error) {
         return failed(error);
     }
@@ -188,25 +197,26 @@ export async function pointCountsAction(
     }
 }
 
+/** Delete copies, telling apart the refusal that a typed confirmation answers. */
 export async function deletePointsAction(
     input: unknown
-): Promise<Result<{ deleted: string[]; skipped: number }>> {
+): Promise<{ error: string; last?: boolean } | { error?: undefined; skipped: number }> {
     const user = await requireAdmin();
     try {
         const parsed = deletePointsSchema.safeParse(input);
         if (!parsed.success) return { error: await say("errors.invalid") };
         const done = await manage.deletePoints(user.id, parsed.data);
-        for (const pointId of done.deleted) {
-            await recordAudit({
+        await inBatches(done.deleting, 8, (pointId) =>
+            recordAudit({
                 actorId: user.id,
                 action: "backup.delete",
                 targetType: "backup",
                 targetId: pointId
-            });
-        }
-        return done;
+            })
+        );
+        return { skipped: done.skipped };
     } catch (error) {
-        return failed(error);
+        return { ...(await failed(error)), last: error instanceof manage.LastRestorableError };
     }
 }
 

@@ -15,7 +15,7 @@ import { formatBytes } from "@polaris/core";
 import { SelectionBar } from "@/components/selection-bar";
 import { saveFile } from "@/components/transfers/move-file";
 import { useDisplayFormat } from "@/components/display-format";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Download, Loader2, Lock, LockOpen, RotateCcw, Trash2 } from "lucide-react";
 import {
@@ -54,6 +54,9 @@ const FIRST_CUT: PointCut = { status: "all", sort: "takenAt", direction: "desc" 
 
 const CUTS: readonly PointCut["status"][] = ["all", "restorable", "partial", "failed", "kept"];
 
+/** How often a list with copies being deleted is read again. */
+const DELETING_POLL_MS = 2500;
+
 type Words = NamespaceTranslator<"backups">;
 
 /** Where a copy is, in words: the two seeded destinations by what they are, the rest by their name. */
@@ -65,15 +68,27 @@ export function whereLabel(t: Words, copy: Pick<CopyRow, "destinationKind" | "de
     return copy.destinationName;
 }
 
+/** What deleting one backup does, by how many copies of it there are. */
+function deleteBody(t: Words, point: PointRow): string {
+    const [first, second] = point.copies;
+    if (!first) return t("detail.deleteNone");
+    return second
+        ? t("detail.deleteAll", { count: point.copies.length })
+        : t("detail.deleteOne", { where: whereLabel(t, first) });
+}
+
 export function CopiesTable({
     resourceId,
     resourceName,
+    runs,
     canRestore,
     onRestore,
     onChanged
 }: {
     resourceId: string;
     resourceName: string;
+    /** Goes up when a backup or a restore ended: the list is read again. */
+    runs: number;
     canRestore: boolean;
     /** Asks the page to confirm and run a restore from one copy. */
     onRestore: (copyId: string, where: string) => void;
@@ -100,6 +115,8 @@ export function CopiesTable({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+    /** The server said this would delete the last restorable copy. */
+    const [refusedLast, setRefusedLast] = useState(false);
 
     const readCounts = useCallback(async () => {
         const result = await pointCountsAction(resourceId).catch(() => null);
@@ -110,13 +127,45 @@ export function CopiesTable({
         void readCounts();
     }, [readCounts]);
 
+    const { refresh } = table.list;
+    const seenRuns = useRef(runs);
+    useEffect(() => {
+        if (seenRuns.current === runs) return;
+        seenRuns.current = runs;
+        void refresh();
+        void readCounts();
+    }, [runs, refresh, readCounts]);
+
+    // Copies go behind the request that deleted them: watch until they are gone,
+    // then let the page read its own numbers again.
+    const deleting = items.some((point) => point.status === "deleting");
+    const wasDeleting = useRef(false);
+    useEffect(() => {
+        if (!deleting) {
+            if (wasDeleting.current) void onChanged();
+            wasDeleting.current = false;
+            return;
+        }
+        wasDeleting.current = true;
+        const timer = setInterval(() => void refresh(), DELETING_POLL_MS);
+        return () => clearInterval(timer);
+    }, [deleting, refresh, onChanged]);
+
     const chosen = useMemo(
         () => items.filter((point) => selection.chosen.includes(point.id) && !point.busy),
         [items, selection.chosen]
     );
     const doomedRestorable = doomed?.filter((point) => point.restorable).length ?? 0;
     // Unknown counts are not "fine": the server holds the line when this cannot.
-    const lastOne = counts !== null && doomedRestorable > 0 && counts.restorable - doomedRestorable <= 0;
+    const lastOne =
+        refusedLast ||
+        (counts !== null && doomedRestorable > 0 && counts.restorable - doomedRestorable <= 0);
+
+    const askToDelete = (points: PointRow[]) => {
+        setError(null);
+        setRefusedLast(false);
+        setDoomed(points);
+    };
 
     const filter = table.filter;
     const sortBy = (key: string) =>
@@ -134,16 +183,18 @@ export function CopiesTable({
             resourceId,
             pointIds: doomed.map((point) => point.id),
             acknowledgeLast: lastOne
-        }).catch(() => ({ error: t("errors.failed") }));
+        }).catch(() => ({ error: t("errors.failed"), last: false }));
         setBusy(false);
         if (result.error !== undefined) {
-            setError(result.error);
+            if (result.last) setRefusedLast(true);
+            else setError(result.error);
+            await Promise.all([refresh(), readCounts()]);
             return;
         }
-        selection.forget(result.deleted);
+        selection.forget(doomed.map((point) => point.id));
         setDoomed(null);
         setNotice(result.skipped > 0 ? t("detail.skipped", { count: result.skipped }) : null);
-        await Promise.all([table.list.refresh(), readCounts(), onChanged()]);
+        await Promise.all([refresh(), readCounts(), onChanged()]);
     }
 
     const columns = [
@@ -196,10 +247,7 @@ export function CopiesTable({
                     count={chosen.length}
                     label={t("detail.selection")}
                     busy={busy}
-                    onDelete={() => {
-                        setError(null);
-                        setDoomed(chosen);
-                    }}
+                    onDelete={() => askToDelete(chosen)}
                     onClear={selection.clear}
                 />
             ) : null}
@@ -227,10 +275,7 @@ export function CopiesTable({
                         format={format}
                         onPress={(event) => selection.pressBox(point.id, event)}
                         onRestore={onRestore}
-                        onDelete={() => {
-                            setError(null);
-                            setDoomed([point]);
-                        }}
+                        onDelete={() => askToDelete([point])}
                     />
                 )}
             />
@@ -246,9 +291,7 @@ export function CopiesTable({
                     description={
                         <>
                             {doomed.length === 1 && doomed[0]
-                                ? doomed[0].copies.length === 1
-                                    ? t("detail.deleteOne", { where: whereLabel(t, doomed[0].copies[0] as CopyRow) })
-                                    : t("detail.deleteAll", { count: doomed[0].copies.length })
+                                ? deleteBody(t, doomed[0])
                                 : t("detail.bulkBody", { count: doomed.length })}
                             {lastOne ? (
                                 <span className="mt-2 block font-medium text-danger">{t("detail.lastWarning")}</span>
@@ -288,6 +331,7 @@ function CopyLine({
     const t = useTranslations("backups");
     const readable = point.copies.filter((copy) => copy.downloadable);
     const first = readable[0];
+    const busyLabel = point.status === "deleting" ? t("detail.deleting") : t("detail.unfinished");
     const download = (copy: CopyRow) =>
         saveFile(`/api/backups/copies/${copy.id}/download`, `backup-${copy.id}`);
 
@@ -320,7 +364,7 @@ function CopyLine({
                         {point.busy ? (
                             <Badge variant="neutral" className="ms-2">
                                 <Loader2 className="size-3 animate-spin" />
-                                {t("detail.unfinished")}
+                                {busyLabel}
                             </Badge>
                         ) : null}
                         {point.error ? <p className="text-xs text-danger">{point.error}</p> : null}
@@ -390,7 +434,13 @@ function CopyLine({
                                 size="icon"
                                 variant="ghost"
                                 aria-label={t("detail.delete")}
-                                title={point.busy ? t("detail.unfinishedHint") : t("detail.deleteEverywhere")}
+                                title={
+                                    point.status === "deleting"
+                                        ? busyLabel
+                                        : point.busy
+                                          ? t("detail.unfinishedHint")
+                                          : t("detail.deleteEverywhere")
+                                }
                                 disabled={point.busy}
                                 onClick={onDelete}
                             >

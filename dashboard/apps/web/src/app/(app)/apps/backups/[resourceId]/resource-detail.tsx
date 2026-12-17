@@ -43,6 +43,8 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
     const [detail, setDetail] = useState<ResourceDetail | null>(null);
     const [missing, setMissing] = useState(false);
     const [busy, setBusy] = useState(false);
+    /** Runs that ended here: the copies table reads itself again after each. */
+    const [runs, setRuns] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [restoring, setRestoring] = useState<{ copyId: string; where: string } | null>(null);
 
@@ -70,8 +72,9 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
         setError(null);
         const result = await backUpNowAction(resourceId);
         setBusy(false);
-        if (result.error) setError(result.error);
+        setRuns((count) => count + 1);
         await load();
+        if (result.error) setError(result.error);
     }
 
     async function onRestore() {
@@ -82,8 +85,9 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
         setError(null);
         const result = await restoreAction({ copyId: target.copyId, confirm: true });
         setBusy(false);
-        if (result.error) setError(result.error);
+        setRuns((count) => count + 1);
         await load();
+        if (result.error) setError(result.error);
     }
 
     if (missing) {
@@ -163,6 +167,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                 <CopiesTable
                     resourceId={resourceId}
                     resourceName={resource.name}
+                    runs={runs}
                     canRestore={resource.canRestore}
                     onRestore={(copyId, where) => setRestoring({ copyId, where })}
                     onChanged={load}

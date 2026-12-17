@@ -152,30 +152,42 @@ export function retryDelayMs(policy: RetentionPolicy, failures: number): number 
     return Math.min(doubled, RETRY_CEILING_MS, Math.max(MS[policy.every], RETRY_BASE_MS));
 }
 
+/** The runs that failed since the newest copy, and when the last of them ended. */
+export interface FailedRuns {
+    readonly count: number;
+    readonly last: Date | null;
+}
+
+const NO_FAILURES: FailedRuns = { count: 0, last: null };
+
 /**
  * The due date to store after a run: the schedule's own, but never earlier than
- * the backoff when the run failed, and never in the past either way.
+ * the backoff after the last failure, and never in the past either way.
  */
 export function nextDueAfterRun(
     policy: RetentionPolicy,
     newest: Date | null,
     now: Date,
-    failures: number
+    failures: FailedRuns = NO_FAILURES
 ): Date | null {
     const scheduled = nextBackupAt(policy, newest, now);
     if (scheduled === null) return null;
-    const floor = new Date(now.getTime() + (failures > 0 ? retryDelayMs(policy, failures) : 60 * 1000));
-    return scheduled.getTime() < floor.getTime() ? floor : scheduled;
+    const retry =
+        failures.count > 0
+            ? (failures.last ?? now).getTime() + retryDelayMs(policy, failures.count)
+            : 0;
+    return new Date(Math.max(scheduled.getTime(), retry, now.getTime() + 60 * 1000));
 }
 
-/** The due date a resource carries: none while it is paused, whatever ran against it. */
+/** The due date a resource carries: none unless it is active, whatever ran against it. */
 export function dueDateFor(
     status: string,
     policy: RetentionPolicy,
     newest: Date | null,
-    now: Date = new Date()
+    now: Date = new Date(),
+    failures: FailedRuns = NO_FAILURES
 ): Date | null {
-    return status === "paused" ? null : nextBackupAt(policy, newest, now);
+    return status === "active" ? nextDueAfterRun(policy, newest, now, failures) : null;
 }
 
 /** When a copy taken now would fall out of retention, or null when age is not a

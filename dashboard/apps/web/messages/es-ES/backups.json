@@ -281,6 +281,7 @@
         "kind": "copia",
         "deleteOne": "Se borran todas sus copias: la de {where}. No se puede deshacer.",
         "deleteAll": "Se borran todas sus copias: las {count}. No se puede deshacer.",
+        "deleteNone": "Este intento no dejó ninguna copia. Se quita de la lista.",
         "deleteConfirm": "Eliminar de todos",
         "where": {
             "local": "Este servidor",
@@ -300,6 +301,7 @@
         "selectAll": "Elegir todas las mostradas",
         "selectNamed": "Elegir la copia del {when}",
         "unfinished": "Escribiéndose",
+        "deleting": "Eliminándose",
         "unfinishedHint": "Aún se está escribiendo y no se puede borrar todavía",
         "downloadTitle": "Descargar esta copia",
         "downloadFrom": "Descargar de {where}",
@@ -406,6 +408,7 @@
         "moveSameDestination": "Elige otro destino al que mover las copias",
         "alreadyMoving": "Esas copias ya se están moviendo",
         "nothingToMove": "Ese destino no tiene copias que mover",
-        "lastRestorable": "Eso borraría la última copia que se puede restaurar"
+        "lastRestorable": "Eso borraría la última copia que se puede restaurar",
+        "stoppedEarly": "Se detuvo antes de terminar"
     }
 }
