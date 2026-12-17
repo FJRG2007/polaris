@@ -42,20 +42,28 @@ go through routes.
 
 - Every automatic reload asks first: `reloadWhenSafe` (waits while a call or
   unsaved work holds, reloads by itself when released), used by the restart
-  recovery; the session proof reload checks `safeToReload`.
-- The update card reloads by itself when the call ends (still never during it).
+  recovery, the stale-build recovery and the end of an update in Settings; the
+  session proof reload checks `safeToReload`.
+- When a call that held the update back ends, the update card is shown; the
+  reload happens once the page is out of sight, never in front of the reader.
 - Seats are closed after 120 s of silence (`SWEEP_AFTER_MS`), and a new process
   waits as long before sweeping. The 30 s window now only hides a quiet seat.
-- A seat found `gone` while the tab is carrying the call is taken back once
-  before the call is let go of; the stream is reopened with a backoff when the
-  browser gives up on it; a heartbeat gives up after 15 s so it cannot pile up.
+- A seat found `gone` while the tab is carrying the call is taken back before
+  the call is let go of. Only the server's refusal (410) ends the call: no answer,
+  a 502, or the 503 the seat route gives while the call server or the database is
+  away leaves it to the next heartbeat. Somebody who hangs up while the seat is
+  being asked for has it given back.
+- The stream is reopened with a backoff when the browser gives up on it, until the
+  call is over; a heartbeat gives up after 15 s so it cannot pile up.
 - The account switcher uses `/api/account/device-accounts/[op]` through
   `lib/device-account-requests.ts`, with a 15 s timeout, so Try again works on a
-  stale page and a failed refresh keeps the list it had.
+  stale page and a failed refresh keeps the list it had. Signing out of the active
+  account goes the same way.
 
 ## Tests
 
 `test/lib/reload-when-safe.test.ts`, `test/chat/call-rides-out-update.test.ts`,
+`test/chat/call-hook-rides-out-update.test.tsx`,
 `test/account/device-accounts-stable-route.test.ts`, and the sweep window in
 `test/chat/call-restart-grace.test.ts`.
 

@@ -22,12 +22,18 @@ export const dynamic = "force-dynamic";
 
 const none = z.object({});
 const session = z.object({ sessionId: z.string().uuid() });
+/** Without an id, the account the browser is acting as. */
+const leaving = z.object({ sessionId: z.string().uuid().nullish() });
 const open = { signedIn: false };
 
 const STEPS: Record<string, (request: Request) => Promise<Response>> = {
     list: actionRoute(none, () => accounts.deviceAccountsAction(), open),
     switch: actionRoute(session, ({ sessionId }) => accounts.switchAccountAction(sessionId), open),
-    "sign-out": actionRoute(session, ({ sessionId }) => accounts.signOutAccountAction(sessionId), open),
+    "sign-out": actionRoute(
+        leaving,
+        ({ sessionId }) => accounts.signOutAccountAction(sessionId ?? null),
+        open
+    ),
     "sign-out-all": actionRoute(none, () => accounts.signOutAllAccountsAction(), open),
     "prepare-add": actionRoute(none, () => accounts.prepareAddAccountAction(), open)
 };

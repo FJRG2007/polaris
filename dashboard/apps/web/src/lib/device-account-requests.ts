@@ -29,8 +29,9 @@ export const listDeviceAccounts = () => step<Answer<typeof actions.deviceAccount
 export const switchDeviceAccount = (sessionId: string) =>
     step<Answer<typeof actions.switchAccountAction>>("switch", { sessionId });
 
-export const signOutDeviceAccount = (sessionId: string) =>
-    step<Answer<typeof actions.signOutAccountAction>>("sign-out", { sessionId });
+/** Without an id, the account this browser is acting as. */
+export const signOutDeviceAccount = (sessionId?: string) =>
+    step<Answer<typeof actions.signOutAccountAction>>("sign-out", sessionId ? { sessionId } : {});
 
 export const signOutAllDeviceAccounts = () =>
     step<Answer<typeof actions.signOutAllAccountsAction>>("sign-out-all");

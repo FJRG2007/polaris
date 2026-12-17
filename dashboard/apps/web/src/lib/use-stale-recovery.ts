@@ -18,8 +18,8 @@
  */
 
 import { useEffect, useState } from "react";
-import { reloadNow, safeToReload } from "@/lib/reload-safety";
 import { fetchCurrentBuild, servedBuild } from "@/lib/new-build";
+import { reloadWhenSafe } from "@/lib/reload-when-safe";
 import { claimStaleReload, decideStaleRecovery, staleBuildKind } from "@/lib/stale-build";
 
 export type StaleRecovery = "none" | "checking" | "transient" | "held" | "reloading";
@@ -27,9 +27,6 @@ export type StaleRecovery = "none" | "checking" | "transient" | "held" | "reload
 /** Reloads one tab may spend reaching the same build. A few cover a rollover,
  *  where a reload can still be answered by the container on its way out. */
 const RELOAD_LIMIT = 3;
-
-/** How often a held reload looks again for a moment that costs nothing. */
-const RECHECK_MS = 2_000;
 
 export function useStaleRecovery(error: { name?: string; message?: string } | null | undefined): StaleRecovery {
     const kind = staleBuildKind(error);
@@ -42,7 +39,7 @@ export function useStaleRecovery(error: { name?: string; message?: string } | nu
         }
         setState("checking");
         let cancelled = false;
-        let timer: ReturnType<typeof setInterval> | undefined;
+        let stopHolding: (() => void) | undefined;
 
         void fetchCurrentBuild().then((current) => {
             if (cancelled) return;
@@ -52,27 +49,19 @@ export function useStaleRecovery(error: { name?: string; message?: string } | nu
             }
             // An action id refused proves the move even when the stamp is unknown.
             const target = current ?? "action";
-            // "wait": not safe yet, look again. "stop": the budget is spent or
-            // cannot be counted, so the card stays and nothing loops.
-            const attempt = (): "reloaded" | "wait" | "stop" => {
-                if (!safeToReload()) return "wait";
-                if (!claimStaleReload(target, RELOAD_LIMIT)) return "stop";
-                setState("reloading");
-                reloadNow();
-                return "reloaded";
-            };
-            const first = attempt();
-            if (first === "reloaded") return;
-            setState("held");
-            if (first === "stop") return;
-            timer = setInterval(() => {
-                if (attempt() !== "wait" && timer) clearInterval(timer);
-            }, RECHECK_MS);
+            // Refused is a budget spent or one that cannot be counted: the card
+            // stays and nothing loops.
+            stopHolding = reloadWhenSafe({
+                claim: () => claimStaleReload(target, RELOAD_LIMIT),
+                onHeld: () => setState("held"),
+                onReloading: () => setState("reloading"),
+                onRefused: () => setState("held")
+            });
         });
 
         return () => {
             cancelled = true;
-            if (timer) clearInterval(timer);
+            stopHolding?.();
         };
     }, [kind, error]);
 

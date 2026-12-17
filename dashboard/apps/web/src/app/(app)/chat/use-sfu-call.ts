@@ -52,7 +52,16 @@ import * as callKeys from "./call-e2ee-session";
 import { callBinding } from "@/lib/chat/e2ee/sealed-chat";
 import * as callRequests from "./call-requests";
 import { callServerUrl } from "./call-address";
-import { holdSeat, keepSeat, leaveSeat, streamRetryDelay, type VoiceState } from "./call-seat";
+import { followCallStream } from "./call-stream";
+import {
+    holdSeat,
+    keepSeat,
+    leaveSeat,
+    takeSeatBack,
+    type CarriedCall,
+    type SeatStanding,
+    type VoiceState
+} from "./call-seat";
 import { restoreLeft } from "./call-departures";
 import { NEARBY_SLOTS, nearbyEnabled, scanNearby } from "./call-nearby";
 // What somebody says about their own controls, and why muting has to be said
@@ -457,6 +466,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *  with. */
     const voiceRef = useRef<VoiceState>({ muted: false, deafened: false, streaming: false });
     const [ended, setEnded] = useState(false);
+    /** `ended`, for the timers that outlive a render. */
+    const over = useRef(false);
+    over.current = ended;
     /** When the room last said something in its own chat. A moment rather than
      *  the messages themselves: what was said is read from the server by
      *  whatever is drawing it, and this is only the nudge to go and ask. */
@@ -740,11 +752,18 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * browser's to give up; it hangs up and says nothing to the server.
      */
     const displaced = useRef(false);
-    /** Whether this tab is carrying the call right now: set when the seat is
-     *  taken, cleared the moment the call is let go of. What lets a seat that
-     *  was swept under a live tab be taken back without ever putting back
-     *  somebody who hung up. */
-    const carrying = useRef(false);
+    /** The call this tab is carrying right now: set when the seat is taken,
+     *  cleared the moment the call is let go of. What lets a seat that was swept
+     *  under a live tab be taken back without ever putting back somebody who
+     *  hung up - which call it is included, so an answer about the last one is
+     *  never read as being about this one. */
+    const carrying = useRef<CarriedCall | null>(null);
+    const standingIn = useCallback((call: CarriedCall): SeatStanding => {
+        if (carrying.current?.meetingId !== call.meetingId)
+            return call.displaced ? "displaced" : "left";
+        if (displaced.current) return "displaced";
+        return removed.current ? "left" : "carrying";
+    }, []);
     /** Whether this pair of ears is switched off, held beside the state it
      *  mirrors so a connection made after the press still says so. */
     const deafenedRef = useRef(false);
@@ -1035,22 +1054,23 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // let go rather than draw a sentence under a bar for a room nobody
                 // is in.
                 if (result.gone) {
-                    // Asked once whether the seat can be taken back before the
-                    // call is let go of. A dashboard that was away for a while
-                    // (an update, a held-up process) may have swept a seat whose
-                    // tab was never gone, and ending the call on that is the
-                    // drop nobody can explain. The server refuses it for a call
-                    // that ended, a seat a moderator closed, or a hang-up.
-                    if (!carrying.current || removed.current || displaced.current) {
+                    // The seat is asked for again before the call is let go of.
+                    // A dashboard that was away for a while (an update, a held-up
+                    // process) may have swept a seat whose tab was never gone,
+                    // and ending the call on that is the drop nobody can explain.
+                    // The server refuses it for a call that ended or a seat a
+                    // moderator closed, and only that refusal ends the call: no
+                    // answer is left to the next beat, which asks again.
+                    const call = carrying.current;
+                    if (call?.meetingId !== meetingId || standingIn(call) !== "carrying") {
                         setEnded(true);
                         return;
                     }
-                    void keepSeat(meetingId, voiceRef.current, true).then(
-                        () => {
-                            if (carrying.current) refresh();
-                        },
-                        () => {
-                            if (carrying.current) setEnded(true);
+                    void takeSeatBack(meetingId, voiceRef.current, () => standingIn(call)).then(
+                        (answer) => {
+                            if (carrying.current !== call) return;
+                            if (answer === "held") refresh();
+                            if (answer === "refused") setEnded(true);
                         }
                     );
                     return;
@@ -1070,7 +1090,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // Not answered this time: what is on screen stays, and the next
             // roster change asks again.
             .catch(() => undefined);
-    }, [meetingId]);
+    }, [meetingId, standingIn]);
 
     /**
      * Rebuild who is sending what, from the tracks currently subscribed to.
@@ -1753,11 +1773,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         if (!meetingId) return;
         const inCall = meetingId;
         let stopped = false;
-        let source: EventSource | null = null;
+        const call: CarriedCall = { meetingId, displaced: false };
+        let closeStream: (() => void) | null = null;
         // A budget for this room rather than for the session.
         micRepairs.current = 0;
         let beat: ReturnType<typeof setInterval> | null = null;
-        let streamRetry: ReturnType<typeof setTimeout> | null = null;
         /**
          * Whether the connection has been made, so the waiting room does not
          * make it twice.
@@ -2410,7 +2430,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         /** Take the seat and follow the call: the roster, the ticket, and what
          *  happens to this browser in it. */
         function follow(): void {
-            carrying.current = true;
+            carrying.current = call;
             const onFrame = (event: MessageEvent<string>): void => {
                 let raw: unknown;
                 try {
@@ -2487,36 +2507,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (frame.data.kind === "ended") setEnded(true);
             };
 
-            // The browser reconnects a dropped stream by itself, but gives up for
-            // good on an answer that is not a stream - the 502 an edge sends while
-            // an update rolls over. A tab left with a dead stream never hears the
-            // roster move, a call ended, or its seat taken, so it is opened again
-            // on a backoff for as long as the call is on screen.
-            let streamTries = 0;
-            const listen = (): void => {
-                if (stopped) return;
-                source = new EventSource(`/api/chat/meetings/${inCall}/stream`);
-                source.onopen = () => {
-                    streamTries = 0;
-                };
-                source.onmessage = onFrame;
-                source.onerror = () => {
-                    if (stopped || source?.readyState !== EventSource.CLOSED) return;
-                    source.close();
-                    streamRetry = setTimeout(listen, streamRetryDelay(streamTries++));
-                };
-            };
-            listen();
+            closeStream = followCallStream({
+                meetingId: inCall,
+                onMessage: onFrame,
+                live: () => !over.current && standingIn(call) === "carrying"
+            });
 
+            // A beat nobody answered is not shown to anybody, and the next one
+            // tries again: the call itself is held by the media server, and the
+            // person on it does not need a dialog about a heartbeat. A seat the
+            // server would not give back is the roster's to settle.
             beat = setInterval(() => {
-                void holdSeat(
-                    inCall,
-                    voiceRef.current,
-                    () => !stopped && !removed.current && !displaced.current
-                ).catch(() => {
-                    // Not shown to anybody, and the next beat tries again. The
-                    // call itself is held by the media server, not by this, and
-                    // the person on it does not need a dialog about a heartbeat.
+                if (over.current) return;
+                void holdSeat(inCall, voiceRef.current, () => standingIn(call)).then((answer) => {
+                    if (stopped || over.current) return;
+                    if (answer === "held" || answer === "refused") refresh();
                 });
             }, KEEPALIVE_MS);
             refresh();
@@ -2627,10 +2632,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             if (rejoinTimer) clearTimeout(rejoinTimer);
             for (const check of rosterChecks) clearTimeout(check);
             rosterChecks.clear();
-            carrying.current = false;
+            call.displaced = displaced.current;
+            carrying.current = null;
             if (beat) clearInterval(beat);
-            if (streamRetry) clearTimeout(streamRetry);
-            source?.close();
+            closeStream?.();
             // A scan plays a tone into the room on a timer of its own. Left
             // running past the call, it would go on doing that for a room
             // nobody is in.
@@ -2689,6 +2694,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         say,
         setVoiceEnabled,
         sound,
+        standingIn,
         startBackground,
         startFilter,
         withVideo

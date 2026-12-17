@@ -29,9 +29,10 @@
  * from its own and loads the page in full.
  *
  * The card appears only when an update is needed and could not be taken: a
- * call, a recording, a transfer, media playing or unsaved work - or when a
- * click already failed for want of it. Then it offers rather than acts, and the tab keeps working on the old
- * build for as long as the reader wants it to. Dismissing hides it for this tab,
+ * call (one that has just ended in front of the reader included), a recording, a
+ * transfer, media playing or unsaved work - or when a click already failed for
+ * want of it. Then it offers rather than acts, and the tab keeps working on the
+ * old build for as long as the reader wants it to. Dismissing hides it for this tab,
  * and the next failed action brings it straight back, because by then it is the
  * explanation for what just happened.
  */
@@ -118,13 +119,16 @@ export function NewBuildBanner({ served }: { served: string | null }) {
         attemptRef.current = attempt;
     }, [attempt]);
 
-    // The call that held the update back is over: take it now, if nothing else
-    // is held, and say it is waiting if something is.
+    // The call that held the update back is over. Whoever hung up is usually
+    // still looking, and whoever was shown out is reading why, so in sight it is
+    // offered; the page going out of sight takes it.
     const wasInCall = useRef(false);
     useEffect(() => {
         const ended = wasInCall.current && !inCall;
         wasInCall.current = inCall;
-        if (ended && newBuildReady()) attemptRef.current();
+        if (!ended || !newBuildReady()) return;
+        if (isIdle()) attemptRef.current();
+        else setBlocked(true);
     }, [inCall]);
 
     // Whatever the reload before this one wrote down.

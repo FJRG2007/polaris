@@ -23,7 +23,7 @@ vi.mock("@/lib/same-origin", () => ({ sameOrigin: () => true, sameOriginRead: ()
 vi.mock("@/app/device-account-actions", () => ({
     deviceAccountsAction: async () => (calls.push("list"), listed),
     switchAccountAction: async (id: string) => (calls.push(`switch:${id}`), {}),
-    signOutAccountAction: async (id: string) => (calls.push(`sign-out:${id}`), {}),
+    signOutAccountAction: async (id: string | null) => (calls.push(`sign-out:${id}`), {}),
     signOutAllAccountsAction: async () => (calls.push("sign-out-all"), {}),
     prepareAddAccountAction: async () => (calls.push("prepare-add"), {})
 }));
@@ -65,6 +65,15 @@ describe("the account switcher's route", () => {
         expect(calls).toEqual([`switch:${ID}`, `sign-out:${ID}`, "sign-out-all", "prepare-add"]);
     });
 
+    it("signs the active account out without an id, and still refuses a bad one", async () => {
+        expect((await post("sign-out", {})).status).toBe(200);
+        expect((await post("sign-out", { sessionId: null })).status).toBe(200);
+        expect((await post("sign-out", { sessionId: "not-an-id" })).status).toBe(400);
+        expect((await post("switch", {})).status).toBe(400);
+
+        expect(calls).toEqual(["sign-out:null", "sign-out:null"]);
+    });
+
     it("refuses what is not a session id, and a step that does not exist", async () => {
         expect((await post("switch", { sessionId: "not-an-id" })).status).toBe(400);
         expect((await post("nope", {})).status).toBe(404);
@@ -84,6 +93,18 @@ describe("the browser's half", () => {
         expect(url).toBe("/api/account/device-accounts/list");
         expect(init.signal).toBeInstanceOf(AbortSignal);
         expect(answer.accounts).toHaveLength(1);
+    });
+
+    it("signs the active account out through the route as well", async () => {
+        const fetched = vi.fn(async () => Response.json({ value: { error: "refused" } }));
+        vi.stubGlobal("fetch", fetched);
+        const { signOut } = await import("@/lib/auth-client");
+
+        expect(await signOut()).toBe("refused");
+
+        const [url, init] = fetched.mock.calls[0] as unknown as [string, RequestInit];
+        expect(url).toBe("/api/account/device-accounts/sign-out");
+        expect(init.body).toBe("{}");
     });
 
     it("rejects when the server does not answer, so the switcher shows Try again", async () => {

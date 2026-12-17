@@ -48,6 +48,7 @@ vi.mock("@/app/(app)/chat/call-hold", async (importOriginal) => ({
 
 vi.mock("@/app/(app)/admin/settings/actions", () => ({ saveLegalContactAction: async () => ({}) }));
 
+const { holdReload } = await import("@/lib/reload-safety");
 const { UpdatesView } = await import("@/app/(app)/admin/updates/updates-view");
 const { SettingsView } = await import("@/app/(app)/admin/settings/settings-view");
 
@@ -153,6 +154,23 @@ describe("reloading onto the new build", () => {
         view();
         await act(async () => {
             await vi.advanceTimersByTimeAsync(15_000);
+        });
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for unsaved work, says so, and reloads once it is let go of", async () => {
+        const release = holdReload();
+        answeredBy = ["old", "new", "old", "new"];
+        const { container } = view();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(20_000);
+        });
+        expect(reload).not.toHaveBeenCalled();
+        expect(container.textContent).toContain("Something on this page is not finished or not saved");
+
+        release();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(3_000);
         });
         expect(reload).toHaveBeenCalledTimes(1);
     });

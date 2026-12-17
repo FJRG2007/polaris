@@ -5,11 +5,13 @@
  * ongoing call. The media server carries the call, and the dashboard only
  * keeps the seats. What is pinned here is the client half of riding out a
  * dashboard that is gone for a minute and a half: the beat goes to a stable
- * route and never hangs, and a stream the browser gave up on is opened again.
+ * route and never hangs, and the stream is asked for often enough. The hook that
+ * does both is driven in `call-hook-rides-out-update.test.tsx`.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { keepSeat, streamRetryDelay } from "@/app/(app)/chat/call-seat";
+import { keepSeat } from "@/app/(app)/chat/call-seat";
+import { streamRetryDelay } from "@/app/(app)/chat/call-stream";
 
 afterEach(() => {
     vi.unstubAllGlobals();

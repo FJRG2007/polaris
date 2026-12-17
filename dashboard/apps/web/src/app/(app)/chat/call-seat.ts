@@ -60,26 +60,74 @@ class SeatError extends Error {
     }
 }
 
+/** Whether the server said the seat is gone, as opposed to not answering. */
+function seatRefused(caught: unknown): boolean {
+    return caught instanceof SeatError && caught.status === 410;
+}
+
+/** A call this tab took a seat in. `displaced` is written as the call is let go
+ *  of, and says the seat went to another device rather than being given back. */
+export interface CarriedCall {
+    readonly meetingId: string;
+    displaced: boolean;
+}
+
+/** What this tab is to a call it took a seat in, at the moment of asking. */
+export type SeatStanding = "carrying" | "left" | "displaced";
+
+/**
+ * How asking for a closed seat again went. "refused" is the server saying no,
+ * and the only answer that ends a call; "unanswered" is a dashboard that is
+ * away, which says nothing about the seat; "released" is the tab having let go
+ * of the call meanwhile.
+ */
+export type SeatRetake = "held" | "refused" | "unanswered" | "released";
+
+/**
+ * Take back a seat that was closed under a tab still in the call.
+ *
+ * The server tells a call that ended and a moderator's removal apart from a
+ * sweep, but not a hang-up: a row closed by leaving is reopened like any other.
+ * So somebody who hangs up while this is on its way has the seat given back
+ * again, unless it is another device that is sitting in it.
+ */
+export async function takeSeatBack(
+    meetingId: string,
+    voice: VoiceState,
+    standing: () => SeatStanding
+): Promise<SeatRetake> {
+    if (standing() !== "carrying") return "released";
+    let answer: SeatRetake = "held";
+    try {
+        await keepSeat(meetingId, voice, true);
+    } catch (caught) {
+        answer = seatRefused(caught) ? "refused" : "unanswered";
+    }
+    const now = standing();
+    if (now === "carrying") return answer;
+    if (now === "left" && answer !== "refused") await leaveSeat(meetingId);
+    return "released";
+}
+
 /**
  * Keep the seat, and take it back if it was closed under a tab still in the call.
  *
  * A 410 means the row has `leftAt` set while this browser is still carrying the
  * call - a reload whose departure arrived after the new page joined, a sweep
  * while the machine slept. Giving up on the beat there left the room on the
- * media server and the roster saying the person had gone. Asked again once,
- * saying so, and only while the call is still this tab's (`still`), so a beat
- * in flight as somebody hangs up never puts them back.
+ * media server and the roster saying the person had gone. Never rejects: a beat
+ * nobody answered is "unanswered", and the next one asks again.
  */
 export async function holdSeat(
     meetingId: string,
     voice: VoiceState,
-    still: () => boolean
-): Promise<void> {
+    standing: () => SeatStanding
+): Promise<"kept" | SeatRetake> {
     try {
         await keepSeat(meetingId, voice);
+        return "kept";
     } catch (caught) {
-        if (!(caught instanceof SeatError) || caught.status !== 410 || !still()) throw caught;
-        await keepSeat(meetingId, voice, true);
+        return seatRefused(caught) ? takeSeatBack(meetingId, voice, standing) : "unanswered";
     }
 }
 
@@ -90,14 +138,4 @@ export function leaveSeat(meetingId: string): Promise<boolean> {
         (response) => response.ok,
         () => false
     );
-}
-
-/**
- * How long to wait before opening the call's stream again, after the browser
- * gave up on it (it answered with something that was not a stream, as an edge
- * does while an update rolls over). Grows to a ceiling, so a dashboard that is
- * away for a minute and a half is asked about twenty times, not hundreds.
- */
-export function streamRetryDelay(tries: number): number {
-    return Math.min(1_000 * 2 ** Math.max(0, tries), 8_000);
 }

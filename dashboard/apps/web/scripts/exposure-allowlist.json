@@ -29,6 +29,7 @@
     "dashboard/apps/web/src/app/(public)/legal/privacy/page.tsx": "public legal text",
     "dashboard/apps/web/src/app/(public)/legal/terms/page.tsx": "public legal text",
     "dashboard/apps/web/src/app/api/account-recovery/status/route.ts": "recovery page polls with its own ticket; no session exists yet",
+    "dashboard/apps/web/src/app/api/account/device-accounts/[op]/route.ts": "account switcher, also used once the session has ended: only accounts this browser holds a signed cookie for, same-origin only",
     "dashboard/apps/web/src/app/api/agents/native/bundle/route.ts": "public build artifact with a digest header; no secret in it",
     "dashboard/apps/web/src/app/api/agents/runtime/bundle/route.ts": "public build artifact with a digest header; no secret in it",
     "dashboard/apps/web/src/app/api/alerts/[id]/[token]/route.ts": "alert publish address: the address secret is the credential (resolveAddress)",
