@@ -1,4 +1,4 @@
-# BUG-0415: Saved Wi-Fi that failed to apply is never applied again
+# BUG-0419: Saved Wi-Fi that failed to apply is never applied again
 
 - Area: Router; UniFi
 - Status: Fixed, unverified on the reporter's router
