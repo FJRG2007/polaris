@@ -68,7 +68,10 @@ export function NetworksPanel({
     const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
     const [applying, setApplying] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
-    const [legNote, setLegNote] = useState<{ state: Exclude<LegOutcome, "none" | "applied">; names: string } | null>(null);
+    const [legNote, setLegNote] = useState<{
+        state: Exclude<LegOutcome, "none" | "applied">;
+        names: string;
+    } | null>(null);
     const [finding, setFinding] = useState(false);
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
@@ -214,13 +217,13 @@ export function NetworksPanel({
                 answer.result.wifiPending
                     ? { tone: "danger", text: t("equipment.wifiPending") }
                     : answer.result.wifiFailed.length
-                    ? {
-                          tone: "danger",
-                          text: t("equipment.wifiFailed", {
-                              names: answer.result.wifiFailed.join(", ")
-                          })
-                      }
-                    : { tone: "success", text: t("equipment.applied") }
+                      ? {
+                            tone: "danger",
+                            text: t("equipment.wifiFailed", {
+                                names: answer.result.wifiFailed.join(", ")
+                            })
+                        }
+                      : { tone: "success", text: t("equipment.applied") }
             );
         } catch {
             setNotice({ tone: "danger", text: t("errors.generic") });
@@ -322,7 +325,9 @@ export function NetworksPanel({
                                 </span>
                             ) : null}
                             {!network.internet ? <ui.Badge>{t("noInternet")}</ui.Badge> : null}
-                            {network.portal ? <ui.Badge variant="primary">{t("portal.badge")}</ui.Badge> : null}
+                            {network.portal ? (
+                                <ui.Badge variant="primary">{t("portal.badge")}</ui.Badge>
+                            ) : null}
                             <div className="ms-auto flex shrink-0 flex-wrap gap-1">
                                 {network.portal ? (
                                     <ui.Button
@@ -413,9 +418,7 @@ export function NetworksPanel({
             {reaching && plan ? (
                 <fieldset className="flex min-w-0 flex-col gap-2">
                     <legend className="text-sm font-medium">{t("equipment.serverPort")}</legend>
-                    <p className="text-xs text-muted-foreground">
-                        {t("equipment.serverPortHint")}
-                    </p>
+                    <p className="text-xs text-muted-foreground">{t("equipment.serverPortHint")}</p>
                     {!plan.serverPort ? (
                         <p className="text-xs text-warning">{t("equipment.serverPortMissing")}</p>
                     ) : null}
@@ -443,7 +446,9 @@ export function NetworksPanel({
                             onClick={() => void findServerPort()}
                         >
                             <Search className="size-4" aria-hidden />
-                            {finding ? t("equipment.serverPortFinding") : t("equipment.serverPortFind")}
+                            {finding
+                                ? t("equipment.serverPortFinding")
+                                : t("equipment.serverPortFind")}
                         </ui.Button>
                         {found ? (
                             <span className="text-xs text-muted-foreground">

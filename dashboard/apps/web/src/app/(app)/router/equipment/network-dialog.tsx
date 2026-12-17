@@ -401,7 +401,9 @@ export function NetworkDialog({
                                         label={t("equipment.accessPorts")}
                                         hint={
                                             accessPorts.length >= MAX_PLAN_PORTS
-                                                ? t("equipment.portsFull", { count: MAX_PLAN_PORTS })
+                                                ? t("equipment.portsFull", {
+                                                      count: MAX_PLAN_PORTS
+                                                  })
                                                 : t("equipment.accessPortsHint")
                                         }
                                     >

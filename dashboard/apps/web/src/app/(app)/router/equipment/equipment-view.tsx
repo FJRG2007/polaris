@@ -428,11 +428,7 @@ function EquipmentCard({
                 ) : reading.ok ? (
                     reading.reading.kind === "routeros" ? (
                         <>
-                            <RouterBody
-                                routerId={item.id}
-                                status={reading.reading.status}
-                                t={t}
-                            />
+                            <RouterBody routerId={item.id} status={reading.reading.status} t={t} />
                         </>
                     ) : (
                         <UnifiStatusView status={reading.reading.status} t={t} />
@@ -478,7 +474,15 @@ function Stat({
 }
 
 /** The router: its figures, its front panel, its lines and its networks, each read for itself. */
-function RouterBody({ routerId, status, t }: { routerId: string; status: RosStatus; t: Translate }) {
+function RouterBody({
+    routerId,
+    status,
+    t
+}: {
+    routerId: string;
+    status: RosStatus;
+    t: Translate;
+}) {
     const wan = useVpnRead(
         `router:equipment:wan:${routerId}`,
         () => actions.readWanPlanAction({ id: routerId }),
@@ -622,7 +626,10 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                         ))}
                     </ul>
                 )}
-                <ShowMore remaining={status.devices.length - devices.visible} onMore={devices.more} />
+                <ShowMore
+                    remaining={status.devices.length - devices.visible}
+                    onMore={devices.more}
+                />
             </section>
             <section className="flex min-w-0 flex-col gap-2">
                 <h3 className="text-sm font-medium">{t("equipment.wifiNetworks")}</h3>

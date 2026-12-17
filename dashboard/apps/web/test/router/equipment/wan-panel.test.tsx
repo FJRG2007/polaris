@@ -42,7 +42,9 @@ const STATUS = {
 
 describe("WanPanel", () => {
     it("lists detected lines with their state instead of an empty state", async () => {
-        render(<WanPanel routerId="r1" status={STATUS} uses={portRoles(null, [])} />, { wrapper: MessagesWrapper });
+        render(<WanPanel routerId="r1" status={STATUS} uses={portRoles(null, [])} />, {
+            wrapper: MessagesWrapper
+        });
         expect(await screen.findByText("ether2")).toBeTruthy();
         expect(screen.getByText("In use")).toBeTruthy();
         expect(screen.getByText("Stopped")).toBeTruthy();
@@ -51,7 +53,9 @@ describe("WanPanel", () => {
     });
 
     it("manages a detected line on its own port", async () => {
-        render(<WanPanel routerId="r1" status={STATUS} uses={portRoles(null, [])} />, { wrapper: MessagesWrapper });
+        render(<WanPanel routerId="r1" status={STATUS} uses={portRoles(null, [])} />, {
+            wrapper: MessagesWrapper
+        });
         const buttons = await screen.findAllByRole("button", { name: "Manage this line" });
         fireEvent.click(buttons[0]!);
         await waitFor(() => expect(screen.getByText("Apply")).toBeTruthy());

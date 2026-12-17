@@ -105,7 +105,10 @@ export function PortFilterBar({
                     options={[
                         { value: "all", label: t("equipment.filterAnyUse") },
                         { value: "free", label: t("carriesNothing") },
-                        ...uses.map((use) => ({ value: use, label: t(`equipment.portRoles.${use}`) }))
+                        ...uses.map((use) => ({
+                            value: use,
+                            label: t(`equipment.portRoles.${use}`)
+                        }))
                     ]}
                 />
                 {vlans.length > 0 ? (
@@ -138,7 +141,10 @@ export function PortFilterBar({
 
 /** The first page of a list and the button for the next: `visible` is how many to draw. */
 export function useVisible(resetKey: unknown, step = PORT_PAGE) {
-    const [grown, setGrown] = useState<{ key: unknown; extra: number }>({ key: resetKey, extra: 0 });
+    const [grown, setGrown] = useState<{ key: unknown; extra: number }>({
+        key: resetKey,
+        extra: 0
+    });
     const extra = grown.key === resetKey ? grown.extra : 0;
     return {
         visible: step + extra,
@@ -157,13 +163,7 @@ export function CutNote({ shown, total }: { shown: number; total: number }) {
     );
 }
 
-export function ShowMore({
-    remaining,
-    onMore
-}: {
-    remaining: number;
-    onMore: () => void;
-}) {
+export function ShowMore({ remaining, onMore }: { remaining: number; onMore: () => void }) {
     const t = useTranslations("router");
     if (remaining <= 0) return null;
     return (

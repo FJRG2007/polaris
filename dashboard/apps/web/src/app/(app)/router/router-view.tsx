@@ -883,7 +883,13 @@ function PortTable({
                 />
             ) : null}
             <Table
-                head={[t("port"), t("linkCol"), t("addressesCol"), t("carriesCol"), t("trafficCol")]}
+                head={[
+                    t("port"),
+                    t("linkCol"),
+                    t("addressesCol"),
+                    t("carriesCol"),
+                    t("trafficCol")
+                ]}
                 minWidth="min-w-[44rem]"
             >
                 {rows.map((port) => (
@@ -948,9 +954,7 @@ function PortRow({
             </td>
             <td className="py-2 pe-3">
                 {riding.length === 0 ? (
-                    <span className="text-xs text-muted-foreground">
-                        {t("carriesNothing")}
-                    </span>
+                    <span className="text-xs text-muted-foreground">{t("carriesNothing")}</span>
                 ) : (
                     <ul className="flex flex-col gap-1">
                         {riding.map((link) => (
@@ -958,10 +962,7 @@ function PortRow({
                                 key={`${link.kind}-${link.key}`}
                                 className="flex min-w-0 items-center gap-2 text-xs"
                             >
-                                <span
-                                    className="min-w-0 truncate"
-                                    title={whoIs(t, link)}
-                                >
+                                <span className="min-w-0 truncate" title={whoIs(t, link)}>
                                     {link.kind === "line"
                                         ? t("roleLine", { n: link.name })
                                         : t("roleNetwork", { name: link.name })}

@@ -79,7 +79,9 @@ function Faceplate({
     );
     const placed = layout ? placePorts(layout) : null;
     const cells = new Map(placed?.ports.map((one) => [one.name, one]));
-    const ordered = placed ? placed.ports.map((one) => ports.find((p) => p.name === one.name)!) : ports;
+    const ordered = placed
+        ? placed.ports.map((one) => ports.find((p) => p.name === one.name)!)
+        : ports;
     const list = (children: ReactNode) =>
         placed && layout ? (
             <div className="min-w-0 overflow-x-auto overscroll-x-contain pb-1">
@@ -186,9 +188,7 @@ function PortTile({
                 {state}
             </span>
             <span className="flex h-[1.125rem] min-w-0">
-                {role ? (
-                    <ui.Badge variant={ROLE_VARIANT[role]}>{roleName}</ui.Badge>
-                ) : null}
+                {role ? <ui.Badge variant={ROLE_VARIANT[role]}>{roleName}</ui.Badge> : null}
             </span>
         </>
     );
@@ -224,7 +224,6 @@ function PortTile({
             )}
         </li>
     );
-
 }
 
 /** Past a faceplate's worth: search and filters over every port, listed under their switch. */
@@ -275,7 +274,10 @@ function PortBrowser({
                 total={entries.length}
             />
             {onToggle && selected.length ? (
-                <p className="min-w-0 truncate text-xs text-muted-foreground" title={selected.join(", ")}>
+                <p
+                    className="min-w-0 truncate text-xs text-muted-foreground"
+                    title={selected.join(", ")}
+                >
                     {t("equipment.portsPicked", { count: selected.length })}: {selected.join(", ")}
                 </p>
             ) : null}
@@ -288,7 +290,9 @@ function PortBrowser({
                         title={named(group.key)}
                         label={label}
                         open={open.has(group.key)}
-                        onOpenChange={(open) => setToggled((now) => ({ ...now, [group.key]: open }))}
+                        onOpenChange={(open) =>
+                            setToggled((now) => ({ ...now, [group.key]: open }))
+                        }
                         entries={group.ports}
                         resetKey={resetKey}
                         showTitle={groups.length > 1}
@@ -346,10 +350,15 @@ function PortGroupSection({
                     onClick={() => onOpenChange(!open)}
                 >
                     <ChevronDown
-                        className={ui.cn("size-4 shrink-0 transition-transform", !open && "-rotate-90 rtl:rotate-90")}
+                        className={ui.cn(
+                            "size-4 shrink-0 transition-transform",
+                            !open && "-rotate-90 rtl:rotate-90"
+                        )}
                         aria-hidden
                     />
-                    <span className="min-w-0 truncate font-mono" title={title}>{title}</span>
+                    <span className="min-w-0 truncate font-mono" title={title}>
+                        {title}
+                    </span>
                     <span className="shrink-0 text-xs font-normal text-muted-foreground">
                         {t("equipment.portsConnected", { connected: up, total: entries.length })}
                     </span>

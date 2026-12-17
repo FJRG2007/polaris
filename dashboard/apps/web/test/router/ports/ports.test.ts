@@ -80,10 +80,12 @@ describe("port search and filters on 5000 ports", () => {
                 .filter(({ key }) => open(list).has(key))
                 .reduce((sum, group) => sum + Math.min(group.ports.length, scale.PORT_PAGE), 0);
         expect([...open(ports)]).toEqual(["sw1"]);
-        expect(drawn(scale.filterPorts(ports, { ...scale.NO_FILTER, link: "up" }))).toBeLessThanOrEqual(
-            scale.PORT_PAGE
+        expect(
+            drawn(scale.filterPorts(ports, { ...scale.NO_FILTER, link: "up" }))
+        ).toBeLessThanOrEqual(scale.PORT_PAGE);
+        expect(open(scale.filterPorts(ports, { ...scale.NO_FILTER, text: "ether12" })).size).toBe(
+            50
         );
-        expect(open(scale.filterPorts(ports, { ...scale.NO_FILTER, text: "ether12" })).size).toBe(50);
         expect(open(ports, { sw1: false, sw9: true }).has("sw9")).toBe(true);
         expect(open(ports, { sw1: false }).has("sw1")).toBe(false);
         // Folded before, alone now: no header is drawn to unfold it with.
@@ -94,7 +96,11 @@ describe("port search and filters on 5000 ports", () => {
     it("narrows by link, role and VLAN, and the facets compose", () => {
         const down = scale.filterPorts(ports, { ...scale.NO_FILTER, link: "down" });
         expect(down).toHaveLength(1000);
-        const trunkDown = scale.filterPorts(ports, { ...scale.NO_FILTER, link: "down", use: "trunk" });
+        const trunkDown = scale.filterPorts(ports, {
+            ...scale.NO_FILTER,
+            link: "down",
+            use: "trunk"
+        });
         expect(trunkDown.length).toBeGreaterThan(0);
         expect(trunkDown.every((one) => one.up === false && one.use === "trunk")).toBe(true);
         const oneSwitch = scale.filterPorts(ports, { ...scale.NO_FILTER, vlan: 105, use: "free" });
@@ -135,12 +141,23 @@ describe("port search and filters on 5000 ports", () => {
 });
 
 describe("a home router", () => {
-    const home = scale.entriesOf(["ether1", "ether2", "ether3", "ether4", "ether5", "ether6", "ether7", "ether8"]);
+    const home = scale.entriesOf([
+        "ether1",
+        "ether2",
+        "ether3",
+        "ether4",
+        "ether5",
+        "ether6",
+        "ether7",
+        "ether8"
+    ]);
 
     it("has no switch to group by and keeps its order", () => {
         expect(scale.deviceOf("ether3")).toBeNull();
         expect(scale.groupPorts(home)).toHaveLength(1);
-        expect(scale.recommendedFirst(home).map((one) => one.name)).toEqual(home.map((one) => one.name));
+        expect(scale.recommendedFirst(home).map((one) => one.name)).toEqual(
+            home.map((one) => one.name)
+        );
         expect(scale.pageOf(home, null).next).toBeNull();
     });
 
@@ -221,7 +238,10 @@ describe("reads stay bounded and linear", () => {
     it("cuts a Linux reading only for the screen, keeps the plan's ports and says the total", () => {
         const total = scale.MAX_PORTS + 20;
         const last = `eth${total - 1}`;
-        const links = Array.from({ length: total }, (_, at) => ({ ifname: `eth${at}`, operstate: "UP" }));
+        const links = Array.from({ length: total }, (_, at) => ({
+            ifname: `eth${at}`,
+            operstate: "UP"
+        }));
         const addresses = [{ ifname: last, addr_info: [{ local: "198.51.100.7", prefixlen: 24 }] }];
         const whole = readProbe(
             [
@@ -239,7 +259,9 @@ describe("reads stay bounded and linear", () => {
         expect(sent.ports).toHaveLength(scale.MAX_PORTS + 1);
         expect(sent.ports.at(-1)?.name).toBe(last);
         expect(sent.portTotal).toBe(total);
-        expect(boundedReading({ ...whole, ports: whole.ports.slice(0, 8) }, []).portTotal).toBeUndefined();
+        expect(
+            boundedReading({ ...whole, ports: whole.ports.slice(0, 8) }, []).portTotal
+        ).toBeUndefined();
         // A port past the cut still trips the check that keeps the login address.
         const lan = { interface: last, vlan: null, cidr: "10.9.0.0/24", address: "10.9.0.1" };
         const plan = { wans: [], lans: [lan], forwards: [] } as never;
@@ -249,7 +271,10 @@ describe("reads stay bounded and linear", () => {
     it("counts every device and Wi-Fi of a controller and names each Wi-Fi's network", async () => {
         const many = (count: number, of: (at: number) => object) =>
             Array.from({ length: count }, (_, at) => of(at));
-        const networks = many(unifi.MAX_UNIFI_NETWORKS + 10, (at) => ({ _id: `n${at}`, name: `Net ${at}` }));
+        const networks = many(unifi.MAX_UNIFI_NETWORKS + 10, (at) => ({
+            _id: `n${at}`,
+            name: `Net ${at}`
+        }));
         const last = `n${networks.length - 1}`;
         const status = await unifi.fetchUnifiStatus({
             unifiOs: false,
@@ -274,11 +299,16 @@ describe("a stack's port names in a plan", () => {
         const port = wanSchema.shape.interface;
         for (const name of ["ether1", "sw2/ether5", "2:ether5", "1/1/5", "sfp-sfpplus1"]) {
             expect(port.safeParse(name).success).toBe(true);
-            expect(networkPlanSchema.safeParse({ trunkPorts: [name], serverPort: name, networks: [] }).success).toBe(true);
+            expect(
+                networkPlanSchema.safeParse({ trunkPorts: [name], serverPort: name, networks: [] })
+                    .success
+            ).toBe(true);
         }
         for (const name of ["", "a,b", "a b", 'a"b', "/ether1", "!ether1", "a;b", "a$b"])
             expect(port.safeParse(name).success).toBe(false);
         const names = Array.from({ length: MAX_PLAN_PORTS + 1 }, (_, at) => `ether${at}`);
-        expect(networkPlanSchema.safeParse({ trunkPorts: names, networks: [] }).success).toBe(false);
+        expect(networkPlanSchema.safeParse({ trunkPorts: names, networks: [] }).success).toBe(
+            false
+        );
     });
 });

@@ -249,11 +249,17 @@ export function WanPanel({
                                                             index,
                                                             value === "static"
                                                                 ? { addressing: "static" }
-                                                                : { addressing: "dhcp", gateway: null }
+                                                                : {
+                                                                      addressing: "dhcp",
+                                                                      gateway: null
+                                                                  }
                                                         )
                                                     }
                                                     options={[
-                                                        { value: "dhcp", label: t("equipment.dhcpLabel") },
+                                                        {
+                                                            value: "dhcp",
+                                                            label: t("equipment.dhcpLabel")
+                                                        },
                                                         {
                                                             value: "static",
                                                             label: t("equipment.staticGateway")
@@ -279,7 +285,10 @@ export function WanPanel({
                                                     />
                                                 </Field>
                                             ) : (
-                                                <Field id={`wan-gw-${line.id}`} label={t("lineGateway")}>
+                                                <Field
+                                                    id={`wan-gw-${line.id}`}
+                                                    label={t("lineGateway")}
+                                                >
                                                     <span className="truncate py-1.5 font-mono text-sm text-muted-foreground">
                                                         {live?.gateway ?? "-"}
                                                     </span>
@@ -311,7 +320,9 @@ export function WanPanel({
                                                         aria-label={t("equipment.weight")}
                                                         value={String(line.weight)}
                                                         onValueChange={(value) =>
-                                                            edit(index, { weight: Number(value) || 1 })
+                                                            edit(index, {
+                                                                weight: Number(value) || 1
+                                                            })
                                                         }
                                                         options={WEIGHTS}
                                                     />
@@ -330,12 +341,19 @@ export function WanPanel({
                                                     className="font-mono"
                                                     inputMode="numeric"
                                                     placeholder={String(index + 1)}
-                                                    value={line.distance === null ? "" : String(line.distance)}
+                                                    value={
+                                                        line.distance === null
+                                                            ? ""
+                                                            : String(line.distance)
+                                                    }
                                                     onChange={(event) =>
                                                         edit(index, {
                                                             distance:
                                                                 Number(
-                                                                    event.target.value.replace(/\D/g, "")
+                                                                    event.target.value.replace(
+                                                                        /\D/g,
+                                                                        ""
+                                                                    )
                                                                 ) || null
                                                         })
                                                     }
@@ -366,9 +384,18 @@ export function WanPanel({
                                                             })
                                                         }
                                                         options={[
-                                                            { value: "keep", label: t("equipment.peerDnsKeep") },
-                                                            { value: "yes", label: t("equipment.peerDnsYes") },
-                                                            { value: "no", label: t("equipment.peerDnsNo") }
+                                                            {
+                                                                value: "keep",
+                                                                label: t("equipment.peerDnsKeep")
+                                                            },
+                                                            {
+                                                                value: "yes",
+                                                                label: t("equipment.peerDnsYes")
+                                                            },
+                                                            {
+                                                                value: "no",
+                                                                label: t("equipment.peerDnsNo")
+                                                            }
                                                         ]}
                                                     />
                                                 </Field>
@@ -377,7 +404,9 @@ export function WanPanel({
                                                 <ui.Checkbox
                                                     checked={line.clampMss}
                                                     onChange={(event) =>
-                                                        edit(index, { clampMss: event.target.checked })
+                                                        edit(index, {
+                                                            clampMss: event.target.checked
+                                                        })
                                                     }
                                                 />
                                                 <span className="min-w-0">
@@ -413,7 +442,8 @@ export function WanPanel({
                                                     title={t("moveDown")}
                                                     aria-disabled={index === plan.lines.length - 1}
                                                     onClick={() =>
-                                                        index < plan.lines.length - 1 && move(index, 1)
+                                                        index < plan.lines.length - 1 &&
+                                                        move(index, 1)
                                                     }
                                                 >
                                                     <ArrowDown className="size-4" aria-hidden />
@@ -425,7 +455,9 @@ export function WanPanel({
                                                     title={t("remove")}
                                                     onClick={() =>
                                                         change(
-                                                            plan.lines.filter((one) => one.id !== line.id)
+                                                            plan.lines.filter(
+                                                                (one) => one.id !== line.id
+                                                            )
                                                         )
                                                     }
                                                 >
@@ -448,7 +480,9 @@ export function WanPanel({
                                     <span className="font-mono font-medium">{wan.interface}</span>
                                     <span
                                         className="min-w-0 truncate font-mono text-xs text-muted-foreground"
-                                        title={[wan.address, wan.gateway].filter(Boolean).join(" -> ")}
+                                        title={[wan.address, wan.gateway]
+                                            .filter(Boolean)
+                                            .join(" -> ")}
                                     >
                                         {[wan.address, wan.gateway].filter(Boolean).join(" -> ")}
                                     </span>

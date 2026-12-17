@@ -115,10 +115,7 @@ export function PortMultiSelect({
     "aria-label": string;
 }) {
     const options = usePortOptions(ports);
-    const labels = useMemo(
-        () => Object.fromEntries(values.map((name) => [name, name])),
-        [values]
-    );
+    const labels = useMemo(() => Object.fromEntries(values.map((name) => [name, name])), [values]);
     return (
         <ui.AsyncMultiSelect<PortEntry>
             {...options}

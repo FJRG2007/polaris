@@ -45,7 +45,12 @@ export interface PortFilter {
 export const NO_FILTER: PortFilter = { text: "", link: "all", use: "all", vlan: null };
 
 export function isFiltering(filter: PortFilter): boolean {
-    return filter.text.trim() !== "" || filter.link !== "all" || filter.use !== "all" || filter.vlan !== null;
+    return (
+        filter.text.trim() !== "" ||
+        filter.link !== "all" ||
+        filter.use !== "all" ||
+        filter.vlan !== null
+    );
 }
 
 /**
