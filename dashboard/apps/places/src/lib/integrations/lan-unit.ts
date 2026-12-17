@@ -1,6 +1,7 @@
 /**
  * Where a unit on the local network is: an address somebody typed, or every
- * address on this server's own subnet to look through.
+ * address on this server's own subnet and on every network it holds a leg on
+ * to look through.
  *
  * Shared by the drivers that speak UDP to units on the LAN (Gree, Philips). A
  * subnet is looked through one address at a time because a broadcast from the
