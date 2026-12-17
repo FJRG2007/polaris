@@ -146,8 +146,8 @@ describe("restricting a device", () => {
             .map((one) => JSON.parse(one.body ?? "{}") as Record<string, string>);
         expect(ranges.map((one) => one.address)).toEqual([
             "10.0.0.0/8", // enigma:allow-private-value - RFC 1918 range
-            "172.16.0.0/12",
-            "192.168.0.0/16"
+            "172.16.0.0/12", // enigma:allow-private-value - RFC 1918 range
+            "192.168.0.0/16" // enigma:allow-private-value - RFC 1918 range
         ]);
         expect(ranges.every((one) => one.list === "polaris-private")).toBe(true);
         // Past midnight: the evening, and the morning after, each its own rule.
