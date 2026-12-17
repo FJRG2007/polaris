@@ -48,3 +48,12 @@ Wi-Fi name stayed "Home automation" after the network was renamed.
   the change), `plan-draft.test.tsx` (save applies).
 - `cargo test packages::` in `crates/polaris-hostd`.
 - Not exercised against a real controller or MikroTik.
+
+## Kept from happening again
+
+- A controller's own hidden records (`attr_hidden_id`) are never used as the
+  model for a new one; tests start from a controller with only its hidden Wi-Fi.
+- A probe for a tool installed on first use must be a file only that package
+  ships, never a path the base image already has under another name.
+- A form's button does what it says: no change waits in the browser for a
+  second button somewhere else on the page.
