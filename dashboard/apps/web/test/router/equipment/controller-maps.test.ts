@@ -118,7 +118,7 @@ describe("a controller Polaris runs that is not on the list yet", () => {
     const run = async (wifi: boolean) => {
         const transport = lan();
         const router = await service.addEquipment(
-            deviceInput("routeros", "192.168.88.1"),
+            deviceInput("routeros", "192.168.88.1"), // enigma:allow-private-value - RouterOS factory default address
             transport
         );
         settings.set(
