@@ -21,8 +21,8 @@ import { currentAccount } from "@/lib/account-marker";
 
 export const STILL_CACHE = "polaris-drive-stills";
 
-/** Frames kept. A frame is webp at tile size, a few kilobytes, so this is
- *  single-digit megabytes. */
+/** Frames kept. A frame is webp or jpeg at tile size, a few kilobytes, so
+ *  this is single-digit megabytes. */
 const MAX_ENTRIES = 500;
 
 /** The largest single frame worth keeping. */
@@ -32,7 +32,8 @@ const MAX_BYTES = 64 * 1024;
  *  for at most this long, and only on a device the account was used on. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Writes between sweeps of the oldest entries. */
+/** Writes between sweeps of the oldest entries, the first of a page included: a
+ *  visit that keeps only a few frames must not be one that never sweeps. */
 const SWEEP_EVERY = 20;
 
 let writes = 0;
@@ -80,10 +81,15 @@ export async function readStoredStill(id: string): Promise<string | null> {
     }
 }
 
+/** Whether a frame is small enough to keep. */
+export function storableStill(still: string): boolean {
+    return still.length <= MAX_BYTES;
+}
+
 /** Keep a frame. Fire and forget; a failure keeps nothing. */
 export async function writeStoredStill(id: string, still: string): Promise<void> {
     const request = storedStillRequest(id);
-    if (!request || still.length > MAX_BYTES) return;
+    if (!request || !storableStill(still)) return;
     try {
         const cache = await open();
         if (!cache) return;
@@ -92,7 +98,7 @@ export async function writeStoredStill(id: string, still: string): Promise<void>
             new Response(still, { headers: { "x-stored-at": String(Date.now()) } })
         );
         writes += 1;
-        if (writes % SWEEP_EVERY === 0) await sweep(cache);
+        if (writes % SWEEP_EVERY === 1) await sweep(cache);
     } catch {
         // Nothing kept; the memory layer still has it.
     }
@@ -103,7 +109,7 @@ async function sweep(cache: Cache): Promise<void> {
     const keys = await cache.keys();
     const over = Math.max(0, keys.length - MAX_ENTRIES);
     for (const request of keys.slice(0, over)) await cache.delete(request);
-    for (const request of keys.slice(over, over + 25)) {
+    for (const request of keys.slice(over)) {
         const found = await cache.match(request);
         const at = Number(found?.headers.get("x-stored-at"));
         if (Number.isFinite(at) && Date.now() - at <= MAX_AGE_MS) break;

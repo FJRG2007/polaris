@@ -125,7 +125,10 @@ describe("a range of a drive file", () => {
 
     it("honors If-Range while the file is the one the player holds", async () => {
         const first = await play();
-        const same = await play({ range: "bytes=10-19", "if-range": first.headers.get("etag") ?? "" });
+        const same = await play({
+            range: "bytes=10-19",
+            "if-range": first.headers.get("etag") ?? ""
+        });
         expect(same.status).toBe(206);
         const dated = await play({
             range: "bytes=10-19",
@@ -138,6 +141,29 @@ describe("a range of a drive file", () => {
         const answer = await play({ range: "bytes=10-19", "if-range": '"old"' });
         expect(answer.status).toBe(200);
         expect(await bodyOf(answer)).toEqual(BYTES);
+    });
+
+    it("never lets a browser reuse an answer without asking", async () => {
+        const whole = await play();
+        const part = await play({ range: "bytes=10-19" });
+        expect(whole.headers.get("cache-control")).toBe("private, no-cache");
+        expect(part.headers.get("cache-control")).toBe("private, no-cache");
+    });
+
+    it("gives the new file to a player resuming one replaced a moment ago", async () => {
+        const first = await play({ range: "bytes=0-" });
+        stat.mockResolvedValueOnce({
+            kind: "file",
+            size: 1000n,
+            modifiedAt: new Date("2026-12-02T10:00:00.000Z"),
+            mime: "video/mp4"
+        });
+        const answer = await play({
+            range: "bytes=10-19",
+            "if-range": first.headers.get("etag") ?? ""
+        });
+        expect(answer.status).toBe(200);
+        expect(answer.headers.get("etag")).not.toBe(first.headers.get("etag"));
     });
 
     it("does not wait for the record of a seek before opening the file", async () => {

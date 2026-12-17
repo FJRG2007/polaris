@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     cachedStill,
     dropStills,
+    encodeStill,
     loseInterest,
     pictureArrived,
     rememberPicture,
@@ -20,6 +21,17 @@ const key = (name: string, version = "1-10") => stillKey(`/api/drive/download?p=
 beforeEach(() => {
     dropStills();
     vi.useRealTimers();
+});
+
+describe("the picture a still is written as", () => {
+    it("is webp, or jpeg where the browser answers webp with a png", () => {
+        const browser = (writes: readonly string[]) => ({
+            toDataURL: (type = "image/png") =>
+                `data:${writes.includes(type) ? type : "image/png"};base64,AAAA`
+        });
+        expect(encodeStill(browser(["image/webp", "image/jpeg"]))).toMatch(/^data:image\/webp/);
+        expect(encodeStill(browser(["image/jpeg"]))).toMatch(/^data:image\/jpeg/);
+    });
 });
 
 describe("a video's still", () => {

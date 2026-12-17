@@ -80,7 +80,7 @@ export async function GET(request: Request): Promise<Response> {
     try {
         // A seek reuses the stat of the request a moment before it: the access
         // checks above have already run for this one.
-        const stat = await recentStat(`${connectionId}\0${path}`, request.headers.has("range"), () =>
+        const stat = await recentStat(`${connectionId}\0${path}`, request.headers, () =>
             driver.stat(path)
         );
         if (stat.kind !== "file") return new Response("Not a file", { status: 400 });

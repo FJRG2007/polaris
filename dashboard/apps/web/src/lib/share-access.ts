@@ -32,6 +32,13 @@ export type ShareGate =
       }
     | { ok: false; status: number; reason: string };
 
+/** Who is asking for which share, as far as the access log knows them. */
+export interface ShareVisitor {
+    readonly share: NonNullable<ShareRecord>;
+    readonly ipHash: string | undefined;
+    readonly userAgentHash: string | undefined;
+}
+
 /** The status a refusal answers with: gone for a link that is off, unauthorized
  *  for one that wants an account, forbidden for the rest. */
 function denialStatus(reason: string): number {
@@ -45,8 +52,16 @@ function denialStatus(reason: string): number {
  * download path. On any failure the denial is logged (best-effort) with the given
  * action label and returned as a status/reason for the caller to shape into its
  * own response. Success does not log - each route records its own action.
+ *
+ * `alreadySpent` is how the download route lets a player finish the last download
+ * a cap allows: asked only when the link is used up, and a yes lifts the cap and
+ * nothing else - every other rule is then checked as for anybody.
  */
-export async function gateShareRequest(token: string, action: string): Promise<ShareGate> {
+export async function gateShareRequest(
+    token: string,
+    action: string,
+    alreadySpent?: (visitor: ShareVisitor) => boolean
+): Promise<ShareGate> {
     const share = await resolveShareByToken(token);
     if (!share) return { ok: false, status: 404, reason: "not_found" };
 
@@ -58,7 +73,14 @@ export async function gateShareRequest(token: string, action: string): Promise<S
         return { ok: false, status, reason };
     };
 
-    const checked = await checkShare(share, ip);
+    let checked = await checkShare(share, ip);
+    if (
+        !checked.ok &&
+        checked.reason === "exhausted" &&
+        alreadySpent?.({ share, ipHash, userAgentHash })
+    ) {
+        checked = await checkShare({ ...share, maxDownloads: null }, ip);
+    }
     if (!checked.ok) return deny(denialStatus(checked.reason), checked.reason);
 
     // Dymo IP-fraud gate (no-op unless the integration is enabled). Fails open.

@@ -64,6 +64,13 @@ export function stillKey(source: string, version: string): string {
     return `${version}|${source}`;
 }
 
+/** A drawn frame as an address. A browser that cannot write webp answers with a
+ *  png, which is many times the size, so that one is asked for a jpeg instead. */
+export function encodeStill(canvas: Pick<HTMLCanvasElement, "toDataURL">): string {
+    const webp = canvas.toDataURL("image/webp", 0.7);
+    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.7);
+}
+
 function fresh(entry: Held | undefined): entry is Held {
     if (!entry) return false;
     return Date.now() - entry.at < (entry.still === null ? GIVE_UP_MS : MAX_AGE_MS);

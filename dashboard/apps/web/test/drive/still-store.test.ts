@@ -27,9 +27,8 @@ class FakeCache {
 
 const stores = new Map<string, FakeCache>();
 
-const { STILL_CACHE, dropStoredStills, readStoredStill, writeStoredStill } = await import(
-    "@/lib/drive/still-store"
-);
+const { STILL_CACHE, dropStoredStills, readStoredStill, writeStoredStill } =
+    await import("@/lib/drive/still-store");
 const { stillFor } = await import("@/lib/drive/video-still");
 const { dropStills } = await import("@/lib/drive/video-still");
 
@@ -90,11 +89,29 @@ describe("frames kept on the device", () => {
     });
 
     it("are dropped oldest first once there are too many", async () => {
-        for (let index = 0; index < 540; index += 1) await writeStoredStill(`v|/${index}.mp4`, STILL);
+        for (let index = 0; index < 540; index += 1)
+            await writeStoredStill(`v|/${index}.mp4`, STILL);
         const kept = stores.get(STILL_CACHE)?.entries.size ?? 0;
         expect(kept).toBeLessThanOrEqual(520);
         expect(await readStoredStill("v|/0.mp4")).toBeNull();
         expect(await readStoredStill("v|/539.mp4")).toBe(STILL);
+    });
+
+    it("are swept by the first one a page keeps", async () => {
+        const cache = new FakeCache();
+        stores.set(STILL_CACHE, cache);
+        const stored = (url: string, at: number) =>
+            cache.put(
+                new Request(`https://polaris.test/${url}`),
+                new Response(STILL, { headers: { "x-stored-at": String(at) } })
+            );
+        for (let index = 0; index < 40; index += 1) await stored(`old-${index}`, 0);
+        for (let index = 0; index < 490; index += 1) await stored(`new-${index}`, Date.now());
+        vi.resetModules();
+        const page = await import("@/lib/drive/still-store");
+        await page.writeStoredStill("1-10|/a.mp4", STILL);
+        expect(cache.entries.size).toBe(491);
+        expect(await page.readStoredStill("1-10|/a.mp4")).toBe(STILL);
     });
 
     it("are all gone when the account is forgotten", async () => {
@@ -123,7 +140,10 @@ describe("frames kept on the device", () => {
 describe("a frame asked for with a store", () => {
     it("is read from the device without being drawn", async () => {
         const draw = vi.fn(async () => "data:image/webp;base64,NEW");
-        const got = await stillFor("k1", draw, { read: async () => STILL, write: async () => undefined });
+        const got = await stillFor("k1", draw, {
+            read: async () => STILL,
+            write: async () => undefined
+        });
         expect(got).toBe(STILL);
         expect(draw).not.toHaveBeenCalled();
     });

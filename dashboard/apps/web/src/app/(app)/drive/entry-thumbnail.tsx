@@ -32,10 +32,11 @@
 
 import { cn } from "@polaris/ui";
 import { useEffect, useRef, useState } from "react";
-import { readStoredStill, writeStoredStill } from "@/lib/drive/still-store";
+import { readStoredStill, storableStill, writeStoredStill } from "@/lib/drive/still-store";
 import { ENCRYPTED_SOURCE } from "./types";
 import {
     cachedStill,
+    encodeStill,
     loseInterest,
     pictureArrived,
     rememberPicture,
@@ -100,7 +101,7 @@ function drawFrame(source: string): Promise<string | null> {
                 canvas.height = Math.max(1, Math.round((video.videoHeight || 1) * scale));
                 try {
                     canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
-                    finish(canvas.toDataURL("image/webp", 0.7));
+                    finish(encodeStill(canvas));
                 } catch {
                     // A frame that cannot be read is a tile that keeps its icon.
                     finish(null);
@@ -242,7 +243,9 @@ export function EntryThumbnail({
                 : {
                       read: () => readStoredStill(frameId),
                       write: async (still: string) => {
-                          if (await mayKeep(source)) await writeStoredStill(frameId, still);
+                          if (storableStill(still) && (await mayKeep(source))) {
+                              await writeStoredStill(frameId, still);
+                          }
                       }
                   };
         void stillFor(frameId, () => drawFrame(source), store).then((still) => {

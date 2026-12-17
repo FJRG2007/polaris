@@ -42,7 +42,7 @@
   and forgotten when the account is forgotten (`forgetAccountTraces`). The same frames are also kept on the device in Cache
   Storage (`lib/drive/still-store.ts`, key: account, address, version), so a reload
   or a new tab does not redraw the folder: 500 frames, 64 KB each, 7 days, oldest
-  dropped first, cleared on sign-out and account switch, memory only on public
+  dropped first (swept on a page's first stored frame and every 20 after), cleared on sign-out and account switch, memory only on public
   shares, never for an encrypted drive, and never for a path under an access lock
   (the route answers `x-polaris-gated` to a frame's one-byte check). A browser
   without the store falls back to memory. A tile
@@ -60,9 +60,14 @@
   declares `randomRead: true`.
 - The Drive route no longer waits for the audit write of a preview or a seek (a
   failure is logged); a plain download is still recorded before it starts.
-- On a public share a seek of a preview is not counted again, only on a link with
-  no download cap. On a capped link and for attachments every read counts, so a
-  `Range` header cannot get around the cap.
+- Both routes answer a file with `Cache-Control: private, no-cache`. The addresses
+  name no version, so with `Last-Modified` alone a browser would reuse an edited,
+  locked or revoked file without asking.
+- On a public share one playback of a preview spends one download, on a capped link
+  too, and the last one a cap allows can still be seeked by the visitor who spent
+  it. A request without a `Range`, an attachment and, on a capped link, a visitor
+  who has not opened the file always count, so a `Range` header cannot get around
+  the cap. The rules are under "Cost before the first byte of a seek".
 
 ## The player, read
 
@@ -91,13 +96,22 @@ Session, `drive.read` permission, authorization with the lock check, driver
 lease, `stat`, audit write, `readStream` (an SMB open). Changed: the permission
 and authorization are now asked together, the audit write no longer waits, and a
 seek reuses the `stat` of the request a few seconds before (`lib/drive/range-reads.ts`).
+A request with an `If-Range` always asks for a fresh one, and anything Polaris
+writes, moves or deletes on a storage forgets those held. A file replaced from
+outside Polaris can still be described by its old `stat` for up to 5 seconds, to a
+request without `If-Range`.
 Authorization is not remembered: the test refuses the next seek once access is
 withdrawn. The session, the authorization and the open stay per request.
 
 On a capped public link a preview with a `Range` is not counted again when the
-same visitor (hashed address and browser) already spent a download on that file in
-the last 10 minutes. A request without a range, an attachment and a new visitor
-are always counted. There is no visitor cookie to key on, so this is the hashed
+same visitor (hashed address and browser) already spent a download on that file and
+is still playing it: up to 10 minutes after the last bytes sent, and never more than
+6 hours after the download was counted. The same mark lets that visitor's ranges
+through once the cap is used up; every other rule of the link (revoked, expired,
+hours, address, account, password) is still checked. A request without a range, an
+attachment and a new visitor are always counted. On a link with no cap a range past
+the first byte is never counted, but one from a visitor who has not opened the file
+is written to the access log, at most once every 10 minutes. There is no visitor cookie to key on, so this is the hashed
 address and browser the share log already uses.
 
 ## Verified

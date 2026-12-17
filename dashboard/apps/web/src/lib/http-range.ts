@@ -95,7 +95,18 @@ export function planRead(
     return { kind: "partial", range: asked };
 }
 
-/** The headers every answer about a file carries, whole or partial. */
+/**
+ * The headers every answer about a file carries, whole or partial.
+ *
+ * The caching rule travels with the validators: a browser given a
+ * `Last-Modified` and no rule decides for itself how long the answer is fresh,
+ * and these addresses name no version - it would show an edited file as it was,
+ * and go on showing one whose access was withdrawn.
+ */
 export function validatorHeaders(current: Validators): Record<string, string> {
-    return { etag: current.etag, "last-modified": current.lastModified };
+    return {
+        etag: current.etag,
+        "last-modified": current.lastModified,
+        "cache-control": "private, no-cache"
+    };
 }

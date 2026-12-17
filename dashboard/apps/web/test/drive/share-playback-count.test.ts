@@ -87,6 +87,13 @@ describe("a capped link and one playback", () => {
         expect(registerDownload).toHaveBeenCalledTimes(1);
     });
 
+    it("never lets a browser reuse an answer without asking", async () => {
+        for (const range of [undefined, "bytes=5-"]) {
+            const answer = await preview(range);
+            expect(answer.headers.get("cache-control")).toBe("private, no-cache");
+        }
+    });
+
     it("counts a request without a range every time", async () => {
         await preview();
         await preview();
