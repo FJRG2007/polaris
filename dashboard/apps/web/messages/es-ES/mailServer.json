@@ -150,7 +150,6 @@
         "name": "Nombre",
         "password": "Contraseña",
         "passwordHint": "Al menos 12 caracteres.",
-        "generate": "Generar",
         "quota": "Cuota en MB",
         "quotaHint": "0 para no poner límite.",
         "description": "Descripción",

@@ -31,6 +31,9 @@ export interface UiStrings {
     /** The eye on a password field. */
     readonly showPassword: string;
     readonly hidePassword: string;
+    /** The button that fills a new password in, and what is announced after. */
+    readonly generatePassword: string;
+    readonly passwordGenerated: string;
     /** A chart's reading for a moment nothing was measured, and for a range with
      *  nothing in it at all. */
     readonly noData: string;
@@ -86,6 +89,8 @@ export const ENGLISH_UI_STRINGS: UiStrings = {
     close: "Close",
     showPassword: "Show password",
     hidePassword: "Hide password",
+    generatePassword: "Generate password",
+    passwordGenerated: "Password generated and shown",
     noData: "No data",
     noDataInRange: "No data in this range",
     seriesAverage: "avg",

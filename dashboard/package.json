@@ -48,6 +48,7 @@
         "mongodb": "7.9.0",
         "postcss": "^8.5.29",
         "react": "$react",
-        "react-dom": "$react-dom"
+        "react-dom": "$react-dom",
+        "vite": "~8.3.7"
     }
 }

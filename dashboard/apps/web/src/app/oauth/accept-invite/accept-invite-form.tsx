@@ -86,14 +86,19 @@ export function AcceptInviteForm({
         }
         setPending(true);
         setError(null);
-        const result: { email?: string; error?: string } = created ? { email: created } : await acceptInviteAction({
-            token: token ?? "",
-            code: code ?? "",
-            oneTimePassword,
-            name: parsed.name,
-            username: parsed.username,
-            password: parsed.password
-        }, await captchaProof());
+        const result: { email?: string; error?: string } = created
+            ? { email: created }
+            : await acceptInviteAction(
+                  {
+                      token: token ?? "",
+                      code: code ?? "",
+                      oneTimePassword,
+                      name: parsed.name,
+                      username: parsed.username,
+                      password: parsed.password
+                  },
+                  await captchaProof()
+              );
         if (result.error || !result.email) {
             setPending(false);
             setError(result.error ?? t("invite.errors.failed"));
@@ -194,6 +199,7 @@ export function AcceptInviteForm({
                                 the server, which is the enforcement point. */}
                             <Input
                                 type="password"
+                                generate="account"
                                 autoComplete="new-password"
                                 placeholder={t("invite.passwordPlaceholder")}
                                 value={values.password}
@@ -241,7 +247,11 @@ export function AcceptInviteForm({
                                 (needsPassword && oneTimePassword === "")
                             }
                         >
-                            {pending ? t("invite.joining") : created ? t("setup.signIn") : t("invite.join")}
+                            {pending
+                                ? t("invite.joining")
+                                : created
+                                  ? t("setup.signIn")
+                                  : t("invite.join")}
                         </Button>
                     </form>
                 </CardBody>
