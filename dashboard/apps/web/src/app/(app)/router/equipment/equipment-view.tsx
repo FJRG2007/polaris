@@ -520,6 +520,11 @@ function RouterBody({ routerId, status, t }: { routerId: string; status: RosStat
                             total
                         })}
                     </span>
+                    {status.portsTruncated ? (
+                        <span className="text-xs text-muted-foreground">
+                            {t("equipment.portsShown", { shown: status.ports.length, total })}
+                        </span>
+                    ) : null}
                 </div>
                 <PortGrid
                     ports={status.ports}
