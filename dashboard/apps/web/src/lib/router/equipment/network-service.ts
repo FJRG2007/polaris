@@ -25,11 +25,13 @@ import { RouterOs, type RosRecord } from "./routeros";
 import { syncPortalFiles } from "../portal/files";
 import {
     diff,
+    inBatches,
     inverseScript,
     menusOf,
     released,
     rollbackJob,
     ROLLBACK_SECONDS,
+    type CurrentState,
     type DesiredState,
     type Op
 } from "./reconcile";
@@ -150,6 +152,9 @@ async function applyOp(router: RouterOs, op: Op): Promise<void> {
     else await router.set(op.menu, op.id, op.fields);
 }
 
+/** How long writing under one undo window may take: past it the router would undo the rest as it is made. */
+const WRITE_BUDGET_MS = (ROLLBACK_SECONDS - 30) * 1000;
+
 /** The job id `/execute` hands back, or null when the router did not start one. */
 export function jobIdOf(reply: unknown): string | null {
     const ret =
@@ -234,24 +239,40 @@ export async function applyToRouter(
 /**
  * Brings the router to `desired` under the confirm-or-revert window: the script that
  * undoes the change is started on the router first, and canceled only once the router
- * answers a new connection. Throws `unconfirmed` when it could not be read back.
+ * answers a new connection. Throws `unconfirmed` when it could not be read back. A
+ * state that names its `lists` is applied in batches, each under a window of its own.
+ * `current` is what the router holds, when the caller has just read it.
  */
 export async function applyDesired(
     router: RouterOs,
     desired: DesiredState,
-    reconnect: () => RouterOs = () => router
+    reconnect: () => RouterOs = () => router,
+    current?: CurrentState
 ): Promise<RouterApplyOutcome> {
-    const ops = diff(desired, await readCurrent(router, menusOf(desired)));
+    const ops = diff(desired, current ?? (await readCurrent(router, menusOf(desired))));
     if (ops.length === 0) {
         return "unchanged";
     }
+    for (const batch of desired.lists ? inBatches(ops, desired.lists) : [ops])
+        await applyOps(router, batch, reconnect);
+    return "applied";
+}
 
+/** Makes `ops` under one undo window. */
+async function applyOps(
+    router: RouterOs,
+    ops: readonly Op[],
+    reconnect: () => RouterOs
+): Promise<void> {
     const job = jobIdOf(await router.command("/execute", { script: rollbackJob(ops) }));
     // Without the job nothing could put the router back: the change is not made.
     if (!job) throw new EquipmentRefusal("rejected", "no rollback job");
     const done: Op[] = [];
+    const started = Date.now();
     try {
         for (const op of ops) {
+            if (Date.now() - started > WRITE_BUDGET_MS)
+                throw new EquipmentRefusal("unreachable", "the change took too long");
             await applyOp(router, op);
             done.push(op);
         }
@@ -271,7 +292,6 @@ export async function applyDesired(
     await router.remove("/system/script/job", job).catch(() => {
         throw new EquipmentRefusal("unconfirmed");
     });
-    return "applied";
 }
 
 /* ------------------------------------------------------------------ Wi-Fi */

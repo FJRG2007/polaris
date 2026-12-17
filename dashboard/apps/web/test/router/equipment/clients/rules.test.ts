@@ -34,7 +34,7 @@ const queue = (mac: string, extra: Record<string, string> = {}) => ({
 describe("a block", () => {
     it("drops what the MAC sends, ahead of the operator's own raw rules", () => {
         const desired = rules.desiredRules(none, { kind: "block", mac: MAC, on: true });
-        expect(desired.ordered).toContain(rules.RAW);
+        expect(desired.ahead).toContain(rules.RAW);
         const current: reconcile.CurrentState = new Map([
             [rules.RAW, [{ ".id": "*9", chain: "prerouting", action: "accept", comment: "mine" }]],
             [rules.QUEUE, []]
@@ -63,15 +63,20 @@ describe("a block", () => {
         ]);
         const desired = rules.desiredRules(current, { kind: "block", mac: MAC, on: false });
         const ops = reconcile.diff(desired, current);
-        // The other device's rule is rewritten in place, in the same order; the queue is kept.
-        expect(ops.filter((op) => op.kind === "remove").map((op) => op.menu)).toEqual([
-            rules.RAW,
-            rules.RAW
+        expect(ops).toMatchObject([{ kind: "remove", menu: rules.RAW, id: "*A" }]);
+        expect(ops).toHaveLength(1);
+    });
+
+    it("is put back ahead of an operator's rule it ended up behind", () => {
+        const current: reconcile.CurrentState = new Map([
+            [rules.RAW, [{ ".id": "*9", chain: "prerouting", action: "accept" }, raw(MAC)]],
+            [rules.QUEUE, []]
         ]);
-        expect(
-            ops.filter((op) => op.kind === "add").map((op) => (op.kind === "add" ? op.key : ""))
-        ).toEqual([`client:block:${OTHER}`]);
-        expect(ops.some((op) => op.menu === rules.QUEUE)).toBe(false);
+        const desired = rules.desiredRules(current, { kind: "block", mac: MAC, on: true });
+        expect(reconcile.diff(desired, current)).toMatchObject([
+            { kind: "remove", id: "*A" },
+            { kind: "add", key: `client:block:${MAC}`, placeBefore: "*9" }
+        ]);
     });
 
     it("changes nothing when it is already in place", () => {

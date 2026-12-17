@@ -285,6 +285,8 @@ export function wanDesiredState(
         owned,
         foreign,
         ordered: [mangle],
+        // The address list is shared with devices' own: only the WAN's are this plan's.
+        scope: { "/ip/firewall/address-list": "wan:" },
         writable: WAN_WRITABLE
     };
 }
@@ -329,6 +331,7 @@ export function mergeDesired(first: DesiredState, second: DesiredState): Desired
         owned: [...first.owned, ...second.owned],
         foreign: [...first.foreign, ...second.foreign],
         ordered: [...new Set([...first.ordered, ...second.ordered])],
+        scope: first.scope || second.scope ? { ...first.scope, ...second.scope } : undefined,
         writable: { ...first.writable, ...second.writable }
     };
 }
