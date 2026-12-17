@@ -67,6 +67,7 @@ one is a decision somebody has to undo later, so each is listed here.
 | `esbuild: >=0.25.0`          | GHSA-67mh-4wv8-2f99: esbuild's dev server answered any origin before 0.25.0, and tsup and Vite pulled older copies.     | No dependency requests esbuild below 0.25.    |
 | `postcss: ^8.5.29`           | GHSA-6g55-p6wh-862q, GHSA-r28c-9q8g-f849, GHSA-fxqj-rqcc-2cmp and the older `</style>` XSS: every postcss up to 8.5.22. | No dependency requests postcss below 8.5.29.  |
 | `react`, `react-dom: $react` | One React in the whole tree: two copies break hooks at runtime. Follows the root devDependency.                         | Never, while this is a monorepo with one app. |
+| `vite: ~8.3.7`               | GHSA-p4f5-76q4-ffq7: Vite's dev server ran remote code before 8.3.7. Vitest's own copy, reached as better-auth's peer.  | Vitest's range requests 8.3.7 or later.       |
 
 npm does not apply these to every node. The ones it skips today are Next's own
 `postcss@8.4.31`, dymo-api's tw-to-css and Univer's exact nanoid pin, which is why

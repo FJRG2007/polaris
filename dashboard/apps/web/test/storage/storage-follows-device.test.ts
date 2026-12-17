@@ -65,8 +65,8 @@ vi.mock("@/lib/storage-alert", () => ({ reportStorageMoved }));
 vi.mock("@/lib/storage-service", () => ({ forgetConnectionState }));
 vi.mock("@/lib/storage-target", () => ({ forgetStorageFailure }));
 vi.mock("@/lib/storage-returns", () => ({ returnFallbackFiles }));
-vi.mock("@/lib/storage-whereabouts/neighbours", () => ({
-    readNeighbourTable: vi.fn(async () => new Map())
+vi.mock("@/lib/storage-whereabouts/neighbors", () => ({
+    readNeighborTable: vi.fn(async () => new Map())
 }));
 vi.mock("@/lib/storage-whereabouts/smb-probe", () => ({ probeSmbIdentity: vi.fn() }));
 
@@ -90,7 +90,7 @@ function network() {
             const { mac: _mac, ...smb } = found;
             return { ok: true, identity: smb };
         },
-        neighbours: async () => new Map(table)
+        neighbors: async () => new Map(table)
     });
 }
 
@@ -248,7 +248,7 @@ describe("a search past its deadline", () => {
                     const { mac: _mac, ...smb } = found;
                     return { ok: true, identity: smb };
                 },
-                neighbours: async () => new Map(table)
+                neighbors: async () => new Map(table)
             });
 
             const outcome = follow.searchFor(ID);
@@ -399,7 +399,10 @@ describe("a NAS that renamed itself at the same address (BUG-0083)", () => {
     it("is signed in to by its hardware address, and its new name is remembered at once", async () => {
         connection(before, "10.0.1.221");
         // Seen a moment ago: only the rename can make it remember again now.
-        row.deviceIdentity = { ...(row.deviceIdentity as object), seenAt: new Date().toISOString() };
+        row.deviceIdentity = {
+            ...(row.deviceIdentity as object),
+            seenAt: new Date().toISOString()
+        };
         devices.set("10.0.1.221", after);
         table.set("10.0.1.221", after.mac!);
 

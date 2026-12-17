@@ -205,7 +205,21 @@ export const gameReportSchema = z.object({
             startedAt: z.string().datetime(),
             // Sent by desktop apps that know it. One that is not a store id is
             // dropped rather than refusing the report: the game still shows.
-            store: gameStoreRefSchema.optional().catch(undefined)
+            store: gameStoreRefSchema.optional().catch(undefined),
+            // The other programs the app took for games at the same moment, in
+            // its own order of preference. The server picks among them: it
+            // knows which of them its store calls software, and the app does not.
+            also: z
+                .array(
+                    z.object({
+                        key: gameKeySchema,
+                        name: gameNameSchema,
+                        store: gameStoreRefSchema.optional().catch(undefined)
+                    })
+                )
+                .max(5)
+                .optional()
+                .catch(undefined)
         })
         .nullable()
         // A game named after a folder or a runtime ("bin", "java") is what an
@@ -223,7 +237,10 @@ const trackTextSchema = z
     .trim()
     .min(1)
     .max(200)
-    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "That text has characters it cannot show");
+    .refine(
+        (value) => !/[\u0000-\u001f\u007f]/.test(value),
+        "That text has characters it cannot show"
+    );
 
 /**
  * What the desktop app reports about the song its Spotify app is playing, read
@@ -287,7 +304,9 @@ export interface ActivityView {
 
 /** The one line a crowded row has room for: "Playing Hollow Knight", "Using
  *  Wallpaper Engine", "Listening to <track>". */
-export function activityShortLine(activity: Pick<ActivityView, "source" | "name" | "kind">): string {
+export function activityShortLine(
+    activity: Pick<ActivityView, "source" | "name" | "kind">
+): string {
     if (activity.source === "spotify") return `Listening to ${activity.name}`;
     if (activity.kind === "app") return `Using ${activity.name}`;
     return `Playing ${activity.name}`;

@@ -97,6 +97,7 @@
         "lineSubnet": "Una red usa la misma subred que una línea fija. Elige otra subred.",
         "badPppoe": "Una línea PPPoE necesita usuario. Edita esa línea.",
         "badWifi": "Usa un nombre de hasta 32 bytes, una contraseña de 8 a 63 caracteres y un país de dos letras.",
+        "wifiBreached": "Esa clave Wi-Fi aparece en una filtración de datos conocida. Elige otra.",
         "wifiVlan": "El Wi-Fi no funciona sobre una VLAN. Quita la VLAN de esta red.",
         "badVlan": "Una VLAN es un número del 2 al 4094."
     },
@@ -137,6 +138,7 @@
         "otherDhcp": "Otro equipo ya reparte direcciones en la red de ese puerto, como el router de casa. Conecta el puerto a una red propia o elige otro puerto.",
         "notRadio": "Ese puerto no tiene radio, así que no puede emitir Wi-Fi.",
         "noPassword": "Una línea o red Wi-Fi no tiene contraseña. Edítala y escribe una.",
+        "wifiBreached": "Esa clave Wi-Fi aparece en una filtración de datos conocida. Elige otra.",
         "lockout": "Polaris llega a la máquina por ese puerto y la perdería. Elige otro o usa VLAN.",
         "rolledBack": "El cambio no aguantó y la máquina volvió atrás. Nada cambió.",
         "unconfirmed": "Polaris perdió la máquina durante el cambio. Ya debería estar en la configuración anterior."
@@ -311,6 +313,7 @@
             "ssidTooLong": "Un nombre de Wi-Fi admite como mucho 32 bytes.",
             "badWifiPassword": "De 8 a 63 caracteres; solo letras, dígitos y símbolos.",
             "wifiPasswordMismatch": "Las claves no coinciden.",
+            "wifiBreached": "Esa clave Wi-Fi aparece en una filtración de datos conocida. Elige otra.",
             "poolOutside": "El rango tiene que estar dentro de la subred.",
             "poolOrder": "El final va antes del inicio.",
             "poolGateway": "El rango incluye la dirección del router.",
@@ -346,6 +349,7 @@
             "locked": "Otro cambio en este equipo sigue en curso. Vuelve a intentarlo en un momento.",
             "unconfirmed": "Polaris no pudo llegar al router tras el cambio. El router lo deshace por sí solo en dos minutos.",
             "wifiPassword": "Pon una contraseña Wi-Fi a cada red que se emita como Wi-Fi.",
+            "wifiBreached": "Esa clave Wi-Fi aparece en una filtración de datos conocida. Elige otra.",
             "wanNoGateway": "Una línea DHCP aún no tiene concesión, así que no hay puerta de enlace por la que comprobarla. Revisa el cable o el módem y aplica de nuevo.",
             "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo.",
             "noDaemon": "Esta edición de Polaris no puede iniciar contenedores, así que no puede ejecutar un controlador. Añade uno que ya tengas.",
