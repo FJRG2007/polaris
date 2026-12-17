@@ -453,31 +453,27 @@ export async function listItemSharesAction(
         ...orgs.map((row) => [`org:${row.id}`, row.name] as const)
     ]);
 
-    const principals = grants.map(
-        (grant): SharePrincipal => ({
-            type:
-                grant.principalType === "group" || grant.principalType === "org"
-                    ? grant.principalType
-                    : "user",
-            id: grant.principalId
-        })
-    );
+    const principals = grants.map((grant): SharePrincipal => ({
+        type:
+            grant.principalType === "group" || grant.principalType === "org"
+                ? grant.principalType
+                : "user",
+        id: grant.principalId
+    }));
     const blocked = await blockedAudiences(
         principals.map((principal) => ({ governor, principal }))
     );
-    const people = grants.map(
-        (grant, index): ItemShare => ({
-            grantId: grant.id,
-            type: principals[index]?.type ?? "user",
-            id: grant.principalId,
-            name:
-                names.get(`${grant.principalType}:${grant.principalId}`) ??
-                "Someone who is no longer here",
-            role: shareRoleOf(grant.actions),
-            expiresAt: grant.expiresAt?.toISOString() ?? null,
-            blocked: (blocked[index] ?? null) !== null
-        })
-    );
+    const people = grants.map((grant, index): ItemShare => ({
+        grantId: grant.id,
+        type: principals[index]?.type ?? "user",
+        id: grant.principalId,
+        name:
+            names.get(`${grant.principalType}:${grant.principalId}`) ??
+            "Someone who is no longer here",
+        role: shareRoleOf(grant.actions),
+        expiresAt: grant.expiresAt?.toISOString() ?? null,
+        blocked: (blocked[index] ?? null) !== null
+    }));
     return { people, invites, context };
 }
 /** What has been shared with this account, for the Shared with me screen. */

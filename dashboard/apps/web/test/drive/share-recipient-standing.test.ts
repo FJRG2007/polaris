@@ -51,9 +51,8 @@ vi.mock("@/lib/external-sharing", () => ({
     judgeRecipients
 }));
 
-const { findSharePeopleAction, myShareGroupsAction, revokeInviteAction } = await import(
-    "@/app/(app)/drive/sharing-actions"
-);
+const { findSharePeopleAction, myShareGroupsAction, revokeInviteAction } =
+    await import("@/app/(app)/drive/sharing-actions");
 
 const PLAIN = [
     { id: "member", name: "Mia" },
