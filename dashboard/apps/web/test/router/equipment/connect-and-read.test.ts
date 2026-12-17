@@ -83,9 +83,9 @@ describe("the equipment form's schema", () => {
     });
 
     it("takes a RouterOS router with no password, never a controller", () => {
-        expect(schema.equipmentInputSchema.safeParse({ ...routerInput, password: "" }).success).toBe(
-            true
-        );
+        expect(
+            schema.equipmentInputSchema.safeParse({ ...routerInput, password: "" }).success
+        ).toBe(true);
         const controller = { ...routerInput, kind: "unifi", password: "" };
         const issue = schema.equipmentInputSchema.safeParse(controller);
         expect(issue.success).toBe(false);
