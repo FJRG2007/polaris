@@ -119,15 +119,19 @@ address and browser the share log already uses.
 `download-range.test.ts` runs the real Drive route over a driver holding real
 bytes (206 body, suffix, clamp, 416, `If-Range`, no wait on the audit write);
 `http-range-plan.test.ts`, `video-still.test.ts` and `entry-thumbnail.test.tsx`
-cover the planner, the frame cache and a remounted tile. The existing download
-audit, inline script and share thumbnail route tests pass unchanged apart from a
-`modifiedAt` in their stat mock. They were run with a stripped-down vitest config
-because the shared environment cannot run the repository's setup files.
+cover the planner, the frame cache and a remounted tile. `smb-range.test.ts`
+runs the SMB driver against a fake session and confirms a seek's `start` and
+`end` reach the client's `createReadStream` and that `randomRead` is declared
+true. The existing download audit, inline script and share thumbnail route
+tests pass unchanged apart from a `modifiedAt` in their stat mock. They were
+run with a stripped-down vitest config because the shared environment cannot
+run the repository's setup files.
 
 ## Not verified
 
-- The SMB range read against a real server: the client's offset and length
-  handling was read, not run.
+- The SMB range read against a real server: the fake session shows the driver
+  passes the right offsets through, but a real SMB server's answer to a
+  mid-file, open-ended or past-the-end request was not run.
 - Playback in a browser, and the time a real NAS takes to a first frame.
 - Encrypted folders have no video previews and were not changed.
 - The full web test suite. A typecheck of the touched source files showed no
