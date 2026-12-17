@@ -126,6 +126,7 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         reason: "recognizes links to this instance in pasted text"
     },
     "apps/web/src/lib/chat/e2ee/account-key-client.ts": { count: 1, reason: PASSKEY },
+    "apps/web/src/lib/drive/still-store.ts": { count: 1, reason: SAME_TAB },
     "apps/web/src/lib/local-address.ts": { count: 8, reason: LAN },
     "apps/web/src/lib/open-link.ts": {
         count: 1,

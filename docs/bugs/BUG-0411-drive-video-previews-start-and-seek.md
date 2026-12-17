@@ -80,7 +80,7 @@
   `drive-explorer.tsx` depends on the location, not on the viewer.
 - No overlay state is attached to the Drive player, so the time and spinner do
   not fight a seek. The duration repair seeks only for a file with no duration.
-- Aborts: a cancelled response body cancels the driver stream and returns the
+- Aborts: a canceled response body cancels the driver stream and returns the
   lease (`pipeThenDispose`, covered by `download-stream.test.ts`); the local,
   SFTP (ssh2) and SMB streams close their handle on destroy and S3's fetch body
   aborts. Read, not run against a real storage.

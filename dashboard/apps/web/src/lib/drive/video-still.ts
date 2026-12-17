@@ -31,7 +31,7 @@
  */
 
 /** Frames held at once. A still is a few kilobytes, so this is a couple of
- *  megabytes at most, enough for a large folder and its neighbours. */
+ *  megabytes at most, enough for a large folder and its neighbors. */
 const KEPT = 400;
 
 /** How long a frame is trusted. Past it the tile draws a new one, which also
