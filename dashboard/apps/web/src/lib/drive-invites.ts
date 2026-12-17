@@ -237,9 +237,12 @@ export function joined(
     };
 }
 
+/** How opening an invitation went. */
+export type InviteClaim = "claimed" | "refused" | "failed";
+
 /**
  * Turn the one invitation whose link was opened into a share for this account.
- * True when it was claimed.
+ * A `failed` claim is one that may well go through when the link is opened again.
  *
  * Only that invitation, and only when its address is one this account has
  * verified: nothing else claims, so the sender learns which account holds an
@@ -248,10 +251,10 @@ export function joined(
  * lets the person in when they open it again. So is one on an item whose access
  * rules deny this person: a deny is only ever lifted by whoever runs those rules.
  */
-export async function claimDriveInvite(userId: string, inviteId: string): Promise<boolean> {
-    if (!isUuid(inviteId)) return false;
+export async function claimDriveInvite(userId: string, inviteId: string): Promise<InviteClaim> {
+    if (!isUuid(inviteId)) return "refused";
     const addresses = await verifiedAddresses(userId);
-    if (addresses.length === 0) return false;
+    if (addresses.length === 0) return "refused";
     const invite = await prisma.driveInvite.findFirst({
         where: {
             id: inviteId,
@@ -260,13 +263,13 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
             lapsesAt: { gt: new Date() }
         }
     });
-    if (!invite) return false;
+    if (!invite) return "refused";
     try {
         // The level may have stopped taking invitations since this one was sent.
         await assertShareAllowed(invite.connectionId, "invite");
         // Both or neither: a claim that left no share behind could never be
         // claimed again.
-        const taken = await prisma.$transaction(async (tx) => {
+        const outcome = await prisma.$transaction(async (tx): Promise<InviteClaim> => {
             await lockDriveGrant(tx, {
                 connectionId: invite.connectionId,
                 path: invite.path,
@@ -274,11 +277,11 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
                 principalId: userId
             });
             // It may have lapsed while this waited for the lock.
-            if (invite.lapsesAt.getTime() <= Date.now()) return false;
+            if (invite.lapsesAt.getTime() <= Date.now()) return "refused";
             const held = await standingRule(tx, invite.connectionId, invite.path, userId);
-            if (held === "denied") return false;
+            if (held === "denied") return "refused";
             const share = joined(held, invite);
-            if (!share) return false;
+            if (!share) return "refused";
             // Taken before it is granted: one withdrawn or replaced since it was
             // read matches nothing here, and must not become the share it was.
             const { count } = await tx.driveInvite.updateMany({
@@ -293,7 +296,7 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
                 },
                 data: { claimedAt: new Date(), claimedById: userId }
             });
-            if (count === 0) return false;
+            if (count === 0) return "failed";
             await setDriveAcl(
                 {
                     connectionId: invite.connectionId,
@@ -307,14 +310,13 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
                 },
                 tx
             );
-            return true;
+            return "claimed";
         });
-        if (!taken) return false;
+        if (outcome !== "claimed") return outcome;
     } catch (caught) {
-        if (!(caught instanceof SharingBlockedError)) {
-            console.error("polaris: a drive invitation could not be claimed:", caught);
-        }
-        return false;
+        if (caught instanceof SharingBlockedError) return "refused";
+        console.error("polaris: a drive invitation could not be claimed:", caught);
+        return "failed";
     }
     const governor = await connectionGovernor(invite.connectionId);
     await recordAudit({
@@ -325,7 +327,7 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
         ...(governor ? { orgId: governor.orgId } : {}),
         metadata: { path: invite.path, inviteId: invite.id, invitedBy: invite.createdById }
     });
-    return true;
+    return "claimed";
 }
 
 /** One invitation waiting for the account to open it, as the shared list shows it. */
@@ -389,9 +391,11 @@ export async function listOpenInvites(userId: string): Promise<OpenInvite[]> {
  *  - `lapsed`: nobody claimed it in time;
  *  - `unverified`: the address is on this account and not confirmed yet;
  *  - `blocked`: the address is confirmed and the owner's rules hold it back;
+ *  - `failed`: it is theirs to accept, and accepting it did not go through;
  *  - `otherAddress`: it is for an address this account does not have.
  */
-export type InviteLandingState = "claimed" | "lapsed" | "unverified" | "blocked" | "otherAddress";
+export type InviteLandingState =
+    "claimed" | "lapsed" | "unverified" | "blocked" | "failed" | "otherAddress";
 
 /** How long an invitation is kept once it was claimed or has lapsed, so its link
  *  still says what happened to it. */
@@ -529,12 +533,13 @@ function mask(email: string): string {
 
 /**
  * The invitation a link names as this account may know it, or null. Asked after
- * `claimDriveInvite`. Somebody without the address learns only its masked form,
- * and never whether another account claimed it.
+ * `claimDriveInvite`, with what it answered. Somebody without the address learns
+ * only its masked form, and never whether another account claimed it.
  */
 export async function inviteLanding(
     inviteId: string,
-    userId: string
+    userId: string,
+    claim: InviteClaim
 ): Promise<InviteLanding | null> {
     if (!isUuid(inviteId)) return null;
     const row = await prisma.driveInvite.findUnique({
@@ -547,5 +552,6 @@ export async function inviteLanding(
     if (row.lapsesAt.getTime() <= Date.now()) return { maskedEmail, state: "lapsed" };
     const verified = (await accountAddresses(userId)).get(row.email);
     if (verified === undefined) return { maskedEmail, state: "otherAddress" };
-    return { maskedEmail, state: verified ? "blocked" : "unverified" };
+    if (!verified) return { maskedEmail, state: "unverified" };
+    return { maskedEmail, state: claim === "failed" ? "failed" : "blocked" };
 }

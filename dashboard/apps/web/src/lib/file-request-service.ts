@@ -8,12 +8,7 @@
  * hash, so a dump yields no working links.
  */
 
-import {
-    assertLinkAllowed,
-    connectionGovernor,
-    linkAudienceOf,
-    SharingBlockedError
-} from "@/lib/external-sharing";
+import { assertLinkAllowed, connectionGovernor, linkAudienceOf } from "@/lib/external-sharing";
 import { sharingLevelAllows } from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
@@ -191,17 +186,13 @@ export async function updateFileRequest(
         select: { destinationConnectionId: true, requireLogin: true, allowedUsers: true }
     });
     if (current) {
-        const governor = await connectionGovernor(current.destinationConnectionId);
-        const audience = linkAudienceOf({
+        await assertLinkAllowed(current.destinationConnectionId, {
             requireLogin: input.requireLogin ?? current.requireLogin,
             allowedUsers:
                 input.allowedUsers === undefined
                     ? current.allowedUsers
                     : JSON.stringify(input.allowedUsers)
         });
-        if (governor && !sharingLevelAllows(governor.level, audience)) {
-            throw new SharingBlockedError(governor.level, audience);
-        }
     }
     const data: Record<string, unknown> = {};
     if (input.title !== undefined) data.title = input.title;

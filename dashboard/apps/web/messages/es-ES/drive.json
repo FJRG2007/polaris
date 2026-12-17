@@ -1554,6 +1554,8 @@
         "lapsed": "Esta invitación ha caducado.",
         "unverified": "Esta invitación es para {email}, que está en tu cuenta sin confirmar. Confírmalo y vuelve a abrir este enlace.",
         "blocked": "Quien lo compartió no te deja entrar por ahora. Pregúntale.",
+        "failed": "No se pudo aceptar la invitación. Vuelve a intentarlo en un momento.",
+        "retry": "Reintentar",
         "otherAddress": "Esta invitación es para {email}. Añade ese correo a tu cuenta y confírmalo, o entra con la cuenta que lo tiene.",
         "toAddresses": "Ir a tus correos",
         "toShared": "Ir a Compartido conmigo"

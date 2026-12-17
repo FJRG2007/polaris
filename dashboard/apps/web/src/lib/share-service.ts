@@ -30,14 +30,7 @@ import {
     type LinkUsability
 } from "@/lib/link-guards";
 import { linkVisitorId, linkVisitorSelect } from "@/lib/link-visitor";
-import {
-    assertLinkAllowed,
-    linkStillAllowed,
-    SharingBlockedError,
-    linkAudienceOf,
-    connectionGovernor
-} from "@/lib/external-sharing";
-import { sharingLevelAllows } from "@polaris/core";
+import { assertLinkAllowed, linkStillAllowed } from "@/lib/external-sharing";
 
 /** The unlock-cookie namespace shares are signed under. */
 const SHARE_LINK_SCOPE = "share";
@@ -190,8 +183,7 @@ export async function updateShare(
         select: { connectionId: true, kind: true, requireLogin: true, allowedUsers: true }
     });
     if (current) {
-        const governor = await connectionGovernor(current.connectionId);
-        const audience = linkAudienceOf({
+        await assertLinkAllowed(current.connectionId, {
             kind: current.kind,
             requireLogin: input.requireLogin ?? current.requireLogin,
             allowedUsers:
@@ -199,9 +191,6 @@ export async function updateShare(
                     ? current.allowedUsers
                     : JSON.stringify(input.allowedUsers)
         });
-        if (governor && !sharingLevelAllows(governor.level, audience)) {
-            throw new SharingBlockedError(governor.level, audience);
-        }
     }
     const data: Record<string, unknown> = {};
     if (input.password !== undefined) {

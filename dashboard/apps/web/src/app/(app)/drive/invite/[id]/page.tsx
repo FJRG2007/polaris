@@ -23,6 +23,7 @@ const MESSAGES = {
     lapsed: "invite.lapsed",
     unverified: "invite.unverified",
     blocked: "invite.blocked",
+    failed: "invite.failed",
     otherAddress: "invite.otherAddress"
 } as const satisfies Record<Exclude<InviteLandingState, "claimed">, NamespaceKey<"drive">>;
 
@@ -31,8 +32,8 @@ export default async function DriveInvitePage({ params }: { params: Promise<{ id
     const t = await getTranslations("drive");
     const user = await requirePermission("drive.read");
 
-    await claimDriveInvite(user.id, id);
-    const landing = await inviteLanding(id, user.id);
+    const claim = await claimDriveInvite(user.id, id);
+    const landing = await inviteLanding(id, user.id, claim);
 
     // Claimed, whether just now or before: it is in the shared list.
     if (landing?.state === "claimed") redirect("/drive/shared");
@@ -52,6 +53,11 @@ export default async function DriveInvitePage({ params }: { params: Promise<{ id
                     {addresses && (
                         <Button asChild size="sm" className="w-fit">
                             <Link href="/account/details">{t("invite.toAddresses")}</Link>
+                        </Button>
+                    )}
+                    {landing?.state === "failed" && (
+                        <Button asChild size="sm" className="w-fit">
+                            <a href={`/drive/invite/${id}`}>{t("invite.retry")}</a>
                         </Button>
                     )}
                     <Link href="/drive/shared" className="w-fit text-primary hover:underline">

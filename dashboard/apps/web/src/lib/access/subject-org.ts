@@ -8,9 +8,8 @@
  */
 
 import { prisma } from "@polaris/db";
+import { isUuid } from "@/lib/uuid";
 import type * as core from "@polaris/core";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type OrgPairs = Promise<readonly (readonly [string, string | null | undefined])[]>;
 
@@ -100,7 +99,7 @@ export async function ownerOrgsOf(
     subjectIds: readonly string[]
 ): Promise<Map<string, string>> {
     const read = ORG_READERS[subject as core.CoreGrantSubject];
-    const ids = [...new Set(subjectIds)].filter((id) => UUID.test(id));
+    const ids = [...new Set(subjectIds)].filter((id) => isUuid(id));
     const found = new Map<string, string>();
     if (!read || ids.length === 0) return found;
     for (const [id, orgId] of await read(ids)) if (orgId) found.set(id, orgId);

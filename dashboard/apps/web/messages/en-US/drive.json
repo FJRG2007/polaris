@@ -1112,7 +1112,7 @@
         "dropPointLink": "use a drop point",
         "invite": "Create invitation",
         "inviteLink": "Invitation link",
-        "inviteSaved": "Invitation saved. Copy the link below.",
+        "inviteSaved": "Invitation saved. Copy the link.",
         "waiting": "Waiting to be accepted",
         "alreadyAccepted": "They already accepted it. Remove their access from the list.",
         "withdraw": "Withdraw",
@@ -1554,6 +1554,8 @@
         "lapsed": "This invitation has expired.",
         "unverified": "This invitation is for {email}, which is on your account but not confirmed yet. Confirm it, then open this link again.",
         "blocked": "Whoever shared this is not letting you in for now. Ask them about it.",
+        "failed": "The invitation could not be accepted. Try again in a moment.",
+        "retry": "Try again",
         "otherAddress": "This invitation is for {email}. Add that address to your account and confirm it, or sign in with the account that has it.",
         "toAddresses": "Go to your addresses",
         "toShared": "Go to Shared with me"

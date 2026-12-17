@@ -280,7 +280,7 @@ const {
 
 /** Open one invitation's link as ANA: 1 when it was claimed. */
 async function claim(opened = INVITE): Promise<number> {
-    return (await claimDriveInvite(ANA, opened)) ? 1 : 0;
+    return (await claimDriveInvite(ANA, opened)) === "claimed" ? 1 : 0;
 }
 const { findShareOrgs } = await import("../../src/lib/org-share-search");
 const { SharingBlockedError } = await import("../../src/lib/external-sharing");
@@ -405,7 +405,7 @@ describe("claiming an invitation", () => {
 
     it("claims nothing for a link that is not an invitation id", async () => {
         state.primary.emailVerified = true;
-        expect(await claimDriveInvite(ANA, "invite-1")).toBe(false);
+        expect(await claimDriveInvite(ANA, "invite-1")).toBe("refused");
         expect(setDriveAcl).not.toHaveBeenCalled();
     });
 
@@ -818,8 +818,7 @@ describe("the invitations waiting on the shared list", () => {
 describe("what the invitation's own page says", () => {
     const ID = INVITE;
     const landing = async () => {
-        await claim();
-        return inviteLanding(ID, ANA);
+        return inviteLanding(ID, ANA, await claimDriveInvite(ANA, ID));
     };
 
     beforeEach(() => {
@@ -837,6 +836,22 @@ describe("what the invitation's own page says", () => {
         state.level = "anyone";
         state.rule = { effect: "deny", actions: '["read"]', expiresAt: null, note: null };
         expect((await landing())!.state).toBe("blocked");
+    });
+
+    it("says accepting it went wrong, not that the sender refused, when it did", async () => {
+        state.primary.emailVerified = true;
+        vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+        setDriveAcl.mockRejectedValueOnce(new Error("the database went away"));
+        expect((await landing())!.state).toBe("failed");
+        expect((await landing())!.state).toBe("claimed");
+    });
+
+    it("asks to try again when its sender changed it while it was being accepted", async () => {
+        state.primary.emailVerified = true;
+        state.beforeTake = () => {
+            state.invites[0]!.actions = JSON.stringify(["read"]);
+        };
+        expect((await landing())!.state).toBe("failed");
     });
 
     it("opens for the account that claimed it", async () => {
@@ -857,7 +872,7 @@ describe("what the invitation's own page says", () => {
         expect((await landing())!.state).toBe("lapsed");
         state.invites = [];
         expect(await landing()).toBeNull();
-        expect(await inviteLanding("not-an-id", ANA)).toBeNull();
+        expect(await inviteLanding("not-an-id", ANA, "refused")).toBeNull();
     });
 });
 

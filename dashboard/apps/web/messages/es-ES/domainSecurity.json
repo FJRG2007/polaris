@@ -39,7 +39,7 @@
         "site": "Cámbialo en ese servidor"
     },
     "nothingHere": "Nada que corregir aquí.",
-    "passed": "{count, plural, one {# comprobación correcta} other {# comprobaciones correctas}}",
+    "passed": "{count, plural, one {# comprobación correcta} other {# comprobaciónes correctas}}",
     "fix": {
         "review": "Ver arreglos",
         "title": "Arreglos para {domain}",
@@ -534,7 +534,7 @@
         },
         "headerReferrerMissing": {
             "title": "Sin política de referer",
-            "risk": "Las direcciones completas, con su consulta, se filtran a cada sitio que enlazas.",
+            "risk": "Las direcciónes completas, con su consulta, se filtran a cada sitio que enlazas.",
             "fix": "Envía Referrer-Policy: strict-origin-when-cross-origin."
         },
         "headerCspMissing": {
