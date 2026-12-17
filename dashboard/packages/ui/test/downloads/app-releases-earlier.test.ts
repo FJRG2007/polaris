@@ -50,7 +50,9 @@ describe("a file the newest release lacks", () => {
         const found = pickFileAcross(download, [".exe"]);
         expect(found?.earlier).toBe(true);
         expect(found?.version).toBe("0.2026.11.29.11.14.oss_00");
-        expect(found?.file.url).toContain("terminal-v0.2026.11.29.11.14.oss_00/PolarisTerminalSetup.exe");
+        expect(found?.file.url).toContain(
+            "terminal-v0.2026.11.29.11.14.oss_00/PolarisTerminalSetup.exe"
+        );
         expect(found?.url).toBe(
             "https://github.com/example/polaris/releases/tag/terminal-v0.2026.11.29.11.14.oss_00"
         );
@@ -70,11 +72,7 @@ describe("a file the newest release lacks", () => {
 
     it("never comes from a draft or a prerelease", () => {
         const download = pickRelease(
-            [
-                releases[0]!,
-                { ...releases[1]!, draft: true },
-                { ...releases[2]!, prerelease: true }
-            ],
+            [releases[0]!, { ...releases[1]!, draft: true }, { ...releases[2]!, prerelease: true }],
             TERMINAL_TAG_PREFIX
         )!;
         expect(download.earlier).toBeUndefined();

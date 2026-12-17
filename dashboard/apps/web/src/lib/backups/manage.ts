@@ -65,7 +65,10 @@ export interface ResourceRow {
  * here, in the reader's language, from the app's catalogs. A kind nothing
  * provides any more shows as it is stored, and cannot be restored.
  */
-function kindFacts(kind: string, locale: Locale): { kindLabel: string; canRestore: boolean; restoreNote: string | null } {
+function kindFacts(
+    kind: string,
+    locale: Locale
+): { kindLabel: string; canRestore: boolean; restoreNote: string | null } {
     const info = resourceKindInfo(kind);
     const words = appResourceKindWords(kind, locale);
     return {
@@ -565,7 +568,8 @@ function toSourceResource(row: {
     name: string;
     config: string;
 }): SourceResource {
-    if (!APP_RESOURCE_KIND.test(row.kind)) throw new SourceUnavailableError(`Unknown kind: ${row.kind}`);
+    if (!APP_RESOURCE_KIND.test(row.kind))
+        throw new SourceUnavailableError(`Unknown kind: ${row.kind}`);
     let config: Record<string, unknown> = {};
     try {
         const parsed: unknown = JSON.parse(row.config);

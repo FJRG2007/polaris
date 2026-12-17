@@ -37,7 +37,9 @@ let sessionId = "";
 
 async function shot(name: string, on: Page = page): Promise<void> {
     if (!ARTIFACTS || !on) return;
-    await on.screenshot({ path: `${ARTIFACTS}/${name}.png`, fullPage: true }).catch(() => undefined);
+    await on
+        .screenshot({ path: `${ARTIFACTS}/${name}.png`, fullPage: true })
+        .catch(() => undefined);
 }
 
 /** Run a scenario and keep a screenshot of the screen when it fails. */
@@ -53,7 +55,10 @@ async function step(name: string, body: () => Promise<void>): Promise<void> {
 /** Wait until the stub was sent `marker` and `on` shows the stub's answer to it. */
 async function acknowledged(marker: string, timeout = TURN_MS, on: Page = page): Promise<void> {
     await s.stubReceived(marker, timeout);
-    await on.getByText(`E2E-ACK ${marker} `, { exact: false }).last().waitFor({ state: "visible", timeout });
+    await on
+        .getByText(`E2E-ACK ${marker} `, { exact: false })
+        .last()
+        .waitFor({ state: "visible", timeout });
 }
 
 /** Start a slow turn, wait until it is streaming, interrupt it with `how`, and time the hang-up. */
@@ -77,7 +82,12 @@ async function interruptWith(name: string, how: () => Promise<void>): Promise<nu
             // Let the slow answer run out before the next scenario, so one
             // interrupt that did not work does not fail every test after it.
             await s
-                .eventually("the slow answer ending", 180_000, async () => ((await s.stubStreaming()).length === 0 ? true : null), 1_000)
+                .eventually(
+                    "the slow answer ending",
+                    180_000,
+                    async () => ((await s.stubStreaming()).length === 0 ? true : null),
+                    1_000
+                )
                 .catch(() => undefined);
             throw caught;
         });
@@ -92,7 +102,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    if (ARTIFACTS) await context?.tracing.stop({ path: `${ARTIFACTS}/trace.zip` }).catch(() => undefined);
+    if (ARTIFACTS)
+        await context?.tracing.stop({ path: `${ARTIFACTS}/trace.zip` }).catch(() => undefined);
     await browser?.close();
     await prisma.$disconnect();
 });
@@ -125,7 +136,10 @@ describe("Polar Code end to end", () => {
         step("title", async () => {
             expect(sessionId, "the session started").not.toBe("");
             const title = await s.eventually("the session getting a title", 60_000, async () => {
-                const row = await prisma.agentSession.findUnique({ where: { id: sessionId }, select: { title: true } });
+                const row = await prisma.agentSession.findUnique({
+                    where: { id: sessionId },
+                    select: { title: true }
+                });
                 return row?.title ? row.title : null;
             });
             const shown = JSON.stringify(title);
@@ -138,16 +152,24 @@ describe("Polar Code end to end", () => {
     it("round-trips the bash, read and edit tools", () =>
         step("tools", async () => {
             await s.reply(page, "E2E-TOOLS write, read and edit the e2e file");
-            await page.getByText("E2E-TOOLS-DONE").last().waitFor({ state: "visible", timeout: TURN_MS * 2 });
+            await page
+                .getByText("E2E-TOOLS-DONE")
+                .last()
+                .waitFor({ state: "visible", timeout: TURN_MS * 2 });
             const requests = await s.stubRequests();
             const last = requests.at(-1)?.body.messages ?? [];
             const results = last.filter(
                 (message) =>
                     message.role === "tool" ||
-                    (Array.isArray(message.content) && message.content.some((part) => (part as { type?: string }).type === "tool_result"))
+                    (Array.isArray(message.content) &&
+                        message.content.some(
+                            (part) => (part as { type?: string }).type === "tool_result"
+                        ))
             );
             expect(results.length, "tool results the model got back").toBeGreaterThanOrEqual(3);
-            expect(JSON.stringify(last), "the read tool returned the file bash wrote").toContain("e2e-original");
+            expect(JSON.stringify(last), "the read tool returned the file bash wrote").toContain(
+                "e2e-original"
+            );
         }));
 
     it("records the agent's hook events on the session", () =>
@@ -155,7 +177,10 @@ describe("Polar Code end to end", () => {
             // The events are written on a chain behind the reply the page shows,
             // so the last turn's may land a moment after it (docs/bugs/ci-and-releases/BUG-0283).
             const read = () =>
-                prisma.agentSessionEvent.findMany({ where: { sessionId }, select: { kind: true, subject: true, detail: true } });
+                prisma.agentSessionEvent.findMany({
+                    where: { sessionId },
+                    select: { kind: true, subject: true, detail: true }
+                });
             const isTool = (event: { subject: string | null; detail: string | null }) =>
                 /bash|read|edit/i.test(`${event.subject} ${event.detail}`);
             let events = await read();
@@ -167,7 +192,9 @@ describe("Polar Code end to end", () => {
                 })
                 .toBeGreaterThan(0)
                 .catch((error: unknown) => {
-                    throw new Error(`${String(error)}; events: ${JSON.stringify(events.map((event) => [event.kind, event.subject]))}`);
+                    throw new Error(
+                        `${String(error)}; events: ${JSON.stringify(events.map((event) => [event.kind, event.subject]))}`
+                    );
                 });
             expect(events.length, "hook events recorded").toBeGreaterThan(0);
         }));
@@ -180,7 +207,9 @@ describe("Polar Code end to end", () => {
                 await s.replyBox(page).focus();
                 await page.keyboard.press("Escape");
             });
-            expect(took, "ms from Esc to the model call ending").toBeLessThanOrEqual(INTERRUPT_BUDGET_MS);
+            expect(took, "ms from Esc to the model call ending").toBeLessThanOrEqual(
+                INTERRUPT_BUDGET_MS
+            );
             const marker = `E2E-AFTER-ESC-${Date.now().toString(36)}`;
             await s.reply(page, marker);
             await acknowledged(marker);
@@ -191,7 +220,9 @@ describe("Polar Code end to end", () => {
             const took = await interruptWith("stop", async () => {
                 await page.getByRole("button", { name: s.STRINGS.stopTurn }).first().click();
             });
-            expect(took, "ms from Stop to the model call ending").toBeLessThanOrEqual(INTERRUPT_BUDGET_MS);
+            expect(took, "ms from Stop to the model call ending").toBeLessThanOrEqual(
+                INTERRUPT_BUDGET_MS
+            );
             const marker = `E2E-AFTER-STOP-${Date.now().toString(36)}`;
             await s.reply(page, marker);
             await acknowledged(marker);
@@ -209,7 +240,10 @@ describe("Polar Code end to end", () => {
             try {
                 await other.goto(`/polar?session=${sessionId}`);
                 for (const marker of earlier) {
-                    await other.getByText(`E2E-ACK ${marker}`, { exact: false }).first().waitFor({ state: "attached", timeout: 60_000 });
+                    await other
+                        .getByText(`E2E-ACK ${marker}`, { exact: false })
+                        .first()
+                        .waitFor({ state: "attached", timeout: 60_000 });
                 }
                 const marker = `E2E-AFTER-RESUME-${Date.now().toString(36)}`;
                 await s.reply(other, marker);
@@ -226,7 +260,9 @@ describe("Polar Code end to end", () => {
         step("long-prompt", async () => {
             const marker = `E2E-LONG-${Date.now().toString(36)}`;
             const prompt = s.longPrompt(marker, 19_000);
-            expect(Buffer.byteLength(prompt, "utf8"), "the prompt is past 16 KiB").toBeGreaterThan(16 * 1024);
+            expect(Buffer.byteLength(prompt, "utf8"), "the prompt is past 16 KiB").toBeGreaterThan(
+                16 * 1024
+            );
             await s.reply(page, prompt);
             await s.stubReceived(`${marker}-END`, TURN_MS).catch(async () => {
                 const partial = await s.stubReceived(marker, 1_000).catch(() => "");
@@ -248,18 +284,32 @@ describe("Polar Code end to end", () => {
             const expected = loose(prompt);
             await s
                 .eventually("a request carrying the prompt exactly", TURN_MS, async () =>
-                    s.userTexts(await s.stubRequests()).some((value) => loose(value).includes(expected)) ? true : null
+                    s
+                        .userTexts(await s.stubRequests())
+                        .some((value) => loose(value).includes(expected))
+                        ? true
+                        : null
                 )
                 .catch(async () => {
-                    const copies = s.userTexts(await s.stubRequests()).filter((value) => value.includes(marker));
+                    const copies = s
+                        .userTexts(await s.stubRequests())
+                        .filter((value) => value.includes(marker));
                     const differences = copies.map((value) => {
                         const copy = loose(value);
                         const from = copy.indexOf(marker);
-                        return s.firstDifference(expected, copy.slice(from, from + expected.length));
+                        return s.firstDifference(
+                            expected,
+                            copy.slice(from, from + expected.length)
+                        );
                     });
-                    throw new Error(`no request carried the prompt exactly: ${differences.join("; ")}`);
+                    throw new Error(
+                        `no request carried the prompt exactly: ${differences.join("; ")}`
+                    );
                 });
-            await page.getByText(`E2E-ACK ${marker} `, { exact: false }).last().waitFor({ state: "visible", timeout: TURN_MS });
+            await page
+                .getByText(`E2E-ACK ${marker} `, { exact: false })
+                .last()
+                .waitFor({ state: "visible", timeout: TURN_MS });
             // The session is still there for the next one.
             const after = `E2E-AFTER-LONG-${Date.now().toString(36)}`;
             await s.reply(page, after);
@@ -269,10 +319,24 @@ describe("Polar Code end to end", () => {
     it("runs headless with plr run --output-format stream-json", () =>
         step("plr", async () => {
             const seed = s.readSeed();
-            const cli = fileURLToPath(new URL("../../../../../packages/cli/dist/polaris.mjs", import.meta.url));
+            const cli = fileURLToPath(
+                new URL("../../../../../packages/cli/dist/polaris.mjs", import.meta.url)
+            );
             const marker = `E2E-HEADLESS-${Date.now().toString(36)}`;
-            const args = [cli, "run", "--agent", s.AGENT, "--output-format", "stream-json", `${marker} say hi`];
-            const { code, stdout, stderr } = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+            const args = [
+                cli,
+                "run",
+                "--agent",
+                s.AGENT,
+                "--output-format",
+                "stream-json",
+                `${marker} say hi`
+            ];
+            const { code, stdout, stderr } = await new Promise<{
+                code: number | null;
+                stdout: string;
+                stderr: string;
+            }>((resolve) => {
                 const child = spawn(process.execPath, args, {
                     env: { ...process.env, POLARIS_URL: s.BASE_URL, POLARIS_TOKEN: seed.cliToken },
                     stdio: ["ignore", "pipe", "pipe"]
@@ -288,9 +352,13 @@ describe("Polar Code end to end", () => {
                 });
             });
             // stdout too: a result line there with no exit means plr finished and was held open.
-            expect(code, `plr exited ${code}: ${stderr.slice(-2_000)}\nstdout: ${stdout.slice(-2_000)}`).toBe(0);
+            expect(
+                code,
+                `plr exited ${code}: ${stderr.slice(-2_000)}\nstdout: ${stdout.slice(-2_000)}`
+            ).toBe(0);
             const frames = stdout.split("\n").filter(Boolean);
-            for (const frame of frames) expect(() => JSON.parse(frame), `not JSON: ${frame.slice(0, 200)}`).not.toThrow();
+            for (const frame of frames)
+                expect(() => JSON.parse(frame), `not JSON: ${frame.slice(0, 200)}`).not.toThrow();
             expect(stdout, "the answer in the stream").toContain(`E2E-ACK ${marker} `);
             await s.stubReceived(marker, 1_000);
         }));
