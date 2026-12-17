@@ -2,11 +2,12 @@
 
 /** One network of a MikroTik router, added or edited in the draft: VLAN, subnet, role, Wi-Fi. */
 
-import Fuse from "fuse.js";
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { Plus, Trash2 } from "lucide-react";
 import { Field } from "../router-field";
+import { PortMultiSelect } from "../port-select";
+import type { PortEntry } from "@/lib/router/ports";
 import { AdvancedSection } from "./advanced-section";
 import { PortalFields } from "./portal-fields";
 import { type PortalConfig } from "@/lib/router/portal/schema";
@@ -16,6 +17,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     LEASE_MINUTES,
     leaseTime,
+    MAX_PLAN_PORTS,
     MAX_RESERVATIONS,
     networkSchema,
     WIFI_BANDS,
@@ -56,8 +58,6 @@ const PROBLEMS = [
 
 /** Lease lengths offered, in minutes: the router's own 30 minutes and what is usual. */
 const LEASES = [10, 30, 60, 240, 720, 1440, 10080, 43200];
-/** Ports drawn per page of the dedicated-ports picker. */
-const PORT_PAGE = 100;
 
 export function NetworkDialog({
     initial,
@@ -67,8 +67,8 @@ export function NetworkDialog({
     onSave
 }: {
     initial: RouterNetwork;
-    /** The router's physical ports, offered as dedicated ports. */
-    ports: readonly string[];
+    /** The router's ports that can be dedicated to this network, with what each already does. */
+    ports: readonly PortEntry[];
     passwordKept: boolean;
     onClose: () => void;
     onSave: (network: RouterNetwork, wifiPassword: string | null) => void;
@@ -85,23 +85,6 @@ export function NetworkDialog({
     const [portal, setPortal] = useState<PortalConfig | null>(initial.portal);
     const [legAddress, setLegAddress] = useState(initial.polarisAddress ?? "");
     const [accessPorts, setAccessPorts] = useState<string[]>([...initial.accessPorts]);
-    const portSearch = useMemo(
-        () => new Fuse(ports, { threshold: 0.3, ignoreLocation: true }),
-        [ports]
-    );
-    const loadPorts = useCallback(
-        async ({ query, cursor }: { query: string; cursor: string | null }) => {
-            const needle = query.trim();
-            const matched = needle ? portSearch.search(needle).map((hit) => hit.item) : ports;
-            const from = cursor ? Number(cursor) : 0;
-            const to = from + PORT_PAGE;
-            return {
-                items: matched.slice(from, to),
-                next: to < matched.length ? String(to) : null
-            };
-        },
-        [ports, portSearch]
-    );
     const [wifiOn, setWifiOn] = useState(initial.wifi !== null);
     const [ssid, setSsid] = useState(initial.wifi?.ssid ?? initial.name);
     const [security, setSecurity] = useState<WifiSecurity>(initial.wifi?.security ?? "wpa2wpa3");
@@ -416,22 +399,22 @@ export function NetworkDialog({
                                     <Field
                                         id="net-access-ports"
                                         label={t("equipment.accessPorts")}
-                                        hint={t("equipment.accessPortsHint")}
+                                        hint={
+                                            accessPorts.length >= MAX_PLAN_PORTS
+                                                ? t("equipment.portsFull", {
+                                                      count: MAX_PLAN_PORTS
+                                                  })
+                                                : t("equipment.accessPortsHint")
+                                        }
                                     >
-                                        {/* A switch stack or a datacenter router has hundreds of
-                                        ports: a searchable, virtualized list over the ports this
-                                        page already holds, never a wall of checkboxes. */}
-                                        <ui.AsyncMultiSelect<string>
+                                        <PortMultiSelect
                                             id="net-access-ports"
+                                            aria-label={t("equipment.accessPorts")}
                                             values={accessPorts}
                                             onValuesChange={setAccessPorts}
-                                            load={loadPorts}
-                                            cacheKey={`router-ports:${ports.length}`}
-                                            itemValue={(port) => port}
-                                            itemLabel={(port) => port}
+                                            ports={ports}
+                                            max={MAX_PLAN_PORTS}
                                             placeholder={t("equipment.accessPortsPick")}
-                                            searchPlaceholder={t("equipment.accessPortsSearch")}
-                                            emptyText={t("equipment.accessPortsEmpty")}
                                         />
                                     </Field>
                                 ) : null}

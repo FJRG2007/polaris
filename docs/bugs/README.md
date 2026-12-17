@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0410** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0411** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -406,5 +406,6 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0407](calls/BUG-0407-screen-share-slideshow-on-windows-desktop.md) | A screen share in the desktop app looked like a slideshow | calls | Calls, Desktop app | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/call-quality.ts | 2026-12-16 |
 | [BUG-0408](infrastructure/BUG-0408-polaris-database-backup-invalid-string-length.md) | The Polaris database backup fails with "Invalid string length" | infrastructure | Backups | Fixed, watching | dashboard/apps/web/src/lib/backups/sources/databases.ts, dashboard/apps/web/src/lib/backups/sources/polaris-snapshot.ts | 2026-12-17 |
 | [BUG-0409](infrastructure/BUG-0409-wifi-never-reached-the-access-point.md) | A Wi-Fi network was created and never appeared on the access point | infrastructure | Router, UniFi controller | Fixed, unverified on a real controller | dashboard/apps/web/src/lib/router/equipment/controller-service.ts, controller-admin.ts, network-service.ts | 2026-12-17 |
+| [BUG-0410](calls/BUG-0410-update-dropped-call-and-emptied-account-switcher.md) | An update dropped an ongoing call and left the account switcher empty | calls | Calls, Updates, Shell | Fixed, watching | dashboard/apps/web/src/lib/chat/meetings.ts, dashboard/apps/web/src/lib/use-restart-recovery.ts, dashboard/apps/web/src/lib/reload-when-safe.ts, dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts, dashboard/apps/web/src/app/(app)/chat/call-seat.ts, dashboard/apps/web/src/components/device-accounts.tsx | 2026-12-17 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |

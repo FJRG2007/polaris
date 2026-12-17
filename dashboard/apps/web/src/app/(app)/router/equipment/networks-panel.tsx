@@ -7,7 +7,7 @@
  */
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { NetworkDialog } from "./network-dialog";
@@ -21,6 +21,7 @@ import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import { PortGrid } from "./port-grid";
 import { ReadFailure } from "../read-failure";
 import type { RosPort } from "@/lib/router/equipment/routeros";
+import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment/port-roles";
 import type { LegOutcome } from "@/lib/router/equipment/leg-service";
 import {
     homeAutomationNetwork,
@@ -29,20 +30,28 @@ import {
     newNetworkId,
     wifiWithoutTrunk,
     MAX_NETWORKS,
+    MAX_PLAN_PORTS,
     type NetworkPlan,
     type RouterNetwork
 } from "@/lib/router/equipment/networks";
+
+const NO_LINES: readonly string[] = [];
 
 export function NetworksPanel({
     routerId,
     ports,
     board,
+    lines = NO_LINES,
+    onApplied,
     homeAutomationOnly = false
 }: {
     routerId: string;
     ports: readonly RosPort[];
     /** The router's board name, so the port pickers follow its front panel. */
     board?: string;
+    /** The ports that carry the internet, so the pickers do not call them free. */
+    lines?: readonly string[];
+    onApplied?: (plan: NetworkPlan) => void;
     /** Places' view: only the home automation network, nothing else of the router's. */
     homeAutomationOnly?: boolean;
 }) {
@@ -59,7 +68,10 @@ export function NetworksPanel({
     const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
     const [applying, setApplying] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
-    const [legNote, setLegNote] = useState<{ state: Exclude<LegOutcome, "none" | "applied">; names: string } | null>(null);
+    const [legNote, setLegNote] = useState<{
+        state: Exclude<LegOutcome, "none" | "applied">;
+        names: string;
+    } | null>(null);
     const [finding, setFinding] = useState(false);
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
@@ -91,7 +103,43 @@ export function NetworksPanel({
             setFinding(false);
         }
     }
-    const usable = ports.filter((port) => !port.disabled).map((port) => port.name);
+    const trunked = plan?.trunkPorts;
+    const networks = plan?.networks;
+    const serverPort = plan?.serverPort ?? null;
+    const trunksFull = (trunked?.length ?? 0) >= MAX_PLAN_PORTS;
+    const badName = (name: string) =>
+        isRosPortName(name) ? null : t("equipment.portNameUnusable");
+    const serverPicked = useMemo(() => (serverPort ? [serverPort] : []), [serverPort]);
+    const asTrunk = useMemo(
+        () => ({ role: "trunk" as const, vlans: (networks ?? []).map((one) => one.vlan) }),
+        [networks]
+    );
+    // What each port does in the draft, leaving out what the picker itself is choosing.
+    const trunkUses = useMemo(
+        () => portRoles({ trunkPorts: [], serverPort, networks: networks ?? [] }, lines),
+        [networks, serverPort, lines]
+    );
+    const serverUses = useMemo(
+        () =>
+            portRoles(
+                { trunkPorts: trunked ?? [], serverPort: null, networks: networks ?? [] },
+                lines
+            ),
+        [networks, trunked, lines]
+    );
+    const editingId = editing?.id;
+    // The ports a network can still take, with what each already does.
+    const dedicated = useMemo(() => {
+        const trunk = new Set(trunked ?? []);
+        const others = (networks ?? []).filter((one) => one.id !== editingId);
+        return rosPortEntries(
+            ports.filter(
+                (port) => !port.disabled && !trunk.has(port.name) && isRosPortName(port.name)
+            ),
+            portRoles({ trunkPorts: [], serverPort, networks: others }, lines),
+            (role) => t(`equipment.portRoles.${role}`)
+        );
+    }, [ports, trunked, networks, serverPort, lines, editingId, t]);
 
     function blank(): RouterNetwork {
         const taken = plan?.networks ?? [];
@@ -156,6 +204,7 @@ export function NetworksPanel({
                 return;
             }
             read.set({ plan: answer.result.plan, passwordsKept: [...kept] });
+            onApplied?.(answer.result.plan);
             setDraft(null);
             setPasswords({});
             const legs = answer.result.legs;
@@ -168,13 +217,13 @@ export function NetworksPanel({
                 answer.result.wifiPending
                     ? { tone: "danger", text: t("equipment.wifiPending") }
                     : answer.result.wifiFailed.length
-                    ? {
-                          tone: "danger",
-                          text: t("equipment.wifiFailed", {
-                              names: answer.result.wifiFailed.join(", ")
-                          })
-                      }
-                    : { tone: "success", text: t("equipment.applied") }
+                      ? {
+                            tone: "danger",
+                            text: t("equipment.wifiFailed", {
+                                names: answer.result.wifiFailed.join(", ")
+                            })
+                        }
+                      : { tone: "success", text: t("equipment.applied") }
             );
         } catch {
             setNotice({ tone: "danger", text: t("errors.generic") });
@@ -276,7 +325,9 @@ export function NetworksPanel({
                                 </span>
                             ) : null}
                             {!network.internet ? <ui.Badge>{t("noInternet")}</ui.Badge> : null}
-                            {network.portal ? <ui.Badge variant="primary">{t("portal.badge")}</ui.Badge> : null}
+                            {network.portal ? (
+                                <ui.Badge variant="primary">{t("portal.badge")}</ui.Badge>
+                            ) : null}
                             <div className="ms-auto flex shrink-0 flex-wrap gap-1">
                                 {network.portal ? (
                                     <ui.Button
@@ -335,9 +386,22 @@ export function NetworksPanel({
                     {needsTrunk ? (
                         <p className="text-xs text-warning">{t("equipment.needsTrunk")}</p>
                     ) : null}
+                    {trunksFull ? (
+                        <p className="text-xs text-warning">
+                            {t("equipment.portsFull", { count: MAX_PLAN_PORTS })}
+                        </p>
+                    ) : null}
                     <PortGrid
                         ports={ports}
                         board={board}
+                        roles={trunkUses.roles}
+                        vlans={trunkUses.vlans}
+                        pickedUse={asTrunk}
+                        refusalOf={(name) =>
+                            trunksFull
+                                ? t("equipment.portsFull", { count: MAX_PLAN_PORTS })
+                                : badName(name)
+                        }
                         label={t("equipment.trunkPorts")}
                         selected={plan.trunkPorts}
                         onToggle={(port) =>
@@ -354,9 +418,7 @@ export function NetworksPanel({
             {reaching && plan ? (
                 <fieldset className="flex min-w-0 flex-col gap-2">
                     <legend className="text-sm font-medium">{t("equipment.serverPort")}</legend>
-                    <p className="text-xs text-muted-foreground">
-                        {t("equipment.serverPortHint")}
-                    </p>
+                    <p className="text-xs text-muted-foreground">{t("equipment.serverPortHint")}</p>
                     {!plan.serverPort ? (
                         <p className="text-xs text-warning">{t("equipment.serverPortMissing")}</p>
                     ) : null}
@@ -364,7 +426,11 @@ export function NetworksPanel({
                         ports={ports}
                         board={board}
                         label={t("equipment.serverPort")}
-                        selected={plan.serverPort ? [plan.serverPort] : []}
+                        roles={serverUses.roles}
+                        vlans={serverUses.vlans}
+                        pickedUse={null}
+                        refusalOf={badName}
+                        selected={serverPicked}
                         onToggle={(port) =>
                             setDraft({
                                 ...plan,
@@ -380,7 +446,9 @@ export function NetworksPanel({
                             onClick={() => void findServerPort()}
                         >
                             <Search className="size-4" aria-hidden />
-                            {finding ? t("equipment.serverPortFinding") : t("equipment.serverPortFind")}
+                            {finding
+                                ? t("equipment.serverPortFinding")
+                                : t("equipment.serverPortFind")}
                         </ui.Button>
                         {found ? (
                             <span className="text-xs text-muted-foreground">
@@ -442,7 +510,7 @@ export function NetworksPanel({
             {editing ? (
                 <NetworkDialog
                     initial={editing}
-                    ports={usable.filter((port) => !(plan?.trunkPorts ?? []).includes(port))}
+                    ports={dedicated}
                     passwordKept={kept.has(editing.id)}
                     onClose={() => setEditing(null)}
                     onSave={put}

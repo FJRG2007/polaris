@@ -52,14 +52,15 @@ describe("a reload in the middle of a call", () => {
         vi.stubGlobal("fetch", server.fetch);
 
         // Joined, then the old page's departure lands after the new page is up.
-        await holdSeat(MEETING, VOICE, () => true);
+        await holdSeat(MEETING, VOICE, () => "carrying");
         await fetch(`/api/chat/meetings/${MEETING}/seat`, { method: "DELETE" });
         expect(server.row.open).toBe(false);
 
         // The new page beats for a minute.
         let failures = 0;
         for (let elapsed = 0; elapsed <= 60_000; elapsed += BEAT_MS) {
-            await holdSeat(MEETING, VOICE, () => true).catch(() => (failures += 1));
+            const answer = await holdSeat(MEETING, VOICE, () => "carrying");
+            if (answer !== "kept" && answer !== "held") failures += 1;
             await vi.advanceTimersByTimeAsync(BEAT_MS);
         }
         expect(failures).toBe(0);
@@ -75,14 +76,14 @@ describe("a reload in the middle of a call", () => {
         const server = seatServer();
         server.row.open = false;
         vi.stubGlobal("fetch", server.fetch);
-        await expect(holdSeat(MEETING, VOICE, () => false)).rejects.toThrow("seat 410");
+        expect(await holdSeat(MEETING, VOICE, () => "left")).toBe("released");
         expect(server.row.open).toBe(false);
     });
 
     it("does not retry an answer other than gone", async () => {
         const fetch = vi.fn(async () => new Response(null, { status: 500 }));
         vi.stubGlobal("fetch", fetch);
-        await expect(holdSeat(MEETING, VOICE, () => true)).rejects.toThrow("seat 500");
+        expect(await holdSeat(MEETING, VOICE, () => "carrying")).toBe("unanswered");
         expect(fetch).toHaveBeenCalledTimes(1);
     });
 });

@@ -82,7 +82,7 @@ vi.mock("@polaris/db", () => ({
 
 /** The window a browser is given before its silence is believed, read from the
  *  module so shortening it stays one change. */
-const { PARTICIPANT_TTL_MS, voicePresence, readMeeting } = await import("@/lib/chat/meetings");
+const { SWEEP_AFTER_MS, voicePresence, readMeeting } = await import("@/lib/chat/meetings");
 
 /** What a browser does the moment it reaches the server again: read the call it
  *  believes it is in. It is the request that carries the sweep, and so the one
@@ -109,10 +109,23 @@ describe("a process that has just started", () => {
     it("lets go of a seat once it has been listening long enough", async () => {
         // Past the window: this process has now had a fair chance to hear from
         // everybody who is still there, so silence means what it usually means.
-        vi.advanceTimersByTime(PARTICIPANT_TTL_MS + 1000);
+        vi.advanceTimersByTime(SWEEP_AFTER_MS + 1000);
         await reconnect();
 
         expect(swept).toHaveLength(1);
+    });
+
+    it("closes only the seats that were quiet for longer than a dashboard can be away", async () => {
+        // Reported 2026-12-17: an update took everybody out of a call. The
+        // dashboard can be away for a minute and a half (a roll-over, a backup
+        // holding the process) without anybody having left, so the cutoff of
+        // the sweep is further back than that.
+        vi.advanceTimersByTime(SWEEP_AFTER_MS + 1000);
+        const now = Date.now();
+        await reconnect();
+
+        expect(SWEEP_AFTER_MS).toBeGreaterThanOrEqual(90_000);
+        expect(now - swept[0]!.lastSeenBefore.getTime()).toBe(SWEEP_AFTER_MS);
     });
 
     it("still answers who is in a voice room while it is new", async () => {
