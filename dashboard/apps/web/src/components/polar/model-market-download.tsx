@@ -78,7 +78,23 @@ export function firstTarget(targets: readonly PlanTarget[]): PlanTarget | null {
     return fitting ?? ready[0] ?? targets[0] ?? null;
 }
 
-async function send(
+/** Refusals the dialog names; any other reads as "unavailable". */
+export const DOWNLOAD_REFUSALS = [
+    "forbidden",
+    "offline",
+    "update-desktop",
+    "engine-off",
+    "blocked",
+    "disk",
+    "not-found",
+    "rate-limited",
+    "busy",
+    "absent",
+    "unreachable"
+];
+
+/** One step on a target; null when it was taken, else the refusal code. */
+export async function send(
     target: Pick<PlanTarget, "kind" | "id">,
     action: Record<string, unknown>
 ): Promise<string | null> {
@@ -125,20 +141,9 @@ export function DownloadDialog({
 
     const refusal = useCallback(
         (code: string) => {
-            const known = [
-                "forbidden",
-                "offline",
-                "update-desktop",
-                "engine-off",
-                "blocked",
-                "disk",
-                "not-found",
-                "rate-limited",
-                "busy",
-                "absent",
-                "unreachable"
-            ];
-            return t(`download.refusal.${known.includes(code) ? code : "unavailable"}` as never);
+            return t(
+                `download.refusal.${DOWNLOAD_REFUSALS.includes(code) ? code : "unavailable"}` as never
+            );
         },
         [t]
     );

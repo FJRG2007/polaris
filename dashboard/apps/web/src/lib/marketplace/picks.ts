@@ -18,6 +18,7 @@ import { ownerKeyOf, type PickScope } from "@/lib/marketplace/pick-scope";
 import { pickTarget, type PickTarget } from "@/lib/marketplace/pick-provider";
 import type { MarketCard } from "@/lib/marketplace/search";
 import type { SessionUser } from "@/lib/session";
+import type { OnlineChoice } from "@/lib/marketplace/online-choice";
 
 /** The organization permission that lets somebody offer models to its members. */
 export const ORG_MODELS_PERMISSION = "settings.manage";
@@ -99,6 +100,8 @@ export interface MarketItem extends MarketCard {
     providers?: number;
     /** The names of the first few of those providers, for their marks; absent where not asked. */
     providerNames?: string[];
+    /** How this viewer can use it online: a provider they hold a key for, or the one to add; absent where not asked. */
+    online?: OnlineChoice;
 }
 
 /** The cards with, for this viewer, whether chat reaches them, whether they
@@ -106,11 +109,12 @@ export interface MarketItem extends MarketCard {
 export async function cardsFor(
     user: SessionUser,
     scope: PickScope,
-    cards: MarketCard[]
+    cards: MarketCard[],
+    keySources?: Promise<ReadonlyMap<string, unknown>>
 ): Promise<MarketItem[]> {
     if (cards.length === 0) return [];
     const [sources, picked] = await Promise.all([
-        polarKeySources(user.id).catch(() => new Map<string, string>()),
+        keySources ?? polarKeySources(user.id).catch(() => new Map<string, string>()),
         prisma.modelMarketPick.findMany({
             where: {
                 ownerKey: ownerKeyOf(scope, user.id),

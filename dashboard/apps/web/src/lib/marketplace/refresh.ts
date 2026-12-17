@@ -11,6 +11,7 @@
 import type { z } from "zod";
 import { prisma } from "@polaris/db";
 import {
+    HUB_EXPAND,
     HUB_PIPELINES,
     modelKeyOf,
     normalizeHub,
@@ -74,7 +75,10 @@ async function hubPages(first: string, served: boolean): Promise<MarketRow[]> {
 async function hubRows(): Promise<MarketRow[]> {
     const rows: MarketRow[] = [];
     for (const pipeline of HUB_PIPELINES) {
-        const base = `https://huggingface.co/api/models?pipeline_tag=${encodeURIComponent(pipeline)}&sort=downloads&direction=-1&limit=${HUB_PAGE_SIZE}`; // enigma:allow-private-value - public API host
+        // Asking for the size, GGUF summary and card data costs nothing extra and fills
+        // parameters, context and license without a read per repository.
+        const expand = HUB_EXPAND.map((field) => `&expand[]=${field}`).join("");
+        const base = `https://huggingface.co/api/models?pipeline_tag=${encodeURIComponent(pipeline)}&sort=downloads&direction=-1&limit=${HUB_PAGE_SIZE}${expand}`; // enigma:allow-private-value - public API host
         // A failed served list only loses the "served" mark; the model list itself still loads.
         rows.push(...(await hubPages(`${base}&inference_provider=all`, true).catch(() => [])));
         rows.push(...(await hubPages(base, false)));
@@ -95,6 +99,33 @@ const SOURCES: ReadonlyArray<{ id: string; load: () => Promise<MarketRow[]> }> =
     { id: "huggingface", load: hubRows }
 ];
 
+/**
+ * What one row writes when it is new, and when it is already stored. A merged
+ * source keeps the hosts another source already stamped. A context, license or
+ * weights link the source does not say keeps what is stored (the background
+ * job's facts) instead of erasing it, and a size read off the name never
+ * replaces one the publisher's own files gave. Pure.
+ */
+export function upsertOf(row: MarketRow) {
+    const { id, contextTokens, paramsB, paramsPublished, weightsRepo, license, ...rest } = row;
+    const create = {
+        ...rest,
+        id,
+        contextTokens,
+        license,
+        paramsB: paramsB ?? null,
+        weightsRepo: weightsRepo ?? ""
+    };
+    const update = {
+        ...rest,
+        ...(contextTokens !== null ? { contextTokens } : {}),
+        ...(paramsB !== null && paramsB !== undefined && paramsPublished ? { paramsB } : {}),
+        ...(license ? { license } : {}),
+        ...(weightsRepo ? { weightsRepo } : {})
+    };
+    return { id, modelKey: modelKeyOf(row.modelId), create, update };
+}
+
 /** Write rows in batches; a row already stored is updated in place. */
 export async function storeRows(rows: MarketRow[]): Promise<void> {
     const seen = new Set<string>();
@@ -102,19 +133,11 @@ export async function storeRows(rows: MarketRow[]): Promise<void> {
     for (let i = 0; i < unique.length; i += 200) {
         await prisma.$transaction(
             unique.slice(i, i + 200).map((row) => {
-                // A merged source keeps the hosts another source already stamped. A
-                // size or context the source does not say keeps what was read off
-                // the model's own files (the marketplace's facts) instead of erasing it.
-                const { id, contextTokens, paramsB, ...rest } = row;
-                const known = {
-                    ...(contextTokens !== null ? { contextTokens } : {}),
-                    ...(paramsB !== null && paramsB !== undefined ? { paramsB } : {})
-                };
-                const modelKey = modelKeyOf(row.modelId);
+                const { id, modelKey, create, update } = upsertOf(row);
                 return prisma.modelMarketEntry.upsert({
                     where: { id },
-                    create: { ...row, modelKey },
-                    update: { ...rest, ...known, modelKey, seenAt: new Date() }
+                    create: { ...create, modelKey },
+                    update: { ...update, modelKey, seenAt: new Date() }
                 });
             })
         );

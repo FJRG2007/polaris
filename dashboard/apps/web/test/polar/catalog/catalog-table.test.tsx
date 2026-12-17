@@ -196,23 +196,10 @@ describe("catalog table width", () => {
         expect(visibleColumns(ALL, null).length).toBe(ALL.length);
         expect(visibleColumns(ALL, 4000).length).toBe(ALL.length);
         const narrow = visibleColumns(ALL, 960).map((column) => column.id);
-        expect(narrow).toEqual([
-            "model",
-            "maker",
-            "context",
-            "priceIn",
-            "priceOut",
-            "speed",
-            "score",
-            "actions"
-        ]);
-        // A phone keeps the name, the input price while it fits, and the actions.
+        expect(narrow).toEqual(["model", "context", "priceIn", "priceOut", "speed", "actions"]);
+        // A phone keeps the name and the actions.
         expect(visibleColumns(ALL, 390).map((column) => column.id)).toEqual(["model", "actions"]);
-        expect(visibleColumns(ALL, 480).map((column) => column.id)).toEqual([
-            "model",
-            "priceIn",
-            "actions"
-        ]);
+        expect(visibleColumns(ALL, 480).map((column) => column.id)).toEqual(["model", "actions"]);
         // Never dropped, however narrow: the name and the row's actions.
         expect(visibleColumns(ALL, 100).map((column) => column.id)).toEqual(["model", "actions"]);
     });

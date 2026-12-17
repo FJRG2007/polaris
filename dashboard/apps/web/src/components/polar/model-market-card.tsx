@@ -91,14 +91,28 @@ function HuggingFaceUse({
 /** Kinds Polaris's local runtime runs once downloaded: text generation (chat, code, vision). */
 const LOCAL_KINDS = new Set(["text"]);
 
-/** Whether a card can be downloaded to a computer or a server: an open-weight model on the Hub. Pure. */
-export function downloadable(model: Pick<MarketItem, "source" | "openWeights">): boolean {
-    return model.source === "huggingface" && model.openWeights;
+type RepoFields = Pick<MarketItem, "source" | "modelId" | "openWeights"> & {
+    weightsRepo?: string | null;
+};
+
+/**
+ * The Hub repository holding a card's open weights: a Hub card's own, or the
+ * one a provider's card is linked to (`weightsRepo`); null when none is known. Pure.
+ */
+export function localRepoOf(model: RepoFields): string | null {
+    if (!model.openWeights) return null;
+    if (model.weightsRepo) return model.weightsRepo;
+    return model.source === "huggingface" ? model.modelId : null;
 }
 
-/** The repository a Hub card names, lower-cased, to match what is installed. Pure. */
-export function repoKey(model: Pick<MarketItem, "modelId">): string {
-    return model.modelId.toLowerCase();
+/** Whether a card can be downloaded to a computer or a server: open weights on the Hub. Pure. */
+export function downloadable(model: RepoFields): boolean {
+    return localRepoOf(model) !== null;
+}
+
+/** The repository a card's weights are in, lower-cased, to match what is installed. Pure. */
+export function repoKey(model: RepoFields): string {
+    return (localRepoOf(model) ?? model.modelId).toLowerCase();
 }
 
 /** What the marketplace knows of an open-weight model for the place picked to run it. */
@@ -109,7 +123,16 @@ export interface CardFacts {
     /** On the picked place; null when there is none, it is not measured, or nothing sizes the model. */
     readonly fit: TargetFit | null;
     /** The picked place, or null when this person has nowhere to download to. */
-    readonly target: { readonly name: string; readonly measured: boolean } | null;
+    readonly target: {
+        readonly name: string;
+        readonly measured: boolean;
+        readonly kind?: "server" | "computer";
+        readonly id?: string;
+        /** Why it cannot take a download now, or null. */
+        readonly reason?: string | null;
+    } | null;
+    /** Tokens a second the picked place measured of this model's answers, or null. */
+    readonly measured?: { readonly tokensPerSecond: number; readonly answers: number } | null;
 }
 
 const VERDICT_TONE = { fits: "success", tight: "warning", no: "danger" } as const;

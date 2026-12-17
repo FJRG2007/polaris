@@ -1336,6 +1336,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: 24 * HOUR,
         leaseMs: 25 * HOUR,
         run: async () => (await import("@/lib/marketplace/refresh")).refreshMarketplace()
+    },
+    {
+        key: "model-marketplace-enrich",
+        // Hourly, a bounded batch: fills size, context and license from the weights'
+        // own files across the whole catalog over a few runs, then weekly per model.
+        everyMs: HOUR,
+        leaseMs: 2 * HOUR,
+        run: async () => (await import("@/lib/marketplace/enrich")).enrichMarketplace()
     }
 ];
 
