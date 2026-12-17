@@ -506,12 +506,6 @@ async function chatRelays(): Promise<AppExtension[]> {
     return offering.filter((_, index) => installed[index]);
 }
 
-/** Whether any installed app can show Chat messages inside a game, which is
- *  whether the setting that turns it on is worth offering. */
-export async function relaysChatToGames(): Promise<boolean> {
-    return (await chatRelays()).length > 0;
-}
-
 /** The id of the installed app that shows Chat messages inside a game (the
  *  one its settings row is listed under), or null when none does. */
 export async function chatRelayApp(): Promise<string | null> {

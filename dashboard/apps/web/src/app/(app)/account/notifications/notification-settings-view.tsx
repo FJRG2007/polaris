@@ -35,9 +35,6 @@ import { DEFAULT_SOUND_VOLUME } from "@/lib/notifications/sound-volume";
 import * as inGame from "@/lib/chat/in-game-choice";
 import { PolarisAppIcon } from "@/components/polaris-app-icon";
 import { aliasedAppId } from "@/lib/app-aliases";
-
-/** The app that shows Chat messages in a game, until the page says another does. */
-const DEFAULT_IN_GAME_APP = "game-servers";
 import {
     useCallback,
     useEffect,
@@ -110,7 +107,7 @@ export function NotificationSettingsView({
     deliveries,
     messagesInGame = null,
     inGameReady = true,
-    inGameApp = DEFAULT_IN_GAME_APP,
+    inGameApp = null,
     badgesClearOnVisit = null,
     quiet = null,
     holds: initialHolds = EMPTY_NOTIFICATION_HOLDS,
@@ -126,8 +123,9 @@ export function NotificationSettingsView({
     /** Whether a server knows which of its players this account is; until then
      *  there is nothing to choose. */
     inGameReady?: boolean;
-    /** The app that shows them, whose card the setting sits in. */
-    inGameApp?: string | null;
+    /** The app that shows them, by id and its name in the reader's language,
+     *  whose card the setting sits in. */
+    inGameApp?: { id: string; name: string } | null;
     /** Whether opening a screen clears its badge, or null for an account with
      *  no such badge. */
     badgesClearOnVisit?: boolean | null;
@@ -141,6 +139,7 @@ export function NotificationSettingsView({
     timeZone?: string;
 }) {
     const t = useTranslations("accountNotifications");
+    const inGameAppName = inGameApp?.name ?? t("inGame.app");
     const phoneApp = useClient() === "phone";
     const [state, setState] = useState(
         () => new Map(rules.map((entry) => [entry.event, entry.rule]))
@@ -240,8 +239,8 @@ export function NotificationSettingsView({
             {messagesInGame !== null ? (
                 <Card>
                     <CardHeader className="flex-row items-center gap-2">
-                        <PolarisAppIcon appId={aliasedAppId(inGameApp ?? DEFAULT_IN_GAME_APP)} label={t("inGame.app")} />
-                        <CardTitle className="min-w-0 truncate" title={t("inGame.app")}>{t("inGame.app")}</CardTitle>
+                        {inGameApp ? <PolarisAppIcon appId={aliasedAppId(inGameApp.id)} label={inGameAppName} /> : null}
+                        <CardTitle className="min-w-0 truncate" title={inGameAppName}>{inGameAppName}</CardTitle>
                     </CardHeader>
                     <CardBody className="p-0">
                         <ul className="divide-y divide-border">

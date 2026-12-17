@@ -26,6 +26,7 @@ import { prisma } from "@polaris/db";
 import { inGameChoice } from "@/lib/chat/in-game-choice";
 import { clearsOnVisit } from "@/lib/badge-seen";
 import { chatRelayApp, chatRelayReady } from "@/lib/app-extensions/registry";
+import { appName } from "@/lib/apps/app-words";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export default async function NotificationsPage() {
         destinations,
         senders,
         deliveries,
-        inGameApp,
+        inGameAppId,
         inGameReady,
         account,
         quietHours,
@@ -80,6 +81,9 @@ export default async function NotificationsPage() {
         if (group === "apps") return reachable.has(entry.event.split(".")[0] ?? "");
         return group !== undefined && groups.has(group);
     });
+    const inGameApp = inGameAppId
+        ? { id: inGameAppId, name: appName(await getTranslations("catalog"), inGameAppId, inGameAppId) }
+        : null;
 
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
@@ -94,7 +98,7 @@ export default async function NotificationsPage() {
                 destinations={destinations}
                 senders={senders}
                 deliveries={deliveries}
-                messagesInGame={inGameApp ? inGameChoice(account?.inGameMessages) : null}
+                messagesInGame={inGameAppId ? inGameChoice(account?.inGameMessages) : null}
                 inGameReady={inGameReady}
                 inGameApp={inGameApp}
                 quiet={{ hours: quietHours, timeZone: display.timeZone }}

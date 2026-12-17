@@ -1408,8 +1408,8 @@ export interface AppNotificationKindOptions {
         /** What its kinds' ids and groups may start with besides its id: the top
          *  segments of the routes it serves, for an app whose id is not the name its pages go by. */
         readonly namespaces: readonly string[];
-        /** Whether a page is one of its own. */
-        readonly ownsTarget: (target: string) => boolean;
+        /** Whether a page is one of its own: `/x/<app>/...` or a route under its id when absent. */
+        readonly ownsTarget?: (target: string) => boolean;
         readonly groups?: readonly AppNotificationGroupDefinition[];
     };
 }
@@ -1493,7 +1493,7 @@ export function registerAppNotificationKinds(
         const taken = kindRegistry.get(definition.id);
         if (taken && taken.app !== app) continue;
         const target = definition.target;
-        const ownsTarget = own
+        const ownsTarget = own?.ownsTarget
             ? own.ownsTarget(target)
             : target === `/x/${app}` ||
               target.startsWith(`/x/${app}/`) ||

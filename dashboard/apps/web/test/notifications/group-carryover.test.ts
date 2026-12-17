@@ -51,8 +51,45 @@ describe("holds stored on a group that moved", () => {
             { own: { namespaces: [], ownsTarget: (target) => target.startsWith("/x/bakery"), groups: [{ id: "bakery", label: "Bakery" }] } }
         );
         const holds = core.parseNotificationHolds(stored);
-        expect(holds.mutes).toEqual({ "group:bakery": FOREVER });
+        expect(holds.mutes).toEqual({ "group:apps": FOREVER, "group:bakery": FOREVER });
         expect(core.holdMuted(holds, "bakery.oven", NOW)).toBe(true);
+    });
+
+    it("carries once, so a carried hold that is lifted stays lifted", () => {
+        const stored = JSON.stringify({ mutes: { "group:people": FOREVER }, schedules: {} });
+        const { "group:chat": _lifted, ...mutes } = core.parseNotificationHolds(stored).mutes;
+        const saved = core.stringifyNotificationHolds({ mutes, schedules: {} }, stored);
+        expect(core.parseNotificationHolds(saved).mutes).toEqual({ "group:people": FOREVER });
+    });
+
+    it("never copies a hold set on People after the move to Chat", () => {
+        const saved = core.stringifyNotificationHolds({ mutes: {}, schedules: {} }, null);
+        const muted = core.stringifyNotificationHolds({ mutes: { "group:people": FOREVER }, schedules: {} }, saved);
+        expect(core.parseNotificationHolds(muted).mutes).toEqual({ "group:people": FOREVER });
+    });
+
+    it("keeps a hold set on apps after the move where it was put", () => {
+        core.registerAppNotificationKinds(
+            "bakery",
+            "Bakery",
+            [{ id: "bakery.oven", group: "bakery", label: "Oven", description: "Hot", level: "info", target: "/x/bakery/ovens" }],
+            { own: { namespaces: [], groups: [{ id: "bakery", label: "Bakery" }] } }
+        );
+        const saved = core.stringifyNotificationHolds({ mutes: {}, schedules: {} }, null);
+        const muted = core.stringifyNotificationHolds({ mutes: { "group:apps": FOREVER }, schedules: {} }, saved);
+        expect(core.parseNotificationHolds(muted).mutes).toEqual({ "group:apps": FOREVER });
+    });
+
+    it("waits to carry a hold on apps until a published app has a group, even across saves", () => {
+        const stored = JSON.stringify({ mutes: { "group:apps": FOREVER }, schedules: {} });
+        const saved = core.stringifyNotificationHolds(core.parseNotificationHolds(stored), stored);
+        core.registerAppNotificationKinds(
+            "bakery",
+            "Bakery",
+            [{ id: "bakery.oven", group: "bakery", label: "Oven", description: "Hot", level: "info", target: "/x/bakery/ovens" }],
+            { own: { namespaces: [], groups: [{ id: "bakery", label: "Bakery" }] } }
+        );
+        expect(core.parseNotificationHolds(saved).mutes).toEqual({ "group:apps": FOREVER, "group:bakery": FOREVER });
     });
 
     it("never touches stored event rules, which are keyed by event id", () => {

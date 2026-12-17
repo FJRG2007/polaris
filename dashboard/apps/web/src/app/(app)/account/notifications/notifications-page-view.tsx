@@ -45,7 +45,7 @@ export function NotificationsPageView({
     /** Whether a server knows which of its players this account is. */
     inGameReady?: boolean;
     /** The installed app that shows them there, which the setting is listed under. */
-    inGameApp?: string | null;
+    inGameApp?: { id: string; name: string } | null;
     /** Whether opening a screen clears its badge, or null for nobody with one. */
     badgesClearOnVisit?: boolean | null;
     /** Quiet hours and the zone they are read in; null leaves the card out. */

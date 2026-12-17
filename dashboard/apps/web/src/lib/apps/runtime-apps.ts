@@ -100,16 +100,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
             view.name,
             view.notificationKinds.map((kind) => ({ ...kind, group: view.id })),
             {
-                own: {
-                    namespaces: [],
-                    // A kind may open one of its own pages: `/x/<id>/...` or a route under its id.
-                    ownsTarget: (target) =>
-                        target === `/x/${view.id}` ||
-                        target.startsWith(`/x/${view.id}/`) ||
-                        target === `/${view.id}` ||
-                        target.startsWith(`/${view.id}/`),
-                    groups: [{ id: view.id, label: view.name }]
-                }
+                own: { namespaces: [], groups: [{ id: view.id, label: view.name }] }
             }
         );
     }

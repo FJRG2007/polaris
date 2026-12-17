@@ -78,6 +78,25 @@ describe("the Messages in Minecraft card", () => {
         expect(markup(null)).not.toContain("Messages in Minecraft");
     });
 
+    it("is titled with the name of the app that shows it", () => {
+        const shown = renderToStaticMarkup(
+            withMessages(
+                <NotificationSettingsView
+                    rules={[]}
+                    destinations={[]}
+                    senders={[]}
+                    deliveries={[]}
+                    messagesInGame="all"
+                    inGameReady
+                    inGameApp={{ id: "block-party", name: "Block party" }}
+                />
+            )
+        );
+        expect(shown.indexOf("Block party")).toBeGreaterThan(-1);
+        expect(shown.indexOf("Block party")).toBeLessThan(shown.indexOf("Messages in Minecraft"));
+        expect(shown).not.toContain("Game servers");
+    });
+
     it("offers the three choices once it does", () => {
         const markup = card(true);
         expect(markup).not.toContain(IN_GAME_NOT_READY.slice(0, 40));

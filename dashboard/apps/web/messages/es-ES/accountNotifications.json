@@ -51,7 +51,7 @@
         "tooManyTests": "Demasiadas pruebas. Espera un momento antes de enviar otra."
     },
     "inGame": {
-        "app": "Juegos",
+        "app": "Hosting juegos",
         "title": "Mensajes en Minecraft",
         "description": "Mientras juegas en un servidor de aquí, tus mensajes de Chat también aparecen en el chat del juego. Solo los ves tú.",
         "descriptionWith": "Mientras juegas en un servidor de aquí, tus mensajes de Chat también aparecen en el chat del juego. Solo los ves tú. {hint}.",
