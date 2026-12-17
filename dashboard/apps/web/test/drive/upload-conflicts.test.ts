@@ -119,9 +119,11 @@ describe("an upload onto a taken name", () => {
     });
 
     it("does not replace a file the uploader may not change", async () => {
-        authorizeDriveChange.mockImplementation(async (_user: string, _conn: string, path: string) => {
-            if (path === "docs/a.txt") throw new authz.DriveAccessError();
-        });
+        authorizeDriveChange.mockImplementation(
+            async (_user: string, _conn: string, path: string) => {
+                if (path === "docs/a.txt") throw new authz.DriveAccessError();
+            }
+        );
         const answer = await upload("a.txt", "new", "replace");
         expect(answer.status).toBe(403);
         expect(trashWithDriver).not.toHaveBeenCalled();
@@ -129,9 +131,11 @@ describe("an upload onto a taken name", () => {
     });
 
     it("tells the screen Replace is not on offer when the file is someone else's", async () => {
-        authorizeDriveChange.mockImplementation(async (_user: string, _conn: string, path: string) => {
-            if (path === "docs/a.txt") throw new authz.DriveAccessError();
-        });
+        authorizeDriveChange.mockImplementation(
+            async (_user: string, _conn: string, path: string) => {
+                if (path === "docs/a.txt") throw new authz.DriveAccessError();
+            }
+        );
         const answer = await upload("a.txt", "new");
         const body = await answer.json();
         expect(body.clash.canReplace).toBe(false);

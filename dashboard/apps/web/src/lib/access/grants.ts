@@ -296,9 +296,7 @@ export async function principalsOfMany(
     if (userIds.length === 0) return [];
     const ids = [...new Set(userIds)];
     const active = memberships.filter((held) => !held.suspendedAt);
-    const pairs = [
-        ...new Map(active.map((held) => [`${held.orgId}:${held.role}`, held])).values()
-    ];
+    const pairs = [...new Map(active.map((held) => [`${held.orgId}:${held.role}`, held])).values()];
     const [teams, roles] = await Promise.all([
         prisma.teamMember.findMany({
             where: { userId: { in: ids } },
@@ -886,7 +884,10 @@ export async function writeGrant(
     }
     const orgId = await owningOrg(subject, subjectId);
     await assertGrantsAllowed(orgId, [input]);
-    const written = await prisma.accessGrant.create({ data: { ...data, orgId }, select: { id: true } });
+    const written = await prisma.accessGrant.create({
+        data: { ...data, orgId },
+        select: { id: true }
+    });
     return written.id;
 }
 
@@ -913,7 +914,9 @@ export async function writeGrants(
     }
     const orgId = await owningOrg(subject, subjectId);
     await assertGrantsAllowed(orgId, inputs);
-    const written = await prisma.accessGrant.createMany({ data: data.map((row) => ({ ...row, orgId })) });
+    const written = await prisma.accessGrant.createMany({
+        data: data.map((row) => ({ ...row, orgId }))
+    });
     return written.count;
 }
 
@@ -1423,7 +1426,12 @@ export async function setLinkAudience(
     }
     if (audience !== "org") {
         const link = await prisma.accessGrant.findFirst({
-            where: { id: grantId, subjectType: subject, subjectId, principalType: core.LINK_PRINCIPAL },
+            where: {
+                id: grantId,
+                subjectType: subject,
+                subjectId,
+                principalType: core.LINK_PRINCIPAL
+            },
             select: { linkRequireLogin: true, linkAllowedUsers: true }
         });
         if (!link) throw new GrantError("That share is no longer there");

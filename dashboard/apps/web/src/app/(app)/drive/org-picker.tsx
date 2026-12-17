@@ -115,7 +115,9 @@ export function OrgPicker({
                                 }}
                             >
                                 <Building2 className="size-4 shrink-0 text-muted-foreground" />
-                                <span className="min-w-0 flex-1 truncate" title={org.name}>{org.name}</span>
+                                <span className="min-w-0 flex-1 truncate" title={org.name}>
+                                    {org.name}
+                                </span>
                                 <span className="shrink-0 text-xs text-muted-foreground">
                                     @{org.slug}
                                 </span>

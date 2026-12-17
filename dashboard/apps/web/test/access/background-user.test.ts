@@ -33,7 +33,8 @@ vi.mock("@/lib/view-as-service", () => ({ resolveViewAs: async () => null }));
 vi.mock("@/lib/apps/install-presence", () => ({ isAppInstalled: async () => true }));
 vi.mock("@polaris/auth", () => ({ canAny: vi.fn(), userHasPermission: vi.fn() }));
 
-const { backgroundUser, guardedUser, passwordGateSession, requireUser } = await import("@/lib/session");
+const { backgroundUser, guardedUser, passwordGateSession, requireUser } =
+    await import("@/lib/session");
 
 const SIGNED_IN = {
     user: { id: "u1", email: "user@example.com", name: "User", isAdmin: false },

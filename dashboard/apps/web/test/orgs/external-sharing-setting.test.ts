@@ -36,7 +36,13 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         organization: {
             findUnique: async () => ({ externalSharing: state.level }),
-            update: async ({ where, data }: { where: object; data: { externalSharing: string } }) => {
+            update: async ({
+                where,
+                data
+            }: {
+                where: object;
+                data: { externalSharing: string };
+            }) => {
                 state.writes.push({ where, data });
                 state.level = data.externalSharing;
             }
@@ -75,7 +81,9 @@ beforeEach(() => {
 describe("changing the level", () => {
     it("writes it and records the old and the new one, once", async () => {
         expect(await setOrgExternalSharingAction(ORG, "members")).toEqual({});
-        expect(state.writes).toEqual([{ where: { id: ORG }, data: { externalSharing: "members" } }]);
+        expect(state.writes).toEqual([
+            { where: { id: ORG }, data: { externalSharing: "members" } }
+        ]);
         expect(state.audits).toHaveLength(1);
         expect(state.audits[0]).toMatchObject({
             actorId: CALLER,
@@ -99,11 +107,14 @@ describe("changing the level", () => {
         expect(state.audits).toEqual([]);
     });
 
-    it.each(["everyone", "", null, { level: "members" }])("refuses a level that is not one: %j", async (level) => {
-        expect((await setOrgExternalSharingAction(ORG, level)).error).toBeTruthy();
-        expect(state.writes).toEqual([]);
-        expect(state.audits).toEqual([]);
-    });
+    it.each(["everyone", "", null, { level: "members" }])(
+        "refuses a level that is not one: %j",
+        async (level) => {
+            expect((await setOrgExternalSharingAction(ORG, level)).error).toBeTruthy();
+            expect(state.writes).toEqual([]);
+            expect(state.audits).toEqual([]);
+        }
+    );
 });
 
 const read = (path: string) => readFileSync(join(__dirname, "../../src", path), "utf8");

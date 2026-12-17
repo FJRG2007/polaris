@@ -66,7 +66,9 @@ vi.mock("@polaris/db", () => ({
         },
         organizationMember: {
             findMany: async ({ where }: { where?: { suspendedAt?: null } } = {}) =>
-                where && "suspendedAt" in where ? memberships.filter((held) => !held.suspendedAt) : memberships
+                where && "suspendedAt" in where
+                    ? memberships.filter((held) => !held.suspendedAt)
+                    : memberships
         },
         orgRole: {
             findMany: async () => roles,
@@ -93,7 +95,9 @@ vi.mock("@/lib/external-sharing", () => ({
     orgSharingLevel: async () => "anyone",
     requesterAllowed: async () => true
 }));
-vi.mock("@/lib/access/sharing-service", () => ({ subjectOrg: async () => ({ id: "org-a", name: "Org A" }) }));
+vi.mock("@/lib/access/sharing-service", () => ({
+    subjectOrg: async () => ({ id: "org-a", name: "Org A" })
+}));
 
 const { grantedCapability, grantedSubjects, liveGrants, spendGrant, writeGrant } =
     await import("@/lib/access/grants");

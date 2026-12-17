@@ -306,7 +306,11 @@ export async function driveDecider(
     ]);
     const statements = [...acls, ...policies];
     return async (path, action) =>
-        evaluateStatements(statements, `drive.${action}`, driveResource(connectionId, normalizeRelPath(path)));
+        evaluateStatements(
+            statements,
+            `drive.${action}`,
+            driveResource(connectionId, normalizeRelPath(path))
+        );
 }
 
 /** True if the user may perform the verb (convenience over resolveDriveDecision). */

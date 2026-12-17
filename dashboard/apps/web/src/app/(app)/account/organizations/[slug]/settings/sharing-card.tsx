@@ -13,7 +13,16 @@ import { useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { EXTERNAL_SHARING_LEVELS, type ExternalSharingLevel } from "@polaris/core";
 import { setOrgExternalSharingAction } from "@/app/(app)/account/organizations/actions";
-import { Card, CardBody, CardHeader, CardTitle, Select, cn, settingType, useOptimisticValue } from "@polaris/ui";
+import {
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    Select,
+    cn,
+    settingType,
+    useOptimisticValue
+} from "@polaris/ui";
 
 export function ExternalSharingCard({
     orgId,

@@ -71,9 +71,7 @@ export async function getAccessSettingsAction(connectionId: string): Promise<Acc
     const groupIds = acls
         .filter((acl) => acl.principalType === "group")
         .map((acl) => acl.principalId);
-    const orgIds = acls
-        .filter((acl) => acl.principalType === "org")
-        .map((acl) => acl.principalId);
+    const orgIds = acls.filter((acl) => acl.principalType === "org").map((acl) => acl.principalId);
     const [users, groups, orgs] = await Promise.all([
         userIds.length === 0
             ? []
@@ -123,14 +121,21 @@ export async function setDriveAclAction(input: {
     const actions = input.actions.filter((action) =>
         (DRIVE_ACTIONS as readonly string[]).includes(action)
     );
-    if (actions.length === 0) return { error: (await getTranslations("drive"))("access.errors.noAction") };
-    if (!input.principalId) return { error: (await getTranslations("drive"))("access.errors.noPrincipal") };
+    if (actions.length === 0)
+        return { error: (await getTranslations("drive"))("access.errors.noAction") };
+    if (!input.principalId)
+        return { error: (await getTranslations("drive"))("access.errors.noPrincipal") };
     try {
         await setDriveAcl({ ...input, actions, createdById: userId });
     } catch (caught) {
         const refusal = await sharingRefusal(caught);
         if (refusal) return { error: refusal };
-        return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("access.errors.saveFailed") };
+        return {
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await getTranslations("drive"))("access.errors.saveFailed")
+        };
     }
     await recordAudit({
         actorId: userId,
@@ -172,7 +177,12 @@ export async function lockPathAction(
     try {
         await createLock(connectionId, path, password, userId);
     } catch (caught) {
-        return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("access.errors.lockFailed") };
+        return {
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await getTranslations("drive"))("access.errors.lockFailed")
+        };
     }
     await recordAudit({
         actorId: userId,
@@ -221,7 +231,8 @@ export async function unlockPathAction(
     // database reads the same id in upper case or without its dashes, and each of
     // those spellings would otherwise be a fresh ten tries at the password.
     const parsed = z.string().uuid().safeParse(lockId);
-    if (!parsed.success) return { error: (await getTranslations("drive"))("access.errors.wrongPassword") };
+    if (!parsed.success)
+        return { error: (await getTranslations("drive"))("access.errors.wrongPassword") };
     lockId = parsed.data.toLowerCase();
 
     const limitKey = `lock-unlock:${lockId}:${user.id}`;

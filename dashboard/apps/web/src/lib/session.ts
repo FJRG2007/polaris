@@ -16,7 +16,12 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { stemmedHeaders } from "@/lib/host-cookies";
 import { redirect } from "next/navigation";
-import { ENROLL_PATH, SECURITY_KEY_PATH, guardSession, type SessionVerdict } from "@/lib/session-guard";
+import {
+    ENROLL_PATH,
+    SECURITY_KEY_PATH,
+    guardSession,
+    type SessionVerdict
+} from "@/lib/session-guard";
 import { appLockRedirect } from "@/lib/app-lock-service";
 import { signInHref } from "@/lib/safe-redirect";
 import { canAny, userHasPermission } from "@polaris/auth";
@@ -207,7 +212,9 @@ function passwordGates(): readonly string[] {
  * backgroundUser does. Only the OPAQUE proof start of those screens may use it;
  * nothing else widens for a gated session.
  */
-export async function passwordGateSession(): Promise<(SessionUser & { sessionCreatedAt: Date }) | null> {
+export async function passwordGateSession(): Promise<
+    (SessionUser & { sessionCreatedAt: Date }) | null
+> {
     const resolved = await resolveSession();
     if (!resolved) return null;
     const verdict = await guardSession({

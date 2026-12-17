@@ -26,7 +26,10 @@ describe("who each level lets in", () => {
         for (const [level, expected] of Object.entries(levels)) {
             it(`${audience} at "${level}" is ${expected ? "let in" : "refused"}`, () => {
                 expect(
-                    sharing.sharingLevelAllows(level as sharing.ExternalSharingLevel, audience as sharing.SharingAudience)
+                    sharing.sharingLevelAllows(
+                        level as sharing.ExternalSharingLevel,
+                        audience as sharing.SharingAudience
+                    )
                 ).toBe(expected);
             });
         }
@@ -66,7 +69,13 @@ describe("naming the audience", () => {
 
     it("calls everybody but the roster outside", () => {
         expect(sharing.isOutsideAudience("member")).toBe(false);
-        for (const audience of ["guest", "account", "invite", "link_signed_in", "link_anyone"] as const) {
+        for (const audience of [
+            "guest",
+            "account",
+            "invite",
+            "link_signed_in",
+            "link_anyone"
+        ] as const) {
             expect(sharing.isOutsideAudience(audience)).toBe(true);
         }
     });
@@ -85,9 +94,15 @@ describe("the stored level", () => {
     });
 
     it("refuses a level that is not one of the four", () => {
-        expect(sharing.setExternalSharingSchema.safeParse({ orgId: ORG, level: "guests" }).success).toBe(true);
-        expect(sharing.setExternalSharingSchema.safeParse({ orgId: ORG, level: "nobody" }).success).toBe(false);
-        expect(sharing.setExternalSharingSchema.safeParse({ orgId: "x", level: "guests" }).success).toBe(false);
+        expect(
+            sharing.setExternalSharingSchema.safeParse({ orgId: ORG, level: "guests" }).success
+        ).toBe(true);
+        expect(
+            sharing.setExternalSharingSchema.safeParse({ orgId: ORG, level: "nobody" }).success
+        ).toBe(false);
+        expect(
+            sharing.setExternalSharingSchema.safeParse({ orgId: "x", level: "guests" }).success
+        ).toBe(false);
     });
 });
 
@@ -96,25 +111,57 @@ describe("what the share forms send", () => {
 
     it("takes a person, a group or an organization by id", () => {
         for (const principalType of ["user", "group", "org"] as const) {
-            expect(sharing.shareItemInputSchema.safeParse({ ...base, principalType, principalId: ORG }).success).toBe(true);
+            expect(
+                sharing.shareItemInputSchema.safeParse({ ...base, principalType, principalId: ORG })
+                    .success
+            ).toBe(true);
         }
     });
 
     it("refuses an unknown kind of recipient, an unknown role and a name instead of an id", () => {
-        expect(sharing.shareItemInputSchema.safeParse({ ...base, principalType: "team", principalId: ORG }).success).toBe(false);
-        expect(sharing.shareItemInputSchema.safeParse({ ...base, role: "owner", principalType: "org", principalId: ORG }).success).toBe(false);
-        expect(sharing.shareItemInputSchema.safeParse({ ...base, principalType: "org", principalId: "Acme" }).success).toBe(false);
+        expect(
+            sharing.shareItemInputSchema.safeParse({
+                ...base,
+                principalType: "team",
+                principalId: ORG
+            }).success
+        ).toBe(false);
+        expect(
+            sharing.shareItemInputSchema.safeParse({
+                ...base,
+                role: "owner",
+                principalType: "org",
+                principalId: ORG
+            }).success
+        ).toBe(false);
+        expect(
+            sharing.shareItemInputSchema.safeParse({
+                ...base,
+                principalType: "org",
+                principalId: "Acme"
+            }).success
+        ).toBe(false);
     });
 
     it("offers the contributor role beside viewer and editor", () => {
-        const parsed = sharing.shareItemInputSchema.safeParse({ ...base, role: "contributor", principalType: "org", principalId: ORG });
+        const parsed = sharing.shareItemInputSchema.safeParse({
+            ...base,
+            role: "contributor",
+            principalType: "org",
+            principalId: ORG
+        });
         expect(parsed.success).toBe(true);
     });
 
     it("normalizes an invited address to one stored form", () => {
-        const parsed = sharing.inviteByEmailInputSchema.parse({ ...base, email: "  Ana@Example.COM " });
+        const parsed = sharing.inviteByEmailInputSchema.parse({
+            ...base,
+            email: "  Ana@Example.COM "
+        });
         expect(parsed.email).toBe("ana@example.com");
-        expect(sharing.inviteByEmailInputSchema.safeParse({ ...base, email: "not-an-address" }).success).toBe(false);
+        expect(
+            sharing.inviteByEmailInputSchema.safeParse({ ...base, email: "not-an-address" }).success
+        ).toBe(false);
     });
 
     it("does not look for an organization on one character", () => {

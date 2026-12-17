@@ -42,7 +42,11 @@ export async function createLinkAction(documentId: string, input: unknown) {
     const user = await requireUser();
     const parsed = core.officeLinkSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("office"))("errors.checkDetails") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("office"))("errors.checkDetails")
+        };
     }
     try {
         await requireShareable(user, documentId);

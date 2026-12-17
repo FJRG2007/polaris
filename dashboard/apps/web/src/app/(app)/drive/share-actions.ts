@@ -210,23 +210,23 @@ export async function updateShareAction(
     }
     try {
         await updateShare(user.id, shareId, {
-        password: edit.password ? edit.password : edit.clearPassword ? null : undefined,
-        maxDownloads: edit.maxDownloads,
-        expiresAt: edit.expiresAt,
-        allowDownload: edit.allowDownload,
-        allowPreview: edit.allowPreview,
-        allowUpload: edit.allowUpload,
-        allowRename: edit.allowRename,
-        allowDelete: edit.allowDelete,
-        allowCreateFolder: edit.allowCreateFolder,
-        allowOverwrite: edit.allowOverwrite,
-        allowedCidrs: edit.allowedCidrs,
-        allowedCountries: edit.allowedCountries,
-        allowedContinents: edit.allowedContinents,
-        startsAt: edit.startsAt,
-        schedule: edit.schedule,
-        requireLogin: edit.requireLogin,
-        allowedUsers: edit.allowedUsers
+            password: edit.password ? edit.password : edit.clearPassword ? null : undefined,
+            maxDownloads: edit.maxDownloads,
+            expiresAt: edit.expiresAt,
+            allowDownload: edit.allowDownload,
+            allowPreview: edit.allowPreview,
+            allowUpload: edit.allowUpload,
+            allowRename: edit.allowRename,
+            allowDelete: edit.allowDelete,
+            allowCreateFolder: edit.allowCreateFolder,
+            allowOverwrite: edit.allowOverwrite,
+            allowedCidrs: edit.allowedCidrs,
+            allowedCountries: edit.allowedCountries,
+            allowedContinents: edit.allowedContinents,
+            startsAt: edit.startsAt,
+            schedule: edit.schedule,
+            requireLogin: edit.requireLogin,
+            allowedUsers: edit.allowedUsers
         });
     } catch (caught) {
         const refusal = await sharingRefusal(caught);

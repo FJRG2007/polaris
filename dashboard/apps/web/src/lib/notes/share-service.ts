@@ -171,7 +171,9 @@ export async function publishNote(
     const { assertOrgLinkAllowed } = await import("@/lib/external-sharing");
     await assertOrgLinkAllowed(owning?.space?.orgId, {
         requireLogin: input.requireLogin ?? current?.requireLogin ?? false,
-        allowedUsers: JSON.stringify(input.allowedUsers ?? parseStringList(current?.allowedUsers ?? "[]"))
+        allowedUsers: JSON.stringify(
+            input.allowedUsers ?? parseStringList(current?.allowedUsers ?? "[]")
+        )
     });
 
     const existing = await prisma.noteShare.findUnique({

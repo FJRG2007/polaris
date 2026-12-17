@@ -23,7 +23,11 @@ import { recordAudit } from "@/lib/audit-service";
 import { setDriveAcl } from "@/lib/drive-acl-service";
 import { normalizeRelPath, sharingLevelAllows, type DriveAction } from "@polaris/core";
 import { shareRoleActions, shareRoleOf, type DriveShareRole } from "@/lib/drive-sharing";
-import { assertShareAllowed, connectionGovernor, SharingBlockedError } from "@/lib/external-sharing";
+import {
+    assertShareAllowed,
+    connectionGovernor,
+    SharingBlockedError
+} from "@/lib/external-sharing";
 
 /** How long an invitation waits for its person when no end date was given. */
 const INVITE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -47,7 +51,9 @@ export interface PendingInvite {
 function decodeActions(raw: string): DriveAction[] {
     try {
         const parsed: unknown = JSON.parse(raw);
-        return Array.isArray(parsed) ? (parsed.filter((v) => typeof v === "string") as DriveAction[]) : [];
+        return Array.isArray(parsed)
+            ? (parsed.filter((v) => typeof v === "string") as DriveAction[])
+            : [];
     } catch {
         return [];
     }
@@ -61,13 +67,18 @@ export async function driveInviteUrl(inviteId: string): Promise<string> {
 /** Every address on this account, lowercased, with whether it proved it can read it. */
 async function accountAddresses(userId: string): Promise<Map<string, boolean>> {
     const [user, alternates] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } }),
+        prisma.user.findUnique({
+            where: { id: userId },
+            select: { email: true, emailVerified: true }
+        }),
         prisma.userEmail.findMany({
             where: { userId },
             select: { email: true, verifiedAt: true }
         })
     ]);
-    const out = new Map(alternates.map((row) => [row.email.toLowerCase(), row.verifiedAt !== null]));
+    const out = new Map(
+        alternates.map((row) => [row.email.toLowerCase(), row.verifiedAt !== null])
+    );
     if (user) {
         const primary = user.email.toLowerCase();
         out.set(primary, user.emailVerified || out.get(primary) === true);

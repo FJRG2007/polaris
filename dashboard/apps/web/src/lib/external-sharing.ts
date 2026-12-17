@@ -66,7 +66,10 @@ export async function writeOrgSharingLevel(
 ): Promise<{ previous: ExternalSharingLevel }> {
     const previous = await orgSharingLevel(orgId);
     if (previous !== level) {
-        await prisma.organization.update({ where: { id: orgId }, data: { externalSharing: level } });
+        await prisma.organization.update({
+            where: { id: orgId },
+            data: { externalSharing: level }
+        });
     }
     return { previous };
 }
@@ -142,9 +145,7 @@ export async function rosterOrgIds(userId: string): Promise<string[]> {
  * when nothing governs it: a personal drive, a NAS somebody connected, a source
  * that has no row.
  */
-export async function connectionGovernor(
-    connectionId: string
-): Promise<SharingGovernor | null> {
+export async function connectionGovernor(connectionId: string): Promise<SharingGovernor | null> {
     const row = await prisma.storageConnection.findUnique({
         where: { id: connectionId },
         select: { orgId: true, org: { select: { externalSharing: true } } }

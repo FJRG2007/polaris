@@ -178,7 +178,8 @@ export async function setOrgExternalSharingAction(
 ): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.setExternalSharingSchema.safeParse({ orgId, level });
-    if (!parsed.success) return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
+    if (!parsed.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
     try {
         await orgs.requireOrgPermission(caller, orgId, "settings.manage");
         const { previous } = await writeOrgSharingLevel(orgId, parsed.data.level);

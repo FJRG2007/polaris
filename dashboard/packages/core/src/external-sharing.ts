@@ -62,12 +62,7 @@ export type SharingStanding = "member" | "guest" | "outside";
  *  - `link_anyone`: a link that asks for nothing.
  */
 export type SharingAudience =
-    | "member"
-    | "guest"
-    | "account"
-    | "invite"
-    | "link_signed_in"
-    | "link_anyone";
+    "member" | "guest" | "account" | "invite" | "link_signed_in" | "link_anyone";
 
 /** The audience a person of this standing is, for the one table below. */
 export function audienceOfStanding(standing: SharingStanding): SharingAudience {

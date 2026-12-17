@@ -25,11 +25,7 @@ vi.mock("@polaris/db", () => ({
         user: { findUnique: async () => ({ isAdmin: false }) },
         storageConnection: { findUnique: async () => ({ ownerId: OWNER, orgId: null }) },
         driveItemMeta: {
-            findMany: async ({
-                where
-            }: {
-                where: { path: { in: string[] }; creatorId: string };
-            }) =>
+            findMany: async ({ where }: { where: { path: { in: string[] }; creatorId: string } }) =>
                 where.path.in
                     .filter((path) => creators[path] === where.creatorId)
                     .map((path) => ({ path })),

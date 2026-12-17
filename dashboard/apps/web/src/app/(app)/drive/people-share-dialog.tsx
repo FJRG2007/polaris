@@ -230,7 +230,10 @@ export function PeopleShareDialog({
                 setEmail("");
             }
         } else {
-            const recipients: Array<{ principalType: "user" | "group" | "org"; principalId: string }> =
+            const recipients: Array<{
+                principalType: "user" | "group" | "org";
+                principalId: string;
+            }> =
                 kind === "org" && pickedOrg
                     ? [{ principalType: "org", principalId: pickedOrg.id }]
                     : [
@@ -238,7 +241,9 @@ export function PeopleShareDialog({
                               principalType: "user" as const,
                               principalId: person.id
                           })),
-                          ...(groupId ? [{ principalType: "group" as const, principalId: groupId }] : [])
+                          ...(groupId
+                              ? [{ principalType: "group" as const, principalId: groupId }]
+                              : [])
                       ];
             // One at a time so that one refusal - somebody who left, a group that
             // was deleted while the dialog was open - does not silently drop the rest.
@@ -412,7 +417,9 @@ export function PeopleShareDialog({
                                 label: t(PRESET_LABELS[one.id])
                             }))}
                         />
-                        <p className="text-xs text-muted-foreground">{t(PRESET_HINTS[preset.id])}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {t(PRESET_HINTS[preset.id])}
+                        </p>
                         {target.isDir && (
                             <p className="text-xs text-muted-foreground">
                                 {t("peopleShare.dropPointPrefix")}{" "}
@@ -520,7 +527,10 @@ export function PeopleShareDialog({
                                             </span>
                                             <Badge>{t(ROLE_LABELS[holder.role])}</Badge>
                                             {holder.blocked && (
-                                                <Badge variant="danger" title={t("peopleShare.blockedTitle")}>
+                                                <Badge
+                                                    variant="danger"
+                                                    title={t("peopleShare.blockedTitle")}
+                                                >
                                                     {t("peopleShare.blocked")}
                                                 </Badge>
                                             )}

@@ -58,13 +58,21 @@ const groupFindMany = vi.fn(async ({ where }: { where: { groupId: { in: string[]
 );
 const rosterRead = vi.fn();
 
-const OWNERS: Record<string, string> = { [ORG_A]: OWNER, [ORG_B]: "00000000-0000-4000-8000-0000000000bb" };
+const OWNERS: Record<string, string> = {
+    [ORG_A]: OWNER,
+    [ORG_B]: "00000000-0000-4000-8000-0000000000bb"
+};
 
 function matches(row: Acl, where: Record<string, unknown>): boolean {
     if (where.connectionId && row.connectionId !== where.connectionId) return false;
     if (where.effect && row.effect !== where.effect) return false;
     const or = where.OR as { principalType: string; principalId: string }[] | undefined;
-    if (or && !or.some((one) => one.principalType === row.principalType && one.principalId === row.principalId)) {
+    if (
+        or &&
+        !or.some(
+            (one) => one.principalType === row.principalType && one.principalId === row.principalId
+        )
+    ) {
         return false;
     }
     // The expiry filter has to be in the query: nothing sweeps the table.
@@ -110,11 +118,17 @@ vi.mock("@polaris/db", () => ({
             }
         },
         organizationMember: {
-            findMany: async ({ where }: { where: { userId: string; restricted: boolean; suspendedAt: null } }) =>
+            findMany: async ({
+                where
+            }: {
+                where: { userId: string; restricted: boolean; suspendedAt: null };
+            }) =>
                 state.members
                     .filter(
                         (row) =>
-                            row.userId === where.userId && row.restricted === where.restricted && row.suspendedAt === null
+                            row.userId === where.userId &&
+                            row.restricted === where.restricted &&
+                            row.suspendedAt === null
                     )
                     .map((row) => ({ orgId: row.orgId }))
         },
@@ -125,7 +139,10 @@ vi.mock("@polaris/db", () => ({
             findMany: async ({ where }: { where: Record<string, unknown> }) =>
                 state.acls
                     .filter((row) => matches(row, where))
-                    .map((row) => ({ ...row, connection: { orgId: row.connectionId === CONN ? ORG_A : null } })),
+                    .map((row) => ({
+                        ...row,
+                        connection: { orgId: row.connectionId === CONN ? ORG_A : null }
+                    })),
             findFirst: aclFindFirst,
             create: aclCreate,
             update: vi.fn(async () => ({}))
@@ -138,10 +155,10 @@ vi.mock("@polaris/auth", () => ({
     resolvePrincipalPolicyStatements: async () => []
 }));
 
-const { driveDecider, grantedConnectionIds, setDriveAcl } = await import("../../src/lib/drive-acl-service");
-const { blockedAudiences, judgeRecipients, SharingBlockedError, standingIn } = await import(
-    "../../src/lib/external-sharing"
-);
+const { driveDecider, grantedConnectionIds, setDriveAcl } =
+    await import("../../src/lib/drive-acl-service");
+const { blockedAudiences, judgeRecipients, SharingBlockedError, standingIn } =
+    await import("../../src/lib/external-sharing");
 
 const ROLES = {
     viewer: ["read", "download"],
@@ -178,7 +195,11 @@ beforeEach(() => {
     aclFindFirst.mockResolvedValue(null);
 });
 
-async function may(userId: string, path: string, action: "read" | "write" | "delete" | "rename" | "download" = "read") {
+async function may(
+    userId: string,
+    path: string,
+    action: "read" | "write" | "delete" | "rename" | "download" = "read"
+) {
     return (await (await driveDecider(userId, CONN))(path, action)) === "allow";
 }
 
@@ -223,7 +244,9 @@ describe("a grant to a whole organization", () => {
 describe("roles, inside and outside the subtree", () => {
     for (const [role, verbs] of Object.entries(ROLES)) {
         it(`${role} holds exactly its verbs under the folder and none beside it`, async () => {
-            state.acls = [grant({ principalType: "org", principalId: ORG_B, actions: JSON.stringify(verbs) })];
+            state.acls = [
+                grant({ principalType: "org", principalId: ORG_B, actions: JSON.stringify(verbs) })
+            ];
             for (const action of ["read", "download", "write", "rename", "delete"] as const) {
                 const expected = (verbs as readonly string[]).includes(action);
                 expect(await may(B_MEMBER, "demos/sub/file.txt", action)).toBe(expected);
@@ -244,7 +267,13 @@ describe("expiry and deny", () => {
     it("lets a deny rule beat the organization grant", async () => {
         state.acls = [
             grant({ principalType: "org", principalId: ORG_B }),
-            grant({ principalType: "user", principalId: B_MEMBER, path: "demos/secret", effect: "deny", actions: JSON.stringify(["read", "download"]) })
+            grant({
+                principalType: "user",
+                principalId: B_MEMBER,
+                path: "demos/secret",
+                effect: "deny",
+                actions: JSON.stringify(["read", "download"])
+            })
         ];
         expect(await may(B_MEMBER, "demos/open.txt")).toBe(true);
         expect(await may(B_MEMBER, "demos/secret/plan.txt")).toBe(false);
@@ -253,7 +282,12 @@ describe("expiry and deny", () => {
     it("lets a deny on the organization beat a grant to the person", async () => {
         state.acls = [
             grant({ principalType: "user", principalId: B_MEMBER }),
-            grant({ principalType: "org", principalId: ORG_B, effect: "deny", actions: JSON.stringify(["read", "download"]) })
+            grant({
+                principalType: "org",
+                principalId: ORG_B,
+                effect: "deny",
+                actions: JSON.stringify(["read", "download"])
+            })
         ];
         expect(await may(B_MEMBER, "demos")).toBe(false);
     });
@@ -280,7 +314,12 @@ describe("the level, by who is asking", () => {
 
     it("blocks a recipient organization's people at 'existing' and 'members', as outsiders", async () => {
         state.acls = [grant({ principalType: "org", principalId: ORG_B })];
-        for (const [level, expected] of [["anyone", true], ["guests", true], ["existing", false], ["members", false]] as const) {
+        for (const [level, expected] of [
+            ["anyone", true],
+            ["guests", true],
+            ["existing", false],
+            ["members", false]
+        ] as const) {
             state.level = level;
             expect(await may(B_MEMBER, "demos")).toBe(expected);
         }
@@ -308,7 +347,12 @@ describe("the level, by who is asking", () => {
         state.level = "members";
         state.acls = [
             grant({ principalType: "user", principalId: STRANGER }),
-            grant({ principalType: "user", principalId: STRANGER, effect: "deny", actions: JSON.stringify(["read", "download"]) })
+            grant({
+                principalType: "user",
+                principalId: STRANGER,
+                effect: "deny",
+                actions: JSON.stringify(["read", "download"])
+            })
         ];
         expect(await may(STRANGER, "demos")).toBe(false);
     });
@@ -343,10 +387,14 @@ describe("writing a grant", () => {
 
     it("refuses another organization at 'existing' and a group of outsiders at 'members'", async () => {
         state.level = "existing";
-        await expect(setDriveAcl(rule({ principalType: "org", principalId: ORG_B }))).rejects.toBeInstanceOf(SharingBlockedError);
+        await expect(
+            setDriveAcl(rule({ principalType: "org", principalId: ORG_B }))
+        ).rejects.toBeInstanceOf(SharingBlockedError);
         state.level = "members";
         state.groupMembers = [{ groupId: GROUP, userId: STRANGER }];
-        await expect(setDriveAcl(rule({ principalType: "group", principalId: GROUP }))).rejects.toBeInstanceOf(SharingBlockedError);
+        await expect(
+            setDriveAcl(rule({ principalType: "group", principalId: GROUP }))
+        ).rejects.toBeInstanceOf(SharingBlockedError);
     });
 
     it("lets a guest in at 'existing' and a member in at every level", async () => {

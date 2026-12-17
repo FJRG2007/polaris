@@ -42,11 +42,7 @@ import type {
 import { recordAudit } from "@/lib/audit-service";
 import { listDriveAcls } from "@/lib/drive-acl-service";
 import { canManageDriveConnection } from "@/lib/drive-authz";
-import {
-    inviteByEmail,
-    listItemInvites,
-    revokeInvite
-} from "@/lib/drive-invites";
+import { inviteByEmail, listItemInvites, revokeInvite } from "@/lib/drive-invites";
 import {
     DEFAULT_EXTERNAL_SHARING_LEVEL,
     inviteByEmailInputSchema,
@@ -172,7 +168,9 @@ async function auditOrg(connectionId: string): Promise<{ orgId?: string }> {
 }
 
 /** The date a form wrote, or a reason it is not one. */
-async function parseExpiry(raw: string | undefined): Promise<{ date: Date | null; error?: string }> {
+async function parseExpiry(
+    raw: string | undefined
+): Promise<{ date: Date | null; error?: string }> {
     if (!raw) return { date: null };
     const t = await getTranslations("drive");
     const date = new Date(raw);
@@ -187,7 +185,11 @@ export async function shareItemAction(
 ): Promise<{ error?: string }> {
     const parsed = shareItemInputSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("drive"))("errors.notShareable") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("drive"))("errors.notShareable")
+        };
     }
     const share = parsed.data;
     const userId = await requireOwner(share.connectionId);
@@ -220,7 +222,12 @@ export async function shareItemAction(
     } catch (caught) {
         const refusal = await sharingRefusal(caught);
         if (refusal) return { error: refusal };
-        return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.shareFailed") };
+        return {
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await getTranslations("drive"))("errors.shareFailed")
+        };
     }
 
     await recordAudit({
@@ -252,7 +259,11 @@ export async function inviteByEmailAction(
 ): Promise<{ url?: string; error?: string }> {
     const parsed = inviteByEmailInputSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("drive"))("errors.notShareable") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("drive"))("errors.notShareable")
+        };
     }
     const invite = parsed.data;
     const userId = await requireOwner(invite.connectionId);
@@ -302,7 +313,12 @@ export async function revokeInviteAction(
     try {
         userId = await requireOwner(connectionId);
     } catch (caught) {
-        return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.ownerOnly") };
+        return {
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await getTranslations("drive"))("errors.ownerOnly")
+        };
     }
     if (await revokeInvite(connectionId, inviteId)) {
         await recordAudit({
@@ -326,7 +342,12 @@ export async function stopSharingAction(
     try {
         userId = await requireOwner(connectionId);
     } catch (caught) {
-        return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.ownerOnly") };
+        return {
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await getTranslations("drive"))("errors.ownerOnly")
+        };
     }
     const grant = await prisma.driveAcl.findFirst({
         where: { id: grantId, connectionId },
@@ -341,7 +362,9 @@ export async function stopSharingAction(
         ...(await auditOrg(connectionId)),
         metadata: {
             grantId,
-            ...(grant ? { path: grant.path, principal: `${grant.principalType}:${grant.principalId}` } : {})
+            ...(grant
+                ? { path: grant.path, principal: `${grant.principalType}:${grant.principalId}` }
+                : {})
         }
     });
     revalidatePath("/drive");
@@ -353,8 +376,17 @@ export async function stopSharingAction(
 export async function listItemSharesAction(
     connectionId: string,
     path: string
-): Promise<{ people: ItemShare[]; invites: PendingInvite[]; context: ShareContext; error?: string }> {
-    const open: ShareContext = { orgId: null, orgName: null, level: DEFAULT_EXTERNAL_SHARING_LEVEL };
+): Promise<{
+    people: ItemShare[];
+    invites: PendingInvite[];
+    context: ShareContext;
+    error?: string;
+}> {
+    const open: ShareContext = {
+        orgId: null,
+        orgName: null,
+        level: DEFAULT_EXTERNAL_SHARING_LEVEL
+    };
     try {
         await requireOwner(connectionId);
     } catch (caught) {
@@ -362,7 +394,10 @@ export async function listItemSharesAction(
             people: [],
             invites: [],
             context: open,
-            error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.ownerOnlySee")
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await getTranslations("drive"))("errors.ownerOnlySee")
         };
     }
     const governor = await connectionGovernor(connectionId);
@@ -391,13 +426,22 @@ export async function listItemSharesAction(
     const [users, groups, orgs] = await Promise.all([
         idsOf("user").length === 0
             ? []
-            : prisma.user.findMany({ where: { id: { in: idsOf("user") } }, select: { id: true, name: true } }),
+            : prisma.user.findMany({
+                  where: { id: { in: idsOf("user") } },
+                  select: { id: true, name: true }
+              }),
         idsOf("group").length === 0
             ? []
-            : prisma.group.findMany({ where: { id: { in: idsOf("group") } }, select: { id: true, name: true } }),
+            : prisma.group.findMany({
+                  where: { id: { in: idsOf("group") } },
+                  select: { id: true, name: true }
+              }),
         idsOf("org").length === 0
             ? []
-            : prisma.organization.findMany({ where: { id: { in: idsOf("org") } }, select: { id: true, name: true } })
+            : prisma.organization.findMany({
+                  where: { id: { in: idsOf("org") } },
+                  select: { id: true, name: true }
+              })
     ]);
     const names = new Map<string, string>([
         ...users.map((row) => [`user:${row.id}`, row.name] as const),
@@ -405,31 +449,27 @@ export async function listItemSharesAction(
         ...orgs.map((row) => [`org:${row.id}`, row.name] as const)
     ]);
 
-    const principals = grants.map(
-        (grant): SharePrincipal => ({
-            type:
-                grant.principalType === "group" || grant.principalType === "org"
-                    ? grant.principalType
-                    : "user",
-            id: grant.principalId
-        })
-    );
+    const principals = grants.map((grant): SharePrincipal => ({
+        type:
+            grant.principalType === "group" || grant.principalType === "org"
+                ? grant.principalType
+                : "user",
+        id: grant.principalId
+    }));
     const blocked = await blockedAudiences(
         principals.map((principal) => ({ governor, principal }))
     );
-    const people = grants.map(
-        (grant, index): ItemShare => ({
-            grantId: grant.id,
-            type: principals[index]?.type ?? "user",
-            id: grant.principalId,
-            name:
-                names.get(`${grant.principalType}:${grant.principalId}`) ??
-                "Someone who is no longer here",
-            role: shareRoleOf(grant.actions),
-            expiresAt: grant.expiresAt?.toISOString() ?? null,
-            blocked: (blocked[index] ?? null) !== null
-        })
-    );
+    const people = grants.map((grant, index): ItemShare => ({
+        grantId: grant.id,
+        type: principals[index]?.type ?? "user",
+        id: grant.principalId,
+        name:
+            names.get(`${grant.principalType}:${grant.principalId}`) ??
+            "Someone who is no longer here",
+        role: shareRoleOf(grant.actions),
+        expiresAt: grant.expiresAt?.toISOString() ?? null,
+        blocked: (blocked[index] ?? null) !== null
+    }));
     return { people, invites, context };
 }
 /** What has been shared with this account, for the Shared with me screen. */

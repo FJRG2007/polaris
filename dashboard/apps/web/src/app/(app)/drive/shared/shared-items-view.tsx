@@ -39,7 +39,9 @@ export function SharedItemsView({ withMe, byMe }: { withMe: SharedItem[]; byMe: 
         const who = item.recipient?.name ?? null;
         const ok = await confirm({
             title: t("sharedItems.stopTitle", { name: item.name }),
-            description: who ? t("sharedItems.stopBody", { name: who }) : t("sharedItems.stopBodyThem"),
+            description: who
+                ? t("sharedItems.stopBody", { name: who })
+                : t("sharedItems.stopBodyThem"),
             confirmLabel: t("sharedItems.stopSharing"),
             danger: true
         });
@@ -63,7 +65,12 @@ export function SharedItemsView({ withMe, byMe }: { withMe: SharedItem[]; byMe: 
                 ) : (
                     <ul className="flex flex-col gap-2">
                         {withMe.map((item) => (
-                            <ItemRow key={item.id} item={item} person={item.owner} label={t("sharedItems.from")} />
+                            <ItemRow
+                                key={item.id}
+                                item={item}
+                                person={item.owner}
+                                label={t("sharedItems.from")}
+                            />
                         ))}
                     </ul>
                 )}
@@ -162,7 +169,10 @@ function ItemRow({
                             <span>{format.date(item.sharedAt)}</span>
                         </p>
                         {item.via && (
-                            <p className="truncate text-xs text-muted-foreground" title={item.via.name}>
+                            <p
+                                className="truncate text-xs text-muted-foreground"
+                                title={item.via.name}
+                            >
                                 {t("sharedItems.via", { org: item.via.name })}
                             </p>
                         )}
@@ -179,7 +189,9 @@ function ItemRow({
                         </Badge>
                     )}
                     {item.expiresAt && (
-                        <Badge variant="warning">{t("sharedItems.until", { date: format.date(item.expiresAt) })}</Badge>
+                        <Badge variant="warning">
+                            {t("sharedItems.until", { date: format.date(item.expiresAt) })}
+                        </Badge>
                     )}
                     {action}
                 </CardBody>

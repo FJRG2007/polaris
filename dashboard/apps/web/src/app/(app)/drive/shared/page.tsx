@@ -37,10 +37,10 @@ export default async function DriveSharedPage({
     return (
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("pages.shared.title")}</h1>
-                <p className="text-sm text-muted-foreground">
-                    {t("pages.shared.description")}
-                </p>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t("pages.shared.title")}
+                </h1>
+                <p className="text-sm text-muted-foreground">{t("pages.shared.description")}</p>
             </div>
             <SharedItemsView
                 withMe={forOrg ? withMe.filter((item) => item.via?.id === forOrg) : withMe}

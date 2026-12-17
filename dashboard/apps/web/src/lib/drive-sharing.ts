@@ -31,7 +31,11 @@ import {
     removeDriveAcl,
     setDriveAcl
 } from "@/lib/drive-acl-service";
-import { blockedAudiences, connectionGovernors, orgsBlockingRequester } from "@/lib/external-sharing";
+import {
+    blockedAudiences,
+    connectionGovernors,
+    orgsBlockingRequester
+} from "@/lib/external-sharing";
 
 /** What one person may do with something somebody shared with them. */
 export const DRIVE_SHARE_ROLES = DRIVE_SHARE_ROLE_NAMES;
@@ -420,7 +424,10 @@ export async function sharedWithOrgSummary(
     const [org, count] = await Promise.all([
         prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
         prisma.driveAcl.count({
-            where: { effect: "allow", ...liveGrants([{ principalType: "org", principalId: orgId }]) }
+            where: {
+                effect: "allow",
+                ...liveGrants([{ principalType: "org", principalId: orgId }])
+            }
         })
     ]);
     return org && count > 0 ? { name: org.name, count } : null;
