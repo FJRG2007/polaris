@@ -35,7 +35,7 @@ Wi-Fi name stayed "Home automation" after the network was renamed.
 - A new Wi-Fi network follows the groups of one that names them; on a controller
   without one it goes on the default group, every access point, with the
   default user group.
-- The daemon recognises the tool by a file only the package installs.
+- The daemon recognizes the tool by a file only the package installs.
 - The Wi-Fi name is the network's name unless one is typed; the name shows as
   its placeholder.
 - The dialog's button applies the network; only turning on VLAN filtering for
