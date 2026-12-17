@@ -2660,6 +2660,37 @@ model DriveAcl {
     @@index([principalType, principalId])
 }
 
+// A share to an address that may have no account yet. Polaris sends nothing: the
+// row is a pending grant with a link the sender copies, and it becomes an
+// ordinary DriveAcl row for a user when somebody signs in holding this address
+// as a VERIFIED one (User.emailVerified, or a UserEmail with verifiedAt). The
+// link carries no authority of its own - opening it as another account claims
+// nothing - so its id may be guessable without being a key.
+model DriveInvite {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    connectionId String    @db.Uuid
+    // "" means the whole connection; otherwise the subtree root (normalized).
+    path         String    @default("")
+    // Lowercased, trimmed. One invitation per (connection, path, address).
+    email        String
+    // JSON array of Drive verbs, as on DriveAcl.
+    actions      String
+    note         String?
+    // When the grant it becomes stops applying. Null is indefinite.
+    expiresAt    DateTime?
+    // When the invitation itself lapses unclaimed.
+    lapsesAt     DateTime
+    createdById  String    @db.Uuid
+    createdAt    DateTime  @default(now())
+    claimedAt    DateTime?
+    claimedById  String?   @db.Uuid
+
+    connection StorageConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+    @@unique([connectionId, path, email])
+    @@index([email])
+}
+
 // A grant of specific actions on ONE resource to ONE principal: the generic form
 // of DriveAcl. Where that scopes Drive verbs to a connection subtree, this scopes
 // any permission key to any addressable thing - "install:<uuid>", "project:<uuid>",
@@ -2769,6 +2800,7 @@ model StorageConnection {
     nodes        Node[]
     shares       Share[]
     fileRequests FileRequest[]
+    driveInvites DriveInvite[]
     uploads      UploadSession[]
     itemMeta     DriveItemMeta[]
     folderSizes  DriveFolderSize[]
@@ -7478,6 +7510,12 @@ model Organization {
     // (@polaris/core session-limits), as JSON. Null sets nothing; the instance's
     // limits still apply, and a member can only tighten what this sets.
     sessionLimits Json?
+    // How far what this organization owns may be shared beyond its roster:
+    // anyone | guests | existing | members (EXTERNAL_SHARING_LEVELS in
+    // @polaris/core). `anyone` is the default and what every organization that
+    // already exists is on, so nothing that is shared today stops. Read live on
+    // every access, never copied onto the shares it governs.
+    externalSharing String @default("anyone")
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 

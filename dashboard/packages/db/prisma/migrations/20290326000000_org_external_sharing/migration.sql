@@ -1,0 +1,31 @@
+-- How far an organization lets what it owns be shared beyond its roster.
+-- Additive: every existing organization is on "anyone", which blocks nothing.
+ALTER TABLE "Organization" ADD COLUMN IF NOT EXISTS "externalSharing" TEXT NOT NULL DEFAULT 'anyone';
+
+-- A share to an address that may have no account yet, claimed on a verified sign-in.
+CREATE TABLE IF NOT EXISTS "DriveInvite" (
+    "id" UUID NOT NULL,
+    "connectionId" UUID NOT NULL,
+    "path" TEXT NOT NULL DEFAULT '',
+    "email" TEXT NOT NULL,
+    "actions" TEXT NOT NULL,
+    "note" TEXT,
+    "expiresAt" TIMESTAMP(3),
+    "lapsesAt" TIMESTAMP(3) NOT NULL,
+    "createdById" UUID NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "claimedAt" TIMESTAMP(3),
+    "claimedById" UUID,
+
+    CONSTRAINT "DriveInvite_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "DriveInvite_connectionId_path_email_key" ON "DriveInvite"("connectionId", "path", "email");
+
+CREATE INDEX IF NOT EXISTS "DriveInvite_email_idx" ON "DriveInvite"("email");
+
+DO $$
+BEGIN
+    ALTER TABLE "DriveInvite" ADD CONSTRAINT "DriveInvite_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "StorageConnection"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;

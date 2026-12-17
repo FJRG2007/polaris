@@ -144,6 +144,7 @@ export * from "./format.js";
 export * from "./permissions.js";
 export * from "./minors.js";
 export * from "./authz.js";
+export * from "./external-sharing.js";
 export * from "./policy-templates.js";
 export * from "./resources.js";
 export * from "./runners.js";
