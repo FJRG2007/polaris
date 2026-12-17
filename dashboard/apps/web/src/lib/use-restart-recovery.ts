@@ -10,6 +10,10 @@
  * - "waiting": the server is not answering yet; the boundary shows the calm
  *   "updating / reconnecting" card.
  * - "reloading": the server is back; drafts are written down and the page reloads.
+ *
+ * The reload itself goes through `reloadWhenSafe`: a tab in a call, recording,
+ * or holding unsaved work stays on "none" until that is released, then reloads
+ * on its own without the person asking again.
  */
 
 import { useEffect, useState } from "react";
