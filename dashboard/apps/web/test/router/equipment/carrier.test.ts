@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { carrierOf } from "@/lib/router/equipment/carrier";
+import { carrierOf, keepsPorts } from "@/lib/router/equipment/carrier";
 import { desiredState, networkPlanSchema } from "@/lib/router/equipment/networks";
 
 const network = (over: object = {}) => ({
@@ -47,6 +47,21 @@ describe("what the networks ride on", () => {
         ).toEqual(apart);
         expect(carrierOf(two, bridges("a"), [member("ether8", "a")])).toEqual(apart);
         expect(carrierOf(plan({}, { accessPorts: ["ether3"] }), [], [])).toEqual(apart);
+    });
+
+    it("does not count a membership switched off in the router", () => {
+        const off = { ...member("ether9", "lan"), disabled: "true" };
+        expect(carrierOf(plan(), bridges("lan"), [off])).toEqual({ name: "ether9" });
+    });
+
+    it("knows when a change asks nothing new of the ports", () => {
+        const applied = plan({ trunkPorts: ["ether8", "ether9"] });
+        expect(
+            keepsPorts(plan({ trunkPorts: ["ether8", "ether9"] }, { name: "New" }), applied)
+        ).toBe(true);
+        expect(keepsPorts(plan(), applied)).toBe(true);
+        expect(keepsPorts(plan({ trunkPorts: ["ether7"] }), applied)).toBe(false);
+        expect(keepsPorts(applied, plan({ networks: [] }))).toBe(false);
     });
 
     it("needs a single bridge when no port says which", () => {

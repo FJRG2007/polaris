@@ -20,7 +20,7 @@ import { controllerAddress, controllerView, unifiControllerWanted } from "./cont
 import { applyLegs, detectServerPort, type LegResult, type ServerPortGuess } from "./leg-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { portsByMac, readPortHosts } from "./legs";
-import { carrierOf } from "./carrier";
+import { carrierOf, keepsPorts } from "./carrier";
 import type { StoredEquipment } from "./schema";
 import { readDevices, UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
@@ -486,8 +486,9 @@ export async function applyNetworkPlan(
     if (wifiWithoutTrunk(plan)) plan = await withTrunkPorts(plan, stored, transport);
     if (wifiWithoutTrunk(plan)) throw new EquipmentRefusal("wifiNeedsTrunk");
     try {
-        plan = await placed(plan, routerOf(stored, transport));
-        plan = await withServerPort(plan, () => routerOf(stored, transport));
+        const applied = await storedPlan(stored.id);
+        plan = await placed(plan, routerOf(stored, transport), applied);
+        plan = await withServerPort(plan, () => routerOf(stored, transport), applied);
     } catch (error) {
         throw refusalFrom(error);
     }
@@ -605,14 +606,22 @@ export async function readWanPlan(routerId: string): Promise<WanPlan> {
 }
 
 /** The plan put on the bridge, or on the port, its networks ride on in this router. */
-async function placed(plan: NetworkPlan, router: RouterOs): Promise<NetworkPlan> {
+async function placed(
+    plan: NetworkPlan,
+    router: RouterOs,
+    applied: NetworkPlan
+): Promise<NetworkPlan> {
     if (plan.networks.length === 0) return plan;
     const [bridges, members] = await Promise.all([
         router.list("/interface/bridge"),
         router.list("/interface/bridge/port")
     ]);
     const carrier = carrierOf(plan, bridges, members);
-    if ("refusal" in carrier) throw new EquipmentRefusal(carrier.refusal);
+    if ("refusal" in carrier) {
+        // Ports the router already took stay as they are: a rename is not refused for them.
+        if (keepsPorts(plan, applied)) return plan;
+        throw new EquipmentRefusal(carrier.refusal);
+    }
     // A name the plan cannot keep would make the stored plan unreadable.
     const next = networkPlanSchema.safeParse({ ...plan, bridge: carrier.name });
     if (!next.success) throw new EquipmentRefusal("noBridge");
@@ -641,13 +650,17 @@ async function keepsFiltering(
  * router has learned the server behind, when it can be found and fits the plan.
  * Otherwise the plan is applied as it is and the screen says the port is missing.
  */
-async function withServerPort(plan: NetworkPlan, router: () => RouterOs): Promise<NetworkPlan> {
+async function withServerPort(
+    plan: NetworkPlan,
+    router: () => RouterOs,
+    applied: NetworkPlan
+): Promise<NetworkPlan> {
     if (plan.serverPort || !plan.networks.some((one) => one.polarisReach)) return plan;
     try {
         const guess = await detectServerPort(router());
         if (!guess.port) return plan;
         const next = networkPlanSchema.safeParse({ ...plan, serverPort: guess.port });
-        return next.success ? await placed(next.data, router()) : plan;
+        return next.success ? await placed(next.data, router(), applied) : plan;
     } catch {
         return plan;
     }

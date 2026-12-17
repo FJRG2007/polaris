@@ -15,6 +15,29 @@ export function ridesOnPort(plan: Pick<NetworkPlan, "bridge" | "trunkPorts">): b
     return plan.trunkPorts.includes(plan.bridge);
 }
 
+/** Every port the plan puts a network on. */
+function portsOf(plan: Ported): string[] {
+    const server =
+        plan.serverPort && plan.networks.some((one) => one.polarisReach) ? [plan.serverPort] : [];
+    return [
+        ...new Set([
+            ...plan.trunkPorts,
+            ...server,
+            ...plan.networks.flatMap((one) => one.accessPorts)
+        ])
+    ];
+}
+
+/** Whether `plan` asks nothing new of the ports: what the router already took, it takes again. */
+export function keepsPorts(plan: Ported, applied: Ported): boolean {
+    const before = new Set(portsOf(applied));
+    return (
+        applied.networks.length > 0 &&
+        plan.bridge === applied.bridge &&
+        portsOf(plan).every((port) => before.has(port))
+    );
+}
+
 /**
  * The interface the plan's networks are put on. `noBridge` when no port says which of
  * the router's bridges it is, `portsApart` when the ports chosen do not share one.
@@ -24,11 +47,14 @@ export function carrierOf(
     bridges: readonly RosRecord[],
     members: readonly RosRecord[]
 ): { readonly name: string } | { readonly refusal: "noBridge" | "portsApart" } {
-    const home = new Map(members.map((one) => [one.interface ?? "", one.bridge ?? ""]));
+    // A membership switched off in the router joins nothing.
+    const home = new Map(
+        members
+            .filter((one) => one.disabled !== "true")
+            .map((one) => [one.interface ?? "", one.bridge ?? ""])
+    );
     const access = plan.networks.flatMap((one) => one.accessPorts);
-    const server =
-        plan.serverPort && plan.networks.some((one) => one.polarisReach) ? [plan.serverPort] : [];
-    const ports = [...new Set([...plan.trunkPorts, ...server, ...access])];
+    const ports = portsOf(plan);
     const on = new Set(ports.flatMap((port) => home.get(port) || []));
     const loose = ports.filter((port) => !home.get(port));
     // One port alone carries every network tagged, with nothing to filter on the way.
