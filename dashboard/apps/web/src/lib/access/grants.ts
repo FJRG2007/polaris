@@ -24,6 +24,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { teamIdsFor } from "@/lib/orgs/org-service";
 import { clientIp } from "@/lib/request-context";
 import * as sharing from "@/lib/external-sharing";
+import { ownerOrgsOf, subjectHasOrgOwner } from "@/lib/access/subject-org";
 import { hashLinkPassword } from "@polaris/core/link-password";
 import {
     linkAddressDenial,
@@ -166,16 +167,45 @@ async function houseZone(rows: readonly GrantRow[]): Promise<string> {
 }
 
 /**
+ * The rows with the organization that owns their subject filled in. A grant
+ * stored without one still names it when its subject sits inside an organization
+ * (a note or a task in its space), so a row written before that was recorded is
+ * judged by the level like any other. One query per kind of subject, not per row.
+ */
+async function withOwners<T extends { orgId: string | null; subjectType: string; subjectId: string }>(
+    rows: readonly T[]
+): Promise<T[]> {
+    const open = new Map<string, Set<string>>();
+    for (const row of rows) {
+        if (row.orgId || !subjectHasOrgOwner(row.subjectType)) continue;
+        const ids = open.get(row.subjectType) ?? new Set<string>();
+        ids.add(row.subjectId);
+        open.set(row.subjectType, ids);
+    }
+    if (open.size === 0) return [...rows];
+    const owners = new Map<string, Map<string, string>>(
+        await Promise.all(
+            [...open].map(
+                async ([type, ids]) => [type, await ownerOrgsOf(type, [...ids])] as const
+            )
+        )
+    );
+    return rows.map((row) =>
+        row.orgId ? row : { ...row, orgId: owners.get(row.subjectType)?.get(row.subjectId) ?? null }
+    );
+}
+
+/**
  * The rows their owning organization's external sharing level still lets this
  * account use. Read live wherever a grant is resolved: tightening the level stops
  * a share it no longer allows and loosening it brings the same row back.
  */
-async function letThrough<T extends { orgId: string | null }>(
-    userId: string,
-    rows: readonly T[]
-): Promise<T[]> {
+async function letThrough<
+    T extends { orgId: string | null; subjectType: string; subjectId: string }
+>(userId: string, stored: readonly T[]): Promise<T[]> {
+    const rows = await withOwners(stored);
     const orgIds = rows.flatMap((row) => (row.orgId ? [row.orgId] : []));
-    if (orgIds.length === 0) return [...rows];
+    if (orgIds.length === 0) return rows;
     const blocking = await sharing.orgsBlockingRequester(userId, orgIds);
     return rows.filter((row) => !row.orgId || !blocking.has(row.orgId));
 }
@@ -339,7 +369,9 @@ export async function grantedCapabilities(
     });
     if (all.length === 0) return found;
     const zone = await houseZone(all);
-    const inForce = all.filter((row) => core.judgeGrant(row, now, zone).standing === "live");
+    const inForce = await withOwners(
+        all.filter((row) => core.judgeGrant(row, now, zone).standing === "live")
+    );
     if (inForce.length === 0) return found;
     const shut = await sharing.requestersShutOut(
         inForce.flatMap((row) => (row.orgId ? [row.orgId] : [])),
@@ -380,12 +412,16 @@ export async function grantHolders(
     minimum: string,
     limit = 1_000
 ): Promise<string[]> {
-    const rows = (
-        await prisma.accessGrant.findMany({
-            where: { subjectType: subject, subjectId },
-            select: { principalType: true, principalId: true, capability: true, orgId: true }
-        })
-    ).filter((row) => core.atLeast(subject, row.capability, minimum));
+    const rows = await withOwners(
+        (
+            await prisma.accessGrant.findMany({
+                where: { subjectType: subject, subjectId },
+                select: { principalType: true, principalId: true, capability: true, orgId: true }
+            })
+        )
+            .filter((row) => core.atLeast(subject, row.capability, minimum))
+            .map((row) => ({ ...row, subjectType: subject, subjectId }))
+    );
     if (rows.length === 0) return [];
     const of = (kind: string) =>
         rows.filter((row) => row.principalType === kind).map((row) => row.principalId);

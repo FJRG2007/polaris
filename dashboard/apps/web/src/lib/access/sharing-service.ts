@@ -21,6 +21,7 @@ import * as core from "@polaris/core";
 import { sessionCan } from "@/lib/session";
 import type { SessionUser } from "@/lib/session";
 import { GrantError } from "@/lib/access/grants";
+import { ownerOrgsOf } from "@/lib/access/subject-org";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import { mayEditShelf as mayEditAutomationShelf } from "@/lib/automations/runner";
 import { memberOrgIds } from "@/lib/orgs/org-service";
@@ -432,7 +433,9 @@ async function ownerOrgOf(subject: core.GrantSubject, subjectId: string): Promis
             );
         default: {
             // An app's own subject: its app says which organization owns it.
-            if (core.isCoreGrantSubject(subject)) return null;
+            if (core.isCoreGrantSubject(subject)) {
+                return (await ownerOrgsOf(subject, [subjectId])).get(subjectId) ?? null;
+            }
             const resolver = await appShareResolver(subject);
             if (!resolver?.ownerOrg || !appSubjectIdValid(resolver, subjectId)) return null;
             return resolver.ownerOrg(subjectId);
