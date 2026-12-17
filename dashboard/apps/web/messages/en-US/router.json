@@ -469,6 +469,7 @@
         "needsTrunk": "Wi-Fi needs the port to your access point. Check it below.",
         "trunkFinding": "Looking for your access point's port",
         "trunkFound": "Your access point is on {ports}.",
+        "trunkNotFound": "Not found.",
         "notApplied": "Not applied yet",
         "wifiRetype": "Open {names} and type the Wi-Fi password again before applying.",
         "homeNeedsTrunk": "Choose the port your access point is plugged into first, or this Wi-Fi hands out no addresses.",
