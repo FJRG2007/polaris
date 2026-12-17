@@ -197,10 +197,10 @@ each node the bundle's `automationNodes` adds). Emit events with
 the app's own pages and defaults. Never critical; refused once the app is
 uninstalled.
 
-`notificationSettings` (optional): choices the app adds to its own card in
-Account > Notifications. Each has an `id`, a `label` and `description`, two or
-more `options` (`value`, `label`, optional `hint`), a `default` that is one of
-them, and optionally `unavailable` (`message`, optional `action` with a
+`notificationSettings` (optional, at most 8): choices the app adds to its own
+card in Account > Notifications. Each has an `id` (`camelCase`), a `label` and
+`description`, 2 to 8 `options` (`value` in `kebab-case`, `label`, optional
+`hint`), a `default` that is one of them, and optionally `unavailable` (`message`, optional `action` with a
 `label` and a host `path`) shown while the choice cannot be made. The host
 draws it, validates the value against the options and stores it; the app's
 extension answers `notificationSettingReady(settingId, userId)` when a choice
