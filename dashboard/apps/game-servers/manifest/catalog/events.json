@@ -1,0 +1,46 @@
+[
+    {
+        "name": "game-server.started",
+        "label": "%catalog.events.game-server.started.label%",
+        "fields": {
+            "installId": "id",
+            "name": "string",
+            "game": "string"
+        },
+        "permission": "games.read"
+    },
+    {
+        "name": "game-server.stopped",
+        "label": "%catalog.events.game-server.stopped.label%",
+        "fields": {
+            "installId": "id",
+            "name": "string",
+            "game": "string"
+        },
+        "permission": "games.read"
+    },
+    {
+        "name": "game-server.crashed",
+        "label": "%catalog.events.game-server.crashed.label%",
+        "fields": {
+            "installId": "id",
+            "name": "string",
+            "game": "string",
+            "restarts": "number",
+            "cause": "string"
+        },
+        "nullable": ["cause"],
+        "permission": "games.read"
+    },
+    {
+        "name": "game-server.player-joined",
+        "label": "%catalog.events.game-server.player-joined.label%",
+        "fields": {
+            "installId": "id",
+            "name": "string",
+            "game": "string",
+            "player": "string"
+        },
+        "permission": "games.read"
+    }
+]

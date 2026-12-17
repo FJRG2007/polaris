@@ -20,6 +20,9 @@ import { notificationGroupApp, notificationGroups, type NotificationGroup } from
 export const NON_APP_GROUPS = {
     // Updates, storage, integrations, announcements: Polaris itself.
     system: "polaris",
+    // Friend requests, organization invitations and ownership transfers: about
+    // the account, not any one app (Chat's own invitations are in Chat's group).
+    people: "polaris",
     // Sign-ins, sessions, keys, a domain's security, a vulnerable image: about
     // the account and the instance, raised by several apps at once.
     security: "security",
@@ -44,14 +47,16 @@ function isNonApp(group: NotificationGroup): group is NonAppGroup {
     return Object.hasOwn(NON_APP_GROUPS, group);
 }
 
-/** The app whose alerts a group holds: the one that registered it, else by name. */
+/** The switcher id of the app whose alerts a group holds: the one that registered it, else by name. */
 function groupApp(group: NotificationGroup): string {
-    return notificationGroupApp(group) ?? aliasedAppId(group);
+    return aliasedAppId(notificationGroupApp(group) ?? group);
 }
 
 /** The mark a group wears beside its name. */
 export function notificationGroupMark(group: NotificationGroup): NotificationGroupMark {
-    return isNonApp(group) ? { kind: NON_APP_GROUPS[group] } : { kind: "app", appId: groupApp(group) };
+    return isNonApp(group)
+        ? { kind: NON_APP_GROUPS[group] }
+        : { kind: "app", appId: groupApp(group) };
 }
 
 /** The app whose access decides whether the account sees the group, or null

@@ -50,24 +50,6 @@
         "checkForm": "Check the form.",
         "tooManyTests": "Too many tests. Wait a moment before sending another."
     },
-    "inGame": {
-        "title": "Messages in Minecraft",
-        "description": "While you play on a server here, your Chat messages also appear in its game chat. Only you see them.",
-        "descriptionWith": "While you play on a server here, your Chat messages also appear in its game chat. Only you see them. {hint}.",
-        "label": "Which Chat messages to show in Minecraft while I play",
-        "choices": {
-            "auto": "Direct",
-            "all": "Everything",
-            "off": "Off"
-        },
-        "hints": {
-            "auto": "Direct messages and groups of up to {size} people",
-            "all": "Every conversation, channels and large groups included",
-            "off": "None of them"
-        },
-        "notReady": "No server knows which player is you yet. Add your Minecraft username in Connected accounts, or ask whoever runs the server to link your player to your account.",
-        "connectedAccounts": "Connected accounts"
-    },
     "browser": {
         "title": "{clientKind, select, desktop {System notifications} phone {Notifications} other {Browser notifications}}",
         "standing": {
@@ -677,8 +659,8 @@
         "places": "Places",
         "mail": "Mail",
         "network": "Network",
+        "chat": "Chat",
         "people": "People",
-        "agents": "Agents",
         "polar": "Polar",
         "system": "Polaris",
         "apps": "From your apps",

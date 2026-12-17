@@ -14,7 +14,13 @@
 
 import { z } from "zod";
 import { EVERY_DAY, MINUTES_IN_DAY, weeklyWindow } from "./presence-schedule.js";
-import { isNotificationGroup, notificationEvent, storedEventIdKept, storedGroupIdKept } from "./notifications.js";
+import {
+    catalogAppGroups,
+    isNotificationGroup,
+    notificationEvent,
+    storedEventIdKept,
+    storedGroupIdKept
+} from "./notifications.js";
 
 /**
  * Apps whose alerts are not catalog events, so a mute on the whole app is a
@@ -32,7 +38,10 @@ export const holdTargetSchema = z.discriminatedUnion("kind", [
         kind: z.literal("event"),
         id: z.string().refine((id) => notificationEvent(id) !== null, "Unknown event")
     }),
-    z.object({ kind: z.literal("group"), id: z.string().refine(isNotificationGroup, "Unknown group") }),
+    z.object({
+        kind: z.literal("group"),
+        id: z.string().refine(isNotificationGroup, "Unknown group")
+    }),
     z.object({ kind: z.literal("app"), id: z.enum(APP_HOLD_IDS) })
 ]);
 
@@ -114,22 +123,96 @@ export const EMPTY_NOTIFICATION_HOLDS: NotificationHolds = { mutes: {}, schedule
 /** Read the stored JSON, tolerating anything that is no longer valid. A null
  *  column is no holds at all, which is how every account starts. */
 export function parseNotificationHolds(raw: string | null | undefined): NotificationHolds {
-    if (!raw) return { mutes: {}, schedules: {} };
+    const { mutes, schedules } = readStoredHolds(raw);
+    return { mutes, schedules };
+}
+
+/** The JSON to store for `holds`, saved over `previous` (what the column held
+ *  when they were read), recording which group moves are already carried. */
+export function stringifyNotificationHolds(
+    holds: NotificationHolds,
+    previous: string | null | undefined
+): string {
+    const { carried } = readStoredHolds(previous);
+    return JSON.stringify({ mutes: holds.mutes, schedules: holds.schedules, carried });
+}
+
+/**
+ * Groups whose alerts were folded into others: Agents' into Polar's, Chat's out
+ * of People, and a published app's kinds out of the shared "apps" group into one
+ * of their own. A hold stored on the old group is copied to the new ones once,
+ * where the settings page shows it and can lift it; the record then names the
+ * move in `carried`, so lifting the copy, or holding the old group again later,
+ * is never undone by the next read. Agents is gone, so its entry moves; People
+ * and "apps" still hold kinds of their own and keep theirs. An entry already on
+ * the new group wins. The move into catalog groups waits until one exists.
+ */
+const GROUP_MOVES: readonly {
+    id: string;
+    from: string;
+    to: () => readonly string[];
+    keep: boolean;
+}[] = [
+    { id: "agents-polar", from: "agents", to: () => ["polar"], keep: false },
+    { id: "people-chat", from: "people", to: () => ["chat"], keep: true },
+    { id: "apps-catalog", from: "apps", to: catalogAppGroups, keep: true }
+];
+
+function readStoredHolds(
+    raw: string | null | undefined
+): NotificationHolds & { carried: string[] } {
+    const record = storedRecord(raw);
+    const mutes = validEntries(record?.mutes, notificationMuteSchema);
+    const schedules = validEntries(record?.schedules, notificationScheduleSchema);
+    const done = new Set(
+        z
+            .array(z.string())
+            .catch([])
+            .parse(record?.carried ?? [])
+    );
+    const carried: string[] = [];
+    for (const move of GROUP_MOVES) {
+        if (done.has(move.id)) {
+            carried.push(move.id);
+            continue;
+        }
+        const key = `group:${move.from}`;
+        const to = move.to();
+        if (!(key in mutes) && !(key in schedules)) carried.push(move.id);
+        else if (to.length > 0) {
+            for (const entries of [mutes, schedules] as Record<string, unknown>[])
+                carryGroup(entries, key, to, move.keep);
+            carried.push(move.id);
+        }
+    }
+    return { mutes, schedules, carried };
+}
+
+function storedRecord(raw: string | null | undefined): Record<string, unknown> | null {
+    if (!raw) return null;
     let stored: unknown;
     try {
         stored = JSON.parse(raw);
     } catch {
-        return { mutes: {}, schedules: {} };
+        return null;
     }
     const record = z
-        .object({ mutes: z.unknown(), schedules: z.unknown() })
+        .object({ mutes: z.unknown(), schedules: z.unknown(), carried: z.unknown() })
         .partial()
         .safeParse(stored);
-    if (!record.success) return { mutes: {}, schedules: {} };
-    return {
-        mutes: validEntries(record.data.mutes, notificationMuteSchema),
-        schedules: validEntries(record.data.schedules, notificationScheduleSchema)
-    };
+    return record.success ? record.data : null;
+}
+
+function carryGroup(
+    entries: Record<string, unknown>,
+    key: string,
+    to: readonly string[],
+    keep: boolean
+): void {
+    const entry = entries[key];
+    if (entry === undefined) return;
+    for (const group of to) if (!(`group:${group}` in entries)) entries[`group:${group}`] = entry;
+    if (!keep) delete entries[key];
 }
 
 /** The entries of a stored map whose key and value still parse, so a broken
@@ -141,7 +224,8 @@ function validEntries<T>(raw: unknown, value: z.ZodType<T>): Record<string, T> {
     if (!map.success) return entries;
     for (const [key, entry] of Object.entries(map.data)) {
         const parsed = value.safeParse(entry);
-        if (parsed.success && (holdKeySchema.safeParse(key).success || storedHoldKeyKept(key))) entries[key] = parsed.data;
+        if (parsed.success && (holdKeySchema.safeParse(key).success || storedHoldKeyKept(key)))
+            entries[key] = parsed.data;
     }
     return entries;
 }

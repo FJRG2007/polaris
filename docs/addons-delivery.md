@@ -109,7 +109,8 @@ that:
 
 - has a `polaris.catalog` section, existed before the push under the same id, is
   not native (`native-apps.ts`) and has no `catalog.coreTables`;
-- changed nothing in its package.json but `version`, and raised it. The version
+- changed nothing in its package.json but `version`, and raised it, and nothing
+  under `manifest/`, where a split manifest keeps its sections and texts. The version
   bump also changes the lockfile's workspace entry, the dashboard's pin and
   `bundled-apps.generated.json`, and those are accepted only when they differ in
   exactly those fields.

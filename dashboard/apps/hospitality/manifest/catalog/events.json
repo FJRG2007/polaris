@@ -1,0 +1,55 @@
+[
+    {
+        "name": "hospitality.order-sent",
+        "permission": "hospitality.orders.write",
+        "label": "%catalog.events.hospitality.order-sent.label%",
+        "fields": {
+            "orderId": "id",
+            "venueId": "id",
+            "lines": "number"
+        }
+    },
+    {
+        "name": "hospitality.bill-paid",
+        "permission": "hospitality.payments.write",
+        "label": "%catalog.events.hospitality.bill-paid.label%",
+        "fields": {
+            "orderId": "id",
+            "venueId": "id",
+            "due": "number",
+            "closed": "boolean"
+        }
+    },
+    {
+        "name": "hospitality.shift-closed",
+        "permission": "hospitality.payments.write",
+        "label": "%catalog.events.hospitality.shift-closed.label%",
+        "fields": {
+            "venueId": "id",
+            "zNumber": "number",
+            "counted": "number",
+            "expected": "number",
+            "difference": "number"
+        }
+    },
+    {
+        "name": "hospitality.product-availability",
+        "permission": "hospitality.menu.availability",
+        "label": "%catalog.events.hospitality.product-availability.label%",
+        "fields": {
+            "productId": "id",
+            "venueId": "string",
+            "available": "boolean"
+        }
+    },
+    {
+        "name": "hospitality.table-waiting",
+        "permission": "hospitality.orders.read",
+        "label": "%catalog.events.hospitality.table-waiting.label%",
+        "fields": {
+            "orderId": "id",
+            "venueId": "id",
+            "ready": "number"
+        }
+    }
+]

@@ -50,24 +50,6 @@
         "checkForm": "Revisa el formulario.",
         "tooManyTests": "Demasiadas pruebas. Espera un momento antes de enviar otra."
     },
-    "inGame": {
-        "title": "Mensajes en Minecraft",
-        "description": "Mientras juegas en un servidor de aquí, tus mensajes de Chat también aparecen en el chat del juego. Solo los ves tú.",
-        "descriptionWith": "Mientras juegas en un servidor de aquí, tus mensajes de Chat también aparecen en el chat del juego. Solo los ves tú. {hint}.",
-        "label": "Qué mensajes de Chat mostrar en Minecraft mientras juego",
-        "choices": {
-            "auto": "Directos",
-            "all": "Todos",
-            "off": "No"
-        },
-        "hints": {
-            "auto": "Mensajes directos y grupos de hasta {size} personas",
-            "all": "Todas las conversaciones, incluidos los canales y los grupos grandes",
-            "off": "Ninguno"
-        },
-        "notReady": "Ningún servidor sabe todavía qué jugador eres. Añade tu nombre de usuario de Minecraft en Cuentas conectadas, o pide a quien gestiona el servidor que vincule tu jugador a tu cuenta.",
-        "connectedAccounts": "Cuentas conectadas"
-    },
     "browser": {
         "title": "{clientKind, select, desktop {Avisos del sistema} phone {Notificaciones} other {Avisos del navegador}}",
         "standing": {
@@ -677,8 +659,8 @@
         "places": "Lugares",
         "mail": "Correo",
         "network": "Red",
+        "chat": "Chat",
         "people": "Personas",
-        "agents": "Agentes",
         "polar": "Polar",
         "system": "Polaris",
         "apps": "De tus apps",

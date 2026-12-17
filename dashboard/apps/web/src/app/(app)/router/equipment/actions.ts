@@ -169,7 +169,9 @@ export async function guessServerPortAction(
     }
 }
 
-export async function guessTrunkPortsAction(routerId: string): Promise<Result<{ ports: string[] }>> {
+export async function guessTrunkPortsAction(
+    routerId: string
+): Promise<Result<{ ports: string[] }>> {
     await requireAdmin();
     try {
         return { ports: await networks.guessTrunkPorts(z.string().uuid().parse(routerId)) };

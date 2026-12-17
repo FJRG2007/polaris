@@ -471,6 +471,7 @@
         "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
         "trunkFinding": "Buscando el puerto de tu punto de acceso",
         "trunkFound": "Tu punto de acceso está en {ports}.",
+        "trunkNotFound": "No se ha encontrado.",
         "notApplied": "Sin aplicar",
         "wifiRetype": "Abre {names} y escribe otra vez la contraseña Wi-Fi antes de aplicar.",
         "homeNeedsTrunk": "Elige antes el puerto donde está conectado tu punto de acceso, o este Wi-Fi no da direcciones.",

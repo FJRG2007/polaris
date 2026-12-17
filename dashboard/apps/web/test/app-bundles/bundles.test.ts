@@ -26,6 +26,7 @@ import {
     rmSync,
     writeFileSync
 } from "node:fs";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 // What is installed here, as the lifecycle asks it.
 const installed = new Set<string>();
@@ -113,11 +114,18 @@ describe("app bundles", () => {
     // BUG-0229: how each app plugs into core's shared surfaces travels in its bundle.
     it("carry each app's `polaris.integrations` as its package.json writes it", () => {
         for (const bundle of built) {
-            const dir = appPackageDirs.find((one) => JSON.parse(readFileSync(join(one, "package.json"), "utf8")).polaris.id === bundle.manifest.id)!;
-            const declared = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).polaris.integrations;
-            expect((bundle.manifest as { integrations?: unknown }).integrations, bundle.manifest.id).toEqual(declared);
+            const dir = appPackageDirs.find(
+                (one) => readAppPackage(join(one, "package.json")).polaris.id === bundle.manifest.id
+            )!;
+            const declared = readAppPackage(join(dir, "package.json")).polaris.integrations;
+            expect(
+                (bundle.manifest as { integrations?: unknown }).integrations,
+                bundle.manifest.id
+            ).toEqual(declared);
         }
-        expect(built.some((bundle) => (bundle.manifest as { integrations?: unknown }).integrations)).toBe(true);
+        expect(
+            built.some((bundle) => (bundle.manifest as { integrations?: unknown }).integrations)
+        ).toBe(true);
     });
 
     it("leave the Minecraft worlds out of Game servers, which downloads them on demand", async () => {
