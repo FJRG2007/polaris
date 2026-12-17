@@ -172,9 +172,9 @@ async function houseZone(rows: readonly GrantRow[]): Promise<string> {
  * (a note or a task in its space), so a row written before that was recorded is
  * judged by the level like any other. One query per kind of subject, not per row.
  */
-async function withOwners<T extends { orgId: string | null; subjectType: string; subjectId: string }>(
-    rows: readonly T[]
-): Promise<T[]> {
+async function withOwners<
+    T extends { orgId: string | null; subjectType: string; subjectId: string }
+>(rows: readonly T[]): Promise<T[]> {
     const open = new Map<string, Set<string>>();
     for (const row of rows) {
         if (row.orgId || !subjectHasOrgOwner(row.subjectType)) continue;

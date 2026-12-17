@@ -7,7 +7,12 @@
 import { hasTrash } from "@/lib/trash-service";
 import { NameConflictError, type Clash } from "@/lib/drive/name-conflicts";
 import type { ClashView, ReplaceBlocked } from "@/lib/drive/conflict-types";
-import { authorizeDrive, authorizeDriveChange, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
+import {
+    authorizeDrive,
+    authorizeDriveChange,
+    DriveAccessError,
+    DriveLockedError
+} from "@/lib/drive-authz";
 
 /**
  * Why `userId` may not write over the item at `existingPath`, or null when they
@@ -21,8 +26,11 @@ export async function replaceRefusal(
     existingKind: "file" | "dir" = "file"
 ): Promise<ReplaceBlocked | null> {
     try {
-        if (existingKind === "dir") await authorizeDrive(userId, connectionId, existingPath, "write");
-        else await authorizeDriveChange(userId, connectionId, existingPath);
+        if (existingKind === "dir") {
+            await authorizeDrive(userId, connectionId, existingPath, "write");
+        } else {
+            await authorizeDriveChange(userId, connectionId, existingPath);
+        }
         return null;
     } catch (caught) {
         if (caught instanceof DriveLockedError) return "locked";

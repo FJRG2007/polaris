@@ -233,7 +233,8 @@ export function joined(
 ): { row: Reach & { note: string | null; }; after: Reach | null; } {
     const offered = decodeActions(invite.actions);
     if (!held) {
-        return { row: { actions: offered, expiresAt: invite.expiresAt, note: invite.note }, after: null };
+        const row = { actions: offered, expiresAt: invite.expiresAt, note: invite.note };
+        return { row, after: null };
     }
     const owned = decodeActions(held.actions);
     const note = invite.note ?? held.note;

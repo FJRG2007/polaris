@@ -58,7 +58,9 @@ const ORG_READERS: Partial<Record<core.CoreGrantSubject, (ids: string[]) => OrgP
                 select: {
                     id: true,
                     application: {
-                        select: { environment: { select: { project: { select: { orgId: true } } } } }
+                        select: {
+                            environment: { select: { project: { select: { orgId: true } } } }
+                        }
                     }
                 }
             })
