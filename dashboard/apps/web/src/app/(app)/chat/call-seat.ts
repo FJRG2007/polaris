@@ -7,6 +7,9 @@
  * through here.
  */
 
+/** How long one beat waits for an answer. */
+const BEAT_TIMEOUT_MS = 15_000;
+
 /** Where this browser holds its seat in a call: POST to keep it, DELETE to give
  *  it back. */
 function seatUrl(meetingId: string): string {
@@ -42,7 +45,10 @@ export async function keepSeat(
         method: "POST",
         cache: "no-store",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(rejoin ? { ...voice, rejoin } : voice)
+        body: JSON.stringify(rejoin ? { ...voice, rejoin } : voice),
+        // A beat that hangs - a dashboard that is mid-restart - is given up on,
+        // so it cannot pile up behind the next one. The next beat asks again.
+        signal: AbortSignal.timeout(BEAT_TIMEOUT_MS)
     });
     if (!response.ok) throw new SeatError(response.status);
 }
@@ -84,4 +90,14 @@ export function leaveSeat(meetingId: string): Promise<boolean> {
         (response) => response.ok,
         () => false
     );
+}
+
+/**
+ * How long to wait before opening the call's stream again, after the browser
+ * gave up on it (it answered with something that was not a stream, as an edge
+ * does while an update rolls over). Grows to a ceiling, so a dashboard that is
+ * away for a minute and a half is asked about twenty times, not hundreds.
+ */
+export function streamRetryDelay(tries: number): number {
+    return Math.min(1_000 * 2 ** Math.max(0, tries), 8_000);
 }

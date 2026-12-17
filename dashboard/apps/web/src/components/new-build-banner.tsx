@@ -118,6 +118,15 @@ export function NewBuildBanner({ served }: { served: string | null }) {
         attemptRef.current = attempt;
     }, [attempt]);
 
+    // The call that held the update back is over: take it now, if nothing else
+    // is held, and say it is waiting if something is.
+    const wasInCall = useRef(false);
+    useEffect(() => {
+        const ended = wasInCall.current && !inCall;
+        wasInCall.current = inCall;
+        if (ended && newBuildReady()) attemptRef.current();
+    }, [inCall]);
+
     // Whatever the reload before this one wrote down.
     useEffect(() => restoreAfterReload(), []);
 

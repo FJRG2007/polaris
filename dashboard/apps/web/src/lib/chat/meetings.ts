@@ -70,6 +70,19 @@ export const MAX_IN_CALL = core.MAX_VOICE_USER_LIMIT;
 export const PARTICIPANT_TTL_MS = 30_000;
 
 /**
+ * How long a browser may go quiet before its seat is closed for good.
+ *
+ * Longer than `PARTICIPANT_TTL_MS` on purpose. That one only hides a quiet seat
+ * from the rail and the lists, and the seat comes back by itself with the next
+ * beat. Closing it is what ends a call for the person in it, and a dashboard
+ * that is away for a while - an update rolling over, a backup holding the
+ * process for twenty seconds, the database restarting - makes every browser
+ * quiet at once without anybody having left. 120 s rides out a minute and a
+ * half of that, with the beat every 10 s still landing well inside it.
+ */
+export const SWEEP_AFTER_MS = 120_000;
+
+/**
  * How long somebody may sit in a one-to-one call on their own before it ends
  * itself.
  *
@@ -1517,16 +1530,16 @@ const SERVING_SINCE = Date.now();
  *
  * So a process that has only just started gives the rooms the same window it
  * gives a browser before it believes silence. Anybody genuinely gone is swept
- * one window later, which costs a stale name in a roster for half a minute -
+ * one window later, which costs a stale name in a roster for two minutes -
  * against ending every live call in the instance, that is not a close call.
  */
 async function sweep(meetingId: string): Promise<void> {
-    if (Date.now() - SERVING_SINCE < PARTICIPANT_TTL_MS) return;
+    if (Date.now() - SERVING_SINCE < SWEEP_AFTER_MS) return;
     const swept = await prisma.meetingParticipant.updateMany({
         where: {
             meetingId,
             leftAt: null,
-            lastSeenAt: { lt: new Date(Date.now() - PARTICIPANT_TTL_MS) }
+            lastSeenAt: { lt: new Date(Date.now() - SWEEP_AFTER_MS) }
         },
         data: { leftAt: new Date() }
     });
