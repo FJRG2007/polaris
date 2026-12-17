@@ -314,12 +314,15 @@ describe("the automatic walk on a backup line (data saver)", () => {
 });
 
 describe("how a shared screen is tuned", () => {
-    it("hints by framerate but always keeps its size, giving up frames instead", () => {
+    it("hints by framerate, and keeps a document's size, giving up frames instead", () => {
         // BUG-0036: a motion share gave up size first and reached a viewer at 540p.
+        // BUG-0407: but held to every pixel, the top rung froze on anything moving,
+        // so it is balanced: never framerate-first, never size-locked.
         expect(quality.screenTuning("max", false)).toEqual({
             hint: "motion",
-            preference: "maintain-resolution"
+            preference: "balanced"
         });
+        expect(quality.screenTuning("high", false).preference).not.toBe("maintain-framerate");
         expect(quality.screenTuning("medium", false)).toEqual({
             hint: "detail",
             preference: "maintain-resolution"
