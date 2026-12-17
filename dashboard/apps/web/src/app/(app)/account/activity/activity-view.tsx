@@ -73,7 +73,10 @@ function sessionLabel(
  * public - so this line is where the owner learns which rule it was. Null for
  * every other entry, which keeps its generic target line.
  */
-export function endedDetail(entry: Pick<AuditEntry, "action" | "metadata">, t: NamespaceTranslator<"account">): string | null {
+export function endedDetail(
+    entry: Pick<AuditEntry, "action" | "metadata">,
+    t: NamespaceTranslator<"account">
+): string | null {
     switch (entry.action) {
         case "account.signin.blocked": {
             let metadata: { reason?: unknown; rule?: unknown } = {};
@@ -115,7 +118,9 @@ export function ActivityView() {
         if (Array.isArray(listed)) setSessions(listed as ActivitySession[]);
     }, []);
 
-    const names = new Map(sessions.map((session) => [session.id, sessionLabel(session, format, t)]));
+    const names = new Map(
+        sessions.map((session) => [session.id, sessionLabel(session, format, t)])
+    );
 
     function filterBy(value: string) {
         const next = new URLSearchParams(params.toString());
@@ -134,10 +139,14 @@ export function ActivityView() {
             contextLabel={t("activity.session")}
             emptyLabel={selected === ALL ? t("activity.empty") : t("activity.emptySession")}
             showActor={false}
-            context={(entry) => names.get(entry.sessionId ?? NO_SESSION) ?? t("activity.signedOutSession")}
+            context={(entry) =>
+                names.get(entry.sessionId ?? NO_SESSION) ?? t("activity.signedOutSession")
+            }
             detail={(entry) =>
                 endedDetail(entry, t) ??
-                (entry.targetType ? [entry.targetType, entry.targetId].filter(Boolean).join(" ") : "")
+                (entry.targetType
+                    ? [entry.targetType, entry.targetId].filter(Boolean).join(" ")
+                    : "")
             }
             extra={{ key: "session", value: selected === ALL ? null : selected }}
             onPage={onPage}
@@ -149,7 +158,10 @@ export function ActivityView() {
                     className="h-8 w-full sm:w-72"
                     options={[
                         { value: ALL, label: t("activity.allSessions") },
-                        ...sessions.map((session) => ({ value: session.id, label: sessionLabel(session, format, t) }))
+                        ...sessions.map((session) => ({
+                            value: session.id,
+                            label: sessionLabel(session, format, t)
+                        }))
                     ]}
                 />
             }
