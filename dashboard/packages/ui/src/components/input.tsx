@@ -9,7 +9,7 @@
 import { cn } from "../lib/cn";
 import { Dices, Eye, EyeOff } from "lucide-react";
 import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
-import { generatePasswordFor, type PasswordPolicy, type PasswordPolicyName } from "@polaris/core";
+import { generatePasswordFor, type PasswordPolicy, type PasswordPolicyName } from "@polaris/core/password-policy";
 import { useUiStrings } from "../lib/ui-strings";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
