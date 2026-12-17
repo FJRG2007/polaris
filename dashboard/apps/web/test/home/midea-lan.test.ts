@@ -13,9 +13,13 @@ import { DriverError } from "@polaris-app/places/src/lib/drivers/contract";
 import * as cloud from "@polaris-app/places/src/lib/integrations/midea-cloud";
 import * as protocol from "@polaris-app/places/src/lib/integrations/midea-protocol";
 
-vi.mock("@polaris-app/places/src/lib/integrations/lan-unit", async (original) => ({
-    ...(await original<object>()),
-    subnetTargets: async () => []
+/** The networks the host holds a leg on; the server's own LAN is not known here. */
+let legNetworks: Array<{ network: string; address: string }> = [];
+vi.mock("@polaris/app-host", () => ({
+    host: {
+        hostAddress: { getHostLanIp: async () => null },
+        networkLegs: { legNetworks: async () => legNetworks }
+    }
 }));
 
 const hex = (value: string) => Buffer.from(value, "hex");
@@ -133,6 +137,7 @@ beforeEach(() => {
     unitKey = vectors.handshake.key;
     received = [];
     scans = [];
+    legNetworks = [];
     driver.forgetMideaUnits();
     cloud.setMideaPause(async () => undefined);
     cloud.setMideaFetcher(async (input, init) => {
@@ -359,6 +364,15 @@ describe("what the driver says when it cannot", () => {
         expect(scans).toHaveLength(1);
         await driver.mideaLanDriver.list({ ...CREDENTIALS, hosts: ADDRESS }).catch(() => undefined);
         expect(scans).toHaveLength(2);
+    });
+
+    it("sends the scan to every address of the networks the host holds a leg on", async () => {
+        legNetworks = [{ network: "10.20.0.0/24", address: "10.20.0.2" }];
+        await driver.mideaLanDriver.list(CREDENTIALS);
+        const targets = scans[0]!;
+        expect(targets).toContain("10.20.0.40");
+        expect(targets).not.toContain("10.20.0.2");
+        expect(targets).toContain("255.255.255.255");
     });
 
     it("says a unit the scan missed should have its address typed", async () => {

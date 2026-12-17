@@ -163,6 +163,7 @@ export function FoundUnits({
                                         </span>
                                         <span className="truncate font-mono text-[0.6875rem] text-muted-foreground">
                                             {unit.mac ?? t("connect.found.noMac")} - {unit.address}
+                                            {unit.network ? ` - ${unit.network}` : ""}
                                         </span>
                                     </span>
                                 </button>

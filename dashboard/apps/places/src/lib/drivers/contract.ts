@@ -330,4 +330,7 @@ export interface DiscoveredUnit {
      *  neighbor table said. */
     readonly mac: string | null;
     readonly address: string;
+    /** The network the unit is on when that is one Polaris joins as a leg
+     *  ("10.20.0.0/24"); absent on Polaris's own network. */
+    readonly network?: string;
 }
