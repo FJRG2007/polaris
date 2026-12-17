@@ -725,5 +725,12 @@
         "crashed": "Debería estar en marcha y lleva unos minutos sin verse en marcha.",
         "sleeping": "Dormido por inactividad. Arranca de nuevo con la próxima visita.",
         "stopped": "Detenido a propósito. Sus direcciones muestran una página de no disponible hasta que arranque."
+    },
+    "shareMissing": {
+        "unreachable": "No se puede acceder a {storage}, donde este servicio guarda sus volúmenes, así que no se ha desplegado nada: los volúmenes quedarían en una carpeta vacía de este servidor. Vuelve a desplegar cuando el almacenamiento responda.",
+        "unreachableRunning": "No se puede acceder a {storage}, donde este servicio guarda sus volúmenes, así que no se ha desplegado nada: los volúmenes quedarían en una carpeta vacía de este servidor. La versión en marcha arranca de nuevo sola en cuanto el almacenamiento responda; vuelve a desplegar entonces.",
+        "notConfirmed": "{storage} responde en su dirección, pero ahora se llama {device}, así que Polaris no le ha enviado la contraseña y no se ha desplegado nada. Si es tu dispositivo, un administrador puede confirmarlo en Subidas.",
+        "unknownDevice": "otro dispositivo",
+        "noShare": "{storage} no tiene ninguna carpeta compartida para montar, así que este servicio no puede usarlo para volúmenes. Un administrador puede indicarla en los ajustes de almacenamiento."
     }
 }

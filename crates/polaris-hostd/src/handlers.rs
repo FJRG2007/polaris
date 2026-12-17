@@ -443,6 +443,28 @@ fn deploy_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response
     ) {
         return Response::text(502, "Bad Gateway", &msg);
     }
+    // A share that is not mounted is refused here, not bound: the volume would be
+    // an empty folder on this machine's own disk, and what is written to it
+    // would never reach the share.
+    #[cfg(unix)]
+    if let Ok(table) = std::fs::read_to_string("/proc/self/mountinfo") {
+        let points = deploy::nas_mount_points(&spec, &state.config);
+        let missing = deploy::unmounted_points(&table, &points);
+        if !missing.is_empty() {
+            let names: Vec<String> = missing
+                .iter()
+                .map(|point| point.to_string_lossy().into_owned())
+                .collect();
+            return Response::text(
+                409,
+                "Conflict",
+                &format!(
+                    "the share for a volume is not mounted on this machine ({}); not starting onto an empty folder",
+                    names.join(", ")
+                ),
+            );
+        }
+    }
     let yaml = deploy::render_compose(&spec, &state.config);
     match deploy::compose_up(&state.config, &spec.project, &yaml) {
         Ok(reader) => stream_response(reader),
@@ -2284,8 +2306,7 @@ fn is_mountpoint(path: &std::path::Path) -> bool {
 }
 
 /// True when a `/proc/self/mountinfo` table carries `point` as a mount point.
-#[cfg(unix)]
-fn mountinfo_lists(table: &str, point: &str) -> bool {
+pub(crate) fn mountinfo_lists(table: &str, point: &str) -> bool {
     table.lines().any(|line| {
         // Field 5 is the mount point, with whitespace octal-escaped.
         line.split(' ')

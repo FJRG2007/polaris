@@ -400,9 +400,9 @@
     },
     "volume": {
         "downTitle": "{service} cannot read its NAS volumes",
-        "unreachableBody": "Polaris cannot reach {storage}, where the volumes of {service} live ({volumes}). The service is still running, but cannot read or write those files. Check that the device is on and connected: Polaris reconnects it on its own as soon as it answers.",
-        "unreachableSharingOffBody": "{storage} answers, but its file sharing refuses the connection, so {service} cannot read or write its volumes ({volumes}). File sharing is off on the NAS or it is restarting: turn SMB back on in its settings, or wait for it to finish. Polaris reconnects on its own.",
-        "unreachableHostDownBody": "Nothing answers at the address of {storage}, where the volumes of {service} live ({volumes}). The NAS is off, unplugged or on another network. Turn it on or reconnect it: Polaris reconnects on its own as soon as it answers.",
+        "unreachableBody": "Polaris cannot reach {storage}, where the volumes of {service} live ({volumes}). The service is stopped so nothing is written to this server's disk instead. Check that the device is on and connected: Polaris reconnects it and starts the service on its own as soon as it answers.",
+        "unreachableSharingOffBody": "{storage} answers, but its file sharing refuses the connection, so {service} cannot read or write its volumes ({volumes}). File sharing is off on the NAS or it is restarting: turn SMB back on in its settings, or wait for it to finish. Polaris reconnects on its own, and {service} is stopped until then.",
+        "unreachableHostDownBody": "Nothing answers at the address of {storage}, where the volumes of {service} live ({volumes}). The NAS is off, unplugged or on another network. Turn it on or reconnect it: Polaris reconnects on its own as soon as it answers, and {service} is stopped until then.",
         "unreachableNotConfirmedBody": "{storage} answers at its address, but now calls itself {device}, so Polaris does not send it the password and {service} cannot use its volumes ({volumes}). If it is your device, an administrator can confirm it under Uploads.",
         "detachedBody": "The volumes of {service} ({volumes}) do not answer inside the service, although {storage} does, and restarting the service did not bring them back. Redeploy the service; if that fails too, its deploy log says why.",
         "backTitle": "{service} can read its NAS volumes again",

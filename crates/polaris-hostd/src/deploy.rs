@@ -1109,6 +1109,45 @@ fn pump<R: Read>(mut reader: R, tx: mpsc::Sender<Vec<u8>>) {
     }
 }
 
+/// The share mount points the "nas" volumes of a spec live on: the first
+/// component of each source under the mount root, which is where a storage
+/// connection is mounted (`<mount_root>/<connectionId>`), once each.
+pub fn nas_mount_points(spec: &DeploySpec, config: &Config) -> Vec<std::path::PathBuf> {
+    let mut points: Vec<std::path::PathBuf> = Vec::new();
+    for service in &spec.services {
+        for volume in service.volumes.iter().filter(|v| v.kind == "nas") {
+            let first = std::path::Path::new(&volume.source)
+                .components()
+                .find_map(|c| match c {
+                    std::path::Component::Normal(part) => Some(part.to_owned()),
+                    _ => None,
+                });
+            let Some(first) = first else { continue };
+            let point = security::resolve_within(&config.mount_root, &first.to_string_lossy())
+                .unwrap_or_else(|_| config.mount_root.join(&first));
+            if !points.contains(&point) {
+                points.push(point);
+            }
+        }
+    }
+    points
+}
+
+/// The mount points among `points` that a `/proc/self/mountinfo` table does not
+/// list. A "nas" volume bound onto one of these would land on an empty directory
+/// of the host's own disk: the engine binds whatever path it is given, and a
+/// container that restarts by itself after a reboot does so before anything
+/// mounts the share.
+pub fn unmounted_points<'a>(
+    table: &str,
+    points: &'a [std::path::PathBuf],
+) -> Vec<&'a std::path::PathBuf> {
+    points
+        .iter()
+        .filter(|point| !crate::handlers::mountinfo_lists(table, &point.to_string_lossy()))
+        .collect()
+}
+
 /// Write the rendered compose file for `project` under the deploy root and
 /// `docker compose up -d`, streaming build/up output. The project directory is
 /// confined under the deploy root.
@@ -1645,6 +1684,26 @@ mod tests {
 
     fn spec(json: &str) -> DeploySpec {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_nas_volume_on_an_unmounted_share_is_found() {
+        let config = test_config();
+        let spec = spec(
+            r#"{"project":"p","services":[{"name":"a","image":"nginx","volumes":[
+                {"source":"nas-1/polaris/uploads","target":"/data","kind":"nas"},
+                {"source":"nas-1/other","target":"/o","kind":"nas"},
+                {"source":"nas-2/x","target":"/x","kind":"nas"},
+                {"source":"vol","target":"/v","kind":"volume"}]}]}"#,
+        );
+        let points = nas_mount_points(&spec, &config);
+        assert_eq!(points.len(), 2);
+        let table = format!(
+            "31 30 0:29 / {} rw - cifs //nas/share rw\n",
+            points[0].to_string_lossy()
+        );
+        assert_eq!(unmounted_points(&table, &points), vec![&points[1]]);
+        assert_eq!(unmounted_points("", &points).len(), 2);
     }
 
     #[test]
