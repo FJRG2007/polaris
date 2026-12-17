@@ -26,7 +26,9 @@ import { onServer, serversWithDeployments } from "@/lib/deploy/server-space";
 import {
     announcedFrom,
     assessDisks,
+    copiedFor,
     isNews,
+    withCounts,
     shouldBackupNow,
     worstLevel,
     type Announced,
@@ -113,17 +115,6 @@ interface Watched {
 /** Servers read over SSH at once: enough that a few unreachable ones do not hold up the rest. */
 const SERVER_LANES = 6;
 
-/**
- * What was last said about a machine. A record from before counts were kept is
- * read with the counts it was judged on, so a count that stayed put is not
- * announced again the first time it is read after the update.
- */
-function legacyAnnounced(kept: DiskHealthReading | undefined): Announced | null {
-    const said = kept?.announced ?? null;
-    if (!said || said.values || !kept) return said;
-    return { ...said, values: announcedFrom(kept.findings, said.at).values };
-}
-
 /** Read and judge one machine, start the emergency copy and tell the administrators when due. */
 async function watchOne(
     machine: Watched,
@@ -141,15 +132,9 @@ async function watchOne(
         findings,
         disks: report.disks.map((one) => ({ device: one.device, model: one.model })),
         checkedAt: new Date(now).toISOString(),
-        announced: kept?.announced ?? null,
+        announced: withCounts(kept?.announced ?? null, kept?.findings ?? []),
         backupAt: kept?.backupAt ?? null,
-        // A copy taken before what it was for was kept counts as taken for what the
-        // disks say now: the next one waits for something worse.
-        backupFor:
-            kept?.backupFor ??
-            (kept?.backupAt != null && kept.findings.length > 0
-                ? announcedFrom(kept.findings, kept.backupAt)
-                : null)
+        backupFor: copiedFor(kept?.backupFor, kept?.backupAt ?? null, kept?.findings ?? [])
     };
     const local = machine.id === LOCAL_MACHINE;
     // Polaris's own data is on this machine's disk: copy it off before the
@@ -169,7 +154,7 @@ async function watchOne(
             });
         }
     }
-    if (level && isNews(findings, legacyAnnounced(kept))) {
+    if (level && isNews(findings, reading.announced)) {
         let copy = started;
         if (!copy && local && reading.backupAt !== null)
             copy = (await ownDataOffsite().catch(() => false)) ? "offsite" : "local";

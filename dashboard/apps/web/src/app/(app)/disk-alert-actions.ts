@@ -14,6 +14,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { runScheduledJob } from "@/lib/cron/scheduler";
 import { requireAdmin, requireUser, sessionCan, type SessionUser } from "@/lib/session";
+import type { DiskFinding } from "@/lib/disk-health/assess";
 import { lastDiskHealth } from "@/lib/disk-health/service";
 import { actionSentence, findingSentence, type OwnCopy } from "@/lib/disk-health/words";
 import { copyOwnDataNow, ownDataOffsite } from "@/lib/backups/own-protection";
@@ -92,6 +93,8 @@ export interface DiskHealthAlert {
     readonly level: "warning" | "critical";
     /** Which disk and what is wrong with it, one sentence each. */
     readonly lines: string[];
+    /** What the lines were written from, so a dismissal outlives a new reading or language. */
+    readonly findings: readonly DiskFinding[];
     readonly action: string;
     /** Whether this reader may start the copy (the Backups app is admin-only). */
     readonly canBackup: boolean;
@@ -114,6 +117,7 @@ export async function diskHealthAction(): Promise<DiskHealthAlert[]> {
             name: one.name || t("diskHealth.thisServer"),
             level,
             lines: one.findings.map((finding) => findingSentence(t, finding, one.disks)),
+            findings: one.findings,
             // The same sentence the notice carries: the local machine's own
             // data is copied by Polaris, a server's is not.
             action: actionSentence(t, level, ownCopy(one.machine, one.backupAt)),

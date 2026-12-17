@@ -15,6 +15,7 @@
  * keeps a reading that changes what this says.
  */
 
+import { z } from "zod";
 import Link from "next/link";
 import * as polls from "./shared-polls";
 import { Button, cn } from "@polaris/ui";
@@ -22,32 +23,45 @@ import { useCallback, useEffect, useState } from "react";
 import { HardDriveDownload, Loader2, X } from "lucide-react";
 import { useLiveRead } from "@/components/use-live-resource";
 import { useNoticeFrames } from "@/components/use-notice-frames";
+import { announcedFrom, isNews } from "@/lib/disk-health/assess";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { copyOwnDataAction, type DiskHealthAlert } from "@/app/(app)/disk-alert-actions";
 
 /** A disk does not change between two glances. */
 const REFRESH_MS = 5 * 60_000;
-const DISMISSED = "polaris.diskHealth.dismissed.v2";
-/** The alerts kept as dismissed: enough for every machine, never a growing list. */
+const DISMISSED = "polaris.diskHealth.dismissed.v3";
+/** The machines kept as dismissed: enough for every machine, never a growing list. */
 const KEEP = 32;
 
-/** One alert as it reads now: a count that moves, or a new line, is a new alert. */
-const keyOf = (alert: DiskHealthAlert) =>
-    `${alert.machine}:${alert.level}:${alert.lines.join("|")}`;
+const announcedSchema = z.object({
+    levels: z.record(z.string(), z.enum(["warning", "critical"])),
+    values: z.record(z.string(), z.number().nullable()).optional(),
+    at: z.number()
+});
+const dismissedSchema = z.record(z.string(), announcedSchema);
+type Dismissed = z.infer<typeof dismissedSchema>;
 
-function dismissedKeys(): string[] {
+function dismissedNow(): Dismissed {
     try {
-        const raw = localStorage.getItem(DISMISSED);
-        return raw ? (JSON.parse(raw) as string[]) : [];
+        const parsed = dismissedSchema.safeParse(
+            JSON.parse(localStorage.getItem(DISMISSED) ?? "{}")
+        );
+        return parsed.success ? parsed.data : {};
     } catch {
-        return [];
+        return {};
     }
 }
 
+/** Shown unless dismissed for what it says now: a new finding, a worse level or a grown count brings it back. */
+const stillDismissed = (alert: DiskHealthAlert, dismissed: Dismissed) => {
+    const seen = dismissed[alert.machine];
+    return seen !== undefined && !isNews(alert.findings ?? [], seen);
+};
+
 export function DiskHealthBanner() {
     const t = useTranslations("components");
-    const [dismissed, setDismissed] = useState<string[]>([]);
-    useEffect(() => setDismissed(dismissedKeys()), []);
+    const [dismissed, setDismissed] = useState<Dismissed>({});
+    useEffect(() => setDismissed(dismissedNow()), []);
     const [busy, setBusy] = useState(false);
     const [said, setSaid] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -59,13 +73,15 @@ export function DiskHealthBanner() {
     });
     useNoticeFrames("disk", refresh);
 
-    const shown = (data ?? []).filter((one) => !dismissed.includes(keyOf(one)));
+    const shown = (data ?? []).filter((one) => !stillDismissed(one, dismissed));
     if (shown.length === 0) return null;
 
     const dismiss = (alert: DiskHealthAlert) => {
-        const next = [...dismissed.filter((one) => one !== keyOf(alert)), keyOf(alert)].slice(
-            -KEEP
-        );
+        const others = Object.entries(dismissed).filter(([machine]) => machine !== alert.machine);
+        const next: Dismissed = Object.fromEntries([
+            ...others.slice(-(KEEP - 1)),
+            [alert.machine, announcedFrom(alert.findings ?? [], Date.now())]
+        ]);
         setDismissed(next);
         try {
             localStorage.setItem(DISMISSED, JSON.stringify(next));
