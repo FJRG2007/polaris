@@ -21,16 +21,19 @@ import * as discovery from "@/lib/router/discovery/service";
 import { placeNewRouter } from "@/lib/router/sites-service";
 import { equipmentRef } from "@/lib/router/sites";
 
-type Result<T = object> = { error: string } | ({ error?: undefined } & T);
+type Result<T = object> =
+    { error: string; code?: service.EquipmentRefusalCode } | ({ error?: undefined } & T);
 
 const idSchema = z.object({ id: z.string().uuid() });
 
-async function failed(error: unknown): Promise<{ error: string }> {
+async function failed(
+    error: unknown
+): Promise<{ error: string; code?: service.EquipmentRefusalCode }> {
     const t = await getTranslations("router");
     if (error instanceof z.ZodError) return { error: t("equipment.errors.invalid") };
     try {
         const refusal = service.refusalFrom(error);
-        return { error: t(`equipment.errors.${refusal.code}`) };
+        return { error: t(`equipment.errors.${refusal.code}`), code: refusal.code };
     } catch {
         console.error("polaris: a network equipment action failed:", error);
         return { error: t("errors.generic") };

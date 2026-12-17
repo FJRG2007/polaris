@@ -19,7 +19,8 @@ import { getHostLanIp } from "@/lib/host-address";
 import { controllerAddress, controllerView, unifiControllerWanted } from "./controller-service";
 import { applyLegs, detectServerPort, type LegResult, type ServerPortGuess } from "./leg-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { portsByMac } from "./legs";
+import { portsByMac, readPortHosts } from "./legs";
+import { carrierOf, keepsPorts } from "./carrier";
 import type { StoredEquipment } from "./schema";
 import { readDevices, UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
@@ -50,9 +51,18 @@ import {
     wifiKey
 } from "./service";
 import { anyWifiPasswordBreached } from "../wifi-breach";
-import { EMPTY_WAN_PLAN, mergeDesired, wanDesiredState, wanPlanSchema, type WanPlan } from "./wan";
+import {
+    EMPTY_WAN_PLAN,
+    heldLines,
+    mergeDesired,
+    takeover,
+    wanDesiredState,
+    wanPlanSchema,
+    type WanPlan
+} from "./wan";
 import {
     desiredState,
+    needsVlanFiltering,
     networkPlanSchema,
     EMPTY_NETWORK_PLAN,
     MAX_PLAN_PORTS,
@@ -70,7 +80,9 @@ export const applyInputSchema = z.object({
     plan: z.unknown(),
     wifiPasswords: z
         .record(z.string(), z.string().regex(WIFI_PASSWORD, "badWifiPassword"))
-        .default({})
+        .default({}),
+    /** Accepted on screen: turning the bridge's VLAN filtering back on can cut it. */
+    allowFiltering: z.boolean().default(false)
 });
 
 export interface NetworkPlanView {
@@ -97,6 +109,11 @@ export async function storedPlan(routerId: string): Promise<NetworkPlan> {
 export async function storedWan(routerId: string): Promise<WanPlan> {
     const parsed = wanPlanSchema.safeParse(await readJson(wanKey(routerId)));
     return parsed.success ? parsed.data : EMPTY_WAN_PLAN;
+}
+
+/** The ports of the internet lines Polaris manages on this router. */
+async function linePorts(routerId: string): Promise<string[]> {
+    return (await storedWan(routerId)).lines.map((one) => one.interface);
 }
 
 async function storedPasswords(routerId: string): Promise<Record<string, string>> {
@@ -195,7 +212,9 @@ export async function applyToRouter(
     const portalMenus = wasPortal;
     const [lists, clients] = await Promise.all([
         router.list("/interface/list"),
-        wan.lines.some((line) => line.addressing === "dhcp") ? router.list("/ip/dhcp-client") : []
+        [...wan.lines, ...previous.wan.lines].some((line) => line.addressing === "dhcp")
+            ? router.list("/ip/dhcp-client")
+            : []
     ]);
     const hasLanList = lists.some(
         (one) => one.name === "LAN" && !(one.comment ?? "").startsWith("polaris:")
@@ -206,9 +225,13 @@ export async function applyToRouter(
             .map((one) => [one.interface ?? "", one.gateway!] as const)
     );
     // A line without a lease has no gateway to reach its probe through yet.
-    for (const line of wan.lines)
-        if (line.addressing === "dhcp" && !gateways.has(line.interface))
-            throw new EquipmentRefusal("wanNoGateway", line.name);
+    const { held, unready } = takeover(
+        previous.wan,
+        wan,
+        heldLines([...wan.lines, ...previous.wan.lines], clients),
+        clients
+    );
+    if (unready) throw new EquipmentRefusal("wanNoGateway", unready.name);
     const next = mergeDesired(
         desiredState(plan, {
             polarisAddress,
@@ -217,7 +240,7 @@ export async function applyToRouter(
             portalMenus,
             fileRoot
         }),
-        wanDesiredState(wan, gateways)
+        wanDesiredState(wan, gateways, held)
     );
     const before = mergeDesired(
         desiredState(previous.plan, {
@@ -227,7 +250,7 @@ export async function applyToRouter(
             portalMenus,
             fileRoot
         }),
-        wanDesiredState(previous.wan, gateways)
+        wanDesiredState(previous.wan, gateways, held)
     );
     const outcome = await applyDesired(
         router,
@@ -459,7 +482,6 @@ export async function applyNetworkPlan(
     if (await anyWifiPasswordBreached(typed)) throw new EquipmentRefusal("wifiBreached");
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
-    plan = await withServerPort(plan, () => routerOf(stored, transport));
     const passwords = { ...(await storedPasswords(stored.id)), ...parsed.wifiPasswords };
     for (const key of Object.keys(passwords))
         if (!plan.networks.some((one) => one.id === key && one.wifi)) delete passwords[key];
@@ -467,10 +489,23 @@ export async function applyNetworkPlan(
         throw new EquipmentRefusal("wifiPassword");
     if (wifiWithoutTrunk(plan)) plan = await withTrunkPorts(plan, stored, transport);
     if (wifiWithoutTrunk(plan)) throw new EquipmentRefusal("wifiNeedsTrunk");
+    try {
+        const [applied, lines] = await Promise.all([storedPlan(stored.id), linePorts(stored.id)]);
+        plan = await placed(plan, routerOf(stored, transport), applied);
+        plan = await withServerPort(plan, () => routerOf(stored, transport), applied, lines);
+    } catch (error) {
+        throw refusalFrom(error);
+    }
     return holdingRouter(stored.id, async () => {
         const [previous, wan] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
         let outcome: RouterApplyOutcome;
         try {
+            await keepsFiltering(
+                routerOf(stored, transport),
+                plan,
+                previous,
+                parsed.allowFiltering
+            );
             outcome = await applyToRouter(
                 routerOf(stored, transport),
                 plan,
@@ -530,7 +565,11 @@ export async function applyNetworkPlan(
     });
 }
 
-export const applyWanSchema = z.object({ routerId: z.string().uuid(), wan: z.unknown() });
+export const applyWanSchema = z.object({
+    routerId: z.string().uuid(),
+    wan: z.unknown(),
+    allowFiltering: z.boolean().default(false)
+});
 
 /** Brings the router's internet lines to `wan`, keeping its networks as they are. */
 export async function applyWanPlan(
@@ -543,18 +582,22 @@ export async function applyWanPlan(
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
     return holdingRouter(stored.id, async () => {
         const [plan, previous] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
-        const outcome = await applyToRouter(
-            routerOf(stored, transport),
-            plan,
-            await getHostLanIp(),
-            () => routerOf(stored, transport, true),
-            wan,
-            { plan, wan: previous },
-            await controllerAddress(),
-            stored.id
-        ).catch((error: unknown) => {
+        let outcome: RouterApplyOutcome;
+        try {
+            await keepsFiltering(routerOf(stored, transport), plan, plan, parsed.allowFiltering);
+            outcome = await applyToRouter(
+                routerOf(stored, transport),
+                plan,
+                await getHostLanIp(),
+                () => routerOf(stored, transport, true),
+                wan,
+                { plan, wan: previous },
+                await controllerAddress(),
+                stored.id
+            );
+        } catch (error) {
             throw refusalFrom(error);
-        });
+        }
         await setSetting(wanKey(stored.id), JSON.stringify(wan));
         return outcome;
     });
@@ -566,18 +609,63 @@ export async function readWanPlan(routerId: string): Promise<WanPlan> {
     return storedWan(routerId);
 }
 
+/** The plan put on the bridge, or on the port, its networks ride on in this router. */
+async function placed(
+    plan: NetworkPlan,
+    router: RouterOs,
+    applied: NetworkPlan
+): Promise<NetworkPlan> {
+    if (plan.networks.length === 0) return plan;
+    const [bridges, members] = await Promise.all([
+        router.list("/interface/bridge"),
+        router.list("/interface/bridge/port")
+    ]);
+    const carrier = carrierOf(plan, bridges, members);
+    if ("refusal" in carrier) {
+        // Ports the router already took stay as they are: a rename is not refused for them.
+        if (keepsPorts(plan, applied)) return plan;
+        throw new EquipmentRefusal(carrier.refusal);
+    }
+    // A name the plan cannot keep would make the stored plan unreadable.
+    const next = networkPlanSchema.safeParse({ ...plan, bridge: carrier.name });
+    if (!next.success) throw new EquipmentRefusal("noBridge");
+    return next.data;
+}
+
+/**
+ * Refuses a change that would turn VLAN filtering back on in a router where somebody
+ * turned it off after the last one, unless that was accepted: it can cut the bridge.
+ * The first time a plan needs it, the screen has already asked.
+ */
+async function keepsFiltering(
+    router: RouterOs,
+    plan: NetworkPlan,
+    previous: NetworkPlan,
+    accepted: boolean
+): Promise<void> {
+    if (accepted || !needsVlanFiltering(plan) || !needsVlanFiltering(previous)) return;
+    const bridge = (await router.list("/interface/bridge")).find((one) => one.name === plan.bridge);
+    if (bridge && !["true", "yes"].includes(bridge["vlan-filtering"] ?? ""))
+        throw new EquipmentRefusal("filteringOff");
+}
+
 /**
  * A plan that reaches a network but names no port to the server gets the one the
  * router has learned the server behind, when it can be found and fits the plan.
  * Otherwise the plan is applied as it is and the screen says the port is missing.
  */
-async function withServerPort(plan: NetworkPlan, router: () => RouterOs): Promise<NetworkPlan> {
+async function withServerPort(
+    plan: NetworkPlan,
+    router: () => RouterOs,
+    applied: NetworkPlan,
+    lines: readonly string[]
+): Promise<NetworkPlan> {
     if (plan.serverPort || !plan.networks.some((one) => one.polarisReach)) return plan;
     try {
-        const guess = await detectServerPort(router());
+        const guess = await detectServerPort(router(), lines);
         if (!guess.port) return plan;
         const next = networkPlanSchema.safeParse({ ...plan, serverPort: guess.port });
-        return next.success ? next.data : plan;
+        return next.success ? await placed(next.data, router(), applied) : plan;
     } catch {
         return plan;
     }
@@ -603,10 +691,8 @@ async function detectTrunkPorts(router: StoredEquipment, transport?: Transport):
         })
     );
     if (macs.flat().length === 0) return [];
-    return portsByMac(
-        await routerOf(router, transport).list("/interface/bridge/host"),
-        macs.flat()
-    ).slice(0, MAX_PLAN_PORTS);
+    const hosts = await readPortHosts(routerOf(router, transport), await linePorts(router.id));
+    return portsByMac(hosts, macs.flat()).slice(0, MAX_PLAN_PORTS);
 }
 
 /** The plan with its access point's port found, or as it came when nothing was. */
@@ -631,15 +717,25 @@ export async function guessTrunkPorts(routerId: string, transport?: Transport): 
     }
 }
 
+/** The server's port, and which ports the router joins, so the screen can tell if it fits. */
+export interface PlacedServerPort extends ServerPortGuess {
+    readonly members: readonly RosRecord[];
+}
+
 /** The router port the Polaris server is behind, found by the MAC of its LAN interface. */
 export async function guessServerPort(
     routerId: string,
     transport?: Transport
-): Promise<ServerPortGuess> {
+): Promise<PlacedServerPort> {
     const stored = await findEquipment(routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
     try {
-        return await detectServerPort(routerOf(stored, transport));
+        const router = routerOf(stored, transport);
+        const guess = await detectServerPort(router, await linePorts(routerId));
+        const members = guess.port
+            ? await router.list("/interface/bridge/port", ["interface", "bridge", "disabled"])
+            : [];
+        return { ...guess, members };
     } catch (error) {
         throw refusalFrom(error);
     }

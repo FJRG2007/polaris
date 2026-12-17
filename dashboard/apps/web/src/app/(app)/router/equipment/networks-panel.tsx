@@ -21,7 +21,8 @@ import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import { PortGrid } from "./port-grid";
 import { ReadFailure } from "../read-failure";
 import { usePlanDraft } from "./plan-draft";
-import type { RosPort } from "@/lib/router/equipment/routeros";
+import { serverPortApart } from "@/lib/router/equipment/carrier";
+import type { RosPort, RosRecord } from "@/lib/router/equipment/routeros";
 import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment/port-roles";
 import type { LegOutcome } from "@/lib/router/equipment/leg-service";
 import {
@@ -81,8 +82,11 @@ export function NetworksPanel({
     const [finding, setFinding] = useState(false);
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
+    /** Where the last search saw the server, with the ports the router joins. */
+    const [seen, setSeen] = useState<{ port: string; members: readonly RosRecord[] } | null>(null);
+
     const saved = read.data?.plan ?? null;
-    const [draft, setDraft, typed] = usePlanDraft(
+    const [draft, setDraft, typed, dropped] = usePlanDraft(
         `${homeAutomationOnly ? "home-networks" : "networks"}:${routerId}`,
         saved,
         readNetworkDraft,
@@ -122,6 +126,12 @@ export function NetworksPanel({
     const unchecked = useRef({ trunk: false, server: false });
     const [trunkSearch, setTrunkSearch] = useState<"looking" | "none" | null>(null);
     const [trunkFound, setTrunkFound] = useState<readonly string[]>([]);
+    /** The server's port nobody chose: dropped again if the plan's ports stop fitting it. */
+    const filled = useRef<string | null>(null);
+    const apart =
+        plan !== null &&
+        seen !== null &&
+        serverPortApart({ ...plan, serverPort: seen.port }, seen.members);
 
     /** A draft thrown away or applied takes what was found for it along. */
     function endDraft() {
@@ -131,6 +141,8 @@ export function NetworksPanel({
         setTrunkSearch((now) => (now === "looking" ? now : null));
         setTrunkFound([]);
         setFound(null);
+        setSeen(null);
+        filled.current = null;
     }
 
     /** Asks for the port the access points are behind; a port found is only proposed. */
@@ -167,17 +179,25 @@ export function NetworksPanel({
         searching.current.server = true;
         setFinding(true);
         setFound(null);
+        const before = latest.current?.serverPort ?? null;
         try {
             const answer = await actions.guessServerPortAction(routerId);
+            const now = latest.current;
+            // Nothing needs the port any more: there would be no picker to clear it with.
+            if (!now?.networks.some((one) => one.polarisReach)) return;
             // Found by itself, it only joins a change already being made.
             if (unasked && (!changing.current || unchecked.current.server)) return;
             if (answer.error !== undefined) return setFound("none");
-            const { port, state } = answer.guess;
+            const { port, state, members } = answer.guess;
             if (state !== "ok") return setFound(state);
             if (!port) return setFound("none");
+            setSeen({ port, members });
+            if (serverPortApart({ ...now, serverPort: port }, members)) return;
             // Nobody chose it, so it never clashes with a port a network has as its own.
-            if (unasked && latest.current && hasOwnPort(latest.current, port)) return;
-            amend((one) => ({ ...one, serverPort: one.serverPort ?? port }));
+            if (unasked && hasOwnPort(now, port)) return;
+            if (unasked && now.serverPort === before) filled.current = port;
+            // A port chosen while the search ran is the newer answer.
+            amend((one) => (one.serverPort === before ? { ...one, serverPort: port } : one));
         } catch {
             setFound("none");
         } finally {
@@ -197,6 +217,13 @@ export function NetworksPanel({
         if (missingServer && !unchecked.current.server) void findServerPort(true);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [missingServer]);
+    const misplaced = apart && dirty && plan?.serverPort === seen?.port;
+    useEffect(() => {
+        if (!misplaced || filled.current !== latest.current?.serverPort) return;
+        filled.current = null;
+        amend((one) => ({ ...one, serverPort: null }));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [misplaced]);
 
     const trunked = plan?.trunkPorts;
     const networks = plan?.networks;
@@ -300,13 +327,25 @@ export function NetworksPanel({
         setApplying(true);
         setNotice(null);
         try {
-            const answer = await actions.applyNetworkPlanAction({
-                routerId,
-                plan: draft,
-                wifiPasswords: Object.fromEntries(
-                    Object.entries(passwords).filter(([id]) => typed.includes(id))
-                )
-            });
+            const send = (allowFiltering: boolean) =>
+                actions.applyNetworkPlanAction({
+                    routerId,
+                    plan: draft,
+                    wifiPasswords: Object.fromEntries(
+                        Object.entries(passwords).filter(([id]) => typed.includes(id))
+                    ),
+                    allowFiltering
+                });
+            let answer = await send(false);
+            if (answer.error !== undefined && answer.code === "filteringOff") {
+                const again = await confirm({
+                    title: t("applyTitle"),
+                    description: t("equipment.filteringAgain"),
+                    confirmLabel: t("apply")
+                });
+                if (!again) return;
+                answer = await send(true);
+            }
             if (answer.error !== undefined) {
                 setNotice({ tone: "danger", text: answer.error });
                 return;
@@ -559,7 +598,11 @@ export function NetworksPanel({
                 <fieldset className="flex min-w-0 flex-col gap-2">
                     <legend className="text-sm font-medium">{t("equipment.serverPort")}</legend>
                     <p className="text-xs text-muted-foreground">{t("equipment.serverPortHint")}</p>
-                    {!plan.serverPort ? (
+                    {apart && seen ? (
+                        <p role="status" className="text-xs text-warning">
+                            {t("equipment.serverPortApart", { port: seen.port })}
+                        </p>
+                    ) : !plan.serverPort ? (
                         <p className="text-xs text-warning">{t("equipment.serverPortMissing")}</p>
                     ) : null}
                     <PortGrid
@@ -574,6 +617,7 @@ export function NetworksPanel({
                         onToggle={(port) => {
                             const checked = plan.serverPort === port;
                             if (checked) unchecked.current.server = true;
+                            filled.current = null;
                             setDraft({ ...plan, serverPort: checked ? null : port });
                         }}
                     />
@@ -608,6 +652,11 @@ export function NetworksPanel({
                             </Link>
                         ) : null}
                     </span>
+                </p>
+            ) : null}
+            {dropped ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                    {t("equipment.draftDropped")}
                 </p>
             ) : null}
             {notice ? (

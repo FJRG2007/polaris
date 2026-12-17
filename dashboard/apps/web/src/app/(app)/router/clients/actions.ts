@@ -16,14 +16,15 @@ import * as apply from "@/lib/router/equipment/clients/apply";
 import * as policies from "@/lib/router/equipment/clients/policies";
 import * as clients from "@/lib/router/equipment/clients/service";
 
-type Result = { error: string } | { error?: undefined; outcome: apply.ChangeOutcome };
+type Failure = { error: string; code?: service.EquipmentRefusalCode };
+type Result = Failure | { error?: undefined; outcome: apply.ChangeOutcome };
 
-async function failed(error: unknown): Promise<{ error: string }> {
+async function failed(error: unknown): Promise<Failure> {
     const t = await getTranslations("router");
     if (error instanceof z.ZodError) return { error: t("equipment.errors.invalid") };
     try {
         const refusal = service.refusalFrom(error);
-        return { error: t(`equipment.errors.${refusal.code}`) };
+        return { error: t(`equipment.errors.${refusal.code}`), code: refusal.code };
     } catch {
         console.error("polaris: a device change failed:", error);
         return { error: t("errors.generic") };

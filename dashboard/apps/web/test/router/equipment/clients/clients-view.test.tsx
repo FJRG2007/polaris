@@ -8,7 +8,7 @@
 
 import { MessagesWrapper } from "../../../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 /** A router of its own for each test: the screen keeps the last list it read per router. */
 let routerNumber = 0;
@@ -36,11 +36,12 @@ Object.defineProperty(window, "localStorage", {
 const block = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
 const rename = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
 const limit = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
+const fixed = vi.fn(async (..._input: unknown[]): Promise<object> => ({ outcome: "applied" }));
 vi.mock("@/app/(app)/router/clients/actions", () => ({
     blockClientAction: (input: unknown) => block(input),
     renameClientAction: (input: unknown) => rename(input),
     limitClientAction: (input: unknown) => limit(input),
-    fixedClientAction: vi.fn(async () => ({ outcome: "applied" })),
+    fixedClientAction: (input: unknown) => fixed(input),
     restrictClientAction: vi.fn(async () => ({ outcome: "applied" })),
     assignPolicyAction: vi.fn(async () => ({ outcome: "applied" })),
     savePolicyAction: vi.fn(async () => ({ outcome: "applied" })),
@@ -125,6 +126,7 @@ beforeEach(() => {
     block.mockClear();
     rename.mockClear();
     limit.mockClear();
+    fixed.mockClear();
     answer = () => page([client(), PHONE]);
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
         new DOMRect(0, 0, 960, 640)
@@ -311,6 +313,27 @@ describe("a device's sheet", () => {
             blocked: true,
             confirmSelf: false
         });
+    });
+
+    it("asks before a fixed address turns port filtering back on, and only then does it", async () => {
+        await opened();
+        const make = async () => {
+            fixed.mockResolvedValueOnce({ error: "x", code: "filteringOff" });
+            fireEvent.click(await screen.findByRole("button", { name: "Make address fixed" }));
+            return (await screen.findByText(/stopped filtering networks by port/)).closest(
+                "[role=dialog]"
+            ) as HTMLElement;
+        };
+        fireEvent.click(within(await make()).getByRole("button", { name: "Cancel" }));
+        await screen.findByRole("button", { name: "Make address fixed" });
+        expect(fixed).toHaveBeenCalledTimes(1);
+        const again = await make();
+        await act(async () =>
+            fireEvent.click(within(again).getByRole("button", { name: "Apply" }))
+        );
+        expect(
+            fixed.mock.calls.map(([sent]) => (sent as { allowFiltering: boolean }).allowFiltering)
+        ).toEqual([false, false, true]);
     });
 
     it("keeps the limit button off until both speeds are whole numbers in range", async () => {

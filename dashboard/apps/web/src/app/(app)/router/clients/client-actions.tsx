@@ -65,17 +65,24 @@ export function ClientActions({
     // The list read the router again: its answer is the truth, whatever was asked.
     useEffect(() => setLocal({}), [client]);
 
-    /** Applies `patch` at once; puts it back if the call fails. Returns whether it held. */
+    /**
+     * Applies `patch` at once; puts it back if the call fails, or answers null because
+     * the reader said no. Returns whether it held.
+     */
     async function run(
         key: string,
         patch: Local,
-        call: () => Promise<{ error?: string }>,
+        call: () => Promise<{ error?: string } | null>,
         done: string
     ): Promise<boolean> {
         setBusy(key);
         setLocal((current) => ({ ...current, ...patch }));
         const answer = await call().catch(() => ({ error: t("errors.generic") }));
         setBusy(null);
+        if (answer === null) {
+            setLocal({});
+            return false;
+        }
         if (answer.error !== undefined) {
             setLocal({});
             await confirm({ title: answer.error, alert: true });
@@ -117,6 +124,26 @@ export function ClientActions({
                     }),
                 t("devices.actions.blocked")
             );
+    }
+
+    async function fix(fixed: boolean) {
+        const send = (allowFiltering: boolean) =>
+            actions.fixedClientAction({ routerId, mac: client.mac, fixed, allowFiltering });
+        await run(
+            "fixed",
+            { fixed },
+            async () => {
+                const answer = await send(false);
+                if (answer.error === undefined || answer.code !== "filteringOff") return answer;
+                const again = await confirm({
+                    title: t("applyTitle"),
+                    description: t("equipment.filteringAgain"),
+                    confirmLabel: t("apply")
+                });
+                return again ? send(true) : null;
+            },
+            fixed ? t("devices.actions.fixedMade") : t("devices.actions.fixedReleased")
+        );
     }
 
     const restriction = restrictionOf(draft);
@@ -387,21 +414,7 @@ export function ClientActions({
                         size="sm"
                         variant="outline"
                         disabled={working}
-                        onClick={() =>
-                            void run(
-                                "fixed",
-                                { fixed: !shown.fixed },
-                                () =>
-                                    actions.fixedClientAction({
-                                        routerId,
-                                        mac: client.mac,
-                                        fixed: !client.fixed
-                                    }),
-                                client.fixed
-                                    ? t("devices.actions.fixedReleased")
-                                    : t("devices.actions.fixedMade")
-                            )
-                        }
+                        onClick={() => void fix(!shown.fixed)}
                     >
                         {busy === "fixed" ? spinner : <Pin className="size-4" aria-hidden />}
                         {shown.fixed
