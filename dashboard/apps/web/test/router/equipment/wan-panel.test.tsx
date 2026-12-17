@@ -69,6 +69,21 @@ describe("WanPanel", () => {
         expect(screen.getByDisplayValue("Line 1")).toBeTruthy();
     });
 
+    it("warns before applying only when a line's DHCP client changes", async () => {
+        render(<WanPanel routerId="r2" status={STATUS} uses={portRoles(null, [])} />, {
+            wrapper: MessagesWrapper
+        });
+        const buttons = await screen.findAllByRole("button", { name: "Manage this line" });
+        fireEvent.click(buttons[0]!);
+        fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+        expect(await screen.findByText(/undoes the change by itself/)).toBeTruthy();
+        expect(screen.queryByText(/can interrupt that line/)).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Manage this line" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+        expect(await screen.findByText(/can interrupt that line/)).toBeTruthy();
+    });
+
     it("starts a new line on a free port, never on a trunk or a network's port", async () => {
         const ports = ["ether3", "ether4", "ether5"].map((name) => ({
             name,

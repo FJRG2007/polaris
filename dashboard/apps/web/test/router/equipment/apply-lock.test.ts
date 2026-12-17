@@ -84,6 +84,9 @@ function unconfirmedTransport() {
         fx.on("GET", "/rest/interface/bridge", {
             body: [{ ".id": "*20", name: "bridge", "vlan-filtering": "false" }]
         }),
+        fx.on("GET", "/rest/interface/bridge/port", {
+            body: [{ ".id": "*21", interface: "ether5", bridge: "bridge" }]
+        }),
         fx.on("GET", "/rest/ip/dns", { body: { "allow-remote-requests": "true" } }),
         (request) => (request.method === "GET" ? { body: [] } : undefined),
         fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
@@ -100,6 +103,9 @@ function confirmedTransport() {
         fx.on("GET", "/rest/interface/list", { body: [{ ".id": "*2000010", name: "LAN" }] }),
         fx.on("GET", "/rest/interface/bridge", {
             body: [{ ".id": "*20", name: "bridge", "vlan-filtering": "false" }]
+        }),
+        fx.on("GET", "/rest/interface/bridge/port", {
+            body: [{ ".id": "*21", interface: "ether5", bridge: "bridge" }]
         }),
         fx.on("GET", "/rest/ip/dns", { body: { "allow-remote-requests": "true" } }),
         (request) => (request.method === "GET" ? { body: [] } : undefined),

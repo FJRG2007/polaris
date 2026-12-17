@@ -6,7 +6,7 @@
  *
  * Only ever offered back over the plan it was made from: if the router was
  * changed since, applying an old draft would undo that change, so it is dropped,
- * on screen too. Whatever is read back is parsed, since this is storage anybody
+ * on screen too, and the screen says so. Whatever is read back is parsed, since this is storage anybody
  * at the browser can edit. Wi-Fi passwords are never written here, only which
  * networks had one typed, so the screen asks for it again. Per account, and gone
  * after `KEEP_MS` or with the router.
@@ -95,7 +95,8 @@ function write({ key, base, plan, typed }: Held<unknown>): void {
  * The draft over `saved`, how to change it, and the networks whose Wi-Fi password
  * was typed into it; a null draft is none. `confirmed` is whether the server
  * answered with `saved`: until then it may be an old copy, so a draft kept over
- * another plan is left alone. `parse` must be a function defined outside the
+ * another plan is left alone. The last value says a draft was just dropped because
+ * the plan under it changed. `parse` must be a function defined outside the
  * component.
  */
 export function usePlanDraft<T>(
@@ -103,10 +104,11 @@ export function usePlanDraft<T>(
     saved: T | null,
     parse: (value: unknown) => T | null,
     confirmed: boolean
-): readonly [T | null, (next: T | null, typed?: string) => void, readonly string[]] {
+): readonly [T | null, (next: T | null, typed?: string) => void, readonly string[], boolean] {
     const key = `${useSessionScope()}:${name}`;
     const base = saved === null ? null : JSON.stringify(saved);
     const [held, setHeld] = useState<Held<T> | null>(null);
+    const [dropped, setDropped] = useState<string | null>(null);
     const latest = useRef<Held<T> | null>(null);
     const put = useCallback((next: Held<T>) => {
         latest.current = next;
@@ -126,12 +128,16 @@ export function usePlanDraft<T>(
         if (!kept) return;
         const plan = kept.base === fingerprint(base) ? parse(kept.plan) : null;
         if (plan !== null) put({ key, base, plan, typed: kept.typed });
-        else if (confirmed) write({ key, base, plan, typed: NONE });
+        else if (confirmed) {
+            write({ key, base, plan, typed: NONE });
+            setDropped(key);
+        }
     }, [key, base, parse, confirmed, put]);
 
     const change = useCallback(
         (plan: T | null, typed?: string) => {
             if (base === null) return;
+            setDropped(null);
             const now = latest.current;
             const before = now?.key === key && now.base === base ? now.typed : NONE;
             const ids = typed === undefined ? before : [...new Set([...before, typed])];
@@ -144,5 +150,5 @@ export function usePlanDraft<T>(
     );
 
     const current = held?.key === key && held.base === base ? held : null;
-    return [current?.plan ?? null, change, current?.typed ?? NONE];
+    return [current?.plan ?? null, change, current?.typed ?? NONE, dropped === key];
 }

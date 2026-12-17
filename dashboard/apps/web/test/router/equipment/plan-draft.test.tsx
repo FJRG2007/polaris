@@ -65,6 +65,15 @@ const PORTS = ["ether1", "ether9"].map((name) => ({
     addresses: []
 })) as never;
 
+/** The server found on ether1, which the router joins with ether9. */
+const SERVER = {
+    port: "ether1",
+    state: "ok",
+    members: ["ether1", "ether9"].map((name) => ({ interface: name, bridge: "bridge" }))
+};
+/** The same, with ether9 on no bridge. */
+const APART = { ...SERVER, members: SERVER.members.slice(0, 1) };
+
 const APPLIED = { ...DRAFT, networks: [{ ...DRAFT.networks[0]!, name: "Office" }] };
 
 const keyOf = (id: string, account = "") => `polaris.router-draft.v1:${account}:networks:${id}`;
@@ -130,7 +139,9 @@ function memoryStorage() {
 }
 
 beforeEach(() => {
-    actions.guessServerPortAction.mockResolvedValue({ guess: { port: null, state: "ok" } });
+    actions.guessServerPortAction.mockResolvedValue({
+        guess: { port: null, state: "ok", members: [] }
+    });
     vi.stubGlobal("localStorage", memoryStorage());
     actions.readNetworkPlanAction.mockResolvedValue({
         plan: EMPTY_NETWORK_PLAN,
@@ -161,7 +172,8 @@ describe("networks that were not applied", () => {
     it("are dropped when the router was changed since", async () => {
         keep("r2", { ...EMPTY_NETWORK_PLAN, trunkPorts: ["ether3"] }, DRAFT);
         draw("r2");
-        await waitFor(() => expect(localStorage.getItem(keyOf("r2"))).toBeNull());
+        expect(await screen.findByText(/were dropped/)).toBeTruthy();
+        expect(localStorage.getItem(keyOf("r2"))).toBeNull();
         expect(screen.queryByText("Home")).toBeNull();
     });
 
@@ -260,7 +272,7 @@ describe("the port to the Polaris server", () => {
     })!;
 
     it("is found by itself for a change being made", async () => {
-        actions.guessServerPortAction.mockResolvedValue({ guess: { port: "ether1", state: "ok" } });
+        actions.guessServerPortAction.mockResolvedValue({ guess: SERVER });
         keep("v1", EMPTY_NETWORK_PLAN, reached);
         draw("v1");
         await waitFor(() =>
@@ -269,7 +281,7 @@ describe("the port to the Polaris server", () => {
     });
 
     it("is left to choose when a network has it as its own", async () => {
-        actions.guessServerPortAction.mockResolvedValue({ guess: { port: "ether1", state: "ok" } });
+        actions.guessServerPortAction.mockResolvedValue({ guess: SERVER });
         const own = { ...reached.networks[0]!, accessPorts: ["ether1"] };
         keep("v3", EMPTY_NETWORK_PLAN, { ...reached, networks: [own] });
         draw("v3");
@@ -278,6 +290,72 @@ describe("the port to the Polaris server", () => {
         expect(actions.guessServerPortAction).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole("alert")).toBeNull();
         expect(JSON.parse(localStorage.getItem(keyOf("v3"))!).plan.serverPort).toBeNull();
+    });
+
+    it("is not filled in when the router does not join it with the access point's", async () => {
+        actions.guessServerPortAction.mockResolvedValue({ guess: APART });
+        keep("v6", EMPTY_NETWORK_PLAN, reached);
+        draw("v6");
+        expect(await screen.findByText(/This server is on ether1, which the router/)).toBeTruthy();
+        expect(JSON.parse(localStorage.getItem(keyOf("v6"))!).plan.serverPort).toBeNull();
+        expect(screen.getByRole("button", { name: "Apply" }).getAttribute("aria-disabled")).toBe(
+            "false"
+        );
+    });
+
+    it("is taken back when the access point turns out to be on another bridge", async () => {
+        actions.guessServerPortAction.mockResolvedValue({ guess: APART });
+        keep("v7", EMPTY_NETWORK_PLAN, { ...reached, trunkPorts: [] });
+        draw("v7");
+        const server = () => JSON.parse(localStorage.getItem(keyOf("v7"))!).plan.serverPort;
+        await waitFor(() => expect(server()).toBe("ether1"));
+        fireEvent.click(screen.getAllByRole("button", { name: /ether9/ })[0]!);
+        expect(await screen.findByText(/This server is on ether1, which the router/)).toBeTruthy();
+        await waitFor(() => expect(server()).toBeNull());
+        await act(async () => undefined);
+        expect(server()).toBeNull();
+    });
+
+    it("stays when somebody chose it", async () => {
+        actions.guessServerPortAction.mockResolvedValue({ guess: APART });
+        keep("v8", EMPTY_NETWORK_PLAN, reached);
+        draw("v8");
+        await screen.findByText(/This server is on ether1, which the router/);
+        fireEvent.click(screen.getAllByRole("button", { name: /ether1/ }).at(-1)!);
+        await act(async () => undefined);
+        expect(JSON.parse(localStorage.getItem(keyOf("v8"))!).plan.serverPort).toBe("ether1");
+    });
+
+    it("is replaced by a search somebody asks for", async () => {
+        actions.guessServerPortAction.mockResolvedValue({ guess: SERVER });
+        keep("v4", EMPTY_NETWORK_PLAN, { ...reached, serverPort: "ether9" });
+        draw("v4");
+        fireEvent.click(await screen.findByRole("button", { name: "Find it" }));
+        await waitFor(() =>
+            expect(JSON.parse(localStorage.getItem(keyOf("v4"))!).plan.serverPort).toBe("ether1")
+        );
+    });
+
+    it("is not chosen once nothing needs it any more", async () => {
+        let answer: (value: object) => void = () => undefined;
+        actions.guessServerPortAction.mockReturnValue(
+            new Promise((resolve) => {
+                answer = resolve;
+            })
+        );
+        const applied = { ...reached, networks: [{ ...reached.networks[0]!, name: "Old" }] };
+        keep("v5", applied, reached);
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: applied, passwordsKept: [] });
+        draw("v5");
+        await waitFor(() => expect(actions.guessServerPortAction).toHaveBeenCalledTimes(1));
+        fireEvent.click(await screen.findByRole("button", { name: /remove|delete/i }));
+        const dialog = screen.queryByRole("dialog");
+        if (dialog) fireEvent.click(within(dialog).getByRole("button", { name: /remove|delete/i }));
+        await waitFor(() =>
+            expect(JSON.parse(localStorage.getItem(keyOf("v5"))!).plan.networks).toEqual([])
+        );
+        await act(async () => answer({ guess: SERVER }));
+        expect(JSON.parse(localStorage.getItem(keyOf("v5"))!).plan.serverPort).toBeNull();
     });
 
     it("never turns opening the screen into a change", async () => {
@@ -323,6 +401,34 @@ describe("giving a network a port of its own", () => {
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).queryByText(/can cut the whole wired network/)).toBeNull();
         expect(within(dialog).getByText(/the router undoes the change by itself/)).toBeTruthy();
+    });
+});
+
+describe("a router that stopped filtering", () => {
+    it("asks before turning it back on, and sends nothing else when refused", async () => {
+        const change = { ...DRAFT, networks: [{ ...HOME, name: "Renamed" }] };
+        keep("g1", DRAFT, readNetworkDraft(change), "made-up-pass-1");
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: DRAFT, passwordsKept: ["home1"] });
+        actions.applyNetworkPlanAction.mockResolvedValueOnce({ error: "x", code: "filteringOff" });
+        draw("g1");
+        const apply = async () => {
+            fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+            const asked = await screen.findByRole("dialog");
+            fireEvent.click(within(asked).getByRole("button", { name: "Apply" }));
+        };
+        await apply();
+        const again = await screen.findByText(/which can cut the whole wired network/);
+        expect(actions.applyNetworkPlanAction).toHaveBeenCalledTimes(1);
+        actions.applyNetworkPlanAction.mockResolvedValueOnce({ error: "stop" });
+        fireEvent.click(
+            within(again.closest("[role=dialog]") as HTMLElement).getByRole("button", {
+                name: "Apply"
+            })
+        );
+        await waitFor(() => expect(actions.applyNetworkPlanAction).toHaveBeenCalledTimes(2));
+        expect(
+            actions.applyNetworkPlanAction.mock.calls.map(([sent]) => sent.allowFiltering)
+        ).toEqual([false, true]);
     });
 });
 
@@ -416,6 +522,11 @@ describe("what a kept draft may hold", () => {
             networks: [DRAFT.networks[0]!, { ...DRAFT.networks[0]!, id: "other1" }]
         };
         expect(readNetworkDraft(clash)).toEqual(clash);
+        const bare = { ...clash, networks: [HOME, { ...HOME, id: "other1" }] };
+        expect(readNetworkDraft(bare)?.networks[1]).toMatchObject({
+            dnsServers: [],
+            reservations: []
+        });
         expect(readNetworkDraft({ ...DRAFT, trunkPorts: ['ether9"; /system reset'] })).toBeNull();
         expect(readNetworkDraft("text")).toBeNull();
     });

@@ -24,10 +24,13 @@ import type { RosStatus, RosWan } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import {
-    behindCarrierNat,
+    distanceOf,
     readWanDraft,
+    behindCarrierNat,
     wanPlanSchema,
+    touchesDhcpClient,
     DEFAULT_PROBES,
+    EMPTY_WAN_PLAN,
     MAX_WANS,
     type RouterWanLine,
     type WanPlan
@@ -55,13 +58,21 @@ export function WanPanel({
     const [applying, setApplying] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
     const saved = read.data?.wan ?? null;
-    const [draft, setDraft] = usePlanDraft(`wan:${routerId}`, saved, readWanDraft, read.confirmed);
+    const [draft, setDraft, , dropped] = usePlanDraft(
+        `wan:${routerId}`,
+        saved,
+        readWanDraft,
+        read.confirmed
+    );
     const plan = draft ?? saved;
     const parsed = plan ? wanPlanSchema.safeParse(plan) : null;
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
-    const savedText = new Map(saved?.lines.map((one) => [one.id, JSON.stringify(one)]));
-    const waiting = (line: RouterWanLine) =>
-        dirty && savedText.get(line.id) !== JSON.stringify(line);
+    /** A line as the router gets it: its place in the list is part of it. */
+    const textOf = (line: RouterWanLine, index: number) =>
+        JSON.stringify({ ...line, distance: distanceOf(line, index) });
+    const savedText = new Map(saved?.lines.map((one, index) => [one.id, textOf(one, index)]));
+    const waiting = (line: RouterWanLine, index: number) =>
+        dirty && savedText.get(line.id) !== textOf(line, index);
     const managed = new Set((plan?.lines ?? []).map((one) => one.interface));
     /** Lines the router already has, that Polaris does not manage yet. */
     const detected = status.wans.filter((one) => one.interface && !managed.has(one.interface));
@@ -129,14 +140,32 @@ export function WanPanel({
         if (!draft || applying || !parsed?.success) return;
         const yes = await confirm({
             title: t("applyTitle"),
-            description: t("equipment.applyBody", { seconds: ROLLBACK_SECONDS }),
+            description: [
+                t("equipment.applyBody", { seconds: ROLLBACK_SECONDS }),
+                touchesDhcpClient(saved ?? EMPTY_WAN_PLAN, parsed.data)
+                    ? t("equipment.wanDhcpWarning")
+                    : null
+            ]
+                .filter(Boolean)
+                .join(" "),
             confirmLabel: t("apply")
         });
         if (!yes) return;
         setApplying(true);
         setNotice(null);
         try {
-            const answer = await actions.applyWanPlanAction({ routerId, wan: parsed.data });
+            const send = (allowFiltering: boolean) =>
+                actions.applyWanPlanAction({ routerId, wan: parsed.data, allowFiltering });
+            let answer = await send(false);
+            if (answer.error !== undefined && answer.code === "filteringOff") {
+                const again = await confirm({
+                    title: t("applyTitle"),
+                    description: t("equipment.filteringAgain"),
+                    confirmLabel: t("apply")
+                });
+                if (!again) return;
+                answer = await send(true);
+            }
             if (answer.error !== undefined) setNotice({ tone: "danger", text: answer.error });
             else {
                 read.set({ wan: parsed.data });
@@ -426,7 +455,7 @@ export function WanPanel({
                                             </label>
                                         </AdvancedSection>
                                         <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                            {waiting(line) ? (
+                                            {waiting(line, index) ? (
                                                 <ui.Badge variant="warning">
                                                     {t("equipment.notApplied")}
                                                 </ui.Badge>
@@ -516,6 +545,11 @@ export function WanPanel({
                     ) : null}
                 </>
             )}
+            {dropped ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                    {t("equipment.draftDropped")}
+                </p>
+            ) : null}
             {notice ? (
                 <p
                     role="status"

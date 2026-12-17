@@ -27,7 +27,7 @@ vi.mock("@/lib/deploy/dial", () => ({ localDialHost: async () => "host.docker.in
 vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.88.10" }));
 
 const service = await import("@/lib/router/equipment/service");
-const { applyNetworkPlan, guessTrunkPorts } =
+const { applyNetworkPlan, applyWanPlan, guessTrunkPorts } =
     await import("@/lib/router/equipment/network-service");
 
 const PIN = Array.from({ length: 32 }, () => "AB")
@@ -154,11 +154,63 @@ describe("the port an access point is plugged into", () => {
         expect((await apply(router.id, transport)).plan.trunkPorts).toEqual(["ether9"]);
     });
 
+    it("puts the network on the bridge that port belongs to, whatever it is called", async () => {
+        const transport = lan(
+            devices,
+            learned({ ...seen(AP, "ether9"), bridge: "bridge1" }),
+            fx.on("GET", "/rest/interface/bridge", {
+                body: [{ ".id": "*20", name: "bridge1", "vlan-filtering": "false" }]
+            }),
+            fx.on("GET", "/rest/interface/bridge/port", {
+                body: [{ ".id": "*21", interface: "ether9", bridge: "bridge1" }]
+            })
+        );
+        const router = await equip(transport);
+        expect((await apply(router.id, transport)).plan.bridge).toBe("bridge1");
+        const vlan = transport.sent.find(
+            (one) => one.method === "PUT" && one.url.endsWith("/rest/interface/vlan")
+        );
+        expect(JSON.parse(vlan!.body!)).toMatchObject({ interface: "bridge1", "vlan-id": "30" });
+    });
+
     it("is still asked for when the router has not seen the access point", async () => {
         const transport = lan(devices, learned());
         const router = await equip(transport);
         expect(await guessTrunkPorts(router.id, transport)).toEqual([]);
         await expect(apply(router.id, transport)).rejects.toMatchObject({ code: "wifiNeedsTrunk" });
+    });
+});
+
+describe("a bridge that stopped filtering after the last change", () => {
+    it("is only made to filter again once that is accepted", async () => {
+        const transport = lan(
+            fx.on("GET", "/rest/interface/bridge/port", {
+                body: ["ether3", "ether5"].map((name, index) => ({
+                    ".id": `*3${index}`,
+                    interface: name,
+                    bridge: "bridge"
+                }))
+            })
+        );
+        const router = await service.addEquipment(deviceInput("routeros", "10.99.0.1"), transport);
+        const plan = planWith("a1", 30);
+        plan.trunkPorts = ["ether5"];
+        plan.networks[0]!.accessPorts = ["ether3"] as never;
+        const input = { routerId: router.id, plan, wifiPasswords: { a1: "a-long-passphrase" } };
+        // The first time, the screen has already asked.
+        await applyNetworkPlan(input, transport);
+
+        const writes = () => transport.sent.filter((one) => one.method !== "GET").length;
+        const before = writes();
+        await expect(applyNetworkPlan(input, transport)).rejects.toMatchObject({
+            code: "filteringOff"
+        });
+        const wan = { routerId: router.id, wan: { mode: "failover", lines: [] } };
+        await expect(applyWanPlan(wan, transport)).rejects.toMatchObject({ code: "filteringOff" });
+        expect(writes()).toBe(before);
+
+        await applyNetworkPlan({ ...input, allowFiltering: true }, transport);
+        expect(writes()).toBeGreaterThan(before);
     });
 });
 

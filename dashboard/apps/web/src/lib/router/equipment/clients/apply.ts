@@ -44,7 +44,11 @@ export const restrictSchema = target.extend({
     restriction: rules.restrictionSchema.nullable(),
     confirmSelf: z.boolean().default(false)
 });
-export const fixedSchema = target.extend({ fixed: z.boolean() });
+/** `allowFiltering` is the operator's yes to the bridge filtering by port again. */
+export const fixedSchema = target.extend({
+    fixed: z.boolean(),
+    allowFiltering: z.boolean().default(false)
+});
 
 export type ChangeOutcome = "unchanged" | "applied";
 
@@ -294,7 +298,14 @@ export async function setFixed(input: unknown, transport?: Transport): Promise<C
     if (!next.success)
         throw new EquipmentRefusal("clientRefused", next.error.issues[0]?.message ?? "");
     try {
-        await applyNetworkPlan({ routerId: parsed.routerId, plan: next.data }, transport);
+        await applyNetworkPlan(
+            {
+                routerId: parsed.routerId,
+                plan: next.data,
+                allowFiltering: parsed.allowFiltering
+            },
+            transport
+        );
     } catch (error) {
         throw refusalFrom(error);
     } finally {

@@ -8,6 +8,7 @@
 
 import { isRosPortName } from "./port-roles";
 import { dhcpRange } from "@/lib/vpn/networks";
+import { wanPortsOf, type RouterOs } from "./routeros";
 import type { NetworkPlan, RouterNetwork } from "./networks";
 
 type Reach = Pick<RouterNetwork, "cidr" | "gateway" | "polarisReach" | "polarisAddress" | "pool">;
@@ -83,26 +84,76 @@ export function legsWaitingForPort(plan: Pick<NetworkPlan, "networks" | "serverP
         : plan.networks.filter((network) => network.polarisReach).map((network) => network.name);
 }
 
-/** The router port a host with this MAC sits behind, from the bridge's host table. */
-export function serverPortByMac(
-    hosts: readonly { "mac-address"?: string; "on-interface"?: string; local?: string }[],
-    mac: string
-): string | null {
-    const wanted = mac.trim().toLowerCase();
-    const found = hosts.find(
-        (host) =>
-            (host["mac-address"] ?? "").toLowerCase() === wanted &&
-            host.local !== "true" &&
-            host["on-interface"]
-    );
-    return found?.["on-interface"] ?? null;
+/** A device the router has learned behind one of its ports. */
+export interface PortHost {
+    readonly "mac-address"?: string;
+    readonly "on-interface"?: string;
+    readonly local?: string;
+    /** Missing for a port that belongs to no bridge. */
+    readonly bridge?: string;
 }
 
-/** Every router port these devices sit behind, each once, in the order they are found. */
-export function portsByMac(
-    hosts: Parameters<typeof serverPortByMac>[0],
-    macs: readonly string[]
-): string[] {
-    const found = macs.map((mac) => serverPortByMac(hosts, mac)).filter((port) => port !== null);
-    return [...new Set(found)].filter(isRosPortName);
+/**
+ * Every device the router knows by port: the bridges' host tables, and the addresses
+ * learned on ports that belong to no bridge, which no host table lists. What is behind
+ * an internet port is the provider's side: `lines`, the router's `WAN` list and the
+ * ports that ask for an address themselves are left out.
+ */
+export async function readPortHosts(
+    router: Pick<RouterOs, "list">,
+    lines: readonly string[] = []
+): Promise<PortHost[]> {
+    const [hosts, arp, interfaces, members, clients] = await Promise.all([
+        router.list("/interface/bridge/host"),
+        router.list("/ip/arp"),
+        router.list("/interface"),
+        router.list("/interface/list/member"),
+        router.list("/ip/dhcp-client")
+    ]);
+    const outside = new Set([
+        ...lines,
+        ...wanPortsOf(members),
+        ...clients.filter((one) => one.disabled !== "true").map((one) => one.interface ?? "")
+    ]);
+    const ports = new Set(interfaces.filter((one) => one.type === "ether").map((one) => one.name));
+    return [
+        ...hosts,
+        ...arp
+            .filter((one) => one.interface && ports.has(one.interface))
+            .map((one) => ({
+                "mac-address": one["mac-address"] ?? "",
+                "on-interface": one.interface ?? ""
+            }))
+    ].filter((one) => !outside.has(one["on-interface"] ?? ""));
+}
+
+function hostByMac(hosts: readonly PortHost[], mac: string): PortHost | null {
+    const wanted = mac.trim().toLowerCase();
+    return (
+        hosts.find(
+            (host) =>
+                (host["mac-address"] ?? "").toLowerCase() === wanted &&
+                host.local !== "true" &&
+                host["on-interface"]
+        ) ?? null
+    );
+}
+
+/** The router port a host with this MAC sits behind. */
+export function serverPortByMac(hosts: readonly PortHost[], mac: string): string | null {
+    return hostByMac(hosts, mac)?.["on-interface"] ?? null;
+}
+
+/**
+ * Every router port these devices sit behind, each once, in the order they are found.
+ * Only ports that can carry the same networks: the ones on the first bridge found, or
+ * a single port when none of them belongs to one.
+ */
+export function portsByMac(hosts: readonly PortHost[], macs: readonly string[]): string[] {
+    const found = macs
+        .flatMap((mac) => hostByMac(hosts, mac) ?? [])
+        .filter((one) => isRosPortName(one["on-interface"]!));
+    const bridge = found.find((one) => one.bridge)?.bridge;
+    const together = bridge ? found.filter((one) => one.bridge === bridge) : found.slice(0, 1);
+    return [...new Set(together.map((one) => one["on-interface"]!))];
 }

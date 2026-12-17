@@ -80,6 +80,10 @@ export function useVpnRead<T>(
                 setError(null);
                 const before = JSON.stringify(last.get(key) ?? null);
                 if (JSON.stringify(answer) !== before) set(answer as T);
+                // Another reader of this key may have heard it first: the answer is in
+                // `last` already, but not in what this one shows.
+                else
+                    setData((now) => (JSON.stringify(now) === before ? now : (last.get(key) as T)));
                 setConfirmed(true);
             })
             .catch((error: unknown) => {
