@@ -924,6 +924,11 @@ export interface DeviceView {
     readonly vendor: string;
     readonly kind: string;
     readonly name: string;
+    /**
+     * What its maker's app calls it, when that is not the name shown. Absent on a
+     * view from before it was sent.
+     */
+    readonly sourceName?: string | null;
     readonly zone: string;
     readonly placeId: string | null;
     /** Which of its place's rooms it is in. Null, or absent, for none. */

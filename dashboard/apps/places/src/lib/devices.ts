@@ -228,6 +228,7 @@ function toView(row: DeviceRow): kinds.DeviceView {
         vendor: row.vendor,
         kind: row.kind,
         name: row.name,
+        sourceName: row.sourceName && row.sourceName !== row.name ? row.sourceName : null,
         zone: row.zone ?? "",
         placeId: row.placeId,
         roomId: row.roomId,

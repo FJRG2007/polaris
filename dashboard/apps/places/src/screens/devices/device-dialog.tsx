@@ -238,6 +238,24 @@ export function DeviceDialog({
                         />
                         {nameIssue && <span className="text-xs text-danger">{nameIssue}</span>}
                     </label>
+                    {/* A device imported before its maker's name was kept cannot tell a
+                        rename made here from one made in the app: it is offered, never
+                        applied behind anyone's back. Taking it follows the app from then on. */}
+                    {device?.sourceName && name !== device.sourceName ? (
+                        <div className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span className="min-w-0 break-words">
+                                {t("deviceDialog.sourceName", { name: device.sourceName })}
+                            </span>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setName(device.sourceName ?? name)}
+                            >
+                                {t("deviceDialog.useSourceName")}
+                            </Button>
+                        </div>
+                    ) : null}
 
                     <label className="flex flex-col gap-1.5">
                         <span className="text-xs text-muted-foreground">
