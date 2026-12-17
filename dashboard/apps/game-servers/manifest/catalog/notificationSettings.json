@@ -1,0 +1,33 @@
+[
+    {
+        "id": "messagesInGame",
+        "label": "%catalog.notificationSettings.messagesInGame.label%",
+        "description": "%catalog.notificationSettings.messagesInGame.description%",
+        "options": [
+            {
+                "value": "auto",
+                "label": "%catalog.notificationSettings.messagesInGame.options.auto.label%",
+                "hint": "%catalog.notificationSettings.messagesInGame.options.auto.hint%"
+            },
+            {
+                "value": "all",
+                "label": "%catalog.notificationSettings.messagesInGame.options.all.label%",
+                "hint": "%catalog.notificationSettings.messagesInGame.options.all.hint%"
+            },
+            {
+                "value": "off",
+                "label": "%catalog.notificationSettings.messagesInGame.options.off.label%",
+                "hint": "%catalog.notificationSettings.messagesInGame.options.off.hint%"
+            }
+        ],
+        "default": "all",
+        "binding": "inGameMessages",
+        "unavailable": {
+            "message": "%catalog.notificationSettings.messagesInGame.unavailable.message%",
+            "action": {
+                "label": "%catalog.notificationSettings.messagesInGame.unavailable.action.label%",
+                "path": "/account/connections"
+            }
+        }
+    }
+]

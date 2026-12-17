@@ -288,7 +288,9 @@ async function dropSessions(userId: string): Promise<number> {
     await endTerminalSessions(userId);
     await markPrincipalsMoved([userId]);
     // Their sealed-chat devices and key requests leave with them (`device-handover.ts`).
-    await import("@/lib/chat/e2ee/device-handover").then((handover) => handover.sessionsEnded(userId)).catch(() => undefined);
+    await import("@/lib/chat/e2ee/device-handover")
+        .then((handover) => handover.sessionsEnded(userId))
+        .catch(() => undefined);
     return count + extensions + terminals;
 }
 
@@ -584,7 +586,10 @@ export async function revokeSessionForUser(
     sessionId: string
 ): Promise<{ error?: string }> {
     const result = await prisma.session.deleteMany({ where: { id: sessionId, userId } });
-    if (result.count > 0) await import("@/lib/chat/e2ee/device-handover").then((handover) => handover.sessionsEnded(userId)).catch(() => undefined);
+    if (result.count > 0)
+        await import("@/lib/chat/e2ee/device-handover")
+            .then((handover) => handover.sessionsEnded(userId))
+            .catch(() => undefined);
     if (result.count === 0)
         return { error: (await readerWords("api"))("refusals.users.sessionEnded") };
     await recordAudit({
@@ -651,6 +656,7 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
     const driveLeft = await discardPersonalDrive(userId);
     if (driveLeft) leftBehind.push(driveLeft);
     await (await import("@/lib/cloud-servers-host")).handOverOrgCloudAccounts(userId);
+    await (await import("@/lib/notifications/app-settings")).forgetAppNotificationSettings(userId);
     await prisma.user.delete({ where: { id: userId } });
     // What was lent to them, and what they had lent of everything that went
     // with the account by cascade: neither is a foreign key.

@@ -519,6 +519,10 @@ export interface AppExtension {
      *  chooses which messages go there is not offered. */
     readonly chatRelayReady?: (userId: string) => Promise<boolean>;
 
+    /** Whether a choice the app declared in its manifest (`notificationSettings`)
+     *  can be made by this account yet. Absent, every one of its choices can. */
+    readonly notificationSettingReady?: (settingId: string, userId: string) => Promise<boolean>;
+
     /** The accounts with a player on one of this app's servers right now, by
      *  its own record of who is on: the only accounts a message in a channel
      *  could reach in the game. Bounded by who is playing, not by how many

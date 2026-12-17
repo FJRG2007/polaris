@@ -1731,8 +1731,10 @@ jobs:
         with:
           sparse-checkout: |
             dashboard/apps/*/package.json
+            dashboard/apps/*/manifest/**
             dashboard/packages/app-host/package.json
             dashboard/scripts/app-catalog.mjs
+            dashboard/scripts/app-package.mjs
             dashboard/scripts/app-manifest-rules.mjs
             dashboard/scripts/test/app-catalog.test.mjs
           sparse-checkout-cone-mode: false

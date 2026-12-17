@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { catalogEntry } from "../app-catalog.mjs";
 import { SURFACES, assertManifest, manifestProblems } from "../app-manifest-rules.mjs";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, existsSync } from "node:fs";
+import { readAppPackage } from "../app-package.mjs";
+import { mkdirSync, mkdtempSync, readdirSync, existsSync } from "node:fs";
 
 const dashboard = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -133,7 +134,7 @@ test("every app under dashboard/apps declares every surface", () => {
     for (const name of readdirSync(apps)) {
         const file = join(apps, name, "package.json");
         if (!existsSync(file)) continue;
-        const pkg = JSON.parse(readFileSync(file, "utf8"));
+        const pkg = readAppPackage(file);
         if (!pkg.polaris) continue;
         assert.deepEqual(manifestProblems(pkg, join(apps, name)), [], name);
     }
@@ -170,9 +171,11 @@ test("every bundled app's organization permissions pass the group rule", () => {
     for (const name of readdirSync(apps)) {
         const file = join(apps, name, "package.json");
         if (!existsSync(file)) continue;
-        const pkg = JSON.parse(readFileSync(file, "utf8"));
+        const pkg = readAppPackage(file);
         if (!pkg.polaris?.orgPermissionDefs) continue;
-        const problems = manifestProblems(pkg).filter((problem) => problem.includes("orgPermissionDefs"));
+        const problems = manifestProblems(pkg).filter((problem) =>
+            problem.includes("orgPermissionDefs")
+        );
         assert.deepEqual(problems, [], name);
     }
 });

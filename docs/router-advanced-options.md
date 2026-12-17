@@ -86,8 +86,8 @@ is offered (BUG-0412).
 
 Wi-Fi with no trunk port needs one chosen before Apply. The screen asks each adopted UniFi
 controller which access points it has, then the router which port each one's MAC sits behind
-(`/interface/bridge/host`), and proposes the port found - never chosen on the operator's
-behalf, and not offered again once somebody unchecks it. The search only starts once a
+(`/interface/bridge/host`), and checks the port found in the unapplied change. Nothing
+reaches the router until Apply, and a port somebody unchecks is not checked again. The search only starts once a
 network is actually being added or changed, never from merely opening the screen, and the
 same search behind the Polaris server's own port (2.2) never proposes a port a network
 already keeps as its own. `vlan-filtering=yes` is written to the bridge only for a network

@@ -14,6 +14,7 @@ import { POLARIS_APPS } from "@/lib/apps";
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { ORG_PERMISSIONS, ORG_PERMISSION_AREAS, ORG_PERMISSION_META } from "@polaris/core";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 const DASHBOARD = new URL("../../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, DASHBOARD), "utf8");
@@ -90,7 +91,7 @@ describe("organization permission groups", () => {
                 polaris?: { orgPermissionDefs?: { key: string; area?: Record<string, string> }[] };
             };
             try {
-                manifest = JSON.parse(read(`apps/${name}/package.json`));
+                manifest = readAppPackage(new URL(`apps/${name}/package.json`, DASHBOARD));
             } catch {
                 continue;
             }

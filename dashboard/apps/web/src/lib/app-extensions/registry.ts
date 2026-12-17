@@ -506,20 +506,31 @@ async function chatRelays(): Promise<AppExtension[]> {
     return offering.filter((_, index) => installed[index]);
 }
 
-/** Whether any installed app can show Chat messages inside a game, which is
- *  whether the setting that turns it on is worth offering. */
-export async function relaysChatToGames(): Promise<boolean> {
-    return (await chatRelays()).length > 0;
+/** Whether this account can make one of an installed app's declared notification
+ *  choices yet. An app that does not say can always be chosen; one that fails to
+ *  answer cannot. */
+export async function notificationSettingReady(
+    appId: string,
+    settingId: string,
+    userId: string
+): Promise<boolean> {
+    const extension = extensions().find((one) => one.id === appId);
+    if (!extension?.notificationSettingReady) return true;
+    return extension.notificationSettingReady(settingId, userId).catch(() => false);
 }
 
-/** Whether any installed app could show this account a Chat message in a game:
- *  it knows which of its players they are. */
-export async function chatRelayReady(userId: string): Promise<boolean> {
-    for (const extension of await chatRelays()) {
-        const ready = await extension.chatRelayReady?.(userId).catch(() => false);
-        if (ready) return true;
-    }
-    return false;
+/** Whether one of an installed app's declared choices already acts on this account,
+ *  by the app's own answer: a player a game server knows gets Chat messages there
+ *  without being able to open the app. False for an app that does not say. */
+export async function notificationSettingInUse(
+    appId: string,
+    settingId: string,
+    userId: string
+): Promise<boolean> {
+    const extension = extensions().find((one) => one.id === appId);
+    if (!extension?.notificationSettingReady || !(await isAppInstalled(appId).catch(() => false)))
+        return false;
+    return extension.notificationSettingReady(settingId, userId).catch(() => false);
 }
 
 /**
