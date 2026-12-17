@@ -16,6 +16,8 @@
  */
 
 import { prisma } from "@polaris/db";
+import { DriveGrantRefused } from "@/lib/drive/grant-refusal";
+import { encodeLater, type Reach } from "@/lib/drive/grant-reach";
 import { getUserGroupIds, resolvePrincipalPolicyStatements } from "@polaris/auth";
 import {
     assertPrincipalAllowed,
@@ -161,6 +163,9 @@ interface DriveGrant {
     /** A line for the recipient, shown beside the item in their shared list.
      *  Absent keeps the existing one, the way the date does. */
     note?: string | null;
+    /** What the person still holds once `expiresAt` has passed. Absent is nothing:
+     *  a rule somebody writes replaces all of what was there. */
+    later?: readonly Reach[];
 }
 
 /** The transaction a grant is written in. */
@@ -198,12 +203,12 @@ export async function setDriveAcl(input: DriveGrant, tx?: GrantTx): Promise<void
     const actions = input.actions.filter((action) =>
         (DRIVE_ACTIONS as readonly string[]).includes(action)
     );
-    if (actions.length === 0) throw new Error("Select at least one action");
+    if (actions.length === 0) throw new DriveGrantRefused("noAction");
     if (!(DRIVE_PRINCIPAL_TYPES as readonly string[]).includes(input.principalType)) {
-        throw new Error("Choose who to grant access to");
+        throw new DriveGrantRefused("noPrincipal");
     }
     if (!(await principalExists(input.principalType, input.principalId))) {
-        throw new Error("That person, group or organization is no longer here");
+        throw new DriveGrantRefused("principalGone");
     }
     // The owning organization's external sharing level, asked where every grant is
     // written so no screen can go around it. Only an allow is refused: a deny only
@@ -215,7 +220,7 @@ export async function setDriveAcl(input: DriveGrant, tx?: GrantTx): Promise<void
         });
     }
     const note = input.note === undefined ? undefined : input.note?.trim() || null;
-    if (note && note.length > DRIVE_GRANT_NOTE_MAX) throw new Error("That note is too long");
+    if (note && note.length > DRIVE_GRANT_NOTE_MAX) throw new DriveGrantRefused("noteTooLong");
     const write = (db: GrantTx) => writeGrantRow(db, { ...input, path, actions, note });
     await (tx ? write(tx) : prisma.$transaction(write));
 }
@@ -255,7 +260,8 @@ async function writeGrantRow(db: GrantTx, input: DriveGrant): Promise<void> {
         // a folder from a screen that never asked about the date must not turn a
         // share given until Friday into one that never lapses.
         expiresAt: input.expiresAt === undefined ? standing : input.expiresAt,
-        note: input.note === undefined ? (existing?.note ?? null) : input.note
+        note: input.note === undefined ? (existing?.note ?? null) : input.note,
+        later: encodeLater(input.later ?? [])
     };
     if (existing) {
         await db.driveAcl.update({ where: { id: existing.id }, data });

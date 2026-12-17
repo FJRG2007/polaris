@@ -130,12 +130,8 @@ export async function setDriveAclAction(input: {
     } catch (caught) {
         const refusal = await sharingRefusal(caught);
         if (refusal) return { error: refusal };
-        return {
-            error:
-                caught instanceof Error
-                    ? caught.message
-                    : (await getTranslations("drive"))("access.errors.saveFailed")
-        };
+        console.error("polaris: a drive access rule could not be written:", caught);
+        return { error: (await getTranslations("drive"))("access.errors.saveFailed") };
     }
     await recordAudit({
         actorId: userId,

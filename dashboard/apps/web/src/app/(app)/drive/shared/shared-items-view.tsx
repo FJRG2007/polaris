@@ -15,6 +15,7 @@ import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
+import { GONE_KEYS } from "../gone-names";
 import { stopSharingAction } from "../sharing-actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Badge, Button, Card, CardBody } from "@polaris/ui";
@@ -43,7 +44,9 @@ export function SharedItemsView({
     const [confirm, confirmDialog] = useConfirm();
 
     async function stop(item: SharedItem) {
-        const who = item.recipient?.name ?? null;
+        const who = item.recipient
+            ? item.recipient.name || t(GONE_KEYS[item.recipient.type])
+            : null;
         const ok = await confirm({
             title: t("sharedItems.stopTitle", { name: item.name }),
             description: who
@@ -137,6 +140,8 @@ function ItemRow({
 }) {
     const t = useTranslations("drive");
     const format = useDisplayFormat();
+    const name = person.name || t(GONE_KEYS[person.type]);
+    const via = item.via && (item.via.name || t(GONE_KEYS[item.via.type]));
     const href = `/drive/open?c=${encodeURIComponent(item.connectionId)}&p=${encodeURIComponent(item.path)}`;
 
     return (
@@ -172,20 +177,17 @@ function ItemRow({
                             ) : person.type === "org" ? (
                                 <Building2 className="size-3 shrink-0" />
                             ) : (
-                                <Avatar person={{ id: person.id, name: person.name }} size={16} />
+                                <Avatar person={{ id: person.id, name }} size={16} />
                             )}
-                            <span className="truncate" title={person.name}>
-                                {person.name}
+                            <span className="truncate" title={name}>
+                                {name}
                             </span>
                             <span aria-hidden>-</span>
                             <span>{format.date(item.sharedAt)}</span>
                         </p>
-                        {item.via && (
-                            <p
-                                className="truncate text-xs text-muted-foreground"
-                                title={item.via.name}
-                            >
-                                {t("sharedItems.via", { org: item.via.name })}
+                        {via && (
+                            <p className="truncate text-xs text-muted-foreground" title={via}>
+                                {t("sharedItems.via", { org: via })}
                             </p>
                         )}
                         {item.note && (

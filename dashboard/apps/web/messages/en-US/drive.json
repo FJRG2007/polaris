@@ -735,7 +735,13 @@
         "noSealed": "This drop point does not accept sealed submissions.",
         "addressDifferent": "A different device answers at {address} ({device}). The password stays with this storage, so the address was not changed.",
         "addressSilent": "Nothing answers at {address}, so Polaris cannot check it is this storage. The address was not changed.",
-        "tooManyInvites": "Too many invitations. Try again in an hour."
+        "tooManyInvites": "Too many invitations. Try again in an hour.",
+        "invalidEmail": "Enter a valid email",
+        "chooseRecipient": "Choose who to share it with",
+        "noteTooLong": "That note is too long. Use at most {max} characters.",
+        "recipientGone": "That person, group or organization no longer exists",
+        "alreadyYours": "That is already yours",
+        "ownerShares": "Only the owner can share this"
     },
     "linkVisitor": {
         "who": "Who",
@@ -1174,7 +1180,10 @@
         "stopNamed": "Stop sharing {name}",
         "via": "Through {org}",
         "blocked": "Blocked",
-        "blockedTitle": "The owner's sharing setting blocks this for now."
+        "blockedTitle": "The owner's sharing setting blocks this for now.",
+        "gonePerson": "Deleted account",
+        "goneGroup": "Deleted group",
+        "goneOrg": "Deleted organization"
     },
     "recent": {
         "addAStorageConnectionIn": "Add a storage connection in Files to see recent activity.",

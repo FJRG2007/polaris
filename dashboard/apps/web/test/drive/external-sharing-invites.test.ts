@@ -29,10 +29,16 @@ interface Invite {
     createdAt: Date;
     claimedAt: Date | null;
     claimedById?: string | null;
-    afterActions?: string | null;
-    afterFrom?: Date | null;
-    afterExpiresAt?: Date | null;
-    claimedActions?: string | null;
+}
+
+interface Rule {
+    id?: string;
+    effect: string;
+    actions: string;
+    expiresAt: Date | null;
+    note: string | null;
+    later?: string | null;
+    createdById?: string;
 }
 
 const state = {
@@ -42,13 +48,10 @@ const state = {
         emailVerified: boolean;
     },
     alternates: [] as { email: string; verifiedAt: Date | null }[],
-    rule: null as {
-        effect: string;
-        actions: string;
-        expiresAt: Date | null;
-        note: string | null;
-        createdById?: string;
-    } | null,
+    rule: null as Rule | null,
+    /** Other people's rules, for the timer that puts later parts back. */
+    others: [] as (Rule & { id: string; connectionId: string; principalId: string })[],
+    closed: [] as string[],
     shut: false,
     invites: [] as Invite[],
     beforeTake: () => undefined as void,
@@ -56,7 +59,45 @@ const state = {
     policy: { usernameExact: true } as Record<string, boolean>,
     roster: [] as string[]
 };
-const setDriveAcl = vi.fn(async (_input: unknown) => undefined);
+interface Written {
+    connectionId: string;
+    principalId: string;
+    actions: string[];
+    expiresAt: Date | null;
+    note?: string | null;
+    effect: string;
+    createdById: string;
+    later?: unknown[];
+}
+/** Writes the rule the way the real one does, so a later step reads it back. */
+async function keepRule(input: Written): Promise<void> {
+    const rule = {
+        effect: input.effect,
+        actions: JSON.stringify(input.actions),
+        expiresAt: input.expiresAt,
+        note: input.note === undefined ? (state.rule?.note ?? null) : input.note,
+        later: input.later?.length ? JSON.stringify(input.later) : null,
+        createdById: input.createdById
+    };
+    const other = state.others.find((one) => one.principalId === input.principalId);
+    if (other) Object.assign(other, rule);
+    else state.rule = { id: "rule", ...rule };
+}
+const setDriveAcl = vi.fn(keepRule);
+/** Every rule that owes a later part and has ended, ANA's and the others'. */
+const owing = (now: Date) =>
+    [
+        ...(state.rule
+            ? [{ id: "rule", connectionId: ORG_A, principalId: ANA, ...state.rule }]
+            : []),
+        ...state.others
+    ].filter(
+        (row) =>
+            row.effect === "allow" &&
+            row.later != null &&
+            row.expiresAt !== null &&
+            row.expiresAt <= now
+    );
 const recordAudit = vi.fn(async (_input: unknown) => undefined);
 const orgFindMany = vi.fn(
     async (_args: unknown) => [] as { id: string; name: string; slug: string }[]
@@ -86,7 +127,32 @@ vi.mock("@polaris/db", () => {
             findUnique: async () => ({ orgId: ORG_A, org: { externalSharing: state.level } }),
             findMany: async () => [{ id: ORG_A, name: "Team files" }]
         },
-        driveAcl: { findFirst: async () => state.rule },
+        driveAcl: {
+            findFirst: async ({ where }: { where: { id?: string; expiresAt?: { lte: Date } } }) =>
+                where.id
+                    ? (owing(where.expiresAt!.lte).find((row) => row.id === where.id) ?? null)
+                    : state.rule,
+            findMany: async ({
+                where,
+                take
+            }: {
+                where: { id?: { gt: string }; expiresAt: { lte: Date } };
+                take: number;
+            }) =>
+                owing(where.expiresAt.lte)
+                    .filter((row) => !where.id || row.id > where.id.gt)
+                    .sort((a, b) => (a.id < b.id ? -1 : 1))
+                    .slice(0, take)
+                    .map((row) => ({ path: "hand-over", ...row })),
+            updateMany: async ({ where, data }: { where: { id: string }; data: Partial<Rule> }) => {
+                const row =
+                    where.id === "rule"
+                        ? state.rule
+                        : state.others.find((one) => one.id === where.id);
+                if (row) Object.assign(row, data);
+                return { count: row ? 1 : 0 };
+            }
+        },
         driveInvite: {
             findUnique: async ({ where }: { where: { id: string } }) =>
                 state.invites.find((row) => row.id === where.id) ?? null,
@@ -104,21 +170,10 @@ vi.mock("@polaris/db", () => {
                 where: {
                     id?: string;
                     email?: { in: string[] };
-                    afterActions?: unknown;
-                    afterFrom?: { lte: Date };
                 };
                 take?: number;
             }) =>
-                args.where.afterActions
-                    ? state.invites
-                          .filter(
-                              (row) =>
-                                  row.afterActions != null &&
-                                  row.afterFrom != null &&
-                                  row.afterFrom <= args.where.afterFrom!.lte
-                          )
-                          .map((row) => ({ ...row }))
-                    : state.invites
+                state.invites
                     .filter(
                         (row) =>
                             (args.where.id === undefined || row.id === args.where.id) &&
@@ -154,10 +209,21 @@ vi.mock("@polaris/db", () => {
                 );
                 return { count: before - state.invites.length };
             },
-            upsert: async ({ create }: { create: Omit<Invite, "id"> }) => ({
-                id: "invite-1",
-                ...create
-            })
+            upsert: async ({
+                create,
+                update
+            }: {
+                create: Omit<Invite, "id">;
+                update: Partial<Invite>;
+            }) => {
+                const row = state.invites.find(
+                    (one) => one.path === create.path && one.email === create.email
+                );
+                if (row) return Object.assign(row, update);
+                const made = { createdAt: new Date(), ...create, id: "invite-1" };
+                state.invites.push(made);
+                return made;
+            }
         },
         organization: { findMany: orgFindMany, findUnique: orgFindUnique }
     };
@@ -169,7 +235,7 @@ vi.mock("@/lib/drive-acl-service", async () => {
     const { SharingBlockedError } = await import("../../src/lib/external-sharing");
     return {
         lockDriveGrant: async () => state.whileLocking(),
-        setDriveAcl: async (input: unknown) => {
+        setDriveAcl: async (input: Written) => {
             if (state.level !== "anyone" && state.level !== "guests") {
                 throw new SharingBlockedError(state.level as "members", "account");
             }
@@ -187,7 +253,16 @@ vi.mock("@/lib/external-sharing", async (original) => {
         ...real,
         rosterOrgIds: async () => state.roster,
         connectionGovernors: async (ids: string[]) =>
-            new Map(ids.map((id) => [id, { orgId: ORG_A, level: state.level }])),
+            new Map(
+                ids.map((id) => [
+                    id,
+                    { orgId: ORG_A, level: state.closed.includes(id) ? "members" : state.level }
+                ])
+            ),
+        blockedAudiences: async (shares: { governor: { level: string } | null }[]) =>
+            shares.map(({ governor }) =>
+                governor?.level === "members" || governor?.level === "existing" ? "account" : null
+            ),
         orgsBlockingRequester: async () => new Set(state.shut ? [ORG_A] : [])
     };
 });
@@ -209,6 +284,7 @@ async function claim(opened = INVITE): Promise<number> {
 }
 const { findShareOrgs } = await import("../../src/lib/org-share-search");
 const { SharingBlockedError } = await import("../../src/lib/external-sharing");
+const { DriveGrantRefused } = await import("../../src/lib/drive/grant-refusal");
 
 function invite(over: Partial<Invite> = {}): Invite {
     return {
@@ -233,6 +309,8 @@ beforeEach(() => {
     state.primary = { email: "ana@example.com", emailVerified: false };
     state.alternates = [];
     state.rule = null;
+    state.others = [];
+    state.closed = [];
     state.shut = false;
     state.invites = [invite()];
     state.beforeTake = () => undefined;
@@ -446,49 +524,55 @@ describe("claiming onto an item the person already has a rule on", () => {
 const VIEW = JSON.stringify(["read", "download"]);
 const EDIT = JSON.stringify(["read", "download", "write", "rename", "copy", "delete"]);
 
+const later = (...reaches: { actions: string; expiresAt: Date | null }[]) =>
+    JSON.stringify(
+        reaches.map((one) => ({ actions: JSON.parse(one.actions), expiresAt: one.expiresAt }))
+    );
+
 describe("no action outlives the date its own grant gave it", () => {
     const FRIDAY = new Date(Date.now() + 2 * 86_400_000);
     const LATER = new Date(Date.now() + 9 * 86_400_000);
-    const held = (actions: string, expiresAt: Date | null) => ({ actions, expiresAt, note: null });
+    const held = (actions: string, expiresAt: Date | null) => ({
+        reaches: [{ actions: JSON.parse(actions), expiresAt }],
+        note: null
+    });
     const offer = (actions: string, expiresAt: Date | null) => ({ actions, expiresAt, note: null });
 
     it("takes one row when both end together or one covers the other and ends no earlier", () => {
-        expect(joined(held(VIEW, null), offer(EDIT, null)).after).toBeNull();
-        expect(joined(held(VIEW, FRIDAY), offer(EDIT, FRIDAY)).after).toBeNull();
+        expect(joined(held(VIEW, null), offer(EDIT, null))!.after).toEqual([]);
+        expect(joined(held(VIEW, FRIDAY), offer(EDIT, FRIDAY))!.after).toEqual([]);
         expect(joined(held(EDIT, null), offer(VIEW, FRIDAY))).toMatchObject({
             row: { expiresAt: null },
-            after: null
+            after: []
         });
-        expect(joined(held(VIEW, FRIDAY), offer(EDIT, LATER)).row.expiresAt).toEqual(LATER);
+        expect(joined(held(VIEW, FRIDAY), offer(EDIT, LATER))!.row.expiresAt).toEqual(LATER);
     });
 
     it("keeps an indefinite viewer's reading after an editor invitation that ends Friday", () => {
-        const result = joined(held(VIEW, null), offer(EDIT, FRIDAY));
+        const result = joined(held(VIEW, null), offer(EDIT, FRIDAY))!;
         expect(result.row.expiresAt).toEqual(FRIDAY);
         expect(result.row.actions).toEqual(expect.arrayContaining(JSON.parse(EDIT)));
-        expect(result.after).toEqual({ actions: ["read", "download"], expiresAt: null });
+        expect(result.after).toEqual([{ actions: ["read", "download"], expiresAt: null }]);
     });
 
     it("does the same when the editor share was held and the viewer invitation is the long one", () => {
-        const result = joined(held(EDIT, FRIDAY), offer(VIEW, LATER));
+        const result = joined(held(EDIT, FRIDAY), offer(VIEW, LATER))!;
         expect(result.row.expiresAt).toEqual(FRIDAY);
-        expect(result.after).toEqual({ actions: ["read", "download"], expiresAt: LATER });
+        expect(result.after).toEqual([{ actions: ["read", "download"], expiresAt: LATER }]);
     });
 
-    it("writes the shorter end and files the rest on the claimed invitation", async () => {
+    it("writes the shorter end and files the rest on the rule itself", async () => {
         state.primary.emailVerified = true;
         state.rule = { effect: "allow", actions: VIEW, expiresAt: null, note: null };
         state.invites = [invite({ actions: EDIT, expiresAt: FRIDAY, lapsesAt: FRIDAY })];
         expect(await claim()).toBe(1);
         expect(setDriveAcl).toHaveBeenCalledWith(
-            expect.objectContaining({ expiresAt: FRIDAY, actions: JSON.parse(EDIT) })
+            expect.objectContaining({
+                expiresAt: FRIDAY,
+                actions: JSON.parse(EDIT),
+                later: [{ actions: ["read", "download"], expiresAt: null }]
+            })
         );
-        expect(state.invites[0]).toMatchObject({
-            afterActions: VIEW,
-            afterFrom: FRIDAY,
-            afterExpiresAt: null,
-            claimedActions: EDIT
-        });
     });
 
     it("files nothing when one row says it all", async () => {
@@ -496,36 +580,103 @@ describe("no action outlives the date its own grant gave it", () => {
         state.rule = { effect: "allow", actions: VIEW, expiresAt: FRIDAY, note: null };
         state.invites = [invite({ actions: EDIT, expiresAt: LATER, lapsesAt: LATER })];
         await claim();
-        expect(state.invites[0]!.afterActions ?? null).toBeNull();
+        expect(state.rule!.later).toBeNull();
+    });
+});
+
+describe("a second invitation over a share that still owes a later part", () => {
+    const FRIDAY = new Date(Date.now() + 2 * 86_400_000);
+    const LATER = new Date(Date.now() + 9 * 86_400_000);
+    const MONTH = new Date(Date.now() + 30 * 86_400_000);
+    const again = (over: object = {}) =>
+        inviteByEmail({
+            connectionId: ORG_A,
+            path: "hand-over",
+            email: "ana@example.com",
+            role: "editor",
+            expiresAt: LATER,
+            invitedById: "owner",
+            ...over
+        });
+
+    beforeEach(async () => {
+        state.primary.emailVerified = true;
+        state.rule = { effect: "allow", actions: VIEW, expiresAt: null, note: null };
+        state.invites = [invite({ actions: EDIT, expiresAt: FRIDAY, lapsesAt: FRIDAY })];
+        await claim();
+    });
+
+    it("leaves what is owed alone when the same address is invited and never opens it", async () => {
+        await again();
+        expect((await restoreDriveInviteRemainders(new Date(FRIDAY.getTime() + 1))).restored).toBe(
+            1
+        );
+        expect(state.rule).toMatchObject({ actions: VIEW, expiresAt: null, later: null });
+    });
+
+    it("extends the editing and still gives the indefinite reading back after it", async () => {
+        await again();
+        expect(await claim()).toBe(1);
+        expect(state.rule).toMatchObject({
+            expiresAt: LATER,
+            later: later({ actions: VIEW, expiresAt: null })
+        });
+        expect(JSON.parse(state.rule!.actions).sort()).toEqual(JSON.parse(EDIT).sort());
+        await restoreDriveInviteRemainders(new Date(LATER.getTime() + 1));
+        expect(state.rule).toMatchObject({ actions: VIEW, expiresAt: null, later: null });
+    });
+
+    it("holds three end dates at once, accepted through another verified address", async () => {
+        state.alternates = [{ email: "ana@work.example", verifiedAt: new Date() }];
+        const COPY = JSON.stringify(["read", "download", "write", "copy"]);
+        const OTHER = "33333333-3333-4333-8333-333333333333";
+        state.invites.push(
+            invite({
+                id: OTHER,
+                email: "ana@work.example",
+                actions: COPY,
+                expiresAt: MONTH,
+                lapsesAt: MONTH
+            })
+        );
+        expect(await claim(OTHER)).toBe(1);
+        expect(state.rule!.expiresAt).toEqual(FRIDAY);
+        await restoreDriveInviteRemainders(new Date(FRIDAY.getTime() + 1));
+        expect(state.rule!.expiresAt).toEqual(MONTH);
+        expect(JSON.parse(state.rule!.actions).sort()).toEqual(JSON.parse(COPY).sort());
+        await restoreDriveInviteRemainders(new Date(MONTH.getTime() + 1));
+        expect(state.rule).toMatchObject({ actions: VIEW, expiresAt: null, later: null });
+    });
+
+    it("counts what is owed when it is accepted before the timer put it back", async () => {
+        state.rule!.expiresAt = new Date(Date.now() - 1000);
+        await again({ role: "contributor" });
+        expect(await claim()).toBe(1);
+        expect(state.rule).toMatchObject({
+            expiresAt: LATER,
+            later: later({ actions: VIEW, expiresAt: null })
+        });
+        expect(JSON.parse(state.rule!.actions)).not.toContain("delete");
     });
 });
 
 describe("putting back what an accepted invitation left for later", () => {
     const PAST = new Date(Date.now() - 3_600_000);
     const NEXT_WEEK = new Date(Date.now() + 7 * 86_400_000);
+    const OWED = later({ actions: VIEW, expiresAt: null });
 
-    const claimed = (over: Partial<Invite> = {}) =>
-        invite({
-            claimedAt: new Date(Date.now() - 86_400_000),
-            claimedById: ANA,
-            actions: EDIT,
-            afterActions: VIEW,
-            afterFrom: PAST,
-            afterExpiresAt: null,
-            claimedActions: EDIT,
-            ...over
-        });
-    const wrote = (over: Partial<NonNullable<typeof state.rule>> = {}) => ({
+    const wrote = (over: Partial<Rule> = {}) => ({
         effect: "allow",
         actions: EDIT,
         expiresAt: PAST,
         note: null,
+        later: OWED,
         createdById: "owner",
         ...over
     });
 
     beforeEach(() => {
-        state.invites = [claimed()];
+        state.invites = [];
         state.rule = wrote();
     });
 
@@ -536,55 +687,72 @@ describe("putting back what an accepted invitation left for later", () => {
                 principalId: ANA,
                 actions: ["read", "download"],
                 expiresAt: null,
-                effect: "allow"
+                effect: "allow",
+                createdById: "owner"
             })
         );
-        expect(state.invites[0]!.afterActions).toBeNull();
+        expect(state.rule!.later).toBeNull();
         expect((await restoreDriveInviteRemainders()).restored).toBe(0);
         expect(setDriveAcl).toHaveBeenCalledTimes(1);
     });
 
     it("waits while the earlier date is still ahead", async () => {
-        state.invites = [claimed({ afterFrom: NEXT_WEEK })];
-        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
-        expect(state.invites[0]!.afterActions).toBe(VIEW);
-    });
-
-    it("never brings back a share somebody stopped or changed since", async () => {
-        state.rule = null;
-        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
-        state.invites = [claimed()];
-        state.rule = wrote({ actions: VIEW });
-        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
-        state.invites = [claimed()];
         state.rule = wrote({ expiresAt: NEXT_WEEK });
         expect((await restoreDriveInviteRemainders()).restored).toBe(0);
-        state.invites = [claimed()];
-        state.rule = wrote({ effect: "deny" });
-        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        expect(state.rule.later).toBe(OWED);
+    });
+
+    it("never brings back a share somebody stopped or changed while it was being read", async () => {
+        for (const changed of [null, wrote({ later: null }), wrote({ expiresAt: NEXT_WEEK })]) {
+            state.rule = wrote();
+            state.whileLocking = () => {
+                state.rule = changed;
+            };
+            expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        }
         expect(setDriveAcl).not.toHaveBeenCalled();
-        expect(state.invites[0]!.afterActions).toBeNull();
     });
 
     it("does not write a remainder that has itself ended", async () => {
-        state.invites = [claimed({ afterExpiresAt: new Date(Date.now() - 1000) })];
+        state.rule = wrote({
+            later: later({ actions: VIEW, expiresAt: new Date(Date.now() - 1000) })
+        });
         expect((await restoreDriveInviteRemainders()).restored).toBe(0);
         expect(setDriveAcl).not.toHaveBeenCalled();
+        expect(state.rule.later).toBeNull();
     });
 
     it("is judged by the level like any write, and comes back when it loosens", async () => {
         state.level = "members";
         expect((await restoreDriveInviteRemainders()).restored).toBe(0);
-        expect(state.invites[0]!.afterActions).toBe(VIEW);
+        expect(state.rule!.later).toBe(OWED);
         state.level = "anyone";
         expect((await restoreDriveInviteRemainders()).restored).toBe(1);
     });
 
-    it("stops trying one that can never be written", async () => {
-        vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
-        setDriveAcl.mockRejectedValueOnce(new Error("that person is gone"));
+    it("reaches everybody else past a full page of rules their level refuses", async () => {
+        state.rule = null;
+        state.closed = [ORG_B];
+        state.others = Array.from({ length: 450 }, (_, index) => ({
+            ...wrote(),
+            id: `r${String(index).padStart(4, "0")}`,
+            connectionId: index < 449 ? ORG_B : ORG_A,
+            principalId: `person-${index}`
+        }));
+        expect((await restoreDriveInviteRemainders()).restored).toBe(1);
+        expect(state.others[449]!.later).toBeNull();
+        expect(state.others[0]!.later).toBe(OWED);
+    });
+
+    it("stops trying one that can never be written, and keeps one that failed for now", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        setDriveAcl.mockRejectedValueOnce(new Error("the database is away"));
         expect((await restoreDriveInviteRemainders()).restored).toBe(0);
-        expect(state.invites[0]!.afterActions).toBeNull();
+        expect(state.rule!.later).toBe(OWED);
+        setDriveAcl.mockRejectedValueOnce(new DriveGrantRefused("principalGone"));
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        expect(state.rule!.later).toBeNull();
+        vi.mocked(console.error).mockRestore();
     });
 });
 
@@ -681,7 +849,8 @@ describe("leaving an invitation", () => {
     });
 
     it("is claimed by nothing but the invitation's own page", () => {
-        const read = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url), "utf8");
+        const read = (path: string) =>
+            readFileSync(new URL(`../../src/${path}`, import.meta.url), "utf8");
         for (const path of [
             "lib/auth.ts",
             "lib/email-verification-service.ts",
@@ -690,7 +859,9 @@ describe("leaving an invitation", () => {
         ]) {
             expect(read(path), path).not.toMatch(/claimDriveInvite/);
         }
-        expect(read("app/(app)/drive/invite/[id]/page.tsx")).toMatch(/claimDriveInvite\(user\.id, id\)/);
+        expect(read("app/(app)/drive/invite/[id]/page.tsx")).toMatch(
+            /claimDriveInvite\(user\.id, id\)/
+        );
     });
 
     const input = {
@@ -702,6 +873,7 @@ describe("leaving an invitation", () => {
     };
 
     it("returns a link that carries no authority of its own", async () => {
+        state.invites = [];
         const made = await inviteByEmail(input);
         expect(made.url).toBe("https://polaris.test/drive/invite/invite-1");
     });

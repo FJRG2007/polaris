@@ -15,6 +15,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { SharedItemsView } from "./shared-items-view";
 import { listSharedByMe, listSharedWithMe } from "@/lib/drive-sharing";
 import { listOpenInvites } from "@/lib/drive-invites";
+import { GONE_KEYS } from "../gone-names";
 import { OpenInvites } from "./open-invites";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +47,9 @@ export default async function DriveSharedPage({
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
             <div>
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
-                    {org ? t("explorer.sharedWithOrg", { org: org.name }) : t("pages.shared.title")}
+                    {org
+                        ? t("explorer.sharedWithOrg", { org: org.name || t(GONE_KEYS.org) })
+                        : t("pages.shared.title")}
                 </h1>
                 {org ? (
                     <Link

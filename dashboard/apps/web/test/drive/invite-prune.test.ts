@@ -9,11 +9,9 @@ interface Row {
     id: string;
     claimedAt: Date | null;
     lapsesAt: Date;
-    afterActions?: string | null;
 }
 type Where = {
     id?: { in: string[] };
-    afterActions?: null;
     OR: { claimedAt?: { lt: Date }; lapsesAt?: { lt: Date } }[];
 };
 
@@ -23,7 +21,6 @@ const days = (count: number) => new Date(NOW.getTime() + count * 86_400_000);
 let rows: Row[] = [];
 const matches = (row: Row, where: Where) =>
     (where.id?.in.includes(row.id) ?? true) &&
-    (where.afterActions === null ? (row.afterActions ?? null) === null : true) &&
     where.OR.some(({ claimedAt, lapsesAt }) =>
         claimedAt
             ? row.claimedAt !== null && row.claimedAt < claimedAt.lt
@@ -52,15 +49,6 @@ const { pruneDriveInvites } = await import("@/lib/drive-invites");
 
 beforeEach(() => {
     rows = [];
-});
-
-it("keeps a claimed invitation whose remainder is still to be put back", async () => {
-    rows = [
-        { id: "owed", claimedAt: days(-90), lapsesAt: days(-90), afterActions: '["read"]' },
-        { id: "settled", claimedAt: days(-90), lapsesAt: days(-90) }
-    ];
-    expect(await pruneDriveInvites(NOW)).toEqual({ removed: 1, more: false });
-    expect(rows.map((row) => row.id)).toEqual(["owed"]);
 });
 
 it("removes what ended over a month ago and keeps the rest", async () => {

@@ -3,7 +3,7 @@
  *
  * A grant over such a thing is judged by that organization's external sharing
  * level, wherever it is written and wherever it is read - including a row stored
- * before its organization was recorded. One small reader per kind, each a single
+ * before its organization was recorded, or before the thing moved to another. One small reader per kind, each a single
  * batched query, so a list of grants never costs a query per row.
  */
 
@@ -26,6 +26,13 @@ const ORG_READERS: Partial<Record<core.CoreGrantSubject, (ids: string[]) => OrgP
     "task.task": async (ids) =>
         (
             await prisma.task.findMany({
+                where: { id: { in: ids } },
+                select: { id: true, space: { select: { orgId: true } } }
+            })
+        ).map((row) => [row.id, row.space?.orgId] as const),
+    "task.folder": async (ids) =>
+        (
+            await prisma.taskFolder.findMany({
                 where: { id: { in: ids } },
                 select: { id: true, space: { select: { orgId: true } } }
             })

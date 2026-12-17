@@ -735,7 +735,13 @@
         "noSealed": "Este buzón no acepta envíos sellados.",
         "addressDifferent": "Otro dispositivo responde en {address} ({device}). La contraseña sigue con este almacenamiento, así que la dirección no cambió.",
         "addressSilent": "Nada responde en {address}, así que Polaris no puede comprobar que sea este almacenamiento. La dirección no cambió.",
-        "tooManyInvites": "Demasiadas invitaciones. Prueba en una hora."
+        "tooManyInvites": "Demasiadas invitaciones. Prueba en una hora.",
+        "invalidEmail": "Correo no válido",
+        "chooseRecipient": "Elige con quién compartirlo",
+        "noteTooLong": "La nota es muy larga. Usa como máximo {max} caracteres.",
+        "recipientGone": "Esa persona, grupo u organización ya no existe",
+        "alreadyYours": "Eso ya es tuyo",
+        "ownerShares": "Solo el propietario puede compartirlo"
     },
     "linkVisitor": {
         "who": "Quién",
@@ -1174,7 +1180,10 @@
         "stopNamed": "Dejar de compartir {name}",
         "via": "Vía {org}",
         "blocked": "Bloqueado",
-        "blockedTitle": "Bloqueado por el propietario."
+        "blockedTitle": "Bloqueado por el propietario.",
+        "gonePerson": "Cuenta eliminada",
+        "goneGroup": "Grupo eliminado",
+        "goneOrg": "Organización eliminada"
     },
     "recent": {
         "addAStorageConnectionIn": "Añade una conexión de almacenamiento en Archivos para ver la actividad reciente.",

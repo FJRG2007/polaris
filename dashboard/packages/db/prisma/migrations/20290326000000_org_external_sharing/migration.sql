@@ -2,7 +2,15 @@
 -- Additive: every existing organization is on "anyone", which blocks nothing.
 ALTER TABLE "Organization" ADD COLUMN IF NOT EXISTS "externalSharing" TEXT NOT NULL DEFAULT 'anyone';
 
--- A share to an address that may have no account yet, claimed on a verified sign-in.
+-- What a Drive rule still gives after its end date, when an accepted invitation
+-- joined grants that end on different days. Null, as every existing rule is, is
+-- nothing. The index holds only the rules that owe something.
+ALTER TABLE "DriveAcl" ADD COLUMN IF NOT EXISTS "later" TEXT;
+
+CREATE INDEX IF NOT EXISTS "DriveAcl_later_due_idx" ON "DriveAcl"("expiresAt", "id") WHERE "later" IS NOT NULL;
+
+-- A share to an address that may have no account yet, claimed by opening the
+-- invitation's page while signed in with that address verified.
 CREATE TABLE IF NOT EXISTS "DriveInvite" (
     "id" UUID NOT NULL,
     "connectionId" UUID NOT NULL,
@@ -16,10 +24,6 @@ CREATE TABLE IF NOT EXISTS "DriveInvite" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "claimedAt" TIMESTAMP(3),
     "claimedById" UUID,
-    "afterActions" TEXT,
-    "afterFrom" TIMESTAMP(3),
-    "afterExpiresAt" TIMESTAMP(3),
-    "claimedActions" TEXT,
 
     CONSTRAINT "DriveInvite_pkey" PRIMARY KEY ("id")
 );
@@ -31,8 +35,6 @@ CREATE INDEX IF NOT EXISTS "DriveInvite_email_idx" ON "DriveInvite"("email");
 CREATE INDEX IF NOT EXISTS "DriveInvite_lapsesAt_idx" ON "DriveInvite"("lapsesAt");
 
 CREATE INDEX IF NOT EXISTS "DriveInvite_claimedAt_idx" ON "DriveInvite"("claimedAt");
-
-CREATE INDEX IF NOT EXISTS "DriveInvite_afterFrom_idx" ON "DriveInvite"("afterFrom");
 
 DO $$
 BEGIN

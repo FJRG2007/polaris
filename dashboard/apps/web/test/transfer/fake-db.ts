@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 
 type Fn = ReturnType<typeof vi.fn>;
-export type FakeDb = Record<string, Record<string, Fn>> & { $transaction: Fn };
+export type FakeDb = Record<string, Record<string, Fn>> & { $transaction: Fn; $executeRaw: Fn };
 
 const EMPTY_RESULTS: Record<string, unknown> = {
     count: 0,
@@ -24,6 +24,7 @@ export function fakeDb(): FakeDb {
             if (key === "$transaction") {
                 return (root.$transaction ??= vi.fn(async (run: (tx: unknown) => unknown) => run(db)));
             }
+            if (key === "$executeRaw") return (root.$executeRaw ??= vi.fn(async () => 0));
             let model = models.get(key);
             if (!model) {
                 const methods = new Map<string, Fn>();

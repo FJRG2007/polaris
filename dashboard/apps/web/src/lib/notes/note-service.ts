@@ -25,6 +25,7 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { syncNoteLinks } from "@/lib/notes/link-service";
+import { movedNoteGrants } from "@/lib/notes/moved-grants";
 
 /** A note as the list draws it: enough to choose one, not the whole text. */
 export interface NoteSummary {
@@ -396,7 +397,8 @@ export async function moveNote(
         prisma.note.updateMany({
             where: { id: { in: branch.filter((id) => id !== input.noteId) } },
             data: { spaceId: input.spaceId, folderId }
-        })
+        }),
+        ...(await movedNoteGrants(branch, note.spaceId ?? null, input.spaceId ?? null))
     ]);
     return null;
 }

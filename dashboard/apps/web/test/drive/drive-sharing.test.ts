@@ -211,11 +211,11 @@ describe("what has been shared with me", () => {
         ]);
     });
 
-    it("still names an item whose owner has gone", async () => {
+    it("leaves the name empty for an owner who has gone, for the screen to word", async () => {
         aclFindMany.mockResolvedValue([grant()] as never);
         userFindMany.mockResolvedValue([]);
 
-        expect((await listSharedWithMe(ANA))[0].owner.name).toBeTruthy();
+        expect((await listSharedWithMe(ANA))[0].owner).toEqual({ type: "user", id: BEN, name: "" });
     });
 });
 

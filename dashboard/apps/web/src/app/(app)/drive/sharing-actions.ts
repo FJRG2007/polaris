@@ -24,13 +24,18 @@ import { getUserGroupIds } from "@polaris/auth";
 import { findPeople } from "@/lib/people-search";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { findShareOrgs } from "@/lib/org-share-search";
-import { refusedAudienceText, sharingRefusal } from "@/lib/external-sharing-message";
+import {
+    refusedAudienceText,
+    shareFormRefusal,
+    sharingRefusal
+} from "@/lib/external-sharing-message";
 import {
     blockedAudiences,
     connectionGovernor,
     judgeRecipients,
     type SharePrincipal
 } from "@/lib/external-sharing";
+import { GONE_KEYS } from "./gone-names";
 import type {
     ItemShare,
     OfferedGroup,
@@ -65,7 +70,7 @@ import {
 async function requireOwner(connectionId: string): Promise<string> {
     const user = await requireUser();
     if (!(await canManageDriveConnection(user.id, user.isAdmin, connectionId))) {
-        throw new Error("Only the owner can share this");
+        throw new Error((await getTranslations("drive"))("errors.ownerShares"));
     }
     return user.id;
 }
@@ -185,11 +190,7 @@ export async function shareItemAction(
 ): Promise<{ error?: string }> {
     const parsed = shareItemInputSchema.safeParse(input);
     if (!parsed.success) {
-        return {
-            error:
-                parsed.error.issues[0]?.message ??
-                (await getTranslations("drive"))("errors.notShareable")
-        };
+        return { error: await shareFormRefusal(parsed.error) };
     }
     const share = parsed.data;
     const userId = await requireOwner(share.connectionId);
@@ -222,12 +223,8 @@ export async function shareItemAction(
     } catch (caught) {
         const refusal = await sharingRefusal(caught);
         if (refusal) return { error: refusal };
-        return {
-            error:
-                caught instanceof Error
-                    ? caught.message
-                    : (await getTranslations("drive"))("errors.shareFailed")
-        };
+        console.error("polaris: a drive share could not be written:", caught);
+        return { error: (await getTranslations("drive"))("errors.shareFailed") };
     }
 
     await recordAudit({
@@ -259,11 +256,7 @@ export async function inviteByEmailAction(
 ): Promise<{ url?: string; error?: string }> {
     const parsed = inviteByEmailInputSchema.safeParse(input);
     if (!parsed.success) {
-        return {
-            error:
-                parsed.error.issues[0]?.message ??
-                (await getTranslations("drive"))("errors.notShareable")
-        };
+        return { error: await shareFormRefusal(parsed.error) };
     }
     const invite = parsed.data;
     const userId = await requireOwner(invite.connectionId);
@@ -463,13 +456,14 @@ export async function listItemSharesAction(
     const blocked = await blockedAudiences(
         principals.map((principal) => ({ governor, principal }))
     );
+    const t = await getTranslations("drive");
     const people = grants.map((grant, index): ItemShare => ({
         grantId: grant.id,
         type: principals[index]?.type ?? "user",
         id: grant.principalId,
         name:
             names.get(`${grant.principalType}:${grant.principalId}`) ??
-            "Someone who is no longer here",
+            t(GONE_KEYS[principals[index]?.type ?? "user"]),
         role: shareRoleOf(grant.actions),
         expiresAt: grant.expiresAt?.toISOString() ?? null,
         blocked: (blocked[index] ?? null) !== null

@@ -167,17 +167,18 @@ async function houseZone(rows: readonly GrantRow[]): Promise<string> {
 }
 
 /**
- * The rows with the organization that owns their subject filled in. A grant
- * stored without one still names it when its subject sits inside an organization
- * (a note or a task in its space), so a row written before that was recorded is
- * judged by the level like any other. One query per kind of subject, not per row.
+ * The rows with the organization that owns their subject now. Where the owner can
+ * be read from the subject (a note or a task in its space), it is, and what the row
+ * was stamped with is set aside: a thing that moved to another organization, or
+ * out of one, is judged by the one that has it. Any other kind keeps its stamp.
+ * One query per kind of subject, not per row.
  */
 async function withOwners<
     T extends { orgId: string | null; subjectType: string; subjectId: string }
 >(rows: readonly T[]): Promise<T[]> {
     const open = new Map<string, Set<string>>();
     for (const row of rows) {
-        if (row.orgId || !subjectHasOrgOwner(row.subjectType)) continue;
+        if (!subjectHasOrgOwner(row.subjectType)) continue;
         const ids = open.get(row.subjectType) ?? new Set<string>();
         ids.add(row.subjectId);
         open.set(row.subjectType, ids);
@@ -185,14 +186,13 @@ async function withOwners<
     if (open.size === 0) return [...rows];
     const owners = new Map<string, Map<string, string>>(
         await Promise.all(
-            [...open].map(
-                async ([type, ids]) => [type, await ownerOrgsOf(type, [...ids])] as const
-            )
+            [...open].map(async ([type, ids]) => [type, await ownerOrgsOf(type, [...ids])] as const)
         )
     );
-    return rows.map((row) =>
-        row.orgId ? row : { ...row, orgId: owners.get(row.subjectType)?.get(row.subjectId) ?? null }
-    );
+    return rows.map((row) => {
+        const current = owners.get(row.subjectType);
+        return current ? { ...row, orgId: current.get(row.subjectId) ?? null } : row;
+    });
 }
 
 /**
@@ -1219,7 +1219,8 @@ async function judgeLink(token: string, now: Date, paid: boolean): Promise<LinkR
 }
 
 /** Whether the owning organization's level still lets a link of this shape open.
- *  A row that names no organization has its owner looked up. */
+ *  The owner is the one the subject has now, as in `withOwners`; a row of another
+ *  kind that names no organization has its owner looked up. */
 async function linkLevelAllows(row: {
     subjectType: string;
     subjectId: string;
@@ -1230,9 +1231,10 @@ async function linkLevelAllows(row: {
 }): Promise<boolean> {
     const audience = core.linkAudienceOf(row.linkAudience);
     if (audience === "org") return true;
+    const [current = row] = await withOwners([row]);
     const owner =
-        row.orgId ??
-        (core.isGrantSubject(row.subjectType)
+        current.orgId ??
+        (core.isGrantSubject(row.subjectType) && !subjectHasOrgOwner(row.subjectType)
             ? await owningOrg(row.subjectType, row.subjectId)
             : null);
     return sharing.linkStillAllowed(owner, {

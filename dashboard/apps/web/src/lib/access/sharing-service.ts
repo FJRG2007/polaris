@@ -417,13 +417,6 @@ async function ownerOrgOf(subject: core.GrantSubject, subjectId: string): Promis
                     select: { orgId: true }
                 })
             );
-        case "task.folder": {
-            const folder = await prisma.taskFolder.findUnique({
-                where: { id: subjectId },
-                select: { space: { select: { orgId: true } } }
-            });
-            return folder?.space?.orgId ?? null;
-        }
         case "note.space":
             return orgOf(
                 await prisma.noteSpace.findUnique({

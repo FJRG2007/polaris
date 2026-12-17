@@ -10,20 +10,25 @@ import { EVERY_DAY } from "@polaris/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ORG = "018f2b7a-0000-7000-8000-0000000000b1";
+const OTHER_ORG = "018f2b7a-0000-7000-8000-0000000000b2";
 const OWNER = "018f2b7a-0000-7000-8000-0000000000a1";
 const MEMBER = "018f2b7a-0000-7000-8000-0000000000a2";
 const STRANGER = "018f2b7a-0000-7000-8000-0000000000a3";
 const NOTE = "018f2b7a-0000-7000-8000-0000000000c1";
 const TASK = "018f2b7a-0000-7000-8000-0000000000c2";
 const OWN_NOTE = "018f2b7a-0000-7000-8000-0000000000c3";
+const FOLDER = "018f2b7a-0000-7000-8000-0000000000c4";
 
 type Row = Record<string, unknown>;
 
 let level = "anyone";
+/** Where `level` is not the answer: what another organization is on. */
+let otherLevel = "anyone";
+const levelOf = (orgId: string) => (orgId === OTHER_ORG ? otherLevel : level);
 let grants: Row[] = [];
 const orgReads = vi.fn();
 
-const SPACES: Record<string, string | null> = { [NOTE]: ORG, [TASK]: ORG, [OWN_NOTE]: null };
+const SPACES: Record<string, string | null> = {};
 const ROSTER = [{ userId: MEMBER, restricted: false, suspendedAt: null }];
 
 function fits(row: Row, where: Row): boolean {
@@ -43,6 +48,8 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         accessGrant: {
             findMany: async ({ where }: { where: Row }) => grants.filter((row) => fits(row, where)),
+            findFirst: async ({ where }: { where: Row }) =>
+                grants.find((row) => fits(row, where)) ?? null,
             count: async () => grants.length,
             create: async ({ data }: { data: Row }) => {
                 grants.push({ ...data, id: `g${grants.length}`, uses: 0 });
@@ -55,12 +62,13 @@ vi.mock("@polaris/db", () => ({
         },
         note: { findMany: inSpace },
         task: { findMany: inSpace },
+        taskFolder: { findMany: inSpace },
         user: { findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id }) },
         organization: {
-            findUnique: async () => ({
-                id: ORG,
+            findUnique: async ({ where }: { where: { id: string } }) => ({
+                id: where.id,
                 name: "Example Org",
-                externalSharing: level,
+                externalSharing: levelOf(where.id),
                 ownerId: OWNER,
                 members: ROSTER
             }),
@@ -68,7 +76,7 @@ vi.mock("@polaris/db", () => ({
                 orgReads();
                 return where.id.in.map((id) => ({
                     id,
-                    externalSharing: level,
+                    externalSharing: levelOf(id),
                     ownerId: OWNER,
                     members: ROSTER
                 }));
@@ -134,7 +142,75 @@ const input = (principalId: string) =>
 beforeEach(() => {
     vi.clearAllMocks();
     level = "anyone";
+    otherLevel = "anyone";
+    Object.assign(SPACES, { [NOTE]: ORG, [TASK]: ORG, [FOLDER]: ORG, [OWN_NOTE]: null });
     grants = [];
+});
+
+/** Every way a grant is read, each asked whether STRANGER holds this one. */
+async function reaches(
+    subject: "note.note" | "task.task" | "task.folder",
+    id: string,
+    least: string
+) {
+    const answers = [
+        (await access.grantedSubjects(STRANGER, subject)).has(id),
+        (await access.liveGrants(STRANGER, subject, id)).length > 0,
+        (await access.grantedCapability(STRANGER, subject, id)) !== "",
+        (await access.grantedActions(STRANGER, subject)).has(id),
+        await access.reachesAnySubject(STRANGER, [subject]),
+        (await access.grantedCapabilities([STRANGER], subject, id, async () => [])).has(STRANGER),
+        (await access.grantHolders(subject, id, least)).includes(STRANGER)
+    ];
+    expect(new Set(answers).size).toBe(1);
+    return answers[0];
+}
+
+describe.each([
+    ["note.note", NOTE, "view"],
+    ["task.task", TASK, "view"],
+    ["task.folder", FOLDER, "guest"]
+] as const)("a grant on one %s that moved to another owner", (subject, id, capability) => {
+    beforeEach(() => {
+        grants = [stored(subject, id, STRANGER, { orgId: ORG, capability })];
+    });
+
+    it("is judged by the organization that has it now, not the one it was made under", async () => {
+        otherLevel = "members";
+        expect(await reaches(subject, id, capability)).toBe(true);
+        SPACES[id] = OTHER_ORG;
+        expect(await reaches(subject, id, capability)).toBe(false);
+        level = "members";
+        otherLevel = "anyone";
+        expect(await reaches(subject, id, capability)).toBe(true);
+    });
+
+    it("is not held back by its former organization once it is personal", async () => {
+        level = "members";
+        expect(await reaches(subject, id, capability)).toBe(false);
+        SPACES[id] = null;
+        expect(await reaches(subject, id, capability)).toBe(true);
+    });
+
+    it("is judged the same way through a link", async () => {
+        grants = [
+            stored(subject, id, STRANGER, {
+                id: "link",
+                principalType: "link",
+                orgId: ORG,
+                linkAudience: "anyone",
+                linkRequireLogin: false,
+                linkAllowedUsers: ""
+            })
+        ];
+        otherLevel = "members";
+        expect(await access.linkGrantStands("link", subject, id)).toBe(true);
+        SPACES[id] = OTHER_ORG;
+        expect(await access.linkGrantStands("link", subject, id)).toBe(false);
+        level = "members";
+        SPACES[id] = null;
+        expect(await access.linkGrantStands("link", subject, id)).toBe(true);
+    });
 });
 
 describe.each([

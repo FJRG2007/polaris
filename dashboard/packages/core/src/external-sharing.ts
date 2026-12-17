@@ -130,7 +130,7 @@ const shareCommon = {
     connectionId: z.string().min(1),
     path: z.string(),
     role: z.enum(DRIVE_SHARE_ROLE_NAMES),
-    note: z.string().trim().max(DRIVE_GRANT_NOTE_MAX, "That note is too long").optional(),
+    note: z.string().trim().max(DRIVE_GRANT_NOTE_MAX).optional(),
     /** A date, as the browser's date field writes it. Empty means indefinite. */
     expiresAt: z.string().optional()
 };
@@ -139,14 +139,14 @@ const shareCommon = {
 export const shareItemInputSchema = z.object({
     ...shareCommon,
     principalType: z.enum(DRIVE_PRINCIPAL_TYPES),
-    principalId: z.string().uuid("Choose who to share it with")
+    principalId: z.string().uuid()
 });
 export type ShareItemInput = z.infer<typeof shareItemInputSchema>;
 
 /** Inviting an address that may have no account. Normalized like every address. */
 export const inviteByEmailInputSchema = z.object({
     ...shareCommon,
-    email: z.string().trim().toLowerCase().max(254).email("Enter a valid email")
+    email: z.string().trim().toLowerCase().max(254).email()
 });
 export type InviteByEmailInput = z.infer<typeof inviteByEmailInputSchema>;
 

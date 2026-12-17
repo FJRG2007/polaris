@@ -23,24 +23,19 @@ import { isUuid } from "@/lib/uuid";
 import { prisma } from "@polaris/db";
 import { appBaseUrl } from "@/lib/domain-service";
 import { recordAudit } from "@/lib/audit-service";
+import { DriveGrantRefused } from "@/lib/drive/grant-refusal";
+import { decodeLater, scheduleOf, type Reach } from "@/lib/drive/grant-reach";
 import { lockDriveGrant, setDriveAcl } from "@/lib/drive-acl-service";
 import { normalizeRelPath, sharingLevelAllows, type DriveAction } from "@polaris/core";
 import { shareRoleActions, shareRoleOf, type DriveShareRole } from "@/lib/drive-sharing";
 import {
     assertShareAllowed,
+    blockedAudiences,
     connectionGovernor,
     connectionGovernors,
     orgsBlockingRequester,
     SharingBlockedError
 } from "@/lib/external-sharing";
-
-/** A claim with nothing left to put back later. */
-const NO_REMAINDER = {
-    afterActions: null,
-    afterFrom: null,
-    afterExpiresAt: null,
-    claimedActions: null
-};
 
 /** How long an invitation waits for its person when no end date was given. */
 const INVITE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -48,7 +43,7 @@ const INVITE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** The most open invitations the shared list shows one person. */
 export const OPEN_INVITES_LISTED = 20;
 
-/** The most remainders one pass puts back. */
+/** How many remainders are read at a time. */
 const RESTORE_BATCH = 200;
 
 /** The most pending invitations one item lists. */
@@ -129,8 +124,7 @@ export async function inviteByEmail(input: {
         lapsesAt: input.expiresAt ?? new Date(Date.now() + INVITE_TTL_MS),
         createdById: input.invitedById,
         claimedAt: null,
-        claimedById: null,
-        ...NO_REMAINDER
+        claimedById: null
     };
     const row = await prisma.driveInvite.upsert({
         where: { connectionId_path_email: { connectionId: input.connectionId, path, email } },
@@ -191,78 +185,55 @@ export async function inviteClaimed(connectionId: string, inviteId: string): Pro
     return row !== null;
 }
 
-/** The access rule this account already has on the invited item, while it applies. */
+/** The grants a person holds on one item: those in force, and those that follow. */
+interface Held {
+    readonly reaches: readonly Reach[];
+    readonly note: string | null;
+}
+
+/**
+ * What this account already has on the invited item, or null for nothing.
+ * `"denied"` while a deny names it. A rule whose date has passed and that still
+ * owes a later part counts for that part: it is put back on a timer, and an
+ * invitation accepted in between must not lose it.
+ */
 async function standingRule(
     db: Pick<typeof prisma, "driveAcl">,
     connectionId: string,
     path: string,
     userId: string
-) {
+): Promise<Held | "denied" | null> {
     const row = await db.driveAcl.findFirst({
         where: { connectionId, path, principalType: "user", principalId: userId },
-        select: { effect: true, actions: true, expiresAt: true, note: true }
+        select: { effect: true, actions: true, expiresAt: true, note: true, later: true }
     });
-    return row && (row.expiresAt === null || row.expiresAt.getTime() > Date.now()) ? row : null;
-}
-
-/** One grant's reach: what it allows and when it stops, null being never. */
-interface Reach {
-    readonly actions: DriveAction[];
-    readonly expiresAt: Date | null;
-}
-
-/** Whether `a` ends after `b`, a missing end date being the latest of all. */
-function endsAfter(a: Date | null, b: Date | null): boolean {
-    if (a === null) return b !== null;
-    return b !== null && a.getTime() > b.getTime();
+    if (!row) return null;
+    const standing = row.expiresAt === null || row.expiresAt.getTime() > Date.now();
+    if (row.effect === "deny") return standing ? "denied" : null;
+    const reaches = [
+        { actions: decodeActions(row.actions), expiresAt: row.expiresAt },
+        ...decodeLater(row.later)
+    ];
+    return scheduleOf(reaches) ? { reaches, note: row.note } : null;
 }
 
 /**
  * What accepting an invitation leaves a person who already holds a share on the
  * same item. Accepting never takes access away, and no action outlives the date
- * its own grant gave it.
- *
- * One row (`row`) says it whenever both end together, or one covers the other's
- * actions and ends no earlier. Otherwise the row is every action until the
- * earlier date, and `after` is what the longer-lived grant still gives once that
- * date has passed - to be put back then, since a row holds a single end date.
+ * its own grant gave it: the row is every action until the first of them ends,
+ * and `after` is what each longer grant still gives once that date has passed,
+ * to be put back then. Null when nothing of it is still in force.
  */
 export function joined(
-    held: { actions: string; expiresAt: Date | null; note: string | null } | null,
+    held: Held | null,
     invite: { actions: string; expiresAt: Date | null; note: string | null }
-): { row: Reach & { note: string | null }; after: Reach | null } {
-    const offered = decodeActions(invite.actions);
-    if (!held) {
-        const row = { actions: offered, expiresAt: invite.expiresAt, note: invite.note };
-        return { row, after: null };
-    }
-    const owned = decodeActions(held.actions);
-    const note = invite.note ?? held.note;
-    const sameEnd =
-        held.expiresAt === null
-            ? invite.expiresAt === null
-            : invite.expiresAt !== null && held.expiresAt.getTime() === invite.expiresAt.getTime();
-    if (sameEnd) {
-        const actions = [...new Set([...owned, ...offered])];
-        return { row: { actions, expiresAt: held.expiresAt, note }, after: null };
-    }
-    const heldLonger = endsAfter(held.expiresAt, invite.expiresAt);
-    const long: Reach = heldLonger
-        ? { actions: owned, expiresAt: held.expiresAt }
-        : { actions: offered, expiresAt: invite.expiresAt };
-    const short: Reach = heldLonger
-        ? { actions: offered, expiresAt: invite.expiresAt }
-        : { actions: owned, expiresAt: held.expiresAt };
-    if (short.actions.every((action) => long.actions.includes(action))) {
-        return { row: { ...long, note }, after: null };
-    }
+): { row: Reach & { note: string | null }; after: Reach[] } | null {
+    const offered = { actions: decodeActions(invite.actions), expiresAt: invite.expiresAt };
+    const schedule = scheduleOf([...(held?.reaches ?? []), offered]);
+    if (!schedule) return null;
     return {
-        row: {
-            actions: [...new Set([...long.actions, ...short.actions])],
-            expiresAt: short.expiresAt,
-            note
-        },
-        after: long
+        row: { ...schedule.row, note: invite.note ?? held?.note ?? null },
+        after: schedule.after
     };
 }
 
@@ -301,8 +272,9 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
                 principalId: userId
             });
             const held = await standingRule(tx, invite.connectionId, invite.path, userId);
-            if (held?.effect === "deny") return false;
-            const { row, after } = joined(held, invite);
+            if (held === "denied") return false;
+            const share = joined(held, invite);
+            if (!share) return false;
             // Taken before it is granted: one withdrawn or replaced since it was
             // read matches nothing here, and must not become the share it was.
             const { count } = await tx.driveInvite.updateMany({
@@ -315,18 +287,7 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
                     lapsesAt: invite.lapsesAt,
                     createdById: invite.createdById
                 },
-                data: {
-                    claimedAt: new Date(),
-                    claimedById: userId,
-                    ...(after && row.expiresAt
-                        ? {
-                              afterActions: JSON.stringify(after.actions),
-                              afterFrom: row.expiresAt,
-                              afterExpiresAt: after.expiresAt,
-                              claimedActions: JSON.stringify(row.actions)
-                          }
-                        : {})
-                }
+                data: { claimedAt: new Date(), claimedById: userId }
             });
             if (count === 0) return false;
             await setDriveAcl(
@@ -337,7 +298,8 @@ export async function claimDriveInvite(userId: string, inviteId: string): Promis
                     principalId: userId,
                     effect: "allow",
                     createdById: invite.createdById,
-                    ...row
+                    ...share.row,
+                    later: share.after
                 },
                 tx
             );
@@ -442,11 +404,7 @@ export async function pruneDriveInvites(
     now: Date = new Date()
 ): Promise<{ removed: number; more: boolean }> {
     const before = new Date(now.getTime() - INVITE_KEPT_MS);
-    // A remainder still to be put back keeps its row, whatever its age.
-    const over = {
-        afterActions: null,
-        OR: [{ claimedAt: { lt: before } }, { lapsesAt: { lt: before } }]
-    };
+    const over = { OR: [{ claimedAt: { lt: before } }, { lapsesAt: { lt: before } }] };
     const due = await prisma.driveInvite.findMany({
         where: over,
         take: PRUNE_BATCH,
@@ -459,89 +417,99 @@ export async function pruneDriveInvites(
     return { removed: count, more: due.length === PRUNE_BATCH };
 }
 
-function sameActions(stored: string, wanted: string | null): boolean {
-    if (wanted === null) return false;
-    const left = new Set(decodeActions(stored));
-    const right = new Set(decodeActions(wanted));
-    return left.size === right.size && [...left].every((action) => right.has(action));
+/**
+ * Write what follows on one rule whose date has passed. The rule is read again
+ * under the grant's own lock, so it is done once, and a share somebody stopped or
+ * rewrote since is never brought back: either leaves no `later` behind. False when
+ * nothing was put back.
+ */
+async function putBack(
+    grant: { id: string; connectionId: string; path: string; principalId: string },
+    now: Date
+): Promise<boolean> {
+    const principal = {
+        connectionId: grant.connectionId,
+        path: grant.path,
+        principalType: "user" as const,
+        principalId: grant.principalId
+    };
+    return prisma.$transaction(async (tx) => {
+        await lockDriveGrant(tx, principal);
+        const row = await tx.driveAcl.findFirst({
+            where: { id: grant.id, effect: "allow", later: { not: null }, expiresAt: { lte: now } },
+            select: { later: true, createdById: true }
+        });
+        if (!row) return false;
+        const next = scheduleOf(decodeLater(row.later), now);
+        if (!next) {
+            await tx.driveAcl.updateMany({ where: { id: grant.id }, data: { later: null } });
+            return false;
+        }
+        await setDriveAcl(
+            {
+                ...principal,
+                ...next.row,
+                effect: "allow",
+                createdById: row.createdById,
+                later: next.after
+            },
+            tx
+        );
+        return true;
+    });
 }
 
 /**
- * Put back what an accepted invitation left for after the earlier of two end
- * dates (see `joined`). Once the row the claim wrote has ended, the longer-lived
- * grant's actions are written over it - but only while that row is still exactly
- * what the claim wrote: a share somebody stopped or changed since is never
- * brought back. The remainder is taken before it is written, under the grant's
- * own lock, so it is put back once; the owning organization's level is asked like
- * for any write, and a refusal leaves it pending for when the level loosens.
+ * Put back what an accepted invitation left for after an earlier end date (see
+ * `joined`), on every rule whose date has passed. The owning organization's level
+ * is asked like for any write: a rule it refuses keeps what it owes for when the
+ * level loosens, and each page starts after the last, so none holds up the rest.
  */
 export async function restoreDriveInviteRemainders(
     now: Date = new Date()
-): Promise<{ restored: number; more: boolean }> {
-    const due = await prisma.driveInvite.findMany({
-        where: { afterActions: { not: null }, afterFrom: { lte: now } },
-        orderBy: { afterFrom: "asc" },
-        take: RESTORE_BATCH
-    });
+): Promise<{ restored: number }> {
     let restored = 0;
-    for (const invite of due) {
-        try {
-            const put = await prisma.$transaction(async (tx) => {
-                if (!invite.claimedById || !invite.afterActions || !invite.afterFrom) return false;
-                const principal = {
-                    connectionId: invite.connectionId,
-                    path: invite.path,
-                    principalType: "user" as const,
-                    principalId: invite.claimedById
-                };
-                await lockDriveGrant(tx, principal);
-                const { count } = await tx.driveInvite.updateMany({
-                    where: {
-                        id: invite.id,
-                        afterActions: invite.afterActions,
-                        afterFrom: invite.afterFrom
-                    },
-                    data: NO_REMAINDER
-                });
-                if (count === 0) return false;
-                const row = await tx.driveAcl.findFirst({
-                    where: principal,
-                    select: { effect: true, actions: true, expiresAt: true, createdById: true }
-                });
-                const exact =
-                    row !== null &&
-                    row.effect === "allow" &&
-                    row.expiresAt?.getTime() === invite.afterFrom.getTime() &&
-                    row.createdById === invite.createdById &&
-                    sameActions(row.actions, invite.claimedActions);
-                if (!exact) return false;
-                if (invite.afterExpiresAt && invite.afterExpiresAt.getTime() <= now.getTime()) {
-                    return false;
-                }
-                await setDriveAcl(
-                    {
-                        ...principal,
-                        effect: "allow",
-                        createdById: row.createdById,
-                        actions: decodeActions(invite.afterActions),
-                        expiresAt: invite.afterExpiresAt
-                    },
-                    tx
-                );
-                return true;
+    let last: string | null = null;
+    for (;;) {
+        const due: { id: string; connectionId: string; path: string; principalId: string }[] =
+            await prisma.driveAcl.findMany({
+                where: {
+                    principalType: "user",
+                    effect: "allow",
+                    later: { not: null },
+                    expiresAt: { lte: now },
+                    ...(last ? { id: { gt: last } } : {})
+                },
+                orderBy: { id: "asc" },
+                take: RESTORE_BATCH,
+                select: { id: true, connectionId: true, path: true, principalId: true }
             });
-            if (put) restored += 1;
-        } catch (caught) {
-            if (caught instanceof SharingBlockedError) continue;
-            console.error("polaris: a drive invitation remainder could not be restored:", caught);
-            // Dropped, so one that can never be written is not tried every pass.
-            await prisma.driveInvite.updateMany({
-                where: { id: invite.id, afterActions: invite.afterActions },
-                data: NO_REMAINDER
-            });
+        const governors = await connectionGovernors(due.map((row) => row.connectionId));
+        const blocked = await blockedAudiences(
+            due.map((row) => ({
+                governor: governors.get(row.connectionId) ?? null,
+                principal: { type: "user", id: row.principalId }
+            }))
+        );
+        for (const [index, grant] of due.entries()) {
+            if (blocked[index]) continue;
+            try {
+                if (await putBack(grant, now)) restored += 1;
+            } catch (caught) {
+                if (caught instanceof SharingBlockedError) continue;
+                console.error("polaris: the rest of a drive share could not be put back:", caught);
+                // Dropped only when it can never be written; anything else is
+                // tried again on the next pass.
+                if (!(caught instanceof DriveGrantRefused)) continue;
+                await prisma.driveAcl.updateMany({
+                    where: { id: grant.id, expiresAt: { lte: now } },
+                    data: { later: null }
+                });
+            }
         }
+        if (due.length < RESTORE_BATCH) return { restored };
+        last = due[due.length - 1]!.id;
     }
-    return { restored, more: due.length === RESTORE_BATCH };
 }
 
 /** What the landing page says about one invitation, with the address masked. */

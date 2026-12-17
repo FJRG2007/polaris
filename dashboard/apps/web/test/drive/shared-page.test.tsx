@@ -100,6 +100,22 @@ describe("the Shared screen", () => {
         expect(html.indexOf("Invitations")).toBeLessThan(html.indexOf("through-acme"));
     });
 
+    it("says so in place of a name when an account, group or organization is gone", async () => {
+        listSharedWithMe.mockResolvedValue([
+            item("orphan", {
+                owner: { type: "user", id: "x", name: "" },
+                via: { type: "org", id: ORG, name: "" }
+            })
+        ]);
+        listSharedByMe.mockResolvedValue([
+            item("given", { recipient: { type: "group", id: "g", name: "" } })
+        ]);
+        const html = await page();
+        for (const words of ["Deleted account", "Through Deleted organization", "Deleted group"])
+            expect(html).toContain(words);
+        expect(await page({ org: ORG })).toContain("Shared with Deleted organization");
+    });
+
     it("shows no invitations block when there are none, or when narrowed to an organization", async () => {
         expect(await page()).not.toContain("Invitations");
         listOpenInvites.mockClear();

@@ -73,6 +73,9 @@ export const taskSpaceAdapter: TransferAdapter = {
             await db.taskSpaceTeam.deleteMany({ where: { spaceId: subject.id } });
             await dropOrgShares(db, SHARE_SUBJECT, subject.id);
             await restampShares(db, SHARE_SUBJECT, subject.id, orgId);
+            // What was shared from inside it has the new owner too.
+            await db.$executeRaw`UPDATE "AccessGrant" g SET "orgId" = ${orgId}::uuid FROM "Task" t WHERE g."subjectType" = 'task.task' AND g."subjectId" = t."id" AND t."spaceId" = ${subject.id}::uuid`;
+            await db.$executeRaw`UPDATE "AccessGrant" g SET "orgId" = ${orgId}::uuid FROM "TaskFolder" f WHERE g."subjectType" = 'task.folder' AND g."subjectId" = f."id" AND f."spaceId" = ${subject.id}::uuid`;
         }
         if (subject.orgId === null && ownerId !== space.ownerId) {
             await db.taskSpaceMember.upsert({

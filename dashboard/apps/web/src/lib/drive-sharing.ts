@@ -18,6 +18,7 @@
 
 import { prisma, VISIBLE_USER } from "@polaris/db";
 import { memberOrgIds } from "@/lib/orgs/org-service";
+import { DriveGrantRefused } from "@/lib/drive/grant-refusal";
 import {
     baseName,
     DRIVE_SHARE_ROLE_NAMES,
@@ -116,7 +117,7 @@ export async function shareWithPerson(input: {
     readonly sharedById: string;
 }): Promise<void> {
     if (input.principalType === "user" && input.principalId === input.sharedById) {
-        throw new Error("That is already yours");
+        throw new DriveGrantRefused("alreadyYours");
     }
     await setDriveAcl({
         connectionId: input.connectionId,
@@ -241,7 +242,7 @@ export async function listSharedWithMe(userId: string): Promise<SharedItem[]> {
                   via: {
                       type: "org" as const,
                       id: row.principalId,
-                      name: viaName.get(row.principalId) ?? "An organization that is no longer here"
+                      name: viaName.get(row.principalId) ?? ""
                   }
               }
             : {})
@@ -278,7 +279,7 @@ export async function listSharedWithMe(userId: string): Promise<SharedItem[]> {
             itemOf(row, {
                 type: "org",
                 id: orgId,
-                name: byOrg.get(orgId) ?? "An organization that is no longer here"
+                name: byOrg.get(orgId) ?? ""
             })
         );
     });
@@ -334,7 +335,7 @@ export async function listSharedByMe(userId: string): Promise<SharedItem[]> {
         recipient: recipients.get(`${row.principalType}:${row.principalId}`) ?? {
             type: asPrincipalType(row.principalType),
             id: row.principalId,
-            name: "Someone who is no longer here"
+            name: ""
         }
     }));
 }
@@ -361,7 +362,7 @@ function itemOf(row: GrantRow, owner: SharePerson): SharedItem {
 }
 
 function unknownPerson(id: string): SharePerson {
-    return { type: "user", id, name: "Someone who is no longer here" };
+    return { type: "user", id, name: "" };
 }
 
 /** Names for a set of accounts, skipping the ones that are gone or shut. */

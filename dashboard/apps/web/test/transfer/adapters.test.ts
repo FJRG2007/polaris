@@ -173,6 +173,12 @@ describe("tasks spaces", () => {
         await taskSpaceAdapter.move(db as never, personal, toOrg(ORG), null);
         expect(db.taskSpaceTeam.deleteMany).toHaveBeenCalledWith({ where: { spaceId: ID } });
         expect(db.accessGrant.updateMany).toHaveBeenCalledWith({ where: { subjectType: "task.space", subjectId: ID }, data: { orgId: ORG } });
+        // The shares on the tasks and folders inside it name the new owner too.
+        const inside = db.$executeRaw.mock.calls.map(([sql, ...values]) => [(sql as string[]).join("?"), values] as const);
+        for (const [kind, table] of [["task.task", "Task"], ["task.folder", "TaskFolder"]]) {
+            const statement = inside.find(([sql]) => sql.includes(`'${kind}'`) && sql.includes(`FROM "${table}"`));
+            expect(statement?.[1]).toEqual([ORG, ID]);
+        }
         expect(db.taskSpace.update).toHaveBeenCalledWith({ where: { id: ID }, data: { orgId: ORG, ownerId: ME } });
         expect(db.taskSpaceMember.upsert).not.toHaveBeenCalled();
         await taskSpaceAdapter.move(db as never, personal, toUser(OTHER), null);
