@@ -56,17 +56,17 @@ export function useApplyNetworks({
         typedNow: Record<string, string>,
         typedIds: readonly string[],
         ask = true
-    ) {
-        if (!target || applying) return;
+    ): Promise<boolean> {
+        if (!target || applying) return false;
         // A port to the access points is looked for on the way when none is checked.
-        if (ask && wifiWithoutTrunk(target)) return;
+        if (ask && wifiWithoutTrunk(target)) return false;
         const missing = target.networks.some(
             (one) =>
                 one.wifi &&
                 typedNow[one.id] === undefined &&
                 !(read.data?.passwordsKept ?? []).includes(one.id)
         );
-        if (missing) return;
+        if (missing) return false;
         // Turning on the bridge's VLAN filtering can interrupt it for a moment: always asked.
         const filters = needsVlanFiltering(target) && !(saved && needsVlanFiltering(saved));
         const yes =
@@ -82,7 +82,7 @@ export function useApplyNetworks({
                     .join(" "),
                 confirmLabel: t("apply")
             }));
-        if (!yes) return;
+        if (!yes) return false;
         setApplying(true);
         setNotice(null);
         try {
@@ -102,12 +102,12 @@ export function useApplyNetworks({
                     description: t("equipment.filteringAgain"),
                     confirmLabel: t("apply")
                 });
-                if (!again) return;
+                if (!again) return false;
                 answer = await send(true);
             }
             if (answer.error !== undefined) {
                 setNotice({ tone: "danger", text: answer.error });
-                return;
+                return false;
             }
             read.set({
                 plan: answer.result.plan,
@@ -134,8 +134,10 @@ export function useApplyNetworks({
                         }
                       : { tone: "success", text: t("equipment.applied") }
             );
+            return true;
         } catch {
             setNotice({ tone: "danger", text: t("errors.generic") });
+            return false;
         } finally {
             setApplying(false);
         }

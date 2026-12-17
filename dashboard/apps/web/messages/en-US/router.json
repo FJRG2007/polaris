@@ -749,7 +749,8 @@
         "add": "Add Wi-Fi network",
         "full": "The router has the most networks it can take.",
         "noRouter": "No MikroTik router",
-        "noRouterBody": "Add one under Network equipment and its Wi-Fi networks appear here."
+        "noRouterBody": "Add one under Network equipment and its Wi-Fi networks appear here.",
+        "needsTrunk": "Wi-Fi needs the router port your access point is plugged into."
     },
     "devices": {
         "title": "Clients",

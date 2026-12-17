@@ -51,22 +51,26 @@ const GUESTS = network(
 );
 const WIRED = network("wired001", "Office wired", 30, null);
 
-const PLAN = { trunkPorts: [], serverPort: null, networks: [HOME, GUESTS, WIRED] };
+const PLAN = { trunkPorts: ["ether2"], serverPort: null, networks: [HOME, GUESTS, WIRED] };
 
-const applied = vi.fn(async (input: unknown) => ({
+let readPlan: typeof PLAN = PLAN;
+let readKept = ["home0001", "guest001"];
+
+const taken = async (input: unknown) => ({
     result: {
         plan: (input as { plan: unknown }).plan,
         legs: { state: "none", detail: "" },
         wifiPending: false,
         wifiFailed: []
     }
-}));
+});
+const applied = vi.fn<(input: unknown) => Promise<object>>(taken);
 
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     listEquipmentAction: vi.fn(async () => ({ items: [ROUTER] })),
     readNetworkPlanAction: vi.fn(async () => ({
-        plan: PLAN,
-        passwordsKept: ["home0001", "guest001"]
+        plan: readPlan,
+        passwordsKept: readKept
     })),
     readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
     applyNetworkPlanAction: (input: unknown) => applied(input)
@@ -96,6 +100,9 @@ vi.mock("@/app/(app)/router/equipment/network-dialog", () => ({
             >
                 Save network
             </button>
+            <button type="button" onClick={() => onSave(initial, "correct horse battery")}>
+                Save with password
+            </button>
         </div>
     )
 }));
@@ -103,7 +110,10 @@ vi.mock("@/app/(app)/router/equipment/network-dialog", () => ({
 const { WifiSection } = await import("@/app/(app)/router/wifi/wifi-view");
 
 beforeEach(() => {
-    applied.mockClear();
+    readPlan = PLAN;
+    readKept = ["home0001", "guest001"];
+    applied.mockReset();
+    applied.mockImplementation(taken);
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
         new DOMRect(0, 0, 960, 640)
     );
@@ -195,5 +205,45 @@ describe("the page", () => {
         await screen.findByText("Home Wi-Fi");
         fireEvent.click(screen.getByRole("button", { name: "Add Wi-Fi network" }));
         expect(await screen.findByRole("dialog", { name: "Network dialog" })).toBeTruthy();
+    });
+
+    it("says when the router has no port to the access points", async () => {
+        readPlan = { ...PLAN, trunkPorts: [] };
+        open();
+        await screen.findByText("Home Wi-Fi");
+        expect(
+            screen.getByText("Wi-Fi needs the router port your access point is plugged into.")
+        ).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Choose port" }).getAttribute("href")).toBe(
+            "/router/equipment"
+        );
+    });
+
+    it("keeps an edit the router refused, to apply again", async () => {
+        applied.mockImplementationOnce(async () => ({ error: "The router said no" }));
+        open();
+        fireEvent.click(await screen.findByText("Visitors"));
+        fireEvent.click(await screen.findByRole("button", { name: "Save network" }));
+        expect(await screen.findByText("The router said no")).toBeTruthy();
+        expect(screen.getByText(/Changes not applied yet/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+        await waitFor(() => expect(applied).toHaveBeenCalledTimes(2));
+        const again = applied.mock.calls[1]?.[0] as { plan: { networks: RouterNetwork[] } };
+        expect(again.plan.networks.find((one) => one.id === "guest001")?.wifi?.hidden).toBe(true);
+        await waitFor(() => expect(screen.queryByText(/Changes not applied yet/)).toBeNull());
+    });
+
+    it("holds an edit until every Wi-Fi password it needs is typed", async () => {
+        readKept = [];
+        open();
+        fireEvent.click(await screen.findByText("Visitors"));
+        fireEvent.click(await screen.findByRole("button", { name: "Save with password" }));
+        expect(await screen.findByText(/Open Home and type the Wi-Fi password/)).toBeTruthy();
+        expect(applied).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText("Home Wi-Fi"));
+        fireEvent.click(await screen.findByRole("button", { name: "Save with password" }));
+        await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
+        const sent = applied.mock.calls[0]?.[0] as { wifiPasswords: Record<string, string> };
+        expect(Object.keys(sent.wifiPasswords).sort()).toEqual(["guest001", "home0001"]);
     });
 });

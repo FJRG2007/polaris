@@ -15,7 +15,7 @@ import { WifiTable } from "./wifi-table";
 import { RadioTower } from "lucide-react";
 import { ReadFailure } from "../read-failure";
 import * as equipment from "../equipment/actions";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { NetworkDialog } from "../equipment/network-dialog";
 import type { RosPort } from "@/lib/router/equipment/routeros";
@@ -27,6 +27,7 @@ import {
     blankNetwork,
     MAX_NETWORKS,
     planProblem,
+    wifiWithoutTrunk,
     type NetworkPlan,
     type RouterNetwork
 } from "@/lib/router/equipment/networks";
@@ -129,17 +130,27 @@ function WifiNetworks({
         () => equipment.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
-    const plan = read.data?.plan ?? null;
+    const saved = read.data?.plan ?? null;
     const kept = read.data?.passwordsKept ?? [];
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
-    const [problem, setProblem] = useState<ReturnType<typeof planProblem>>(null);
-    const [retype, setRetype] = useState<string[]>([]);
+    /** A saved edit the router has not taken yet, with the Wi-Fi passwords typed for it. */
+    const [pending, setPending] = useState<NetworkPlan | null>(null);
+    const [passwords, setPasswords] = useState<Record<string, string>>({});
+    const latest = useRef(pending);
+    latest.current = pending;
+    const plan = pending ?? saved;
     const { apply, applying, notice, legNote, confirmElement } = useApplyNetworks({
         routerId,
         read,
-        saved: plan,
+        saved,
         onApplied: () => undefined
     });
+    const isKept = (id: string) => kept.includes(id) || passwords[id] !== undefined;
+    const problem = pending ? planProblem(pending) : null;
+    const retype = pending
+        ? pending.networks.filter((one) => one.wifi && !isKept(one.id)).map((one) => one.name)
+        : [];
+    const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     const router = useRouterPorts(routerId);
 
     // The ports a network can still take, with what each already does.
@@ -159,6 +170,21 @@ function WifiNetworks({
         );
     }, [router, plan, editingId, t]);
 
+    /** Applies what is pending; refused or failed, it stays pending to fix or retry. */
+    async function send(next: NetworkPlan, typed: Record<string, string>) {
+        if (applying || planProblem(next) !== null) return;
+        if (
+            next.networks.some(
+                (one) => one.wifi && typed[one.id] === undefined && !kept.includes(one.id)
+            )
+        )
+            return;
+        if (!(await apply(next, typed, Object.keys(typed), false))) return;
+        if (latest.current !== next) return;
+        setPending(null);
+        setPasswords({});
+    }
+
     /** Saving a network in its dialog is applying it, as the networks panel does. */
     function put(network: RouterNetwork, password: string | null) {
         if (!plan) return;
@@ -169,16 +195,18 @@ function WifiNetworks({
                 ? plan.networks.map((one) => (one.id === network.id ? network : one))
                 : [...plan.networks, network]
         };
+        const typed = password ? { ...passwords, [network.id]: password } : passwords;
+        latest.current = next;
+        setPending(next);
+        setPasswords(typed);
         setEditing(null);
-        const typed: Record<string, string> = password ? { [network.id]: password } : {};
-        const missing = next.networks.filter(
-            (one) => one.wifi && typed[one.id] === undefined && !kept.includes(one.id)
-        );
-        const issue = planProblem(next);
-        setProblem(issue);
-        setRetype(missing.map((one) => one.name));
-        if (issue === null && missing.length === 0)
-            void apply(next, typed, Object.keys(typed), false);
+        void send(next, typed);
+    }
+
+    function discard() {
+        latest.current = null;
+        setPending(null);
+        setPasswords({});
     }
 
     const full = plan !== null && plan.networks.length >= MAX_NETWORKS;
@@ -205,6 +233,14 @@ function WifiNetworks({
                     full={full}
                 />
             )}
+            {needsTrunk ? (
+                <p role="status" className="min-w-0 text-sm text-warning">
+                    {t("wifiPage.needsTrunk")}{" "}
+                    <Link className="underline" href="/router/equipment">
+                        {t("equipment.choosePort")}
+                    </Link>
+                </p>
+            ) : null}
             {applying ? <p className="text-xs text-muted-foreground">{t("applying")}</p> : null}
             {legNote ? (
                 <p role="status" className="text-sm text-warning">
@@ -232,11 +268,26 @@ function WifiNetworks({
                     {t("equipment.wifiRetype", { names: retype.join(", ") })}
                 </p>
             ) : null}
+            {pending ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="min-w-0 text-xs text-muted-foreground">{t("unsaved")}</span>
+                    <ui.Button size="sm" variant="ghost" onClick={discard}>
+                        {t("discard")}
+                    </ui.Button>
+                    <ui.Button
+                        size="sm"
+                        aria-disabled={applying || problem !== null || retype.length > 0}
+                        onClick={() => void send(pending, passwords)}
+                    >
+                        {applying ? t("applying") : t("apply")}
+                    </ui.Button>
+                </div>
+            ) : null}
             {editing ? (
                 <NetworkDialog
                     initial={editing}
                     ports={dedicated}
-                    passwordKept={kept.includes(editing.id)}
+                    passwordKept={isKept(editing.id)}
                     onClose={() => setEditing(null)}
                     onSave={put}
                 />

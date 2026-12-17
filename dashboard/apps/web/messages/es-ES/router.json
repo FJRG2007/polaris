@@ -749,7 +749,8 @@
         "add": "Añadir red Wi-Fi",
         "full": "El router ya tiene el máximo de redes.",
         "noRouter": "Sin router MikroTik",
-        "noRouterBody": "Añade uno en Equipos de red y sus redes Wi-Fi aparecen aquí."
+        "noRouterBody": "Añade uno en Equipos de red y sus redes Wi-Fi aparecen aquí.",
+        "needsTrunk": "El Wi-Fi necesita el puerto del router al que está conectado tu punto de acceso."
     },
     "devices": {
         "title": "Clientes",
