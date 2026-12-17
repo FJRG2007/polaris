@@ -42,23 +42,32 @@ const inFlight = new Map<string, Promise<Uint8Array | null | undefined>>();
 
 /** A store's picture redrawn as the square every card draws, or null when it is not a picture.
  *  An icon or logo is fitted whole on a clear square; box art fills it. */
-export async function redraw(bytes: Uint8Array, kind: sources.ArtKind = "boxart"): Promise<Uint8Array | null> {
+export async function redraw(
+    bytes: Uint8Array,
+    kind: sources.ArtKind = "boxart"
+): Promise<Uint8Array | null> {
     try {
         const { default: sharp } = await import("sharp");
         let input: ReturnType<typeof sharp>;
         if (isIco(bytes)) {
             const icon = largestIconPicture(bytes);
             if (!icon) return null;
-            input = icon.format === "png"
-                ? sharp(icon.bytes, { limitInputPixels: MAX_ART_PIXELS })
-                : sharp(icon.pixels, { raw: { width: icon.width, height: icon.height, channels: 4 } });
+            input =
+                icon.format === "png"
+                    ? sharp(icon.bytes, { limitInputPixels: MAX_ART_PIXELS })
+                    : sharp(icon.pixels, {
+                          raw: { width: icon.width, height: icon.height, channels: 4 }
+                      });
         } else {
             input = sharp(bytes, { limitInputPixels: MAX_ART_PIXELS }).rotate();
         }
-        const fit = kind === "boxart"
-            ? ({ fit: "cover", position: "attention" } as const)
-            : ({ fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } } as const);
-        return new Uint8Array(await input.resize(ART_SIDE, ART_SIDE, fit).webp({ quality: 85 }).toBuffer());
+        const fit =
+            kind === "boxart"
+                ? ({ fit: "cover", position: "attention" } as const)
+                : ({ fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } } as const);
+        return new Uint8Array(
+            await input.resize(ART_SIDE, ART_SIDE, fit).webp({ quality: 85 }).toBuffer()
+        );
     } catch {
         return null;
     }
@@ -66,7 +75,12 @@ export async function redraw(bytes: Uint8Array, kind: sources.ArtKind = "boxart"
 
 /** A store's JSON answer through the guarded fetch, or undefined when it gave none. */
 async function storeJson(address: string): Promise<unknown | undefined> {
-    const response = await follow(new URL(address), "application/json, application/sparql-results+json", undefined, 10_000);
+    const response = await follow(
+        new URL(address),
+        "application/json, application/sparql-results+json",
+        undefined,
+        10_000
+    );
     if (!response?.ok) {
         await response?.body?.cancel().catch(() => undefined);
         return undefined;
@@ -98,10 +112,16 @@ async function fromStore(ref: string): Promise<StoreAnswer | undefined> {
     const address = sources.metadataUrl(ref);
     if (!address) return { image: null, kind: null };
     const info = sources.steamInfoUrl(ref);
-    const [body, infoBody] = await Promise.all([storeJson(address), info ? storeJson(info) : undefined]);
+    const [body, infoBody] = await Promise.all([
+        storeJson(address),
+        info ? storeJson(info) : undefined
+    ]);
     if (body === undefined && infoBody === undefined) return undefined;
     const kind = sources.steamAppKind(ref, infoBody);
-    const candidates = sources.rankCandidates(sources.steamInfoCandidates(ref, infoBody), sources.artCandidates(ref, body));
+    const candidates = sources.rankCandidates(
+        sources.steamInfoCandidates(ref, infoBody),
+        sources.artCandidates(ref, body)
+    );
     for (const candidate of candidates) {
         const image = await fetchImage(candidate.url, sources.MAX_ART_BYTES).catch(() => null);
         const drawn = image ? await redraw(image.bytes, candidate.kind) : null;
@@ -117,7 +137,11 @@ async function fetchAndKeep(ref: string): Promise<Uint8Array | null | undefined>
     const answer = await fromStore(ref).catch(() => undefined);
     if (answer === undefined) return undefined;
     // A PICS answer that did not come keeps the kind an earlier one gave (undefined leaves the column).
-    const row = { image: answer.image ? Buffer.from(answer.image) : null, kind: answer.kind ?? undefined, fetchedAt: new Date() };
+    const row = {
+        image: answer.image ? Buffer.from(answer.image) : null,
+        kind: answer.kind ?? undefined,
+        fetchedAt: new Date()
+    };
     await prisma.gameArt
         .upsert({ where: { ref }, create: { ref, ...row }, update: row })
         .catch(() => undefined);
@@ -131,7 +155,10 @@ async function fetchAndKeep(ref: string): Promise<Uint8Array | null | undefined>
  */
 export async function gameArt(ref: string, now: Date = new Date()): Promise<Uint8Array | null> {
     if (!sources.resolvable(ref)) return null;
-    const kept = await prisma.gameArt.findUnique({ where: { ref }, select: { image: true, kind: true, fetchedAt: true } });
+    const kept = await prisma.gameArt.findUnique({
+        where: { ref },
+        select: { image: true, kind: true, fetchedAt: true }
+    });
     const current = kept ? kept.fetchedAt.getTime() >= sources.ART_SINCE.getTime() : false;
     const age = kept && current ? now.getTime() - kept.fetchedAt.getTime() : Infinity;
     // A Steam app kept before its kind was asked (or whose PICS info did not
@@ -155,7 +182,10 @@ export async function gameArt(ref: string, now: Date = new Date()): Promise<Uint
  * does not know its store is drawn too. The first desktop app to say wins: a
  * later one cannot repaint a game everybody already sees.
  */
-export async function artRefOfReport(key: string, reported: string | undefined): Promise<string | null> {
+export async function artRefOfReport(
+    key: string,
+    reported: string | undefined
+): Promise<string | null> {
     const [ref] = await artRefsOfReports([{ key, reported }]);
     return ref ?? null;
 }
@@ -178,7 +208,10 @@ export async function artRefsOfReports(
     }
     if (toLearn.size > 0) {
         await prisma.gameArtKey
-            .createMany({ data: [...toLearn].map(([key, ref]) => ({ key, ref })), skipDuplicates: true })
+            .createMany({
+                data: [...toLearn].map(([key, ref]) => ({ key, ref })),
+                skipDuplicates: true
+            })
             .catch(() => undefined);
     }
     return reports.map(({ key, reported }) => sources.artRefFor(key, reported, learned.get(key)));
@@ -210,7 +243,9 @@ function sweepMissingNames(now: Date): void {
     if (now.getTime() - lastSweep < 60 * 60_000) return;
     lastSweep = now.getTime();
     void prisma.gameArtName
-        .deleteMany({ where: { ref: null, checkedAt: { lt: new Date(now.getTime() - NAME_MISSING_KEEP_MS) } } })
+        .deleteMany({
+            where: { ref: null, checkedAt: { lt: new Date(now.getTime() - NAME_MISSING_KEEP_MS) } }
+        })
         .catch(() => undefined);
 }
 

@@ -244,13 +244,12 @@ async function playedOnComputerRecently(
         .filter((row) => !core.isGenericGameName(row.name) && !core.isAmbientGame(row))
         .map((row) => ({ ...row, name: core.identifyGame(row).name }));
     const playtime = totalSecondsByGame(named);
-    const rows = named
-        .filter((row) => {
-            const game = row.name.trim().toLowerCase();
-            if (seenGames.has(game)) return false;
-            seenGames.add(game);
-            return true;
-        });
+    const rows = named.filter((row) => {
+        const game = row.name.trim().toLowerCase();
+        if (seenGames.has(game)) return false;
+        seenGames.add(game);
+        return true;
+    });
     if (rows.length === 0) return [];
     const learned = await prisma.gameArtKey
         .findMany({
@@ -269,7 +268,9 @@ async function playedOnComputerRecently(
             imageUrl: art ? artRoute(art) : null,
             gameId: null,
             endedAt: row.lastReportAt.toISOString(),
-            playedSeconds: playedSecondsOf(playtime.get(row.name.trim().toLowerCase()) ?? row.seconds)
+            playedSeconds: playedSecondsOf(
+                playtime.get(row.name.trim().toLowerCase()) ?? row.seconds
+            )
         };
     });
 }

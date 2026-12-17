@@ -226,7 +226,11 @@ export const AMBIENT_PROGRAMS: ReadonlySet<string> = new Set([
 const AMBIENT_NAMES: ReadonlySet<string> = new Set(["wallpaper engine", "steamvr"]);
 
 /** Whether this is ambient software (see `AMBIENT_STORE_REFS`) rather than something being done. */
-export function isAmbientGame(game: { key?: string; name?: string; store?: string | null }): boolean {
+export function isAmbientGame(game: {
+    key?: string;
+    name?: string;
+    store?: string | null;
+}): boolean {
     return (
         (game.store != null && AMBIENT_STORE_REFS.has(game.store)) ||
         (game.key !== undefined && AMBIENT_PROGRAMS.has(game.key.trim().toLowerCase())) ||

@@ -645,13 +645,21 @@ describe("one game whatever program or name a desktop app sends (BUG-0386)", () 
 
 describe("which game a computer's report puts on the card", () => {
     const WALLPAPER = { key: "wallpaper64.exe", name: "Wallpaper Engine", store: "steam:431960" };
-    const DATA_CENTER = { key: "datacentertycoon.exe", name: "Data Center Tycoon", store: "steam:2000001" };
+    const DATA_CENTER = {
+        key: "datacentertycoon.exe",
+        name: "Data Center Tycoon",
+        store: "steam:2000001"
+    };
     const started = "2026-09-28T11:00:00.000Z";
     const shown = () => fake.rows.filter((row) => row.source === "game").map((row) => row.name);
 
     it("never shows ambient software, even alone, and clears what an older app left", async () => {
         await reportGame("ada", { game: { ...DATA_CENTER, startedAt: started } }, NOW);
-        const outcome = await reportGame("ada", { game: { ...WALLPAPER, startedAt: started } }, NOW);
+        const outcome = await reportGame(
+            "ada",
+            { game: { ...WALLPAPER, startedAt: started } },
+            NOW
+        );
         expect(outcome).toEqual({ shown: false, reason: "none" });
         expect(shown()).toEqual([]);
     });
@@ -689,7 +697,13 @@ describe("which game a computer's report puts on the card", () => {
     it("keeps the app's own order between two games, and shows software when it is all there is", async () => {
         await reportGame(
             "ada",
-            { game: { ...DATA_CENTER, startedAt: started, also: [{ key: "celeste.exe", name: "Celeste" }] } },
+            {
+                game: {
+                    ...DATA_CENTER,
+                    startedAt: started,
+                    also: [{ key: "celeste.exe", name: "Celeste" }]
+                }
+            },
             NOW
         );
         expect(shown()).toEqual(["Data Center Tycoon"]);
@@ -697,16 +711,30 @@ describe("which game a computer's report puts on the card", () => {
         fake.kinds["steam:2000009"] = "app";
         await reportGame(
             "ada",
-            { game: { key: "toolbox.exe", name: "Toolbox", store: "steam:2000009", startedAt: started } },
+            {
+                game: {
+                    key: "toolbox.exe",
+                    name: "Toolbox",
+                    store: "steam:2000009",
+                    startedAt: started
+                }
+            },
             NOW
         );
         expect(shown()).toEqual(["Toolbox"]);
     });
 
     it("shows the next game when the first is hidden, and nothing when all are", async () => {
-        fake.settings.set("ada", { ...defaults(), hiddenGames: JSON.stringify(["datacentertycoon.exe"]) });
+        fake.settings.set("ada", {
+            ...defaults(),
+            hiddenGames: JSON.stringify(["datacentertycoon.exe"])
+        });
         const report = {
-            game: { ...DATA_CENTER, startedAt: started, also: [{ key: "celeste.exe", name: "Celeste" }] }
+            game: {
+                ...DATA_CENTER,
+                startedAt: started,
+                also: [{ key: "celeste.exe", name: "Celeste" }]
+            }
         };
         await reportGame("ada", report, NOW);
         expect(shown()).toEqual(["Celeste"]);

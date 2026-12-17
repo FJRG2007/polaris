@@ -172,7 +172,13 @@ describe("ambient software", () => {
     });
 
     it("is never a game", () => {
-        expect(isAmbientGame({ key: "datacentertycoon.exe", name: "Data Center Tycoon", store: "steam:2000001" })).toBe(false);
+        expect(
+            isAmbientGame({
+                key: "datacentertycoon.exe",
+                name: "Data Center Tycoon",
+                store: "steam:2000001"
+            })
+        ).toBe(false);
         expect(isAmbientGame({})).toBe(false);
     });
 });

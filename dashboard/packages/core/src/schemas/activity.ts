@@ -237,7 +237,10 @@ const trackTextSchema = z
     .trim()
     .min(1)
     .max(200)
-    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "That text has characters it cannot show");
+    .refine(
+        (value) => !/[\u0000-\u001f\u007f]/.test(value),
+        "That text has characters it cannot show"
+    );
 
 /**
  * What the desktop app reports about the song its Spotify app is playing, read
@@ -301,7 +304,9 @@ export interface ActivityView {
 
 /** The one line a crowded row has room for: "Playing Hollow Knight", "Using
  *  Wallpaper Engine", "Listening to <track>". */
-export function activityShortLine(activity: Pick<ActivityView, "source" | "name" | "kind">): string {
+export function activityShortLine(
+    activity: Pick<ActivityView, "source" | "name" | "kind">
+): string {
     if (activity.source === "spotify") return `Listening to ${activity.name}`;
     if (activity.kind === "app") return `Using ${activity.name}`;
     return `Playing ${activity.name}`;
