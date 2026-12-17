@@ -27,7 +27,8 @@ vi.mock("@/lib/deploy/dial", () => ({ localDialHost: async () => "host.docker.in
 vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.88.10" }));
 
 const service = await import("@/lib/router/equipment/service");
-const { applyNetworkPlan, guessTrunkPorts } = await import("@/lib/router/equipment/network-service");
+const { applyNetworkPlan, guessTrunkPorts } =
+    await import("@/lib/router/equipment/network-service");
 
 const PIN = Array.from({ length: 32 }, () => "AB")
     .join(":")

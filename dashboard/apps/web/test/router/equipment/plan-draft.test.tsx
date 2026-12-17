@@ -310,9 +310,7 @@ describe("giving a network a port of its own", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText(/can cut the whole wired network/)).toBeTruthy();
-        expect(
-            within(dialog).getByText(/the router undoes the change by itself/)
-        ).toBeTruthy();
+        expect(within(dialog).getByText(/the router undoes the change by itself/)).toBeTruthy();
     });
 
     it("never repeats the warning once the bridge already filters for it", async () => {
@@ -324,9 +322,7 @@ describe("giving a network a port of its own", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).queryByText(/can cut the whole wired network/)).toBeNull();
-        expect(
-            within(dialog).getByText(/the router undoes the change by itself/)
-        ).toBeTruthy();
+        expect(within(dialog).getByText(/the router undoes the change by itself/)).toBeTruthy();
     });
 });
 
