@@ -40,8 +40,10 @@ where, and can be revoked at once.
 
 - **Share** a file or folder with a person, a group or an organization, with a
   role, a note and an expiry. **Invite by email** shares the same way with an
-  address that may have no account yet - the link works once they sign in with
-  that address confirmed, and never says whether the address already has one.
+  address that may have no account yet - nothing is sent automatically, so the
+  invitation link is copied and handed over by hand; it works once they sign in
+  with that address confirmed, and never says whether the address already has
+  one.
 - **Send** a file or folder to a person or an organization: a copy by default,
   kept with the sender until it is accepted.
 - **Drop points** collect files, or text, from people who have no account.

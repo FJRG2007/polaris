@@ -41,9 +41,10 @@ abrió y desde dónde, y se revoca al momento.
 
 - **Comparte** un archivo o carpeta con una persona, un grupo o una
   organización, con un rol, una nota y una caducidad. **Invitar por email**
-  comparte igual con una dirección que puede no tener cuenta todavía - el
-  enlace funciona en cuanto inicia sesión con esa dirección confirmada, y
-  nunca dice si esa dirección ya tiene cuenta.
+  comparte igual con una dirección que puede no tener cuenta todavía - no se
+  envía nada en automático, así que el enlace de la invitación se copia y se
+  entrega a mano; funciona en cuanto inicia sesión con esa dirección
+  confirmada, y nunca dice si esa dirección ya tiene cuenta.
 - **Envía** un archivo o carpeta a una persona o una organización: una copia
   por defecto, que se queda con quien la envía hasta que se acepta.
 - **Puntos de entrega** para recoger archivos, o texto, de gente sin cuenta.
