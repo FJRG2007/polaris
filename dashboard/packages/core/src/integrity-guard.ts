@@ -54,7 +54,7 @@ export function documentBuild(): string | null {
  * build the page belongs to - the one the document says served it, else the
  * one its first check was judged against - so a chunk an old page loads after
  * the server was updated is judged against that page's own build, never against
- * the newer build the server runs by then (docs/bugs/accounts-and-security/BUG-0039).
+ * the newer build the server runs by then (docs/bugs/BUG-0039).
  */
 export function watchPageCode(ask: (files: CheckedFile[], build: string | null) => Promise<GuardReply | null>): void {
     const sent = new Set<string>();
