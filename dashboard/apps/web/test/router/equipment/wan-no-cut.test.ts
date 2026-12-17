@@ -47,7 +47,7 @@ function routerWith(client: Record<string, string>, routes: Record<string, strin
         (request) => (request.method === "DELETE" ? { status: 204 } : undefined)
     );
     const router = new RouterOs(
-        { base: "https://192.168.88.1:443", username: "admin", password: "x" },
+        { base: "https://192.0.2.254:443", username: "admin", password: "x" },
         transport
     );
     const changes = () =>
