@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const updateMany = vi.fn(async (_args: unknown) => ({ count: 1 }));
-vi.mock("@polaris/db", () => ({ prisma: { share: { updateMany } } }));
+vi.mock("@polaris/db", () => ({ prisma: { share: { updateMany, findFirst: async () => null } } }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({}) }));
 vi.mock("@polaris/storage", () => ({ decryptSecret: vi.fn(), encryptSecret: vi.fn() }));
 vi.mock("@/lib/domain-service", () => ({ sharingBaseUrl: async () => "https://example.test" }));

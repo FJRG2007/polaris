@@ -1926,9 +1926,9 @@ const CASES: Case[] = [
                 await actual<typeof import("@/app/(app)/drive/drive-reads")>(
                     "@/app/(app)/drive/drive-reads"
                 )
-            ).myShareGroups(),
+            ).myShareGroups("c1"),
         action: "myShareGroupsAction",
-        args: []
+        args: ["c1"]
     },
     {
         name: "who an item is shared with",

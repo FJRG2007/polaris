@@ -42,10 +42,10 @@ export const removalPlan = (connectionId: string, signal?: AbortSignal) =>
         signal
     );
 
-export const myShareGroups = (signal?: AbortSignal) =>
+export const myShareGroups = (connectionId?: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof sharingActionsModule.myShareGroupsAction>>(
         "/api/drive/share-groups",
-        {},
+        connectionId ? { connectionId } : {},
         signal
     );
 

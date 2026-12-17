@@ -43,7 +43,10 @@ const resolveOrgAccess = vi.fn();
 const requireDriveDriver = vi.fn();
 const blockedBetween = vi.fn();
 
+const assertPrincipalsAllowed = vi.fn();
+
 vi.mock("@polaris/db", () => ({ prisma: db }));
+vi.mock("@/lib/external-sharing", () => ({ assertPrincipalsAllowed }));
 vi.mock("@/lib/blocks", () => ({ blockedBetween }));
 // The audience answer is stubbed; the colleague rule is not - it moved into
 // this module when a second setting wanted it, and these tests are what say it
@@ -86,6 +89,7 @@ const aFolder = {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    assertPrincipalsAllowed.mockResolvedValue(undefined);
     allowedBy.mockResolvedValue(new Set<string>());
     memberOrgIds.mockResolvedValue([]);
     db.userPrivacy.findMany.mockResolvedValue([]);
@@ -330,6 +334,26 @@ describe("offering something", () => {
         });
     });
 
+    it("offers nothing to anybody when the owner's sharing level refuses one of them", async () => {
+        allowedBy.mockResolvedValue(new Set(["bob"]));
+        resolveOrgAccess.mockResolvedValue({ permissions: ["drive.manage"] });
+        assertPrincipalsAllowed.mockRejectedValue(new Error("blocked"));
+        await expect(
+            sendTransfer({
+                senderId: "me",
+                connectionId: "c1",
+                path: "a/b.txt",
+                mode: "copy",
+                to: [{ userId: "bob" }, { orgId: "org1" }]
+            })
+        ).rejects.toThrow("blocked");
+        expect(assertPrincipalsAllowed).toHaveBeenCalledWith("c1", [
+            { type: "user", id: "bob" },
+            { type: "org", id: "org1" }
+        ]);
+        expect(db.driveTransfer.create).not.toHaveBeenCalled();
+    });
+
     it("refuses an organization the sender may not write to", async () => {
         resolveOrgAccess.mockResolvedValue({ permissions: ["org.read"] });
         await expect(
@@ -412,6 +436,14 @@ describe("answering an offer", () => {
                 data: expect.objectContaining({ status: "accepting" })
             })
         );
+    });
+
+    it("copies nothing once the owner's level shuts the recipient out, and leaves it waiting", async () => {
+        assertPrincipalsAllowed.mockRejectedValue(new Error("blocked"));
+        await expect(acceptTransfer("t1", "bob")).rejects.toThrow("blocked");
+        expect(assertPrincipalsAllowed).toHaveBeenCalledWith("c1", [{ type: "user", id: "bob" }]);
+        expect(db.driveTransfer.updateMany).not.toHaveBeenCalled();
+        expect(requireDriveDriver).not.toHaveBeenCalled();
     });
 
     it("refuses the second answer, having lost the claim", async () => {

@@ -365,7 +365,9 @@
         "newFolder": {
             "title": "Nueva carpeta",
             "description": "Crea una carpeta en la ubicación actual.",
-            "placeholder": "Nombre"
+            "placeholder": "Nombre",
+            "shareAfter": "Compartir al crearla",
+            "shareAfterHint": "Abre el diálogo de compartir de la carpeta nueva."
         },
         "newFile": {
             "title": "Archivo",
@@ -439,7 +441,8 @@
         },
         "uploadNoAnswer": "Se envió {name}, pero el servidor no respondió.",
         "uploadDropped": "No se pudo enviar {name}: se cortó la conexión.",
-        "encrypted": "Cifrado"
+        "encrypted": "Cifrado",
+        "sharedWithOrg": "Compartido con {org}"
     },
     "connection": {
         "fields": {
@@ -731,7 +734,14 @@
         "full": "Este buzón ya ha recibido todo lo que iba a aceptar.",
         "noSealed": "Este buzón no acepta envíos sellados.",
         "addressDifferent": "Otro dispositivo responde en {address} ({device}). La contraseña sigue con este almacenamiento, así que la dirección no cambió.",
-        "addressSilent": "Nada responde en {address}, así que Polaris no puede comprobar que sea este almacenamiento. La dirección no cambió."
+        "addressSilent": "Nada responde en {address}, así que Polaris no puede comprobar que sea este almacenamiento. La dirección no cambió.",
+        "tooManyInvites": "Demasiadas invitaciones. Prueba en una hora.",
+        "invalidEmail": "Correo no válido",
+        "chooseRecipient": "Elige con quién compartirlo",
+        "noteTooLong": "La nota es muy larga. Usa como máximo {max} caracteres.",
+        "recipientGone": "Esa persona, grupo u organización ya no existe",
+        "alreadyYours": "Eso ya es tuyo",
+        "ownerShares": "Solo el propietario puede compartirlo"
     },
     "linkVisitor": {
         "who": "Quién",
@@ -822,7 +832,13 @@
         },
         "shared": {
             "title": "En común",
-            "description": "Lo que otros han compartido contigo y lo que tú has compartido con ellos."
+            "description": "Lo que otros han compartido contigo y lo que tú has compartido con ellos.",
+            "showAll": "Ver todo lo compartido",
+            "invitations": {
+                "title": "Invitaciones",
+                "from": "De {sender}",
+                "open": "Abrir"
+            }
         },
         "sharedLinks": {
             "title": "Enlaces",
@@ -1066,7 +1082,43 @@
         "lapsed": "Caducado",
         "stopSharing": "No compartir",
         "title": "Compartir {name}",
-        "stopWith": "Dejar de compartir con {name}"
+        "stopWith": "Dejar de compartir con {name}",
+        "kind": {
+            "people": "Personas",
+            "org": "Organización",
+            "email": "Correo"
+        },
+        "kindOff": "{org} no lo permite.",
+        "outsideNotice": "Esto sale de {org}.",
+        "people": "Personas",
+        "orgClear": "Cambiar organización",
+        "orgSearch": "Nombre o alias",
+        "orgHint": "Escribe 2 caracteres o más. Las demás se hallan por alias exacto.",
+        "orgNone": "Sin resultados.",
+        "emailLabel": "Correo",
+        "emailPlaceholder": "nombre@ejemplo.com",
+        "emailHint": "No se envía nada. Copia el enlace y pásaselo. Funciona al abrirlo con sesión y este correo confirmado.",
+        "presets": {
+            "view": "Solo ver",
+            "add": "Pueden añadir archivos",
+            "together": "Trabajar juntos"
+        },
+        "presetHints": {
+            "view": "Pueden abrir y descargar.",
+            "add": "Pueden abrir, descargar y subir. No cambian ni borran lo que hay.",
+            "together": "Pueden abrir, subir, editar y borrar."
+        },
+        "dropPointPrefix": "Para gente sin cuenta,",
+        "dropPointLink": "usa un buzón",
+        "invite": "Crear invitación",
+        "inviteLink": "Enlace",
+        "inviteSaved": "Invitación guardada. Copia el enlace.",
+        "waiting": "Esperando aceptación",
+        "alreadyAccepted": "Ya la ha aceptado. Quita su acceso desde la lista.",
+        "withdraw": "Retirar",
+        "withdrawNamed": "Retirar invitación de {name}",
+        "blocked": "Bloqueado",
+        "blockedTitle": "El ajuste de compartición de tu organización lo bloquea por ahora. Vuelve si se relaja."
     },
     "zip": {
         "zip": "Zip",
@@ -1118,12 +1170,20 @@
         "sharedWithMe": "Conmigo",
         "from": "De",
         "sharedByMe": "Por mí",
+        "noneWithMe": "Todavía nada. Lo que alguien comparta contigo aparecerá aquí.",
+        "noneByMe": "Todavía nada. Haz clic derecho en un archivo o carpeta de tu Drive y elige Compartir con personas.",
         "with": "Con",
         "stopTitle": "¿Dejar de compartir {name}?",
         "stopBody": "{name} ya no podrá abrirlo.",
         "stopBodyThem": "Ya no podrá abrirlo.",
         "until": "Hasta el {date}",
-        "stopNamed": "Dejar de compartir {name}"
+        "stopNamed": "Dejar de compartir {name}",
+        "via": "Vía {org}",
+        "blocked": "Bloqueado",
+        "blockedTitle": "Bloqueado por el propietario.",
+        "gonePerson": "Cuenta eliminada",
+        "goneGroup": "Grupo eliminado",
+        "goneOrg": "Organización eliminada"
     },
     "recent": {
         "addAStorageConnectionIn": "Añade una conexión de almacenamiento en Archivos para ver la actividad reciente.",
@@ -1166,7 +1226,8 @@
     "roles": {
         "viewer": "Lector",
         "editor": "Editor",
-        "custom": "A medida"
+        "custom": "A medida",
+        "contributor": "Añade archivos"
     },
     "hardware": {
         "usedOf": "{used} usados de {total}",
@@ -1478,5 +1539,25 @@
             "fileTooLarge": "Este archivo supera tu límite de subida.",
             "storageFull": "Tu almacenamiento de Drive está lleno. Borra archivos y vacía la papelera, o pide más espacio a un administrador."
         }
+    },
+    "extShare": {
+        "refused": {
+            "signIn": "Tu organización solo deja abrir lo compartido a quien inicia sesión.",
+            "members": "Tu organización solo comparte con sus miembros.",
+            "existing": "Tu organización solo comparte con miembros e invitados.",
+            "guests": "Tu organización no permite enlaces que abra cualquiera."
+        }
+    },
+    "invite": {
+        "title": "Invitación a compartir",
+        "gone": "Esta invitación no existe o se retiró.",
+        "lapsed": "Esta invitación ha caducado.",
+        "unverified": "Esta invitación es para {email}, que está en tu cuenta sin confirmar. Confírmalo y vuelve a abrir este enlace.",
+        "blocked": "Quien lo compartió no te deja entrar por ahora. Pregúntale.",
+        "failed": "No se pudo aceptar la invitación. Vuelve a intentarlo en un momento.",
+        "retry": "Reintentar",
+        "otherAddress": "Esta invitación es para {email}. Añade ese correo a tu cuenta y confírmalo, o entra con la cuenta que lo tiene.",
+        "toAddresses": "Ir a tus correos",
+        "toShared": "Ir a Compartido conmigo"
     }
 }

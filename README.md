@@ -392,8 +392,9 @@ Each app is enabled per account and per role.
 - **Drive** - a private drive per account and a shared one per organization,
   across local disks, SFTP, S3-compatible storage, SMB/NFS, UniFi UNAS, Google
   Drive, OneDrive and Dropbox (WebDAV, Synology, QNAP and TrueNAS are coming).
-  Streaming transfers for large files; sharing with people and groups by role
-  and expiry; public links with password and expiry; drop points for people
+  Streaming transfers for large files; sharing with people, groups and other
+  organizations by role and expiry, or by email with an address that has no
+  account yet; public links with password and expiry; drop points for people
   without an account; viewers and editors for documents, spreadsheets, PDFs and
   media; thumbnails in the grid.
 - **Vault** - a password manager compatible with the Bitwarden apps and

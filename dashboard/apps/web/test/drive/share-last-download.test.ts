@@ -26,7 +26,8 @@ const initial = {
     revokedAt: null as Date | null,
     allowedCidrs: "[]",
     allowedCountries: "[]",
-    allowedContinents: "[]"
+    allowedContinents: "[]",
+    connection: { name: "Drive", orgId: null }
 };
 let row = { ...initial };
 const logged = vi.fn(async (_entry: unknown) => ({}));

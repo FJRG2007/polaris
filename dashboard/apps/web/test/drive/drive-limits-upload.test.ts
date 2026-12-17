@@ -78,7 +78,8 @@ vi.mock("@/lib/drive-folder-size", () => ({ invalidateFolderSizes: async () => u
 vi.mock("@/lib/drive-authz", () => ({
     DriveAccessError: class extends Error {},
     DriveLockedError: class extends Error {},
-    authorizeDrive: async () => undefined
+    authorizeDrive: async () => undefined,
+    authorizeDriveChange: async () => undefined
 }));
 vi.mock("@/lib/storage-service", () => ({
     getDriverForConnection: async () => {

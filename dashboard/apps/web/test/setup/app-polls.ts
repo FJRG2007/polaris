@@ -541,7 +541,7 @@ vi.mock("@/app/(app)/drive/drive-reads", () => ({
     myShareGroups: forward(
         () => import("@/app/(app)/drive/sharing-actions"),
         "myShareGroupsAction",
-        0
+        1
     ),
     itemShares: forward(
         () => import("@/app/(app)/drive/sharing-actions"),

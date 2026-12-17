@@ -98,6 +98,7 @@ import {
     Pencil,
     Radar,
     RefreshCw,
+    Share2,
     ShieldCheck,
     Trash2,
     X
@@ -188,7 +189,8 @@ export function DriveExplorer({
     abilities,
     confirmTrash: askBeforeTrash,
     serverFolders = false,
-    share
+    share,
+    sharedWithOrg = null
 }: {
     connections: ConnectionSummary[];
     connectionId: string | null;
@@ -207,6 +209,8 @@ export function DriveExplorer({
     serverFolders?: boolean;
     /** The name of an item in this folder to open Share on once it is listed. */
     share?: string;
+    /** On a company shelf, what was shared with the organization as a whole. */
+    sharedWithOrg?: { orgId: string; name: string; count: number } | null;
 }) {
     const router = useRouter();
     const t = useTranslations("drive");
@@ -245,8 +249,12 @@ export function DriveExplorer({
     const [accessTarget, setAccessTarget] = useState<AccessTarget | null>(null);
     const [newFolderOpen, setNewFolderOpen] = useState(false);
     const [newFolderName, setNewFolderName] = useState("");
+    // Open the share dialog on the folder once it exists: the one path to a folder
+    // somebody else, or another organization, can use.
+    const [shareNewFolder, setShareNewFolder] = useState(false);
     useResetOnOpen(newFolderOpen, () => {
         setNewFolderName("");
+        setShareNewFolder(false);
     });
     const [newFileOpen, setNewFileOpen] = useState(false);
     const [newFileName, setNewFileName] = useState("Untitled.txt");
@@ -784,13 +792,28 @@ export function DriveExplorer({
         event.preventDefault();
         const name = newFolderName.trim();
         if (!connectionId || !name) return;
+        const openShare = shareNewFolder && selectedConnection?.canManageAccess === true;
         setNewFolderOpen(false);
         setNewFolderName("");
-        runOp(t("explorer.ops.creating", { name }), () =>
-            orKeep({ op: "mkdir", connectionId, path, name }, () =>
-                driveActions.mkdirAction(connectionId, path, name)
-            )
-        );
+        runOp(t("explorer.ops.creating", { name }), async () => {
+            let answered = false;
+            const result = await orKeep({ op: "mkdir", connectionId, path, name }, async () => {
+                const made = await driveActions.mkdirAction(connectionId, path, name);
+                answered = true;
+                return made;
+            });
+            // Only once it was made: a refused folder has nothing to share, and one
+            // kept until Polaris answers is not there yet.
+            if (openShare && answered && !(result && "error" in result && result.error)) {
+                setPeopleTarget({
+                    connectionId,
+                    path: path ? `${path}/${name}` : name,
+                    name,
+                    isDir: true
+                });
+            }
+            return result;
+        });
     }
 
     function onRename(entry: DriveEntry, nextName: string) {
@@ -1178,6 +1201,18 @@ export function DriveExplorer({
                         </Link>
                     ) : null}
                 </nav>
+                {sharedWithOrg ? (
+                    <Link
+                        href={`/drive/shared?org=${encodeURIComponent(sharedWithOrg.orgId)}`}
+                        className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted"
+                    >
+                        <Share2 className="size-4 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">
+                            {t("explorer.sharedWithOrg", { org: sharedWithOrg.name })}
+                        </span>
+                        <Badge variant="neutral">{sharedWithOrg.count}</Badge>
+                    </Link>
+                ) : null}
             </aside>
 
             <section className="min-w-0 space-y-4">
@@ -1533,6 +1568,25 @@ export function DriveExplorer({
                             onChange={(event) => setNewFolderName(event.target.value)}
                             placeholder={t("explorer.newFolder.placeholder")}
                         />
+                        {selectedConnection?.canManageAccess ? (
+                            <label className="flex items-start gap-2 text-sm">
+                                <Checkbox
+                                    className="mt-0.5"
+                                    checked={shareNewFolder}
+                                    onChange={(event) => setShareNewFolder(event.target.checked)}
+                                    aria-describedby="drive-new-folder-share-hint"
+                                />
+                                <span className="min-w-0">
+                                    {t("explorer.newFolder.shareAfter")}
+                                    <span
+                                        id="drive-new-folder-share-hint"
+                                        className="block text-xs text-muted-foreground"
+                                    >
+                                        {t("explorer.newFolder.shareAfterHint")}
+                                    </span>
+                                </span>
+                            </label>
+                        ) : null}
                         <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">

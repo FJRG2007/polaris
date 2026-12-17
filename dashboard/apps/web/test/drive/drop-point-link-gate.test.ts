@@ -15,6 +15,7 @@ const textFind = vi.fn();
 vi.mock("@polaris/db", () => ({
     prisma: {
         fileRequest: { findUnique: fileFind },
+        storageConnection: { findUnique: async () => null },
         textRequest: { findUnique: textFind },
         user: { findUnique: async () => ({ username: "ana" }) }
     }

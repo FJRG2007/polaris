@@ -395,7 +395,15 @@ const shareTool: McpTool<z.infer<typeof shareInput>> = {
                 : { expiresAt: new Date(Date.now() + input.expiresInDays * 86_400_000) })
         });
         const { audit, shares, domains, reach } = await sharing();
-        const { id, token } = await shares.createShare(caller.userId, parsed);
+        const { id, token } = await shares.createShare(caller.userId, parsed).catch((caught) => {
+            // The owning organization's external sharing level said no.
+            if (caught instanceof Error && caught.name === "SharingBlockedError") {
+                throw new McpRefusal(
+                    "This organization's sharing setting does not allow links that anyone can open."
+                );
+            }
+            throw caught;
+        });
         // The same record the screen writes, so the link shows up in the
         // account's own history as one it made.
         await audit.recordAudit({

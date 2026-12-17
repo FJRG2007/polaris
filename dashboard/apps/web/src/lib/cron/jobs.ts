@@ -58,6 +58,7 @@ import { tickDeployAutomations } from "@/lib/deploy/automations";
 import { evaluateAlarms } from "@/lib/watch/alarm-evaluator";
 import { scanServiceUpdates } from "@/lib/deploy/update-scan";
 import { tickAppUpdates } from "@/lib/app-bundles/auto-update";
+import { pruneDriveInvites, restoreDriveInviteRemainders } from "@/lib/drive-invites";
 import { expireTransfers } from "@/lib/drive-transfer-service";
 import { sweepDisposableTransfers } from "@/lib/disposable-transfer-service";
 import { runMailServerPass } from "@/lib/mail-server/scheduled";
@@ -407,6 +408,21 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Unleased. Two runners delete the same rows and one of them counts zero.
         leaseMs: null,
         run: () => pruneRiskDevices()
+    },
+    {
+        key: "drive-invites-prune",
+        // Every ten minutes, for the step that puts back what an accepted
+        // invitation left for after an earlier end date: a person waits that long
+        // for the rest of their access. What the prune removes was over weeks ago,
+        // and a pass takes one batch, so a large backlog goes within days.
+        everyMs: 10 * MINUTE,
+        // Unleased. Two runners delete the same rows and one of them counts zero;
+        // a remainder is taken under the grant's lock, so two put one back once.
+        leaseMs: null,
+        run: async () => {
+            const restored = await restoreDriveInviteRemainders();
+            return { ...(await pruneDriveInvites()), restored: restored.restored };
+        }
     },
     {
         key: "telemetry-performance",

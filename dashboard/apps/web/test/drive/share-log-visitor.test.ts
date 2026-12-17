@@ -106,6 +106,7 @@ describe("a visitor with a valid session", () => {
     it("is recorded by the shared gate when it turns a visit away", async () => {
         shareFindUnique.mockResolvedValue({
             id: SHARE,
+            connection: { orgId: null },
             passwordHash: null,
             maxDownloads: null,
             downloadCount: 0,
