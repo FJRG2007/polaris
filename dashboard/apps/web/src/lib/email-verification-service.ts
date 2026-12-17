@@ -126,7 +126,6 @@ export async function consumeEmailVerification(token: string): Promise<VerifiedA
 
     if (user.email.toLowerCase() === row.email) {
         await prisma.user.update({ where: { id: row.userId }, data: { emailVerified: true } });
-        await claimShares(row.userId);
         return { email: row.email, primary: true };
     }
     const updated = await prisma.userEmail.updateMany({
@@ -135,16 +134,5 @@ export async function consumeEmailVerification(token: string): Promise<VerifiedA
     });
     // The address was removed from the account between sending and clicking.
     if (updated.count === 0) return null;
-    await claimShares(row.userId);
     return { email: row.email, primary: false };
-}
-
-/** A newly proved address may be the one a file was shared with. Best effort. */
-async function claimShares(userId: string): Promise<void> {
-    try {
-        const { claimDriveInvites } = await import("./drive-invites");
-        await claimDriveInvites(userId);
-    } catch (caught) {
-        console.error("polaris: drive invitations could not be claimed:", caught);
-    }
 }

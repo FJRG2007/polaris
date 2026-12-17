@@ -827,7 +827,12 @@
         "shared": {
             "title": "En común",
             "description": "Lo que otros han compartido contigo y lo que tú has compartido con ellos.",
-            "showAll": "Ver todo lo compartido"
+            "showAll": "Ver todo lo compartido",
+            "invitations": {
+                "title": "Invitaciones",
+                "from": "De {sender}",
+                "open": "Abrir"
+            }
         },
         "sharedLinks": {
             "title": "Enlaces",
@@ -1086,7 +1091,7 @@
         "orgNone": "Sin resultados.",
         "emailLabel": "Correo",
         "emailPlaceholder": "nombre@ejemplo.com",
-        "emailHint": "No se envía nada. Copia el enlace y pásaselo. Funciona al entrar con este correo confirmado.",
+        "emailHint": "No se envía nada. Copia el enlace y pásaselo. Funciona al abrirlo con sesión y este correo confirmado.",
         "presets": {
             "view": "Solo ver",
             "add": "Pueden añadir archivos",
@@ -1102,7 +1107,7 @@
         "invite": "Crear invitación",
         "inviteLink": "Enlace",
         "inviteSaved": "Invitación guardada. Copia el enlace.",
-        "waiting": "Esperando acceso",
+        "waiting": "Esperando aceptación",
         "alreadyAccepted": "Ya la ha aceptado. Quita su acceso desde la lista.",
         "withdraw": "Retirar",
         "withdrawNamed": "Retirar invitación de {name}",

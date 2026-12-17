@@ -827,7 +827,12 @@
         "shared": {
             "title": "Shared",
             "description": "What people have shared with you, and what you have shared with them.",
-            "showAll": "Show everything shared"
+            "showAll": "Show everything shared",
+            "invitations": {
+                "title": "Invitations",
+                "from": "From {sender}",
+                "open": "Open"
+            }
         },
         "sharedLinks": {
             "title": "Shared links",
@@ -1086,7 +1091,7 @@
         "orgNone": "No organization found.",
         "emailLabel": "Email address",
         "emailPlaceholder": "name@example.com",
-        "emailHint": "Nothing is sent. Copy the link and give it to them. It works once they sign in with this address confirmed.",
+        "emailHint": "Nothing is sent. Copy the link and give it to them. It works when they open it signed in with this address confirmed.",
         "presets": {
             "view": "View only",
             "add": "They can add files",
@@ -1102,7 +1107,7 @@
         "invite": "Create invitation",
         "inviteLink": "Invitation link",
         "inviteSaved": "Invitation saved. Copy the link below.",
-        "waiting": "Waiting for sign-in",
+        "waiting": "Waiting to be accepted",
         "alreadyAccepted": "They already accepted it. Remove their access from the list.",
         "withdraw": "Withdraw",
         "withdrawNamed": "Withdraw invitation for {name}",

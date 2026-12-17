@@ -14,7 +14,8 @@ import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { SharedItemsView } from "./shared-items-view";
 import { listSharedByMe, listSharedWithMe } from "@/lib/drive-sharing";
-import { claimDriveInvites } from "@/lib/drive-invites";
+import { listOpenInvites } from "@/lib/drive-invites";
+import { OpenInvites } from "./open-invites";
 
 export const dynamic = "force-dynamic";
 
@@ -29,12 +30,14 @@ export default async function DriveSharedPage({
     const forOrg = typeof asked === "string" && /^[0-9a-f-]{36}$/i.test(asked) ? asked : null;
     const t = await getTranslations("drive");
     const user = await requirePermission("drive.read");
-    // An invitation to an address this account has since proved becomes a share
-    // before the list is read, so it is there the first time they look.
-    await claimDriveInvites(user.id).catch(() => undefined);
     // Both are database reads against rows this instance owns - no storage is
     // touched - so the page can render with its answer rather than a skeleton.
-    const [withMe, byMe] = await Promise.all([listSharedWithMe(user.id), listSharedByMe(user.id)]);
+    // The invitations are only listed: opening one is what accepts it.
+    const [withMe, byMe, invites] = await Promise.all([
+        listSharedWithMe(user.id),
+        listSharedByMe(user.id),
+        forOrg ? [] : listOpenInvites(user.id).catch(() => [])
+    ]);
 
     const throughOrg = forOrg ? withMe.filter((item) => item.via?.id === forOrg) : [];
     const org = throughOrg[0]?.via ?? null;
@@ -56,6 +59,7 @@ export default async function DriveSharedPage({
                     <p className="text-sm text-muted-foreground">{t("pages.shared.description")}</p>
                 )}
             </div>
+            <OpenInvites invites={invites} />
             <SharedItemsView
                 key={org?.id ?? "all"}
                 withMe={org ? throughOrg : withMe}

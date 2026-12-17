@@ -41,9 +41,12 @@ where, and can be revoked at once.
 - **Share** a file or folder with a person, a group or an organization, with a
   role, a note and an expiry. **Invite by email** shares the same way with an
   address that may have no account yet - nothing is sent automatically, so the
-  invitation link is copied and handed over by hand; it works once they sign in
-  with that address confirmed, and never says whether the address already has
-  one.
+  invitation link is copied and handed over by hand. Nothing accepts it for
+  them - not a sign-in, not confirming the address: it works when they open the
+  link signed in with that address confirmed, and they also see their open
+  invitations at the top of Shared. The sender never learns whether the address
+  has an account until it is accepted. Accepting never takes away access they
+  already hold, and no action outlives the end date of the share that gave it.
 - **Send** a file or folder to a person or an organization: a copy by default,
   kept with the sender until it is accepted.
 - **Drop points** collect files, or text, from people who have no account.

@@ -2684,6 +2684,16 @@ model DriveInvite {
     createdAt    DateTime  @default(now())
     claimedAt    DateTime?
     claimedById  String?   @db.Uuid
+    // Claimed over a share the person already held, so that no action outlives the
+    // date its own grant gave it: the row written ends at the earlier of the two
+    // dates (`afterFrom`) and this is what is left after it - the actions of the
+    // longer-lived grant and its end date, null being indefinite. `claimedActions`
+    // is what the claim wrote, so the remainder is put back only while the row is
+    // still exactly that. All null once restored, dropped or when none was needed.
+    afterActions   String?
+    afterFrom      DateTime?
+    afterExpiresAt DateTime?
+    claimedActions String?
 
     connection StorageConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
 
@@ -2691,6 +2701,7 @@ model DriveInvite {
     @@index([email])
     @@index([lapsesAt])
     @@index([claimedAt])
+    @@index([afterFrom])
 }
 
 // A grant of specific actions on ONE resource to ONE principal: the generic form

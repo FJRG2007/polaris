@@ -1,10 +1,12 @@
 /**
  * Where the link an invitation gives lands (/drive/invite/<id>).
  *
- * The link carries no authority. Opening it signed in runs the same claim a
- * sign-in does - the pending share becomes a real one only when this account
- * holds the invited address as a verified one - and then says plainly where that
- * left things, without ever telling a stranger anything but a masked address.
+ * The link carries no authority. Opening it signed in is what accepts it, and
+ * only this invitation: nothing else claims one, so the sender learns which
+ * account holds an address only from its owner coming here. The pending share
+ * becomes a real one only when this account holds the invited address as a
+ * verified one, and the page says plainly where that left things, without ever
+ * telling a stranger anything but a masked address.
  */
 
 import Link from "next/link";
@@ -13,7 +15,7 @@ import { Button, Card, CardBody } from "@polaris/ui";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import { claimDriveInvites, inviteLanding, type InviteLandingState } from "@/lib/drive-invites";
+import { claimDriveInvite, inviteLanding, type InviteLandingState } from "@/lib/drive-invites";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +31,7 @@ export default async function DriveInvitePage({ params }: { params: Promise<{ id
     const t = await getTranslations("drive");
     const user = await requirePermission("drive.read");
 
-    await claimDriveInvites(user.id, id);
+    await claimDriveInvite(user.id, id);
     const landing = await inviteLanding(id, user.id);
 
     // Claimed, whether just now or before: it is in the shared list.

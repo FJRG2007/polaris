@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ANA = "11111111-1111-4111-8111-111111111111";
+const INVITE = "22222222-2222-4222-8222-222222222222";
 const ORG_A = "aaaaaaaa-0000-4000-8000-00000000000a";
 const ORG_B = "bbbbbbbb-0000-4000-8000-00000000000b";
 
@@ -28,6 +29,10 @@ interface Invite {
     createdAt: Date;
     claimedAt: Date | null;
     claimedById?: string | null;
+    afterActions?: string | null;
+    afterFrom?: Date | null;
+    afterExpiresAt?: Date | null;
+    claimedActions?: string | null;
 }
 
 const state = {
@@ -42,7 +47,9 @@ const state = {
         actions: string;
         expiresAt: Date | null;
         note: string | null;
+        createdById?: string;
     } | null,
+    shut: false,
     invites: [] as Invite[],
     beforeTake: () => undefined as void,
     whileLocking: () => undefined as void,
@@ -70,20 +77,48 @@ vi.mock("@polaris/db", () => {
                 throw error;
             }
         },
-        user: { findUnique: async () => state.primary },
+        user: {
+            findUnique: async () => state.primary,
+            findMany: async () => [{ id: "owner", name: "Ben Example", username: "ben" }]
+        },
         userEmail: { findMany: async () => state.alternates },
         storageConnection: {
-            findUnique: async () => ({ orgId: ORG_A, org: { externalSharing: state.level } })
+            findUnique: async () => ({ orgId: ORG_A, org: { externalSharing: state.level } }),
+            findMany: async () => [{ id: ORG_A, name: "Team files" }]
         },
         driveAcl: { findFirst: async () => state.rule },
         driveInvite: {
             findUnique: async ({ where }: { where: { id: string } }) =>
                 state.invites.find((row) => row.id === where.id) ?? null,
+            findFirst: async ({ where }: { where: { id: string; email: { in: string[] } } }) => {
+                const row = state.invites.find(
+                    (one) =>
+                        one.id === where.id &&
+                        where.email.in.includes(one.email) &&
+                        one.claimedAt === null &&
+                        one.lapsesAt.getTime() > Date.now()
+                );
+                return row ? { ...row } : null;
+            },
             findMany: async (args: {
-                where: { id?: string; email?: { in: string[] } };
+                where: {
+                    id?: string;
+                    email?: { in: string[] };
+                    afterActions?: unknown;
+                    afterFrom?: { lte: Date };
+                };
                 take?: number;
             }) =>
-                state.invites
+                args.where.afterActions
+                    ? state.invites
+                          .filter(
+                              (row) =>
+                                  row.afterActions != null &&
+                                  row.afterFrom != null &&
+                                  row.afterFrom <= args.where.afterFrom!.lte
+                          )
+                          .map((row) => ({ ...row }))
+                    : state.invites
                     .filter(
                         (row) =>
                             (args.where.id === undefined || row.id === args.where.id) &&
@@ -148,17 +183,36 @@ vi.mock("@/lib/db-like", () => ({
 }));
 vi.mock("@/lib/external-sharing", async (original) => {
     const real = await original<typeof import("../../src/lib/external-sharing")>();
-    return { ...real, rosterOrgIds: async () => state.roster };
+    return {
+        ...real,
+        rosterOrgIds: async () => state.roster,
+        connectionGovernors: async (ids: string[]) =>
+            new Map(ids.map((id) => [id, { orgId: ORG_A, level: state.level }])),
+        orgsBlockingRequester: async () => new Set(state.shut ? [ORG_A] : [])
+    };
 });
 
-const { claimDriveInvites, inviteByEmail, inviteLanding, listItemInvites, revokeInvite } =
-    await import("../../src/lib/drive-invites");
+const {
+    claimDriveInvite,
+    inviteByEmail,
+    inviteLanding,
+    joined,
+    listItemInvites,
+    listOpenInvites,
+    restoreDriveInviteRemainders,
+    revokeInvite
+} = await import("../../src/lib/drive-invites");
+
+/** Open one invitation's link as ANA: 1 when it was claimed. */
+async function claim(opened = INVITE): Promise<number> {
+    return (await claimDriveInvite(ANA, opened)) ? 1 : 0;
+}
 const { findShareOrgs } = await import("../../src/lib/org-share-search");
 const { SharingBlockedError } = await import("../../src/lib/external-sharing");
 
 function invite(over: Partial<Invite> = {}): Invite {
     return {
-        id: "invite-1",
+        id: INVITE,
         connectionId: ORG_A,
         path: "hand-over",
         email: "ana@example.com",
@@ -179,6 +233,7 @@ beforeEach(() => {
     state.primary = { email: "ana@example.com", emailVerified: false };
     state.alternates = [];
     state.rule = null;
+    state.shut = false;
     state.invites = [invite()];
     state.beforeTake = () => undefined;
     state.whileLocking = () => undefined;
@@ -190,14 +245,14 @@ beforeEach(() => {
 
 describe("claiming an invitation", () => {
     it("grants nothing to an account that has not proved the address", async () => {
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(await claim()).toBe(0);
         expect(setDriveAcl).not.toHaveBeenCalled();
         expect(state.invites[0]!.claimedAt).toBeNull();
     });
 
     it("becomes a normal user grant once the primary address is verified", async () => {
         state.primary.emailVerified = true;
-        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(await claim()).toBe(1);
         expect(setDriveAcl).toHaveBeenCalledWith(
             expect.objectContaining({
                 principalType: "user",
@@ -214,18 +269,18 @@ describe("claiming an invitation", () => {
     it("accepts a verified alternate address, and an unverified primary stays out", async () => {
         state.primary = { email: "other@example.com", emailVerified: false };
         state.alternates = [{ email: "Ana@Example.com", verifiedAt: new Date() }];
-        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(await claim()).toBe(1);
     });
 
     it("never matches another person's address", async () => {
         state.primary = { email: "ben@example.com", emailVerified: true };
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(await claim()).toBe(0);
     });
 
-    it("is claimed once, not on every sign-in", async () => {
+    it("is claimed once, however often its link is opened", async () => {
         state.primary.emailVerified = true;
-        await claimDriveInvites(ANA);
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        await claim();
+        expect(await claim()).toBe(0);
         expect(setDriveAcl).toHaveBeenCalledTimes(1);
     });
 
@@ -234,7 +289,7 @@ describe("claiming an invitation", () => {
         state.beforeTake = () => {
             state.invites = [];
         };
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(await claim()).toBe(0);
         expect(setDriveAcl).not.toHaveBeenCalled();
     });
 
@@ -243,11 +298,11 @@ describe("claiming an invitation", () => {
         state.beforeTake = () => {
             state.invites[0]!.actions = JSON.stringify(["read"]);
         };
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(await claim()).toBe(0);
         expect(setDriveAcl).not.toHaveBeenCalled();
         expect(state.invites[0]!.claimedAt).toBeNull();
         state.beforeTake = () => undefined;
-        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(await claim()).toBe(1);
         expect(setDriveAcl).toHaveBeenCalledWith(expect.objectContaining({ actions: ["read"] }));
     });
 
@@ -255,59 +310,55 @@ describe("claiming an invitation", () => {
         state.primary.emailVerified = true;
         vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
         setDriveAcl.mockRejectedValueOnce(new Error("the database went away"));
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(await claim()).toBe(0);
         expect(state.invites[0]!.claimedAt).toBeNull();
-        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(await claim()).toBe(1);
     });
 
-    it("claims the one whose link was opened behind any number of refused ones", async () => {
-        const opened = "33333333-3333-4333-8333-333333333333";
+    it("claims only the invitation whose link was opened, whatever else is waiting", async () => {
+        const older = "33333333-3333-4333-8333-333333333333";
         state.primary.emailVerified = true;
-        state.invites = [
-            ...Array.from({ length: 60 }, (_, index) => invite({ id: `old-${index}` })),
-            invite({ id: opened, path: "newest" })
-        ];
-        setDriveAcl.mockImplementation(async (input) => {
-            if ((input as { path: string }).path !== "newest")
-                throw new SharingBlockedError("members", "account");
-        });
-        try {
-            expect(await claimDriveInvites(ANA)).toBe(0);
-            expect(await claimDriveInvites(ANA, opened)).toBe(1);
-        } finally {
-            setDriveAcl.mockImplementation(async () => undefined);
-        }
+        state.invites = [invite({ id: older, path: "older" }), invite()];
+        expect(await claim()).toBe(1);
+        expect(setDriveAcl).toHaveBeenCalledTimes(1);
+        expect(setDriveAcl).toHaveBeenCalledWith(expect.objectContaining({ path: "hand-over" }));
+        expect(state.invites.find((row) => row.id === older)!.claimedAt).toBeNull();
+    });
+
+    it("claims nothing for a link that is not an invitation id", async () => {
+        state.primary.emailVerified = true;
+        expect(await claimDriveInvite(ANA, "invite-1")).toBe(false);
+        expect(setDriveAcl).not.toHaveBeenCalled();
     });
 
     it("never claims an opened invitation that is for somebody else", async () => {
-        const opened = "33333333-3333-4333-8333-333333333333";
         state.primary.emailVerified = true;
-        state.invites = [invite({ id: opened, email: "ben@example.com" })];
-        expect(await claimDriveInvites(ANA, opened)).toBe(0);
+        state.invites = [invite({ email: "ben@example.com" })];
+        expect(await claim()).toBe(0);
         expect(setDriveAcl).not.toHaveBeenCalled();
     });
 
     it("is not reported as withdrawn once it became a share", async () => {
-        expect(await revokeInvite(ORG_A, "invite-1")).toBe(true);
+        expect(await revokeInvite(ORG_A, INVITE)).toBe(true);
         state.primary.emailVerified = true;
         state.invites = [invite()];
-        await claimDriveInvites(ANA);
-        expect(await revokeInvite(ORG_A, "invite-1")).toBe(false);
+        await claim();
+        expect(await revokeInvite(ORG_A, INVITE)).toBe(false);
     });
 
     it("ignores one that has lapsed", async () => {
         state.primary.emailVerified = true;
         state.invites = [invite({ lapsesAt: new Date(Date.now() - 1000) })];
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(await claim()).toBe(0);
     });
 
     it("stays pending while the level refuses it, and works after it is loosened", async () => {
         state.primary.emailVerified = true;
         state.level = "members";
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(await claim()).toBe(0);
         expect(state.invites[0]!.claimedAt).toBeNull();
         state.level = "anyone";
-        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(await claim()).toBe(1);
     });
 });
 
@@ -327,7 +378,7 @@ describe("claiming onto an item the person already has a rule on", () => {
 
     it("leaves a deny standing, and the invitation waiting", async () => {
         state.rule = { effect: "deny", actions: '["read"]', expiresAt: null, note: null };
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(await claim()).toBe(0);
         expect(setDriveAcl).not.toHaveBeenCalled();
         expect(state.invites[0]!.claimedAt).toBeNull();
     });
@@ -337,7 +388,7 @@ describe("claiming onto an item the person already has a rule on", () => {
         state.whileLocking = () => {
             state.rule = { effect: "deny", actions: '["read"]', expiresAt: null, note: null };
         };
-        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(await claim()).toBe(0);
         expect(setDriveAcl).not.toHaveBeenCalled();
         expect(state.invites[0]!.claimedAt).toBeNull();
     });
@@ -347,7 +398,7 @@ describe("claiming onto an item the person already has a rule on", () => {
         state.whileLocking = () => {
             state.rule = null;
         };
-        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(await claim()).toBe(1);
         expect(written().actions).toEqual(["read", "download"]);
     });
 
@@ -359,7 +410,7 @@ describe("claiming onto an item the person already has a rule on", () => {
             note: "For the hand-over"
         };
         state.invites = [invite({ expiresAt: FRIDAY, lapsesAt: FRIDAY })];
-        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(await claim()).toBe(1);
         expect(written().actions).toEqual([
             "read",
             "download",
@@ -375,7 +426,7 @@ describe("claiming onto an item the person already has a rule on", () => {
     it("adds what the invitation offers and keeps the later date", async () => {
         state.rule = { effect: "allow", actions: '["read"]', expiresAt: FRIDAY, note: null };
         state.invites = [invite({ expiresAt: LATER, lapsesAt: LATER })];
-        await claimDriveInvites(ANA);
+        await claim();
         expect(written().actions).toEqual(["read", "download"]);
         expect(written().expiresAt).toEqual(LATER);
     });
@@ -387,15 +438,197 @@ describe("claiming onto an item the person already has a rule on", () => {
             expiresAt: new Date(Date.now() - 1000),
             note: null
         };
-        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(await claim()).toBe(1);
         expect(written().actions).toEqual(["read", "download"]);
     });
 });
 
+const VIEW = JSON.stringify(["read", "download"]);
+const EDIT = JSON.stringify(["read", "download", "write", "rename", "copy", "delete"]);
+
+describe("no action outlives the date its own grant gave it", () => {
+    const FRIDAY = new Date(Date.now() + 2 * 86_400_000);
+    const LATER = new Date(Date.now() + 9 * 86_400_000);
+    const held = (actions: string, expiresAt: Date | null) => ({ actions, expiresAt, note: null });
+    const offer = (actions: string, expiresAt: Date | null) => ({ actions, expiresAt, note: null });
+
+    it("takes one row when both end together or one covers the other and ends no earlier", () => {
+        expect(joined(held(VIEW, null), offer(EDIT, null)).after).toBeNull();
+        expect(joined(held(VIEW, FRIDAY), offer(EDIT, FRIDAY)).after).toBeNull();
+        expect(joined(held(EDIT, null), offer(VIEW, FRIDAY))).toMatchObject({
+            row: { expiresAt: null },
+            after: null
+        });
+        expect(joined(held(VIEW, FRIDAY), offer(EDIT, LATER)).row.expiresAt).toEqual(LATER);
+    });
+
+    it("keeps an indefinite viewer's reading after an editor invitation that ends Friday", () => {
+        const result = joined(held(VIEW, null), offer(EDIT, FRIDAY));
+        expect(result.row.expiresAt).toEqual(FRIDAY);
+        expect(result.row.actions).toEqual(expect.arrayContaining(JSON.parse(EDIT)));
+        expect(result.after).toEqual({ actions: ["read", "download"], expiresAt: null });
+    });
+
+    it("does the same when the editor share was held and the viewer invitation is the long one", () => {
+        const result = joined(held(EDIT, FRIDAY), offer(VIEW, LATER));
+        expect(result.row.expiresAt).toEqual(FRIDAY);
+        expect(result.after).toEqual({ actions: ["read", "download"], expiresAt: LATER });
+    });
+
+    it("writes the shorter end and files the rest on the claimed invitation", async () => {
+        state.primary.emailVerified = true;
+        state.rule = { effect: "allow", actions: VIEW, expiresAt: null, note: null };
+        state.invites = [invite({ actions: EDIT, expiresAt: FRIDAY, lapsesAt: FRIDAY })];
+        expect(await claim()).toBe(1);
+        expect(setDriveAcl).toHaveBeenCalledWith(
+            expect.objectContaining({ expiresAt: FRIDAY, actions: JSON.parse(EDIT) })
+        );
+        expect(state.invites[0]).toMatchObject({
+            afterActions: VIEW,
+            afterFrom: FRIDAY,
+            afterExpiresAt: null,
+            claimedActions: EDIT
+        });
+    });
+
+    it("files nothing when one row says it all", async () => {
+        state.primary.emailVerified = true;
+        state.rule = { effect: "allow", actions: VIEW, expiresAt: FRIDAY, note: null };
+        state.invites = [invite({ actions: EDIT, expiresAt: LATER, lapsesAt: LATER })];
+        await claim();
+        expect(state.invites[0]!.afterActions ?? null).toBeNull();
+    });
+});
+
+describe("putting back what an accepted invitation left for later", () => {
+    const PAST = new Date(Date.now() - 3_600_000);
+    const NEXT_WEEK = new Date(Date.now() + 7 * 86_400_000);
+
+    const claimed = (over: Partial<Invite> = {}) =>
+        invite({
+            claimedAt: new Date(Date.now() - 86_400_000),
+            claimedById: ANA,
+            actions: EDIT,
+            afterActions: VIEW,
+            afterFrom: PAST,
+            afterExpiresAt: null,
+            claimedActions: EDIT,
+            ...over
+        });
+    const wrote = (over: Partial<NonNullable<typeof state.rule>> = {}) => ({
+        effect: "allow",
+        actions: EDIT,
+        expiresAt: PAST,
+        note: null,
+        createdById: "owner",
+        ...over
+    });
+
+    beforeEach(() => {
+        state.invites = [claimed()];
+        state.rule = wrote();
+    });
+
+    it("writes the remaining access once the earlier date has passed, and only once", async () => {
+        expect((await restoreDriveInviteRemainders()).restored).toBe(1);
+        expect(setDriveAcl).toHaveBeenCalledWith(
+            expect.objectContaining({
+                principalId: ANA,
+                actions: ["read", "download"],
+                expiresAt: null,
+                effect: "allow"
+            })
+        );
+        expect(state.invites[0]!.afterActions).toBeNull();
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        expect(setDriveAcl).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits while the earlier date is still ahead", async () => {
+        state.invites = [claimed({ afterFrom: NEXT_WEEK })];
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        expect(state.invites[0]!.afterActions).toBe(VIEW);
+    });
+
+    it("never brings back a share somebody stopped or changed since", async () => {
+        state.rule = null;
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        state.invites = [claimed()];
+        state.rule = wrote({ actions: VIEW });
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        state.invites = [claimed()];
+        state.rule = wrote({ expiresAt: NEXT_WEEK });
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        state.invites = [claimed()];
+        state.rule = wrote({ effect: "deny" });
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        expect(setDriveAcl).not.toHaveBeenCalled();
+        expect(state.invites[0]!.afterActions).toBeNull();
+    });
+
+    it("does not write a remainder that has itself ended", async () => {
+        state.invites = [claimed({ afterExpiresAt: new Date(Date.now() - 1000) })];
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        expect(setDriveAcl).not.toHaveBeenCalled();
+    });
+
+    it("is judged by the level like any write, and comes back when it loosens", async () => {
+        state.level = "members";
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        expect(state.invites[0]!.afterActions).toBe(VIEW);
+        state.level = "anyone";
+        expect((await restoreDriveInviteRemainders()).restored).toBe(1);
+    });
+
+    it("stops trying one that can never be written", async () => {
+        vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+        setDriveAcl.mockRejectedValueOnce(new Error("that person is gone"));
+        expect((await restoreDriveInviteRemainders()).restored).toBe(0);
+        expect(state.invites[0]!.afterActions).toBeNull();
+    });
+});
+
+describe("the invitations waiting on the shared list", () => {
+    beforeEach(() => {
+        state.primary.emailVerified = true;
+    });
+
+    it("lists the open ones with their sender and the item's name", async () => {
+        expect(await listOpenInvites(ANA)).toEqual([
+            { id: INVITE, name: "hand-over", sender: "Ben Example" }
+        ]);
+    });
+
+    it("lists none for an address that is not verified, nor claimed or lapsed ones", async () => {
+        state.primary.emailVerified = false;
+        expect(await listOpenInvites(ANA)).toEqual([]);
+        state.primary.emailVerified = true;
+        state.invites = [invite({ claimedAt: new Date() })];
+        expect(await listOpenInvites(ANA)).toEqual([]);
+        state.invites = [invite({ lapsesAt: new Date(Date.now() - 1000) })];
+        expect(await listOpenInvites(ANA)).toEqual([]);
+    });
+
+    it("leaves out one the organization's level holds back right now", async () => {
+        state.level = "existing";
+        expect(await listOpenInvites(ANA)).toEqual([]);
+        state.level = "anyone";
+        state.shut = true;
+        expect(await listOpenInvites(ANA)).toEqual([]);
+        state.shut = false;
+        expect(await listOpenInvites(ANA)).toHaveLength(1);
+    });
+
+    it("names the storage when the invitation is for the whole of it", async () => {
+        state.invites = [invite({ path: "" })];
+        expect((await listOpenInvites(ANA))[0]!.name).toBe("Team files");
+    });
+});
+
 describe("what the invitation's own page says", () => {
-    const ID = "22222222-2222-4222-8222-222222222222";
+    const ID = INVITE;
     const landing = async () => {
-        await claimDriveInvites(ANA);
+        await claim();
         return inviteLanding(ID, ANA);
     };
 
@@ -445,6 +678,19 @@ describe("leaving an invitation", () => {
             "utf8"
         );
         expect(source).not.toMatch(/claim\w*\(/);
+    });
+
+    it("is claimed by nothing but the invitation's own page", () => {
+        const read = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url), "utf8");
+        for (const path of [
+            "lib/auth.ts",
+            "lib/email-verification-service.ts",
+            "app/(app)/drive/shared/page.tsx",
+            "app/(app)/drive/sharing-actions.ts"
+        ]) {
+            expect(read(path), path).not.toMatch(/claimDriveInvite/);
+        }
+        expect(read("app/(app)/drive/invite/[id]/page.tsx")).toMatch(/claimDriveInvite\(user\.id, id\)/);
     });
 
     const input = {

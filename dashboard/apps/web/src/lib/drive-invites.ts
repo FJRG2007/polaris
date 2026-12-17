@@ -4,13 +4,16 @@
  * Polaris has no outbound email channel for this, so nothing is sent and nothing
  * pretends to be: an invitation is a pending grant plus a link the sender copies
  * and hands over however they like. The link carries no authority. What turns the
- * pending grant into a real one is the recipient signing in - or registering -
- * with an account that holds this exact address as a VERIFIED one, which is the
- * proof of ownership Polaris already has (`User.emailVerified`, and a `UserEmail`
+ * pending grant into a real one is the recipient opening that invitation's own
+ * page while signed in to an account that holds this exact address as a VERIFIED
+ * one, which is the proof of ownership Polaris already has (`User.emailVerified`, and a `UserEmail`
  * with `verifiedAt`; both set only by a link read out of the mailbox, a provider
  * that vouched for the address, or an administrator). An address added to an
  * account without that proof claims nothing, so typing somebody else's address
- * into your own profile gets you nothing.
+ * into your own profile gets you nothing. Nothing claims one in the background -
+ * not a sign-in, not a confirmed address, not a visit to the shared list - because
+ * a claim tells the sender which account the address belongs to, and the
+ * recipient has done nothing to say so until they accept.
  *
  * Claiming writes an ordinary DriveAcl row for that user, so from then on it is a
  * normal share: listed, revocable, subject to the owning organization's level.
@@ -26,14 +29,27 @@ import { shareRoleActions, shareRoleOf, type DriveShareRole } from "@/lib/drive-
 import {
     assertShareAllowed,
     connectionGovernor,
+    connectionGovernors,
+    orgsBlockingRequester,
     SharingBlockedError
 } from "@/lib/external-sharing";
+
+/** A claim with nothing left to put back later. */
+const NO_REMAINDER = {
+    afterActions: null,
+    afterFrom: null,
+    afterExpiresAt: null,
+    claimedActions: null
+};
 
 /** How long an invitation waits for its person when no end date was given. */
 const INVITE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** The most invitations one sign-in claims, so a flooded address is bounded work. */
-const CLAIM_BATCH = 50;
+/** The most open invitations the shared list shows one person. */
+export const OPEN_INVITES_LISTED = 20;
+
+/** The most remainders one pass puts back. */
+const RESTORE_BATCH = 200;
 
 /** The most pending invitations one item lists. */
 export const INVITES_LISTED = 100;
@@ -87,7 +103,7 @@ async function accountAddresses(userId: string): Promise<Map<string, boolean>> {
 }
 
 /** Every address this account has proved it can read, lowercased. */
-export async function verifiedAddresses(userId: string): Promise<string[]> {
+async function verifiedAddresses(userId: string): Promise<string[]> {
     return [...(await accountAddresses(userId))].flatMap(([email, verified]) =>
         verified ? [email] : []
     );
@@ -113,7 +129,8 @@ export async function inviteByEmail(input: {
         lapsesAt: input.expiresAt ?? new Date(Date.now() + INVITE_TTL_MS),
         createdById: input.invitedById,
         claimedAt: null,
-        claimedById: null
+        claimedById: null,
+        ...NO_REMAINDER
     };
     const row = await prisma.driveInvite.upsert({
         where: { connectionId_path_email: { connectionId: input.connectionId, path, email } },
@@ -188,117 +205,215 @@ async function standingRule(
     return row && (row.expiresAt === null || row.expiresAt.getTime() > Date.now()) ? row : null;
 }
 
+/** One grant's reach: what it allows and when it stops, null being never. */
+interface Reach {
+    readonly actions: DriveAction[];
+    readonly expiresAt: Date | null;
+}
+
+/** Whether `a` ends after `b`, a missing end date being the latest of all. */
+function endsAfter(a: Date | null, b: Date | null): boolean {
+    if (a === null) return b !== null;
+    return b !== null && a.getTime() > b.getTime();
+}
+
 /**
- * What an invitation adds to a share its person already holds: every action of
- * both and the later end date, so accepting one never takes anything away.
+ * What accepting an invitation leaves a person who already holds a share on the
+ * same item. Accepting never takes access away, and no action outlives the date
+ * its own grant gave it.
+ *
+ * One row (`row`) says it whenever both end together, or one covers the other's
+ * actions and ends no earlier. Otherwise the row is every action until the
+ * earlier date, and `after` is what the longer-lived grant still gives once that
+ * date has passed - to be put back then, since a row holds a single end date.
  */
-function joined(
-    held: { actions: string; expiresAt: Date | null; note: string | null } | null,
-    invite: { actions: string; expiresAt: Date | null; note: string | null }
-): { actions: DriveAction[]; expiresAt: Date | null; note: string | null } {
+export function joined(
+    held: { actions: string; expiresAt: Date | null; note: string | null; } | null,
+    invite: { actions: string; expiresAt: Date | null; note: string | null; }
+): { row: Reach & { note: string | null; }; after: Reach | null; } {
     const offered = decodeActions(invite.actions);
-    if (!held) return { actions: offered, expiresAt: invite.expiresAt, note: invite.note };
+    if (!held) {
+        return { row: { actions: offered, expiresAt: invite.expiresAt, note: invite.note }, after: null };
+    }
+    const owned = decodeActions(held.actions);
+    const note = invite.note ?? held.note;
+    const sameEnd =
+        held.expiresAt === null
+            ? invite.expiresAt === null
+            : invite.expiresAt !== null && held.expiresAt.getTime() === invite.expiresAt.getTime();
+    if (sameEnd) {
+        const actions = [...new Set([...owned, ...offered])];
+        return { row: { actions, expiresAt: held.expiresAt, note }, after: null };
+    }
+    const heldLonger = endsAfter(held.expiresAt, invite.expiresAt);
+    const long: Reach = heldLonger
+        ? { actions: owned, expiresAt: held.expiresAt }
+        : { actions: offered, expiresAt: invite.expiresAt };
+    const short: Reach = heldLonger
+        ? { actions: offered, expiresAt: invite.expiresAt }
+        : { actions: owned, expiresAt: held.expiresAt };
+    if (short.actions.every((action) => long.actions.includes(action))) {
+        return { row: { ...long, note }, after: null };
+    }
     return {
-        actions: [...new Set([...decodeActions(held.actions), ...offered])],
-        expiresAt:
-            held.expiresAt === null || invite.expiresAt === null
-                ? null
-                : new Date(Math.max(held.expiresAt.getTime(), invite.expiresAt.getTime())),
-        note: invite.note ?? held.note
+        row: {
+            actions: [...new Set([...long.actions, ...short.actions])],
+            expiresAt: short.expiresAt,
+            note
+        },
+        after: long
     };
 }
 
 /**
- * Turn every open invitation addressed to one of this account's verified
- * addresses into a share. Returns how many were claimed.
+ * Turn the one invitation whose link was opened into a share for this account.
+ * True when it was claimed.
  *
- * One that the owning organization's level refuses right now is left pending, not
- * dropped, so loosening the level lets the person in on their next sign-in. So is
- * one on an item whose access rules deny this person: a deny is only ever lifted
- * by whoever runs those rules. A failure of one never stops the rest or the sign-in that asked.
- *
- * `opened` is the invitation whose link was followed: it is tried whatever the
- * batch holds, so older ones the rules keep refusing never stand in its way.
+ * Only that invitation, and only when its address is one this account has
+ * verified: nothing else claims, so the sender learns which account holds an
+ * address only from its owner accepting. One that the owning organization's
+ * level refuses right now is left pending, not dropped, so loosening the level
+ * lets the person in when they open it again. So is one on an item whose access
+ * rules deny this person: a deny is only ever lifted by whoever runs those rules.
  */
-export async function claimDriveInvites(userId: string, opened?: string): Promise<number> {
+export async function claimDriveInvite(userId: string, inviteId: string): Promise<boolean> {
+    if (!isUuid(inviteId)) return false;
     const addresses = await verifiedAddresses(userId);
-    if (addresses.length === 0) return 0;
-    const open = { email: { in: addresses }, claimedAt: null, lapsesAt: { gt: new Date() } };
-    const [named, batch] = await Promise.all([
-        opened && isUuid(opened)
-            ? prisma.driveInvite.findMany({ where: { id: opened, ...open }, take: 1 })
-            : [],
-        prisma.driveInvite.findMany({
-            where: open,
-            orderBy: { createdAt: "asc" },
-            take: CLAIM_BATCH
-        })
-    ]);
-    const invites = [...named, ...batch.filter((one) => one.id !== named[0]?.id)];
-    let claimed = 0;
-    for (const invite of invites) {
-        try {
-            // Both or neither: a claim that left no share behind could never be
-            // claimed again.
-            const taken = await prisma.$transaction(async (tx) => {
-                await lockDriveGrant(tx, {
+    if (addresses.length === 0) return false;
+    const invite = await prisma.driveInvite.findFirst({
+        where: {
+            id: inviteId,
+            email: { in: addresses },
+            claimedAt: null,
+            lapsesAt: { gt: new Date() }
+        }
+    });
+    if (!invite) return false;
+    try {
+        // Both or neither: a claim that left no share behind could never be
+        // claimed again.
+        const taken = await prisma.$transaction(async (tx) => {
+            await lockDriveGrant(tx, {
+                connectionId: invite.connectionId,
+                path: invite.path,
+                principalType: "user",
+                principalId: userId
+            });
+            const held = await standingRule(tx, invite.connectionId, invite.path, userId);
+            if (held?.effect === "deny") return false;
+            const { row, after } = joined(held, invite);
+            // Taken before it is granted: one withdrawn or replaced since it was
+            // read matches nothing here, and must not become the share it was.
+            const { count } = await tx.driveInvite.updateMany({
+                where: {
+                    id: invite.id,
+                    claimedAt: null,
+                    actions: invite.actions,
+                    note: invite.note,
+                    expiresAt: invite.expiresAt,
+                    lapsesAt: invite.lapsesAt,
+                    createdById: invite.createdById
+                },
+                data: {
+                    claimedAt: new Date(),
+                    claimedById: userId,
+                    ...(after && row.expiresAt
+                        ? {
+                              afterActions: JSON.stringify(after.actions),
+                              afterFrom: row.expiresAt,
+                              afterExpiresAt: after.expiresAt,
+                              claimedActions: JSON.stringify(row.actions)
+                          }
+                        : {})
+                }
+            });
+            if (count === 0) return false;
+            await setDriveAcl(
+                {
                     connectionId: invite.connectionId,
                     path: invite.path,
                     principalType: "user",
-                    principalId: userId
-                });
-                const held = await standingRule(tx, invite.connectionId, invite.path, userId);
-                if (held?.effect === "deny") return false;
-                // Taken before it is granted: one withdrawn or replaced since it was
-                // read matches nothing here, and must not become the share it was.
-                const { count } = await tx.driveInvite.updateMany({
-                    where: {
-                        id: invite.id,
-                        claimedAt: null,
-                        actions: invite.actions,
-                        note: invite.note,
-                        expiresAt: invite.expiresAt,
-                        lapsesAt: invite.lapsesAt,
-                        createdById: invite.createdById
-                    },
-                    data: { claimedAt: new Date(), claimedById: userId }
-                });
-                if (count === 0) return false;
-                await setDriveAcl(
-                    {
-                        connectionId: invite.connectionId,
-                        path: invite.path,
-                        principalType: "user",
-                        principalId: userId,
-                        effect: "allow",
-                        createdById: invite.createdById,
-                        ...joined(held, invite)
-                    },
-                    tx
-                );
-                return true;
-            });
-            if (!taken) continue;
-        } catch (caught) {
-            if (!(caught instanceof SharingBlockedError)) {
-                console.error("polaris: a drive invitation could not be claimed:", caught);
-            }
-            continue;
-        }
-        claimed += 1;
-        const governor = await connectionGovernor(invite.connectionId);
-        await recordAudit({
-            actorId: userId,
-            action: "drive.share.invite.claim",
-            targetType: "connection",
-            targetId: invite.connectionId,
-            ...(governor ? { orgId: governor.orgId } : {}),
-            metadata: { path: invite.path, inviteId: invite.id, invitedBy: invite.createdById }
+                    principalId: userId,
+                    effect: "allow",
+                    createdById: invite.createdById,
+                    ...row
+                },
+                tx
+            );
+            return true;
         });
+        if (!taken) return false;
+    } catch (caught) {
+        if (!(caught instanceof SharingBlockedError)) {
+            console.error("polaris: a drive invitation could not be claimed:", caught);
+        }
+        return false;
     }
-    return claimed;
+    const governor = await connectionGovernor(invite.connectionId);
+    await recordAudit({
+        actorId: userId,
+        action: "drive.share.invite.claim",
+        targetType: "connection",
+        targetId: invite.connectionId,
+        ...(governor ? { orgId: governor.orgId } : {}),
+        metadata: { path: invite.path, inviteId: invite.id, invitedBy: invite.createdById }
+    });
+    return true;
 }
 
+/** One invitation waiting for the account to open it, as the shared list shows it. */
+export interface OpenInvite {
+    readonly id: string;
+    /** The item's name: its last path segment, or the storage's own name. */
+    readonly name: string;
+    /** Who sent it. */
+    readonly sender: string;
+}
+
+/**
+ * The invitations this account may open now: for an address it has verified, not
+ * lapsed, not claimed, and not held back by the owning organization's level. Just
+ * a list - opening one is what accepts it - and bounded.
+ */
+export async function listOpenInvites(userId: string): Promise<OpenInvite[]> {
+    const addresses = await verifiedAddresses(userId);
+    if (addresses.length === 0) return [];
+    const rows = await prisma.driveInvite.findMany({
+        where: { email: { in: addresses }, claimedAt: null, lapsesAt: { gt: new Date() } },
+        orderBy: { createdAt: "desc" },
+        take: OPEN_INVITES_LISTED,
+        select: { id: true, connectionId: true, path: true, createdById: true }
+    });
+    if (rows.length === 0) return [];
+    const governors = await connectionGovernors(rows.map((row) => row.connectionId));
+    const shut = await orgsBlockingRequester(userId, [
+        ...new Set([...governors.values()].map((governor) => governor.orgId))
+    ]);
+    const shown = rows.filter((row) => {
+        const governor = governors.get(row.connectionId);
+        return (
+            !governor || (sharingLevelAllows(governor.level, "invite") && !shut.has(governor.orgId))
+        );
+    });
+    if (shown.length === 0) return [];
+    const [connections, senders] = await Promise.all([
+        prisma.storageConnection.findMany({
+            where: { id: { in: [...new Set(shown.map((row) => row.connectionId))] } },
+            select: { id: true, name: true }
+        }),
+        prisma.user.findMany({
+            where: { id: { in: [...new Set(shown.map((row) => row.createdById))] } },
+            select: { id: true, name: true, username: true }
+        })
+    ]);
+    const storage = new Map(connections.map((row) => [row.id, row.name]));
+    const people = new Map(senders.map((row) => [row.id, row.name || row.username || ""]));
+    return shown.map((row) => ({
+        id: row.id,
+        name: row.path.split("/").filter(Boolean).pop() || storage.get(row.connectionId) || "",
+        sender: people.get(row.createdById) ?? ""
+    }));
+}
 /**
  * Where one invitation stands for the account looking at it:
  *
@@ -325,7 +440,11 @@ export async function pruneDriveInvites(
     now: Date = new Date()
 ): Promise<{ removed: number; more: boolean }> {
     const before = new Date(now.getTime() - INVITE_KEPT_MS);
-    const over = { OR: [{ claimedAt: { lt: before } }, { lapsesAt: { lt: before } }] };
+    // A remainder still to be put back keeps its row, whatever its age.
+    const over = {
+        afterActions: null,
+        OR: [{ claimedAt: { lt: before } }, { lapsesAt: { lt: before } }]
+    };
     const due = await prisma.driveInvite.findMany({
         where: over,
         take: PRUNE_BATCH,
@@ -338,6 +457,90 @@ export async function pruneDriveInvites(
     return { removed: count, more: due.length === PRUNE_BATCH };
 }
 
+function sameActions(stored: string, wanted: string | null): boolean {
+    if (wanted === null) return false;
+    const left = new Set(decodeActions(stored));
+    const right = new Set(decodeActions(wanted));
+    return left.size === right.size && [...left].every((action) => right.has(action));
+}
+
+/**
+ * Put back what an accepted invitation left for after the earlier of two end
+ * dates (see `joined`). Once the row the claim wrote has ended, the longer-lived
+ * grant's actions are written over it - but only while that row is still exactly
+ * what the claim wrote: a share somebody stopped or changed since is never
+ * brought back. The remainder is taken before it is written, under the grant's
+ * own lock, so it is put back once; the owning organization's level is asked like
+ * for any write, and a refusal leaves it pending for when the level loosens.
+ */
+export async function restoreDriveInviteRemainders(
+    now: Date = new Date()
+): Promise<{ restored: number; more: boolean; }> {
+    const due = await prisma.driveInvite.findMany({
+        where: { afterActions: { not: null }, afterFrom: { lte: now } },
+        orderBy: { afterFrom: "asc" },
+        take: RESTORE_BATCH
+    });
+    let restored = 0;
+    for (const invite of due) {
+        try {
+            const put = await prisma.$transaction(async (tx) => {
+                if (!invite.claimedById || !invite.afterActions || !invite.afterFrom) return false;
+                const principal = {
+                    connectionId: invite.connectionId,
+                    path: invite.path,
+                    principalType: "user" as const,
+                    principalId: invite.claimedById
+                };
+                await lockDriveGrant(tx, principal);
+                const { count } = await tx.driveInvite.updateMany({
+                    where: {
+                        id: invite.id,
+                        afterActions: invite.afterActions,
+                        afterFrom: invite.afterFrom
+                    },
+                    data: NO_REMAINDER
+                });
+                if (count === 0) return false;
+                const row = await tx.driveAcl.findFirst({
+                    where: principal,
+                    select: { effect: true, actions: true, expiresAt: true, createdById: true }
+                });
+                const exact =
+                    row !== null &&
+                    row.effect === "allow" &&
+                    row.expiresAt?.getTime() === invite.afterFrom.getTime() &&
+                    row.createdById === invite.createdById &&
+                    sameActions(row.actions, invite.claimedActions);
+                if (!exact) return false;
+                if (invite.afterExpiresAt && invite.afterExpiresAt.getTime() <= now.getTime()) {
+                    return false;
+                }
+                await setDriveAcl(
+                    {
+                        ...principal,
+                        effect: "allow",
+                        createdById: row.createdById,
+                        actions: decodeActions(invite.afterActions),
+                        expiresAt: invite.afterExpiresAt
+                    },
+                    tx
+                );
+                return true;
+            });
+            if (put) restored += 1;
+        } catch (caught) {
+            if (caught instanceof SharingBlockedError) continue;
+            console.error("polaris: a drive invitation remainder could not be restored:", caught);
+            // Dropped, so one that can never be written is not tried every pass.
+            await prisma.driveInvite.updateMany({
+                where: { id: invite.id, afterActions: invite.afterActions },
+                data: NO_REMAINDER
+            });
+        }
+    }
+    return { restored, more: due.length === RESTORE_BATCH };
+}
 /** What the landing page says about one invitation, with the address masked. */
 export interface InviteLanding {
     readonly maskedEmail: string;
@@ -351,7 +554,7 @@ function mask(email: string): string {
 
 /**
  * The invitation a link names as this account may know it, or null. Asked after
- * `claimDriveInvites`. Somebody without the address learns only its masked form,
+ * `claimDriveInvite`. Somebody without the address learns only its masked form,
  * and never whether another account claimed it.
  */
 export async function inviteLanding(

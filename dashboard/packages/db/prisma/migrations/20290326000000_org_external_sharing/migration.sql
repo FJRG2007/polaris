@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS "DriveInvite" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "claimedAt" TIMESTAMP(3),
     "claimedById" UUID,
+    "afterActions" TEXT,
+    "afterFrom" TIMESTAMP(3),
+    "afterExpiresAt" TIMESTAMP(3),
+    "claimedActions" TEXT,
 
     CONSTRAINT "DriveInvite_pkey" PRIMARY KEY ("id")
 );
@@ -27,6 +31,8 @@ CREATE INDEX IF NOT EXISTS "DriveInvite_email_idx" ON "DriveInvite"("email");
 CREATE INDEX IF NOT EXISTS "DriveInvite_lapsesAt_idx" ON "DriveInvite"("lapsesAt");
 
 CREATE INDEX IF NOT EXISTS "DriveInvite_claimedAt_idx" ON "DriveInvite"("claimedAt");
+
+CREATE INDEX IF NOT EXISTS "DriveInvite_afterFrom_idx" ON "DriveInvite"("afterFrom");
 
 DO $$
 BEGIN

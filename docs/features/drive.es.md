@@ -43,8 +43,12 @@ abrió y desde dónde, y se revoca al momento.
   organización, con un rol, una nota y una caducidad. **Invitar por email**
   comparte igual con una dirección que puede no tener cuenta todavía - no se
   envía nada en automático, así que el enlace de la invitación se copia y se
-  entrega a mano; funciona en cuanto inicia sesión con esa dirección
-  confirmada, y nunca dice si esa dirección ya tiene cuenta.
+  entrega a mano. Nada la acepta por la persona - ni iniciar sesión ni
+  confirmar la dirección: funciona cuando abre el enlace con sesión iniciada
+  y esa dirección confirmada, y además ve sus invitaciones abiertas arriba en
+  En común. Quien invita no sabe si la dirección tiene cuenta hasta que se
+  acepta. Aceptar nunca quita acceso que ya tenía, y ninguna acción dura más
+  que la fecha de fin del acceso que la dio.
 - **Envía** un archivo o carpeta a una persona o una organización: una copia
   por defecto, que se queda con quien la envía hasta que se acepta.
 - **Puntos de entrega** para recoger archivos, o texto, de gente sin cuenta.

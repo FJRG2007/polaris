@@ -13,9 +13,10 @@ const OTHER_ORG = "44444444-4444-4444-8444-444444444444";
 
 const listSharedWithMe = vi.fn(async (): Promise<SharedItem[]> => []);
 const listSharedByMe = vi.fn(async (): Promise<SharedItem[]> => []);
+const listOpenInvites = vi.fn(async () => [] as { id: string; name: string; sender: string }[]);
 
 vi.mock("@/lib/session", () => ({ requirePermission: async () => ({ id: "me" }) }));
-vi.mock("@/lib/drive-invites", () => ({ claimDriveInvites: async () => 0 }));
+vi.mock("@/lib/drive-invites", () => ({ listOpenInvites }));
 vi.mock("@/lib/drive-sharing", () => ({ listSharedWithMe, listSharedByMe }));
 vi.mock("../../src/app/(app)/drive/sharing-actions", () => ({ stopSharingAction: vi.fn() }));
 vi.mock("@/lib/i18n/request", async () => {
@@ -55,6 +56,7 @@ async function page(query: Record<string, string> = {}): Promise<string> {
 }
 
 beforeEach(() => {
+    listOpenInvites.mockResolvedValue([]);
     listSharedWithMe.mockResolvedValue([
         item("through-acme", { via: { type: "org", id: ORG, name: "Acme" } }),
         item("to-me")
@@ -85,5 +87,24 @@ describe("the Shared screen", () => {
         const html = await page({ org: OTHER_ORG });
         expect(html).toContain("to-me");
         expect(html).toContain("given-away");
+    });
+
+    it("lists the invitations waiting for the reader above what is shared, each with an Open link", async () => {
+        const id = "55555555-5555-4555-8555-555555555555";
+        listOpenInvites.mockResolvedValue([{ id, name: "Plans", sender: "Ben" }]);
+        const html = await page();
+        expect(html).toContain("Invitations");
+        expect(html).toContain("Plans");
+        expect(html).toContain("From Ben");
+        expect(html).toContain(`href="/drive/invite/${id}"`);
+        expect(html.indexOf("Invitations")).toBeLessThan(html.indexOf("through-acme"));
+    });
+
+    it("shows no invitations block when there are none, or when narrowed to an organization", async () => {
+        expect(await page()).not.toContain("Invitations");
+        listOpenInvites.mockClear();
+        listOpenInvites.mockResolvedValue([{ id: "x", name: "Plans", sender: "Ben" }]);
+        expect(await page({ org: ORG })).not.toContain("Plans");
+        expect(listOpenInvites).not.toHaveBeenCalled();
     });
 });

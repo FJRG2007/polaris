@@ -299,7 +299,7 @@ export async function inviteByEmailAction(
     });
     // Never claimed from here, even when an account already holds the address: the
     // pending row turning into a name would tell the sender whose address it is.
-    // The recipient claims it by opening the link or signing in.
+    // The recipient claims it by opening the link, and nothing else does.
     revalidatePath("/drive/shared");
     return { url: created.url };
 }
