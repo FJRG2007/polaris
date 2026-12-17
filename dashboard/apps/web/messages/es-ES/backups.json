@@ -407,6 +407,7 @@
         "besideSourceMove": "Las copias junto al origen no se pueden mover",
         "moveSameDestination": "Elige otro destino al que mover las copias",
         "alreadyMoving": "Esas copias ya se están moviendo",
+        "alreadyRunning": "Ya se está haciendo una copia de esto",
         "nothingToMove": "Ese destino no tiene copias que mover",
         "lastRestorable": "Eso borraría la última copia que se puede restaurar",
         "stoppedEarly": "Se detuvo antes de terminar"

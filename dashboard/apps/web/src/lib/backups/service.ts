@@ -19,7 +19,7 @@ import { Readable } from "node:stream";
 import type { Prisma } from "@polaris/db";
 import { createReadStream } from "node:fs";
 import { sealArtifact } from "./sealed-copies";
-import { closeAbandonedRuns, holdWork, inBootGrace } from "./runs";
+import { BackupRunningError, closeAbandonedRuns, holdWork, inBootGrace, openRun } from "./runs";
 import { allSources, sourceFor } from "./sources/registry";
 import { createNotification } from "@/lib/notification-service";
 import { REPEAT_WINDOW_MS } from "@/lib/notifications/alert-identity";
@@ -182,36 +182,27 @@ export async function runBackup(
     });
     if (!row) throw new SourceUnavailableError("That protected item no longer exists");
 
-    const job = await prisma.backupJob.create({
-        data: {
-            ownerId: row.ownerId,
-            resourceId: row.id,
-            type: "backup",
-            trigger: options.trigger ?? "manual",
-            status: "running",
-            actorUserId: options.actorUserId ?? null
-        },
-        select: { id: true }
+    const { jobId, pointId } = await openRun({
+        ownerId: row.ownerId,
+        resourceId: row.id,
+        planId: row.planId,
+        trigger: options.trigger ?? "manual",
+        actorUserId: options.actorUserId ?? null
     });
-
-    const point = await prisma.recoveryPoint.create({
-        data: { resourceId: row.id, planId: row.planId, status: "creating" },
-        select: { id: true }
-    });
-    const release = holdWork([job.id, point.id]);
+    const release = holdWork([jobId, pointId]);
 
     try {
         // Before the work as well as after it: this run counts as a failure until
         // it lands something, so one that takes the process down with it is
         // retried later and later instead of on every boot.
         await settleSchedule(row.id);
-        const outcome = await produceAndReplicate(row, point.id);
+        const outcome = await produceAndReplicate(row, pointId);
         await prisma.backupJob.update({
-            where: { id: job.id },
+            where: { id: jobId },
             data: {
                 status: outcome.status === "failed" ? "failed" : "succeeded",
                 finishedAt: new Date(),
-                pointId: point.id,
+                pointId,
                 bytes: BigInt(outcome.sizeBytes),
                 error: outcome.failures.length > 0 ? summarize(outcome.failures) : null
             }
@@ -222,12 +213,12 @@ export async function runBackup(
     } catch (error) {
         const reason = error instanceof Error ? error.message : "The backup failed";
         await prisma.recoveryPoint.update({
-            where: { id: point.id },
+            where: { id: pointId },
             data: { status: "failed", error: reason }
         });
         await prisma.backupJob.update({
-            where: { id: job.id },
-            data: { status: "failed", finishedAt: new Date(), pointId: point.id, error: reason }
+            where: { id: jobId },
+            data: { status: "failed", finishedAt: new Date(), pointId, error: reason }
         });
         await prisma.protectedResource.update({
             where: { id: row.id },
@@ -235,7 +226,7 @@ export async function runBackup(
         });
         await settleSchedule(row.id);
         await notifyFailure(row, {
-            pointId: point.id,
+            pointId,
             status: "failed",
             sizeBytes: 0,
             failures: [{ destination: "the source", reason }],
@@ -705,7 +696,9 @@ export async function sweepDueBackups(now: Date = new Date()): Promise<{
             if (outcome.status === "failed") failed += 1;
             else taken += 1;
             pruned += outcome.pruned;
-        } catch {
+        } catch (error) {
+            // Somebody's own press got there first; the next pass looks again.
+            if (error instanceof BackupRunningError) continue;
             failed += 1;
             // runBackup normally settles the date itself; this covers it
             // having died before it could.

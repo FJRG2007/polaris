@@ -74,3 +74,49 @@ export async function closeAbandonedRuns(now: number = Date.now()): Promise<void
         data: { status: "failed", finishedAt: new Date(now), error: STOPPED_EARLY }
     });
 }
+
+/** Refused because a copy of the same thing is being written. Not a failure. */
+export class BackupRunningError extends Error {
+    constructor() {
+        // i18n-ignore said in the reader's words through refusal-text.ts
+        super("A copy of this is already being made");
+        this.name = "BackupRunningError";
+    }
+}
+
+/**
+ * Open the rows of a run, or refuse when the same thing is already being copied.
+ *
+ * Two presses of "Back up now", or a press and the schedule, would read and
+ * write everything twice at once. The check and the rows are one step under a
+ * lock on the resource, so the second of two starting together sees the first.
+ * A safety copy is never refused: what comes after it needs a copy taken now.
+ */
+export async function openRun(run: {
+    readonly ownerId: string;
+    readonly resourceId: string;
+    readonly planId: string | null;
+    readonly trigger: "manual" | "scheduled" | "pre-restore" | "pre-upgrade";
+    readonly actorUserId: string | null;
+}): Promise<{ jobId: string; pointId: string }> {
+    const { ownerId, resourceId, planId, trigger, actorUserId } = run;
+    return prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.backups.run:${resourceId}`}))`;
+        if (trigger === "manual" || trigger === "scheduled") {
+            const open = await tx.recoveryPoint.findMany({
+                where: { resourceId, status: "creating" },
+                select: { id: true, status: true, createdAt: true }
+            });
+            if (open.some((point) => !isAbandoned(point))) throw new BackupRunningError();
+        }
+        const job = await tx.backupJob.create({
+            data: { ownerId, resourceId, type: "backup", trigger, status: "running", actorUserId },
+            select: { id: true }
+        });
+        const point = await tx.recoveryPoint.create({
+            data: { resourceId, planId, status: "creating" },
+            select: { id: true }
+        });
+        return { jobId: job.id, pointId: point.id };
+    });
+}

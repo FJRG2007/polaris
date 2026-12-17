@@ -358,6 +358,7 @@ function CopyLine({
                                 event.stopPropagation();
                                 onPress(event);
                             }}
+                            // enigma: the press is read in onClick, which knows about shift for a range
                             onChange={() => undefined}
                         />
                     </td>

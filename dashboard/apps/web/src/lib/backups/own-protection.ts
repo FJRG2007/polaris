@@ -13,6 +13,7 @@
  */
 
 import { ensureDefaultDestinations, runBackup } from "./service";
+import { BackupRunningError } from "./runs";
 import { NAS_KINDS } from "./nas-kinds";
 import { buildSelector } from "./schemas";
 import { prisma, VISIBLE_USER } from "@polaris/db";
@@ -254,7 +255,7 @@ export async function runOwnCopy(resourceId: string): Promise<"started" | "faile
     try {
         const outcome = await runBackup(resourceId, { trigger: "manual" });
         return outcome.status === "failed" ? "failed" : "started";
-    } catch {
-        return "failed";
+    } catch (error) {
+        return error instanceof BackupRunningError ? "started" : "failed";
     }
 }

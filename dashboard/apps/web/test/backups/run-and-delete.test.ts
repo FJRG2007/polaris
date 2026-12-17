@@ -130,6 +130,42 @@ beforeEach(async () => {
     });
 });
 
+describe("two runs of the same thing at once", () => {
+    it("refuses the second, and neither the schedule nor a notice calls it a failure", async () => {
+        let finish = (): void => undefined;
+        env.produce = () =>
+            new Promise((_resolve, reject) => {
+                finish = () => reject(new Error("The dump failed"));
+            });
+        const first = runBackup(RESOURCE).catch(() => "ended");
+        await vi.waitFor(() => expect(points()).toHaveLength(1));
+
+        await expect(runBackup(RESOURCE)).rejects.toThrow("already being made");
+        resource().nextDueAt = ago(MIN);
+        expect(await sweepDueBackups()).toMatchObject({ taken: 0, failed: 0 });
+        expect(points()).toHaveLength(1);
+        expect(env.notices).toBe(0);
+
+        const firstFinish = finish;
+        const safety = runBackup(RESOURCE, { trigger: "pre-restore" }).catch(() => "ended");
+        await vi.waitFor(() => expect(points()).toHaveLength(2));
+        await vi.waitFor(() => expect(finish).not.toBe(firstFinish));
+        firstFinish();
+        finish();
+        expect(await Promise.all([first, safety])).toEqual(["ended", "ended"]);
+    });
+
+    it("lets only one of two started together through, and the next one after it", async () => {
+        const ends = await Promise.allSettled([runBackup(RESOURCE), runBackup(RESOURCE)]);
+        expect(ends.map((end) => String((end as PromiseRejectedResult).reason)).sort()).toEqual([
+            "BackupRunningError: A copy of this is already being made",
+            "Error: The dump failed"
+        ]);
+        expect(points()).toHaveLength(1);
+        await expect(runBackup(RESOURCE)).rejects.toThrow("The dump failed");
+    });
+});
+
 describe("a scheduled run that fails", () => {
     it("is not taken again on the next pass, and is told once", async () => {
         await point({ takenAt: ago(90 * DAY) });

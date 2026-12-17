@@ -35,12 +35,12 @@ export const subPathSchema = z
             .replace(/\/{2,}/g, "/")
             .replace(/^\/+|\/+$/g, "")
     )
-    // i18n-ignore the schema's sentences are said in the reader's words by the actions
     .refine((value) => !value.split("/").includes(".."), {
+        // i18n-ignore the schema's sentences are said in the reader's words by the actions
         message: "That path cannot contain '..'"
     })
-    // i18n-ignore
     .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), {
+        // i18n-ignore as above
         message: "That path contains control characters"
     });
 

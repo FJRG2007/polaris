@@ -407,6 +407,7 @@
         "besideSourceMove": "Copies beside the source cannot be moved",
         "moveSameDestination": "Choose a different destination to move the copies to",
         "alreadyMoving": "Those copies are already being moved",
+        "alreadyRunning": "A copy of this is already being made",
         "nothingToMove": "That destination holds no copies to move",
         "lastRestorable": "That would delete the last copy that can be restored",
         "stoppedEarly": "Stopped before it finished"

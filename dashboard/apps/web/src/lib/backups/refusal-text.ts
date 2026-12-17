@@ -48,6 +48,7 @@ const EXACT: Readonly<Record<string, Key>> = {
     "Copies beside the source cannot be moved": "refusals.besideSourceMove",
     "Choose a different destination to move the copies to": "refusals.moveSameDestination",
     "Those copies are already being moved": "refusals.alreadyMoving",
+    "A copy of this is already being made": "refusals.alreadyRunning",
     "That destination holds no copies to move": "refusals.nothingToMove",
     "There is nowhere to keep this server's copies": "refusals.nowhereForServer",
     "That copy was sealed with a passphrase, not a backup key": "refusals.passphraseSealed",

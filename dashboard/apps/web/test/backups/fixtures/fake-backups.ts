@@ -179,8 +179,18 @@ export function createFakeBackups() {
     };
 
     const models: Record<string, ReturnType<typeof model>> = {};
+    /** One transaction at a time, as the lock the real one takes makes them. */
+    let last: Promise<unknown> = Promise.resolve();
+    const own: Row = {
+        $executeRaw: async () => 0,
+        $transaction: (run: (tx: unknown) => Promise<unknown>) => {
+            const mine = last.then(() => run(prisma));
+            last = mine.catch(() => undefined);
+            return mine;
+        }
+    };
     const prisma = new Proxy({} as Record<string, ReturnType<typeof model>>, {
-        get: (_target, name: string) => (models[name] ??= model(name))
+        get: (_target, name: string) => own[name] ?? (models[name] ??= model(name))
     });
     return {
         prisma,
