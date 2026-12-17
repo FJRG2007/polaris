@@ -19,7 +19,11 @@ const { portRoles } = await import("@/lib/router/equipment/port-roles");
 const { WanPanel } = await import("@/app/(app)/router/equipment/wan-panel");
 const actions = await import("@/app/(app)/router/equipment/actions");
 
-afterEach(() => cleanup());
+afterEach(() => {
+    cleanup();
+    // A line left unapplied by one test is offered back to the next.
+    globalThis.localStorage?.clear();
+});
 
 const STATUS = {
     board: "Test Router",

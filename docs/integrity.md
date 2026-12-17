@@ -54,7 +54,7 @@ every script, stylesheet and WebAssembly file the web server can serve from
    branch as `manifests/<build stamp>.json` and `.sigstore.json`.
 
 All three happen before the image is tagged `latest`, so no server can pull a
-build whose manifest is not there yet (docs/bugs/BUG-0330). A client that is told
+build whose manifest is not there yet (docs/bugs/accounts-and-security/BUG-0330). A client that is told
 there is no manifest for a build believes it for a minute, then asks again.
 
 The build stamp is the same opaque value `/api/version` already serves (the first
@@ -94,13 +94,13 @@ names - a made-up build is never a quieter answer than none. Four outcomes:
   offline copy the service worker kept. A quiet notice offers a reload; nothing is
   blocked and nothing reloads by itself, since a form may be half filled in. A
   changed file on such a page is still **Changed** against its own build's
-  manifest (docs/bugs/BUG-0039). The same notice covers a page that was handed
+  manifest (docs/bugs/accounts-and-security/BUG-0039). The same notice covers a page that was handed
   files of two builds while an update runs both containers behind the edge: a
   file its own build does not list counts as genuine only when a build this
   server answered `/api/version` with lately (the last few, kept per server for
   the browser session) lists it with exactly that digest. A listed file with
   other bytes, or one no recent build has, is still **Changed**
-  (docs/bugs/BUG-0282).
+  (docs/bugs/accounts-and-security/BUG-0282).
 
 The check runs on Chromium browsers (`dashboard/apps/extension/src/entrypoints/integrity.ts`,
 registered on every saved server). Firefox's manifest v2 build cannot register a

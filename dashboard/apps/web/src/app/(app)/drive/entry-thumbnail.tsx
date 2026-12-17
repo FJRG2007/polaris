@@ -32,6 +32,18 @@
 
 import { cn } from "@polaris/ui";
 import { useEffect, useRef, useState } from "react";
+import { readStoredStill, storableStill, writeStoredStill } from "@/lib/drive/still-store";
+import { ENCRYPTED_SOURCE } from "./types";
+import {
+    cachedStill,
+    encodeStill,
+    loseInterest,
+    pictureArrived,
+    rememberPicture,
+    stillFailed,
+    stillFor,
+    stillKey
+} from "@/lib/drive/video-still";
 
 /** How far ahead of the viewport a tile starts asking. Roughly one screen, so
  *  the picture is usually there by the time somebody scrolls to it, and a fast
@@ -41,6 +53,97 @@ const LOOKAHEAD = "300px";
 /** How big a still taken out of a video is kept. The tile is small, and a
  *  full-size frame would be held in memory once per file in the folder. */
 const STILL_EDGE = 320;
+
+/** How long a clip may take to give up one frame before the tile keeps its
+ *  icon, so a file that never answers cannot hold a drawing slot for good. */
+const FRAME_TIMEOUT_MS = 20_000;
+
+/**
+ * Take one frame out of a video and let the video go.
+ *
+ * Not a `<video>` left on the tile. A media element is a page subresource:
+ * a folder of clips left the browser showing its loading state - the busy
+ * cursor and the spinning tab - for as long as any of them were still
+ * settling, and each one held a connection and a decoder while it did. So
+ * the element is made here, never rendered, asked for one frame, drawn onto
+ * a canvas and torn down, and what is returned is a still.
+ *
+ * Same-origin, so the canvas is not tainted and can be read back. A format
+ * the browser cannot open, or one that does not answer, gives null and the tile
+ * keeps its icon, which is the same outcome as a picture the server could not
+ * draw.
+ */
+function drawFrame(source: string): Promise<string | null> {
+    return new Promise((resolve) => {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = "metadata";
+        video.crossOrigin = "use-credentials";
+        let finished = false;
+        const finish = (still: string | null) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            video.removeAttribute("src");
+            video.load();
+            resolve(still);
+        };
+        const timer = setTimeout(() => finish(null), FRAME_TIMEOUT_MS);
+        video.addEventListener(
+            "seeked",
+            () => {
+                const canvas = document.createElement("canvas");
+                // The tile is small, and a full-size frame would be held in
+                // memory once per file in the folder.
+                const scale = Math.min(1, STILL_EDGE / Math.max(video.videoWidth || 1, 1));
+                canvas.width = Math.max(1, Math.round((video.videoWidth || 1) * scale));
+                canvas.height = Math.max(1, Math.round((video.videoHeight || 1) * scale));
+                try {
+                    canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    finish(encodeStill(canvas));
+                } catch {
+                    // A frame that cannot be read is a tile that keeps its icon.
+                    finish(null);
+                }
+            },
+            { once: true }
+        );
+        video.addEventListener("error", () => finish(null), { once: true });
+        // A tenth of a second in rather than the very first frame, which in most
+        // recordings is black. Seeking is what makes the browser fetch only the
+        // part it needs, since the download route honors Range.
+        video.addEventListener(
+            "loadedmetadata",
+            () => {
+                video.currentTime = Math.min(0.1, video.duration || 0.1);
+            },
+            { once: true }
+        );
+        video.src = source;
+    });
+}
+
+/**
+ * Whether a frame of this file may be kept on the device.
+ *
+ * Asked of the server, because a tile cannot tell whether a folder sits under an
+ * access lock: one byte of the file is read with the same purpose the frame was,
+ * and the route says so in a header when the path is gated. A refusal, a failure
+ * or no answer all mean no.
+ */
+async function mayKeep(source: string): Promise<boolean> {
+    try {
+        const answer = await fetch(source, {
+            headers: { range: "bytes=0-0" },
+            credentials: "same-origin"
+        });
+        await answer.body?.cancel();
+        return answer.ok && answer.headers.get("x-polaris-gated") !== "1";
+    } catch {
+        return false;
+    }
+}
 
 /** Where a tile's picture comes from: the drawn thumbnail, and the file itself
  *  for a video the browser takes a frame out of. Drive's own routes by default;
@@ -94,88 +197,65 @@ export function EntryThumbnail({
     readonly children: React.ReactNode;
 }) {
     const holder = useRef<HTMLSpanElement>(null);
-    const [asked, setAsked] = useState(false);
-    const [drawn, setDrawn] = useState(false);
-    /** The frame taken out of a video, once, as a still. Null for everything
-     *  else and until it has been taken. */
-    const [frame, setFrame] = useState<string | null>(null);
-
-    useEffect(() => {
-        // A new file in the same tile is a new question.
-        setAsked(false);
-        setDrawn(false);
-        setFrame(null);
-    }, [connectionId, path, version]);
-
     // The file itself for a video, which is seeked and read a frame at a time,
     // and the picture the server drew for everything else.
     const from = urls ?? driveThumbnailUrls(connectionId, path, version);
     const source = moving ? from.video : from.picture;
+    const shared = Boolean(urls);
+    /** What a drawn frame is kept under: where it is read from and which
+     *  version of the file that is. Null for everything that is not a video. */
+    const frameId = moving ? stillKey(source, version) : null;
+    const returning = !moving && pictureArrived(source);
+    const [asked, setAsked] = useState(returning);
+    const [drawn, setDrawn] = useState(returning);
+    /** The frame taken out of a video, as a still. Null for everything else and
+     *  until it has been taken - and already there on the first render when the
+     *  grid has been drawn before, so coming back to a folder paints its videos
+     *  with no icon in between. */
+    const [frame, setFrame] = useState<string | null>(() =>
+        frameId ? cachedStill(frameId) : null
+    );
+    /** The file this state was last made for, so a render for the same file does
+     *  not throw away what it holds. */
+    const identity = `${connectionId}|${path}|${version}|${source}`;
+    const [seen, setSeen] = useState(identity);
+    if (seen !== identity) {
+        // A new file in the same tile is a new question - answered at once if the
+        // frame is already held.
+        setSeen(identity);
+        setAsked(returning);
+        setDrawn(returning);
+        setFrame(frameId ? cachedStill(frameId) : null);
+    }
 
-    /**
-     * Take one frame out of a video and let the video go.
-     *
-     * Not a `<video>` left on the tile. A media element is a page subresource:
-     * a folder of clips left the browser showing its loading state - the busy
-     * cursor and the spinning tab - for as long as any of them were still
-     * settling, and each one held a connection and a decoder while it did. So
-     * the element is made here, never rendered, asked for one frame, drawn onto
-     * a canvas and torn down, and what stays on the tile is a still.
-     *
-     * Same-origin, so the canvas is not tainted and can be read back. A format
-     * the browser cannot open fires `error` and the tile keeps its icon, which
-     * is the same outcome as a picture the server could not draw.
-     */
+    // Ask for the frame once the tile is near the screen, unless it is already
+    // held or was tried a moment ago and could not be drawn. Shared with any
+    // other tile asking for the same file, and bounded - see `video-still`.
     useEffect(() => {
-        if (!asked || !moving) return;
+        if (!asked || !frameId || frame || stillFailed(frameId)) return;
         let live = true;
-        const video = document.createElement("video");
-        video.muted = true;
-        video.playsInline = true;
-        video.preload = "metadata";
-        video.crossOrigin = "use-credentials";
-        const done = () => {
-            video.removeAttribute("src");
-            video.load();
-        };
-        const take = () => {
-            if (!live) return done();
-            const canvas = document.createElement("canvas");
-            // The tile is small, and a full-size frame would be held in memory
-            // once per file in the folder.
-            const scale = Math.min(1, STILL_EDGE / Math.max(video.videoWidth || 1, 1));
-            canvas.width = Math.max(1, Math.round((video.videoWidth || 1) * scale));
-            canvas.height = Math.max(1, Math.round((video.videoHeight || 1) * scale));
-            try {
-                canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
-                const still = canvas.toDataURL("image/webp", 0.7);
-                if (live) setFrame(still);
-            } catch {
-                // A frame that cannot be read is a tile that keeps its icon.
-            }
-            done();
-        };
-        video.addEventListener("seeked", take, { once: true });
-        video.addEventListener("error", done, { once: true });
-        // A tenth of a second in rather than the very first frame, which in most
-        // recordings is black. Seeking is what makes the browser fetch only the
-        // part it needs, since the download route honors Range.
-        video.addEventListener(
-            "loadedmetadata",
-            () => {
-                if (!live) return done();
-                video.currentTime = Math.min(0.1, video.duration || 0.1);
-            },
-            { once: true }
-        );
-        video.src = source;
+        // On the device only for the signed-in reader's own drives: a public
+        // share's frames stay in memory, and an encrypted drive's are never
+        // written anywhere.
+        const store =
+            shared || connectionId === ENCRYPTED_SOURCE
+                ? undefined
+                : {
+                      read: () => readStoredStill(frameId),
+                      write: async (still: string) => {
+                          if (storableStill(still) && (await mayKeep(source))) {
+                              await writeStoredStill(frameId, still);
+                          }
+                      }
+                  };
+        void stillFor(frameId, () => drawFrame(source), store).then((still) => {
+            if (live && still) setFrame(still);
+        });
         return () => {
             live = false;
-            done();
+            loseInterest(frameId);
         };
-        // `source` is derived from these and nothing else.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [asked, moving, connectionId, path, version, source]);
+    }, [asked, frameId, frame, source, shared, connectionId]);
 
     useEffect(() => {
         if (asked) return;
@@ -225,7 +305,10 @@ export function EntryThumbnail({
                     // Marks a picture that has not arrived, for the preview
                     // that grows out of the tile and must not grow out of it.
                     data-pending={drawn ? undefined : ""}
-                    onLoad={() => setDrawn(true)}
+                    onLoad={() => {
+                        rememberPicture(source);
+                        setDrawn(true);
+                    }}
                     // A file that cannot be drawn answers 404, which is not an
                     // error: it is how a tile is told to keep its icon.
                     onError={() => setDrawn(false)}

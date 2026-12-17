@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from "node:fs";
  * built by a matrix whose every job published the release as it finished, so
  * `terminal-v0.2026.11.29.23.49.oss_00` was the newest release on the Downloads
  * page and in the in-app updater with no Windows installer on it
- * (docs/bugs/BUG-0135). These hold the order: draft, upload everything, check,
+ * (docs/bugs/terminal-and-remote-desktops/BUG-0135). These hold the order: draft, upload everything, check,
  * publish - and never from inside a matrix.
  */
 

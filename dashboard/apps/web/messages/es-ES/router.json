@@ -379,7 +379,11 @@
             "clientProtected": "Es el router, un punto de acceso o la máquina donde corre Polaris. Bloquearlo o frenarlo dejaría la red sin servicio.",
             "clientAlreadyFixed": "Este dispositivo ya tiene una dirección fija puesta en el propio router, que Polaris no toca.",
             "clientRefused": "Esa dirección fija no es válida para su red. Revisa la lista de redes.",
-            "clientTooMany": "Ya hay demasiados dispositivos bloqueados o limitados. Libera alguno antes."
+            "clientTooMany": "Ya hay demasiados dispositivos bloqueados o limitados. Libera alguno antes.",
+            "clientSelf": "Es el dispositivo que usas. Confirma antes para dejarlo sin red.",
+            "policyMissing": "Esa política ya no existe. Recarga e inténtalo de nuevo.",
+            "policyTooMany": "Ya hay demasiadas políticas. Elimina una antes.",
+            "policyName": "Otra política ya tiene ese nombre."
         },
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador de puntos de acceso.",
         "networkTitle": "Red",
@@ -727,7 +731,6 @@
         "notConnected": "Sin conexión",
         "lastSeen": "Visto {when}",
         "neverSeen": "Nunca visto",
-        "showMore": "Mostrar más",
         "refresh": "Actualizar",
         "refreshing": "Actualizando",
         "empty": "Sin dispositivos",
@@ -760,7 +763,7 @@
             "fixedReleased": "La dirección vuelve a ser libre",
             "fixedHint": "El router le dará siempre su dirección actual.",
             "limitTitle": "Límite de velocidad del equipo",
-            "limitHint": "Limita este dispositivo en su dirección actual. Si la dirección puede cambiar, fíjala antes para que el límite lo siga.",
+            "limitHint": "Limita este dispositivo en su dirección actual. Si la dirección puede cambiar, fíjala antes para que el límite lo siga. Solo para IPv4.",
             "down": "Bajada (Mbps)",
             "up": "Subida (Mbps)",
             "limitApply": "Aplicar límite",
@@ -798,10 +801,126 @@
             "firstSeen": "Primera vez",
             "lastSeenLabel": "Última vez",
             "now": "Ahora",
-            "never": "-"
+            "never": "-",
+            "type": "Tipo",
+            "basis": {
+                "class": "Deducido de lo que anuncia al router",
+                "name": "Deducido de su nombre",
+                "maker": "Deducido de su fabricante"
+            },
+            "dhcpClass": "Clase DHCP",
+            "addresses": "Direcciones",
+            "interface": "Interfaz",
+            "dhcpServer": "Servidor DHCP",
+            "leaseEnds": "Concesión",
+            "leaseNever": "No caduca",
+            "leaseIn": "Termina en {when}",
+            "note": "Nota en el router"
         },
         "errors": {
             "read": "No se pudieron leer los dispositivos. Vuelve a intentarlo."
+        },
+        "thisDevice": "Este equipo",
+        "restrictedBadge": "Restringido",
+        "updated": "Leído",
+        "kind": {
+            "computer": "Ordenador",
+            "phone": "Teléfono",
+            "tablet": "Tableta",
+            "tv": "TV",
+            "printer": "Impresora",
+            "console": "Consola",
+            "camera": "Cámara",
+            "speaker": "Altavoz",
+            "network": "Equipo de red",
+            "server": "Servidor",
+            "iot": "Equipo smart",
+            "unknown": "Sin identificar"
+        },
+        "self": {
+            "title": "Es el dispositivo que usas",
+            "blockBody": "Bloquearlo te deja sin red, y sin Polaris si lo abres a través de este router. Sigue solo si puedes deshacerlo desde otro sitio.",
+            "restrictBody": "Esta restricción afecta al dispositivo que usas ahora. Puedes perder la conexión mientras esté activa.",
+            "confirm": "Aplicar igual"
+        },
+        "access": {
+            "title": "Acceso",
+            "policy": "Política",
+            "policyHint": "Una política da a varios dispositivos la misma restricción y límite de velocidad.",
+            "policyNone": "Sin política",
+            "policyManage": "Políticas",
+            "policyApplied": "Política aplicada",
+            "policyCleared": "Política quitada",
+            "byPolicy": "La política {name} también se aplica. Gana la restricción más estricta; un límite propio sustituye al de la política.",
+            "scope": "Restringir",
+            "scopes": {
+                "none": "Nada",
+                "internet": "Acceso a internet",
+                "destinations": "Direcciones concretas",
+                "everything": "Todo acceso a la red"
+            },
+            "scopeHints": {
+                "internet": "Sin internet. La red local sigue funcionando.",
+                "destinations": "No llega a las direcciones de abajo. Todo lo demás funciona.",
+                "everything": "No alcanza nada a través del router, como un bloqueo que admite horario."
+            },
+            "destinations": "Direcciones a bloquear",
+            "destinationsHint": "Direcciones o rangos IPv4, hasta 8, una por línea. El tráfico IPv6 no coincide.",
+            "scheduled": "Solo en ciertas horas",
+            "days": "Días",
+            "dayNames": {
+                "mon": "Lun",
+                "tue": "Mar",
+                "wed": "Mié",
+                "thu": "Jue",
+                "fri": "Vie",
+                "sat": "Sáb",
+                "sun": "Dom"
+            },
+            "from": "Desde",
+            "to": "Hasta",
+            "scheduleHint": "Usa el reloj del router. Una hora final anterior a la inicial pasa de medianoche.",
+            "window": "{from} a {to}, {days}",
+            "everyDay": "a diario",
+            "errors": {
+                "badDestination": "Usa una IPv4 como 203.0.113.7 o un rango como 203.0.113.0/24.",
+                "tooManyDestinations": "Hasta 8 direcciones.",
+                "badDays": "Elige al menos un día.",
+                "badTime": "Inicio y fin deben diferir."
+            },
+            "apply": "Aplicar",
+            "applied": "Restricción aplicada",
+            "removed": "Restricción quitada",
+            "remove": "Quitar restricción"
+        },
+        "policies": {
+            "changeTitle": "¿Cambiar {name}?",
+            "changeBody": "Todos sus dispositivos siguen el cambio.",
+            "changeBodyCut": "Todos sus dispositivos siguen el cambio, también este si es miembro. Podrías perder la conexión.",
+            "capCeiling": "Límites de velocidad: {used} de {max} dispositivos.",
+            "open": "Políticas",
+            "title": "Políticas",
+            "intro": "Una política es una restricción y un límite de velocidad que das a varios dispositivos de una vez. Cámbiala una vez y todos la siguen.",
+            "new": "Crear una política",
+            "name": "Nombre",
+            "namePlaceholder": "Niños, Invitados, Cámaras",
+            "members": "{count, plural, one {# dispositivo} other {# dispositivos}}",
+            "summary": {
+                "internet": "Sin internet",
+                "everything": "Sin acceso a la red",
+                "destinations": "{count, plural, one {# dirección bloqueada} other {# direcciones bloqueadas}}"
+            },
+            "limitTitle": "Límite de cada dispositivo",
+            "limitHint": "Cada dispositivo tiene este límite para sí y lo mantiene si cambia de dirección. Solo para IPv4.",
+            "nothing": "Sin restricción",
+            "empty": "Aún no hay políticas. Crea una para dar las mismas reglas a varios dispositivos.",
+            "save": "Guardar política",
+            "cancel": "Cancelar",
+            "saved": "Guardada",
+            "delete": "Eliminar esta política",
+            "deleteTitle": "¿Eliminar {name}?",
+            "deleteBody": "{count, plural, one {# dispositivo pierde} other {# dispositivos pierden}} su restricción y límite de velocidad.",
+            "deleted": "Política eliminada"
         }
     },
     "portal": {

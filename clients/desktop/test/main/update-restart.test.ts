@@ -1,6 +1,6 @@
 /**
  * The restart into an installed update opens the app again on every path
- * (docs/bugs/BUG-0129, BUG-0130, BUG-0131): on Windows it is asked of Squirrel's
+ * (docs/bugs/desktop-and-clients/BUG-0129, BUG-0130, BUG-0131): on Windows it is asked of Squirrel's
  * Update.exe directly, so a newer download still in flight cannot refuse it the
  * way Electron's `quitAndInstall()` does; the installer fallback runs without
  * `--silent`, which would leave the app closed; and each step leaves a line in

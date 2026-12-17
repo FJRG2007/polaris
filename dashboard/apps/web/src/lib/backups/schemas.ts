@@ -35,10 +35,14 @@ export const subPathSchema = z
             .replace(/\/{2,}/g, "/")
             .replace(/^\/+|\/+$/g, "")
     )
-    // i18n-ignore the schema's sentences are said in the reader's words by the actions
-    .refine((value) => !value.split("/").includes(".."), { message: "That path cannot contain '..'" })
-    // i18n-ignore
-    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), { message: "That path contains control characters" });
+    .refine((value) => !value.split("/").includes(".."), {
+        // i18n-ignore the schema's sentences are said in the reader's words by the actions
+        message: "That path cannot contain '..'"
+    })
+    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), {
+        // i18n-ignore as above
+        message: "That path contains control characters"
+    });
 
 /**
  * The normalized identity of a protected thing.
@@ -83,7 +87,7 @@ const coreTargetSchema = z.discriminatedUnion("kind", [
         kind: z.literal("nas-path"),
         connectionId: z.string().uuid(),
         path: subPathSchema
-    }),
+    })
 ]);
 
 /** Something an installed app keeps for one of its installs - a game world -
@@ -154,9 +158,14 @@ export const destinationSchema = z.discriminatedUnion("kind", [
         hostId: z.string().uuid(),
         // An absolute path on the machine, which is what somebody means when they
         // say where on a server the copies should go.
-        basePath: z.string().trim().min(1).max(1024).refine((value) => !value.includes(".."), {
-            message: "That path cannot contain '..'" // i18n-ignore said by the actions
-        })
+        basePath: z
+            .string()
+            .trim()
+            .min(1)
+            .max(1024)
+            .refine((value) => !value.includes(".."), {
+                message: "That path cannot contain '..'" // i18n-ignore said by the actions
+            })
     })
 ]);
 
@@ -176,6 +185,68 @@ export const listResourcesSchema = z.object({
 });
 
 export type ListResourcesInput = z.infer<typeof listResourcesSchema>;
+
+/** The cuts the copies table offers over one resource's history. */
+export const POINT_FILTERS = ["all", "restorable", "partial", "failed", "kept"] as const;
+
+/**
+ * Where a page of copies ended: the last row's value in the column it is sorted
+ * by, and its id. Carried by value so the list goes on when that row is gone.
+ */
+const pointCursorSchema = z.object({ v: z.string().max(40).nullable(), id: z.string().uuid() });
+
+export function encodePointCursor(value: Date | bigint | null, id: string): string {
+    const v = value instanceof Date ? value.toISOString() : (value?.toString() ?? null);
+    return JSON.stringify({ v, id });
+}
+
+/** Undefined for anything that is not a cursor this module wrote for that column. */
+function decodePointCursor(
+    raw: string,
+    sort: "takenAt" | "sizeBytes" | "expiresAt"
+): { value: Date | bigint | null; id: string } | undefined {
+    try {
+        const { v, id } = pointCursorSchema.parse(JSON.parse(raw));
+        if (v === null) return sort === "expiresAt" ? { value: null, id } : undefined;
+        if (sort === "sizeBytes") return { value: BigInt(v), id };
+        return { value: z.coerce.date().parse(v), id };
+    } catch {
+        return undefined;
+    }
+}
+
+/** What the copies table asks for when it lists one resource's copies. */
+export const listPointsSchema = z
+    .object({
+        resourceId: z.string().uuid(),
+        query: z.string().trim().max(120).default(""),
+        filter: z.enum(POINT_FILTERS).default("all"),
+        cursor: z.string().max(200).nullable().default(null),
+        limit: z.number().int().min(1).max(200).default(50),
+        sort: z.enum(["takenAt", "sizeBytes", "expiresAt"]).default("takenAt"),
+        direction: z.enum(["asc", "desc"]).default("desc")
+    })
+    .transform((input, context) => {
+        if (input.cursor === null) return { ...input, cursor: null };
+        const cursor = decodePointCursor(input.cursor, input.sort);
+        if (cursor) return { ...input, cursor };
+        context.addIssue({ code: "custom", path: ["cursor"] });
+        return z.NEVER;
+    });
+
+export type ListPointsInput = z.infer<typeof listPointsSchema>;
+
+/** More than anybody scrolls to, and still one query's worth of ids. */
+const MAX_POINTS_PER_DELETE = 10_000;
+
+/** Deleting copies in bulk. The last restorable copy needs `acknowledgeLast`. */
+export const deletePointsSchema = z.object({
+    resourceId: z.string().uuid(),
+    pointIds: z.array(z.string().uuid()).min(1).max(MAX_POINTS_PER_DELETE),
+    acknowledgeLast: z.boolean().default(false)
+});
+
+export type DeletePointsInput = z.infer<typeof deletePointsSchema>;
 
 export const restoreSchema = z.object({
     copyId: z.string().uuid(),

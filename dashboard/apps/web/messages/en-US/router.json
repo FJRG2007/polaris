@@ -379,7 +379,11 @@
             "clientProtected": "This is the router, an access point or the machine Polaris runs on. Blocking or slowing it would cut the network off.",
             "clientAlreadyFixed": "This device already has a fixed address set on the router itself, which Polaris leaves as it is.",
             "clientRefused": "That fixed address is not valid for its network. Check the networks list.",
-            "clientTooMany": "There are too many blocked or limited devices already. Free one first."
+            "clientTooMany": "There are too many blocked or limited devices already. Free one first.",
+            "clientSelf": "This is the device you are using. Confirm first to cut it off.",
+            "policyMissing": "That policy no longer exists. Reload and try again.",
+            "policyTooMany": "There are too many policies already. Delete one first.",
+            "policyName": "Another policy already has that name."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -727,7 +731,6 @@
         "notConnected": "Not connected",
         "lastSeen": "Last seen {when}",
         "neverSeen": "Never seen",
-        "showMore": "Show more",
         "refresh": "Refresh",
         "refreshing": "Refreshing",
         "empty": "No devices yet",
@@ -760,7 +763,7 @@
             "fixedReleased": "The address is free again",
             "fixedHint": "The router will always give this device its current address.",
             "limitTitle": "Speed limit for this device",
-            "limitHint": "Caps this device at its current address. If the address can change, fix it first so the limit follows the device.",
+            "limitHint": "Caps this device at its current address. If the address can change, fix it first so the limit follows the device. Applies to IPv4 only.",
             "down": "Download (Mbps)",
             "up": "Upload (Mbps)",
             "limitApply": "Apply limit",
@@ -798,10 +801,126 @@
             "firstSeen": "First seen",
             "lastSeenLabel": "Last seen",
             "now": "Now",
-            "never": "-"
+            "never": "-",
+            "type": "Type",
+            "basis": {
+                "class": "Guessed from what it announces to the router",
+                "name": "Guessed from its name",
+                "maker": "Guessed from its maker"
+            },
+            "dhcpClass": "DHCP vendor class",
+            "addresses": "All addresses",
+            "interface": "Interface",
+            "dhcpServer": "DHCP server",
+            "leaseEnds": "Address lease",
+            "leaseNever": "Does not expire",
+            "leaseIn": "Ends in {when}",
+            "note": "Note on the router"
         },
         "errors": {
             "read": "The devices could not be read. Try again."
+        },
+        "thisDevice": "This device",
+        "restrictedBadge": "Restricted",
+        "updated": "Updated",
+        "kind": {
+            "computer": "Computer",
+            "phone": "Phone",
+            "tablet": "Tablet",
+            "tv": "TV",
+            "printer": "Printer",
+            "console": "Game console",
+            "camera": "Camera",
+            "speaker": "Speaker",
+            "network": "Network device",
+            "server": "Server",
+            "iot": "Smart device",
+            "unknown": "Unknown device"
+        },
+        "self": {
+            "title": "This is the device you are using",
+            "blockBody": "Blocking it cuts you off from the network, and Polaris with it if it is reached through this router. Only continue if you can undo it from somewhere else.",
+            "restrictBody": "This restriction applies to the device you are using right now. You may lose your connection while it is active.",
+            "confirm": "Apply anyway"
+        },
+        "access": {
+            "title": "Access",
+            "policy": "Policy",
+            "policyHint": "A policy gives several devices the same restriction and speed limit.",
+            "policyNone": "No policy",
+            "policyManage": "Policies",
+            "policyApplied": "Policy applied",
+            "policyCleared": "Policy removed",
+            "byPolicy": "The policy {name} applies too. The stricter restriction wins, and a limit set here replaces the policy's.",
+            "scope": "Restrict",
+            "scopes": {
+                "none": "Nothing",
+                "internet": "Internet access",
+                "destinations": "Specific addresses",
+                "everything": "All network access"
+            },
+            "scopeHints": {
+                "internet": "No internet. The local network still works.",
+                "destinations": "The addresses below cannot be reached. Everything else works.",
+                "everything": "Nothing is reached through the router, like a block that can follow a schedule."
+            },
+            "destinations": "Addresses to block",
+            "destinationsHint": "IPv4 addresses or ranges, up to 8, one per line. Traffic over IPv6 is not matched.",
+            "scheduled": "Only at certain times",
+            "days": "Days",
+            "dayNames": {
+                "mon": "Mon",
+                "tue": "Tue",
+                "wed": "Wed",
+                "thu": "Thu",
+                "fri": "Fri",
+                "sat": "Sat",
+                "sun": "Sun"
+            },
+            "from": "From",
+            "to": "Until",
+            "scheduleHint": "Uses the router's clock. An end time before the start runs past midnight.",
+            "window": "{from} to {to}, {days}",
+            "everyDay": "every day",
+            "errors": {
+                "badDestination": "Use an IPv4 address like 203.0.113.7 or a range like 203.0.113.0/24.",
+                "tooManyDestinations": "Up to 8 addresses.",
+                "badDays": "Pick at least one day.",
+                "badTime": "Start and end must differ."
+            },
+            "apply": "Apply",
+            "applied": "Restriction applied",
+            "removed": "Restriction removed",
+            "remove": "Remove restriction"
+        },
+        "policies": {
+            "changeTitle": "Change {name}?",
+            "changeBody": "Every device in it follows the change.",
+            "changeBodyCut": "Every device in it follows the change, this one included if it is a member. You may lose your connection.",
+            "capCeiling": "Speed limits: {used} of {max} devices.",
+            "open": "Policies",
+            "title": "Device policies",
+            "intro": "A policy is a restriction and a speed limit you give to devices in one step. Change it once and every device in it follows.",
+            "new": "Create a policy",
+            "name": "Name",
+            "namePlaceholder": "Kids, Guests, Cameras",
+            "members": "{count, plural, one {# device} other {# devices}}",
+            "summary": {
+                "internet": "No internet",
+                "everything": "No network access",
+                "destinations": "{count, plural, one {# address blocked} other {# addresses blocked}}"
+            },
+            "limitTitle": "Speed limit for each device",
+            "limitHint": "Each device gets this limit for itself and keeps it if its address changes. Applies to IPv4 only.",
+            "nothing": "No restriction",
+            "empty": "No policies yet. Make one to give several devices the same rules.",
+            "save": "Save the policy",
+            "cancel": "Cancel",
+            "saved": "Saved",
+            "delete": "Delete this policy",
+            "deleteTitle": "Delete {name}?",
+            "deleteBody": "{count, plural, one {# device loses} other {# devices lose}} its restriction and speed limit.",
+            "deleted": "The policy was deleted"
         }
     },
     "portal": {

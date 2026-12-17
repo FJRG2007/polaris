@@ -92,7 +92,11 @@ async function adoptPolarisDumps(ownerId: string): Promise<number> {
     let adopted = 0;
     for (const name of dumps) {
         const existing = await prisma.recoveryPointCopy.findFirst({
-            where: { destinationId: destination.id, path: name, point: { resourceId: resource.id } },
+            where: {
+                destinationId: destination.id,
+                path: name,
+                point: { resourceId: resource.id }
+            },
             select: { id: true }
         });
         if (existing) continue;
@@ -107,7 +111,11 @@ async function adoptPolarisDumps(ownerId: string): Promise<number> {
                 takenAt,
                 status: "available",
                 sizeBytes: BigInt(info.size),
-                metadata: JSON.stringify({ format: "polaris-backup", adopted: true, fileName: name }),
+                metadata: JSON.stringify({
+                    format: "polaris-backup",
+                    adopted: true,
+                    fileName: name
+                }),
                 copies: {
                     create: {
                         destinationId: destination.id,
@@ -146,7 +154,7 @@ function timestampFromName(name: string): Date | null {
  * App boundary: a one-time carry-over of rows written before backups moved
  * into this engine, keyed by the kind those rows were stored under. It runs
  * once per owner behind a marker and names no app behavior, so it stays in
- * core (docs/bugs/BUG-0231).
+ * core (docs/bugs/dashboard/BUG-0231).
  */
 async function adoptWorldPolicies(ownerId: string): Promise<number> {
     const installs = await prisma.installedApp.findMany({
@@ -169,8 +177,10 @@ async function adoptWorldPolicies(ownerId: string): Promise<number> {
         if (typeof legacy !== "object" || legacy === null || Array.isArray(legacy)) continue;
         const held = legacy as Record<string, unknown>;
         const every: BackupEvery = isBackupEvery(held.every) ? held.every : "off";
-        const keepLast = typeof held.keepLast === "number" ? Math.max(0, Math.floor(held.keepLast)) : 7;
-        const maxBytes = typeof held.maxBytes === "number" ? Math.max(0, Math.floor(held.maxBytes)) : 0;
+        const keepLast =
+            typeof held.keepLast === "number" ? Math.max(0, Math.floor(held.keepLast)) : 7;
+        const maxBytes =
+            typeof held.maxBytes === "number" ? Math.max(0, Math.floor(held.maxBytes)) : 0;
         const notify = typeof held.notifyOnFailure === "boolean" ? held.notifyOnFailure : true;
 
         let planId: string | null = null;
