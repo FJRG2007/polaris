@@ -20,7 +20,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { tables, world } = harness;
 
 vi.mock("@polaris/db", async () => (await import("./harness")).dbModule());
-vi.mock("@/lib/session-risk/engine", async () => (await import("./harness")).engineModule());
+type Engine = typeof import("@/lib/session-risk/engine");
+vi.mock("@/lib/session-risk/engine", async () => {
+    const { engineModule, world: w } = await import("./harness");
+    const fake = engineModule();
+    const real = () => vi.importActual<Engine>("@/lib/session-risk/engine");
+    return {
+        ...fake,
+        standingCeiling: async (...input: Parameters<Engine["standingCeiling"]>) =>
+            (await real()).standingCeiling(...input),
+        judgeSessionRisk: async (...input: Parameters<Engine["judgeSessionRisk"]>) =>
+            w.realRisk ? (await real()).judgeSessionRisk(...input) : fake.judgeSessionRisk()
+    };
+});
 vi.mock("@/lib/audit-service", async () => {
     const { world: w } = await import("./harness");
     return {
@@ -662,6 +674,78 @@ describe("new devices", () => {
         expect(await visit(guard, tablet)).toBe("ok");
         expect(tables.risks.get(known.session!.sessionId)!.ceilingMinutes).toBeNull();
         expect(tables.risks.get(tablet.session!.sessionId)!.ceilingMinutes).toBe(60);
+    });
+});
+
+describe("a length cut by signals noticed in use", () => {
+    const DAY = 24 * HOUR;
+    const DAY_MINUTES = 24 * 60;
+
+    async function cutSession(guard: Guard, deviceState: string, signInReasons: unknown[] = []) {
+        const laptop = signIn(browser("laptop"));
+        expect(await visit(guard, laptop)).toBe("ok");
+        Object.assign(tables.risks.get(laptop.session!.sessionId)!, {
+            rotorIssued: 0,
+            rotorSeen: 0,
+            keyId: null,
+            dbscId: null,
+            level: "high",
+            deviceState,
+            ceilingMinutes: DAY_MINUTES,
+            policyReasons: ["high-risk"],
+            addressTrail: [],
+            reasons: [
+                ...signInReasons,
+                { code: "fingerprint-drift", weight: 30 },
+                { code: "concurrent-use", weight: 30 }
+            ]
+        });
+        world.realRisk = true;
+        return laptop;
+    }
+    const expired = () =>
+        world.audits.filter((entry) => entry.action === "account.session.expired");
+    const newDevice = [{ code: "new-device", weight: 15 }];
+
+    it("is given back on the first request after it had already passed", async () => {
+        const { guard } = await load(false);
+        const laptop = await cutSession(guard, "known");
+        advance(3 * DAY);
+        expect(await visit(guard, laptop)).toBe("ok");
+        expect(tables.risks.get(laptop.session!.sessionId)!.ceilingMinutes).toBeNull();
+        expect(expired()).toEqual([]);
+    });
+
+    it("goes back to a new device's own length, and still ends there", async () => {
+        const { guard } = await load(false);
+        const laptop = await cutSession(guard, "new", newDevice);
+        advance(3 * DAY);
+        expect(await visit(guard, laptop)).toBe("ok");
+        expect(tables.risks.get(laptop.session!.sessionId)!.ceilingMinutes).toBe(7 * DAY_MINUTES);
+        advance(4 * DAY);
+        expect(await visit(guard, laptop)).toBe("/oauth/login?expired=1");
+        expect(expired()).toHaveLength(1);
+    });
+
+    it("never passes the length the limits set for new devices", async () => {
+        setInstance({ newDeviceSessionMinutes: 3 * DAY_MINUTES });
+        const { guard } = await load(false);
+        const laptop = await cutSession(guard, "new", newDevice);
+        advance(2 * DAY);
+        expect(await visit(guard, laptop)).toBe("ok");
+        expect(tables.risks.get(laptop.session!.sessionId)!.ceilingMinutes).toBe(3 * DAY_MINUTES);
+        advance(DAY);
+        expect(await visit(guard, laptop)).toBe("/oauth/login?expired=1");
+        expect(expired()).toHaveLength(1);
+    });
+
+    it("leaves the account's own limit in force", async () => {
+        const { guard } = await load(false);
+        world.sessionMaxMinutes = 2 * DAY_MINUTES;
+        const laptop = await cutSession(guard, "known");
+        advance(3 * DAY);
+        expect(await visit(guard, laptop)).toBe("/oauth/login?expired=1");
+        expect(expired()).toHaveLength(1);
     });
 });
 

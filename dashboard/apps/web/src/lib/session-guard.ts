@@ -42,6 +42,7 @@ import {
     judgeSessionRisk,
     noteDeviceMarks,
     openSessionRisk,
+    standingCeiling,
     type RiskVerdict
 } from "@/lib/session-risk/engine";
 import {
@@ -481,7 +482,7 @@ export async function guardSession({
     //    window, a new device) - only ever shorter, never past the profile.
     const ceilingMinutes = shorterCeiling(
         sessionCeilingMinutes(settings?.sessionMaxMinutes ?? 0, profile, sessionCreatedAt),
-        state?.risk?.ceilingMinutes
+        state?.risk ? await standingCeiling(state.risk, sessionCreatedAt) : null
     );
     if (ceilingMinutes > 0) {
         const expiresAt = sessionCreatedAt.getTime() + ceilingMinutes * 60_000;

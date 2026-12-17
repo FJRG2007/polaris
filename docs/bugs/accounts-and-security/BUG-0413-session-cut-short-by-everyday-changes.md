@@ -5,7 +5,7 @@
 - Reported: 2026-12-17 (owner)
 - Where: `dashboard/packages/core/src/session-risk.ts` (`lifetimeRiskLevel`,
   `ceilingFromUseSignals`), `dashboard/apps/web/src/lib/session-risk/engine.ts`
-  (`decide`, `judgeSessionRisk`), `dashboard/apps/web/src/lib/session-guard.ts`
+  (`decide`, `signInCeiling`), `dashboard/apps/web/src/lib/session-guard.ts`
   (step 1)
 
 ## Seen
@@ -34,11 +34,13 @@ score of 55.
   profile's limits. Signals noticed in use still raise the level and ask for
   the second step sooner.
 - A session whose length those signals had already cut gets its own length back
-  on its next request.
+  on its next request, even when the shortened one had already passed. A length
+  set for new devices in the session limits still applies to it.
 - A session that reaches its limit leaves an entry in the activity, with the
   limit and the signals it held.
 
 ## Verified
 
-- Vitest: `apps/web/test/auth/session-risk/judge-and-proof.test.ts` and
-  `packages/core/test/session-risk.test.ts`.
+- Vitest: `apps/web/test/auth/session-risk/judge-and-proof.test.ts`,
+  `apps/web/test/auth/session-limits/session-limit-flows.test.ts` (through the
+  session guard) and `packages/core/test/session-risk.test.ts`.

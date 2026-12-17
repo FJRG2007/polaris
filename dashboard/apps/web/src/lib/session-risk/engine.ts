@@ -14,8 +14,10 @@
  * - `reportSessionRisk`, from the browser's own proof call: the device key's
  *   answer, a new rotor generation, and the soft signals only a page can see.
  *
- * Soft signals never end a session (`decideSessionRisk`); they only shorten
- * what it is allowed, and only ever inside the security profile's ceilings.
+ * Soft signals never end a session (`decideSessionRisk`). The ones the sign-in
+ * itself showed set how long it lasts; the ones noticed while it is in use only
+ * shorten its step-up window and the remembered-device pass. Both stay inside
+ * the security profile's ceilings.
  *
  * Every function here is security-only bookkeeping, and none throws into the
  * request that called it: a check that could not be made is a session judged
@@ -40,7 +42,9 @@ import {
     policyCeiling,
     riskSessionPolicy,
     rotorVerdict,
+    securityProfileForSession,
     SESSION_RISK_SIGNALS,
+    shorterCeiling,
     tightenedCeiling,
     type AddressSighting,
     type DeviceHistory,
@@ -55,6 +59,7 @@ import { keyedHash } from "./keys";
 import * as recognition from "@/lib/device-sessions/device-recognition";
 import { recordAudit } from "@/lib/audit-service";
 import { securityProfileOf } from "@/lib/security-profile";
+import { newDeviceMinutesFor } from "@/lib/session-limits";
 import { requestFromTrustedDevice } from "@/lib/device-trust";
 import { requestDeviceMarks } from "@/lib/device-sessions/device-key";
 import { readDbscValue, requestDbscCookie, requestRotor } from "./cookies";
@@ -135,8 +140,8 @@ async function accountLimit(userId: string): Promise<number> {
  * What the policy allows for this set of signals. Only ever tightens a ceiling
  * already set: a signal that clears later does not lengthen a session that a
  * signal shortened. The length answers only to what was known at the sign-in
- * (`lifetimeRiskLevel`); signals noticed in use shorten the step-up
- * alone. The default length sets no absolute ceiling, so a session nothing
+ * (`lifetimeRiskLevel`); signals noticed in use shorten the step-up window and
+ * the remembered-device pass. The default length sets no absolute ceiling, so a session nothing
  * shortened keeps the rolling expiry it always had.
  */
 async function decide(input: {
@@ -572,6 +577,45 @@ export async function judgeSessionRisk(input: {
     }
 }
 
+/**
+ * The stored ceiling, or, where signals noticed in use had set it, the one the
+ * sign-in itself earned. Measured from the sign-in, and never shorter than the
+ * stored one.
+ */
+async function signInCeiling(risk: SessionRiskRow, sessionCreatedAt: Date): Promise<number | null> {
+    const reasons = storedReasons(risk.reasons);
+    if (!ceilingFromUseSignals(storedStrings(risk.policyReasons)[0], reasons))
+        return risk.ceilingMinutes;
+    const device = (risk.deviceState ?? "known") as DeviceTrustState;
+    const [profile, limit, newDeviceMinutes] = await Promise.all([
+        securityProfileOf(risk.userId),
+        accountLimit(risk.userId),
+        device === "new" || device === "flagged" ? newDeviceMinutesFor(risk.userId) : null
+    ]);
+    const policy = riskSessionPolicy({
+        profile: securityProfileForSession(profile, sessionCreatedAt),
+        accountMaxMinutes: limit,
+        privateMode: risk.privateMode === true,
+        device,
+        level: lifetimeRiskLevel(reasons)
+    });
+    const minutes = shorterCeiling(policyCeiling(policy), newDeviceMinutes);
+    return minutes > 0 ? Math.max(minutes, risk.ceilingMinutes ?? 0) : null;
+}
+
+/** The ceiling the guard holds a session to. Never throws: one that cannot be read binds nothing. */
+export async function standingCeiling(
+    risk: SessionRiskRow,
+    sessionCreatedAt: Date
+): Promise<number | null> {
+    try {
+        return await signInCeiling(risk, sessionCreatedAt);
+    } catch (error) {
+        console.error("polaris: session ceiling not worked out:", error);
+        return null;
+    }
+}
+
 /** The columns a new set of soft signals rewrites. Only tightens. */
 async function rescored(
     risk: SessionRiskRow,
@@ -585,10 +629,7 @@ async function rescored(
         reasons,
         privateMode,
         device,
-        // A ceiling that signals noticed in use had set is worked out again.
-        previousCeiling: ceilingFromUseSignals(storedStrings(risk.policyReasons)[0], reasons)
-            ? null
-            : risk.ceilingMinutes,
+        previousCeiling: await signInCeiling(risk, sessionCreatedAt),
         ageMinutes: (Date.now() - sessionCreatedAt.getTime()) / 60_000
     });
     const stepUpFactor = Math.min(risk.stepUpFactor ?? 1, policy.stepUpFactor);

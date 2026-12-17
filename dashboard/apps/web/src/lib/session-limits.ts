@@ -122,6 +122,20 @@ export async function sessionLimitsFor(input: {
     );
 }
 
+/** The length in minutes the account's limits set for a session on a new device, or null. */
+export async function newDeviceMinutesFor(userId: string): Promise<number | null> {
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { isAdmin: true, security: { select: { sessionLimits: true } } }
+    });
+    const limits = await sessionLimitsFor({
+        userId,
+        isAdmin: user?.isAdmin === true,
+        account: user?.security?.sessionLimits ?? null
+    });
+    return limits.newDeviceSessionMinutes;
+}
+
 /** What a layer inherits from the ones above it, for the screen that edits it. */
 export async function inheritedSessionLimits(
     level: "organization" | "account",

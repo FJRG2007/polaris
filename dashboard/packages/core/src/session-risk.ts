@@ -15,9 +15,11 @@
  * - Soft signals only raise a score. A private window, a new network, a drifted
  *   fingerprint, two places at once: each has an innocent reading, so none of
  *   them ends a session, and no sum of them does either. The score shortens
- *   what a session is allowed (its length, how long a step-up lasts, how long a
- *   remembered device is honored), and always inside the security profile's
- *   ceilings - never looser than the profile.
+ *   how long a step-up lasts and how long a remembered device is honored. The
+ *   session's own length answers only to what the sign-in showed
+ *   (`lifetimeRiskLevel`), never to what is noticed while it is in use. All of
+ *   it stays inside the security profile's ceilings - never looser than the
+ *   profile.
  *
  * Every decision carries the codes that produced it, so a screen can say why.
  */
