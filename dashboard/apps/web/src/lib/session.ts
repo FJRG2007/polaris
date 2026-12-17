@@ -18,6 +18,7 @@ import { stemmedHeaders } from "@/lib/host-cookies";
 import { redirect } from "next/navigation";
 import { ENROLL_PATH, SECURITY_KEY_PATH, guardSession, type SessionVerdict } from "@/lib/session-guard";
 import { appLockRedirect } from "@/lib/app-lock-service";
+import { signInHref } from "@/lib/safe-redirect";
 import { canAny, userHasPermission } from "@polaris/auth";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import { hasPermission, type GrantSubject, type Permission } from "@polaris/core";
@@ -80,9 +81,16 @@ export const getSession = cache(async function getSession() {
  */
 export async function requireUser(): Promise<SessionUser> {
     const cleared = await clearedSession(true);
-    if (cleared === null) redirect("/oauth/login");
+    if (cleared === null) redirect(await signInTarget());
     if ("redirect" in cleared) redirect(cleared.redirect);
     return cleared.user;
+}
+
+/** The sign-in screen, set to bring somebody back to the screen they asked for:
+ *  a link opened signed out, an invitation above all, must survive signing in. */
+async function signInTarget(): Promise<string> {
+    const path = (await headers()).get("x-polaris-path");
+    return path && path !== "/" ? signInHref(path) : "/oauth/login";
 }
 
 /**

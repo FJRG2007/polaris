@@ -9,17 +9,26 @@
 
 import { getTranslations } from "@/lib/i18n/request";
 import { SharingBlockedError } from "@/lib/external-sharing";
+import type { ExternalSharingLevel, SharingAudience } from "@polaris/core";
 
 /** The sentence for a refusal, or null when the error is not one. */
 export async function sharingRefusal(caught: unknown): Promise<string | null> {
     if (!(caught instanceof SharingBlockedError)) return null;
+    return refusedAudienceText(caught.level, caught.audience);
+}
+
+/** The same sentence for somebody a level would refuse, before they are picked. */
+export async function refusedAudienceText(
+    level: ExternalSharingLevel,
+    audience: SharingAudience
+): Promise<string> {
     const t = await getTranslations("drive");
     // A link that asks for nothing at the "guests" level is refused for that, not
     // for the level being closed to everybody.
-    if (caught.level === "guests" && caught.audience === "link_anyone") {
+    if (level === "guests" && audience === "link_anyone") {
         return t("extShare.refused.signIn");
     }
-    if (caught.level === "members") return t("extShare.refused.members");
-    if (caught.level === "existing") return t("extShare.refused.existing");
+    if (level === "members") return t("extShare.refused.members");
+    if (level === "existing") return t("extShare.refused.existing");
     return t("extShare.refused.guests");
 }

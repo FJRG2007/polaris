@@ -5,7 +5,7 @@
  */
 
 import type { PendingInvite } from "@/lib/drive-invites";
-import type { DriveShareRole } from "@/lib/drive-sharing";
+import type { DriveShareRole, SharePerson } from "@/lib/drive-sharing";
 import type { DrivePrincipalType, ExternalSharingLevel } from "@polaris/core";
 
 /** One principal who currently holds an item, as the dialog lists them. */
@@ -32,5 +32,23 @@ export interface ShareContext {
     readonly orgName: string | null;
     readonly level: ExternalSharingLevel;
 }
+
+/** What picking this recipient means under the owning organization's level. Both
+ *  absent on a drive nothing governs. */
+export interface RecipientStanding {
+    /** Sharing with them leaves the organization. */
+    readonly outside?: boolean;
+    /** Why they cannot be picked, in words, when the level refuses them. */
+    readonly unavailable?: string;
+}
+
+/** A person the dialog's search offers. */
+export interface OfferedPerson extends RecipientStanding {
+    readonly id: string;
+    readonly name: string;
+}
+
+/** A group the dialog offers. */
+export type OfferedGroup = SharePerson & RecipientStanding;
 
 export type { PendingInvite };

@@ -16,6 +16,7 @@
  * normal share: listed, revocable, subject to the owning organization's level.
  */
 
+import { isUuid } from "@/lib/uuid";
 import { prisma } from "@polaris/db";
 import { appBaseUrl } from "@/lib/domain-service";
 import { recordAudit } from "@/lib/audit-service";
@@ -57,18 +58,28 @@ export async function driveInviteUrl(inviteId: string): Promise<string> {
     return `${await appBaseUrl()}/drive/invite/${encodeURIComponent(inviteId)}`;
 }
 
-/** Every address this account has proved it can read, lowercased. */
-export async function verifiedAddresses(userId: string): Promise<string[]> {
+/** Every address on this account, lowercased, with whether it proved it can read it. */
+async function accountAddresses(userId: string): Promise<Map<string, boolean>> {
     const [user, alternates] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } }),
         prisma.userEmail.findMany({
-            where: { userId, verifiedAt: { not: null } },
-            select: { email: true }
+            where: { userId },
+            select: { email: true, verifiedAt: true }
         })
     ]);
-    const out = new Set(alternates.map((row) => row.email.toLowerCase()));
-    if (user?.emailVerified) out.add(user.email.toLowerCase());
-    return [...out];
+    const out = new Map(alternates.map((row) => [row.email.toLowerCase(), row.verifiedAt !== null]));
+    if (user) {
+        const primary = user.email.toLowerCase();
+        out.set(primary, user.emailVerified || out.get(primary) === true);
+    }
+    return out;
+}
+
+/** Every address this account has proved it can read, lowercased. */
+export async function verifiedAddresses(userId: string): Promise<string[]> {
+    return [...(await accountAddresses(userId))].flatMap(([email, verified]) =>
+        verified ? [email] : []
+    );
 }
 
 /** Leave (or replace) a pending invitation for one address on one item. */
@@ -138,13 +149,43 @@ export async function revokeInvite(connectionId: string, inviteId: string): Prom
     return done.count > 0;
 }
 
+/** The access rule this account already has on the invited item, while it applies. */
+async function standingRule(connectionId: string, path: string, userId: string) {
+    const row = await prisma.driveAcl.findFirst({
+        where: { connectionId, path, principalType: "user", principalId: userId },
+        select: { effect: true, actions: true, expiresAt: true, note: true }
+    });
+    return row && (row.expiresAt === null || row.expiresAt.getTime() > Date.now()) ? row : null;
+}
+
+/**
+ * What an invitation adds to a share its person already holds: every action of
+ * both and the later end date, so accepting one never takes anything away.
+ */
+function joined(
+    held: { actions: string; expiresAt: Date | null; note: string | null } | null,
+    invite: { actions: string; expiresAt: Date | null; note: string | null }
+): { actions: DriveAction[]; expiresAt: Date | null; note: string | null } {
+    const offered = decodeActions(invite.actions);
+    if (!held) return { actions: offered, expiresAt: invite.expiresAt, note: invite.note };
+    return {
+        actions: [...new Set([...decodeActions(held.actions), ...offered])],
+        expiresAt:
+            held.expiresAt === null || invite.expiresAt === null
+                ? null
+                : new Date(Math.max(held.expiresAt.getTime(), invite.expiresAt.getTime())),
+        note: invite.note ?? held.note
+    };
+}
+
 /**
  * Turn every open invitation addressed to one of this account's verified
  * addresses into a share. Returns how many were claimed.
  *
  * One that the owning organization's level refuses right now is left pending, not
- * dropped, so loosening the level lets the person in on their next sign-in. A
- * failure of one never stops the rest or the sign-in that asked.
+ * dropped, so loosening the level lets the person in on their next sign-in. So is
+ * one on an item whose access rules deny this person: a deny is only ever lifted
+ * by whoever runs those rules. A failure of one never stops the rest or the sign-in that asked.
  */
 export async function claimDriveInvites(userId: string): Promise<number> {
     const addresses = await verifiedAddresses(userId);
@@ -156,6 +197,8 @@ export async function claimDriveInvites(userId: string): Promise<number> {
     });
     let claimed = 0;
     for (const invite of invites) {
+        const held = await standingRule(invite.connectionId, invite.path, userId);
+        if (held?.effect === "deny") continue;
         // Taken before it is granted: one withdrawn since it was read matches
         // nothing here, and must not become a share.
         const taken = await prisma.driveInvite.updateMany({
@@ -169,11 +212,9 @@ export async function claimDriveInvites(userId: string): Promise<number> {
                 path: invite.path,
                 principalType: "user",
                 principalId: userId,
-                actions: decodeActions(invite.actions),
                 effect: "allow",
                 createdById: invite.createdById,
-                expiresAt: invite.expiresAt,
-                note: invite.note
+                ...joined(held, invite)
             });
         } catch (caught) {
             if (!(caught instanceof SharingBlockedError)) {
@@ -199,11 +240,49 @@ export async function claimDriveInvites(userId: string): Promise<number> {
     return claimed;
 }
 
+/**
+ * Where one invitation stands for the account looking at it:
+ *
+ *  - `claimed`: this account has it;
+ *  - `lapsed`: nobody claimed it in time;
+ *  - `unverified`: the address is on this account and not confirmed yet;
+ *  - `blocked`: the address is confirmed and the owner's rules hold it back;
+ *  - `otherAddress`: it is for an address this account does not have.
+ */
+export type InviteLandingState = "claimed" | "lapsed" | "unverified" | "blocked" | "otherAddress";
+
+/** How long an invitation is kept once it was claimed or has lapsed, so its link
+ *  still says what happened to it. */
+export const INVITE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** The most invitations one pass removes. */
+const PRUNE_BATCH = 500;
+
+/**
+ * Remove invitations claimed or lapsed longer ago than `INVITE_KEPT_MS`, and the
+ * addresses on them. One batch per pass; `more` says whether others are due.
+ */
+export async function pruneDriveInvites(
+    now: Date = new Date()
+): Promise<{ removed: number; more: boolean }> {
+    const before = new Date(now.getTime() - INVITE_KEPT_MS);
+    const over = { OR: [{ claimedAt: { lt: before } }, { lapsesAt: { lt: before } }] };
+    const due = await prisma.driveInvite.findMany({
+        where: over,
+        take: PRUNE_BATCH,
+        select: { id: true }
+    });
+    if (due.length === 0) return { removed: 0, more: false };
+    const { count } = await prisma.driveInvite.deleteMany({
+        where: { id: { in: due.map((row) => row.id) }, ...over }
+    });
+    return { removed: count, more: due.length === PRUNE_BATCH };
+}
+
 /** What the landing page says about one invitation, with the address masked. */
 export interface InviteLanding {
-    readonly name: string;
     readonly maskedEmail: string;
-    readonly state: "pending" | "claimed" | "lapsed";
+    readonly state: InviteLandingState;
 }
 
 function mask(email: string): string {
@@ -211,24 +290,25 @@ function mask(email: string): string {
     return `${local.slice(0, 1)}***@${domain}`;
 }
 
-/** The invitation a link names, or null. Reveals nothing beyond the masked address. */
-export async function inviteLanding(inviteId: string): Promise<InviteLanding | null> {
-    if (!/^[0-9a-f-]{36}$/i.test(inviteId)) return null;
+/**
+ * The invitation a link names as this account may know it, or null. Asked after
+ * `claimDriveInvites`. Somebody without the address learns only its masked form,
+ * and never whether another account claimed it.
+ */
+export async function inviteLanding(
+    inviteId: string,
+    userId: string
+): Promise<InviteLanding | null> {
+    if (!isUuid(inviteId)) return null;
     const row = await prisma.driveInvite.findUnique({
         where: { id: inviteId },
-        select: {
-            path: true,
-            email: true,
-            claimedAt: true,
-            lapsesAt: true,
-            connection: { select: { name: true } }
-        }
+        select: { email: true, claimedById: true, lapsesAt: true }
     });
     if (!row) return null;
-    const segments = row.path.split("/").filter(Boolean);
-    return {
-        name: segments[segments.length - 1] ?? row.connection.name,
-        maskedEmail: mask(row.email),
-        state: row.claimedAt ? "claimed" : row.lapsesAt.getTime() <= Date.now() ? "lapsed" : "pending"
-    };
+    const maskedEmail = mask(row.email);
+    if (row.claimedById === userId) return { maskedEmail, state: "claimed" };
+    if (row.lapsesAt.getTime() <= Date.now()) return { maskedEmail, state: "lapsed" };
+    const verified = (await accountAddresses(userId)).get(row.email);
+    if (verified === undefined) return { maskedEmail, state: "otherAddress" };
+    return { maskedEmail, state: verified ? "blocked" : "unverified" };
 }

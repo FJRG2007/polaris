@@ -29,7 +29,7 @@ const authorizeDrive = vi.fn();
 const getDriverForConnection = vi.fn();
 const readable = vi.fn();
 const refusal = vi.fn();
-const drivePathRefusal = vi.fn();
+const driveChangeRefusal = vi.fn();
 
 vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: "user-1" }) }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
@@ -40,7 +40,7 @@ vi.mock("@/lib/drive-authz", () => ({
     DriveLockedError: class DriveLockedError extends Error {},
     authorizeDrive,
     drivePathFilter: async () => readable,
-    drivePathRefusal
+    driveChangeRefusal
 }));
 
 const actions = await import("../../src/app/(app)/drive/conflict-actions");
@@ -53,7 +53,7 @@ beforeEach(() => {
     authorizeDrive.mockResolvedValue(undefined);
     readable.mockResolvedValue(true);
     refusal.mockResolvedValue(null);
-    drivePathRefusal.mockResolvedValue(refusal);
+    driveChangeRefusal.mockResolvedValue(refusal);
     storage = memoryDriver({
         files: { "docs/a.txt": "1", "docs/album/x.jpg": "2", "docs/locked.txt": "3" },
         dirs: ["docs", "docs/album"]
@@ -99,7 +99,8 @@ describe("checking a folder for names already taken", () => {
             { path: "album/y.jpg", kind: "file" }
         ]);
         expect(readable.mock.calls.map(([path]) => path)).toEqual(["docs", "docs/album"]);
-        expect(drivePathRefusal).toHaveBeenCalledTimes(1);
+        expect(driveChangeRefusal).toHaveBeenCalledTimes(1);
+        expect(driveChangeRefusal).toHaveBeenCalledWith("user-1", "conn-1", expect.any(Array));
         expect(refusal).toHaveBeenCalledTimes(3);
     });
 

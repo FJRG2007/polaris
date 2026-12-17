@@ -65,9 +65,6 @@ export function ExternalSharingCard({
                     />
                 </div>
                 <p className={settingType.hint}>{t(`settings.sharing.levels.${value}.detail`)}</p>
-                {value !== "anyone" && (
-                    <p className={settingType.hint}>{t("settings.sharing.blockedNote")}</p>
-                )}
                 {error ? (
                     <p role="alert" className={settingType.error}>
                         {error}

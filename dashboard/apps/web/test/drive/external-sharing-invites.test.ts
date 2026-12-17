@@ -33,7 +33,13 @@ interface Invite {
 const state = {
     level: "anyone",
     primary: { email: "ana@example.com", emailVerified: false } as { email: string; emailVerified: boolean },
-    alternates: [] as { email: string }[],
+    alternates: [] as { email: string; verifiedAt: Date | null }[],
+    rule: null as {
+        effect: string;
+        actions: string;
+        expiresAt: Date | null;
+        note: string | null;
+    } | null,
     invites: [] as Invite[],
     beforeTake: () => undefined as void,
     policy: { usernameExact: true } as Record<string, boolean>,
@@ -51,8 +57,11 @@ vi.mock("@polaris/db", () => ({
         storageConnection: {
             findUnique: async () => ({ orgId: ORG_A, org: { externalSharing: state.level } })
         },
+        driveAcl: { findFirst: async () => state.rule },
         driveInvite: {
-            findMany: async (args: { where: { email?: { in: string[] } } }) =>
+            findUnique: async ({ where }: { where: { id: string } }) =>
+                state.invites.find((row) => row.id === where.id) ?? null,
+            findMany: async (args: { where: { email?: { in: string[] } }; take?: number }) =>
                 state.invites.filter(
                     (row) =>
                         (args.where.email ? args.where.email.in.includes(row.email) : true) &&
@@ -92,7 +101,9 @@ vi.mock("@/lib/external-sharing", async (original) => {
     return { ...real, rosterOrgIds: async () => state.roster };
 });
 
-const { claimDriveInvites, inviteByEmail, listItemInvites } = await import("../../src/lib/drive-invites");
+const { claimDriveInvites, inviteByEmail, inviteLanding, listItemInvites } = await import(
+    "../../src/lib/drive-invites"
+);
 const { findShareOrgs } = await import("../../src/lib/org-share-search");
 const { SharingBlockedError } = await import("../../src/lib/external-sharing");
 
@@ -118,6 +129,7 @@ beforeEach(() => {
     state.level = "anyone";
     state.primary = { email: "ana@example.com", emailVerified: false };
     state.alternates = [];
+    state.rule = null;
     state.invites = [invite()];
     state.beforeTake = () => undefined;
     state.policy = { usernameExact: true };
@@ -144,7 +156,7 @@ describe("claiming an invitation", () => {
 
     it("accepts a verified alternate address, and an unverified primary stays out", async () => {
         state.primary = { email: "other@example.com", emailVerified: false };
-        state.alternates = [{ email: "Ana@Example.com" }];
+        state.alternates = [{ email: "Ana@Example.com", verifiedAt: new Date() }];
         expect(await claimDriveInvites(ANA)).toBe(1);
     });
 
@@ -182,6 +194,107 @@ describe("claiming an invitation", () => {
         expect(state.invites[0]!.claimedAt).toBeNull();
         state.level = "anyone";
         expect(await claimDriveInvites(ANA)).toBe(1);
+    });
+});
+
+describe("claiming onto an item the person already has a rule on", () => {
+    const FRIDAY = new Date(Date.now() + 2 * 86_400_000);
+    const LATER = new Date(Date.now() + 9 * 86_400_000);
+    const written = () =>
+        setDriveAcl.mock.calls[0]![0] as {
+            actions: string[];
+            expiresAt: Date | null;
+            note: string | null;
+        };
+
+    beforeEach(() => {
+        state.primary.emailVerified = true;
+    });
+
+    it("leaves a deny standing, and the invitation waiting", async () => {
+        state.rule = { effect: "deny", actions: '["read"]', expiresAt: null, note: null };
+        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(setDriveAcl).not.toHaveBeenCalled();
+        expect(state.invites[0]!.claimedAt).toBeNull();
+    });
+
+    it("never takes an action away or brings the end date closer", async () => {
+        state.rule = {
+            effect: "allow",
+            actions: JSON.stringify(["read", "download", "write", "rename", "copy", "delete"]),
+            expiresAt: null,
+            note: "For the hand-over"
+        };
+        state.invites = [invite({ expiresAt: FRIDAY, lapsesAt: FRIDAY })];
+        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(written().actions).toEqual(["read", "download", "write", "rename", "copy", "delete"]);
+        expect(written().expiresAt).toBeNull();
+        expect(written().note).toBe("For the hand-over");
+    });
+
+    it("adds what the invitation offers and keeps the later date", async () => {
+        state.rule = { effect: "allow", actions: '["read"]', expiresAt: FRIDAY, note: null };
+        state.invites = [invite({ expiresAt: LATER, lapsesAt: LATER })];
+        await claimDriveInvites(ANA);
+        expect(written().actions).toEqual(["read", "download"]);
+        expect(written().expiresAt).toEqual(LATER);
+    });
+
+    it("starts over from a rule that already ended, a deny included", async () => {
+        state.rule = {
+            effect: "deny",
+            actions: '["read","delete"]',
+            expiresAt: new Date(Date.now() - 1000),
+            note: null
+        };
+        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(written().actions).toEqual(["read", "download"]);
+    });
+});
+
+describe("what the invitation's own page says", () => {
+    const ID = "22222222-2222-4222-8222-222222222222";
+    const landing = async () => {
+        await claimDriveInvites(ANA);
+        return inviteLanding(ID, ANA);
+    };
+
+    beforeEach(() => {
+        state.invites = [invite({ id: ID })];
+    });
+
+    it("asks for the address to be confirmed when it is on the account", async () => {
+        expect(await landing()).toEqual({ maskedEmail: "a***@example.com", state: "unverified" });
+    });
+
+    it("says the owner's rules hold it back, by level or by a deny", async () => {
+        state.primary.emailVerified = true;
+        state.level = "members";
+        expect((await landing())!.state).toBe("blocked");
+        state.level = "anyone";
+        state.rule = { effect: "deny", actions: '["read"]', expiresAt: null, note: null };
+        expect((await landing())!.state).toBe("blocked");
+    });
+
+    it("opens for the account that claimed it", async () => {
+        state.primary.emailVerified = true;
+        expect((await landing())!.state).toBe("claimed");
+    });
+
+    it("tells a stranger the same thing whether or not somebody claimed it", async () => {
+        state.primary = { email: "ben@example.com", emailVerified: true };
+        const before = await landing();
+        state.invites = [invite({ id: ID, claimedAt: new Date(), claimedById: "someone-else" })];
+        expect(await landing()).toEqual(before);
+        expect(before).toEqual({ maskedEmail: "a***@example.com", state: "otherAddress" });
+    });
+
+    it("says a late one has lapsed, and answers nothing for one that is not there", async () => {
+        state.invites = [invite({ id: ID, lapsesAt: new Date(Date.now() - 1000) })];
+        expect((await landing())!.state).toBe("lapsed");
+        state.invites = [];
+        expect(await landing()).toBeNull();
+        expect(await inviteLanding("not-an-id", ANA)).toBeNull();
     });
 });
 

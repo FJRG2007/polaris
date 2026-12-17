@@ -18,14 +18,27 @@ import type { z } from "zod";
 import { getTranslations } from "@/lib/i18n/request";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/session";
+import { isUuid } from "@/lib/uuid";
+import { requireUser, type SessionUser } from "@/lib/session";
 import { getUserGroupIds } from "@polaris/auth";
 import { findPeople } from "@/lib/people-search";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { findShareOrgs } from "@/lib/org-share-search";
-import { sharingRefusal } from "@/lib/external-sharing-message";
-import { blockedAudience, connectionGovernor } from "@/lib/external-sharing";
-import type { ItemShare, PendingInvite, ShareContext } from "./sharing-types";
+import { refusedAudienceText, sharingRefusal } from "@/lib/external-sharing-message";
+import {
+    blockedAudiences,
+    connectionGovernor,
+    judgeRecipients,
+    type SharePrincipal
+} from "@/lib/external-sharing";
+import type {
+    ItemShare,
+    OfferedGroup,
+    OfferedPerson,
+    PendingInvite,
+    RecipientStanding,
+    ShareContext
+} from "./sharing-types";
 import { recordAudit } from "@/lib/audit-service";
 import { listDriveAcls } from "@/lib/drive-acl-service";
 import { canManageDriveConnection } from "@/lib/drive-authz";
@@ -48,8 +61,7 @@ import {
     shareRoleOf,
     shareWithPerson,
     stopSharing,
-    type SharedItem,
-    type SharePerson
+    type SharedItem
 } from "@/lib/drive-sharing";
 
 /** Ensure the caller owns the storage the item is on (or is an admin, or holds
@@ -62,15 +74,52 @@ async function requireOwner(connectionId: string): Promise<string> {
     return user.id;
 }
 
-/** Who this account may offer the item to. Two letters at least, nothing listed. */
+/**
+ * What picking each of these recipients means for an item on this connection, in
+ * the order given. Answered only to whoever may share from it: anybody else would
+ * be asking an organization who is on its roster.
+ */
+async function standingsFor(
+    user: SessionUser,
+    connectionId: string | undefined,
+    principals: readonly SharePrincipal[]
+): Promise<RecipientStanding[]> {
+    const unknown = principals.map(() => ({}));
+    if (!connectionId || !isUuid(connectionId) || principals.length === 0) return unknown;
+    if (!(await canManageDriveConnection(user.id, user.isAdmin, connectionId))) return unknown;
+    const governor = await connectionGovernor(connectionId);
+    if (!governor) return unknown;
+    const judged = await judgeRecipients(governor, principals);
+    return Promise.all(
+        judged.map(async ({ outside, blocked }) => ({
+            outside,
+            ...(blocked ? { unavailable: await refusedAudienceText(governor.level, blocked) } : {})
+        }))
+    );
+}
+
+/**
+ * Who this account may offer the item to. Two letters at least, nothing listed.
+ * With the connection the item is on, each one also says whether its
+ * organization's level refuses them, so nobody is offered and then turned down.
+ */
 export async function findSharePeopleAction(
-    query: string
-): Promise<{ results?: { id: string; name: string }[]; withheld?: number }> {
+    query: string,
+    connectionId?: string
+): Promise<{ results?: OfferedPerson[]; withheld?: number }> {
     const user = await requireUser();
     // Not `reachableOnly`: this is not a message, and somebody with the chat
     // switched off can still be given a folder.
     const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
-    return { results: found.people, withheld: found.withheld };
+    const standings = await standingsFor(
+        user,
+        connectionId,
+        found.people.map((person) => ({ type: "user", id: person.id }))
+    );
+    return {
+        results: found.people.map((person, index) => ({ ...person, ...standings[index] })),
+        withheld: found.withheld
+    };
 }
 
 /**
@@ -80,7 +129,7 @@ export async function findSharePeopleAction(
  * on the instance would answer "who is organized into what here" to anybody with
  * a file - which is the same directory question the people search refuses.
  */
-export async function myShareGroupsAction(): Promise<SharePerson[]> {
+export async function myShareGroupsAction(connectionId?: string): Promise<OfferedGroup[]> {
     const user = await requireUser();
     // An administrator already runs the groups screen, so withholding the list
     // from them would only mean opening another tab to read it.
@@ -91,7 +140,17 @@ export async function myShareGroupsAction(): Promise<SharePerson[]> {
         orderBy: { name: "asc" },
         select: { id: true, name: true }
     });
-    return groups.map((group) => ({ type: "group" as const, id: group.id, name: group.name }));
+    const standings = await standingsFor(
+        user,
+        connectionId,
+        groups.map((group) => ({ type: "group", id: group.id }))
+    );
+    return groups.map((group, index) => ({
+        type: "group" as const,
+        id: group.id,
+        name: group.name,
+        ...standings[index]
+    }));
 }
 
 /** Who may be offered the item as an organization. Nothing is listed: see `findShareOrgs`. */
@@ -346,19 +405,31 @@ export async function listItemSharesAction(
         ...orgs.map((row) => [`org:${row.id}`, row.name] as const)
     ]);
 
-    const people: ItemShare[] = [];
-    for (const grant of grants) {
-        const type = grant.principalType === "group" || grant.principalType === "org" ? grant.principalType : "user";
-        people.push({
+    const principals = grants.map(
+        (grant): SharePrincipal => ({
+            type:
+                grant.principalType === "group" || grant.principalType === "org"
+                    ? grant.principalType
+                    : "user",
+            id: grant.principalId
+        })
+    );
+    const blocked = await blockedAudiences(
+        principals.map((principal) => ({ governor, principal }))
+    );
+    const people = grants.map(
+        (grant, index): ItemShare => ({
             grantId: grant.id,
-            type,
+            type: principals[index]?.type ?? "user",
             id: grant.principalId,
-            name: names.get(`${grant.principalType}:${grant.principalId}`) ?? "Someone who is no longer here",
+            name:
+                names.get(`${grant.principalType}:${grant.principalId}`) ??
+                "Someone who is no longer here",
             role: shareRoleOf(grant.actions),
             expiresAt: grant.expiresAt?.toISOString() ?? null,
-            blocked: (await blockedAudience(governor, { type, id: grant.principalId })) !== null
-        });
-    }
+            blocked: (blocked[index] ?? null) !== null
+        })
+    );
     return { people, invites, context };
 }
 /** What has been shared with this account, for the Shared with me screen. */

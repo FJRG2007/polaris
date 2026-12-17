@@ -2689,6 +2689,8 @@ model DriveInvite {
 
     @@unique([connectionId, path, email])
     @@index([email])
+    @@index([lapsesAt])
+    @@index([claimedAt])
 }
 
 // A grant of specific actions on ONE resource to ONE principal: the generic form

@@ -18,6 +18,7 @@ import { prisma } from "@polaris/db";
 import {
     audienceOfLink,
     audienceOfStanding,
+    isOutsideAudience,
     readExternalSharingLevel,
     sharingLevelAllows,
     type ExternalSharingLevel,
@@ -35,6 +36,18 @@ export class SharingBlockedError extends Error {
         this.level = level;
         this.audience = audience;
     }
+}
+
+/** Who a grant may name. */
+export interface SharePrincipal {
+    readonly type: "user" | "group" | "org";
+    readonly id: string;
+}
+
+/** The organization governing a share and the level it sets. */
+export interface SharingGovernor {
+    readonly orgId: string;
+    readonly level: ExternalSharingLevel;
 }
 
 /** An organization's level. One that is gone or unreadable is the open default. */
@@ -70,8 +83,7 @@ export async function standingsIn(
     userIds: readonly string[]
 ): Promise<Map<string, SharingStanding>> {
     const unique = [...new Set(userIds)];
-    const out = new Map<string, SharingStanding>(unique.map((id) => [id, "outside"]));
-    if (unique.length === 0) return out;
+    if (unique.length === 0) return new Map();
     const org = await prisma.organization.findUnique({
         where: { id: orgId },
         select: {
@@ -82,6 +94,19 @@ export async function standingsIn(
             }
         }
     });
+    return readStandings(org, unique);
+}
+
+/** The standings a roster read gives these accounts; nobody is on the roster of
+ *  an organization that is gone. */
+function readStandings(
+    org: {
+        ownerId: string;
+        members: readonly { userId: string; restricted: boolean; suspendedAt: Date | null }[];
+    } | null,
+    userIds: readonly string[]
+): Map<string, SharingStanding> {
+    const out = new Map<string, SharingStanding>(userIds.map((id) => [id, "outside"]));
     if (!org) return out;
     for (const member of org.members) {
         if (member.suspendedAt) continue;
@@ -119,13 +144,32 @@ export async function rosterOrgIds(userId: string): Promise<string[]> {
  */
 export async function connectionGovernor(
     connectionId: string
-): Promise<{ orgId: string; level: ExternalSharingLevel } | null> {
+): Promise<SharingGovernor | null> {
     const row = await prisma.storageConnection.findUnique({
         where: { id: connectionId },
         select: { orgId: true, org: { select: { externalSharing: true } } }
     });
     if (!row?.orgId) return null;
     return { orgId: row.orgId, level: readExternalSharingLevel(row.org?.externalSharing) };
+}
+
+/** `connectionGovernor` for many connections in one query; one nothing governs is
+ *  left out of the map. */
+export async function connectionGovernors(
+    connectionIds: readonly string[]
+): Promise<Map<string, SharingGovernor>> {
+    const governors = new Map<string, SharingGovernor>();
+    if (connectionIds.length === 0) return governors;
+    const rows = await prisma.storageConnection.findMany({
+        where: { id: { in: [...new Set(connectionIds)] }, orgId: { not: null } },
+        select: { id: true, orgId: true, org: { select: { externalSharing: true } } }
+    });
+    for (const row of rows) {
+        if (!row.orgId) continue;
+        const level = readExternalSharingLevel(row.org?.externalSharing);
+        governors.set(row.id, { orgId: row.orgId, level });
+    }
+    return governors;
 }
 
 /**
@@ -143,6 +187,56 @@ export async function assertShareAllowed(
     }
 }
 
+/** How many people per group are read to judge a grant to one. */
+const GROUP_PEOPLE_READ = 1000;
+
+/**
+ * Everybody each share reaches, as the audiences its owning organization sees, in
+ * the order given. The groups are read together and each organization's roster
+ * once, whatever the list holds. Another organization is always an account.
+ */
+async function audiencesOf(
+    shares: readonly { orgId: string; principal: SharePrincipal }[]
+): Promise<SharingAudience[][]> {
+    const groupIds = [
+        ...new Set(
+            shares.flatMap(({ principal }) => (principal.type === "group" ? [principal.id] : []))
+        )
+    ];
+    const members =
+        groupIds.length === 0
+            ? []
+            : await prisma.groupMember.findMany({
+                  where: { groupId: { in: groupIds } },
+                  select: { groupId: true, userId: true },
+                  take: GROUP_PEOPLE_READ * groupIds.length
+              });
+    const peopleOf = new Map<string, string[]>(groupIds.map((id) => [id, []]));
+    for (const row of members) peopleOf.get(row.groupId)?.push(row.userId);
+    const named = (principal: SharePrincipal): readonly string[] =>
+        principal.type === "user"
+            ? [principal.id]
+            : principal.type === "group"
+              ? (peopleOf.get(principal.id) ?? [])
+              : [];
+    const asked = new Map<string, string[]>();
+    for (const { orgId, principal } of shares) {
+        asked.set(orgId, [...(asked.get(orgId) ?? []), ...named(principal)]);
+    }
+    const rosters = new Map(
+        await Promise.all(
+            [...asked].map(async ([orgId, ids]) => [orgId, await standingsIn(orgId, ids)] as const)
+        )
+    );
+    return shares.map(({ orgId, principal }) =>
+        principal.type === "org"
+            ? [principal.id === orgId ? "member" : "account"]
+            : named(principal).map((id) =>
+                  audienceOfStanding(rosters.get(orgId)?.get(id) ?? "outside")
+              )
+    );
+}
+
 /**
  * Whether a grant naming this principal is let through, by who it names.
  *
@@ -154,40 +248,62 @@ export async function assertShareAllowed(
  * Returns null when the share is fine and the audience that is refused when not.
  */
 export async function blockedAudience(
-    governor: { orgId: string; level: ExternalSharingLevel } | null,
-    principal: { type: "user" | "group" | "org"; id: string }
+    governor: SharingGovernor | null,
+    principal: SharePrincipal
 ): Promise<SharingAudience | null> {
-    if (!governor) return null;
-    const { orgId, level } = governor;
-    if (principal.type === "org") {
-        if (principal.id === orgId) return null;
-        return sharingLevelAllows(level, "account") ? null : "account";
-    }
-    if (principal.type === "user") {
-        const audience = audienceOfStanding(await standingIn(orgId, principal.id));
-        return sharingLevelAllows(level, audience) ? null : audience;
-    }
-    if (sharingLevelAllows(level, "account")) return null;
-    const people = await prisma.groupMember.findMany({
-        where: { groupId: principal.id },
-        select: { userId: true },
-        take: 1000
-    });
-    const standings = await standingsIn(
-        orgId,
-        people.map((row) => row.userId)
+    return (await blockedAudiences([{ governor, principal }]))[0] ?? null;
+}
+
+/**
+ * `blockedAudience` for a whole list, in the order it was given. Nothing is read
+ * for a share no organization governs, or whose level lets every account through.
+ */
+export async function blockedAudiences(
+    shares: readonly { governor: SharingGovernor | null; principal: SharePrincipal }[]
+): Promise<(SharingAudience | null)[]> {
+    const strict = shares.flatMap(({ governor, principal }, index) =>
+        governor && !sharingLevelAllows(governor.level, "account")
+            ? [{ index, orgId: governor.orgId, level: governor.level, principal }]
+            : []
     );
-    for (const standing of standings.values()) {
-        const audience = audienceOfStanding(standing);
-        if (!sharingLevelAllows(level, audience)) return audience;
-    }
-    return null;
+    const blocked = new Array<SharingAudience | null>(shares.length).fill(null);
+    const audiences = await audiencesOf(strict);
+    strict.forEach(({ index, level }, at) => {
+        blocked[index] = refusedOf(level, audiences[at] ?? []);
+    });
+    return blocked;
+}
+
+/** The first audience a level refuses, or null when it lets every one through. */
+function refusedOf(
+    level: ExternalSharingLevel,
+    audiences: readonly SharingAudience[]
+): SharingAudience | null {
+    return audiences.find((audience) => !sharingLevelAllows(level, audience)) ?? null;
+}
+
+/**
+ * What a share dialog has to know about each person or group before they are
+ * picked: whether sharing with them leaves the organization, and the audience its
+ * level refuses them as, if it does.
+ */
+export async function judgeRecipients(
+    governor: SharingGovernor,
+    principals: readonly SharePrincipal[]
+): Promise<{ outside: boolean; blocked: SharingAudience | null }[]> {
+    const audiences = await audiencesOf(
+        principals.map((principal) => ({ orgId: governor.orgId, principal }))
+    );
+    return audiences.map((reached) => ({
+        outside: reached.some(isOutsideAudience),
+        blocked: refusedOf(governor.level, reached)
+    }));
 }
 
 /** Throws when the principal a grant names is refused by the owning org's level. */
 export async function assertPrincipalAllowed(
     connectionId: string,
-    principal: { type: "user" | "group" | "org"; id: string }
+    principal: SharePrincipal
 ): Promise<void> {
     const governor = await connectionGovernor(connectionId);
     const refused = await blockedAudience(governor, principal);
@@ -247,6 +363,47 @@ export async function requesterAllowed(
     return sharingLevelAllows(level, audienceOfStanding(await standingIn(orgId, userId)));
 }
 
+/** The key `requestersShutOut` files a pair under. */
+export function shutOutKey(orgId: string, userId: string): string {
+    return `${orgId}:${userId}`;
+}
+
+/**
+ * Which of these accounts each of these organizations' levels shuts out of what
+ * they were granted there, as `shutOutKey` pairs. One query however many of
+ * either there are.
+ */
+export async function requestersShutOut(
+    orgIds: readonly string[],
+    userIds: readonly string[]
+): Promise<Set<string>> {
+    const shut = new Set<string>();
+    if (orgIds.length === 0 || userIds.length === 0) return shut;
+    const people = [...new Set(userIds)];
+    const orgs = await prisma.organization.findMany({
+        where: { id: { in: [...new Set(orgIds)] } },
+        select: {
+            id: true,
+            externalSharing: true,
+            ownerId: true,
+            members: {
+                where: { userId: { in: people } },
+                select: { userId: true, restricted: true, suspendedAt: true }
+            }
+        }
+    });
+    for (const org of orgs) {
+        const level = readExternalSharingLevel(org.externalSharing);
+        if (level === "anyone") continue;
+        for (const [userId, standing] of readStandings(org, people)) {
+            if (!sharingLevelAllows(level, audienceOfStanding(standing))) {
+                shut.add(shutOutKey(org.id, userId));
+            }
+        }
+    }
+    return shut;
+}
+
 /**
  * Which of these organizations' levels shut this requester out of what they were
  * granted there. For the lists that must not offer what the check would refuse.
@@ -255,19 +412,8 @@ export async function orgsBlockingRequester(
     userId: string,
     orgIds: readonly string[]
 ): Promise<Set<string>> {
-    const unique = [...new Set(orgIds)];
-    if (unique.length === 0) return new Set();
-    const orgs = await prisma.organization.findMany({
-        where: { id: { in: unique } },
-        select: { id: true, externalSharing: true }
-    });
-    const blocking = new Set<string>();
-    for (const org of orgs) {
-        const level = readExternalSharingLevel(org.externalSharing);
-        if (level === "anyone") continue;
-        if (!(await requesterAllowed(org.id, level, userId))) blocking.add(org.id);
-    }
-    return blocking;
+    const shut = await requestersShutOut(orgIds, [userId]);
+    return new Set(orgIds.filter((orgId) => shut.has(shutOutKey(orgId, userId))));
 }
 
 // ---------------------------------------------------------------------------
@@ -278,7 +424,7 @@ export async function orgsBlockingRequester(
  *  when the thing has no owning organization and so nothing governs it. */
 export async function orgGovernor(
     orgId: string | null | undefined
-): Promise<{ orgId: string; level: ExternalSharingLevel } | null> {
+): Promise<SharingGovernor | null> {
     return orgId ? { orgId, level: await orgSharingLevel(orgId) } : null;
 }
 
@@ -286,7 +432,7 @@ export async function orgGovernor(
  *  organization owns, when its level does not let that recipient through. */
 export async function assertOrgPrincipalAllowed(
     orgId: string | null | undefined,
-    principal: { type: "user" | "group" | "org"; id: string }
+    principal: SharePrincipal
 ): Promise<void> {
     const governor = await orgGovernor(orgId);
     const refused = await blockedAudience(governor, principal);

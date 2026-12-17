@@ -25,7 +25,7 @@ import { Avatar } from "@/components/avatar";
 import { useAppUrl } from "@/components/app-url";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { ItemShare, PendingInvite, ShareContext } from "./sharing-types";
+import type { ItemShare, OfferedGroup, PendingInvite, ShareContext } from "./sharing-types";
 import {
     DEFAULT_EXTERNAL_SHARING_LEVEL,
     DRIVE_GRANT_NOTE_MAX,
@@ -38,7 +38,7 @@ import { Building2, Loader2, Mail, ShieldAlert, Trash2, Users } from "lucide-rea
 import { useCallback, useEffect, useState } from "react";
 import { ExpirySelect } from "@/components/expiry-select";
 import { useDisplayFormat } from "@/components/display-format";
-import type { DriveShareRole, SharePerson } from "@/lib/drive-sharing";
+import type { DriveShareRole } from "@/lib/drive-sharing";
 import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
 import { OrgPicker } from "./org-picker";
 import {
@@ -112,7 +112,10 @@ export function PeopleShareDialog({
     const [pickedOrg, setPickedOrg] = useState<FoundOrg | null>(null);
     const [email, setEmail] = useState("");
     const [inviteUrl, setInviteUrl] = useState<string | null>(null);
-    const [groups, setGroups] = useState<SharePerson[]>([]);
+    const [groups, setGroups] = useState<OfferedGroup[]>([]);
+    // Who the searches so far said is outside the organization, so a chip picked
+    // three searches ago still counts towards the notice.
+    const [outsiders, setOutsiders] = useState<ReadonlySet<string>>(new Set());
     const [groupId, setGroupId] = useState("");
     const [role, setRole] = useState<DriveShareRole>("viewer");
     const [note, setNote] = useState("");
@@ -135,6 +138,18 @@ export function PeopleShareDialog({
         if (result.error) setError(result.error);
     }, [connectionId, path]);
 
+    const searchPeople = useCallback(
+        async (query: string) => {
+            const found = await findSharePeopleAction(query, connectionId);
+            const outside = (found.results ?? []).filter((person) => person.outside);
+            if (outside.length > 0) {
+                setOutsiders((prev) => new Set([...prev, ...outside.map((person) => person.id)]));
+            }
+            return found;
+        },
+        [connectionId]
+    );
+
     useEffect(() => {
         if (connectionId === undefined) {
             setHolders(null);
@@ -144,6 +159,7 @@ export function PeopleShareDialog({
         setKind("people");
         setPicked([]);
         setPickedOrg(null);
+        setOutsiders(new Set());
         setEmail("");
         setInviteUrl(null);
         setGroupId("");
@@ -156,7 +172,7 @@ export function PeopleShareDialog({
         void reload();
         // Somebody in no groups gets no group field at all rather than an empty
         // dropdown that looks like something failed to load.
-        void polls.myShareGroups().then(setGroups);
+        void polls.myShareGroups(connectionId).then(setGroups);
     }, [connectionId, path, reload]);
 
     if (!target) return null;
@@ -167,10 +183,6 @@ export function PeopleShareDialog({
     const orgAllowed = !governed || sharingLevelAllows(context.level, "account");
     const emailAllowed = !governed || sharingLevelAllows(context.level, "invite");
     const reason = t("peopleShare.kindOff", { org: context.orgName ?? "" });
-    // Said once, when somebody could be let in from outside, so nobody shares to a
-    // stranger without having been told that is what it is.
-    const outsideNotice = governed && context.level !== "members";
-
     const held = (type: ItemShare["type"]) =>
         (holders ?? []).filter((holder) => holder.type === type).map((holder) => holder.id);
     const alreadyHeld = held("user");
@@ -186,6 +198,15 @@ export function PeopleShareDialog({
             : kind === "org"
               ? pickedOrg !== null
               : inviteByEmailInputSchema.shape.email.safeParse(email).success;
+
+    // Said once somebody outside the organization is chosen, before the press.
+    const outsideNotice =
+        governed &&
+        ready &&
+        (kind === "people"
+            ? picked.some((person) => outsiders.has(person.id)) ||
+              groups.some((group) => group.id === groupId && group.outside === true)
+            : kind === "email" || pickedOrg?.id !== context.orgId);
 
     async function share() {
         if (!target || !ready) return;
@@ -221,16 +242,20 @@ export function PeopleShareDialog({
                       ];
             // One at a time so that one refusal - somebody who left, a group that
             // was deleted while the dialog was open - does not silently drop the rest.
+            // Whoever was refused stays chosen, so trying again is one press.
+            const refused = new Set<string>();
             for (const recipient of recipients) {
                 const result = await shareItemAction({ ...common, ...recipient });
-                if (result.error) failed = result.error;
+                if (!result.error) continue;
+                failed = result.error;
+                refused.add(recipient.principalId);
             }
-            setPicked([]);
-            setPickedOrg(null);
-            setGroupId("");
+            setPicked(picked.filter((person) => refused.has(person.id)));
+            if (pickedOrg && !refused.has(pickedOrg.id)) setPickedOrg(null);
+            if (!refused.has(groupId)) setGroupId("");
         }
 
-        setNote("");
+        if (failed === null) setNote("");
         await reload();
         setError(failed);
         setBusy(false);
@@ -322,7 +347,7 @@ export function PeopleShareDialog({
                                 onChange={setPicked}
                                 exclude={alreadyHeld}
                                 label={t("peopleShare.people")}
-                                search={findSharePeopleAction}
+                                search={searchPeople}
                             />
 
                             {groupOptions.length > 0 && (
@@ -336,7 +361,10 @@ export function PeopleShareDialog({
                                         placeholder={t("peopleShare.noGroup")}
                                         options={groupOptions.map((group) => ({
                                             value: group.id,
-                                            label: group.name
+                                            label: group.unavailable
+                                                ? `${group.name} - ${group.unavailable}`
+                                                : group.name,
+                                            disabled: group.unavailable !== undefined
                                         }))}
                                     />
                                 </label>

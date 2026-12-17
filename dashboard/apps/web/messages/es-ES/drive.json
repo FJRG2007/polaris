@@ -735,7 +735,7 @@
         "noSealed": "Este buzón no acepta envíos sellados.",
         "addressDifferent": "Otro dispositivo responde en {address} ({device}). La contraseña sigue con este almacenamiento, así que la dirección no cambió.",
         "addressSilent": "Nada responde en {address}, así que Polaris no puede comprobar que sea este almacenamiento. La dirección no cambió.",
-        "tooManyInvites": "Demasiadas invitaciónes. Prueba en un minuto."
+        "tooManyInvites": "Demasiadas invitaciones. Prueba en una hora."
     },
     "linkVisitor": {
         "who": "Quién",
@@ -1080,12 +1080,12 @@
         "outsideNotice": "Esto sale de {org}.",
         "people": "Personas",
         "orgClear": "Cambiar organización",
-        "orgSearch": "Nombre o handle",
-        "orgHint": "Escribe 2 caracteres o más. Las demás se hallan por handle exacto.",
+        "orgSearch": "Nombre o alias",
+        "orgHint": "Escribe 2 caracteres o más. Las demás se hallan por alias exacto.",
         "orgNone": "Sin resultados.",
         "emailLabel": "Correo",
         "emailPlaceholder": "nombre@ejemplo.com",
-        "emailHint": "No se envía nada. Copia el enlace y pásaselo. Funciona al iniciar sesión con este correo.",
+        "emailHint": "No se envía nada. Copia el enlace y pásaselo. Funciona al entrar con este correo confirmado.",
         "presets": {
             "view": "Solo ver",
             "add": "Pueden añadir archivos",
@@ -1534,7 +1534,10 @@
         "title": "Invitación a compartir",
         "gone": "Esta invitación no existe o se retiró.",
         "lapsed": "Esta invitación ha caducado.",
-        "wrongAddress": "Esta invitación es para {email}. Inicia sesión con ese correo.",
+        "unverified": "Esta invitación es para {email}, que está en tu cuenta sin confirmar. Confírmalo y vuelve a abrir este enlace.",
+        "blocked": "Quien lo compartió no te deja entrar por ahora. Pregúntale.",
+        "otherAddress": "Esta invitación es para {email}. Añade ese correo a tu cuenta y confírmalo, o entra con la cuenta que lo tiene.",
+        "toAddresses": "Ir a tus correos",
         "toShared": "Ir a Compartido conmigo"
     }
 }

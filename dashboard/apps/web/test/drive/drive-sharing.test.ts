@@ -46,8 +46,8 @@ vi.mock("@/lib/orgs/org-service", () => ({ memberOrgIds }));
 // a grant to an organization reaches is the one the test sets.
 vi.mock("@/lib/external-sharing", () => ({
     rosterOrgIds: async (userId: string) => memberOrgIds(userId),
-    connectionGovernor: async () => null,
-    blockedAudience: async () => null,
+    connectionGovernors: async () => new Map(),
+    blockedAudiences: async (shares: readonly unknown[]) => shares.map(() => null),
     assertPrincipalAllowed: async () => undefined,
     orgsBlockingRequester: async () => new Set<string>(),
     requesterAllowed: async () => true

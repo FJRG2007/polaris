@@ -400,13 +400,12 @@
         },
         "sharing": {
             "title": "Compartir fuera de la organización",
-            "label": "Quien puede recibir",
+            "label": "Quién puede recibir",
             "hint": "Vale para todo lo que comparte esta organización. Lo ya compartido se conserva y deja de funcionar con un nivel más estricto.",
-            "blockedNote": "Este nivel bloquea algunos elementos. Vuelven a funcionar si lo relajas.",
             "levels": {
                 "anyone": {
                     "name": "Todos",
-                    "detail": "Enlaces que abre cualquiera, invitados, otras organizaciónes y gente sin cuenta."
+                    "detail": "Enlaces que abre cualquiera, invitados, otras organizaciones y gente sin cuenta."
                 },
                 "guests": {
                     "name": "Invitados con sesión",

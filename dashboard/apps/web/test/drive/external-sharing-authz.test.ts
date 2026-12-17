@@ -53,6 +53,10 @@ const state = {
 };
 const aclCreate = vi.fn(async () => ({}));
 const aclFindFirst = vi.fn(async () => null);
+const groupFindMany = vi.fn(async ({ where }: { where: { groupId: { in: string[] } } }) =>
+    state.groupMembers.filter((row) => where.groupId.in.includes(row.groupId))
+);
+const rosterRead = vi.fn();
 
 const OWNERS: Record<string, string> = { [ORG_A]: OWNER, [ORG_B]: "00000000-0000-4000-8000-0000000000bb" };
 
@@ -83,18 +87,26 @@ vi.mock("@polaris/db", () => ({
                     : null
         },
         organization: {
-            findUnique: async ({ where }: { where: { id: string } }) => ({
-                externalSharing: state.level,
-                ownerId: OWNERS[where.id],
-                members: state.members.filter((row) => row.orgId === where.id)
-            }),
+            findUnique: async ({ where }: { where: { id: string } }) => {
+                rosterRead(where.id);
+                return {
+                    externalSharing: state.level,
+                    ownerId: OWNERS[where.id],
+                    members: state.members.filter((row) => row.orgId === where.id)
+                };
+            },
             findMany: async ({ where }: { where: { ownerId?: string; id?: { in: string[] } } }) => {
                 if (where.ownerId) {
                     return Object.entries(OWNERS)
                         .filter(([, owner]) => owner === where.ownerId)
                         .map(([id]) => ({ id }));
                 }
-                return (where.id?.in ?? []).map((id) => ({ id, externalSharing: id === ORG_A ? state.level : "anyone" }));
+                return (where.id?.in ?? []).map((id) => ({
+                    id,
+                    externalSharing: id === ORG_A ? state.level : "anyone",
+                    ownerId: OWNERS[id],
+                    members: state.members.filter((row) => row.orgId === id)
+                }));
             }
         },
         organizationMember: {
@@ -107,8 +119,7 @@ vi.mock("@polaris/db", () => ({
                     .map((row) => ({ orgId: row.orgId }))
         },
         groupMember: {
-            findMany: async ({ where }: { where: { groupId: string } }) =>
-                state.groupMembers.filter((row) => row.groupId === where.groupId)
+            findMany: groupFindMany
         },
         driveAcl: {
             findMany: async ({ where }: { where: Record<string, unknown> }) =>
@@ -128,7 +139,9 @@ vi.mock("@polaris/auth", () => ({
 }));
 
 const { driveDecider, grantedConnectionIds, setDriveAcl } = await import("../../src/lib/drive-acl-service");
-const { SharingBlockedError, standingIn } = await import("../../src/lib/external-sharing");
+const { blockedAudiences, judgeRecipients, SharingBlockedError, standingIn } = await import(
+    "../../src/lib/external-sharing"
+);
 
 const ROLES = {
     viewer: ["read", "download"],
@@ -389,5 +402,56 @@ describe("links that already exist", () => {
         const { linkStillAllowed } = await import("../../src/lib/external-sharing");
         state.level = "members";
         expect(await linkStillAllowed(null, { requireLogin: false })).toBe(true);
+    });
+});
+
+describe("judging a whole list of shares", () => {
+    const at = (level: "anyone" | "guests" | "existing" | "members") => ({ orgId: ORG_A, level });
+    const user = (id: string) => ({ type: "user" as const, id });
+    const group = { type: "group" as const, id: GROUP };
+
+    it("answers each in order, reading the roster and the groups once", async () => {
+        state.groupMembers = [
+            { groupId: GROUP, userId: MEMBER },
+            { groupId: GROUP, userId: STRANGER }
+        ];
+        const governor = at("members");
+        const blocked = await blockedAudiences([
+            { governor, principal: user(MEMBER) },
+            { governor, principal: user(GUEST) },
+            { governor: null, principal: user(STRANGER) },
+            { governor, principal: group },
+            { governor, principal: { type: "org", id: ORG_B } },
+            { governor, principal: { type: "org", id: ORG_A } },
+            { governor, principal: user(STRANGER) }
+        ]);
+        expect(blocked).toEqual([null, "guest", null, "account", "account", null, "account"]);
+        expect(rosterRead).toHaveBeenCalledTimes(1);
+        expect(groupFindMany).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads nothing for a level that lets every account through", async () => {
+        const governor = at("guests");
+        expect(
+            await blockedAudiences([
+                { governor, principal: user(STRANGER) },
+                { governor, principal: group }
+            ])
+        ).toEqual([null, null]);
+        expect(rosterRead).not.toHaveBeenCalled();
+        expect(groupFindMany).not.toHaveBeenCalled();
+    });
+
+    it("says who is outside the organization whatever the level, and who it refuses", async () => {
+        state.groupMembers = [{ groupId: GROUP, userId: STRANGER }];
+        expect(await judgeRecipients(at("anyone"), [user(MEMBER), user(STRANGER), group])).toEqual([
+            { outside: false, blocked: null },
+            { outside: true, blocked: null },
+            { outside: true, blocked: null }
+        ]);
+        expect(await judgeRecipients(at("existing"), [user(GUEST), user(STRANGER)])).toEqual([
+            { outside: true, blocked: null },
+            { outside: true, blocked: "account" }
+        ]);
     });
 });

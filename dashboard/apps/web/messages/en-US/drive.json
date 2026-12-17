@@ -735,7 +735,7 @@
         "noSealed": "This drop point does not accept sealed submissions.",
         "addressDifferent": "A different device answers at {address} ({device}). The password stays with this storage, so the address was not changed.",
         "addressSilent": "Nothing answers at {address}, so Polaris cannot check it is this storage. The address was not changed.",
-        "tooManyInvites": "Too many invitations. Try again in a minute."
+        "tooManyInvites": "Too many invitations. Try again in an hour."
     },
     "linkVisitor": {
         "who": "Who",
@@ -1085,7 +1085,7 @@
         "orgNone": "No organization found.",
         "emailLabel": "Email address",
         "emailPlaceholder": "name@example.com",
-        "emailHint": "Nothing is sent. Copy the link and give it to them. It works once they sign in with this address.",
+        "emailHint": "Nothing is sent. Copy the link and give it to them. It works once they sign in with this address confirmed.",
         "presets": {
             "view": "View only",
             "add": "They can add files",
@@ -1534,7 +1534,10 @@
         "title": "Invitation to a shared item",
         "gone": "This invitation does not exist or was withdrawn.",
         "lapsed": "This invitation has expired.",
-        "wrongAddress": "This invitation is for {email}. Sign in with that address to open it.",
+        "unverified": "This invitation is for {email}, which is on your account but not confirmed yet. Confirm it, then open this link again.",
+        "blocked": "Whoever shared this is not letting you in for now. Ask them about it.",
+        "otherAddress": "This invitation is for {email}. Add that address to your account and confirm it, or sign in with the account that has it.",
+        "toAddresses": "Go to your addresses",
         "toShared": "Go to Shared with me"
     }
 }

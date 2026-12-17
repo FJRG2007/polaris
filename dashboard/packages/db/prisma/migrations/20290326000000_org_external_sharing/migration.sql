@@ -24,6 +24,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS "DriveInvite_connectionId_path_email_key" ON "
 
 CREATE INDEX IF NOT EXISTS "DriveInvite_email_idx" ON "DriveInvite"("email");
 
+CREATE INDEX IF NOT EXISTS "DriveInvite_lapsesAt_idx" ON "DriveInvite"("lapsesAt");
+
+CREATE INDEX IF NOT EXISTS "DriveInvite_claimedAt_idx" ON "DriveInvite"("claimedAt");
+
 DO $$
 BEGIN
     ALTER TABLE "DriveInvite" ADD CONSTRAINT "DriveInvite_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "StorageConnection"("id") ON DELETE CASCADE ON UPDATE CASCADE;

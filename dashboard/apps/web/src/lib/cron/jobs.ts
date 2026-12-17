@@ -58,6 +58,7 @@ import { tickDeployAutomations } from "@/lib/deploy/automations";
 import { evaluateAlarms } from "@/lib/watch/alarm-evaluator";
 import { scanServiceUpdates } from "@/lib/deploy/update-scan";
 import { tickAppUpdates } from "@/lib/app-bundles/auto-update";
+import { pruneDriveInvites } from "@/lib/drive-invites";
 import { expireTransfers } from "@/lib/drive-transfer-service";
 import { sweepDisposableTransfers } from "@/lib/disposable-transfer-service";
 import { runMailServerPass } from "@/lib/mail-server/scheduled";
@@ -407,6 +408,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Unleased. Two runners delete the same rows and one of them counts zero.
         leaseMs: null,
         run: () => pruneRiskDevices()
+    },
+    {
+        key: "drive-invites-prune",
+        // Hourly: what it removes was over weeks ago, and a pass takes one batch,
+        // so a large backlog is gone within days rather than in one long delete.
+        everyMs: HOUR,
+        // Unleased. Two runners delete the same rows and one of them counts zero.
+        leaseMs: null,
+        run: () => pruneDriveInvites()
     },
     {
         key: "telemetry-performance",

@@ -4,27 +4,30 @@
  * The share dialog on an organization's Drive.
  *
  * What the organization's external sharing level forbids is shown off with the
- * reason, never offered and then refused; what it allows says so once, as an
- * "outside your organization" notice; and the three presets are there.
+ * reason, never offered and then refused; choosing somebody outside the
+ * organization says so before the press; a refusal keeps what was filled in; and
+ * the three presets are there.
  */
 
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 type Level = "anyone" | "guests" | "existing" | "members";
 const reads = {
     itemShares: vi.fn(),
     myShareGroups: vi.fn(async () => [])
 };
+const findSharePeopleAction = vi.fn();
+const shareItemAction = vi.fn();
 
 vi.mock("../../src/app/(app)/drive/drive-reads", () => reads);
 vi.mock("../../src/app/(app)/drive/sharing-actions", () => ({
-    findSharePeopleAction: vi.fn(async () => []),
+    findSharePeopleAction,
     findShareOrgsAction: vi.fn(async () => []),
     inviteByEmailAction: vi.fn(async () => ({})),
     revokeInviteAction: vi.fn(async () => ({})),
-    shareItemAction: vi.fn(async () => ({})),
+    shareItemAction,
     stopSharingAction: vi.fn(async () => ({}))
 }));
 vi.mock("@/components/display-format", () => ({
@@ -57,14 +60,33 @@ function open() {
 
 const radio = (name: string) => screen.getByRole("radio", { name });
 
-beforeEach(() => vi.clearAllMocks());
+const NOTICE = "This goes outside Acme.";
+
+async function pick(name: string) {
+    fireEvent.change(screen.getByRole("textbox", { name: "People" }), {
+        target: { value: name.toLowerCase() }
+    });
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(name) }));
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    shareItemAction.mockResolvedValue({});
+    findSharePeopleAction.mockImplementation(async (query: string) => ({
+        results: [
+            { id: "u-mia", name: "Mia", outside: false },
+            { id: "u-sam", name: "Sam", outside: true },
+            { id: "u-zoe", name: "Zoe", outside: true, unavailable: "Only its own members." }
+        ].filter((person) => person.name.toLowerCase().includes(query))
+    }));
+});
 afterEach(cleanup);
 
 describe("sharing out of an organization's Drive", () => {
     it("offers people, organizations and email, with the three presets", async () => {
         shelf("anyone");
         open();
-        await waitFor(() => expect(screen.getByText("This goes outside Acme.")).toBeTruthy());
+        await waitFor(() => expect(reads.itemShares).toHaveBeenCalled());
         expect((radio("Organization") as HTMLInputElement).disabled).toBe(false);
         expect((radio("Email") as HTMLInputElement).disabled).toBe(false);
         expect(screen.getByText("View only")).toBeTruthy();
@@ -87,6 +109,61 @@ describe("sharing out of an organization's Drive", () => {
         await waitFor(() => expect(screen.getByText("Acme does not allow this.")).toBeTruthy());
         expect((radio("Organization") as HTMLInputElement).disabled).toBe(true);
         expect((radio("Email") as HTMLInputElement).disabled).toBe(true);
+    });
+
+    it("says it goes outside only once somebody outside is chosen", async () => {
+        shelf("anyone");
+        open();
+        await waitFor(() => expect(reads.itemShares).toHaveBeenCalled());
+        expect(screen.queryByText(NOTICE)).toBeNull();
+        await pick("Mia");
+        expect(findSharePeopleAction).toHaveBeenCalledWith("mia", "org-1");
+        expect(screen.queryByText(NOTICE)).toBeNull();
+        await pick("Sam");
+        expect(screen.getByText(NOTICE)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Remove Sam" }));
+        expect(screen.queryByText(NOTICE)).toBeNull();
+    });
+
+    it("says it goes outside for an address", async () => {
+        shelf("guests");
+        open();
+        await waitFor(() => expect(reads.itemShares).toHaveBeenCalled());
+        fireEvent.click(radio("Email"));
+        expect(screen.queryByText(NOTICE)).toBeNull();
+        fireEvent.change(screen.getByPlaceholderText("name@example.com"), {
+            target: { value: "ana@example.com" }
+        });
+        expect(screen.getByText(NOTICE)).toBeTruthy();
+    });
+
+    it("shows somebody the level refuses with the reason, and no way to pick them", async () => {
+        shelf("existing");
+        open();
+        await waitFor(() => expect(reads.itemShares).toHaveBeenCalled());
+        fireEvent.change(screen.getByRole("textbox", { name: "People" }), {
+            target: { value: "zoe" }
+        });
+        expect(await screen.findByText("Only its own members.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Zoe/ })).toBeNull();
+    });
+
+    it("keeps whoever was refused and the note, and lets the rest go", async () => {
+        shelf("anyone");
+        shareItemAction.mockImplementation(async ({ principalId }: { principalId: string }) =>
+            principalId === "u-sam" ? { error: "Not this one." } : {}
+        );
+        open();
+        await waitFor(() => expect(reads.itemShares).toHaveBeenCalled());
+        await pick("Mia");
+        await pick("Sam");
+        const note = screen.getByPlaceholderText("What this is") as HTMLInputElement;
+        fireEvent.change(note, { target: { value: "The hand-over" } });
+        fireEvent.click(screen.getByRole("button", { name: "Share" }));
+        expect(await screen.findByText("Not this one.")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Remove Sam" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Remove Mia" })).toBeNull();
+        expect(note.value).toBe("The hand-over");
     });
 
     it("says nothing about the outside on a personal drive", async () => {

@@ -16,8 +16,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getSession = vi.fn();
 const guardSession = vi.fn();
 
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+let sent = new Headers();
+vi.mock("next/headers", () => ({ headers: async () => sent }));
+vi.mock("next/navigation", () => ({
+    redirect: (to: string) => {
+        throw new Error(`redirect:${to}`);
+    }
+}));
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession } } }));
 vi.mock("@/lib/session-guard", () => ({
     guardSession,
@@ -28,7 +33,7 @@ vi.mock("@/lib/view-as-service", () => ({ resolveViewAs: async () => null }));
 vi.mock("@/lib/apps/install-presence", () => ({ isAppInstalled: async () => true }));
 vi.mock("@polaris/auth", () => ({ canAny: vi.fn(), userHasPermission: vi.fn() }));
 
-const { backgroundUser, guardedUser, passwordGateSession } = await import("@/lib/session");
+const { backgroundUser, guardedUser, passwordGateSession, requireUser } = await import("@/lib/session");
 
 const SIGNED_IN = {
     user: { id: "u1", email: "user@example.com", name: "User", isAdmin: false },
@@ -37,6 +42,7 @@ const SIGNED_IN = {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    sent = new Headers();
     getSession.mockResolvedValue(SIGNED_IN);
 });
 
@@ -84,6 +90,21 @@ describe("no session at all", () => {
         getSession.mockResolvedValue(null);
         expect(await backgroundUser()).toBeNull();
         expect(guardSession).not.toHaveBeenCalled();
+    });
+
+    it("signs in and comes back to the screen that was asked for", async () => {
+        getSession.mockResolvedValue(null);
+        sent = new Headers({ "x-polaris-path": "/drive/invite/abc" });
+        await expect(requireUser()).rejects.toThrow(
+            "redirect:/oauth/login?redirect=%2Fdrive%2Finvite%2Fabc"
+        );
+    });
+
+    it("signs in plainly when there is no screen to come back to", async () => {
+        getSession.mockResolvedValue(null);
+        await expect(requireUser()).rejects.toThrow(/redirect:\/oauth\/login$/);
+        sent = new Headers({ "x-polaris-path": "/" });
+        await expect(requireUser()).rejects.toThrow(/redirect:\/oauth\/login$/);
     });
 });
 

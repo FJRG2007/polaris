@@ -7,7 +7,7 @@
 import { hasTrash } from "@/lib/trash-service";
 import { NameConflictError, type Clash } from "@/lib/drive/name-conflicts";
 import type { ClashView, ReplaceBlocked } from "@/lib/drive/conflict-types";
-import { authorizeDrive, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
+import { authorizeDriveChange, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
 
 /** Why `userId` may not write over the item at `existingPath`, or null when they may. */
 export async function replaceRefusal(
@@ -16,7 +16,7 @@ export async function replaceRefusal(
     existingPath: string
 ): Promise<ReplaceBlocked | null> {
     try {
-        await authorizeDrive(userId, connectionId, existingPath, "write");
+        await authorizeDriveChange(userId, connectionId, existingPath);
         return null;
     } catch (caught) {
         if (caught instanceof DriveLockedError) return "locked";
@@ -46,7 +46,7 @@ export async function assertMayReplace(
  * folder it was sent to, which is how the screen knows it. `merge` says whether
  * a folder arriving onto a folder may be merged into it (an upload) or not (a
  * move or copy, which keeps both instead). `refusal` answers `replaceRefusal`
- * for the item there; pass one from `drivePathRefusal` when viewing many clashes.
+ * for the item there; pass one from `driveChangeRefusal` when viewing many clashes.
  */
 export async function clashView(
     userId: string,

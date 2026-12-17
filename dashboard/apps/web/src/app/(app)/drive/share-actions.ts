@@ -42,7 +42,12 @@ import {
     verifySharePassword
 } from "@/lib/share-service";
 import { recordAudit } from "@/lib/audit-service";
-import { DriveAccessError, DriveLockedError, authorizeDrive } from "@/lib/drive-authz";
+import {
+    authorizeDrive,
+    authorizeDriveChange,
+    DriveAccessError,
+    DriveLockedError
+} from "@/lib/drive-authz";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit-service";
 import { sharingRefusal } from "@/lib/external-sharing-message";
 import { clientIp, hashForLog } from "@/lib/request-context";
@@ -81,6 +86,9 @@ async function authorizeSharePowers(
         keys.filter((key) => powers[key]).map((key) => SHARE_POWER_ACTION[key])
     );
     for (const action of actions) await authorizeDrive(userId, connectionId, path, action);
+    if (powers.allowOverwrite) {
+        await authorizeDriveChange(userId, connectionId, path, { anyone: true });
+    }
 }
 
 /** The error a refused Drive check reads as, or null when it was something else. */

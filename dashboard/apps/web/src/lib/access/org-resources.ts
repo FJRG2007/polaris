@@ -68,9 +68,9 @@ export async function orgResourceAccess(
     if (held.length === 0) return { allowed: false, via: null, member };
     // What a share gave somebody who is not a full member of the owning
     // organization stops working while its external sharing level shuts them out,
-    // and comes back when it is loosened: the rows are never touched. Asked here,
-    // where every kind of thing that organizations own is judged, so no app has
-    // to remember to.
+    // and comes back when it is loosened: the rows are never touched. The grants
+    // above were judged against the organization stamped on each of them; this is
+    // the one that owns the thing now.
     if (orgId) {
         const { orgSharingLevel, requesterAllowed } = await import("@/lib/external-sharing");
         if (!(await requesterAllowed(orgId, await orgSharingLevel(orgId), actor.id))) {

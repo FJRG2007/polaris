@@ -23,6 +23,7 @@ import * as core from "@polaris/core";
 import { createHash, randomBytes } from "node:crypto";
 import { teamIdsFor } from "@/lib/orgs/org-service";
 import { clientIp } from "@/lib/request-context";
+import * as sharing from "@/lib/external-sharing";
 import { hashLinkPassword } from "@polaris/core/link-password";
 import {
     linkAddressDenial,
@@ -73,7 +74,8 @@ const GRANT_FIELDS = {
     timeZone: true,
     maxUses: true,
     uses: true,
-    nearbyMeters: true
+    nearbyMeters: true,
+    orgId: true
 } as const;
 
 type GrantRow = {
@@ -91,6 +93,7 @@ type GrantRow = {
     maxUses: number | null;
     uses: number;
     nearbyMeters: number | null;
+    orgId: string | null;
 };
 
 /**
@@ -160,6 +163,21 @@ async function houseZone(rows: readonly GrantRow[]): Promise<string> {
     if (!needed) return "UTC";
     const { getPlatformDisplayPreferences } = await import("@/lib/display-prefs-service");
     return (await getPlatformDisplayPreferences()).timeZone || "UTC";
+}
+
+/**
+ * The rows their owning organization's external sharing level still lets this
+ * account use. Read live wherever a grant is resolved: tightening the level stops
+ * a share it no longer allows and loosening it brings the same row back.
+ */
+async function letThrough<T extends { orgId: string | null }>(
+    userId: string,
+    rows: readonly T[]
+): Promise<T[]> {
+    const orgIds = rows.flatMap((row) => (row.orgId ? [row.orgId] : []));
+    if (orgIds.length === 0) return [...rows];
+    const blocking = await sharing.orgsBlockingRequester(userId, orgIds);
+    return rows.filter((row) => !row.orgId || !blocking.has(row.orgId));
 }
 
 /** What one row allows, in its subject's words. */
@@ -240,12 +258,13 @@ export async function liveGrants(
         ...principals.roleIds.map((id) => `role:${id}`)
     ]);
     // Matched again in memory: the query narrows, and this is what decides.
-    const rows = (
+    const addressed = (
         await prisma.accessGrant.findMany({
             where: { subjectType: subject, subjectId, ...addressedTo(principals) },
             select: { ...GRANT_FIELDS, principalType: true, principalId: true }
         })
     ).filter((row) => held.has(`${row.principalType}:${row.principalId}`));
+    const rows = await letThrough(userId, addressed);
     if (rows.length === 0) return [];
 
     const zone = await houseZone(rows);
@@ -324,6 +343,10 @@ export async function grantedCapabilities(
     const zone = await houseZone(all);
     const inForce = all.filter((row) => core.judgeGrant(row, now, zone).standing === "live");
     if (inForce.length === 0) return found;
+    const shut = await sharing.requestersShutOut(
+        inForce.flatMap((row) => (row.orgId ? [row.orgId] : [])),
+        userIds
+    );
 
     for (const principals of await principalsOfMany(userIds, await memberships())) {
         const held = new Set([
@@ -334,7 +357,11 @@ export async function grantedCapabilities(
         const best = core.strongest(
             subject,
             inForce
-                .filter((row) => held.has(`${row.principalType}:${row.principalId}`))
+                .filter(
+                    (row) =>
+                        held.has(`${row.principalType}:${row.principalId}`) &&
+                        !(row.orgId && shut.has(sharing.shutOutKey(row.orgId, principals.userId)))
+                )
                 .map((row) => row.capability)
         );
         if (best) found.set(principals.userId, best);
@@ -346,7 +373,8 @@ export async function grantedCapabilities(
  * Everybody a grant over one subject could reach at `minimum` or above: the
  * people it names, whoever is on the teams and whoever holds the roles. A list
  * of candidates, bounded, for a caller that then judges each one the ordinary
- * way - a grant out of its hours is still in here.
+ * way - a grant out of its hours is still in here, and somebody the owning
+ * organization's sharing level shuts out is not.
  */
 export async function grantHolders(
     subject: core.GrantSubject,
@@ -357,7 +385,7 @@ export async function grantHolders(
     const rows = (
         await prisma.accessGrant.findMany({
             where: { subjectType: subject, subjectId },
-            select: { principalType: true, principalId: true, capability: true }
+            select: { principalType: true, principalId: true, capability: true, orgId: true }
         })
     ).filter((row) => core.atLeast(subject, row.capability, minimum));
     if (rows.length === 0) return [];
@@ -389,13 +417,16 @@ export async function grantHolders(
                   take: limit,
                   select: { userId: true }
               });
-    return [
+    const people = [
         ...new Set([
             ...of("user"),
             ...teamMembers.map((row) => row.userId),
             ...roleHolders.map((row) => row.userId)
         ])
     ].slice(0, limit);
+    const orgIds = [...new Set(rows.flatMap((row) => (row.orgId ? [row.orgId] : [])))];
+    const shut = await sharing.requestersShutOut(orgIds, people);
+    return people.filter((id) => !orgIds.some((orgId) => shut.has(sharing.shutOutKey(orgId, id))));
 }
 
 /**
@@ -412,10 +443,13 @@ export async function grantedSubjects(
     now = new Date()
 ): Promise<Map<string, string>> {
     const principals = await principalsOf(userId);
-    const rows = await prisma.accessGrant.findMany({
-        where: { subjectType: subject, ...addressedTo(principals) },
-        select: GRANT_FIELDS
-    });
+    const rows = await letThrough(
+        userId,
+        await prisma.accessGrant.findMany({
+            where: { subjectType: subject, ...addressedTo(principals) },
+            select: GRANT_FIELDS
+        })
+    );
     const zone = await houseZone(rows);
 
     const held = new Map<string, string>();
@@ -438,10 +472,13 @@ export async function grantedActions(
     now = new Date()
 ): Promise<Map<string, string[]>> {
     const principals = await principalsOf(userId);
-    const rows = await prisma.accessGrant.findMany({
-        where: { subjectType: subject, ...addressedTo(principals) },
-        select: GRANT_FIELDS
-    });
+    const rows = await letThrough(
+        userId,
+        await prisma.accessGrant.findMany({
+            where: { subjectType: subject, ...addressedTo(principals) },
+            select: GRANT_FIELDS
+        })
+    );
     const zone = await houseZone(rows);
     const held = new Map<string, string[]>();
     for (const grant of live(rows, zone, now)) {
@@ -472,10 +509,13 @@ export async function reachesAnySubject(
     now = new Date()
 ): Promise<boolean> {
     const principals = await principalsOf(userId);
-    const rows = await prisma.accessGrant.findMany({
-        where: { subjectType: { in: [...subjects] }, ...addressedTo(principals) },
-        select: GRANT_FIELDS
-    });
+    const rows = await letThrough(
+        userId,
+        await prisma.accessGrant.findMany({
+            where: { subjectType: { in: [...subjects] }, ...addressedTo(principals) },
+            select: GRANT_FIELDS
+        })
+    );
     if (rows.length === 0) return false;
     const zone = await houseZone(rows);
     return rows.some((row) => core.judgeGrant(row, now, zone).standing === "live");
@@ -887,10 +927,9 @@ async function assertGrantsAllowed(
     inputs: readonly core.AccessGrantInput[]
 ): Promise<void> {
     if (!orgId) return;
-    const { assertOrgPrincipalAllowed } = await import("@/lib/external-sharing");
     for (const input of inputs) {
         if (input.principalType === "user") {
-            await assertOrgPrincipalAllowed(orgId, { type: "user", id: input.principalId });
+            await sharing.assertOrgPrincipalAllowed(orgId, { type: "user", id: input.principalId });
         }
     }
 }
@@ -1013,9 +1052,9 @@ export async function writeGrantLink(
     }
     // The owning organization's level: a link for the roster is always fine, one
     // anybody can open is a link of the shape the level may forbid.
+    const owner = await owningOrg(subject, subjectId);
     if (audience !== "org") {
-        const { assertOrgLinkAllowed } = await import("@/lib/external-sharing");
-        await assertOrgLinkAllowed(await owningOrg(subject, subjectId), {
+        await sharing.assertOrgLinkAllowed(owner, {
             requireLogin: audience === "restricted" || input.requireLogin,
             allowedUsers: JSON.stringify(input.allowedUsers)
         });
@@ -1044,6 +1083,7 @@ export async function writeGrantLink(
             linkPasswordHash: input.password ? await hashLinkPassword(input.password) : null,
             linkRequireLogin: input.requireLogin || input.allowedUsers.length > 0,
             linkAllowedUsers: JSON.stringify(input.allowedUsers),
+            orgId: owner,
             grantedById
         },
         select: { id: true }
@@ -1099,8 +1139,7 @@ async function judgeLink(token: string, now: Date, paid: boolean): Promise<LinkR
             linkOrgId: true,
             linkPasswordHash: true,
             linkRequireLogin: true,
-            linkAllowedUsers: true,
-            orgId: true
+            linkAllowedUsers: true
         }
     });
     if (!found) return null;
@@ -1117,14 +1156,7 @@ async function judgeLink(token: string, now: Date, paid: boolean): Promise<LinkR
     const audience = core.linkAudienceOf(row.linkAudience);
     // The owning organization's level, read now: a link made while it was open
     // stops when it tightens and works again when it is loosened.
-    if (audience !== "org" && row.orgId) {
-        const { linkStillAllowed } = await import("@/lib/external-sharing");
-        const open = await linkStillAllowed(row.orgId, {
-            requireLogin: audience === "restricted" || row.linkRequireLogin,
-            allowedUsers: row.linkAllowedUsers
-        });
-        if (!open) return { standing: "denied", ...base };
-    }
+    if (!(await linkLevelAllows(row))) return { standing: "denied", ...base };
     if (audience !== "anyone") {
         const refused = await audienceRefusal(audience, row, now);
         if (refused) return { standing: refused, ...base };
@@ -1145,12 +1177,37 @@ async function judgeLink(token: string, now: Date, paid: boolean): Promise<LinkR
     const [grant] = live([row], zone, now);
     return grant ? { standing: "live", grant, ...base } : { standing: "spent", ...base };
 }
+
+/** Whether the owning organization's level still lets a link of this shape open.
+ *  A row that names no organization has its owner looked up. */
+async function linkLevelAllows(row: {
+    subjectType: string;
+    subjectId: string;
+    orgId: string | null;
+    linkAudience: string;
+    linkRequireLogin: boolean;
+    linkAllowedUsers: string;
+}): Promise<boolean> {
+    const audience = core.linkAudienceOf(row.linkAudience);
+    if (audience === "org") return true;
+    const owner =
+        row.orgId ??
+        (core.isGrantSubject(row.subjectType)
+            ? await owningOrg(row.subjectType, row.subjectId)
+            : null);
+    return sharing.linkStillAllowed(owner, {
+        requireLogin: audience === "restricted" || row.linkRequireLogin,
+        allowedUsers: row.linkAllowedUsers
+    });
+}
+
 /**
  * Whether a link grant opened earlier is still in force over the one subject
  * it named, by its id: for something a link holds open past the page that
  * opened it (a terminal's live output). The address, audience and password
- * rules were judged when it was opened; deletion, dates and hours are judged
- * again here, and the use count is not, as that open was the use.
+ * rules were judged when it was opened; deletion, dates, hours and the owning
+ * organization's sharing level are judged again here, and the use count is not,
+ * as that open was the use.
  */
 export async function linkGrantStands(
     grantId: string,
@@ -1160,9 +1217,14 @@ export async function linkGrantStands(
 ): Promise<boolean> {
     const row = await prisma.accessGrant.findFirst({
         where: { id: grantId, principalType: core.LINK_PRINCIPAL, subjectType: subject, subjectId },
-        select: GRANT_FIELDS
+        select: {
+            ...GRANT_FIELDS,
+            linkAudience: true,
+            linkRequireLogin: true,
+            linkAllowedUsers: true
+        }
     });
-    if (!row) return false;
+    if (!row || !(await linkLevelAllows(row))) return false;
     const paid = { ...row, maxUses: null };
     return live([paid], await houseZone([paid]), now).length === 1;
 }
@@ -1358,6 +1420,17 @@ export async function setLinkAudience(
 ): Promise<void> {
     if (audience === "org" && !orgId) {
         throw new GrantError("This does not belong to an organization");
+    }
+    if (audience !== "org") {
+        const link = await prisma.accessGrant.findFirst({
+            where: { id: grantId, subjectType: subject, subjectId, principalType: core.LINK_PRINCIPAL },
+            select: { linkRequireLogin: true, linkAllowedUsers: true }
+        });
+        if (!link) throw new GrantError("That share is no longer there");
+        await sharing.assertOrgLinkAllowed(await owningOrg(subject, subjectId), {
+            requireLogin: audience === "restricted" || link.linkRequireLogin,
+            allowedUsers: link.linkAllowedUsers
+        });
     }
     const changed = await prisma.accessGrant.updateMany({
         where: { id: grantId, subjectType: subject, subjectId, principalType: core.LINK_PRINCIPAL },

@@ -31,7 +31,7 @@ import {
     removeDriveAcl,
     setDriveAcl
 } from "@/lib/drive-acl-service";
-import { blockedAudience, connectionGovernor, orgsBlockingRequester } from "@/lib/external-sharing";
+import { blockedAudiences, connectionGovernors, orgsBlockingRequester } from "@/lib/external-sharing";
 
 /** What one person may do with something somebody shared with them. */
 export const DRIVE_SHARE_ROLES = DRIVE_SHARE_ROLE_NAMES;
@@ -310,33 +310,29 @@ export async function listSharedByMe(userId: string): Promise<SharedItem[]> {
     });
     if (rows.length === 0) return [];
 
-    const [owner] = await Promise.all([peopleByIds([userId])]);
+    const [owner, recipients, governors] = await Promise.all([
+        peopleByIds([userId]),
+        recipientsOf(rows),
+        connectionGovernors(rows.map((row) => row.connectionId))
+    ]);
     const me = owner.get(userId) ?? unknownPerson(userId);
-    const recipients = await recipientsOf(rows);
     // Whether each one is currently shut out by the owning organization's level,
     // so the sharer sees a share that does nothing for what it is.
-    const governors = new Map<string, Awaited<ReturnType<typeof connectionGovernor>>>();
-    for (const id of new Set(rows.map((row) => row.connectionId))) {
-        governors.set(id, await connectionGovernor(id));
-    }
-    const out: SharedItem[] = [];
-    for (const row of rows) {
-        const type = asPrincipalType(row.principalType);
-        out.push({
-            ...itemOf(row, me),
-            blocked:
-                (await blockedAudience(governors.get(row.connectionId) ?? null, {
-                    type,
-                    id: row.principalId
-                })) !== null,
-            recipient: recipients.get(`${row.principalType}:${row.principalId}`) ?? {
-                type,
-                id: row.principalId,
-                name: "Someone who is no longer here"
-            }
-        });
-    }
-    return out;
+    const blocked = await blockedAudiences(
+        rows.map((row) => ({
+            governor: governors.get(row.connectionId) ?? null,
+            principal: { type: asPrincipalType(row.principalType), id: row.principalId }
+        }))
+    );
+    return rows.map((row, index) => ({
+        ...itemOf(row, me),
+        blocked: (blocked[index] ?? null) !== null,
+        recipient: recipients.get(`${row.principalType}:${row.principalId}`) ?? {
+            type: asPrincipalType(row.principalType),
+            id: row.principalId,
+            name: "Someone who is no longer here"
+        }
+    }));
 }
 
 function asPrincipalType(raw: string): DrivePrincipalType {
