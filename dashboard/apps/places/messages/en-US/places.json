@@ -2331,6 +2331,7 @@
             "again": "Search again",
             "use": "Use {name}",
             "noMac": "MAC unknown",
+            "vlan": "VLAN {vlan}",
             "copyMac": "Copy MAC {mac}"
         }
     },

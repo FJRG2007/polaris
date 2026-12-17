@@ -23,6 +23,7 @@ import * as registry from "./device-connections";
 import * as handover from "./device-handover";
 import { accountName } from "./account-names";
 import { withAddresses } from "./driver-addresses";
+import { legNetworkLookup } from "./integrations/lan-unit";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { NUKI_WEB, nukiWebDriver } from "./drivers/nuki-web";
 import { NUKI_LOCAL, nukiLocalDriver } from "./drivers/nuki-local";
@@ -912,6 +913,16 @@ const scans = new Map<string, { at: number; running: boolean; value: Promise<Dis
 /** A scan answers for this long before the network is asked again. */
 const SCAN_TTL_MS = 15_000;
 
+/** Each unit tagged with the leg network it is on, where it is not on Polaris's own. */
+async function withNetworks(units: DiscoveredUnit[]): Promise<DiscoveredUnit[]> {
+    if (units.length === 0) return units;
+    const networkOf = await legNetworkLookup();
+    return units.map((unit) => {
+        const network = networkOf(unit.address);
+        return network ? { ...unit, network } : unit;
+    });
+}
+
 /** The units a connection finds on the network by itself, for the connect
  *  dialog to offer. `fresh` is somebody pressing "look again"; a scan that is
  *  still running is joined either way. */
@@ -927,7 +938,7 @@ export async function discoverUnits(connection: string, fresh = false): Promise<
     const entry = {
         at: Date.now(),
         running: true,
-        value: speaking(() => driver.discover!())
+        value: speaking(async () => withNetworks(await driver.discover!()))
     };
     scans.set(connection, entry);
     entry.value.then(

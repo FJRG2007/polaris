@@ -98,7 +98,10 @@ fotografías del reconocedor.
 
 **Conectar dispositivo** lista lo que Polaris puede alcanzar (enchufes,
 interruptores, luces, cerraduras, aires acondicionados, purificadores y más) y
-cómo: en tu propia red o desde cualquier sitio. Lo que encuentra llega como
+cómo: en tu propia red o desde cualquier sitio. Una búsqueda en tu propia red
+también recorre cualquier otra red o VLAN a la que Polaris esté conectado,
+como la **Red de casa** de más abajo, así que un dispositivo que está ahí se
+sigue encontrando y aparece nombrado con esa red. Lo que encuentra llega como
 dispositivos que nombras y colocas en una sala. Los pasos de cada marca
 están en [Configurar integraciones](../integrations-setup.es.md#dispositivos-de-lugares).
 

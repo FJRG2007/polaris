@@ -17,10 +17,11 @@
  * 3. The connection's own way of finding its units, where it has one (a Gree
  *    scan answers with each unit's MAC). This is what works where the table
  *    cannot be read at all: the limited edition has no host daemon.
- * 4. A knock on every address of this server's /24 - one empty datagram each,
- *    which makes the host ask the network who has that address and so fills its
- *    table - then the table again. Bounded (254 datagrams, sent once a minute at
- *    most, whoever asks) and only on a private network.
+ * 4. A knock on every address of this server's /24 and of every network it
+ *    holds a leg on - one empty datagram each, which makes the host ask the
+ *    network who has that address and so fills its table - then the table
+ *    again. Bounded (254 datagrams per network, sent once a minute at most,
+ *    whoever asks) and only on a private network.
  *
  * Nothing here dials an address it was not told is the device: the answer is an
  * IP somebody's router handed out, checked against `forbiddenAddress` like a
