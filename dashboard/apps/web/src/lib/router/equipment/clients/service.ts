@@ -1,7 +1,7 @@
 /**
  * The devices on a router's networks, read live and kept a little.
  *
- * Read: the router's DHCP leases, ARP table and bridge host table, joined with the
+ * Read: the router's DHCP leases, ARP table, IPv6 neighbors and bridge host table, joined with the
  * clients Polaris's own access points report in their informs (`merge.ts`). Kept,
  * per router: the name an operator gave a device and when it was first and last
  * seen, which no router holds for a device that went away.
@@ -16,12 +16,12 @@
  */
 
 import { z } from "zod";
-import type { RosRecord } from "../routeros";
+import { RouterOsError, type RosRecord } from "../routeros";
 import type { Transport } from "../transport";
 import { nativeView } from "../inform/service";
 import { storedPlan } from "../network-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { clientsKey, EquipmentRefusal, findEquipment, refusalFrom, routerOf } from "../service";
+import { clientsKey, findRouter, refusalFrom, routerOf } from "../service";
 import * as merge from "./merge";
 import * as rules from "./rules";
 import { memberPolicies } from "./policy-store";
@@ -133,16 +133,22 @@ const SOURCES = {
         ["address", "mac-address", "interface", "status", "disabled", "invalid", "dynamic"]
     ],
     hosts: ["/interface/bridge/host", ["mac-address", "on-interface", "vid", "local"]],
+    neighbors: ["/ipv6/neighbor", ["address", "mac-address", "status"]],
     blocks: [rules.RAW, [".id", "comment", "disabled"]],
     queues: [rules.QUEUE, [".id", "comment", "max-limit", "bytes"]]
 } as const;
 
-interface Held {
+export interface Held {
     readonly at: number;
     readonly clients: readonly merge.Client[];
     /** A source the router refused: the list is what the others could tell. */
     readonly limited: boolean;
+    /** Every source of a device's addresses answered: one missing here is one it has not got. */
+    readonly addressed: boolean;
 }
+
+/** The sources that say which addresses a device has. */
+const ADDRESSED: readonly (keyof typeof SOURCES)[] = ["leases", "arp", "neighbors"];
 
 /** The lease fields every RouterOS answers; `class-id` and friends come on newer ones only. */
 const LEASE_BASE = SOURCES.leases[1].slice(0, 9);
@@ -155,9 +161,7 @@ export function forgetClients(routerId: string): void {
 }
 
 async function readFromRouter(routerId: string, transport?: Transport, now = Date.now()) {
-    const stored = await findEquipment(routerId);
-    if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
-    const router = routerOf(stored, transport);
+    const router = routerOf(await findRouter(routerId), transport);
     const names = Object.keys(SOURCES) as (keyof typeof SOURCES)[];
     const [answers, plan, known, stations, policies] = await Promise.all([
         Promise.allSettled(
@@ -175,9 +179,17 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         accessPointStations(now),
         memberPolicies(routerId).catch(() => ({}))
     ]);
-    const failed = answers.filter((one) => one.status === "rejected");
+    const refused = names.flatMap((name, index) => {
+        const answer = answers[index]!;
+        return answer.status === "rejected" ? [{ name, reason: answer.reason as unknown }] : [];
+    });
     // Every source refusing is the router being gone or the sign-in being wrong: say so.
-    if (failed.length === answers.length) throw refusalFrom(failed[0]!.reason);
+    if (refused.length === names.length) throw refusalFrom(refused[0]!.reason);
+    // A router without the IPv6 package has no neighbors to share, which is a whole answer.
+    const failed = refused.filter(
+        ({ name, reason }) =>
+            !(name === "neighbors" && reason instanceof RouterOsError && reason.code === "notFound")
+    );
     const rows = Object.fromEntries(
         names.map((name, index) => {
             const answer = answers[index]!;
@@ -194,6 +206,7 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         leases: rows.leases,
         arp: rows.arp,
         hosts: rows.hosts,
+        neighbors: rows.neighbors,
         rules: rules.readRules(rows.blocks, rows.queues),
         stations,
         networks,
@@ -211,7 +224,12 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
                 if (one.name !== "") merged[mac] = { ...(merged[mac] ?? one), name: one.name };
             await setSetting(clientsKey(routerId), JSON.stringify(merged));
         });
-    return { at: now, clients, limited: failed.length > 0 } satisfies Held;
+    return {
+        at: now,
+        clients,
+        limited: failed.length > 0,
+        addressed: !failed.some(({ name }) => ADDRESSED.includes(name))
+    } satisfies Held;
 }
 
 function refresh(routerId: string, transport: Transport | undefined, now: number): Promise<Held> {
@@ -298,8 +316,7 @@ export const renameSchema = z.object({
 /** Gives a device a name Polaris shows everywhere, or takes it back with an empty one. */
 export async function renameClient(input: unknown, now = Date.now()): Promise<void> {
     const parsed = renameSchema.parse(input);
-    const stored = await findEquipment(parsed.routerId);
-    if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
+    await findRouter(parsed.routerId);
     await serialized(async () => {
         const known = await readKnown(parsed.routerId);
         const stamp = new Date(now).toISOString();

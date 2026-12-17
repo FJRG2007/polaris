@@ -33,7 +33,11 @@ export function PolicySummary({ policy }: { policy: PolicyView }) {
     const t = useTranslations("router");
     const parts: string[] = [];
     if (policy.restriction) {
-        parts.push(t(`devices.access.scopes.${policy.restriction.scope}`));
+        parts.push(
+            t(`devices.policies.summary.${policy.restriction.scope}`, {
+                count: policy.restriction.destinations.length
+            })
+        );
         const schedule = policy.restriction.schedule;
         if (schedule)
             parts.push(
@@ -170,6 +174,8 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                         draft={editing.draft}
                         disabled={busy}
                         onChange={(draft) => setEditing({ ...editing, draft })}
+                        limitTitle={t("devices.policies.limitTitle")}
+                        limitHint={t("devices.policies.limitHint")}
                     />
                     {limit?.ok && limit.value ? (
                         <p className="text-xs text-muted-foreground">

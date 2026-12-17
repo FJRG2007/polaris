@@ -21,6 +21,7 @@ import { isPrivateMac, vendorOf } from "./vendor";
 import type { BandName } from "../inform/messages";
 import type { ClientRules, Restriction } from "./rules";
 import { labelOf } from "./label";
+import { durationSeconds } from "../firewall-time";
 import { guessDevice, type DeviceGuess } from "./device-kind";
 
 /** What Polaris keeps of one device between reads. */
@@ -73,6 +74,8 @@ export interface Client {
     readonly ip: string | null;
     /** Every address the router has seen for it (lease and ARP), the current one first. */
     readonly ips: readonly string[];
+    /** Its IPv6 addresses that reach past the link, as the router's neighbors name them. */
+    readonly ip6: readonly string[];
     /** The router interface its address was learned on (a bridge, a VLAN). */
     readonly interface: string | null;
     readonly network: ClientNetwork | null;
@@ -121,6 +124,8 @@ export interface MergeInput {
     readonly leases: readonly RosRecord[];
     readonly arp: readonly RosRecord[];
     readonly hosts: readonly RosRecord[];
+    /** The router's IPv6 neighbors; absent on a router without IPv6. */
+    readonly neighbors?: readonly RosRecord[];
     readonly stations: readonly ApStation[];
     readonly networks: readonly ClientNetwork[];
     readonly known: Readonly<Record<string, KnownClient>>;
@@ -141,21 +146,35 @@ export function macOf(value: string | undefined): string | null {
     return MAC_FORM.test(mac) ? mac : null;
 }
 
-const UNITS: Readonly<Record<string, number>> = {
-    w: 604_800,
-    d: 86_400,
-    h: 3_600,
-    m: 60,
-    s: 1
-};
+/** An IPv6 address that reaches past the link: link-local and multicast never do. */
+const GLOBAL_V6 = /^(?!fe80:|ff)[0-9a-f]*:[0-9a-f:]+$/;
 
-/** A RouterOS duration (`1d2h3m4s`) in seconds, or null when it is not one. */
-export function durationSeconds(value: string | undefined): number | null {
-    if (!value || !/^(\d+[wdhms])+$/.test(value)) return null;
-    let total = 0;
-    for (const [, amount, unit] of value.matchAll(/(\d+)([wdhms])/g))
-        total += Number(amount) * UNITS[unit!]!;
-    return total;
+/**
+ * One address in the form two sources can be compared in: no zone, an IPv4 address
+ * carried in IPv6 as plain IPv4, and IPv6 lowercase and compressed.
+ */
+export function plainIp(value: string): string {
+    const text = value.trim().toLowerCase().replace(/%.*$/, "");
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+    if (mapped) return mapped[1]!;
+    if (!text.includes(":")) return text;
+    try {
+        return new URL(`http://[${text}]`).hostname.slice(1, -1);
+    } catch {
+        return text;
+    }
+}
+
+/** Whether `address` is one of the device's own, over IPv4 or IPv6. */
+export function holdsAddress(
+    client: Pick<Client, "ip" | "ips" | "ip6">,
+    address: string | null | undefined
+): boolean {
+    if (!address) return false;
+    const wanted = plainIp(address);
+    return [client.ip, ...client.ips, ...client.ip6].some(
+        (one) => one !== null && plainIp(one) === wanted
+    );
 }
 
 const yes = (value: string | undefined) => value === "true" || value === "yes";
@@ -168,6 +187,7 @@ interface Draft {
     hostName: string;
     ip: string | null;
     ips: Set<string>;
+    ip6: Set<string>;
     classId: string;
     lease: ClientLease | null;
     arpInterface: string;
@@ -208,6 +228,7 @@ export function mergeClients(input: MergeInput): Client[] {
                 hostName: "",
                 ip: null,
                 ips: new Set(),
+                ip6: new Set(),
                 classId: "",
                 lease: null,
                 arpInterface: "",
@@ -280,6 +301,12 @@ export function mergeClients(input: MergeInput): Client[] {
         ...(input.rules?.restrictions.keys() ?? [])
     ])
         draftOf(mac);
+    for (const entry of input.neighbors ?? []) {
+        const mac = macOf(entry["mac-address"]);
+        const address = plainIp(entry.address ?? "");
+        if (mac && entry.status !== "failed" && GLOBAL_V6.test(address))
+            drafts.get(mac)?.ip6.add(address);
+    }
 
     const nowIso = new Date(input.now).toISOString();
     return [...drafts.values()].map((draft) => {
@@ -315,6 +342,7 @@ export function mergeClients(input: MergeInput): Client[] {
             privateMac: isPrivateMac(draft.mac),
             ip: draft.ip,
             ips,
+            ip6: [...draft.ip6].sort(),
             interface: draft.arpInterface || null,
             network: networkOf(draft, input.networks),
             path: online ? path : null,
@@ -448,7 +476,7 @@ export function pageClients(
     }
     const last = items.at(-1);
     return {
-        items: selfIp === null ? items : items.map((one) => (one.ip === selfIp ? { ...one, self: true } : one)),
+        items: selfIp === null ? items : items.map((one) => (holdsAddress(one, selfIp) ? { ...one, self: true } : one)),
         next: last && more ? encodeCursor(sortKey(last)) : null,
         matching,
         total: all.length,

@@ -44,7 +44,7 @@ export async function GET(
         // A lease that moved would leave a policy missing its device: repair the list.
         void clients
             .readClients(id.data, {})
-            .then((read) => syncAddresses(id.data, read.clients))
+            .then((read) => syncAddresses(id.data, read))
             .catch(() => undefined);
         return NextResponse.json(list, { headers: { "cache-control": "no-store" } });
     } catch (error) {

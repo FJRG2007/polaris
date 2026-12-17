@@ -287,6 +287,8 @@ describe("the work Polaris runs on a schedule", () => {
             "public-ip-follow",
             // Two dashboards during an update would uninstall the same app twice.
             "retired-apps",
+            // Two passes would rewrite the same router, each inside the other's undo window.
+            "router-device-policies",
             // A capture stores the lines after the newest one it has; two at once
             // would both read the same newest line and store what follows twice.
             "runtime-logs",

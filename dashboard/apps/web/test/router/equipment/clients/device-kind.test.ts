@@ -27,6 +27,13 @@ describe("guessDevice", () => {
         });
     });
 
+    it("tells an Xbox from a Windows computer, though both name Microsoft", () => {
+        expect(guessDevice(hints({ classId: "MSFT 5.0 XBOX" }))).toMatchObject({
+            kind: "console",
+            model: "Xbox"
+        });
+    });
+
     it("reads a host name the way people leave it", () => {
         expect(guessDevice(hints({ hostName: "iPhone-de-Ana" }))).toMatchObject({
             kind: "phone",

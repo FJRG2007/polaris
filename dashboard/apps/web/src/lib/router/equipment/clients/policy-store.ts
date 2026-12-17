@@ -5,7 +5,7 @@
  * devices, the way UniFi's client groups and Firewalla's groups are used: change the
  * policy once and every member follows. On the router a policy is one address list
  * and one small set of rules that match it (`rules.ts`), however many devices belong
- * to it; what is kept here is the names, the membership, and the address each member
+ * to it; what is kept here is the names, the membership, and the addresses each member
  * was last written into the list with, which no router can hold.
  *
  * Server-only.
@@ -18,8 +18,10 @@ import { policiesKey } from "../service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 
 export const MAX_POLICIES = 32;
-/** Devices in policies, all together. A member is one address-list entry. */
+/** Devices in policies, all together. A member is one address-list entry per address. */
 export const MAX_MEMBERS = 20_000;
+/** Addresses of one member kept in its policy's lists, of each family. */
+export const MAX_ADDRESSES = 16;
 /** Members with a speed cap in all: each is its own queue on the router. */
 export const MAX_POLICY_LIMITED = 96;
 
@@ -32,13 +34,13 @@ export const policySchema = z.object({
 export type Policy = z.infer<typeof policySchema>;
 
 /**
- * A member: its policy, and the addresses written into that policy's lists: the IPv4
- * one (null: none yet) and the IPv6 neighbors the router knew it by.
+ * A member: its policy, and the addresses written into that policy's lists, as the
+ * router knew them: none while the device has none.
  */
 export const memberSchema = z.object({
     policy: z.string().uuid(),
-    ip: z.string().max(45).nullable().default(null),
-    ip6: z.array(z.string().max(45)).max(16).default([])
+    ips: z.array(z.string().max(45)).max(MAX_ADDRESSES).default([]),
+    ip6: z.array(z.string().max(45)).max(MAX_ADDRESSES).default([])
 });
 export type Member = z.infer<typeof memberSchema>;
 
@@ -64,23 +66,32 @@ export async function readStore(routerId: string): Promise<PolicyStore> {
 const writing = new Map<string, Promise<unknown>>();
 
 /**
- * One change to a router's policies at a time, each reading what the one before it
- * wrote. `change` may do work on the router first and returns the store to keep only
+ * One change to a router's rules at a time, each handed the policies the one before it
+ * left: whatever writes rules derived from the policies goes through here, or it could
+ * write them from policies that have just been replaced.
+ */
+export function withStore<T>(routerId: string, run: (store: PolicyStore) => Promise<T>): Promise<T> {
+    const start = async () => run(await readStore(routerId));
+    const before = writing.get(routerId) ?? Promise.resolve();
+    const next = before.then(start, start);
+    writing.set(routerId, next.catch(() => undefined));
+    return next;
+}
+
+/**
+ * A change to the policies themselves, in turn with everything else (`withStore`).
+ * `change` may do work on the router first and returns the store to keep only
  * once that work held: a failure leaves the stored policies as they were.
  */
 export function changeStore<T>(
     routerId: string,
     change: (store: PolicyStore) => Promise<{ store: PolicyStore; result: T }> | { store: PolicyStore; result: T }
 ): Promise<T> {
-    const run = async () => {
-        const made = await change(await readStore(routerId));
+    return withStore(routerId, async (store) => {
+        const made = await change(store);
         await setSetting(policiesKey(routerId), JSON.stringify(made.store));
         return made.result;
-    };
-    const before = writing.get(routerId) ?? Promise.resolve();
-    const next = before.then(run, run);
-    writing.set(routerId, next.catch(() => undefined));
-    return next;
+    });
 }
 
 /** The members of one policy, by MAC. */

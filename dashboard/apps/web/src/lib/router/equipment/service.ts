@@ -200,6 +200,13 @@ export async function findEquipment(id: string): Promise<StoredEquipment> {
     return found;
 }
 
+/** The kept device, when it is a RouterOS router; `missing` for anything else. */
+export async function findRouter(id: string): Promise<StoredEquipment> {
+    const stored = await findEquipment(id);
+    if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
+    return stored;
+}
+
 /** How a kept device is reached. `transport` is swapped in tests. */
 export function routerOf(stored: StoredEquipment, transport?: Transport, fresh = false): RouterOs {
     const password = openText(stored.sealedPassword);

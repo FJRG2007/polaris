@@ -21,15 +21,20 @@ export interface FirewallTime {
 
 const UNIT_SECONDS: Readonly<Record<string, number>> = { w: 604_800, d: 86_400, h: 3_600, m: 60, s: 1 };
 
+/** A RouterOS duration (`1d2h3m4s`) in seconds, or null when it is not one. */
+export function durationSeconds(value: string | undefined): number | null {
+    if (!value || !/^(\d+[wdhms])+$/.test(value)) return null;
+    let total = 0;
+    for (const [, amount, unit] of value.matchAll(/(\d+)([wdhms])/g))
+        total += Number(amount) * UNIT_SECONDS[unit!]!;
+    return total;
+}
+
 /** `22:00`, `22:00:00`, `23h59m59s` or `0s`, in seconds; null for anything else. */
 function secondsOf(text: string): number | null {
     const clock = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text);
     if (clock) return Number(clock[1]) * 3_600 + Number(clock[2]) * 60 + Number(clock[3] ?? 0);
-    if (!/^(\d+[wdhms])+$/.test(text)) return null;
-    let total = 0;
-    for (const [, amount, unit] of text.matchAll(/(\d+)([wdhms])/g))
-        total += Number(amount) * UNIT_SECONDS[unit!]!;
-    return total;
+    return durationSeconds(text);
 }
 
 export function parseFirewallTime(value: string | undefined): FirewallTime | null {

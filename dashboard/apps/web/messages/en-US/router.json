@@ -843,9 +843,9 @@
                 "everything": "All network access"
             },
             "scopeHints": {
-                "internet": "Keeps this device off the internet. It still reaches the local network.",
-                "destinations": "Keeps this device from reaching the addresses below. Everything else works.",
-                "everything": "The device reaches nothing through the router, like a block that can follow a schedule."
+                "internet": "No internet. The local network still works.",
+                "destinations": "The addresses below cannot be reached. Everything else works.",
+                "everything": "Nothing is reached through the router, like a block that can follow a schedule."
             },
             "destinations": "Addresses to block",
             "destinationsHint": "IPv4 addresses or ranges, up to 8, one per line. Traffic over IPv6 is not matched.",
@@ -888,6 +888,13 @@
             "name": "Name",
             "namePlaceholder": "Kids, Guests, Cameras",
             "members": "{count, plural, one {# device} other {# devices}}",
+            "summary": {
+                "internet": "No internet",
+                "everything": "No network access",
+                "destinations": "{count, plural, one {# address blocked} other {# addresses blocked}}"
+            },
+            "limitTitle": "Speed limit for each device",
+            "limitHint": "Each device gets this limit for itself and keeps it if its address changes. Applies to IPv4 only.",
             "nothing": "No restriction",
             "empty": "No policies yet. Make one to give several devices the same rules.",
             "save": "Save the policy",

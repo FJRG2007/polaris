@@ -60,11 +60,11 @@ const guess = (
 function fromClass(classId: string): DeviceGuess | null {
     const id = classId.trim();
     if (id === "") return null;
+    if (/^(xbox|MSFT.*xbox)/i.test(id)) return guess("console", "class", null, "Xbox");
     if (/^MSFT\b/i.test(id)) return guess("computer", "class", "Windows");
     if (/^android-dhcp/i.test(id)) return guess("phone", "class", "Android");
     if (/^dhcpcd/i.test(id)) return guess("computer", "class", "Linux");
     if (/^udhcp/i.test(id)) return guess("iot", "class", "Linux");
-    if (/^(xbox|MSFT.*xbox)/i.test(id)) return guess("console", "class", null, "Xbox");
     if (/^(roku|amazon-fire|chromecast)/i.test(id)) return guess("tv", "class");
     if (/^(PS4|PS5|playstation)/i.test(id)) return guess("console", "class", null, "PlayStation");
     return null;

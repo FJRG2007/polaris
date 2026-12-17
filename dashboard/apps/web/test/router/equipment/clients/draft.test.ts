@@ -6,6 +6,7 @@ import {
     draftOf,
     limitOf,
     restrictionOf,
+    sameLimit,
     sameRestriction
 } from "@/app/(app)/router/clients/restriction-draft";
 
@@ -82,5 +83,21 @@ describe("limitOf", () => {
         expect(limitOf({ ...blank, down: "0", up: "5" })).toMatchObject({ error: "badLimit" });
         expect(limitOf({ ...blank, down: "20.5", up: "5" })).toMatchObject({ error: "badLimit" });
         expect(limitOf({ ...blank, down: "20", up: "10001" })).toMatchObject({ error: "badLimit" });
+    });
+});
+
+describe("what counts as a change", () => {
+    it("is the speeds and the days, not the order they are written in", () => {
+        expect(sameLimit({ down: 20, up: 5 }, { up: 5, down: 20 })).toBe(true);
+        expect(sameLimit({ down: 20, up: 5 }, { down: 5, up: 20 })).toBe(false);
+        expect(sameLimit(null, null)).toBe(true);
+        expect(sameLimit(null, { down: 20, up: 5 })).toBe(false);
+        const on = (days: ("mon" | "fri")[]) => ({
+            scope: "internet" as const,
+            destinations: [],
+            schedule: { days, from: "22:00", to: "07:00" }
+        });
+        expect(sameRestriction(on(["mon", "fri"]), on(["fri", "mon"]))).toBe(true);
+        expect(sameRestriction(on(["mon"]), on(["fri"]))).toBe(false);
     });
 });

@@ -215,7 +215,7 @@ describe("policies on the router", () => {
                 const hex = (value: number) => value.toString(16).padStart(2, "0").toUpperCase();
                 return [
                     `AA:11:22:${hex(hi)}:${hex(mid)}:${hex(lo)}`,
-                    { policy: ID, ip: `10.${hi}.${mid}.${lo}` as string | null, ip6: [] as string[] }
+                    { policy: ID, ips: [`10.${hi}.${mid}.${lo}`], ip6: [] as string[] }
                 ];
             })
         )
@@ -231,7 +231,7 @@ describe("policies on the router", () => {
     it("leaves a device with no address out, and a cap of its own over the policy's", () => {
         const held = store(2, true);
         const [first, second] = Object.keys(held.members);
-        held.members[first!]!.ip = null;
+        held.members[first!]!.ips = [];
         const desired = rules.desiredRules(
             none,
             { kind: "limit", mac: second!, limit: { down: 50, up: 20, ip: "10.0.0.1" } },
@@ -240,7 +240,62 @@ describe("policies on the router", () => {
         const queues = desired.owned.filter((one) => one.menu === rules.QUEUE);
         expect(queues.map((one) => one.key)).toEqual([`client:limit:${second}`]);
         expect(queues[0]!.fields["max-limit"]).toBe("20M/50M");
-        expect(desired.owned.some((one) => one.key === `client:pm:${short}:${first}`)).toBe(false);
+        expect(desired.owned.filter((one) => one.key.startsWith("client:pm:")).map((one) => one.key)).toEqual([
+            `client:pm:${short}:10.0.0.1`
+        ]);
+    });
+
+    it("covers every address of a device, in its list and under its one queue", () => {
+        const held = store(1, true);
+        Object.values(held.members)[0]!.ips = ["10.0.0.1", "10.0.0.9"];
+        const desired = rules.desiredRules(none, [], held);
+        const listed = desired.owned.filter((one) => one.key.startsWith("client:pm:"));
+        expect(listed.map((one) => one.fields.address)).toEqual(["10.0.0.1", "10.0.0.9"]);
+        const queues = desired.owned.filter((one) => one.menu === rules.QUEUE);
+        expect(queues.map((one) => one.fields.target)).toEqual(["10.0.0.1/32,10.0.0.9/32"]);
+    });
+
+    it("notices a schedule taken off a rule that keeps its name", () => {
+        const timed = store(0, false);
+        timed.policies[0]!.restriction = {
+            ...timed.policies[0]!.restriction,
+            schedule: { days: ALL_DAYS, from: "09:00", to: "17:00" }
+        } as never;
+        const current: reconcile.CurrentState = new Map([
+            [
+                rules.RAW,
+                rules
+                    .desiredRules(none, [], timed)
+                    .owned.filter((one) => one.menu === rules.RAW)
+                    .map((one, index) => ({ ".id": `*${index}`, ...one.fields, comment: `polaris:${one.key}` }))
+            ]
+        ]);
+        const ops = reconcile
+            .diff(rules.desiredRules(current, [], store(0, false)), current)
+            .filter((op) => op.menu === rules.RAW);
+        expect(ops.map((op) => op.kind)).toEqual(["remove", "add"]);
+    });
+
+    it("is applied in batches: the list before the rules that use it, and emptied after them", () => {
+        const held = store(250, false);
+        const made = rules.desiredRules(none, [], held);
+        const joining = reconcile.inBatches(reconcile.diff(made, none), made.lists!);
+        expect(joining.map((one) => one.length)).toEqual([100, 100, 54]);
+        expect(joining.at(-1)!.at(-1)!.menu).toBe(rules.RAW);
+
+        const current: reconcile.CurrentState = new Map(
+            made.menus.map((menu) => [
+                menu,
+                made.owned
+                    .filter((one) => one.menu === menu)
+                    .map((one, index) => ({ ".id": `*${index}`, ...one.fields, comment: `polaris:${one.key}` }))
+            ])
+        );
+        const gone = rules.desiredRules(current, [], { policies: [], members: {} });
+        const leaving = reconcile.inBatches(reconcile.diff(gone, current), gone.lists!);
+        expect(leaving[0]![0]!.menu).toBe(rules.RAW);
+        expect(leaving.flat()).toHaveLength(254);
+        expect(leaving.every((one) => one.length <= reconcile.BATCH_OPS)).toBe(true);
     });
 
     it("keeps a device's own restriction beside its policy's", () => {
@@ -297,7 +352,7 @@ describe("the IPv6 twin of each rule", () => {
         expect(six.map((one) => one.key)).toEqual([`client:v6:block:${OTHER}`, `client:v6:deny:${MAC}:internet:a:0`]);
         expect(six[1]!.fields["dst-address-list"]).toBe("!polaris-private6");
         expect(desired.menus).toContain(rules.RAW6);
-        expect(desired.ordered).toContain(rules.RAW6);
+        expect(desired.ahead).toContain(rules.RAW6);
     });
 
     it("writes nothing for IPv6 on a router without it", () => {

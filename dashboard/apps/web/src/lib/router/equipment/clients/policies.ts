@@ -12,7 +12,7 @@
  * The router is written first and the stored policies are committed only once that
  * held, so a failed write never leaves a device named as belonging to rules it has
  * not got. Addresses change under DHCP, so every write re-reads each member's
- * address, and `syncAddresses` repairs the list when one moves in between.
+ * addresses, and `syncAddresses` repairs the list when one moves in between.
  *
  * Server-only.
  */
@@ -20,11 +20,11 @@
 import { z } from "zod";
 import * as rules from "./rules";
 import * as store from "./policy-store";
-import { macOf, type Client } from "./merge";
+import { isIPv4 } from "node:net";
+import { macOf } from "./merge";
 import type { Transport } from "../transport";
-import { forgetClients, readClients } from "./service";
-import { RouterOsError } from "../routeros";
-import { EquipmentRefusal, findEquipment, listEquipment, routerOf } from "../service";
+import { forgetClients, readClients, type Held } from "./service";
+import { EquipmentRefusal, findRouter, listEquipment } from "../service";
 import { changeRules, refuseProtected, refuseSelf, type ChangeOutcome } from "./apply";
 
 const router = z.string().uuid();
@@ -52,69 +52,55 @@ export const assignSchema = z.object({
     confirmSelf: z.boolean().default(false)
 });
 
-async function routerOnly(routerId: string) {
-    const stored = await findEquipment(routerId);
-    if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
-    return stored;
-}
-
-/** Each device's IPv6 neighbors by MAC; null when the router has no IPv6 at all. */
-export type Neighbors = Readonly<Record<string, readonly string[]>> | null;
-
-const GLOBAL_V6 = /^(?!fe80:|ff)[0-9a-f]*:[0-9a-f:]+$/i;
+type Addresses = Pick<Held, "clients" | "addressed">;
 
 /**
- * What the router has learned of each device's IPv6 addresses. A device may hold
- * several, and rotates the temporary ones, which is why a policy's list is rebuilt
- * from this on every change and every sync. Link-local and multicast are left out:
- * they never reach the internet.
+ * What a member's list entries become. A read that lacked a source says nothing about
+ * the addresses it did not find, so those stay: dropping one would lift the policy.
  */
-export async function neighborsOf(routerId: string, transport?: Transport): Promise<Neighbors> {
-    const stored = await routerOnly(routerId);
-    let rows;
-    try {
-        rows = await routerOf(stored, transport).list("/ipv6/neighbor", ["address", "mac-address", "status"]);
-    } catch (error) {
-        if (error instanceof RouterOsError && error.code === "notFound") return null;
-        throw error;
-    }
-    const found: Record<string, Set<string>> = {};
-    for (const row of rows) {
-        const mac = macOf(row["mac-address"] ?? "");
-        const address = (row.address ?? "").toLowerCase();
-        if (!mac || row.status === "failed" || !GLOBAL_V6.test(address)) continue;
-        (found[mac] ??= new Set()).add(address);
-    }
-    return Object.fromEntries(Object.entries(found).map(([mac, set]) => [mac, [...set].sort().slice(0, 16)]));
+function addressesNow(found: readonly string[], before: readonly string[], whole: boolean): string[] {
+    const all = whole ? found : [...new Set([...found, ...before])];
+    return all.slice(0, store.MAX_ADDRESSES).sort();
 }
 
 /** Each member's addresses as the router knows them now; none when the device has none. */
-function withAddresses(
-    current: store.PolicyStore,
-    clients: readonly Pick<Client, "mac" | "ip">[],
-    neighbors: Neighbors
-): store.PolicyStore {
-    const byMac = new Map(clients.map((one) => [one.mac, one.ip]));
+function withAddresses(current: store.PolicyStore, read: Addresses): store.PolicyStore {
+    const byMac = new Map(read.clients.map((one) => [one.mac, one]));
     return {
         ...current,
         members: Object.fromEntries(
-            Object.entries(current.members).map(([mac, member]) => [
-                mac,
-                { ...member, ip: byMac.get(mac) ?? null, ip6: [...(neighbors?.[mac] ?? [])] }
-            ])
+            Object.entries(current.members).map(([mac, member]) => {
+                const seen = byMac.get(mac);
+                const ips = (seen?.ips ?? []).filter(isIPv4);
+                return [
+                    mac,
+                    {
+                        ...member,
+                        ips: addressesNow(ips, member.ips, read.addressed),
+                        ip6: addressesNow(seen?.ip6 ?? [], member.ip6, read.addressed)
+                    }
+                ];
+            })
         )
     };
 }
 
-/** Devices that are capped by a policy and have no cap of their own: one queue each. */
+/**
+ * Devices a policy caps: one queue each while they are connected. The ones away count
+ * too, since each needs its queue back when it returns.
+ */
 function queuesOf(next: store.PolicyStore): number {
     const limited = new Set(next.policies.filter((one) => one.limit).map((one) => one.id));
-    return Object.values(next.members).filter((one) => limited.has(one.policy) && one.ip).length;
+    return Object.values(next.members).filter((one) => limited.has(one.policy)).length;
 }
 
-function refuseCeiling(next: store.PolicyStore): void {
-    if (Object.keys(next.members).length > store.MAX_MEMBERS) throw new EquipmentRefusal("policyTooMany");
-    if (queuesOf(next) > store.MAX_POLICY_LIMITED) throw new EquipmentRefusal("clientTooMany");
+/** Refuses a change that goes past a ceiling; one that does not add to it is always let through. */
+function refuseCeiling(next: store.PolicyStore, current: store.PolicyStore): void {
+    const over = (count: (one: store.PolicyStore) => number, most: number) =>
+        count(next) > most && count(next) > count(current);
+    if (over((one) => Object.keys(one.members).length, store.MAX_MEMBERS))
+        throw new EquipmentRefusal("policyTooMany");
+    if (over(queuesOf, store.MAX_POLICY_LIMITED)) throw new EquipmentRefusal("clientTooMany");
 }
 
 export interface PolicyView extends store.Policy {
@@ -140,20 +126,38 @@ export async function listPolicies(routerId: string): Promise<PolicyList> {
     };
 }
 
+/**
+ * Routers whose last change ended well in this process. A large change is made in steps,
+ * so one that failed, or that a restart cut short, can leave the router between the two:
+ * a router not in here is brought back to the stored policies by the next sync.
+ */
+const settled = new Set<string>();
+
 /** Writes `next` to the router and, once that held, keeps it as the stored policies. */
 async function commit(
     routerId: string,
-    clients: readonly Pick<Client, "mac" | "ip">[],
+    read: Addresses,
     transport: Transport | undefined,
-    build: (current: store.PolicyStore) => store.PolicyStore
+    build: (current: store.PolicyStore) => store.PolicyStore,
+    syncing = false
 ): Promise<ChangeOutcome> {
-    const neighbors = await neighborsOf(routerId, transport);
-    return store.changeStore(routerId, async (current) => {
-        const next = withAddresses(build(current), clients, neighbors);
-        refuseCeiling(next);
-        const outcome = await changeRules(routerId, [], transport, { store: next, previous: current });
-        return { store: next, result: outcome };
-    });
+    try {
+        const outcome = await store.changeStore(routerId, async (current) => {
+            const next = withAddresses(build(current), read);
+            refuseCeiling(next, current);
+            const result = await changeRules(routerId, [], transport, {
+                store: next,
+                previous: current,
+                syncing
+            });
+            return { store: next, result };
+        });
+        settled.add(routerId);
+        return outcome;
+    } catch (error) {
+        settled.delete(routerId);
+        throw error;
+    }
 }
 
 /** Creates or changes a policy; every member's rules follow it. */
@@ -163,7 +167,7 @@ export async function savePolicy(
     selfIp?: string | null
 ): Promise<ChangeOutcome> {
     const parsed = savePolicySchema.parse(input);
-    const stored = await routerOnly(parsed.routerId);
+    const stored = await findRouter(parsed.routerId);
     const id = parsed.id ?? crypto.randomUUID();
     const policy: store.Policy = {
         id,
@@ -171,18 +175,18 @@ export async function savePolicy(
         restriction: parsed.restriction,
         limit: parsed.limit
     };
-    const { clients } = await readClients(parsed.routerId, { transport, fresh: true });
+    const read = await readClients(parsed.routerId, { transport, fresh: true });
     // The same guards as giving one device the policy, for every device it already has.
     const held = await store.readStore(parsed.routerId);
     if (policy.restriction)
         for (const mac of store.membersOf(held, id)) {
-            const client = clients.find((one) => one.mac === mac);
+            const client = read.clients.find((one) => one.mac === mac);
             if (!client) continue;
             await refuseProtected(client, stored.host);
             if (policy.restriction.scope !== "destinations") refuseSelf(client, selfIp, parsed.confirmSelf);
         }
     try {
-        const outcome = await commit(parsed.routerId, clients, transport, (current) => {
+        const outcome = await commit(parsed.routerId, read, transport, (current) => {
             const exists = current.policies.some((one) => one.id === id);
             if (parsed.id && !exists) throw new EquipmentRefusal("policyMissing");
             if (!exists && current.policies.length >= store.MAX_POLICIES)
@@ -207,10 +211,10 @@ export async function savePolicy(
 /** Removes a policy; its members lose its restriction and cap. */
 export async function deletePolicy(input: unknown, transport?: Transport): Promise<ChangeOutcome> {
     const parsed = deletePolicySchema.parse(input);
-    await routerOnly(parsed.routerId);
-    const { clients } = await readClients(parsed.routerId, { transport, fresh: true });
+    await findRouter(parsed.routerId);
+    const read = await readClients(parsed.routerId, { transport, fresh: true });
     try {
-        return await commit(parsed.routerId, clients, transport, (current) => ({
+        return await commit(parsed.routerId, read, transport, (current) => ({
             policies: current.policies.filter((one) => one.id !== parsed.id),
             members: Object.fromEntries(
                 Object.entries(current.members).filter(([, member]) => member.policy !== parsed.id)
@@ -228,9 +232,9 @@ export async function assignPolicy(
     selfIp?: string | null
 ): Promise<ChangeOutcome> {
     const parsed = assignSchema.parse(input);
-    const stored = await routerOnly(parsed.routerId);
-    const { clients } = await readClients(parsed.routerId, { transport, fresh: true });
-    const client = clients.find((one) => one.mac === parsed.mac);
+    const stored = await findRouter(parsed.routerId);
+    const read = await readClients(parsed.routerId, { transport, fresh: true });
+    const client = read.clients.find((one) => one.mac === parsed.mac);
     if (!client) throw new EquipmentRefusal("missing");
     const held = await store.readStore(parsed.routerId);
     const policy = parsed.policyId ? (held.policies.find((one) => one.id === parsed.policyId) ?? null) : null;
@@ -242,9 +246,15 @@ export async function assignPolicy(
             refuseSelf(client, selfIp, parsed.confirmSelf);
     }
     try {
-        return await commit(parsed.routerId, clients, transport, (current) => {
+        return await commit(parsed.routerId, read, transport, (current) => {
+            if (policy && !current.policies.some((one) => one.id === policy.id))
+                throw new EquipmentRefusal("policyMissing");
             const members = { ...current.members };
-            if (policy) members[parsed.mac] = { policy: policy.id, ip: client.ip, ip6: [] };
+            if (policy)
+                members[parsed.mac] = {
+                    ...(members[parsed.mac] ?? { ips: [], ip6: [] }),
+                    policy: policy.id
+                };
             else delete members[parsed.mac];
             return { ...current, members };
         });
@@ -259,29 +269,28 @@ const SYNC_EVERY_MS = 60_000;
 /**
  * Keeps each member's addresses on the router current. A lease that moved, or an
  * IPv6 address a device started using, is what makes a policy miss it; this is a
- * no-op while every address still matches. Called by the scheduler for every router
- * with policies, and by a read that sees a device move.
+ * no-op while every address still matches what was last written. Called by the scheduler
+ * for every router with policies, and by a read that sees a device move. It works from
+ * the read it is handed and never from an old one, which would put old addresses back.
  */
 export async function syncAddresses(
     routerId: string,
-    clients: readonly Pick<Client, "mac" | "ip">[],
+    read: Pick<Held, "at" | "clients" | "addressed">,
     transport?: Transport,
     now = Date.now(),
     every = SYNC_EVERY_MS
 ): Promise<boolean> {
+    if (now - read.at > SYNC_EVERY_MS || now - (lastSync.get(routerId) ?? 0) < every) return false;
     const held = await store.readStore(routerId);
     if (Object.keys(held.members).length === 0) return false;
-    const neighbors = await neighborsOf(routerId, transport);
-    const next = withAddresses(held, clients, neighbors);
-    const moved = Object.keys(held.members).some((mac) => {
-        const before = held.members[mac]!;
+    const next = withAddresses(held, read);
+    const moved = Object.entries(held.members).some(([mac, before]) => {
         const after = next.members[mac]!;
-        return before.ip !== after.ip || before.ip6.join() !== after.ip6.join();
+        return before.ips.join() !== after.ips.join() || before.ip6.join() !== after.ip6.join();
     });
-    if (!moved || now - (lastSync.get(routerId) ?? 0) < every) return false;
+    if (!moved && settled.has(routerId)) return false;
     lastSync.set(routerId, now);
-    await commit(routerId, clients, transport, (current) => current);
-    return true;
+    return (await commit(routerId, read, transport, (current) => current, true)) === "applied";
 }
 
 /**
@@ -295,8 +304,8 @@ export async function syncAllPolicies(transport?: Transport): Promise<{ synced: 
         if (one.kind !== "routeros") continue;
         try {
             if (Object.keys((await store.readStore(one.id)).members).length === 0) continue;
-            const { clients } = await readClients(one.id, { transport, fresh: true });
-            if (await syncAddresses(one.id, clients, transport, Date.now(), 0)) synced += 1;
+            const read = await readClients(one.id, { transport, fresh: true });
+            if (await syncAddresses(one.id, read, transport, Date.now(), 0)) synced += 1;
         } catch {
             skipped += 1;
         }

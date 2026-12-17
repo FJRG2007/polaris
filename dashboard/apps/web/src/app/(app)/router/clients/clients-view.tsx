@@ -282,7 +282,8 @@ function Devices({
                         items={state.items}
                         hasMore={state.next !== null}
                         loadingMore={read.more}
-                        onMore={() => void read.showMore()}
+                        failed={read.error !== null}
+                        onMore={read.showMore}
                         onOpen={setOpened}
                     />
                 )}
@@ -316,12 +317,15 @@ function DeviceList({
     items,
     hasMore,
     loadingMore,
+    failed,
     onMore,
     onOpen
 }: {
     items: readonly Client[];
     hasMore: boolean;
     loadingMore: boolean;
+    /** The last read failed: the next page waits for one that works, or for "Try again". */
+    failed: boolean;
     onMore: () => void;
     onOpen: (mac: string) => void;
 }) {
@@ -337,8 +341,8 @@ function DeviceList({
     });
     const lastDrawn = rows.getVirtualItems().at(-1)?.index ?? -1;
     useEffect(() => {
-        if (hasMore && !loadingMore && lastDrawn >= items.length - END_SLACK) onMore();
-    }, [hasMore, loadingMore, lastDrawn, items.length, onMore]);
+        if (hasMore && !loadingMore && !failed && lastDrawn >= items.length - END_SLACK) onMore();
+    }, [hasMore, loadingMore, failed, lastDrawn, items.length, onMore]);
 
     return (
         <div ref={scroller} className="max-h-[min(70vh,48rem)] min-w-0 overflow-y-auto overscroll-contain">

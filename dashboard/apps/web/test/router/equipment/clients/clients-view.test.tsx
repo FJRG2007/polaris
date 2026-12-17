@@ -56,6 +56,7 @@ const client = (overrides: Record<string, unknown> = {}) => ({
     blocked: false,
     limit: null,
     ips: ["10.99.20.20"],
+    ip6: [],
     interface: "vlan20",
     restriction: null,
     policy: null,
@@ -113,6 +114,7 @@ beforeEach(() => {
     rename.mockClear();
     limit.mockClear();
     answer = () => page([client(), PHONE]);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 960, 640));
     vi.stubGlobal(
         "fetch",
         vi.fn(async (input: string) => {
@@ -135,7 +137,7 @@ describe("the list", () => {
     it("shows each device with its maker, address, network and how it is connected", async () => {
         open();
         expect(await screen.findByText("Kitchen display")).toBeTruthy();
-        expect(screen.getByText("Raspberry Pi")).toBeTruthy();
+        expect(screen.getByText(/Raspberry Pi$/)).toBeTruthy();
         expect(screen.getByText("10.99.20.20")).toBeTruthy();
         expect(screen.getAllByText("Office").length).toBeGreaterThan(0);
         expect(screen.getByText("Port ether4")).toBeTruthy();
@@ -143,7 +145,7 @@ describe("the list", () => {
         expect(screen.getByText("Unnamed device")).toBeTruthy();
         expect(screen.getByText("Private address")).toBeTruthy();
         expect(screen.getByText(/Office Wi-Fi on Hall AP - 5 GHz - -61 dBm/)).toBeTruthy();
-        expect(screen.getByText("2 of 2 devices, 1 online")).toBeTruthy();
+        expect(screen.getByText(/^2 of 2 devices, 1 online/)).toBeTruthy();
     });
 
     it("asks the server for the filters instead of filtering what it holds", async () => {
@@ -189,6 +191,26 @@ describe("the list", () => {
         expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
     });
 
+    it("does not ask again and again for a next page that failed", async () => {
+        const first = page([client()], { next: "CURSOR", matching: 2, total: 2 });
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (input: string) => {
+                asked.push(input);
+                return input.includes("cursor=CURSOR")
+                    ? new Response(JSON.stringify({ error: "Polaris could not reach it." }), { status: 502 })
+                    : new Response(JSON.stringify(first), { status: 200 });
+            })
+        );
+        open();
+        expect(await screen.findByText("Polaris could not reach it.")).toBeTruthy();
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+        const tries = () => asked.filter((url) => url.includes("cursor=CURSOR")).length;
+        expect(tries()).toBe(1);
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await waitFor(() => expect(tries()).toBe(2));
+    });
+
     it("marks the device the operator is using, and says what kind each is", async () => {
         answer = () => page([client({ self: true })]);
         open();
@@ -219,9 +241,15 @@ describe("the list", () => {
 });
 
 describe("a device's sheet", () => {
-    async function opened() {
+    /** The routers kept from the test before are drawn first: wait for this one's own. */
+    async function listed() {
         open();
-        fireEvent.click(await screen.findByText("Kitchen display"));
+        await waitFor(() => expect(asked.some((url) => url.includes(router().id))).toBe(true));
+        return screen.findByText("Kitchen display");
+    }
+
+    async function opened() {
+        fireEvent.click(await listed());
         return screen.findByText("Device details").catch(() => screen.findByRole("dialog"));
     }
 
@@ -290,10 +318,31 @@ describe("a device's sheet", () => {
         });
     });
 
+    it("keeps what is being typed when the list is read again, and starts with nothing to apply", async () => {
+        let reads = 0;
+        answer = () => {
+            reads += 1;
+            return page([client({ limit: { up: 5, down: 20 } })], {
+                readAt: new Date(Date.UTC(2026, 11, 16, 12, 0, reads)).toISOString()
+            });
+        };
+        await opened();
+        const apply = await screen.findByRole("button", { name: "Apply" });
+        expect(apply.hasAttribute("disabled")).toBe(true);
+        const down = screen.getByLabelText("Download (Mbps)") as HTMLInputElement;
+        fireEvent.change(down, { target: { value: "50" } });
+        const before = reads;
+        await act(async () =>
+            fireEvent.click(screen.getByRole("button", { name: "Refresh", hidden: true }))
+        );
+        await waitFor(() => expect(reads).toBeGreaterThan(before));
+        expect((screen.getByLabelText("Download (Mbps)") as HTMLInputElement).value).toBe("50");
+        expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(false);
+    });
+
     it("offers to unblock a blocked device, and to lift a cap", async () => {
         answer = () => page([client({ blocked: true, limit: { up: 5, down: 20 } })]);
-        open();
-        fireEvent.click(await screen.findByText("Kitchen display"));
+        fireEvent.click(await listed());
         expect(await screen.findByRole("button", { name: "Unblock device" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Remove limit" })).toBeTruthy();
         expect(screen.getByText("Now limited to 20 down and 5 up.")).toBeTruthy();

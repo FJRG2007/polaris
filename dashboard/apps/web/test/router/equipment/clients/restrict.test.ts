@@ -167,9 +167,9 @@ describe("restricting a device", () => {
         };
         const transport = router([block, drop]);
         await apply.setRestriction({ routerId: ROUTER_ID, mac: PC, restriction: null }, transport);
-        expect(rulesWritten(transport).map((one) => one.comment)).toEqual([
-            `polaris:client:block:${PC}`
-        ]);
+        expect(rulesWritten(transport)).toEqual([]);
+        const removed = transport.sent.filter((one) => one.method === "DELETE" && one.url.includes("/raw/"));
+        expect(removed.map((one) => one.url.split("/raw/")[1])).toEqual(["*B"]);
     });
 
     it("refuses a restriction that is not valid", async () => {
@@ -417,7 +417,7 @@ describe("IPv6", () => {
 
         // The device starts using a second address: nothing is asked of it, the sync adds it.
         const later = router([], [], ipv6([NEIGHBOR, { ...NEIGHBOR, address: "2001:db8:1::99" }]));
-        const { clients: seen } = await clients.readClients(ROUTER_ID, { transport: later, fresh: true });
+        const seen = await clients.readClients(ROUTER_ID, { transport: later, fresh: true });
         expect(await policies.syncAddresses(ROUTER_ID, seen, later, Date.now(), 0)).toBe(true);
         expect(puts(later, "/rest/ipv6/firewall/address-list").map((one) => one.address)).toContain("2001:db8:1::99");
         // Nothing moved since: nothing is written.
@@ -431,8 +431,11 @@ describe("IPv6", () => {
             { address: "2001:db8:1::5", "mac-address": PC, status: "failed" },
             NEIGHBOR
         ]));
-        expect(await policies.neighborsOf(ROUTER_ID, transport)).toEqual({ [PC]: ["2001:db8:1::20"] });
-        expect(await policies.neighborsOf(ROUTER_ID, router())).toBeNull();
+        const read = await clients.readClients(ROUTER_ID, { transport, fresh: true });
+        expect(read.clients.find((one) => one.mac === PC)!.ip6).toEqual(["2001:db8:1::20"]);
+        // A router with no IPv6 at all gave a whole answer, not a partial one.
+        const without = await clients.readClients(ROUTER_ID, { transport: router(), fresh: true });
+        expect(without).toMatchObject({ limited: false, addressed: true });
     });
 });
 
@@ -460,5 +463,157 @@ describe("the scheduler's pass over policies", () => {
         expect(puts(moved, "/rest/ip/firewall/address-list").map((one) => one.address)).toContain("10.99.20.77");
         // Once moved, the next pass finds nothing to do.
         expect(await policies.syncAllPolicies(router([], [], [], movedLeases))).toEqual({ synced: 0, skipped: 0 });
+    });
+});
+
+/** A router that keeps what it is sent, so one change is read back by the next. */
+function keeping(leases: typeof LEASES = LEASES) {
+    const menus = new Map<string, Record<string, string>[]>();
+    const down = new Set<string>();
+    let serial = 100;
+    const transport = fx.replay((request) => {
+        const url = new URL(request.url);
+        const path = url.pathname.replace("/rest", "");
+        if ([...down].some((one) => `${request.method} ${path}`.startsWith(one)))
+            return { status: 500, body: { error: 500 } };
+        if (path === "/execute") return { body: { ret: "*5" } };
+        if (path === "/system/resource") return { body: { version: "7.16" } };
+        if (path === "/ip/dhcp-server/lease") return { body: leases };
+        if (path === "/ip/arp" || path === "/interface/bridge/host") return { body: [] };
+        if (path === "/ipv6/neighbor") return { body: [NEIGHBOR] };
+        if (path.startsWith("/system/script/job/")) return { body: {} };
+        const found = /^(.*)\/(\*[0-9A-F]+)$/.exec(path);
+        const menu = found?.[1] ?? path;
+        const rows = menus.get(menu) ?? [];
+        if (request.method === "GET") {
+            const list = url.searchParams.get("list");
+            return { body: list ? rows.filter((one) => one.list === list) : rows };
+        }
+        if (request.method === "DELETE") menus.set(menu, rows.filter((one) => one[".id"] !== found?.[2]));
+        else {
+            const { "place-before": _anchor, ...fields } = JSON.parse(request.body ?? "{}");
+            if (fields.list && rows.some((one) => one.list === fields.list && one.address === fields.address))
+                return { status: 400, body: { error: 400, detail: "already have such entry" } };
+            menus.set(menu, [...rows, { ...fields, ".id": `*${(serial++).toString(16).toUpperCase()}` }]);
+        }
+        return { body: {} };
+    });
+    const listed = (menu = "/ip/firewall/address-list") =>
+        (menus.get(menu) ?? []).filter((one) => one.list!.startsWith("polaris-p-")).map((one) => one.address);
+    return Object.assign(transport, { menus, down, listed });
+}
+
+const OFFLINE = { scope: "internet" as const, destinations: [], schedule: null };
+
+async function policyWith(transport: ReturnType<typeof keeping>, limit: object | null = null) {
+    await policies.savePolicy({ routerId: ROUTER_ID, name: "Kids", restriction: OFFLINE, limit }, transport);
+    const id = (await policies.listPolicies(ROUTER_ID)).policies[0]!.id;
+    await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: id }, transport);
+    return id;
+}
+
+describe("the operator's own device, by any address it has", () => {
+    it("is known over IPv6, and by a second IPv4 address", async () => {
+        const transport = router([], [], [
+            ...ipv6([NEIGHBOR]),
+            fx.on("GET", "/rest/ip/arp", { body: [...ARP, { ...ARP[0], address: "10.99.20.60" }] })
+        ]);
+        for (const selfIp of ["2001:db8:1::20", "10.99.20.20", "10.99.20.60"]) {
+            await expect(
+                apply.setBlocked({ routerId: ROUTER_ID, mac: PC, blocked: true }, transport, selfIp)
+            ).rejects.toMatchObject({ code: "clientSelf" });
+            const page = await clients.listClients(ROUTER_ID, {}, { transport, fresh: true, selfIp });
+            expect(page.items.filter((one) => one.self).map((one) => one.mac)).toEqual([PC]);
+        }
+    });
+});
+
+describe("a policy that holds", () => {
+    it("keeps its members' addresses when the router did not share every source", async () => {
+        const transport = keeping();
+        const id = await policyWith(transport);
+        expect(transport.listed()).toEqual(["10.99.20.20"]);
+        transport.down.add("GET /ip/dhcp-server/lease");
+        transport.down.add("GET /ipv6/neighbor");
+        expect(await policies.syncAllPolicies(transport)).toEqual({ synced: 0, skipped: 0 });
+        await policies.savePolicy({ routerId: ROUTER_ID, id, name: "Teens", restriction: OFFLINE, limit: null }, transport);
+        expect(transport.listed()).toEqual(["10.99.20.20"]);
+        expect(transport.listed("/ipv6/firewall/address-list")).toEqual(["2001:db8:1::20"]);
+    });
+
+    it("is brought back by the next pass after a change that failed part way", async () => {
+        const transport = keeping();
+        const id = await policyWith(transport);
+        transport.down.add("DELETE /ip/firewall/address-list");
+        await expect(policies.deletePolicy({ routerId: ROUTER_ID, id }, transport)).rejects.toBeTruthy();
+        transport.down.clear();
+        transport.menus.set("/ip/firewall/raw", []);
+        expect(await policies.syncAllPolicies(transport)).toEqual({ synced: 1, skipped: 0 });
+        expect(transport.menus.get("/ip/firewall/raw")).toHaveLength(1);
+        expect(await policies.syncAllPolicies(transport)).toEqual({ synced: 0, skipped: 0 });
+    });
+
+    it("is not undone by a block asked for while it is being given", async () => {
+        const transport = keeping();
+        await policies.savePolicy({ routerId: ROUTER_ID, name: "Kids", restriction: OFFLINE, limit: null }, transport);
+        const id = (await policies.listPolicies(ROUTER_ID)).policies[0]!.id;
+        await Promise.all([
+            policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: id }, transport),
+            apply.setBlocked({ routerId: ROUTER_ID, mac: TV, blocked: true }, transport)
+        ]);
+        expect(transport.listed()).toEqual(["10.99.20.20"]);
+        expect(transport.menus.get("/ip/firewall/raw")!.map((one) => one.comment!.split(":")[2]).sort()).toEqual([
+            "block",
+            "policy"
+        ]);
+    });
+
+    it("reads only its own address lists, never the operator's", async () => {
+        const transport = keeping();
+        await policyWith(transport);
+        const reads = transport.sent.filter((one) => one.method === "GET" && one.url.includes("/address-list"));
+        expect(reads.length).toBeGreaterThan(0);
+        expect(reads.every((one) => one.url.includes("list=polaris-p"))).toBe(true);
+    });
+
+    it("does not read the router again to find that nothing moved", async () => {
+        const transport = keeping();
+        await policyWith(transport);
+        const read = await clients.readClients(ROUTER_ID, { transport, fresh: true });
+        const before = transport.sent.length;
+        for (let turn = 0; turn < 5; turn += 1)
+            expect(await policies.syncAddresses(ROUTER_ID, read, transport)).toBe(false);
+        expect(transport.sent).toHaveLength(before);
+    });
+
+    it("never puts addresses back from an old read", async () => {
+        const transport = keeping();
+        await policyWith(transport);
+        const read = { at: Date.now() - 5 * 60_000, clients: [], addressed: true };
+        expect(await policies.syncAddresses(ROUTER_ID, read, transport, Date.now(), 0)).toBe(false);
+        expect(transport.listed()).toEqual(["10.99.20.20"]);
+    });
+
+    it("counts a capped device that is away, and follows addresses past the ceiling", async () => {
+        const transport = keeping();
+        const id = await policyWith(transport, { down: 5, up: 2 });
+        const key = service.policiesKey(ROUTER_ID);
+        const stored = JSON.parse(settings.get(key)!);
+        for (let index = 0; index < 120; index += 1)
+            stored.members[`AA:22:00:00:00:${index.toString(16).padStart(2, "0").toUpperCase()}`] = {
+                policy: id,
+                ips: [],
+                ip6: []
+            };
+        settings.set(key, JSON.stringify(stored));
+        expect((await policies.listPolicies(ROUTER_ID)).capped).toBe(121);
+        await expect(
+            policies.assignPolicy({ routerId: ROUTER_ID, mac: TV, policyId: id }, transport)
+        ).rejects.toMatchObject({ code: "clientTooMany" });
+        const moved = LEASES.map((one) => (one["mac-address"] === PC ? { ...one, address: "10.99.20.77" } : one));
+        const later = keeping(moved);
+        for (const [menu, rows] of transport.menus) later.menus.set(menu, rows);
+        expect(await policies.syncAllPolicies(later)).toEqual({ synced: 1, skipped: 0 });
+        expect(later.listed()).toEqual(["10.99.20.77"]);
     });
 });

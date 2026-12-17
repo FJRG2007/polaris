@@ -112,5 +112,20 @@ export function limitOf(draft: Draft): Checked<Limit | null> {
 
 /** Whether two restrictions are the same rule, so a form that changed nothing sends nothing. */
 export function sameRestriction(a: Restriction | null, b: Restriction | null): boolean {
-    return JSON.stringify(a) === JSON.stringify(b);
+    const written = (one: Restriction | null) =>
+        one && [
+            one.scope,
+            one.destinations,
+            one.schedule && [
+                DAYS.filter((day) => one.schedule!.days.includes(day)),
+                one.schedule.from,
+                one.schedule.to
+            ]
+        ];
+    return JSON.stringify(written(a)) === JSON.stringify(written(b));
+}
+
+/** Whether two caps are the same speeds. */
+export function sameLimit(a: Limit | null, b: Limit | null): boolean {
+    return a?.down === b?.down && a?.up === b?.up;
 }

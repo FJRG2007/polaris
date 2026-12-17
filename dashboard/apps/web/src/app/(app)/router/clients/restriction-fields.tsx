@@ -20,14 +20,17 @@ export function RestrictionFields({
     draft,
     onChange,
     disabled = false,
-    withLimit = true
+    limitTitle,
+    limitHint
 }: {
     /** Prefix for the controls' ids, so two forms on a screen never share one. */
     id: string;
     draft: Draft;
     onChange: (next: Draft) => void;
     disabled?: boolean;
-    withLimit?: boolean;
+    /** What the cap applies to, said by the parent: one device, or each of a policy's. */
+    limitTitle: string;
+    limitHint: string;
 }) {
     const t = useTranslations("router");
     const restriction = restrictionOf(draft);
@@ -143,44 +146,42 @@ export function RestrictionFields({
                     ) : null}
                 </div>
             ) : null}
-            {withLimit ? (
-                <div className="flex min-w-0 flex-col gap-2">
-                    <p className="text-sm font-medium">{t("devices.actions.limitTitle")}</p>
-                    <div className="flex min-w-0 flex-wrap items-start gap-2">
-                        <Field
+            <div className="flex min-w-0 flex-col gap-2">
+                <p className="text-sm font-medium">{limitTitle}</p>
+                <div className="flex min-w-0 flex-wrap items-start gap-2">
+                    <Field
+                        id={`${id}-down`}
+                        label={t("devices.actions.down")}
+                        error={limitError && draft.down.trim() !== "" && mbps(draft.down) === null ? t("devices.actions.badLimit") : null}
+                    >
+                        <ui.Input
                             id={`${id}-down`}
-                            label={t("devices.actions.down")}
-                            error={limitError && draft.down.trim() !== "" && mbps(draft.down) === null ? t("devices.actions.badLimit") : null}
-                        >
-                            <ui.Input
-                                id={`${id}-down`}
-                                className="w-32"
-                                inputMode="numeric"
-                                maxLength={5}
-                                value={draft.down}
-                                disabled={disabled}
-                                onChange={(event) => onChange({ ...draft, down: event.target.value })}
-                            />
-                        </Field>
-                        <Field
+                            className="w-32"
+                            inputMode="numeric"
+                            maxLength={5}
+                            value={draft.down}
+                            disabled={disabled}
+                            onChange={(event) => onChange({ ...draft, down: event.target.value })}
+                        />
+                    </Field>
+                    <Field
+                        id={`${id}-up`}
+                        label={t("devices.actions.up")}
+                        error={limitError && draft.up.trim() !== "" && mbps(draft.up) === null ? t("devices.actions.badLimit") : null}
+                    >
+                        <ui.Input
                             id={`${id}-up`}
-                            label={t("devices.actions.up")}
-                            error={limitError && draft.up.trim() !== "" && mbps(draft.up) === null ? t("devices.actions.badLimit") : null}
-                        >
-                            <ui.Input
-                                id={`${id}-up`}
-                                className="w-32"
-                                inputMode="numeric"
-                                maxLength={5}
-                                value={draft.up}
-                                disabled={disabled}
-                                onChange={(event) => onChange({ ...draft, up: event.target.value })}
-                            />
-                        </Field>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{t("devices.actions.limitHint")}</p>
+                            className="w-32"
+                            inputMode="numeric"
+                            maxLength={5}
+                            value={draft.up}
+                            disabled={disabled}
+                            onChange={(event) => onChange({ ...draft, up: event.target.value })}
+                        />
+                    </Field>
                 </div>
-            ) : null}
+                <p className="text-xs text-muted-foreground">{limitHint}</p>
+            </div>
         </div>
     );
 }

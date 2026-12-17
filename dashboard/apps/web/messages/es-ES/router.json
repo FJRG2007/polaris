@@ -843,7 +843,7 @@
                 "everything": "Todo acceso a la red"
             },
             "scopeHints": {
-                "internet": "Lo deja sin internet. Sigue viendo la red local.",
+                "internet": "Sin internet. La red local sigue funcionando.",
                 "destinations": "No llega a las direcciones de abajo. Todo lo demás funciona.",
                 "everything": "No alcanza nada a través del router, como un bloqueo que admite horario."
             },
@@ -888,6 +888,13 @@
             "name": "Nombre",
             "namePlaceholder": "Niños, Invitados, Cámaras",
             "members": "{count, plural, one {# dispositivo} other {# dispositivos}}",
+            "summary": {
+                "internet": "Sin internet",
+                "everything": "Sin acceso a la red",
+                "destinations": "{count, plural, one {# dirección bloqueada} other {# direcciones bloqueadas}}"
+            },
+            "limitTitle": "Límite de cada dispositivo",
+            "limitHint": "Cada dispositivo tiene este límite para sí y lo mantiene si cambia de dirección. Solo para IPv4.",
             "nothing": "Sin restricción",
             "empty": "Aún no hay políticas. Crea una para dar las mismas reglas a varios dispositivos.",
             "save": "Guardar política",

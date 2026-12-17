@@ -22,7 +22,14 @@ import { usePolicies } from "./policy-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { Client } from "@/lib/router/equipment/clients/merge";
 import { Ban, Gauge, Loader2, Pin, Save, ShieldCheck, Users } from "lucide-react";
-import { draftOf, limitOf, restrictionOf, sameRestriction, type Draft } from "./restriction-draft";
+import {
+    draftOf,
+    limitOf,
+    restrictionOf,
+    sameLimit,
+    sameRestriction,
+    type Draft
+} from "./restriction-draft";
 
 type Local = Partial<Pick<Client, "blocked" | "restriction" | "limit" | "policy" | "fixed">>;
 
@@ -50,13 +57,13 @@ export function ClientActions({
     const policies = usePolicies(routerId);
     // What is true now, as far as this sheet knows: the row, with what was just asked on top.
     const shown = { ...client, ...local };
-    const [draft, setDraft] = useState<Draft>(() => draftOf(shown.restriction, shown.limit));
+    // Only what the reader changed is held: until then the form follows the device, and
+    // the list being read again never takes back what they are typing.
+    const [edited, setEdited] = useState<Draft | null>(null);
+    const draft = edited ?? draftOf(shown.restriction, shown.limit);
 
     // The list read the router again: its answer is the truth, whatever was asked.
-    useEffect(() => {
-        setLocal({});
-        setDraft(draftOf(client.restriction, client.limit));
-    }, [client.restriction, client.limit, client.blocked, client.policy, client.fixed]);
+    useEffect(() => setLocal({}), [client]);
 
     /** Applies `patch` at once; puts it back if the call fails. Returns whether it held. */
     async function run(
@@ -71,7 +78,6 @@ export function ClientActions({
         setBusy(null);
         if (answer.error !== undefined) {
             setLocal({});
-            setDraft(draftOf(client.restriction, client.limit));
             await confirm({ title: answer.error, alert: true });
         } else toast.show({ title: done });
         onChanged();
@@ -116,7 +122,7 @@ export function ClientActions({
     const restriction = restrictionOf(draft);
     const limit = limitOf(draft);
     const restrictionChanged = restriction.ok && !sameRestriction(restriction.value, shown.restriction);
-    const limitChanged = limit.ok && JSON.stringify(limit.value) !== JSON.stringify(shown.limit);
+    const limitChanged = limit.ok && !sameLimit(limit.value, shown.limit);
     const accessReady = restriction.ok && limit.ok && (restrictionChanged || limitChanged);
     const inPolicy = shown.policy !== null;
     const nameChanged = name.trim() !== client.customName;
@@ -142,13 +148,36 @@ export function ClientActions({
             );
             if (!done) return;
         }
-        if (limitChanged)
-            await run(
+        if (limitChanged) {
+            const done = await run(
                 "limit",
                 { limit: limit.value },
                 () => actions.limitClientAction({ routerId, mac: client.mac, limit: limit.value }),
                 limit.value ? t("devices.actions.limitApplied") : t("devices.actions.limitRemoved")
             );
+            if (!done) return;
+        }
+        setEdited(null);
+    }
+
+    async function removeRestriction() {
+        const done = await run(
+            "restrict",
+            { restriction: null },
+            () => actions.restrictClientAction({ routerId, mac: client.mac, restriction: null }),
+            t("devices.access.removed")
+        );
+        if (done) setEdited((current) => current && { ...current, scope: "none" });
+    }
+
+    async function removeLimit() {
+        const done = await run(
+            "limit",
+            { limit: null },
+            () => actions.limitClientAction({ routerId, mac: client.mac, limit: null }),
+            t("devices.actions.limitRemoved")
+        );
+        if (done) setEdited((current) => current && { ...current, down: "", up: "" });
     }
 
     async function assign(policyId: string | null) {
@@ -255,7 +284,14 @@ export function ClientActions({
                         {t("devices.access.byPolicy", { name: shown.policy!.name })}
                     </p>
                 ) : null}
-                <RestrictionFields id="client" draft={draft} onChange={setDraft} disabled={working} />
+                <RestrictionFields
+                    id="client"
+                    draft={draft}
+                    onChange={setEdited}
+                    disabled={working}
+                    limitTitle={t("devices.actions.limitTitle")}
+                    limitHint={t("devices.actions.limitHint")}
+                />
                 {shown.limit ? (
                     <p className="min-w-0 text-xs text-muted-foreground">
                         {t("devices.actions.limitNow", { down: shown.limit.down, up: shown.limit.up })}
@@ -277,19 +313,7 @@ export function ClientActions({
                                 size="sm"
                                 variant="outline"
                                 disabled={working}
-                                onClick={() =>
-                                    void run(
-                                        "restrict",
-                                        { restriction: null },
-                                        () =>
-                                            actions.restrictClientAction({
-                                                routerId,
-                                                mac: client.mac,
-                                                restriction: null
-                                            }),
-                                        t("devices.access.removed")
-                                    )
-                                }
+                                onClick={() => void removeRestriction()}
                             >
                                 {t("devices.access.remove")}
                             </ui.Button>
@@ -299,19 +323,7 @@ export function ClientActions({
                                 size="sm"
                                 variant="outline"
                                 disabled={working}
-                                onClick={() =>
-                                    void run(
-                                        "limit",
-                                        { limit: null },
-                                        () =>
-                                            actions.limitClientAction({
-                                                routerId,
-                                                mac: client.mac,
-                                                limit: null
-                                            }),
-                                        t("devices.actions.limitRemoved")
-                                    )
-                                }
+                                onClick={() => void removeLimit()}
                             >
                                 {t("devices.actions.limitRemove")}
                             </ui.Button>

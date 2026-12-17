@@ -40,7 +40,7 @@ import {
 export { DAYS, limitSchema, LIMIT_MBPS, MAX_DESTINATIONS, restrictionSchema, scheduleSchema };
 export type { Day, Limit, Restriction, Schedule };
 import type { PolicyStore } from "./policy-store";
-import { parseFirewallTime } from "../firewall-time";
+import { clockText, parseFirewallTime } from "../firewall-time";
 import { ownedKey, type CurrentState, type DesiredState, type OwnedRecord } from "../reconcile";
 
 export const RAW = "/ip/firewall/raw";
@@ -156,8 +156,9 @@ export function listName(policyId: string): string {
 }
 
 const policyKeyOf = (policyId: string) => `${PREFIX}policy:${policyId.replace(/-/g, "").slice(0, 12)}:`;
-const memberKey = (policyId: string, mac: string) =>
-    `${PREFIX}pm:${policyId.replace(/-/g, "").slice(0, 12)}:${mac}`;
+/** Named by the address, not the device: a list holds each address once, whoever has it. */
+const memberKey = (policyId: string, address: string) =>
+    `pm:${policyId.replace(/-/g, "").slice(0, 12)}:${address}`;
 const policyLimitKey = (mac: string) => `${PREFIX}plimit:${mac}`;
 
 /** Keys the policies derive from the stored policies, never carried over from the router. */
@@ -197,8 +198,8 @@ function restrictionRecords(
 
 /**
  * What the stored policies come to on the router: for each, rules that match its
- * list (a handful, however many devices belong to it), one list entry per member
- * with an address, and a queue per capped member. A member with no address is not
+ * list (a handful, however many devices belong to it), one list entry per address
+ * of each member, and a queue per capped member. A member with no address is not
  * written until it has one; a device's own cap replaces its policy's.
  */
 export function policyRecords(
@@ -214,20 +215,21 @@ export function policyRecords(
                 ...restrictionRecords(policyKeyOf(policy.id), { "src-address-list": list }, policy.restriction)
             );
         for (const [mac, member] of Object.entries(store.members)) {
-            if (member.policy !== policy.id || !member.ip) continue;
+            if (member.policy !== policy.id || member.ips.length === 0) continue;
             if (policy.restriction)
-                records.push({
-                    menu: ADDRESS_LIST,
-                    key: memberKey(policy.id, mac),
-                    fields: { list, address: member.ip }
-                });
+                for (const address of member.ips)
+                    records.push({
+                        menu: ADDRESS_LIST,
+                        key: `${PREFIX}${memberKey(policy.id, address)}`,
+                        fields: { list, address }
+                    });
             if (policy.limit && !ownLimits.has(mac))
                 records.push({
                     menu: QUEUE,
                     key: policyLimitKey(mac),
                     fields: {
                         name: queueName(mac),
-                        target: `${member.ip}/32`,
+                        target: member.ips.map((address) => `${address}/32`).join(","),
                         "max-limit": maxLimit(policy.limit)
                     }
                 });
@@ -241,11 +243,9 @@ function rank(key: string): number {
     return key.startsWith(blockKey("")) ? 0 : 1;
 }
 
-/** The address-list names the router may hold of ours: read them to know what is there. */
+/** The address-list names the router may hold of the policies': read them to know what is there. */
 export function listsOf(...stores: readonly PolicyStore[]): string[] {
-    const names = new Set<string>([PRIVATE_LIST, PRIVATE_LIST6]);
-    for (const store of stores) for (const policy of store.policies) names.add(listName(policy.id));
-    return [...names];
+    return [...new Set(stores.flatMap((store) => store.policies.map((one) => listName(one.id))))];
 }
 
 /**
@@ -337,9 +337,12 @@ export function desiredRules(
             ...mirrored.entries
         ],
         foreign: [],
-        // Both are read top down: ours go ahead of the operator's, or theirs would win.
-        // The list entries are matched one by one, so a member joining is one record.
-        ordered: [RAW, QUEUE, ...(v6 ? [RAW6] : [])],
+        // Read top down: ours go ahead of the operator's, or theirs would win. Among
+        // themselves the order is free, since every rule of ours is a drop and no two
+        // queues share a device, so one change never rewrites the others' records.
+        ordered: [],
+        ahead: [RAW, QUEUE, ...(v6 ? [RAW6] : [])],
+        lists: [ADDRESS_LIST, ...(v6 ? [ADDRESS_LIST6] : [])],
         scope: { [ADDRESS_LIST]: PREFIX, [ADDRESS_LIST6]: PREFIX },
         writable: WRITABLE
     };
@@ -366,27 +369,19 @@ function mirror6(
             fields: negated === undefined ? { ...rest } : { ...rest, "dst-address-list": `!${PRIVATE_LIST6}` }
         });
     }
-    const entries: OwnedRecord[] = [];
+    const entries = new Map<string, OwnedRecord>();
+    const enter = (key: string, list: string, address: string) =>
+        entries.set(key, { menu: ADDRESS_LIST6, key, fields: { list, address } });
     if (needsPrivate)
-        for (const range of PRIVATE_RANGES6)
-            entries.push({
-                menu: ADDRESS_LIST6,
-                key: `${V6}private:${range}`,
-                fields: { list: PRIVATE_LIST6, address: range }
-            });
+        for (const range of PRIVATE_RANGES6) enter(`${V6}private:${range}`, PRIVATE_LIST6, range);
     for (const policy of policies?.policies ?? []) {
         if (!policy.restriction) continue;
-        for (const [mac, member] of Object.entries(policies!.members))
+        for (const member of Object.values(policies!.members))
             if (member.policy === policy.id)
-                member.ip6.forEach((address, index) =>
-                    entries.push({
-                        menu: ADDRESS_LIST6,
-                        key: `${V6}pm:${policyKeyOf(policy.id).split(":")[2]}:${mac}:${index}`,
-                        fields: { list: listName(policy.id), address }
-                    })
-                );
+                for (const address of member.ip6)
+                    enter(`${V6}${memberKey(policy.id, address)}`, listName(policy.id), address);
     }
-    return { raws: out, entries };
+    return { raws: out, entries: [...entries.values()] };
 }
 
 /** What a screen shows of the rules on the router. */
@@ -409,8 +404,7 @@ function scheduleOf(evening: string | undefined, morning: string | undefined): S
     const first = evening ? parseFirewallTime(evening) : null;
     if (!first) return null;
     const second = morning ? parseFirewallTime(morning) : null;
-    const clock = (seconds: number) =>
-        `${String(Math.floor(seconds / 3_600)).padStart(2, "0")}:${String(Math.floor((seconds % 3_600) / 60)).padStart(2, "0")}`;
+    const clock = (seconds: number) => clockText(seconds).slice(0, 5);
     // A window that ends at the last second of the day is one that runs to midnight.
     const to = second ? second.to : first.to >= 86_399 ? 0 : first.to;
     return { days: [...first.days], from: clock(first.from), to: clock(to) };

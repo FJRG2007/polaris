@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import * as merge from "@/lib/router/equipment/clients/merge";
+import { durationSeconds } from "@/lib/router/equipment/firewall-time";
 
 const NOW = Date.parse("2026-12-16T12:00:00.000Z");
 
@@ -206,10 +207,10 @@ describe("mergeClients", () => {
 
 describe("durationSeconds", () => {
     it("reads RouterOS durations", () => {
-        expect(merge.durationSeconds("1w2d3h4m5s")).toBe(604800 + 172800 + 10800 + 240 + 5);
-        expect(merge.durationSeconds("45s")).toBe(45);
-        expect(merge.durationSeconds("never")).toBeNull();
-        expect(merge.durationSeconds(undefined)).toBeNull();
+        expect(durationSeconds("1w2d3h4m5s")).toBe(604800 + 172800 + 10800 + 240 + 5);
+        expect(durationSeconds("45s")).toBe(45);
+        expect(durationSeconds("never")).toBeNull();
+        expect(durationSeconds(undefined)).toBeNull();
     });
 });
 
@@ -246,6 +247,7 @@ function crowd(): merge.Client[] {
             blocked: false,
             limit: null,
             ips: [`10.99.20.${index + 1}`],
+            ip6: [],
             interface: null,
             restriction: null,
             policy: null,
@@ -343,5 +345,21 @@ describe("pageClients", () => {
         const base = crowd()[0]!;
         expect(merge.labelOf({ ...base, name: "", vendor: "Sonos" })).toBe("Sonos");
         expect(merge.labelOf({ ...base, name: "", vendor: null })).toBe(base.mac);
+    });
+});
+
+describe("holdsAddress", () => {
+    const client = { ip: "10.99.20.5", ips: ["10.99.20.5", "10.99.20.6"], ip6: ["2001:db8:1::20"] };
+
+    it("knows every address of a device, however it is written", () => {
+        for (const address of [
+            "10.99.20.5",
+            "10.99.20.6",
+            "::ffff:10.99.20.6",
+            "2001:DB8:1:0:0:0:0:20"
+        ])
+            expect(merge.holdsAddress(client, address)).toBe(true);
+        for (const address of ["10.99.20.7", "2001:db8:1::21", "", null, undefined])
+            expect(merge.holdsAddress(client, address)).toBe(false);
     });
 });
