@@ -8,6 +8,7 @@
  * search is held to the people search's rule: nothing is listed.
  */
 
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ANA = "11111111-1111-4111-8111-111111111111";
@@ -26,6 +27,7 @@ interface Invite {
     createdById: string;
     createdAt: Date;
     claimedAt: Date | null;
+    claimedById?: string | null;
 }
 
 const state = {
@@ -33,6 +35,7 @@ const state = {
     primary: { email: "ana@example.com", emailVerified: false } as { email: string; emailVerified: boolean },
     alternates: [] as { email: string }[],
     invites: [] as Invite[],
+    beforeTake: () => undefined as void,
     policy: { usernameExact: true } as Record<string, boolean>,
     roster: [] as string[]
 };
@@ -56,9 +59,12 @@ vi.mock("@polaris/db", () => ({
                         row.claimedAt === null &&
                         row.lapsesAt.getTime() > Date.now()
                 ),
-            updateMany: async ({ where }: { where: { id: string } }) => {
-                const row = state.invites.find((one) => one.id === where.id && one.claimedAt === null);
-                if (row) row.claimedAt = new Date();
+            updateMany: async ({ where, data }: { where: Partial<Invite>; data: Partial<Invite> }) => {
+                state.beforeTake();
+                const row = state.invites.find((one) =>
+                    Object.entries(where).every(([key, value]) => one[key as keyof Invite] === value)
+                );
+                if (row) Object.assign(row, data);
                 return { count: row ? 1 : 0 };
             },
             upsert: async ({ create }: { create: Omit<Invite, "id"> }) => ({ id: "invite-1", ...create })
@@ -113,6 +119,7 @@ beforeEach(() => {
     state.primary = { email: "ana@example.com", emailVerified: false };
     state.alternates = [];
     state.invites = [invite()];
+    state.beforeTake = () => undefined;
     state.policy = { usernameExact: true };
     state.roster = [];
     orgFindMany.mockResolvedValue([]);
@@ -153,6 +160,15 @@ describe("claiming an invitation", () => {
         expect(setDriveAcl).toHaveBeenCalledTimes(1);
     });
 
+    it("grants nothing when it was withdrawn while being claimed", async () => {
+        state.primary.emailVerified = true;
+        state.beforeTake = () => {
+            state.invites = [];
+        };
+        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(setDriveAcl).not.toHaveBeenCalled();
+    });
+
     it("ignores one that has lapsed", async () => {
         state.primary.emailVerified = true;
         state.invites = [invite({ lapsesAt: new Date(Date.now() - 1000) })];
@@ -170,6 +186,14 @@ describe("claiming an invitation", () => {
 });
 
 describe("leaving an invitation", () => {
+    it("is never claimed on the sender's side, which would name whose address it is", () => {
+        const source = readFileSync(
+            new URL("../../src/app/(app)/drive/sharing-actions.ts", import.meta.url),
+            "utf8"
+        );
+        expect(source).not.toMatch(/claim\w*\(/);
+    });
+
     const input = {
         connectionId: ORG_A,
         path: "hand-over",

@@ -156,6 +156,13 @@ export async function claimDriveInvites(userId: string): Promise<number> {
     });
     let claimed = 0;
     for (const invite of invites) {
+        // Taken before it is granted: one withdrawn since it was read matches
+        // nothing here, and must not become a share.
+        const taken = await prisma.driveInvite.updateMany({
+            where: { id: invite.id, claimedAt: null },
+            data: { claimedAt: new Date(), claimedById: userId }
+        });
+        if (taken.count === 0) continue;
         try {
             await setDriveAcl({
                 connectionId: invite.connectionId,
@@ -172,13 +179,12 @@ export async function claimDriveInvites(userId: string): Promise<number> {
             if (!(caught instanceof SharingBlockedError)) {
                 console.error("polaris: a drive invitation could not be claimed:", caught);
             }
+            await prisma.driveInvite.updateMany({
+                where: { id: invite.id, claimedById: userId },
+                data: { claimedAt: null, claimedById: null }
+            });
             continue;
         }
-        const marked = await prisma.driveInvite.updateMany({
-            where: { id: invite.id, claimedAt: null },
-            data: { claimedAt: new Date(), claimedById: userId }
-        });
-        if (marked.count === 0) continue;
         claimed += 1;
         const governor = await connectionGovernor(invite.connectionId);
         await recordAudit({
@@ -191,24 +197,6 @@ export async function claimDriveInvites(userId: string): Promise<number> {
         });
     }
     return claimed;
-}
-
-/** Claim for whoever already holds this address as a verified one - an existing
- *  account is let in at once, with no difference in what the sender is told. */
-export async function claimForAddress(email: string): Promise<void> {
-    const address = email.trim().toLowerCase();
-    const [primary, alternate] = await Promise.all([
-        prisma.user.findFirst({
-            where: { email: { equals: address, mode: "insensitive" }, emailVerified: true },
-            select: { id: true }
-        }),
-        prisma.userEmail.findFirst({
-            where: { email: address, verifiedAt: { not: null } },
-            select: { userId: true }
-        })
-    ]);
-    const ids = new Set([primary?.id, alternate?.userId].filter((id): id is string => Boolean(id)));
-    for (const id of ids) await claimDriveInvites(id);
 }
 
 /** What the landing page says about one invitation, with the address masked. */

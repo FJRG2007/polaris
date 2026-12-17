@@ -30,7 +30,6 @@ import { recordAudit } from "@/lib/audit-service";
 import { listDriveAcls } from "@/lib/drive-acl-service";
 import { canManageDriveConnection } from "@/lib/drive-authz";
 import {
-    claimForAddress,
     inviteByEmail,
     listItemInvites,
     revokeInvite
@@ -228,9 +227,9 @@ export async function inviteByEmailAction(
         ...(await auditOrg(invite.connectionId)),
         metadata: { path: normalizeRelPath(invite.path), inviteId: created.id, role: invite.role }
     });
-    // Whoever already holds this address as a verified one is let in at once. The
-    // answer above does not change with it.
-    await claimForAddress(invite.email).catch(() => undefined);
+    // Never claimed from here, even when an account already holds the address: the
+    // pending row turning into a name would tell the sender whose address it is.
+    // The recipient claims it by opening the link or signing in.
     revalidatePath("/drive/shared");
     return { url: created.url };
 }

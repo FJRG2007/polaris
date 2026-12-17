@@ -22,6 +22,7 @@
 
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
+import { useAppUrl } from "@/components/app-url";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ItemShare, PendingInvite, ShareContext } from "./sharing-types";
@@ -103,6 +104,7 @@ export function PeopleShareDialog({
     onChanged?: () => void;
 }) {
     const t = useTranslations("drive");
+    const appUrl = useAppUrl();
     const format = useDisplayFormat();
     const [kind, setKind] = useState<Kind>("people");
     const [picked, setPicked] = useState<readonly PickedPerson[]>([]);
@@ -537,7 +539,7 @@ export function PeopleShareDialog({
                                                 : t("peopleShare.waiting")}
                                         </Badge>
                                         <CopyButton
-                                            value={`${window.location.origin}/drive/invite/${invite.id}`}
+                                            value={`${appUrl}/drive/invite/${invite.id}`}
                                             label={t("peopleShare.inviteLink")}
                                         />
                                         <Button
