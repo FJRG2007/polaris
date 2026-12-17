@@ -2889,6 +2889,7 @@
         "title": "Elige qué mostrar",
         "open": "Cambiar lo que se muestra: {current}"
     },
+    "recentPlayed": "{time} de juego",
     "recentServers": {
         "seeAll": "Ver servidores",
         "hide": "Ocultarlos",
