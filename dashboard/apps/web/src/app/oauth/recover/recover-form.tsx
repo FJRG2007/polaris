@@ -344,6 +344,7 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
                         account-recovery-service, where the account is known. */}
                     <Input
                         type="password"
+                        generate="account"
                         placeholder={t("recover.passwordPlaceholder", { count: MIN_PASSWORD })}
                         autoComplete="new-password"
                         value={password}

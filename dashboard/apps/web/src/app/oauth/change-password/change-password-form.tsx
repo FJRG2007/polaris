@@ -68,6 +68,11 @@ export function ChangePasswordForm({ account, name }: { account: string; name: s
                             the same in unacceptablePassword. */}
                         <Input
                             type="password"
+                            generate="account"
+                            onGenerate={(made) => {
+                                setPassword(made);
+                                setConfirm(made);
+                            }}
                             aria-label={t("changePassword.new")}
                             placeholder={t("changePassword.placeholder", { count: MIN_PASSWORD })}
                             autoComplete="new-password"

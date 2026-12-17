@@ -32,7 +32,10 @@ vi.mock("@/app/(app)/chat/meeting-actions", () => ({
     joinOnLinkAction: async () => ({}),
     readCallAction: async () => ({})
 }));
-vi.mock("@/app/(app)/drive/file-viewer", () => ({ FileViewer: () => null, isViewable: () => false }));
+vi.mock("@/app/(app)/drive/file-viewer", () => ({
+    FileViewer: () => null,
+    isViewable: () => false
+}));
 vi.mock("@/components/transfers/transfers-view", () => ({ TransfersView: () => null }));
 vi.mock("@/components/transfers/move-file", () => ({
     saveFile: () => undefined,
@@ -53,7 +56,13 @@ describe("the guest call page", () => {
     const door = (locale: "en-US" | "es-ES", asAccount = false) =>
         renderToStaticMarkup(
             withMessages(
-                <GuestCall token="t" title="" signedIn={false} suggestedName="" asAccount={asAccount} />,
+                <GuestCall
+                    token="t"
+                    title=""
+                    signedIn={false}
+                    suggestedName=""
+                    asAccount={asAccount}
+                />,
                 locale
             )
         );
@@ -112,7 +121,9 @@ describe("the share explorer", () => {
         expect(screen.getByPlaceholderText(/^Buscar/)).toBeTruthy();
         expect(screen.getByRole("button", { name: /Filtros/ })).toBeTruthy();
         expect(screen.getByRole("button", { name: /Subir/ })).toBeTruthy();
-        await waitFor(() => expect(screen.getByText(/Esta carpeta está vacía\. Suelta archivos aquí/)).toBeTruthy());
+        await waitFor(() =>
+            expect(screen.getByText(/Esta carpeta está vacía\. Suelta archivos aquí/)).toBeTruthy()
+        );
         expect(screen.queryByText(/This folder is empty/)).toBeNull();
     });
 
@@ -134,13 +145,20 @@ describe("the share explorer", () => {
         await waitFor(() => expect(screen.getByText("Nombre")).toBeTruthy());
         expect(screen.getByText("Tamaño")).toBeTruthy();
         expect(screen.getByLabelText("Elegir todo")).toBeTruthy();
-        expect(screen.getByText("Selecciona elementos para descargarlos, o abre uno para verlo.")).toBeTruthy();
+        expect(
+            screen.getByText("Selecciona elementos para descargarlos, o abre uno para verlo.")
+        ).toBeTruthy();
     });
 
     it("says a folder it could not open in Spanish", async () => {
-        vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response("{}", { status: 500 }))
+        );
         explorer("es-ES");
-        await waitFor(() => expect(screen.getByText("No se ha podido abrir esta carpeta.")).toBeTruthy());
+        await waitFor(() =>
+            expect(screen.getByText("No se ha podido abrir esta carpeta.")).toBeTruthy()
+        );
     });
 });
 
@@ -173,6 +191,8 @@ describe("the upload request page", () => {
     });
 
     it("keeps the English a visitor has always read", () => {
-        expect(renderToStaticMarkup(uploader("en-US"))).toContain("Drop files here, or click to choose");
+        expect(renderToStaticMarkup(uploader("en-US"))).toContain(
+            "Drop files here, or click to choose"
+        );
     });
 });

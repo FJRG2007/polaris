@@ -22,7 +22,11 @@
 
 import { useEffect, useState } from "react";
 import { passwordIsBreached } from "@/lib/pwned-passwords";
-import { BREACHED_PASSWORD_MESSAGE, IDENTITY_PASSWORD_MESSAGE, passwordMatchesIdentity } from "@polaris/core";
+import {
+    BREACHED_PASSWORD_MESSAGE,
+    IDENTITY_PASSWORD_MESSAGE,
+    passwordMatchesIdentity
+} from "@polaris/core";
 
 /** Long enough that the corpus is not asked about every keystroke. */
 const DEBOUNCE_MS = 500;
@@ -42,10 +46,22 @@ export function usePasswordSafety(
     password: string,
     identity: readonly (string | null | undefined)[]
 ): string | null {
+    const breached = usePasswordBreached(password);
+    if (password.length === 0) return null;
+    if (passwordMatchesIdentity(password, identity)) return IDENTITY_PASSWORD_MESSAGE;
+    return breached ? BREACHED_PASSWORD_MESSAGE : null;
+}
+
+/**
+ * Only the breach half, as a boolean, for a screen that says it in its own words
+ * (a Wi-Fi password, whose shortest legal length is 8, not 10: pass `minLength`).
+ * Same debounce, same abandoned request, same fail-open.
+ */
+export function usePasswordBreached(password: string, minLength: number = MIN_PASSWORD): boolean {
     const [breached, setBreached] = useState(false);
 
     useEffect(() => {
-        if (password.length < MIN_PASSWORD) {
+        if (password.length < minLength) {
             setBreached(false);
             return;
         }
@@ -59,9 +75,7 @@ export function usePasswordSafety(
             controller.abort();
             clearTimeout(timer);
         };
-    }, [password]);
+    }, [password, minLength]);
 
-    if (password.length === 0) return null;
-    if (passwordMatchesIdentity(password, identity)) return IDENTITY_PASSWORD_MESSAGE;
-    return breached ? BREACHED_PASSWORD_MESSAGE : null;
+    return breached;
 }

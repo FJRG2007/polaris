@@ -4138,7 +4138,6 @@
                 "hint": "Tell them this password. They must change it when they next sign in, and every device is signed out.",
                 "label": "Temporary password",
                 "placeholder": "At least 10 characters",
-                "generate": "Generate password",
                 "copy": "Copy password",
                 "set": "Set password",
                 "done": "{name} must change it at next sign-in."

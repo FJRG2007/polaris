@@ -67,6 +67,7 @@ export type EquipmentRefusalCode =
     | "locked"
     | "unconfirmed"
     | "wifiPassword"
+    | "wifiBreached"
     | "wanNoGateway"
     | "wifiNeedsTrunk"
     | "noDaemon"
@@ -334,7 +335,8 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
                     ? unifiMapKey(found.id, other.id)
                     : unifiMapKey(other.id, found.id)
             );
-        const owned = found.kind === "routeros" ? [planKey(id), wanKey(id), wifiKey(id), clientsKey(id)] : [];
+        const owned =
+            found.kind === "routeros" ? [planKey(id), wanKey(id), wifiKey(id), clientsKey(id)] : [];
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
         return found;
     });

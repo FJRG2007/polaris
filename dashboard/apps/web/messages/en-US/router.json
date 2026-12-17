@@ -97,6 +97,7 @@
         "lineSubnet": "A network uses the same subnet as a fixed line. Choose another subnet.",
         "badPppoe": "A PPPoE line needs a user. Edit that line.",
         "badWifi": "Use a name up to 32 bytes, a password of 8 to 63 characters, and a two-letter country.",
+        "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
         "wifiVlan": "Wi-Fi cannot run on a VLAN. Remove the VLAN from this network.",
         "badVlan": "A VLAN is a number from 2 to 4094."
     },
@@ -137,6 +138,7 @@
         "otherDhcp": "Another device already hands out addresses on that port's network, such as your home router. Plug the port into its own network, or choose another port.",
         "notRadio": "That port has no radio, so it cannot run Wi-Fi.",
         "noPassword": "A line or Wi-Fi network has no password. Edit it and type one.",
+        "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
         "lockout": "Polaris reaches this machine through that port, so it would lose it. Choose another port, or use a VLAN.",
         "rolledBack": "The change did not hold, so the machine went back. Nothing changed.",
         "unconfirmed": "Polaris lost this machine during the change. It should already be back on its previous setup."
@@ -311,6 +313,7 @@
             "ssidTooLong": "A Wi-Fi name holds at most 32 bytes.",
             "badWifiPassword": "8 to 63 characters, letters, digits and symbols only.",
             "wifiPasswordMismatch": "The passwords do not match.",
+            "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
             "poolOutside": "The range has to be inside the subnet.",
             "poolOrder": "The end comes before the start.",
             "poolGateway": "The range includes the router's address.",
@@ -346,6 +349,7 @@
             "locked": "Another change to this device is still running. Try again in a moment.",
             "unconfirmed": "Polaris could not reach the router after the change. The router undoes it by itself within two minutes.",
             "wifiPassword": "Set a Wi-Fi password for every network broadcast as Wi-Fi.",
+            "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
             "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again.",
             "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Check the port it is plugged into, then apply again.",
             "noDaemon": "This edition of Polaris cannot start containers, so it cannot run a controller. Add a controller you already have instead.",

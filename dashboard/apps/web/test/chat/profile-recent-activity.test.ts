@@ -26,9 +26,16 @@ let presence: { presence: string; presenceUntil: Date | null } = {
 let serverReads: string[] = [];
 let seatReads: string[] = [];
 /** The playtime kept per game the desktop app saw, as `UserGameTime` holds it. */
-let played: { key: string; name: string; lastReportAt: Date }[] = [];
+let played: { key: string; name: string; seconds?: number; lastReportAt: Date }[] = [];
 /** More server visits than the one every test starts with. */
-let moreVisits: { game: string; server: string; endedAt: Date; installedAppId: string; gameId: string; imageUrl: string }[] = [];
+let moreVisits: {
+    game: string;
+    server: string;
+    endedAt: Date;
+    installedAppId: string;
+    gameId: string;
+    imageUrl: string;
+}[] = [];
 let playedReads: { userId: string; key?: { notIn: string[] } }[] = [];
 
 vi.mock("@/lib/privacy-service", () => ({
@@ -77,7 +84,8 @@ vi.mock("@polaris/db", () => ({
                     .filter((row) => row.lastReportAt >= where.lastReportAt.gte)
                     .filter((row) => !where.key?.notIn.includes(row.key))
                     .sort((a, b) => b.lastReportAt.getTime() - a.lastReportAt.getTime())
-                    .slice(0, take);
+                    .slice(0, take)
+                    .map((row) => ({ seconds: 0, ...row }));
             }
         },
         gameArtKey: {
@@ -217,7 +225,9 @@ describe("a game the desktop app saw running", () => {
     });
 
     it("keeps Minecraft somebody named on javaw", async () => {
-        played = [{ key: "javaw.exe", name: "Minecraft", lastReportAt: new Date("2026-11-06T11:00:00Z") }];
+        played = [
+            { key: "javaw.exe", name: "Minecraft", lastReportAt: new Date("2026-11-06T11:00:00Z") }
+        ];
         settings = { ...settings, minecraft: false };
         const list = await recentActivityFor(ADA, "grace", NOW);
         expect(list.map((entry) => entry.key)).toContain("played:javaw.exe");
@@ -261,15 +271,29 @@ describe("invisible for a while", () => {
 describe("one game, one entry", () => {
     it("merges rows that differ only by an alias, the newest naming it", async () => {
         played = [
-            { key: "fortniteclient-win64-shipping.exe", name: "Fortnite", lastReportAt: new Date("2026-11-06T11:00:00Z") },
-            { key: "fortnitegame.exe", name: "FortniteGame", lastReportAt: new Date("2026-11-06T10:00:00Z") }
+            {
+                key: "fortniteclient-win64-shipping.exe",
+                name: "Fortnite",
+                lastReportAt: new Date("2026-11-06T11:00:00Z")
+            },
+            {
+                key: "fortnitegame.exe",
+                name: "FortniteGame",
+                lastReportAt: new Date("2026-11-06T10:00:00Z")
+            }
         ];
         const names = (await recentActivityFor(ADA, "grace", NOW)).map((entry) => entry.name);
         expect(names.filter((name) => /fortnite/i.test(name))).toEqual(["Fortnite"]);
     });
 
     it("names an alias-only row by the game", async () => {
-        played = [{ key: "fortnitegame.exe", name: "FortniteGame", lastReportAt: new Date("2026-11-06T11:00:00Z") }];
+        played = [
+            {
+                key: "fortnitegame.exe",
+                name: "FortniteGame",
+                lastReportAt: new Date("2026-11-06T11:00:00Z")
+            }
+        ];
         const names = (await recentActivityFor(ADA, "grace", NOW)).map((entry) => entry.name);
         expect(names).toContain("Fortnite");
         expect(names).not.toContain("FortniteGame");
@@ -277,7 +301,11 @@ describe("one game, one entry", () => {
 
     it("never shows a Mojang runtime folder as a game", async () => {
         played = [
-            { key: "javaw.exe", name: "java-runtime-epsilon", lastReportAt: new Date("2026-11-06T11:00:00Z") },
+            {
+                key: "javaw.exe",
+                name: "java-runtime-epsilon",
+                lastReportAt: new Date("2026-11-06T11:00:00Z")
+            },
             { key: "javaw.exe", name: "jre-legacy", lastReportAt: new Date("2026-11-06T10:59:00Z") }
         ];
         const names = (await recentActivityFor(ADA, "grace", NOW)).map((entry) => entry.name);
@@ -295,7 +323,9 @@ describe("one game, one entry", () => {
                 imageUrl: "/icon"
             }
         ];
-        played = [{ key: "javaw.exe", name: "Minecraft", lastReportAt: new Date("2026-11-06T11:00:00Z") }];
+        played = [
+            { key: "javaw.exe", name: "Minecraft", lastReportAt: new Date("2026-11-06T11:00:00Z") }
+        ];
         const list = await recentActivityFor(ADA, "grace", NOW);
         const minecraft = list.filter((entry) => entry.name === "Minecraft");
         expect(minecraft).toHaveLength(1);
@@ -304,5 +334,71 @@ describe("one game, one entry", () => {
             { name: "Shrinking", endedAt: "2026-11-06T08:00:00.000Z" },
             { name: "Survival", endedAt: "2026-11-05T10:00:00.000Z" }
         ]);
+    });
+});
+
+describe("time played", () => {
+    it("is the game's total on their computer, summed over the rows one game was stored as", async () => {
+        played = [
+            {
+                key: "fortniteclient-win64-shipping.exe",
+                name: "Fortnite",
+                seconds: 7200,
+                lastReportAt: new Date("2026-11-06T11:00:00Z")
+            },
+            {
+                key: "fortnitelauncher.exe",
+                name: "FortniteGame",
+                seconds: 3600,
+                lastReportAt: new Date("2026-11-06T10:00:00Z")
+            }
+        ];
+        const [entry] = await recentActivityFor(ADA, "grace", NOW);
+        expect(entry?.name).toBe("Fortnite");
+        expect(entry?.playedSeconds).toBe(10800);
+    });
+
+    it("is left out under a minute, where a game was only opened", async () => {
+        played = [
+            {
+                key: "celeste.exe",
+                name: "Celeste",
+                seconds: 30,
+                lastReportAt: new Date("2026-11-06T11:00:00Z")
+            }
+        ];
+        const list = await recentActivityFor(ADA, "grace", NOW);
+        expect(list.find((entry) => entry.name === "Celeste")?.playedSeconds).toBeNull();
+    });
+
+    it("rides on the Minecraft entry the server visits stand in for", async () => {
+        played = [
+            {
+                key: "javaw.exe",
+                name: "Minecraft",
+                seconds: 5400,
+                lastReportAt: new Date("2026-11-06T11:00:00Z")
+            }
+        ];
+        const list = await recentActivityFor(ADA, "grace", NOW);
+        expect(list.find((entry) => entry.name === "Minecraft")?.playedSeconds).toBe(5400);
+    });
+
+    it("is never read for somebody who switched games off, or never listed for ambient software", async () => {
+        played = [
+            {
+                key: "wallpaper64.exe",
+                name: "Wallpaper Engine",
+                seconds: 99999,
+                lastReportAt: new Date("2026-11-06T11:00:00Z")
+            }
+        ];
+        expect(
+            (await recentActivityFor(ADA, "grace", NOW)).map((entry) => entry.name)
+        ).not.toContain("Wallpaper Engine");
+        const reads = playedReads.length;
+        settings = { ...settings, games: false };
+        await recentActivityFor(ADA, "grace", NOW);
+        expect(playedReads.length).toBe(reads);
     });
 });

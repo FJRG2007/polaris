@@ -164,6 +164,8 @@ export function ChangePasswordDialog({
                             <Input
                                 name="newPassword"
                                 type="password"
+                                generate="account"
+                                twinName="confirmPassword"
                                 required
                                 autoComplete="new-password"
                             />
@@ -372,6 +374,8 @@ export function RecoverPasswordDialog({
                             <Input
                                 name="newPassword"
                                 type="password"
+                                generate="account"
+                                twinName="confirmPassword"
                                 required
                                 autoComplete="new-password"
                             />

@@ -35,14 +35,14 @@ const RESPONDER_FILTER = encodeURIComponent(
 const READ_TABLE = ["awk", "NR > 1 { print $1, $3, $4 }", "/proc/net/arp"];
 
 /** IP address -> hardware address, complete entries only. */
-export type NeighbourTable = ReadonlyMap<string, string>;
+export type NeighborTable = ReadonlyMap<string, string>;
 
 /**
  * The lines `READ_TABLE` prints, as a table. An entry whose flags lack
  * ATF_COM (0x2) is one the kernel is still asking about or has given up on -
  * "INCOMPLETE" in `ip neigh` - and its all-zero address means nothing.
  */
-export function parseNeighbourTable(output: string): Map<string, string> {
+export function parseNeighborTable(output: string): Map<string, string> {
     const table = new Map<string, string>();
     for (const line of output.split(/\r?\n/)) {
         const [address, flags, hardware] = line.trim().split(/\s+/);
@@ -71,7 +71,7 @@ function complain(reason: string): Map<string, string> {
 }
 
 /** Read the host's neighbor table, or an empty one when it cannot be read. */
-export async function readNeighbourTable(client = new HostdClient()): Promise<NeighbourTable> {
+export async function readNeighborTable(client = new HostdClient()): Promise<NeighborTable> {
     try {
         const listing = await client.dockerRequest(
             "GET",
@@ -85,7 +85,7 @@ export async function readNeighbourTable(client = new HostdClient()): Promise<Ne
         if (typeof first?.Id !== "string") return complain("the mDNS responder is not running");
         const run = await client.execRun(first.Id, [...READ_TABLE]);
         if (run.code !== 0) return complain(`the read exited ${run.code}`);
-        return parseNeighbourTable(run.output);
+        return parseNeighborTable(run.output);
     } catch (error) {
         return complain(error instanceof Error ? error.message : String(error));
     }
