@@ -15,7 +15,7 @@ server panels.
 
 ## Why
 
-The button-wrap sweep (`docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`)
+The button-wrap sweep (`docs/bugs/dashboard/BUG-0380-dialog-footer-buttons-spill.md`)
 added `flex-wrap` to every end-aligned row of buttons, including the actions
 row inside a table cell. That cell is only as
 wide as its contents, so the browser wrapped each button onto its own line.

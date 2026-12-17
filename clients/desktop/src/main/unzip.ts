@@ -2,7 +2,7 @@
  * A zip archive inflated a slice at a time, one slice per turn of the event
  * loop. Plugin packages (up to 400 MB unpacked) and toolchain archives were
  * inflated with `unzipSync`, which held the window for seconds on every plugin
- * update or tool install (docs/bugs/BUG-0382). fflate's async `unzip` is no
+ * update or tool install (docs/bugs/desktop-and-clients/BUG-0382). fflate's async `unzip` is no
  * cure: it still inflates every entry under 512 KB inline in one turn, and
  * starts a worker of its own for each larger one, all at once. A worker of ours
  * cannot load fflate from inside `app.asar` (see `hang-watch.ts`), so the work

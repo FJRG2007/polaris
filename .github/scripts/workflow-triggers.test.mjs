@@ -5,7 +5,7 @@ import * as assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
 /**
- * A workflow starts only when something it checks changed (docs/bugs/BUG-0278).
+ * A workflow starts only when something it checks changed (docs/bugs/ci-and-releases/BUG-0278).
  *
  * Free runner minutes are limited, and a workflow with no path filter on its
  * push or pull_request trigger starts a runner for any change at all - a bug
@@ -124,6 +124,7 @@ test("every push and pull_request trigger is filtered by path", () => {
 
 test("a bug or vulnerability report starts no workflow", () => {
     const reports = [
+        "docs/bugs/ci-and-releases/BUG-0278-workflows-started-for-nothing.md",
         "docs/bugs/BUG-0278-workflows-started-for-nothing.md",
         "docs/bugs/README.md",
         "docs/vulnerabilities/VULN-0001-example.md",
@@ -133,7 +134,7 @@ test("a bug or vulnerability report starts no workflow", () => {
         for (const { event, keys } of readTriggers(readFileSync(path.join(workflows, name), "utf8"))) {
             if (checksNoChange({ event, keys })) continue;
             for (const file of reports) {
-                if (ledgerIndexers.has(name) && /^docs\/bugs\/BUG-/.test(file)) continue;
+                if (ledgerIndexers.has(name) && /^docs\/bugs\/(?:[a-z-]+\/)?BUG-/.test(file)) continue;
                 const starts = keys.paths
                     ? triggers(keys.paths, file)
                     : !triggers(keys["paths-ignore"] ?? [], file);
@@ -149,7 +150,8 @@ test("the ledger's index never starts itself", () => {
             assert.equal(event, "push", `${name}: runs only for what reached main`);
             assert.deepEqual(keys.branches, ["main"]);
             assert.equal(triggers(keys.paths, "docs/bugs/README.md"), false);
-            assert.equal(triggers(keys.paths, "docs/bugs/BUG-0001-a.md"), true);
+            assert.equal(triggers(keys.paths, "docs/bugs/calls/BUG-0001-a.md"), true);
+            assert.equal(triggers(keys.paths, "docs/bugs/BUG-0001-a.md"), true, "a report not yet in a folder is indexed too");
         }
     }
 });

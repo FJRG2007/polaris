@@ -7,10 +7,10 @@ location: dashboard/apps/web/src/app/(app)/chat/call-share-heal.ts
 related:
   - dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts
   - dashboard/apps/web/test/chat/call-share-heal.test.ts
-  - docs/bugs/BUG-0161-shared-game-freezes.md
-  - docs/bugs/BUG-0264-shared-game-walked-to-5-fps.md
-  - docs/bugs/BUG-0332-stage-screen-share-sent-the-15-fps-copy.md
-  - docs/bugs/BUG-0026-screen-share-larger-than-4k-freezes.md
+  - docs/bugs/calls/BUG-0161-shared-game-freezes.md
+  - docs/bugs/calls/BUG-0264-shared-game-walked-to-5-fps.md
+  - docs/bugs/calls/BUG-0332-stage-screen-share-sent-the-15-fps-copy.md
+  - docs/bugs/calls/BUG-0026-screen-share-larger-than-4k-freezes.md
 reported: 2026-12-08
 fixed: 2026-12-08
 fix_commit: "fix(calls): a shared screen stuck mid-stream is taken again, and the sharer logs how its share is doing"

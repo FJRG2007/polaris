@@ -10,7 +10,7 @@
  * server believes only under their `__Host-` name (`HELD_AS_SENT`: the browser's
  * mark, the session rotor, the DBSC cookie) are handed on as the browser sent
  * them: stemmed, they read as missing, and the session is asked for its second
- * step again on every screen (docs/bugs/BUG-0388).
+ * step again on every screen (docs/bugs/accounts-and-security/BUG-0388).
  *
  * The API is not matched, and must not be: a request through middleware has its
  * body cut at `middlewareClientMaxBodySize`, and uploads go through the API. Its

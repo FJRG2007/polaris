@@ -192,6 +192,7 @@ reported, not blocked.
 
 - Export the audit log for the period (Admin > Activity, Admin > Evidence).
 - File what was found as `docs/vulnerabilities/VULN-NNNN` and a row in its
-  README; a bug as `docs/bugs/BUG-NNNN`.
+  README; a bug as `docs/bugs/<folder>/BUG-NNNN-<slug>.md` (the folder and the
+  next number are in `docs/bugs/README.md`; its row is written for you).
 - Review this document: every step that needed something other than a press
   in Polaris is a gap to close.

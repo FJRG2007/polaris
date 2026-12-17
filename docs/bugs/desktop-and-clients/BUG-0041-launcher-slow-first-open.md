@@ -10,7 +10,7 @@ related:
   - dashboard/packages/ui/src/search/search-panel.tsx
   - dashboard/apps/web/test/search/palette-host-window.test.tsx
   - clients/desktop/test/main/launcher-warm.test.ts
-  - docs/bugs/BUG-0040-launcher-search-not-focused.md
+  - docs/bugs/desktop-and-clients/BUG-0040-launcher-search-not-focused.md
 reported: 2026-11-25
 fixed: 2026-11-25
 fix_commit: "fix(launcher): Alt+Space always types into the search, opens smoothly after idle, and no longer dims the screen"

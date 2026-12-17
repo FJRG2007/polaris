@@ -1205,7 +1205,7 @@ export async function sealResourceSecret(
  *
  * App boundary: part of the host API (`host.backupsManage`) the Game servers
  * World screen calls, so a bundle built against it keeps working; it writes the
- * selector the app's own source reads (docs/bugs/BUG-0231).
+ * selector the app's own source reads (docs/bugs/dashboard/BUG-0231).
  */
 export async function applyWorldSchedule(
     ownerId: string,
