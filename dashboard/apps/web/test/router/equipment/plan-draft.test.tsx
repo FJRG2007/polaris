@@ -146,7 +146,8 @@ describe("networks that were not applied", () => {
     it("are dropped when the router was changed since", async () => {
         keep("r2", { ...EMPTY_NETWORK_PLAN, trunkPorts: ["ether3"] }, DRAFT);
         draw("r2");
-        await waitFor(() => expect(localStorage.getItem(keyOf("r2"))).toBeNull());
+        expect(await screen.findByText(/were dropped/)).toBeTruthy();
+        expect(localStorage.getItem(keyOf("r2"))).toBeNull();
         expect(screen.queryByText("Home")).toBeNull();
     });
 
@@ -297,6 +298,11 @@ describe("what a kept draft may hold", () => {
             networks: [DRAFT.networks[0]!, { ...DRAFT.networks[0]!, id: "other1" }]
         };
         expect(readNetworkDraft(clash)).toEqual(clash);
+        const bare = { ...clash, networks: [HOME, { ...HOME, id: "other1" }] };
+        expect(readNetworkDraft(bare)?.networks[1]).toMatchObject({
+            dnsServers: [],
+            reservations: []
+        });
         expect(readNetworkDraft({ ...DRAFT, trunkPorts: ['ether9"; /system reset'] })).toBeNull();
         expect(readNetworkDraft("text")).toBeNull();
     });

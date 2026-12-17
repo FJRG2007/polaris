@@ -57,6 +57,23 @@ describe("a VPN read", () => {
         expect(result.current.error).toBe("did not answer");
     });
 
+    it("shows the answer another reader of the same key heard first", async () => {
+        const old = renderHook(() =>
+            useVpnRead("two-readers", () => Promise.resolve({ value: 1 }), "did not answer")
+        );
+        await settle();
+        old.unmount();
+        const load = () => Promise.resolve({ value: 2 });
+        const first = renderHook(() => useVpnRead("two-readers", load, "did not answer"));
+        const second = renderHook(() => useVpnRead("two-readers", load, "did not answer"));
+        expect(second.result.current.data).toEqual({ value: 1 });
+        await settle();
+        for (const { result } of [first, second]) {
+            expect(result.current.confirmed).toBe(true);
+            expect(result.current.data).toEqual({ value: 2 });
+        }
+    });
+
     it("applies an update to the answer shown now, not to an older copy", async () => {
         const load = vi.fn(() => Promise.resolve({ a: 0, b: 0 }));
         const { result } = renderHook(() => useVpnRead("update-latest", load, "did not answer"));

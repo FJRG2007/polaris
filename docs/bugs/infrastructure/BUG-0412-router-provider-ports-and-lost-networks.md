@@ -47,5 +47,6 @@ usual setup, not something seen there.
 ## If it happens again
 
 Ask which interface list the ports are in (`/interface/list/member`), and look
-for `router.equipment.networks` in the audit log to tell a network that was never
-applied from one that was lost.
+for `router.equipment.networks` in the audit log. A missing row only suggests that
+a network was never applied, since a failed audit write is ignored: check the saved
+plan and the router's own records too.

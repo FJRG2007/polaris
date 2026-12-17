@@ -2965,6 +2965,8 @@
         "web/src/app/(app)/router/equipment/network-dialog.tsx",
         "web/src/app/(app)/router/equipment/networks-panel.tsx",
         "web/src/app/(app)/router/equipment/wan-panel.tsx",
+        "web/src/app/(app)/router/equipment/plan-draft.ts",
+        "web/src/lib/router/equipment/routeros.ts",
         "web/src/app/(app)/router/equipment/access-points-panel.tsx",
         "web/src/app/api/router/unifi/inform/route.ts",
         "web/src/lib/router/equipment/inform/adopt-input.ts",

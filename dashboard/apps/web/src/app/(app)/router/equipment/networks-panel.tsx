@@ -78,7 +78,7 @@ export function NetworksPanel({
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
     const saved = read.data?.plan ?? null;
-    const [draft, setDraft, typed] = usePlanDraft(
+    const [draft, setDraft, typed, dropped] = usePlanDraft(
         `${homeAutomationOnly ? "home-networks" : "networks"}:${routerId}`,
         saved,
         readNetworkDraft,
@@ -562,6 +562,11 @@ export function NetworksPanel({
                             </Link>
                         ) : null}
                     </span>
+                </p>
+            ) : null}
+            {dropped ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                    {t("equipment.draftDropped")}
                 </p>
             ) : null}
             {notice ? (

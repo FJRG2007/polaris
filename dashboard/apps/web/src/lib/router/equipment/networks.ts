@@ -193,51 +193,51 @@ export const networkSchema = z
     });
 export type RouterNetwork = z.infer<typeof networkSchema>;
 
-export const networkPlanSchema = z
-    .object({
-        bridge: port.default("bridge"),
-        trunkPorts: z.array(port).max(MAX_PLAN_PORTS),
-        /** The router port the Polaris server is plugged into, tagged for every reached network. */
-        serverPort: port.nullable().default(null),
-        networks: z.array(networkSchema).max(MAX_NETWORKS)
-    })
-    .superRefine((plan, context) => {
-        plan.networks.forEach((one, index) => {
-            const earlier = plan.networks.slice(0, index);
-            if (earlier.some((other) => other.vlan === one.vlan))
+const planShape = z.object({
+    bridge: port.default("bridge"),
+    trunkPorts: z.array(port).max(MAX_PLAN_PORTS),
+    /** The router port the Polaris server is plugged into, tagged for every reached network. */
+    serverPort: port.nullable().default(null),
+    networks: z.array(networkSchema).max(MAX_NETWORKS)
+});
+
+export const networkPlanSchema = planShape.superRefine((plan, context) => {
+    plan.networks.forEach((one, index) => {
+        const earlier = plan.networks.slice(0, index);
+        if (earlier.some((other) => other.vlan === one.vlan))
+            context.addIssue({
+                code: "custom",
+                message: "vlanTaken",
+                path: ["networks", index, "vlan"]
+            });
+        if (earlier.some((other) => cidrsOverlap(other.cidr, one.cidr)))
+            context.addIssue({
+                code: "custom",
+                message: "subnetOverlap",
+                path: ["networks", index, "cidr"]
+            });
+        if (earlier.some((other) => other.id === one.id))
+            context.addIssue({
+                code: "custom",
+                message: "duplicate",
+                path: ["networks", index, "id"]
+            });
+        for (const name of one.accessPorts) {
+            if (
+                plan.trunkPorts.includes(name) ||
+                plan.serverPort === name ||
+                earlier.some((other) => other.accessPorts.includes(name))
+            )
                 context.addIssue({
                     code: "custom",
-                    message: "vlanTaken",
-                    path: ["networks", index, "vlan"]
+                    message: "portTaken",
+                    path: ["networks", index, "accessPorts"]
                 });
-            if (earlier.some((other) => cidrsOverlap(other.cidr, one.cidr)))
-                context.addIssue({
-                    code: "custom",
-                    message: "subnetOverlap",
-                    path: ["networks", index, "cidr"]
-                });
-            if (earlier.some((other) => other.id === one.id))
-                context.addIssue({
-                    code: "custom",
-                    message: "duplicate",
-                    path: ["networks", index, "id"]
-                });
-            for (const name of one.accessPorts) {
-                if (
-                    plan.trunkPorts.includes(name) ||
-                    plan.serverPort === name ||
-                    earlier.some((other) => other.accessPorts.includes(name))
-                )
-                    context.addIssue({
-                        code: "custom",
-                        message: "portTaken",
-                        path: ["networks", index, "accessPorts"]
-                    });
-            }
-        });
-        if (plan.networks.filter((one) => one.homeAutomation).length > 1)
-            context.addIssue({ code: "custom", message: "oneHomeAutomation", path: ["networks"] });
+        }
     });
+    if (plan.networks.filter((one) => one.homeAutomation).length > 1)
+        context.addIssue({ code: "custom", message: "oneHomeAutomation", path: ["networks"] });
+});
 export type NetworkPlan = z.infer<typeof networkPlanSchema>;
 export type NetworkPlanInput = z.input<typeof networkPlanSchema>;
 
@@ -289,9 +289,8 @@ export function readNetworkDraft(value: unknown): NetworkPlan | null {
     const parsed = networkPlanSchema.safeParse(value);
     if (parsed.success) return parsed.data;
     const clashes: readonly string[] = PLAN_PROBLEMS;
-    return parsed.error.issues.every((one) => clashes.includes(one.message))
-        ? (value as NetworkPlan)
-        : null;
+    if (!parsed.error.issues.every((one) => clashes.includes(one.message))) return null;
+    return planShape.safeParse(value).data ?? null;
 }
 
 export const EMPTY_NETWORK_PLAN: NetworkPlan = {

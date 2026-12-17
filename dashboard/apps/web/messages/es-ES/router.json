@@ -437,6 +437,7 @@
         },
         "wanFailoverHint": "La primera línea que funciona lo lleva todo. Cada línea se comprueba con un ping a su dirección de prueba solo por esa línea, así un módem encendido pero sin internet cuenta como caído.",
         "wanDhcpWarning": "Cambia cómo obtiene su ruta una línea de internet, y esa línea puede cortarse unos segundos.",
+        "draftDropped": "Se han descartado cambios sin aplicar porque los ajustes de este router cambiaron después.",
         "wanBalanceHint": "Las conexiones nuevas se reparten por peso, y cada equipo se queda en una línea para que los inicios de sesión sigan funcionando. Si una línea cae, sus equipos pasan a las otras.",
         "wanEmpty": "Aún no hay ninguna línea gestionada. Añade el puerto donde están conectadas tu fibra y tu Starlink.",
         "lineName": "Línea {number}",
