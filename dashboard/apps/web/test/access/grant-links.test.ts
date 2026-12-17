@@ -30,6 +30,11 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("@/lib/orgs/org-service", () => ({ teamIdsFor: async () => [] }));
+vi.mock("@/lib/access/sharing-service", () => ({ subjectOrg: async () => null }));
+vi.mock("@/lib/external-sharing", () => ({
+    assertOrgLinkAllowed: async () => undefined,
+    linkStillAllowed: async () => true
+}));
 // The caller's address and region, which a link's address rules are judged on.
 let callerIp: string | undefined = "198.51.100.7";
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => callerIp }));

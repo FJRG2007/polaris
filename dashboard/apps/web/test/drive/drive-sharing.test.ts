@@ -41,6 +41,17 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("@/lib/orgs/org-service", () => ({ memberOrgIds }));
+// What the owning organization's level decides has its own tests
+// (external-sharing-authz); here every connection is ungoverned, and the roster
+// a grant to an organization reaches is the one the test sets.
+vi.mock("@/lib/external-sharing", () => ({
+    rosterOrgIds: async (userId: string) => memberOrgIds(userId),
+    connectionGovernor: async () => null,
+    blockedAudience: async () => null,
+    assertPrincipalAllowed: async () => undefined,
+    orgsBlockingRequester: async () => new Set<string>(),
+    requesterAllowed: async () => true
+}));
 vi.mock("@polaris/auth", () => ({
     getUserGroupIds,
     resolvePrincipalPolicyStatements: async () => []
@@ -251,7 +262,7 @@ describe("a grant on a company shelf", () => {
         aclFindMany.mockResolvedValue([orgGrant()] as never);
         orgFindMany.mockResolvedValue([{ id: ORG, name: "Acme Inc." }] as never);
         const [item] = await listSharedWithMe(ANA);
-        expect(item.owner).toEqual({ type: "group", id: ORG, name: "Acme Inc." });
+        expect(item.owner).toEqual({ type: "org", id: ORG, name: "Acme Inc." });
     });
 
     it("is left out for somebody already on the roster", async () => {

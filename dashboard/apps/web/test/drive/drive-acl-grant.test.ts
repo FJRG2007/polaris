@@ -39,6 +39,13 @@ vi.mock("@polaris/db", () => ({
         group: { findUnique: groupFindUnique }
     }
 }));
+// An ungoverned connection: the organization's sharing level has its own tests.
+vi.mock("@/lib/external-sharing", () => ({
+    rosterOrgIds: async () => [],
+    assertPrincipalAllowed: async () => undefined,
+    connectionGovernor: async () => null,
+    requesterAllowed: async () => true
+}));
 vi.mock("@polaris/auth", () => ({
     getUserGroupIds: async () => [],
     resolvePrincipalPolicyStatements: async () => []
