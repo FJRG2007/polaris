@@ -407,21 +407,23 @@ export async function drivePathRefusal(
  * Why a user may not change what is already at each of these paths, or null when
  * they may. "write" alone is the right to add files: writing over one takes it
  * together with "rename" or "delete", or having put that file there oneself.
+ * A folder merged into overwrites nothing, so for one ("dir") "write" alone is
+ * enough.
  */
 export async function driveChangeRefusal(
     userId: string,
     connectionId: string,
     paths: readonly string[]
-): Promise<(path: string) => Promise<"permission" | "locked" | null>> {
+): Promise<(path: string, kind?: "file" | "dir") => Promise<"permission" | "locked" | null>> {
     const [write, rename, remove] = await Promise.all([
         drivePathRefusal(userId, connectionId, "write"),
         drivePathRefusal(userId, connectionId, "rename"),
         drivePathRefusal(userId, connectionId, "delete")
     ]);
     let own: Promise<Set<string>> | null = null;
-    return async (path) => {
+    return async (path, kind) => {
         const refused = await write(path);
-        if (refused) return refused;
+        if (refused || kind === "dir") return refused;
         if ((await rename(path)) !== "permission" || (await remove(path)) !== "permission")
             return null;
         own ??= itemsCreatedBy(userId, connectionId, paths);

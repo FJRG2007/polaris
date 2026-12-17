@@ -7,16 +7,22 @@
 import { hasTrash } from "@/lib/trash-service";
 import { NameConflictError, type Clash } from "@/lib/drive/name-conflicts";
 import type { ClashView, ReplaceBlocked } from "@/lib/drive/conflict-types";
-import { authorizeDriveChange, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
+import { authorizeDrive, authorizeDriveChange, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
 
-/** Why `userId` may not write over the item at `existingPath`, or null when they may. */
+/**
+ * Why `userId` may not write over the item at `existingPath`, or null when they
+ * may. A folder is merged into rather than overwritten, so for one only the
+ * right to write there (and its lock) counts.
+ */
 export async function replaceRefusal(
     userId: string,
     connectionId: string,
-    existingPath: string
+    existingPath: string,
+    existingKind: "file" | "dir" = "file"
 ): Promise<ReplaceBlocked | null> {
     try {
-        await authorizeDriveChange(userId, connectionId, existingPath);
+        if (existingKind === "dir") await authorizeDrive(userId, connectionId, existingPath, "write");
+        else await authorizeDriveChange(userId, connectionId, existingPath);
         return null;
     } catch (caught) {
         if (caught instanceof DriveLockedError) return "locked";
@@ -55,15 +61,18 @@ export async function clashView(
     clash: Clash,
     incomingKind: "file" | "dir",
     merge = true,
-    refusal: (existingPath: string) => Promise<ReplaceBlocked | null> = (existingPath) =>
-        replaceRefusal(userId, connectionId, existingPath)
+    refusal: (
+        existingPath: string,
+        existingKind: "file" | "dir"
+    ) => Promise<ReplaceBlocked | null> = (existingPath, existingKind) =>
+        replaceRefusal(userId, connectionId, existingPath, existingKind)
 ): Promise<ClashView> {
     const blocked: ReplaceBlocked | null =
         clash.existingKind !== incomingKind
             ? "kind"
             : incomingKind === "dir" && !merge
               ? "merge"
-              : await refusal(clash.existingPath);
+              : await refusal(clash.existingPath, clash.existingKind);
     return {
         path:
             base && clash.path.startsWith(`${base}/`)

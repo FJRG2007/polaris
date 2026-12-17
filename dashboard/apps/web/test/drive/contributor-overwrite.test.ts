@@ -19,6 +19,7 @@ const EDITOR = [...CONTRIBUTOR, "rename", "delete"];
 let held: string[] = [];
 let creators: Record<string, string> = {};
 let storage: MemoryDriver;
+let locked = false;
 
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -46,8 +47,8 @@ vi.mock("@/lib/drive-acl-service", () => ({
         held.includes(action) ? "allow" : "implicit-deny"
 }));
 vi.mock("@/lib/access-lock-service", () => ({
-    connectionLocks: async () => [],
-    coveringLock: () => null,
+    connectionLocks: async () => (locked ? [{ id: "lock-1" }] : []),
+    coveringLock: (locks: { id: string }[]) => locks[0] ?? null,
     lockUnlockCookie: (id: string) => id,
     verifyLockUnlock: () => false
 }));
@@ -72,6 +73,7 @@ vi.mock("@/lib/trash-service", () => ({ hasTrash: () => false, trashWithDriver: 
 
 const route = await import("../../src/app/api/drive/upload/route");
 const { driveChangeRefusal } = await import("../../src/lib/drive-authz");
+const { clashView } = await import("../../src/lib/drive/clash-view");
 
 function upload(name: string, query: Record<string, string> = {}): Promise<Response> {
     const search = new URLSearchParams({ c: CONNECTION, p: "docs", name, ...query });
@@ -85,6 +87,7 @@ function upload(name: string, query: Record<string, string> = {}): Promise<Respo
 
 beforeEach(() => {
     held = CONTRIBUTOR;
+    locked = false;
     creators = { "docs/theirs.txt": OWNER };
     storage = memoryDriver({ files: { "docs/theirs.txt": "original" }, dirs: ["docs"] });
 });
@@ -127,6 +130,54 @@ describe("a contributor", () => {
         ]);
         expect(await refusal("docs/mine.txt")).toBeNull();
         expect(await refusal("docs/theirs.txt")).toBe("permission");
+    });
+});
+
+describe("a contributor uploading a folder onto one somebody else made", () => {
+    const folder = {
+        path: "docs/album",
+        existingPath: "docs/album",
+        existingName: "album",
+        existingKind: "dir" as const
+    };
+    const file = {
+        path: "docs/theirs.txt",
+        existingPath: "docs/theirs.txt",
+        existingName: "theirs.txt",
+        existingKind: "file" as const
+    };
+
+    it("is offered Merge, which overwrites nothing", async () => {
+        creators["docs/album"] = OWNER;
+        expect(await clashView(PERSON, CONNECTION, "docs", folder, "dir")).toMatchObject({
+            canReplace: true,
+            replaceBlocked: null
+        });
+        const refusal = await driveChangeRefusal(PERSON, CONNECTION, ["docs/album"]);
+        expect(await refusal("docs/album", "dir")).toBeNull();
+    });
+
+    it("is still refused replacing a file they did not create", async () => {
+        expect(await clashView(PERSON, CONNECTION, "docs", file, "file")).toMatchObject({
+            canReplace: false,
+            replaceBlocked: "permission"
+        });
+    });
+
+    it("is refused when the folder is locked", async () => {
+        locked = true;
+        expect(await clashView(PERSON, CONNECTION, "docs", folder, "dir")).toMatchObject({
+            canReplace: false,
+            replaceBlocked: "locked"
+        });
+    });
+
+    it("is refused without the right to write there", async () => {
+        held = ["read", "download"];
+        expect(await clashView(PERSON, CONNECTION, "docs", folder, "dir")).toMatchObject({
+            canReplace: false,
+            replaceBlocked: "permission"
+        });
     });
 });
 
