@@ -53,6 +53,14 @@ test("a report still at the top level is indexed as unsorted", () => {
     assert.equal(reportRow("BUG-0410", "# BUG-0410: Flat\n", "BUG-0410-flat.md"), "| [BUG-0410](BUG-0410-flat.md) | Flat | unsorted | - | - | - | - |");
 });
 
+test("a report moved to another folder keeps its row, with the link and category following", () => {
+    const flat = readme.replace("[BUG-0001](chat/BUG-0001-one.md) | One | chat |", "[BUG-0001](BUG-0001-one.md) | One | unsorted |");
+    const reports = new Map([["BUG-0001", { file: "chat/BUG-0001-one.md", source: "# BUG-0001: Renamed\n" }]]);
+    const { text, added } = indexLedger(flat, reports);
+    assert.deepEqual(added, []);
+    assert.ok(text.includes("| [BUG-0001](chat/BUG-0001-one.md) | One | chat | Chat | Fixed, watching |"));
+});
+
 test("only reports without a row are added, after the rows already there", () => {
     const reports = new Map([
         ["BUG-0010", { file: "chat/BUG-0010-ten.md", source: "# BUG-0010: Ten\n" }],

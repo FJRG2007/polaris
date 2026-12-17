@@ -63,7 +63,7 @@ export function reportRow(id, source, file) {
     // The quoted paths, not the names quoted beside them: `a/b.ts` (`run`).
     const paths = [...where.matchAll(/`([^`]+)`/g)].map((match) => match[1]).filter((text) => /[/.]/.test(text));
     const location = paths.length ? paths.join(", ") : where;
-    const category = file.includes("/") ? path.posix.dirname(file) : UNSORTED;
+    const category = categoryOf(file);
     return `| [${id}](${file}) | ${cell(title)} | ${category} | ${cell(field("Area"))} | ${cell(field("Status"))} | ${cell(location)} | ${cell(reported)} |`;
 }
 
@@ -88,6 +88,20 @@ export function filingGuide(folders, ids) {
     ].join("\n");
 }
 
+/** The folder a report's path puts it in. */
+const categoryOf = (file) => (file.includes("/") ? path.posix.dirname(file) : UNSORTED);
+
+/** A row whose report was moved to another folder, with its link and category following; any other row as written. */
+function followMove(line, reports) {
+    const id = ROW.exec(line)[1];
+    const now = reports.get(id)?.file;
+    const was = /^\| \[BUG-\d+\]\(([^)]+)\)/.exec(line)?.[1];
+    if (!now || !was || was === now || was.split("/").at(-1) !== now.split("/").at(-1)) return line;
+    return line
+        .replace(`](${was})`, () => `](${now})`)
+        .replace(` | ${categoryOf(was)} | `, () => ` | ${categoryOf(now)} | `);
+}
+
 /**
  * The README with a row for every report in `reports` (id -> { file, source })
  * that has none, added after the last row in id order, and the filing guide
@@ -99,7 +113,7 @@ export function indexLedger(readme, reports, folders = []) {
     if (first < 0) throw new Error("the ledger's table has no row to extend");
     let last = first;
     while (last + 1 < lines.length && ROW.test(lines[last + 1])) last++;
-    const rows = lines.slice(first, last + 1);
+    const rows = lines.slice(first, last + 1).map((line) => followMove(line, reports));
     const indexed = new Set(rows.map((line) => ROW.exec(line)[1]));
     const added = [...reports.keys()].filter((id) => !indexed.has(id)).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)));
     // After the rows already there, which stay where they are.
