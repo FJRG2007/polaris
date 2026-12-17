@@ -20,6 +20,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { usePresence } from "@/components/presence-store";
 import type { RecentActivityView } from "@/lib/presence-activity/recent";
+import { formatPlayed } from "@/lib/presence-activity/played";
 
 /** The small heading over a section of a profile. */
 export function ProfileSectionHeading({ children }: { children: ReactNode }) {
@@ -100,6 +101,7 @@ function RecentRow({ entry }: { entry: RecentActivityView }) {
     const [broken, setBroken] = useState(false);
     const [open, setOpen] = useState(false);
     const t = useTranslations("components");
+    const locale = useLocale();
     const servers = entry.servers ?? [];
     const picture = entry.imageUrl && !broken ? entry.imageUrl : null;
     return (
@@ -137,6 +139,11 @@ function RecentRow({ entry }: { entry: RecentActivityView }) {
                     <Gamepad2 aria-hidden className="size-3 shrink-0" />
                     <RelativeTime iso={entry.endedAt} formatStyle="narrow" />
                 </span>
+                {entry.playedSeconds ? (
+                    <span className="truncate text-xs text-muted-foreground">
+                        {t("recentPlayed", { time: formatPlayed(entry.playedSeconds, locale) })}
+                    </span>
+                ) : null}
                 {servers.length > 0 ? (
                     <button
                         type="button"

@@ -12,7 +12,7 @@
 import { useAccountAction } from "./use-account-action";
 import { StepUpDialog } from "@/components/step-up-dialog";
 import { useEffect, useState, type FormEvent } from "react";
-import { KeyRound, Link2, Mail, Wand2 } from "lucide-react";
+import { KeyRound, Link2, Mail } from "lucide-react";
 import type { DirectoryUser } from "@/lib/user-admin-service";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -26,15 +26,6 @@ import {
     mailResetLinkAction,
     setTemporaryPasswordAction
 } from "./credentials-actions";
-
-/** Letters and digits that cannot be misread when said aloud or copied by hand. */
-const ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
-
-/** A password to read out, from the browser's own random source. */
-function generatePassword(length = 16): string {
-    const bytes = crypto.getRandomValues(new Uint32Array(length));
-    return Array.from(bytes, (value) => ALPHABET[value % ALPHABET.length]).join("");
-}
 
 type Outcome = { error?: string; stepUp?: boolean };
 
@@ -219,6 +210,8 @@ export function CredentialsSection({ user, isSelf }: { user: DirectoryUser; isSe
                                 email or handle, and a breached one, on the server. */}
                             <Input
                                 type="password"
+                                generate="readable"
+                                onGenerate={setPassword}
                                 className="flex-1"
                                 autoComplete="new-password"
                                 aria-label={t("usersDetail.credentials.temporary.label")}
@@ -226,16 +219,6 @@ export function CredentialsSection({ user, isSelf }: { user: DirectoryUser; isSe
                                 value={password}
                                 onChange={(event) => setPassword(event.target.value)}
                             />
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                aria-label={t("usersDetail.credentials.temporary.generate")}
-                                title={t("usersDetail.credentials.temporary.generate")}
-                                onClick={() => setPassword(generatePassword())}
-                            >
-                                <Wand2 className="size-4" />
-                            </Button>
                             {password ? (
                                 <CopyButton
                                     value={password}

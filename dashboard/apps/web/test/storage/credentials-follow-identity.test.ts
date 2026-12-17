@@ -93,8 +93,8 @@ const reportStorageMoved = vi.fn(async () => undefined);
 vi.mock("@/lib/storage-alert", () => ({ reportStorageMoved }));
 vi.mock("@/lib/storage-target", () => ({ forgetStorageFailure: vi.fn() }));
 vi.mock("@/lib/storage-returns", () => ({ returnFallbackFiles: vi.fn(async () => undefined) }));
-vi.mock("@/lib/storage-whereabouts/neighbours", () => ({
-    readNeighbourTable: vi.fn(async () => new Map())
+vi.mock("@/lib/storage-whereabouts/neighbors", () => ({
+    readNeighborTable: vi.fn(async () => new Map())
 }));
 vi.mock("@/lib/storage-whereabouts/smb-probe", () => ({ probeSmbIdentity: vi.fn() }));
 
@@ -115,7 +115,7 @@ beforeEach(() => {
             const { mac: _mac, ...smb } = found;
             return { ok: true, identity: smb };
         },
-        neighbours: async () => new Map(table)
+        neighbors: async () => new Map(table)
     });
     row = {
         id: ID,

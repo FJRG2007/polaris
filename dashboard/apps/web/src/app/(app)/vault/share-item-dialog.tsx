@@ -279,6 +279,7 @@ export function ShareItemDialog({
                                 link key, so it cannot be looked up either. */}
                             <Input
                                 type="password"
+                                generate="readable"
                                 value={password}
                                 onChange={(event) => setPassword(event.target.value)}
                                 placeholder={t("share.passwordPlaceholder")}
