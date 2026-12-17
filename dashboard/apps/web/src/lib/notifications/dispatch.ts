@@ -24,6 +24,7 @@ import { appBaseUrl } from "@/lib/domain-service";
 import { wordsFor } from "./notice-words";
 import { getNotificationHolds, getNotificationPreferences, getQuietHours } from "./preferences";
 import {
+    REPEAT_WINDOW_MS,
     createNotification,
     raiseCondition,
     type RepeatPolicy,
@@ -163,7 +164,7 @@ export interface NotifyInput {
  * group_interval. A critical event is folded on exact repeats like any other
  * but never held by the ceiling: a break-in is not throttled.
  */
-export const REPEAT_WINDOW_MS = 60 * 60 * 1000;
+export { REPEAT_WINDOW_MS };
 export const BURST_LIMIT = 10;
 export const BURST_WINDOW_MS = 10 * 60 * 1000;
 
@@ -598,7 +599,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
         } else {
             const outcome = await createNotification(
                 input.dedupKey === null
-                    ? row
+                    ? { ...row, dedupKey: null }
                     : {
                           ...row,
                           dedupKey: input.dedupKey ?? derivedDedupKey(input),

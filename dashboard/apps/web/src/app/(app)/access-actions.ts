@@ -100,6 +100,8 @@ async function tellGrantee(
     await createNotification({
         userId,
         type: "access.shared",
+        // Somebody's own act: two alike are two messages, never folded.
+        dedupKey: null,
         title: words("share.notice", {
             name: sharer.name || words("share.somebody"),
             what

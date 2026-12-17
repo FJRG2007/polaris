@@ -588,6 +588,8 @@ async function tellInvited(
         await createNotification({
             userId,
             type: "chat.meeting.invited",
+            // Somebody's own act: two alike are two messages, never folded.
+            dedupKey: null,
             title: words("meetingNotice.invitedTitle", { name: hostName, meeting: title }),
             body: words("meetingNotice.invitedBody"),
             href: `/chat/meetings/${meetingId}`

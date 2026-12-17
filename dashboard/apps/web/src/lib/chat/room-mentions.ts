@@ -212,6 +212,8 @@ export async function announceRoomNamed(
             return createNotification({
                 userId,
                 type: "chat.mention",
+                // Somebody's own act: two alike are two messages, never folded.
+                dedupKey: null,
                 title: locked.has(userId)
                     ? words("lock.newMessage")
                     : words("notices.roomMention", {

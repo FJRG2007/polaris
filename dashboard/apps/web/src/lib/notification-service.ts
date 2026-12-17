@@ -8,6 +8,7 @@
  * the rest of the schema.
  */
 
+import { createHash } from "node:crypto";
 import { prisma } from "@polaris/db";
 import { shelfFilter } from "@/lib/shelf";
 import { noticeDetails, type NoticeDetail } from "@/lib/notifications/notice-details";
@@ -51,6 +52,11 @@ export interface NotificationInput {
      * What makes this alert the same as an earlier one. Given with `repeat`, a
      * repeat raised inside the window folds into that row - its count goes up
      * and it moves to the top - instead of writing another.
+     *
+     * Left out, an exact repeat (same type, words, link and shelf) still folds
+     * for `REPEAT_WINDOW_MS`: a checker on a clock cannot fill the bell by
+     * forgetting this. `null` for an alert that carries what a person wrote
+     * (a mention, an invitation, a share): two identical ones are two messages.
      */
     dedupKey?: string | null;
     /** How repeats and bursts are folded; only read with `dedupKey`. */
@@ -61,6 +67,22 @@ export interface NotificationInput {
      * writes nothing new for whoever it already told.
      */
     once?: boolean;
+}
+
+/** How long an exact repeat folds into the alert already on the bell. */
+export const REPEAT_WINDOW_MS = 60 * 60 * 1000;
+
+/** The identity of an alert that names none: its type, words, link and shelf,
+ *  so an exact repeat is always caught. */
+export function derivedDedupKey(
+    input: Pick<NotificationInput, "type" | "title" | "body" | "href" | "shelf">
+): string {
+    const words = [input.type, input.title, input.body ?? null, input.href ?? null];
+    const digest = createHash("sha256")
+        .update(JSON.stringify(input.shelf ? [...words, input.shelf] : words))
+        .digest("hex")
+        .slice(0, 32);
+    return `auto:${digest}`;
 }
 
 /**
@@ -246,7 +268,11 @@ function rowData(input: NotificationInput, now: Date) {
  * repeat does can chime, because the client chimes only for an id it has not
  * seen yet.
  */
-export async function createNotification(input: NotificationInput): Promise<NotificationOutcome> {
+export async function createNotification(raw: NotificationInput): Promise<NotificationOutcome> {
+    const input: NotificationInput =
+        raw.dedupKey === undefined
+            ? { ...raw, dedupKey: derivedDedupKey(raw), repeat: raw.repeat ?? { windowMs: REPEAT_WINDOW_MS } }
+            : raw;
     try {
         const now = new Date();
         if (input.dedupKey && input.once && !input.repeat) {

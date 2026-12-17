@@ -20,7 +20,7 @@ import type { Prisma } from "@polaris/db";
 import { createReadStream } from "node:fs";
 import { sealArtifact } from "./sealed-copies";
 import { allSources, sourceFor } from "./sources/registry";
-import { createNotification } from "@/lib/notification-service";
+import { REPEAT_WINDOW_MS, createNotification } from "@/lib/notification-service";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { SourceUnavailableError, type SourceResource, type StagedArtifact } from "./sources/types";
 import { DestinationUnavailableError, isSourceLocal, openDestination, type DestinationRow } from "./destination";
@@ -381,7 +381,11 @@ async function notifyFailure(
         // A backup that did not land is worth acting on; one that landed
         // everywhere but a bucket is worth knowing about.
         level: outcome.status === "failed" ? "danger" : "warning",
-        actionRequired: outcome.status === "failed"
+        actionRequired: outcome.status === "failed",
+        // One open notice per resource: a copy retried every few minutes adds
+        // to its count instead of a line each time, whatever the reason says.
+        dedupKey: `backup.failed:${row.id}`,
+        repeat: { windowMs: REPEAT_WINDOW_MS }
     }).catch(() => undefined);
 }
 

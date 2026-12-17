@@ -102,7 +102,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { createNotification } = await import("../../src/lib/notification-service");
+const { REPEAT_WINDOW_MS, createNotification } = await import("../../src/lib/notification-service");
 
 const HOUR = 60 * 60 * 1000;
 
@@ -259,5 +259,52 @@ describe("an alert with no key", () => {
         await createNotification({ userId: "owner", type: "x", title: "One" });
         await createNotification({ userId: "owner", type: "x", title: "One" });
         expect(rows).toHaveLength(2);
+    });
+});
+
+describe("an alert that names no key", () => {
+    // Fifty "Backup of Polaris database failed" lines landed one every six
+    // minutes because the backup raised its alert with no key at all.
+    const failed = (body = "the source: Invalid string length") => ({
+        userId: "owner",
+        type: "backup.failed",
+        title: "Backup of Polaris database failed",
+        body
+    });
+
+    it("folds an exact repeat into the row already on the bell", async () => {
+        expect(await createNotification(failed())).toBe("created");
+        for (let i = 0; i < 49; i += 1) expect(await createNotification(failed())).toBe("collapsed");
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.repeatCount).toBe(50);
+    });
+
+    it("still writes a line for one that says something else", async () => {
+        await createNotification(failed());
+        await createNotification(failed("the destination: disk full"));
+
+        expect(rows).toHaveLength(2);
+    });
+
+    it("never folds what a person wrote, marked with a null key", async () => {
+        const mention = { userId: "owner", type: "chat.mention", title: "Ana mentioned you", dedupKey: null };
+        await createNotification(mention);
+        await createNotification(mention);
+
+        expect(rows).toHaveLength(2);
+        expect(rows.every((row) => row.dedupKey === null)).toBe(true);
+    });
+
+    it("folds one resource's failures whatever the reason, given that resource's key", async () => {
+        const keyed = (body: string) => ({
+            ...failed(body),
+            dedupKey: "backup.failed:resource-1",
+            repeat: { windowMs: REPEAT_WINDOW_MS }
+        });
+        await createNotification(keyed("the source: Invalid string length"));
+        expect(await createNotification(keyed("the destination: disk full"))).toBe("collapsed");
+
+        expect(rows).toHaveLength(1);
     });
 });

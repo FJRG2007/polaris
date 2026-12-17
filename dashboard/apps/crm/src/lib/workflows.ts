@@ -698,7 +698,9 @@ async function runAction(
                     title: cells[0]!.trim() || action.title,
                     body: cells[1]!.trim() || null,
                     href: record ? recordHref(context.object, record.id) : null,
-                    shelf: runner.shelf.orgId ?? "personal"
+                    shelf: runner.shelf.orgId ?? "personal",
+                    // The workflow's own words: two identical ones are two messages.
+                    dedupKey: null
                 });
             }
             return;
