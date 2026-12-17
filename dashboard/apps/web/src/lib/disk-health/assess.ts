@@ -157,50 +157,54 @@ export function worstLevel(findings: readonly DiskFinding[]): FindingLevel | nul
 /** One finding's identity, without its number: a count that grows is the same finding. */
 export const findingKey = (one: DiskFinding): string => `${one.code}:${one.subject ?? ""}`;
 
-/** How long a finding that stays critical waits before it is said again. */
-export const REMIND_AFTER_MS = 24 * 60 * 60_000;
-/** How long after one emergency copy another is not started for the same machine. */
-export const BACKUP_COOLDOWN_MS = 6 * 60 * 60_000;
-
 export interface Announced {
     /** `findingKey` -> level, as last said. */
     readonly levels: Readonly<Record<string, FindingLevel>>;
+    /** `findingKey` -> its number, as last said. Absent on a record from before counts were kept. */
+    readonly values?: Readonly<Record<string, number | null>>;
     readonly at: number;
 }
 
 /**
- * Whether the findings are news: one that was not there, or got worse, since the
- * last time somebody was told - or a critical one still standing a day later,
- * because a disk that is still failing is not something to hear about once.
+ * Whether the findings are worse than `last`: a finding that was not there, a
+ * warning that became critical, or a count that grew. Most of what a disk counts
+ * (media errors, bad sectors) only ever goes up, so the same number a day later is
+ * the same disk, not a new failure: saying it again every day is noise somebody
+ * learns to ignore, and the next real change is lost in it.
  */
-export function isNews(
-    findings: readonly DiskFinding[],
-    last: Announced | null,
-    now: number
-): boolean {
-    if (findings.length === 0) return false;
-    if (!last) return true;
-    const worse = findings.some((one) => {
-        const before = last.levels[findingKey(one)];
-        return before === undefined || (before === "warning" && one.level === "critical");
+function worseThan(findings: readonly DiskFinding[], last: Announced): boolean {
+    return findings.some((one) => {
+        const key = findingKey(one);
+        const before = last.levels[key];
+        if (before === undefined || (before === "warning" && one.level === "critical")) return true;
+        const counted = last.values?.[key];
+        return counted != null && one.value !== null && one.value > counted;
     });
-    if (worse) return true;
-    return worstLevel(findings) === "critical" && now - last.at >= REMIND_AFTER_MS;
+}
+
+/** Whether the findings are news: anything worse than the last time somebody was told. */
+export function isNews(findings: readonly DiskFinding[], last: Announced | null): boolean {
+    if (findings.length === 0) return false;
+    return !last || worseThan(findings, last);
 }
 
 export function announcedFrom(findings: readonly DiskFinding[], now: number): Announced {
     return {
         levels: Object.fromEntries(findings.map((one) => [findingKey(one), one.level])),
+        values: Object.fromEntries(findings.map((one) => [findingKey(one), one.value])),
         at: now
     };
 }
 
-/** Whether to take an emergency copy now: something critical, and not just done. */
+/**
+ * Whether to take an emergency copy now: something critical that no copy was
+ * taken for yet, or that got worse since. The scheduled backups keep copying
+ * after that; this one exists for the moment a disk starts failing.
+ */
 export function shouldBackupNow(
     findings: readonly DiskFinding[],
-    lastStartedAt: number | null,
-    now: number
+    lastCopy: Announced | null
 ): boolean {
     if (worstLevel(findings) !== "critical") return false;
-    return lastStartedAt === null || now - lastStartedAt >= BACKUP_COOLDOWN_MS;
+    return !lastCopy || worseThan(findings, lastCopy);
 }

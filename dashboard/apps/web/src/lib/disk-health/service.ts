@@ -50,6 +50,8 @@ export interface DiskHealthReading {
     readonly announced: Announced | null;
     /** When the last emergency copy was started because of this machine. */
     readonly backupAt: number | null;
+    /** What the disks said when it was. Absent on a reading from before it was kept. */
+    readonly backupFor?: Announced | null;
 }
 
 export async function lastDiskHealth(): Promise<DiskHealthReading[]> {
@@ -111,6 +113,17 @@ interface Watched {
 /** Servers read over SSH at once: enough that a few unreachable ones do not hold up the rest. */
 const SERVER_LANES = 6;
 
+/**
+ * What was last said about a machine. A record from before counts were kept is
+ * read with the counts it was judged on, so a count that stayed put is not
+ * announced again the first time it is read after the update.
+ */
+function legacyAnnounced(kept: DiskHealthReading | undefined): Announced | null {
+    const said = kept?.announced ?? null;
+    if (!said || said.values || !kept) return said;
+    return { ...said, values: announcedFrom(kept.findings, said.at).values };
+}
+
 /** Read and judge one machine, start the emergency copy and tell the administrators when due. */
 async function watchOne(
     machine: Watched,
@@ -129,19 +142,26 @@ async function watchOne(
         disks: report.disks.map((one) => ({ device: one.device, model: one.model })),
         checkedAt: new Date(now).toISOString(),
         announced: kept?.announced ?? null,
-        backupAt: kept?.backupAt ?? null
+        backupAt: kept?.backupAt ?? null,
+        // A copy taken before what it was for was kept counts as taken for what the
+        // disks say now: the next one waits for something worse.
+        backupFor:
+            kept?.backupFor ??
+            (kept?.backupAt != null && kept.findings.length > 0
+                ? announcedFrom(kept.findings, kept.backupAt)
+                : null)
     };
     const local = machine.id === LOCAL_MACHINE;
     // Polaris's own data is on this machine's disk: copy it off before the
     // disk finishes failing. Another server's failing disk does not hold it.
     let started: OwnCopy = null;
-    if (local && shouldBackupNow(findings, reading.backupAt, now)) {
+    if (local && shouldBackupNow(findings, reading.backupFor ?? null)) {
         const target = await prepareOwnCopy().catch((error: unknown) => {
             console.error("polaris: could not prepare a copy of its own data:", error);
             return null;
         });
         if (target) {
-            reading = { ...reading, backupAt: now };
+            reading = { ...reading, backupAt: now, backupFor: announcedFrom(findings, now) };
             started = target.offsite ? "offsite" : "local";
             void runOwnCopy(target.resourceId).then((status) => {
                 if (status === "failed")
@@ -149,7 +169,7 @@ async function watchOne(
             });
         }
     }
-    if (level && isNews(findings, kept?.announced ?? null, now)) {
+    if (level && isNews(findings, legacyAnnounced(kept))) {
         let copy = started;
         if (!copy && local && reading.backupAt !== null)
             copy = (await ownDataOffsite().catch(() => false)) ? "offsite" : "local";
