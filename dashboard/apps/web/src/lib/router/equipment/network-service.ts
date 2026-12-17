@@ -50,7 +50,15 @@ import {
     wifiKey
 } from "./service";
 import { anyWifiPasswordBreached } from "../wifi-breach";
-import { EMPTY_WAN_PLAN, mergeDesired, wanDesiredState, wanPlanSchema, type WanPlan } from "./wan";
+import {
+    EMPTY_WAN_PLAN,
+    heldLines,
+    mergeDesired,
+    routesLine,
+    wanDesiredState,
+    wanPlanSchema,
+    type WanPlan
+} from "./wan";
 import {
     desiredState,
     networkPlanSchema,
@@ -195,7 +203,9 @@ export async function applyToRouter(
     const portalMenus = wasPortal;
     const [lists, clients] = await Promise.all([
         router.list("/interface/list"),
-        wan.lines.some((line) => line.addressing === "dhcp") ? router.list("/ip/dhcp-client") : []
+        [...wan.lines, ...previous.wan.lines].some((line) => line.addressing === "dhcp")
+            ? router.list("/ip/dhcp-client")
+            : []
     ]);
     const hasLanList = lists.some(
         (one) => one.name === "LAN" && !(one.comment ?? "").startsWith("polaris:")
@@ -205,9 +215,14 @@ export async function applyToRouter(
             .filter((one) => one.gateway)
             .map((one) => [one.interface ?? "", one.gateway!] as const)
     );
+    const held = heldLines([...wan.lines, ...previous.wan.lines], clients);
     // A line without a lease has no gateway to reach its probe through yet.
     for (const line of wan.lines)
-        if (line.addressing === "dhcp" && !gateways.has(line.interface))
+        if (
+            line.addressing === "dhcp" &&
+            routesLine(wan, line, held) &&
+            !gateways.has(line.interface)
+        )
             throw new EquipmentRefusal("wanNoGateway", line.name);
     const next = mergeDesired(
         desiredState(plan, {
@@ -217,7 +232,7 @@ export async function applyToRouter(
             portalMenus,
             fileRoot
         }),
-        wanDesiredState(wan, gateways)
+        wanDesiredState(wan, gateways, held)
     );
     const before = mergeDesired(
         desiredState(previous.plan, {
@@ -227,7 +242,7 @@ export async function applyToRouter(
             portalMenus,
             fileRoot
         }),
-        wanDesiredState(previous.wan, gateways)
+        wanDesiredState(previous.wan, gateways, held)
     );
     const outcome = await applyDesired(
         router,

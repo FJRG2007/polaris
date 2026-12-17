@@ -174,10 +174,61 @@ export function dhcpScript(line: Pick<RouterWanLine, "id">): string {
     return `:if ($bound=1) do={ /ip route set [find comment="polaris:wan:${line.id}:probe"] gateway=$"gateway-address" }`;
 }
 
+/** The lines whose DHCP client already carries Polaris's script, by id. */
+export function heldLines(
+    lines: readonly RouterWanLine[],
+    clients: readonly { readonly script?: string }[]
+): ReadonlySet<string> {
+    return new Set(
+        lines
+            .filter((line) =>
+                clients.some((one) => one.script?.includes(`"polaris:wan:${line.id}:probe"`))
+            )
+            .map((line) => line.id)
+    );
+}
+
+/**
+ * Whether Polaris routes this line itself. A DHCP line on its own has nothing to
+ * fail over to, so the default route its lease installs stays in charge and the
+ * line that carries the internet is not touched. One already `held` stays as it is.
+ */
+export function routesLine(
+    plan: Pick<WanPlan, "lines">,
+    line: Pick<RouterWanLine, "id" | "addressing">,
+    held: ReadonlySet<string>
+): boolean {
+    return line.addressing === "static" || plan.lines.length > 1 || held.has(line.id);
+}
+
+/**
+ * Whether going from `saved` to `next` may write to a line's DHCP client. RouterOS
+ * does not document whether that renews the lease, so the confirmation warns about it.
+ */
+export function touchesDhcpClient(saved: WanPlan, next: WanPlan): boolean {
+    const find = (plan: WanPlan, line: RouterWanLine) =>
+        plan.lines.find(
+            (one) =>
+                one.id === line.id &&
+                one.interface === line.interface &&
+                one.addressing === line.addressing
+        );
+    const dhcp = (plan: WanPlan) => plan.lines.filter((one) => one.addressing === "dhcp");
+    return (
+        dhcp(saved).some((line) => !find(next, line)) ||
+        dhcp(next).some((line) => {
+            const was = find(saved, line);
+            if ((was?.peerDns ?? null) !== line.peerDns) return true;
+            return next.lines.length > 1 && !(was && saved.lines.length > 1);
+        })
+    );
+}
+
 /** Every record the plan needs, given the gateway each DHCP line holds now. */
 export function wanDesiredState(
     plan: WanPlan,
-    gateways: ReadonlyMap<string, string>
+    gateways: ReadonlyMap<string, string>,
+    held: ReadonlySet<string> = new Set()
 ): DesiredState {
     const owned: OwnedRecord[] = [];
     const foreign: ForeignSet[] = [];
@@ -190,39 +241,40 @@ export function wanDesiredState(
         const gateway =
             line.addressing === "static" ? line.gateway! : (gateways.get(line.interface) ?? "");
         const key = `wan:${line.id}`;
-        // The probe is reached through this line alone.
-        add("/ip/route", `${key}:probe`, {
-            "dst-address": `${line.probe}/32`,
-            gateway,
-            scope: "10"
-        });
-        add("/ip/route", `${key}:default`, {
-            "dst-address": "0.0.0.0/0",
-            gateway: line.probe,
-            "target-scope": "11",
-            "check-gateway": "ping",
-            distance: String(distanceOf(line, index))
-        });
+        const routed = routesLine(plan, line, held);
+        if (routed) {
+            // The probe is reached through this line alone.
+            add("/ip/route", `${key}:probe`, {
+                "dst-address": `${line.probe}/32`,
+                gateway,
+                scope: "10"
+            });
+            add("/ip/route", `${key}:default`, {
+                "dst-address": "0.0.0.0/0",
+                gateway: line.probe,
+                "target-scope": "11",
+                "check-gateway": "ping",
+                distance: String(distanceOf(line, index))
+            });
+        }
         add("/ip/firewall/nat", key, {
             chain: "srcnat",
             "out-interface": line.interface,
             action: "masquerade"
         });
-        if (line.addressing === "dhcp")
+        if (line.addressing === "dhcp" && (routed || line.peerDns !== null))
             foreign.push({
                 menu: "/ip/dhcp-client",
                 by: "interface",
                 value: line.interface,
                 fields: {
-                    "add-default-route": "no",
-                    script: dhcpScript(line),
+                    ...(routed ? { "add-default-route": "no", script: dhcpScript(line) } : {}),
                     ...(line.peerDns === null
                         ? {}
                         : { "use-peer-dns": line.peerDns ? "yes" : "no" })
                 },
                 release: {
-                    "add-default-route": "yes",
-                    script: "",
+                    ...(routed ? { "add-default-route": "yes", script: "" } : {}),
                     ...(line.peerDns === null ? {} : { "use-peer-dns": "yes" })
                 }
             });

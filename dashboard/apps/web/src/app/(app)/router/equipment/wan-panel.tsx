@@ -27,7 +27,9 @@ import {
     behindCarrierNat,
     readWanDraft,
     wanPlanSchema,
+    touchesDhcpClient,
     DEFAULT_PROBES,
+    EMPTY_WAN_PLAN,
     MAX_WANS,
     type RouterWanLine,
     type WanPlan
@@ -129,7 +131,14 @@ export function WanPanel({
         if (!draft || applying || !parsed?.success) return;
         const yes = await confirm({
             title: t("applyTitle"),
-            description: t("equipment.applyBody", { seconds: ROLLBACK_SECONDS }),
+            description: [
+                t("equipment.applyBody", { seconds: ROLLBACK_SECONDS }),
+                touchesDhcpClient(saved ?? EMPTY_WAN_PLAN, parsed.data)
+                    ? t("equipment.wanDhcpWarning")
+                    : null
+            ]
+                .filter(Boolean)
+                .join(" "),
             confirmLabel: t("apply")
         });
         if (!yes) return;

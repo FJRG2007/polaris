@@ -133,6 +133,7 @@ function holdsMore(
 export function diff(desired: DesiredState, current: CurrentState): Op[] {
     const adds: Op[] = [];
     const sets: Op[] = [];
+    const returns: Op[] = [];
     const removes: Op[] = [];
     for (const menu of desired.menus) {
         const records = current.get(menu) ?? [];
@@ -230,7 +231,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
         const found = by === null ? records[0] : records.find((one) => one[by] === set.value);
         if (!found || !differs(found, set.fields)) continue;
         if (by !== null && !found[".id"]) continue;
-        sets.push({
+        (set.fields["add-default-route"] === "yes" ? returns : sets).push({
             kind: "set",
             menu: set.menu,
             id: by === null ? "" : found[".id"]!,
@@ -239,10 +240,12 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
             selector: by === null ? "" : `${by}=${quote(set.value)}`
         });
     }
+    // A line given its own default route back gets it before Polaris's is removed, so
+    // the router is not left without one in between.
     // Removes first frees names and addresses the adds reuse; foreign sets last, so a
     // bridge starts filtering only once every VLAN it needs exists.
     // Removes go newest menu first, so nothing is left pointing at a removed interface.
-    return [...removes.reverse(), ...adds, ...sets];
+    return [...returns, ...removes.reverse(), ...adds, ...sets];
 }
 
 /**

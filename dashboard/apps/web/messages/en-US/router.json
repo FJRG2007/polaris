@@ -436,6 +436,7 @@
             "balance": "Together (load balancing)"
         },
         "wanFailoverHint": "The first line that works carries everything. Each line is checked by pinging its probe through that line only, so a modem that is on but has lost the internet counts as down.",
+        "wanDhcpWarning": "This changes how an internet line gets its route, which can interrupt that line for a few seconds.",
         "wanBalanceHint": "New connections are shared by weight, each device staying on one line so sign-ins keep working. A line that goes down hands its devices to the others.",
         "wanEmpty": "No line managed yet. Add the port your fiber and your Starlink are plugged into.",
         "lineName": "Line {number}",
