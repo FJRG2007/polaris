@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { carrierOf, keepsPorts } from "@/lib/router/equipment/carrier";
+import { carrierOf, keepsPorts, serverPortApart } from "@/lib/router/equipment/carrier";
 import { desiredState, networkPlanSchema } from "@/lib/router/equipment/networks";
 
 const network = (over: object = {}) => ({
@@ -52,6 +52,21 @@ describe("what the networks ride on", () => {
     it("does not count a membership switched off in the router", () => {
         const off = { ...member("ether9", "lan"), disabled: "true" };
         expect(carrierOf(plan(), bridges("lan"), [off])).toEqual({ name: "ether9" });
+    });
+
+    it("says when only the server's port is apart from the rest", () => {
+        const reached = (over: object = {}) =>
+            plan({ serverPort: "ether1", ...over }, { polarisReach: true });
+        expect(serverPortApart(reached(), [member("ether1", "lan")])).toBe(true);
+        expect(serverPortApart(reached(), [member("ether1", "lan"), member("ether9", "lan")])).toBe(
+            false
+        );
+        expect(serverPortApart(reached({ serverPort: "ether9" }), [])).toBe(false);
+        // The trunks are what is wrong: taking the server's port out fixes nothing.
+        const split = reached({ trunkPorts: ["ether8", "ether9"] });
+        expect(serverPortApart(split, [member("ether1", "lan"), member("ether9", "lan")])).toBe(
+            false
+        );
     });
 
     it("knows when a change asks nothing new of the ports", () => {

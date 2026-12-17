@@ -367,7 +367,7 @@
             "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Check the port it is plugged into, then apply again.",
             "noBridge": "The router has no bridge Polaris can tell is the right one. Check the port of your access point, then apply again.",
             "portsApart": "The ports you checked are not joined in the router, so one network cannot reach them all. Leave only the ones on the same bridge.",
-            "filteringOff": "The router stopped filtering networks by port. Open Networks in Router and apply there to turn it back on.",
+            "filteringOff": "The router stopped filtering networks by port. Apply again and confirm to turn it back on.",
             "noDaemon": "This edition of Polaris cannot start containers, so it cannot run a controller. Add a controller you already have instead.",
             "daemonAway": "The host service did not answer. Try again in a moment.",
             "noAvx": "This server's processor lacks AVX, which the controller's database needs. Add a controller that runs on another machine instead.",
@@ -643,6 +643,7 @@
         "serverPort": "Port to this Polaris server",
         "serverPortHint": "The router port this server is plugged into. The networks Polaris reaches are carried to it.",
         "serverPortMissing": "Choose the port, or Polaris cannot join the networks above yet. The rest is applied anyway.",
+        "serverPortApart": "This server is on {port}, which the router does not join with the other ports. Leave it unchecked: Polaris cannot join these networks, but the rest is applied.",
         "serverPortFind": "Find it",
         "serverPortFinding": "Looking",
         "serverPortFound": {

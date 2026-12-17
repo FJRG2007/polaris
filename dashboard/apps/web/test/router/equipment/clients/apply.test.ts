@@ -255,6 +255,14 @@ describe("a fixed address", () => {
         ]);
     });
 
+    it("turns filtering back on only when that was accepted", async () => {
+        await apply.setFixed(input, router());
+        await apply.setFixed({ ...input, allowFiltering: true }, router());
+        expect((applied as { allowFiltering: boolean }[]).map((one) => one.allowFiltering)).toEqual(
+            [false, true]
+        );
+    });
+
     it("gives the address back by removing only that reservation", async () => {
         const held = {
             ...PLAN,

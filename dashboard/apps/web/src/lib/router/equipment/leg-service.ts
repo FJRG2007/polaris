@@ -70,13 +70,14 @@ export interface ServerPortGuess {
 /** Finds the server's port by the MAC of its LAN interface, as the router learned it. */
 export async function detectServerPort(
     router: Pick<RouterOs, "list">,
+    lines: readonly string[] = [],
     daemon: LegsDaemon = new HostdClient()
 ): Promise<ServerPortGuess> {
     if ((await daemon.health().catch(() => null)) === null) return { port: null, state: "limited" };
     const report = await daemon.networkLegs().catch(() => null);
     if (report === null) return { port: null, state: "update" };
     if (!report.mac) return { port: null, state: "ok" };
-    const hosts = await readPortHosts(router);
+    const hosts = await readPortHosts(router, lines);
     return { port: serverPortByMac(hosts, report.mac), state: "ok" };
 }
 

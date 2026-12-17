@@ -120,6 +120,56 @@ describe("the only line, on DHCP", () => {
     });
 });
 
+describe("a fixed line that gives way to a DHCP one", () => {
+    const fixed = planOf({ ...backup, addressing: "static", gateway: "198.51.100.1" });
+    const routes = [
+        { ...ownRoutes[0]!, comment: "polaris:wan:backup:probe", gateway: "198.51.100.1" },
+        { ...ownRoutes[1]!, comment: "polaris:wan:backup:default", gateway: "9.9.9.9" }
+    ];
+
+    it("is kept while the DHCP line has no lease, or no DHCP client at all", async () => {
+        for (const client of [{ "add-default-route": "yes" }, { interface: "ether7" }]) {
+            const { router, changes } = routerWith(client, routes);
+            await expect(apply(router, planOf(main), fixed)).rejects.toMatchObject({
+                code: "wanNoGateway"
+            });
+            expect(changes()).toEqual([]);
+        }
+    });
+
+    it("leaves the route to the lease when the lease installs one", async () => {
+        const { router, changes } = routerWith(
+            { gateway: "192.0.2.1", "add-default-route": "yes" },
+            routes
+        );
+        await apply(router, planOf(main), fixed);
+        expect(
+            changes()
+                .filter((one) => /dhcp-client|\/ip\/route/.test(one))
+                .sort()
+        ).toEqual(["DELETE /ip/route/*A", "DELETE /ip/route/*B"]);
+    });
+
+    it("is replaced by a route of Polaris's when the lease installs none", async () => {
+        const { router, changes } = routerWith(
+            { gateway: "192.0.2.1", "add-default-route": "no" },
+            routes
+        );
+        await apply(router, planOf(main), fixed);
+        expect(changes().filter((one) => one === "PUT /ip/route")).toHaveLength(2);
+        expect(changes()).toContain("PATCH /ip/dhcp-client/*1");
+    });
+
+    it("is refused on the same port too, before anything is written", async () => {
+        const { router, changes } = routerWith({}, ownRoutes);
+        const was = planOf({ ...main, addressing: "static", gateway: "192.0.2.1" });
+        await expect(apply(router, planOf(main), was)).rejects.toMatchObject({
+            code: "wanNoGateway"
+        });
+        expect(changes()).toEqual([]);
+    });
+});
+
 describe("a second line", () => {
     it("has the new routes in place before the DHCP client gives its own up", async () => {
         const { router, changes } = routerWith({
@@ -143,6 +193,8 @@ describe("the warning before applying", () => {
         expect(touchesDhcpClient(planOf(main), planOf(main, backup))).toBe(true);
         expect(touchesDhcpClient(planOf(main, backup), planOf(main))).toBe(true);
         expect(touchesDhcpClient(planOf(main), EMPTY_WAN_PLAN)).toBe(true);
+        const fixed = { ...main, addressing: "static", gateway: "192.0.2.1" };
+        expect(touchesDhcpClient(planOf(fixed), planOf(main))).toBe(true);
         expect(touchesDhcpClient(planOf(main), planOf({ ...main, peerDns: false }))).toBe(true);
     });
 });

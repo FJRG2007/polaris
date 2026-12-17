@@ -98,7 +98,9 @@ see also `CLAUDE.md`).
 The networks go on the bridge those ports belong to, whatever it is called (`carrierOf` in
 `lib/router/equipment/carrier.ts`). An access point on a port that belongs to no bridge is found
 by the address the router learned there, and its networks go on that port directly, with no
-bridge touched. Ports that share no bridge are refused before anything is written. When somebody
+bridge touched. An internet port is never proposed: the managed lines, the router's `WAN` list
+and the ports with a DHCP client are left out. Ports that share no bridge are refused before
+anything is written, and the server's own port is not filled in when it is the one apart. When somebody
 turned `vlan-filtering` off in the router after Polaris turned it on, the next Apply asks before
 turning it back on.
 

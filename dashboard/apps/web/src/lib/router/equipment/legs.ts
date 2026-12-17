@@ -8,7 +8,7 @@
 
 import { isRosPortName } from "./port-roles";
 import { dhcpRange } from "@/lib/vpn/networks";
-import type { RouterOs } from "./routeros";
+import { wanPortsOf, type RouterOs } from "./routeros";
 import type { NetworkPlan, RouterNetwork } from "./networks";
 
 type Reach = Pick<RouterNetwork, "cidr" | "gateway" | "polarisReach" | "polarisAddress" | "pool">;
@@ -95,13 +95,25 @@ export interface PortHost {
 
 /**
  * Every device the router knows by port: the bridges' host tables, and the addresses
- * learned on ports that belong to no bridge, which no host table lists.
+ * learned on ports that belong to no bridge, which no host table lists. What is behind
+ * an internet port is the provider's side: `lines`, the router's `WAN` list and the
+ * ports that ask for an address themselves are left out.
  */
-export async function readPortHosts(router: Pick<RouterOs, "list">): Promise<PortHost[]> {
-    const [hosts, arp, interfaces] = await Promise.all([
+export async function readPortHosts(
+    router: Pick<RouterOs, "list">,
+    lines: readonly string[] = []
+): Promise<PortHost[]> {
+    const [hosts, arp, interfaces, members, clients] = await Promise.all([
         router.list("/interface/bridge/host"),
         router.list("/ip/arp"),
-        router.list("/interface")
+        router.list("/interface"),
+        router.list("/interface/list/member"),
+        router.list("/ip/dhcp-client")
+    ]);
+    const outside = new Set([
+        ...lines,
+        ...wanPortsOf(members),
+        ...clients.filter((one) => one.disabled !== "true").map((one) => one.interface ?? "")
     ]);
     const ports = new Set(interfaces.filter((one) => one.type === "ether").map((one) => one.name));
     return [
@@ -112,7 +124,7 @@ export async function readPortHosts(router: Pick<RouterOs, "list">): Promise<Por
                 "mac-address": one["mac-address"] ?? "",
                 "on-interface": one.interface ?? ""
             }))
-    ];
+    ].filter((one) => !outside.has(one["on-interface"] ?? ""));
 }
 
 function hostByMac(hosts: readonly PortHost[], mac: string): PortHost | null {
@@ -134,10 +146,14 @@ export function serverPortByMac(hosts: readonly PortHost[], mac: string): string
 
 /**
  * Every router port these devices sit behind, each once, in the order they are found.
- * Only ports that can carry the same networks: the ones on the first one's bridge.
+ * Only ports that can carry the same networks: the ones on the first bridge found, or
+ * a single port when none of them belongs to one.
  */
 export function portsByMac(hosts: readonly PortHost[], macs: readonly string[]): string[] {
-    const found = macs.flatMap((mac) => hostByMac(hosts, mac) ?? []);
-    const together = found.filter((one) => one.bridge === found[0]?.bridge);
-    return [...new Set(together.map((one) => one["on-interface"]!))].filter(isRosPortName);
+    const found = macs
+        .flatMap((mac) => hostByMac(hosts, mac) ?? [])
+        .filter((one) => isRosPortName(one["on-interface"]!));
+    const bridge = found.find((one) => one.bridge)?.bridge;
+    const together = bridge ? found.filter((one) => one.bridge === bridge) : found.slice(0, 1);
+    return [...new Set(together.map((one) => one["on-interface"]!))];
 }

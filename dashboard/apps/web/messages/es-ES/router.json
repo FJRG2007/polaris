@@ -367,7 +367,7 @@
             "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo.",
             "noBridge": "El router no tiene un bridge que Polaris pueda dar por bueno. Marca el puerto de tu punto de acceso y aplica de nuevo.",
             "portsApart": "Los puertos marcados no están unidos en el router, así que una red no puede llegar a todos. Deja solo los del mismo bridge.",
-            "filteringOff": "El router ha dejado de filtrar las redes por puerto. Abre Redes en Router y aplica ahí para volver a activarlo.",
+            "filteringOff": "El router ha dejado de filtrar las redes por puerto. Aplica de nuevo y confirma para volver a activarlo.",
             "noDaemon": "Esta edición de Polaris no puede iniciar contenedores, así que no puede ejecutar un controlador. Añade uno que ya tengas.",
             "daemonAway": "El servicio del host no respondió. Inténtalo de nuevo en un momento.",
             "noAvx": "El procesador de este servidor no tiene AVX, que necesita la base de datos del controlador. Añade un controlador que funcione en otra máquina.",
@@ -643,6 +643,7 @@
         "serverPort": "Puerto hacia este servidor Polaris",
         "serverPortHint": "El puerto del router donde está conectado este servidor. Las redes a las que llega Polaris se llevan hasta él.",
         "serverPortMissing": "Elige el puerto o Polaris aún no podrá unirse a las redes de arriba. Lo demás se aplica igualmente.",
+        "serverPortApart": "Este servidor está en {port}, que el router no une con los demás puertos. Déjalo sin marcar: Polaris no podrá unirse a estas redes, pero lo demás se aplica.",
         "serverPortFind": "Buscarlo",
         "serverPortFinding": "Buscando",
         "serverPortFound": {

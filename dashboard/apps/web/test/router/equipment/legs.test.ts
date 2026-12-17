@@ -74,9 +74,19 @@ describe("the address Polaris takes", () => {
     });
 
     it("is asked of the host as one leg per reached network", () => {
-        const two = plan(
-            { networks: [cameras, { ...cameras, id: "g1", vlan: 50, cidr: "10.99.50.0/24", gateway: "10.99.50.1", polarisReach: false }] }
-        );
+        const two = plan({
+            networks: [
+                cameras,
+                {
+                    ...cameras,
+                    id: "g1",
+                    vlan: 50,
+                    cidr: "10.99.50.0/24",
+                    gateway: "10.99.50.1",
+                    polarisReach: false
+                }
+            ]
+        });
         expect(legSpecs(two)).toEqual([{ vlan: 40, address: "10.99.40.2", prefix: 24 }]);
     });
 });
@@ -97,12 +107,22 @@ describe("the plan", () => {
 
     it("keeps the server's port out of the networks' own ports, and lets it share a trunk", () => {
         // The server and an access point behind one switch: the same router port.
-        const draft = { bridge: "bridge", trunkPorts: ["ether5"], serverPort: "ether5", networks: [] };
+        const draft = {
+            bridge: "bridge",
+            trunkPorts: ["ether5"],
+            serverPort: "ether5",
+            networks: []
+        };
         expect(networkPlanSchema.safeParse(draft).success).toBe(true);
         const access = { ...cameras, accessPorts: ["ether5"] };
         expect(networkPlanSchema.safeParse(plan({ networks: [] })).success).toBe(true);
         expect(
-            networkPlanSchema.safeParse({ bridge: "bridge", trunkPorts: [], serverPort: "ether5", networks: [access] }).success
+            networkPlanSchema.safeParse({
+                bridge: "bridge",
+                trunkPorts: [],
+                serverPort: "ether5",
+                networks: [access]
+            }).success
         ).toBe(false);
     });
 
@@ -188,8 +208,13 @@ describe("the server's port", () => {
     }
 
     it("is read through the daemon and the bridge host table", async () => {
-        const router = { list: vi.fn(async () => hosts) };
-        expect(await detectServerPort(router, daemon())).toEqual({ port: "ether5", state: "ok" });
+        const router = {
+            list: vi.fn(async (menu: string) => (menu === "/interface/bridge/host" ? hosts : []))
+        };
+        expect(await detectServerPort(router, [], daemon())).toEqual({
+            port: "ether5",
+            state: "ok"
+        });
         expect(router.list).toHaveBeenCalledWith("/interface/bridge/host");
     });
 
@@ -206,9 +231,43 @@ describe("the server's port", () => {
             ]
         };
         const router = { list: vi.fn(async (menu: string) => tables[menu] ?? []) };
-        expect(await detectServerPort(router, daemon())).toEqual({ port: "ether9", state: "ok" });
+        expect(await detectServerPort(router, [], daemon())).toEqual({
+            port: "ether9",
+            state: "ok"
+        });
         // A bridge is not a port: what it learned says which one it is behind.
         expect(serverPortByMac(await readPortHosts(router), "02:00:5E:00:53:02")).toBeNull();
+    });
+
+    it("is never an internet port, however the router says it is one", async () => {
+        const found = async (extra: Record<string, Record<string, string>[]>, lines?: string[]) => {
+            const tables: Record<string, Record<string, string>[]> = {
+                "/interface": [{ name: "ether1", type: "ether" }],
+                "/ip/arp": [{ "mac-address": "02:00:5E:00:53:01", interface: "ether1" }],
+                ...extra
+            };
+            const router = { list: async (menu: string) => tables[menu] ?? [] };
+            return (await detectServerPort(router, lines, daemon())).port;
+        };
+        expect(await found({})).toBe("ether1");
+        expect(await found({}, ["ether1"])).toBeNull();
+        expect(
+            await found({ "/interface/list/member": [{ list: "WAN", interface: "ether1" }] })
+        ).toBeNull();
+        expect(await found({ "/ip/dhcp-client": [{ interface: "ether1" }] })).toBeNull();
+        expect(
+            await found({ "/ip/dhcp-client": [{ interface: "ether1", disabled: "true" }] })
+        ).toBe("ether1");
+    });
+
+    it("proposes a single port when none belongs to a bridge, and a bridge's before it", () => {
+        const loose = [
+            { "mac-address": "A", "on-interface": "ether8" },
+            { "mac-address": "B", "on-interface": "ether9" }
+        ];
+        expect(portsByMac(loose, ["A", "B"])).toEqual(["ether8"]);
+        const joined = { "mac-address": "C", "on-interface": "ether3", bridge: "lan" };
+        expect(portsByMac([...loose, joined], ["A", "B", "C"])).toEqual(["ether3"]);
     });
 
     it("proposes only ports of one bridge", () => {
@@ -217,17 +276,21 @@ describe("the server's port", () => {
             "on-interface": port,
             bridge
         });
-        const seen = [row("A", "ether3", "lan"), row("B", "ether4", "lab"), row("C", "ether5", "lan")];
+        const seen = [
+            row("A", "ether3", "lan"),
+            row("B", "ether4", "lab"),
+            row("C", "ether5", "lan")
+        ];
         expect(portsByMac(seen, ["A", "B", "C"])).toEqual(["ether3", "ether5"]);
     });
 
     it("says when there is no daemon or an old one", async () => {
         const router = { list: vi.fn(async () => hosts) };
         expect(
-            (await detectServerPort(router, daemon({ health: async () => null }))).state
+            (await detectServerPort(router, [], daemon({ health: async () => null }))).state
         ).toBe("limited");
         expect(
-            (await detectServerPort(router, daemon({ networkLegs: async () => null }))).state
+            (await detectServerPort(router, [], daemon({ networkLegs: async () => null }))).state
         ).toBe("update");
         expect(router.list).not.toHaveBeenCalled();
     });
@@ -282,8 +345,13 @@ describe("applying legs on the host", () => {
             "limited"
         );
         expect(
-            (await applyLegs(reached, none, daemon({ setNetworkLegs: async () => ({ update: true }) })))
-                .state
+            (
+                await applyLegs(
+                    reached,
+                    none,
+                    daemon({ setNetworkLegs: async () => ({ update: true }) })
+                )
+            ).state
         ).toBe("update");
         const refused = await applyLegs(
             reached,

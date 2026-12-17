@@ -55,7 +55,7 @@ import {
     EMPTY_WAN_PLAN,
     heldLines,
     mergeDesired,
-    routesLine,
+    takeover,
     wanDesiredState,
     wanPlanSchema,
     type WanPlan
@@ -109,6 +109,11 @@ export async function storedPlan(routerId: string): Promise<NetworkPlan> {
 export async function storedWan(routerId: string): Promise<WanPlan> {
     const parsed = wanPlanSchema.safeParse(await readJson(wanKey(routerId)));
     return parsed.success ? parsed.data : EMPTY_WAN_PLAN;
+}
+
+/** The ports of the internet lines Polaris manages on this router. */
+async function linePorts(routerId: string): Promise<string[]> {
+    return (await storedWan(routerId)).lines.map((one) => one.interface);
 }
 
 async function storedPasswords(routerId: string): Promise<Record<string, string>> {
@@ -219,15 +224,14 @@ export async function applyToRouter(
             .filter((one) => one.gateway)
             .map((one) => [one.interface ?? "", one.gateway!] as const)
     );
-    const held = heldLines([...wan.lines, ...previous.wan.lines], clients);
     // A line without a lease has no gateway to reach its probe through yet.
-    for (const line of wan.lines)
-        if (
-            line.addressing === "dhcp" &&
-            routesLine(wan, line, held) &&
-            !gateways.has(line.interface)
-        )
-            throw new EquipmentRefusal("wanNoGateway", line.name);
+    const { held, unready } = takeover(
+        previous.wan,
+        wan,
+        heldLines([...wan.lines, ...previous.wan.lines], clients),
+        clients
+    );
+    if (unready) throw new EquipmentRefusal("wanNoGateway", unready.name);
     const next = mergeDesired(
         desiredState(plan, {
             polarisAddress,
@@ -486,9 +490,9 @@ export async function applyNetworkPlan(
     if (wifiWithoutTrunk(plan)) plan = await withTrunkPorts(plan, stored, transport);
     if (wifiWithoutTrunk(plan)) throw new EquipmentRefusal("wifiNeedsTrunk");
     try {
-        const applied = await storedPlan(stored.id);
+        const [applied, lines] = await Promise.all([storedPlan(stored.id), linePorts(stored.id)]);
         plan = await placed(plan, routerOf(stored, transport), applied);
-        plan = await withServerPort(plan, () => routerOf(stored, transport), applied);
+        plan = await withServerPort(plan, () => routerOf(stored, transport), applied, lines);
     } catch (error) {
         throw refusalFrom(error);
     }
@@ -653,11 +657,12 @@ async function keepsFiltering(
 async function withServerPort(
     plan: NetworkPlan,
     router: () => RouterOs,
-    applied: NetworkPlan
+    applied: NetworkPlan,
+    lines: readonly string[]
 ): Promise<NetworkPlan> {
     if (plan.serverPort || !plan.networks.some((one) => one.polarisReach)) return plan;
     try {
-        const guess = await detectServerPort(router());
+        const guess = await detectServerPort(router(), lines);
         if (!guess.port) return plan;
         const next = networkPlanSchema.safeParse({ ...plan, serverPort: guess.port });
         return next.success ? await placed(next.data, router(), applied) : plan;
@@ -686,10 +691,8 @@ async function detectTrunkPorts(router: StoredEquipment, transport?: Transport):
         })
     );
     if (macs.flat().length === 0) return [];
-    return portsByMac(await readPortHosts(routerOf(router, transport)), macs.flat()).slice(
-        0,
-        MAX_PLAN_PORTS
-    );
+    const hosts = await readPortHosts(routerOf(router, transport), await linePorts(router.id));
+    return portsByMac(hosts, macs.flat()).slice(0, MAX_PLAN_PORTS);
 }
 
 /** The plan with its access point's port found, or as it came when nothing was. */
@@ -714,15 +717,25 @@ export async function guessTrunkPorts(routerId: string, transport?: Transport): 
     }
 }
 
+/** The server's port, and which ports the router joins, so the screen can tell if it fits. */
+export interface PlacedServerPort extends ServerPortGuess {
+    readonly members: readonly RosRecord[];
+}
+
 /** The router port the Polaris server is behind, found by the MAC of its LAN interface. */
 export async function guessServerPort(
     routerId: string,
     transport?: Transport
-): Promise<ServerPortGuess> {
+): Promise<PlacedServerPort> {
     const stored = await findEquipment(routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
     try {
-        return await detectServerPort(routerOf(stored, transport));
+        const router = routerOf(stored, transport);
+        const guess = await detectServerPort(router, await linePorts(routerId));
+        const members = guess.port
+            ? await router.list("/interface/bridge/port", ["interface", "bridge", "disabled"])
+            : [];
+        return { ...guess, members };
     } catch (error) {
         throw refusalFrom(error);
     }

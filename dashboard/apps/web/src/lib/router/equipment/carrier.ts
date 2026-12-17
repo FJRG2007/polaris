@@ -73,3 +73,12 @@ export function carrierOf(
     if (names.includes(plan.bridge)) return { name: plan.bridge };
     return names.length === 1 ? { name: names[0]! } : { refusal: "noBridge" };
 }
+
+/** Whether the server's port is what keeps the plan's ports from being joined. */
+export function serverPortApart(plan: Ported, members: readonly RosRecord[]): boolean {
+    const apart = (one: Ported) => {
+        const carrier = carrierOf(one, [], members);
+        return "refusal" in carrier && carrier.refusal === "portsApart";
+    };
+    return apart(plan) && !apart({ ...plan, serverPort: null });
+}

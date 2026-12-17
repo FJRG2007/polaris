@@ -22,6 +22,7 @@
  */
 
 import { z } from "zod";
+import type { RosRecord } from "./routeros";
 import { isRosPortName } from "./port-roles";
 import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
 
@@ -202,6 +203,28 @@ export function routesLine(
 }
 
 /**
+ * The lines routed by Polaris for this change: those in `held`, and a lone DHCP line
+ * that takes over from routes Polaris is about to remove while its own lease installs
+ * none. `unready` is the first line with no lease to take the internet over with.
+ */
+export function takeover(
+    previous: WanPlan,
+    next: WanPlan,
+    held: ReadonlySet<string>,
+    clients: readonly RosRecord[]
+): { readonly held: ReadonlySet<string>; readonly unready: RouterWanLine | null } {
+    const leaving = previous.lines.some((line) => routesLine(previous, line, held));
+    const routed = new Set(held);
+    for (const line of next.lines) {
+        if (line.addressing !== "dhcp" || !(leaving || routesLine(next, line, held))) continue;
+        const client = clients.find((one) => one.interface === line.interface);
+        if (!client?.gateway) return { held, unready: line };
+        if (["no", "false"].includes(client["add-default-route"] ?? "")) routed.add(line.id);
+    }
+    return { held: routed, unready: null };
+}
+
+/**
  * Whether going from `saved` to `next` may write to a line's DHCP client. RouterOS
  * does not document whether that renews the lease, so the confirmation warns about it.
  */
@@ -219,6 +242,7 @@ export function touchesDhcpClient(saved: WanPlan, next: WanPlan): boolean {
         dhcp(next).some((line) => {
             const was = find(saved, line);
             if ((was?.peerDns ?? null) !== line.peerDns) return true;
+            if (!was && saved.lines.some((one) => one.addressing === "static")) return true;
             return next.lines.length > 1 && !(was && saved.lines.length > 1);
         })
     );
