@@ -51,6 +51,7 @@
         "tooManyTests": "Demasiadas pruebas. Espera un momento antes de enviar otra."
     },
     "inGame": {
+        "app": "Juegos",
         "title": "Mensajes en Minecraft",
         "description": "Mientras juegas en un servidor de aquí, tus mensajes de Chat también aparecen en el chat del juego. Solo los ves tú.",
         "descriptionWith": "Mientras juegas en un servidor de aquí, tus mensajes de Chat también aparecen en el chat del juego. Solo los ves tú. {hint}.",
@@ -677,8 +678,8 @@
         "places": "Lugares",
         "mail": "Correo",
         "network": "Red",
+        "chat": "Chat",
         "people": "Personas",
-        "agents": "Agentes",
         "polar": "Polar",
         "system": "Polaris",
         "apps": "De tus apps",

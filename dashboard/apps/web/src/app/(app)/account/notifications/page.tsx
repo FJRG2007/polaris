@@ -25,7 +25,7 @@ import { NotificationsPageView } from "./notifications-page-view";
 import { prisma } from "@polaris/db";
 import { inGameChoice } from "@/lib/chat/in-game-choice";
 import { clearsOnVisit } from "@/lib/badge-seen";
-import { chatRelayReady, relaysChatToGames } from "@/lib/app-extensions/registry";
+import { chatRelayApp, chatRelayReady } from "@/lib/app-extensions/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +37,7 @@ export default async function NotificationsPage() {
         destinations,
         senders,
         deliveries,
-        inGameOffered,
+        inGameApp,
         inGameReady,
         account,
         quietHours,
@@ -51,8 +51,9 @@ export default async function NotificationsPage() {
         listDestinations(user.id),
         listSmsSenders(user.id),
         listDeliveries(user.id),
-        // Offered only where an installed app can show a message in a game.
-        relaysChatToGames().catch(() => false),
+        // Offered only where an installed app can show a message in a game,
+        // and listed under that app.
+        chatRelayApp().catch(() => null),
         // And chosen only once a server knows which of its players is them.
         chatRelayReady(user.id).catch(() => false),
         prisma.user.findUnique({
@@ -93,8 +94,9 @@ export default async function NotificationsPage() {
                 destinations={destinations}
                 senders={senders}
                 deliveries={deliveries}
-                messagesInGame={inGameOffered ? inGameChoice(account?.inGameMessages) : null}
+                messagesInGame={inGameApp ? inGameChoice(account?.inGameMessages) : null}
                 inGameReady={inGameReady}
+                inGameApp={inGameApp}
                 quiet={{ hours: quietHours, timeZone: display.timeZone }}
                 paused={paused?.on ? paused : null}
                 holds={holds}

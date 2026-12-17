@@ -39,6 +39,23 @@ describe("notification group marks", () => {
         expect(aliasedAppId("mail")).toBe("mail");
     });
 
+    it("files Chat's alerts under Chat, Polar's agents under Polar, and People under no app", () => {
+        expect(notificationGroupMark("chat")).toEqual({ kind: "app", appId: "chat" });
+        expect(notificationGroupMark("polar")).toEqual({ kind: "app", appId: "polar" });
+        expect(notificationGroupMark("people")).toEqual({ kind: "polaris" });
+        expect(core.notificationEvent("chat.callMissed")?.group).toBe("chat");
+        expect(core.notificationEvent("account.friend")?.group).toBe("people");
+        expect(core.NOTIFICATION_GROUPS).not.toContain("agents");
+        for (const id of ["agent.run", "agent.approval", "agent.pr.ready", "polar.chatReady"]) {
+            expect(core.notificationEvent(id)?.group, id).toBe("polar");
+        }
+    });
+
+    it("keeps no event in a group core does not list", () => {
+        const known = new Set<string>(core.NOTIFICATION_GROUPS);
+        for (const event of core.NOTIFICATION_EVENTS) expect(known.has(event.group), event.id).toBe(true);
+    });
+
     it("aliases an app to its switcher id from its own manifest's nav.id", () => {
         expect(aliasedAppId("game-servers")).toBe("games");
         expect(aliasedAppId("places")).toBe("home");
@@ -52,13 +69,13 @@ describe("which groups an account sees", () => {
         expect(visible).toContain("tasks");
         expect(visible).not.toContain("deploy");
         expect(visible).not.toContain("network");
-        expect(visible).not.toContain("agents");
-        expect(visible).not.toContain("people");
+        expect(visible).not.toContain("chat");
+        expect(visible).not.toContain("polar");
     });
 
-    it("always shows Polaris, security and alerts, which reach people outside any app", () => {
+    it("always shows Polaris, security, people and alerts, which reach people outside any app", () => {
         const visible = visibleNotificationGroups(new Set());
-        expect(visible).toEqual(["security", "alerts", "apps", "system"]);
+        expect(visible).toEqual(["security", "people", "alerts", "apps", "system"]);
         expect(notificationGroupGate("alerts")).toBeNull();
     });
 

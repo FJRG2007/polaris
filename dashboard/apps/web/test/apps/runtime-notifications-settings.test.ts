@@ -1,8 +1,8 @@
 /**
  * An app delivered by the published catalog brings its kinds of alert and its
  * settings page in its manifest: the kinds are accepted by the same checks a
- * built-in alert passes (listed, ruled, validated), filed under "apps" with the
- * app's name, and go when the app is withdrawn; its settings page is one of its
+ * built-in alert passes (listed, ruled, validated), filed under a group of the
+ * app's own named after it, and go when the app is withdrawn; its settings page is one of its
  * own screens and nothing else. Built-in kinds resolve exactly as before.
  */
 
@@ -17,6 +17,9 @@ import {
     isNotificationEvent,
     notificationEvent,
     notificationEvents,
+    notificationGroupApp,
+    notificationGroupLabel,
+    notificationGroups,
     resolveRule
 } from "@polaris/core";
 import { findApp } from "@/lib/apps/catalog";
@@ -61,12 +64,12 @@ const deliver = (apps: unknown[], locale = "en-US") =>
 afterEach(() => deliver([]));
 
 describe("an app's kinds of alert, from its manifest", () => {
-    it("joins the kinds every check reads, under apps, named with the app", () => {
+    it("joins the kinds every check reads, under a group of the app's own", () => {
         deliver([bakery]);
         expect(isNotificationEvent("bakery.oven-hot")).toBe(true);
         expect(notificationEvent("bakery.oven-hot")).toMatchObject({
-            group: "apps",
-            label: "Bakery: Oven too hot",
+            group: "bakery",
+            label: "Oven too hot",
             level: "warning",
             target: "/x/bakery/ovens",
             defaults: { inapp: true, email: false }
@@ -75,7 +78,12 @@ describe("an app's kinds of alert, from its manifest", () => {
         expect(resolveRule({}, "bakery.oven-hot")).toEqual({ inapp: true, email: false, destinations: [] });
         // Only Polaris's own alerts break through do not disturb.
         expect(breaksDoNotDisturb("bakery.oven-hot")).toBe(false);
-        expect(visibleNotificationGroups(new Set())).toContain("apps");
+        expect(notificationGroups()).toContain("bakery");
+        expect(notificationGroupLabel("bakery")).toBe("Bakery");
+        expect(notificationGroupApp("bakery")).toBe("bakery");
+        // Shown to who can open the app, and to nobody else.
+        expect(visibleNotificationGroups(new Set(["bakery"]))).toContain("bakery");
+        expect(visibleNotificationGroups(new Set())).not.toContain("bakery");
     });
 
     it("never takes a built-in kind, another app's id or a page that is not its own", () => {
@@ -88,7 +96,7 @@ describe("an app's kinds of alert, from its manifest", () => {
 
     it("is labeled in the reader's language and goes when the app is withdrawn", () => {
         deliver([bakery], "es-ES");
-        expect(notificationEvent("bakery.oven-hot")?.label).toBe("Panaderia: Horno demasiado caliente");
+        expect(notificationEvent("bakery.oven-hot")?.label).toBe("Horno demasiado caliente");
         deliver([]);
         expect(isNotificationEvent("bakery.oven-hot")).toBe(false);
         expect(notificationEvents()).toBe(NOTIFICATION_EVENTS);

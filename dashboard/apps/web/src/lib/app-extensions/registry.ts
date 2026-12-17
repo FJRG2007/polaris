@@ -512,6 +512,12 @@ export async function relaysChatToGames(): Promise<boolean> {
     return (await chatRelays()).length > 0;
 }
 
+/** The id of the installed app that shows Chat messages inside a game (the
+ *  one its settings row is listed under), or null when none does. */
+export async function chatRelayApp(): Promise<string | null> {
+    return (await chatRelays())[0]?.id ?? null;
+}
+
 /** Whether any installed app could show this account a Chat message in a game:
  *  it knows which of its players they are. */
 export async function chatRelayReady(userId: string): Promise<boolean> {

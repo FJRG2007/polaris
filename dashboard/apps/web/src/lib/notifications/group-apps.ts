@@ -20,6 +20,9 @@ import { notificationGroupApp, notificationGroups, type NotificationGroup } from
 export const NON_APP_GROUPS = {
     // Updates, storage, integrations, announcements: Polaris itself.
     system: "polaris",
+    // Friend requests, organization invitations and ownership transfers: about
+    // the account, not any one app (Chat's own invitations are in Chat's group).
+    people: "polaris",
     // Sign-ins, sessions, keys, a domain's security, a vulnerable image: about
     // the account and the instance, raised by several apps at once.
     security: "security",

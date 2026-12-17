@@ -28,6 +28,7 @@ export function NotificationsPageView({
     deliveries,
     messagesInGame,
     inGameReady = true,
+    inGameApp = null,
     badgesClearOnVisit = null,
     quiet = null,
     paused = null,
@@ -43,6 +44,8 @@ export function NotificationsPageView({
     messagesInGame: InGameChoice | null;
     /** Whether a server knows which of its players this account is. */
     inGameReady?: boolean;
+    /** The installed app that shows them there, which the setting is listed under. */
+    inGameApp?: string | null;
     /** Whether opening a screen clears its badge, or null for nobody with one. */
     badgesClearOnVisit?: boolean | null;
     /** Quiet hours and the zone they are read in; null leaves the card out. */
@@ -114,6 +117,7 @@ export function NotificationsPageView({
                     deliveries={deliveries}
                     messagesInGame={messagesInGame}
                     inGameReady={inGameReady}
+                    inGameApp={inGameApp}
                     badgesClearOnVisit={badgesClearOnVisit}
                     quiet={quiet}
                     holds={holds}

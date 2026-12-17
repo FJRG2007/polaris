@@ -90,9 +90,29 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     // How its extension's nodes read and look, on every screen while its manifest is listed.
     retainAppNodes(views.filter((view) => view.automationNodes).map((view) => view.id));
     for (const view of views) if (view.automationNodes) registerAppNodes(view.id, view.name, view.automationNodes);
-    // Its kinds of alert, under "apps" in Account > Notifications; a withdrawn app's are refused like any undeclared one.
+    // Its kinds of alert, under a group of its own named after it in Account > Notifications ("apps"
+    // only when that group cannot be made); a withdrawn app's are refused like any undeclared one.
     retainAppNotificationKinds(views.filter((view) => view.notificationKinds).map((view) => view.id));
-    for (const view of views) if (view.notificationKinds) registerAppNotificationKinds(view.id, view.name, view.notificationKinds);
+    for (const view of views) {
+        if (!view.notificationKinds) continue;
+        registerAppNotificationKinds(
+            view.id,
+            view.name,
+            view.notificationKinds.map((kind) => ({ ...kind, group: view.id })),
+            {
+                own: {
+                    namespaces: [],
+                    // A kind may open one of its own pages: `/x/<id>/...` or a route under its id.
+                    ownsTarget: (target) =>
+                        target === `/x/${view.id}` ||
+                        target.startsWith(`/x/${view.id}/`) ||
+                        target === `/${view.id}` ||
+                        target.startsWith(`/${view.id}/`),
+                    groups: [{ id: view.id, label: view.name }]
+                }
+            }
+        );
+    }
     // Each app's own permissions, filed under its name; a withdrawn app's go with it.
     retainAppPermissions(views.filter((view) => view.permissionDefs).map((view) => view.id));
     for (const view of views) if (view.permissionDefs) registerAppPermissions(view.id, view.name, view.permissionDefs);

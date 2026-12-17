@@ -14,7 +14,13 @@
 
 import { z } from "zod";
 import { EVERY_DAY, MINUTES_IN_DAY, weeklyWindow } from "./presence-schedule.js";
-import { isNotificationGroup, notificationEvent, storedEventIdKept, storedGroupIdKept } from "./notifications.js";
+import {
+    catalogAppGroups,
+    isNotificationGroup,
+    notificationEvent,
+    storedEventIdKept,
+    storedGroupIdKept
+} from "./notifications.js";
 
 /**
  * Apps whose alerts are not catalog events, so a mute on the whole app is a
@@ -127,9 +133,31 @@ export function parseNotificationHolds(raw: string | null | undefined): Notifica
         .safeParse(stored);
     if (!record.success) return { mutes: {}, schedules: {} };
     return {
-        mutes: validEntries(record.data.mutes, notificationMuteSchema),
-        schedules: validEntries(record.data.schedules, notificationScheduleSchema)
+        mutes: carryLegacyGroups(validEntries(record.data.mutes, notificationMuteSchema)),
+        schedules: carryLegacyGroups(validEntries(record.data.schedules, notificationScheduleSchema))
     };
+}
+
+/**
+ * Holds stored on a group that was folded into another keep holding. Agents'
+ * alerts moved into Polar's group and Chat's out of People, and a published
+ * app's kinds left the shared "apps" group for one of their own; a mute or
+ * schedule on the old group is carried to the new one, where the settings page
+ * shows it and can lift it. The key the entry moved from is dropped, except
+ * People's (it still holds the account kinds) and "apps" until some app has a
+ * group of its own to carry it to. An entry already on the new group wins.
+ */
+function carryLegacyGroups<T>(entries: Record<string, T>): Record<string, T> {
+    const carry = (from: string, to: readonly string[], keep: boolean) => {
+        const entry = entries[`group:${from}`];
+        if (entry === undefined || to.length === 0) return;
+        for (const group of to) if (!(`group:${group}` in entries)) entries[`group:${group}`] = entry;
+        if (!keep) delete entries[`group:${from}`];
+    };
+    carry("agents", ["polar"], false);
+    carry("people", ["chat"], true);
+    carry("apps", catalogAppGroups(), false);
+    return entries;
 }
 
 /** The entries of a stored map whose key and value still parse, so a broken

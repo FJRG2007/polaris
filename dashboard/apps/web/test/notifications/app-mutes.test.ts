@@ -20,14 +20,14 @@ describe("the app to notification mapping", () => {
         expect(appMuteTargets("tasks")).toEqual([{ kind: "group", id: "tasks" }]);
         expect(appMuteTargets("home")).toEqual([{ kind: "group", id: "places" }]);
         expect(appMuteTargets("apps")).toEqual([{ kind: "group", id: "deploy" }]);
-        expect(appMuteTargets("polar")).toEqual([
-            { kind: "group", id: "polar" },
-            { kind: "group", id: "agents" }
-        ]);
+        expect(appMuteTargets("polar")).toEqual([{ kind: "group", id: "polar" }]);
     });
 
     it("gives Chat a hold of its own, since its messages are not events", () => {
-        expect(appMuteTargets("chat")).toEqual([{ kind: "app", id: "chat" }]);
+        expect(appMuteTargets("chat")).toEqual([
+            { kind: "app", id: "chat" },
+            { kind: "group", id: "chat" }
+        ]);
     });
 
     it("offers nothing for an app with no notifications, or one it does not know", () => {
@@ -53,13 +53,13 @@ describe("muting and unmuting an app", () => {
     it("mutes every group the app owns until the same end", () => {
         const holds = applyAppMute(EMPTY, "polar", "8h", NOW);
         const until = "2026-11-12T18:00:00.000Z";
-        expect(holds.mutes).toEqual({ "group:polar": { until }, "group:agents": { until } });
+        expect(holds.mutes).toEqual({ "group:polar": { until } });
         expect(appMuteState(holds, "polar", NOW)).toEqual({ muted: true, until });
     });
 
     it("lasts until turned back on with off", () => {
         const holds = applyAppMute(EMPTY, "chat", "off", NOW);
-        expect(holds.mutes).toEqual({ "app:chat": { until: null } });
+        expect(holds.mutes).toEqual({ "app:chat": { until: null }, "group:chat": { until: null } });
         expect(appMuteState(holds, "chat", NOW)).toEqual({ muted: true, until: null });
     });
 
@@ -76,8 +76,8 @@ describe("muting and unmuting an app", () => {
     it("reads as unmuted once the mute ran out, or when only part of it is muted", () => {
         const lapsed = applyAppMute(EMPTY, "mail", "1h", NOW);
         expect(appMuteState(lapsed, "mail", new Date(NOW.getTime() + 61 * 60_000)).muted).toBe(false);
-        const partly: core.NotificationHolds = { mutes: { "group:polar": { until: null } }, schedules: {} };
-        expect(appMuteState(partly, "polar", NOW).muted).toBe(false);
+        const partly: core.NotificationHolds = { mutes: { "app:chat": { until: null } }, schedules: {} };
+        expect(appMuteState(partly, "chat", NOW).muted).toBe(false);
     });
 });
 
@@ -99,9 +99,11 @@ describe("stored holds with the app kind", () => {
         });
     });
 
-    it("an app hold never holds back a catalog event", () => {
+    it("muting Chat holds back its alerts too, and an app hold alone never holds back an event", () => {
         const holds = applyAppMute(EMPTY, "chat", "off", NOW);
-        expect(core.holdMuted(holds, "chat.callMissed", NOW)).toBe(false);
+        expect(core.holdMuted(holds, "chat.callMissed", NOW)).toBe(true);
         expect(core.appHoldMuted(holds, "chat", NOW)).toBe(true);
+        const alone: core.NotificationHolds = { mutes: { "app:chat": { until: null } }, schedules: {} };
+        expect(core.holdMuted(alone, "chat.callMissed", NOW)).toBe(false);
     });
 });

@@ -54,7 +54,7 @@ describe("the Messages in Minecraft card", () => {
         expect(markup).toContain('href="/account/connections?return=%2Faccount%2Fnotifications"');
     });
 
-    it("sits under the apps' own heading, which is absent with nothing an app adds", () => {
+    it("sits in the card of the app that shows it, absent with no such app", () => {
         expect(card(true)).toBeTruthy();
         const markup = (messagesInGame: "all" | null) =>
             renderToStaticMarkup(
@@ -70,11 +70,11 @@ describe("the Messages in Minecraft card", () => {
                 )
             );
         const shown = markup("all");
-        expect(shown.indexOf("From your apps")).toBeGreaterThan(-1);
-        expect(shown.indexOf("From your apps")).toBeLessThan(
-            shown.indexOf("Messages in Minecraft")
-        );
-        expect(markup(null)).not.toContain("From your apps");
+        expect(shown.indexOf("Game servers")).toBeGreaterThan(-1);
+        expect(shown.indexOf("Game servers")).toBeLessThan(shown.indexOf("Messages in Minecraft"));
+        // No longer under the generic bucket of every app's alerts.
+        expect(shown).not.toContain("From your apps");
+        expect(markup(null)).not.toContain("Game servers");
         expect(markup(null)).not.toContain("Messages in Minecraft");
     });
 
