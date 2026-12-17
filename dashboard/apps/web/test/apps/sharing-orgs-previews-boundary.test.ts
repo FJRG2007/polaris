@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 const DASHBOARD = new URL("../../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, DASHBOARD), "utf8");
@@ -26,7 +27,7 @@ interface Manifest {
 /** Every installable app under `apps/`, as its package.json declares it. */
 const MANIFESTS: readonly Manifest[] = readdirSync(new URL("apps/", DASHBOARD)).flatMap((name) => {
     try {
-        const polaris = (JSON.parse(read(`apps/${name}/package.json`)) as { polaris?: Manifest }).polaris;
+        const polaris = (readAppPackage(new URL(`apps/${name}/package.json`, DASHBOARD)) as { polaris?: Manifest }).polaris;
         return polaris?.id ? [polaris] : [];
     } catch {
         return [];

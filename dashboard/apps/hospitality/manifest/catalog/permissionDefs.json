@@ -1,0 +1,274 @@
+[
+    {
+        "key": "hospitality.use",
+        "label": "%catalog.permissionDefs.hospitality.use.label%",
+        "hint": "%catalog.permissionDefs.hospitality.use.hint%",
+        "legacy": true
+    },
+    {
+        "key": "hospitality.manage",
+        "label": "%catalog.permissionDefs.hospitality.manage.label%",
+        "hint": "%catalog.permissionDefs.hospitality.manage.hint%",
+        "implies": [
+            "hospitality.use"
+        ],
+        "writes": true,
+        "legacy": true
+    },
+    {
+        "key": "hospitality.menu.read",
+        "label": "%catalog.permissionDefs.hospitality.menu.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.menu.read.hint%",
+        "grantedBy": [
+            "hospitality.use"
+        ]
+    },
+    {
+        "key": "hospitality.menu.availability",
+        "label": "%catalog.permissionDefs.hospitality.menu.availability.label%",
+        "hint": "%catalog.permissionDefs.hospitality.menu.availability.hint%",
+        "implies": [
+            "hospitality.menu.read"
+        ],
+        "grantedBy": [
+            "hospitality.use"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.orders.read",
+        "label": "%catalog.permissionDefs.hospitality.orders.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.orders.read.hint%",
+        "grantedBy": [
+            "hospitality.use"
+        ]
+    },
+    {
+        "key": "hospitality.orders.write",
+        "label": "%catalog.permissionDefs.hospitality.orders.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.orders.write.hint%",
+        "implies": [
+            "hospitality.orders.read",
+            "hospitality.menu.read"
+        ],
+        "grantedBy": [
+            "hospitality.use"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.payments.write",
+        "label": "%catalog.permissionDefs.hospitality.payments.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.payments.write.hint%",
+        "implies": [
+            "hospitality.orders.read"
+        ],
+        "grantedBy": [
+            "hospitality.use"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.refunds",
+        "label": "%catalog.permissionDefs.hospitality.refunds.label%",
+        "hint": "%catalog.permissionDefs.hospitality.refunds.hint%",
+        "implies": [
+            "hospitality.orders.read"
+        ],
+        "grantedBy": [
+            "hospitality.use"
+        ],
+        "dangerous": true,
+        "writes": true
+    },
+    {
+        "key": "hospitality.clock",
+        "label": "%catalog.permissionDefs.hospitality.clock.label%",
+        "hint": "%catalog.permissionDefs.hospitality.clock.hint%",
+        "grantedBy": [
+            "hospitality.use"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.reservations.read",
+        "label": "%catalog.permissionDefs.hospitality.reservations.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.reservations.read.hint%",
+        "grantedBy": [
+            "hospitality.use"
+        ]
+    },
+    {
+        "key": "hospitality.reservations.write",
+        "label": "%catalog.permissionDefs.hospitality.reservations.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.reservations.write.hint%",
+        "implies": [
+            "hospitality.reservations.read"
+        ],
+        "grantedBy": [
+            "hospitality.use"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.customers.read",
+        "label": "%catalog.permissionDefs.hospitality.customers.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.customers.read.hint%",
+        "grantedBy": [
+            "hospitality.use"
+        ]
+    },
+    {
+        "key": "hospitality.customers.write",
+        "label": "%catalog.permissionDefs.hospitality.customers.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.customers.write.hint%",
+        "implies": [
+            "hospitality.customers.read"
+        ],
+        "grantedBy": [
+            "hospitality.use"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.printing.jobs",
+        "label": "%catalog.permissionDefs.hospitality.printing.jobs.label%",
+        "hint": "%catalog.permissionDefs.hospitality.printing.jobs.hint%",
+        "grantedBy": [
+            "hospitality.use"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.venues.read",
+        "label": "%catalog.permissionDefs.hospitality.venues.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.venues.read.hint%",
+        "grantedBy": [
+            "hospitality.use"
+        ]
+    },
+    {
+        "key": "hospitality.menu.write",
+        "label": "%catalog.permissionDefs.hospitality.menu.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.menu.write.hint%",
+        "implies": [
+            "hospitality.menu.read",
+            "hospitality.menu.availability"
+        ],
+        "grantedBy": [
+            "hospitality.manage"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.cash.read",
+        "label": "%catalog.permissionDefs.hospitality.cash.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.cash.read.hint%",
+        "grantedBy": [
+            "hospitality.manage"
+        ]
+    },
+    {
+        "key": "hospitality.cash.write",
+        "label": "%catalog.permissionDefs.hospitality.cash.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.cash.write.hint%",
+        "implies": [
+            "hospitality.cash.read"
+        ],
+        "grantedBy": [
+            "hospitality.manage"
+        ],
+        "dangerous": true,
+        "writes": true
+    },
+    {
+        "key": "hospitality.reports.read",
+        "label": "%catalog.permissionDefs.hospitality.reports.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.reports.read.hint%",
+        "grantedBy": [
+            "hospitality.manage"
+        ]
+    },
+    {
+        "key": "hospitality.staff.read",
+        "label": "%catalog.permissionDefs.hospitality.staff.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.staff.read.hint%",
+        "grantedBy": [
+            "hospitality.manage"
+        ]
+    },
+    {
+        "key": "hospitality.staff.write",
+        "label": "%catalog.permissionDefs.hospitality.staff.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.staff.write.hint%",
+        "implies": [
+            "hospitality.staff.read"
+        ],
+        "grantedBy": [
+            "hospitality.manage"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.customers.manage",
+        "label": "%catalog.permissionDefs.hospitality.customers.manage.label%",
+        "hint": "%catalog.permissionDefs.hospitality.customers.manage.hint%",
+        "implies": [
+            "hospitality.customers.write"
+        ],
+        "grantedBy": [
+            "hospitality.manage"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.stock.read",
+        "label": "%catalog.permissionDefs.hospitality.stock.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.stock.read.hint%",
+        "grantedBy": [
+            "hospitality.manage"
+        ]
+    },
+    {
+        "key": "hospitality.stock.write",
+        "label": "%catalog.permissionDefs.hospitality.stock.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.stock.write.hint%",
+        "implies": [
+            "hospitality.stock.read"
+        ],
+        "grantedBy": [
+            "hospitality.manage"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.floor.write",
+        "label": "%catalog.permissionDefs.hospitality.floor.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.floor.write.hint%",
+        "grantedBy": [
+            "hospitality.manage"
+        ],
+        "writes": true
+    },
+    {
+        "key": "hospitality.settings.read",
+        "label": "%catalog.permissionDefs.hospitality.settings.read.label%",
+        "hint": "%catalog.permissionDefs.hospitality.settings.read.hint%",
+        "grantedBy": [
+            "hospitality.manage"
+        ]
+    },
+    {
+        "key": "hospitality.settings.write",
+        "label": "%catalog.permissionDefs.hospitality.settings.write.label%",
+        "hint": "%catalog.permissionDefs.hospitality.settings.write.hint%",
+        "implies": [
+            "hospitality.settings.read"
+        ],
+        "grantedBy": [
+            "hospitality.manage"
+        ],
+        "dangerous": true,
+        "writes": true
+    }
+]

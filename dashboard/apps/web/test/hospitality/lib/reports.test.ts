@@ -12,6 +12,7 @@
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readAppPackage } from "../../../../../scripts/app-package.mjs";
 
 const VENUE = "0196f1d2-0000-7000-8000-0000000000a1";
 const TABLE = "0196f1d2-0000-7000-8000-0000000000b1";
@@ -356,7 +357,7 @@ describe("the assistant's sales tool", () => {
     });
 
     it("is declared for managers only, read only, in the manifest", () => {
-        const manifest = JSON.parse(readFileSync(join(process.cwd(), "..", "hospitality", "package.json"), "utf8"));
+        const manifest = readAppPackage(join(process.cwd(), "..", "hospitality", "package.json"));
         const tool = manifest.polaris.catalog.mcpTools.find((x: { name: string }) => x.name === "hospitality_sales");
         expect(tool).toMatchObject({ permission: "hospitality.reports.read", readOnly: true });
         expect(Object.keys(tool.output)).toEqual(expect.arrayContaining(["sales", "net", "checks", "covers", "previousSales", "changePercent"]));

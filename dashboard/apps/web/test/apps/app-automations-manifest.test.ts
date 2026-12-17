@@ -8,7 +8,6 @@
  * MCP client's included.
  */
 
-import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +20,7 @@ import { registerRuntimeApps } from "@/lib/apps/runtime-apps";
 import { KNOWN_PERMISSIONS } from "@/lib/apps/runtime-catalog";
 import { announceListsChanged, LIST_CHANGED } from "@/lib/mcp/sse-sessions";
 import { readAppCatalog, runtimeViews } from "@/lib/apps/runtime-catalog-schema";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 const APPS = resolve(__dirname, "../../..");
 const ISSUED = "2026-12-02T00:00:00.000Z";
@@ -28,7 +28,7 @@ const bundle = { file: "app.zip", digest: `sha256:${"e".repeat(64)}`, size: 1024
 
 /** An app's catalog entry as the image's bundle index carries it: its package.json manifest. */
 function manifestEntry(folder: string): Record<string, unknown> {
-    const pkg = JSON.parse(readFileSync(join(APPS, folder, "package.json"), "utf8")) as {
+    const pkg = readAppPackage(join(APPS, folder, "package.json")) as {
         version: string;
         polaris: { id: string; catalog: Record<string, unknown> };
     };

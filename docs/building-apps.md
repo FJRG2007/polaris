@@ -95,6 +95,27 @@ app manifest incomplete:
   - @polaris-app/bakery (bakery): polaris.catalog.mcpTools is missing - declare it explicitly, a list (may be empty). See docs/building-apps.md#mcp-and-polar
 ```
 
+### Splitting a large manifest
+
+`polaris` may be written inline or across files beside `package.json`; the
+bundler, the catalog writer and the image's copy all read it through
+`scripts/app-package.mjs` and see the same object either way. Hosts only ever
+receive the assembled result, so an app can be split without a host update.
+
+- `{ "$ref": "manifest/catalog/mcpTools.json" }` anywhere in `polaris` is
+  replaced by that file (relative to the app, `.json`, inside the app folder).
+- `"locales": "manifest/locales"` names a folder of flat `<locale>.json` files
+  (`{ "key": "text" }`, the way VS Code's `package.nls.<locale>.json` and
+  Chrome's `_locales` work). A string that is exactly `%key%` becomes the
+  localized text from every file that has the key. en-US is required, and a key
+  no manifest string uses is an error.
+- Anything the app's own code reads by importing `package.json` (such as
+  `orgPermissionDefs` or `shareSubjects`) stays inline: that import sees the
+  file as written. A test holds this.
+- `node scripts/app-manifest-split.mjs apps/<id> [--keep <key,...>]` splits an
+  inline manifest and refuses to write unless the result assembles back to the
+  same manifest.
+
 ## Words and i18n
 
 - Every word the manifest shows (names, labels, descriptions, hints) is an
@@ -173,6 +194,17 @@ each node the bundle's `automationNodes` adds). Emit events with
 `notificationKinds`: `<id>.<kind>`, label, description, level, a target among
 the app's own pages and defaults. Never critical; refused once the app is
 uninstalled.
+
+`notificationSettings` (optional): choices the app adds to its own card in
+Account > Notifications. Each has an `id`, a `label` and `description`, two or
+more `options` (`value`, `label`, optional `hint`), a `default` that is one of
+them, and optionally `unavailable` (`message`, optional `action` with a
+`label` and a host `path`) shown while the choice cannot be made. The host
+draws it, validates the value against the options and stores it; the app's
+extension answers `notificationSettingReady(settingId, userId)` when a choice
+needs something first. A choice the account already held before apps could
+declare one names a host `binding` (today `inGameMessages`); any other
+choice is kept in the host's own table and needs no setup.
 
 ## MCP and Polar
 

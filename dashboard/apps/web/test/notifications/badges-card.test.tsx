@@ -21,7 +21,7 @@ vi.mock("@/app/(app)/app-launcher-actions", () => ({ setAppMuteMentionsAction: v
 vi.mock("@/app/(app)/account/notifications/actions", () => ({
     saveNotificationRuleAction: vi.fn(),
     saveSoundVolumeAction: vi.fn(),
-    setMessagesInGameAction: vi.fn(),
+    setAppNotificationSettingAction: vi.fn(),
     setBadgesClearOnVisitAction: (enabled: boolean) => save(enabled)
 }));
 

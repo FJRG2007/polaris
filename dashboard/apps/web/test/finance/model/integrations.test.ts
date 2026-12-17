@@ -10,9 +10,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { appStepConfigSchema } from "@polaris/core";
 import { stepAmount } from "@polaris-app/finance/src/model/step-amount";
+import { readAppPackage } from "../../../../../scripts/app-package.mjs";
 
-const manifest = JSON.parse(readFileSync(join(__dirname, "../../../../finance/package.json"), "utf8"));
-const hospitality = JSON.parse(readFileSync(join(__dirname, "../../../../hospitality/package.json"), "utf8"));
+const manifest = readAppPackage(join(__dirname, "../../../../finance/package.json"));
+const hospitality = readAppPackage(join(__dirname, "../../../../hospitality/package.json"));
 
 describe("the record-a-movement step", () => {
     const step = manifest.polaris.catalog.automationSteps.find((one: { type: string }) => one.type === "finance.action.recordMovement");

@@ -6,7 +6,6 @@
  * through the MCP server only while the app is installed.
  */
 
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -27,6 +26,7 @@ import { installedScopes } from "@/lib/permission-presence";
 import { registerRuntimeApps } from "@/lib/apps/runtime-apps";
 import { catalogViews } from "@/lib/apps/runtime-catalog";
 import { readAppCatalog } from "@/lib/apps/runtime-catalog-schema";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 const TOOLS = ["hospitality_open_orders", "hospitality_product_availability", "hospitality_sales"];
 const ISSUED = "2026-12-01T00:00:00.000Z";
@@ -37,7 +37,7 @@ let toolKeys: string[];
 beforeAll(async () => {
     const writer = pathToFileURL(join(__dirname, "../../../../scripts/app-catalog.mjs")).href;
     const { catalogEntry } = (await import(writer)) as { catalogEntry: (...args: unknown[]) => Record<string, unknown> };
-    const pkg = JSON.parse(readFileSync(join(__dirname, "../../../hospitality/package.json"), "utf8")) as { polaris: { catalog: { mcpTools: { permission: string }[] } } };
+    const pkg = readAppPackage(join(__dirname, "../../../hospitality/package.json")) as { polaris: { catalog: { mcpTools: { permission: string }[] } } };
     toolKeys = [...new Set(pkg.polaris.catalog.mcpTools.map((tool) => tool.permission))];
     entry = catalogEntry(pkg, { file: "hospitality.zip", digest: `sha256:${"a".repeat(64)}`, size: 4096 }, "1.5", ISSUED);
 });

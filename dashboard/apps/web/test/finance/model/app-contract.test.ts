@@ -12,9 +12,10 @@ import { combine, orgAbilities } from "@polaris-app/finance/src/lib/access";
 import { migrationRefusal, splitStatements } from "@/lib/app-bundles/migrations";
 import { accountInput, contactInput, movementInput } from "@polaris-app/finance/src/model/schemas";
 import { FINANCE_SCREENS, financeHref, financeScreen } from "@polaris-app/finance/src/screens/sections";
+import { readAppPackage } from "../../../../../scripts/app-package.mjs";
 
 const app = join(__dirname, "../../../../finance");
-const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+const manifest = readAppPackage(join(app, "package.json"));
 
 describe("finance migrations", () => {
     const files = readdirSync(join(app, "migrations")).filter((name) => name.endsWith(".sql"));

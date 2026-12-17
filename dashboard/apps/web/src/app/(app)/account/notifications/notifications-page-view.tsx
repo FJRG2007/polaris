@@ -14,7 +14,7 @@ import type { NotificationRule } from "@polaris/core";
 import type { DeliveryView } from "@/lib/notification-service";
 import type { DestinationView } from "@/lib/notifications/destinations";
 import type { SmsSenderView } from "@/lib/notifications/sms-service";
-import type { InGameChoice } from "@/lib/chat/in-game-choice";
+import type { AppNotificationSettingsCard } from "@/lib/notifications/app-settings";
 import { NotificationsView } from "./notifications-view";
 import { NotificationSettingsView } from "./notification-settings-view";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -26,9 +26,7 @@ export function NotificationsPageView({
     destinations,
     senders,
     deliveries,
-    messagesInGame,
-    inGameReady = true,
-    inGameApp = null,
+    appSettings = [],
     badgesClearOnVisit = null,
     quiet = null,
     paused = null,
@@ -40,12 +38,8 @@ export function NotificationsPageView({
     destinations: DestinationView[];
     senders: SmsSenderView[];
     deliveries: DeliveryView[];
-    /** Which Chat messages are shown inside a game, or null where no app can. */
-    messagesInGame: InGameChoice | null;
-    /** Whether a server knows which of its players this account is. */
-    inGameReady?: boolean;
-    /** The installed app that shows them there, which the setting is listed under. */
-    inGameApp?: string | null;
+    /** The choices installed apps declared for their own cards. */
+    appSettings?: readonly AppNotificationSettingsCard[];
     /** Whether opening a screen clears its badge, or null for nobody with one. */
     badgesClearOnVisit?: boolean | null;
     /** Quiet hours and the zone they are read in; null leaves the card out. */
@@ -115,9 +109,7 @@ export function NotificationsPageView({
                     destinations={destinations}
                     senders={senders}
                     deliveries={deliveries}
-                    messagesInGame={messagesInGame}
-                    inGameReady={inGameReady}
-                    inGameApp={inGameApp}
+                    appSettings={appSettings}
                     badgesClearOnVisit={badgesClearOnVisit}
                     quiet={quiet}
                     holds={holds}

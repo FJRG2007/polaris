@@ -5,12 +5,12 @@
  */
 
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { appConsumesFeed, appFeedProviders, registerAppFeeds, retainAppFeeds } from "@polaris/core";
 import { lineCents, monthAnswer, monthsToSync, purchasesBySupplier, shiftMonth, VENUE_LEDGER, venueMetrics } from "@polaris-app/finance/src/model/venue-ledger";
+import { readAppPackage } from "../../../../../scripts/app-package.mjs";
 
-const read = (app: string) => JSON.parse(readFileSync(join(__dirname, `../../../../${app}/package.json`), "utf8"));
+const read = (app: string) => readAppPackage(join(__dirname, `../../../../${app}/package.json`));
 
 describe("the venue-ledger contract", () => {
     it("is provided by Hospitality behind its reports permission and consumed by Finance", () => {

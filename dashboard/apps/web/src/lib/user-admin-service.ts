@@ -651,6 +651,7 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
     const driveLeft = await discardPersonalDrive(userId);
     if (driveLeft) leftBehind.push(driveLeft);
     await (await import("@/lib/cloud-servers-host")).handOverOrgCloudAccounts(userId);
+    await (await import("@/lib/notifications/app-settings")).forgetAppNotificationSettings(userId);
     await prisma.user.delete({ where: { id: userId } });
     // What was lent to them, and what they had lent of everything that went
     // with the account by cascade: neither is a foreign key.

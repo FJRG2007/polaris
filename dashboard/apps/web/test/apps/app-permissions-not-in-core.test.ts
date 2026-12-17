@@ -13,7 +13,7 @@
  */
 
 import { join } from "node:path";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
@@ -22,6 +22,7 @@ import { PERMISSIONS, PERMISSION_META } from "@polaris/core";
 import { SCOPE_GROUPS, SCOPE_HINTS, SCOPE_LABELS } from "@/lib/api-key-scopes";
 import { MCP_ONLY_SCOPES, PERMISSION_CATEGORIES } from "@/lib/mcp/scope-table";
 import { MCP_LEVEL_AREAS } from "@/lib/mcp/scope-areas";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 /**
  * Optional apps' permissions core still lists, by app. Every one predates
@@ -59,7 +60,7 @@ const APPS = join(__dirname, "../../..");
 function manifestPermissions(): { app: string; key: string }[] {
     return readdirSync(APPS).flatMap((name) => {
         try {
-            const polaris = JSON.parse(readFileSync(join(APPS, name, "package.json"), "utf8")).polaris ?? {};
+            const polaris = readAppPackage(join(APPS, name, "package.json")).polaris ?? {};
             return ((polaris.catalog?.permissionDefs ?? []) as { key: string }[]).map((definition) => ({ app: polaris.id as string, key: definition.key }));
         } catch {
             return [];

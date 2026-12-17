@@ -36,6 +36,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { catalogEntry } from "../../../scripts/app-catalog.mjs";
+import { readAppPackage } from "../../../scripts/app-package.mjs";
 import { assertManifest } from "../../../scripts/app-manifest-rules.mjs";
 import {
     existsSync,
@@ -140,7 +141,7 @@ function integrationsOf(name, value) {
 
 /** What an app says about itself, in its package.json under `polaris`. */
 function readApp(dir) {
-    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    const pkg = readAppPackage(dir);
     const app = pkg.polaris;
     if (!app || typeof app.id !== "string" || typeof app.extension !== "string") {
         throw new Error(
@@ -317,7 +318,7 @@ export async function buildAppBundle(dir, out, build = "") {
     const app = readApp(dir);
     // Every surface declared in its manifest, its API routes held to the ones it
     // serves; a missing key stops the build and names the guide's section.
-    assertManifest(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")), dir);
+    assertManifest(readAppPackage(dir), dir);
     // What the app stages for its bundle besides code (its icons, say).
     if (app.prepare) execFileSync(process.execPath, [app.prepare], { cwd: dir, stdio: "inherit" });
     const src = join(dir, "src");
@@ -538,7 +539,7 @@ export function appPackages(dashboard) {
         .map((name) => join(apps, name))
         .filter((dir) => {
             try {
-                return Boolean(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).polaris);
+                return Boolean(readAppPackage(dir).polaris);
             } catch {
                 return false;
             }
@@ -626,7 +627,7 @@ async function main() {
         // The app's catalog entry rides in the index, so the image registers the
         // apps it carries from their own manifests without the published catalog.
         const catalog = catalogEntry(
-            JSON.parse(readFileSync(join(dir, "package.json"), "utf8")),
+            readAppPackage(dir),
             ref,
             manifest.hostApi,
             IMAGE_PUBLISHED

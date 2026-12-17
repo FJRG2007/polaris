@@ -25,6 +25,7 @@ import { join, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readAppPackage } from "./app-package.mjs";
 import { assertManifest } from "./app-manifest-rules.mjs";
 
 const KEY_ID = "addons-2026-11";
@@ -41,7 +42,7 @@ function appPackages(dashboard) {
         .map((name) => join(apps, name))
         .filter((dir) => {
             try {
-                return Boolean(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).polaris);
+                return Boolean(readAppPackage(dir).polaris);
             } catch {
                 return false;
             }
@@ -98,6 +99,8 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
         ...(about.eventNamespaces ? { eventNamespaces: about.eventNamespaces } : {}),
         ...(about.automationTemplates ? { automationTemplates: about.automationTemplates } : {}),
         notificationKinds: about.notificationKinds ?? [],
+        // Optional: an entry from before they existed omits it, and a host that predates them ignores it.
+        ...(about.notificationSettings ? { notificationSettings: about.notificationSettings } : {}),
         automationSteps: about.automationSteps ?? [],
         ...(about.automationNodes ? { automationNodes: about.automationNodes } : {}),
         ...(about.automationRunErrors ? { automationRunErrors: about.automationRunErrors } : {}),
@@ -205,9 +208,7 @@ export function bundledModulePath(dashboard) {
 
 /** Every app package's manifest under dashboard/apps/. */
 export function appManifests(dashboard) {
-    return appPackages(dashboard).map((dir) =>
-        JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
-    );
+    return appPackages(dashboard).map((dir) => readAppPackage(dir));
 }
 // --- end shell metadata ---------------------------------------------------------
 
@@ -286,7 +287,7 @@ async function main() {
     const index = JSON.parse(readFileSync(indexPath, "utf8"));
     const packages = (
         dirs.length > 0 ? dirs.map((dir) => resolve(dir)) : appPackages(dashboard)
-    ).map((dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")));
+    ).map((dir) => readAppPackage(dir));
     const issued = new Date().toISOString();
     const built = buildCatalog(packages, index, defaultHostApi(dashboard), issued);
     const bytes = merge

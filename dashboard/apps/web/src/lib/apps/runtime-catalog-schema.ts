@@ -393,6 +393,47 @@ export const runtimeAppEntrySchema = z.object({
         )
         .max(32)
         .default([]),
+    /**
+     * The choices it adds to its own card in Account > Notifications, beside its kinds of
+     * alert. Drawn and saved by the host from this declaration; its bundle only says whether
+     * a choice can be made yet. Absent from an entry published before they existed, and
+     * ignored by a host that predates them.
+     */
+    notificationSettings: z
+        .array(
+            z
+                .object({
+                    id: z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/),
+                    label: localized(80),
+                    description: localized(300),
+                    options: z
+                        .array(
+                            z.object({
+                                value: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
+                                label: localized(40),
+                                hint: localized(200).optional()
+                            })
+                        )
+                        .min(2)
+                        .max(8),
+                    default: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
+                    /** Said instead of the choice while its bundle answers that it cannot be made yet. */
+                    unavailable: z
+                        .object({
+                            message: localized(300),
+                            action: z
+                                .object({ label: localized(40), path: z.string().regex(/^\/[a-z0-9][a-z0-9/_-]{0,100}$/) })
+                                .optional()
+                        })
+                        .optional(),
+                    /** Where the host keeps the choice when it is one the account already holds (`NOTIFICATION_SETTING_BINDINGS`); unknown, it keeps it in its own table. */
+                    binding: z.string().max(40).optional()
+                })
+                .refine((setting) => setting.options.some((option) => option.value === setting.default))
+                .refine((setting) => new Set(setting.options.map((option) => option.value)).size === setting.options.length)
+        )
+        .max(8)
+        .default([]),
     /** Its settings page among its own screens (`/x/<id>/...`), drawn at Admin > Apps > <app> > Settings. */
     settingsAt: SHELL_PATH.optional(),
     // --- Shell metadata (BUG-0228) ---------------------------------------------
@@ -578,6 +619,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly mcpResources?: readonly AppMcpResourceDefinition[];
     /** Its MCP prompts, worded in the reader's language. */
     readonly mcpPrompts?: readonly AppMcpPromptDefinition[];
+    /** The choices it adds to its notification card, in every language so a reader gets theirs. */
+    readonly notificationSettings?: RuntimeAppEntry["notificationSettings"];
     /** Its kinds of alert, labeled in the reader's language. */
     readonly notificationKinds?: readonly {
         id: string;
@@ -765,6 +808,7 @@ export function runtimeViews(
             ...(mcpResources.length ? { mcpResources } : {}),
             ...(mcpPrompts.length ? { mcpPrompts } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
+            ...(entry.notificationSettings.length ? { notificationSettings: entry.notificationSettings } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
             ...(entry.feeds.provides.length || entry.feeds.consumes.length ? { feeds: entry.feeds } : {}),
             ...(hasNodeWords ? { automationNodes } : {}),

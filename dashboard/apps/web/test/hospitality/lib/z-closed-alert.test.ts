@@ -5,8 +5,8 @@
  */
 
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readAppPackage } from "../../../../../scripts/app-package.mjs";
 
 const VENUE = "0196f1d2-0000-7000-8000-0000000000a1";
 
@@ -64,7 +64,7 @@ describe("telling the managers a till closed", () => {
     });
 
     it("is a kind of alert the app declares, opening the reports", () => {
-        const manifest = JSON.parse(readFileSync(join(process.cwd(), "..", "hospitality", "package.json"), "utf8"));
+        const manifest = readAppPackage(join(process.cwd(), "..", "hospitality", "package.json"));
         const kind = manifest.polaris.catalog.notificationKinds.find((k: { id: string }) => k.id === Z_CLOSED_EVENT);
         expect(kind).toMatchObject({ target: "/hospitality/reports", defaults: { inapp: true, email: false } });
     });

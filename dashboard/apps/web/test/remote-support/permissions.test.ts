@@ -6,7 +6,6 @@
  * every way a code is wrong answers the same sentence.
  */
 
-import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     hasPermission,
@@ -178,6 +177,7 @@ vi.mock("@polaris/db", () => ({
 import * as support from "@polaris-app/remote-desktops/src/lib/support";
 import { RemoteRefusal } from "@polaris-app/remote-desktops/src/lib/outcome";
 import { SUPPORT_LIMITS, SUPPORT_SWITCH_KEY } from "@polaris-app/remote-desktops/src/model/support";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 type User = Parameters<typeof support.createSupportCode>[0];
 const user = (who: string, extra: Partial<User> = {}): User =>
@@ -216,9 +216,7 @@ describe("the new permissions in the manifest", () => {
     interface ManifestDefinition extends Omit<AppPermissionDefinition, "label" | "hint"> {
         readonly label: Record<string, string>;
     }
-    const manifest = JSON.parse(
-        readFileSync(new URL("../../../remote-desktops/package.json", import.meta.url), "utf8")
-    ) as { polaris: { catalog: { permissions: string[]; permissionDefs: ManifestDefinition[] } } };
+    const manifest = readAppPackage(new URL("../../../remote-desktops/package.json", import.meta.url)) as { polaris: { catalog: { permissions: string[]; permissionDefs: ManifestDefinition[] } } };
     const definitions: AppPermissionDefinition[] = manifest.polaris.catalog.permissionDefs.map(
         (definition) => ({
             ...definition,

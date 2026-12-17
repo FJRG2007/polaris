@@ -10,6 +10,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GRANT_SUBJECTS, type GrantSubject } from "@polaris/core";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 /** Paths are relative to `apps/`. */
 type Deleter = { readonly file: string; readonly call: string };
@@ -84,7 +85,7 @@ function declaredAppSubjects(): string[] {
     const apps = new URL("../../../", import.meta.url);
     return readdirSync(apps).flatMap((name) => {
         try {
-            const pkg = JSON.parse(readFileSync(new URL(`${name}/package.json`, apps), "utf8")) as {
+            const pkg = readAppPackage(new URL(`${name}/package.json`, apps)) as {
                 polaris?: { shareSubjects?: { subject: string }[] };
             };
             return (pkg.polaris?.shareSubjects ?? []).map((entry) => entry.subject);

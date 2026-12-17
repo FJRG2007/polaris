@@ -153,6 +153,13 @@ export const gameServersExtension: AppExtension = {
 
     chatRelayReady: async (userId) => (await import("./minecraft/chat-relay")).relayReady(userId),
 
+    // "Messages in Minecraft" (manifest/catalog/notificationSettings.json) can be
+    // chosen once a server knows which of its players is this account.
+    notificationSettingReady: async (settingId, userId) =>
+        settingId === "messagesInGame"
+            ? (await import("./minecraft/chat-relay")).relayReady(userId)
+            : true,
+
     chatRelayAccounts: async () =>
         (await import("./minecraft/playing-now")).accountsPlayingMinecraftNow(),
 

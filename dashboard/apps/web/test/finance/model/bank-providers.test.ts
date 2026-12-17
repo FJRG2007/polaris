@@ -11,6 +11,7 @@ import * as banking from "@polaris-app/finance/src/model/banking";
 import { createPublicKey, createVerify, generateKeyPairSync } from "node:crypto";
 import { paypalConnectInput, paypalPartnerInput, paypalPartnerStartInput, providerAppInput } from "@polaris-app/finance/src/model/schemas";
 import { enableBankingJwt, readPrivateKey } from "@polaris-app/finance/src/lib/enable-banking-jwt";
+import { readAppPackage } from "../../../../../scripts/app-package.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -157,7 +158,7 @@ describe("PayPal", () => {
 
 describe("provider applications are the instance's", () => {
     const app = join(__dirname, "../../../../finance");
-    const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+    const manifest = readAppPackage(join(app, "package.json"));
     const sql = readFileSync(join(app, "migrations", "0011_finance_instance_bank_app.sql"), "utf8");
 
     it("are set up in the app's administrator settings, under Management", () => {

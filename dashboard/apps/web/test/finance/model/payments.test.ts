@@ -8,7 +8,6 @@
  */
 
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { knownMerchant, knownMerchants, simplifyConcept } from "@polaris-app/finance/src/model/merchants";
 import { contactMethodInput, installmentPlanInput, splitInput } from "@polaris-app/finance/src/model/schemas";
@@ -25,6 +24,7 @@ import {
     spotWishPurchase,
     statementClosing
 } from "@polaris-app/finance/src/model/payments";
+import { readAppPackage } from "../../../../../scripts/app-package.mjs";
 
 const app = join(__dirname, "../../../../finance");
 
@@ -180,7 +180,7 @@ describe("payment methods", () => {
 });
 
 describe("the manifest", () => {
-    const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+    const manifest = readAppPackage(join(app, "package.json"));
 
     it("declares the search providers and the search box's records it answers", () => {
         expect(manifest.polaris.catalog.mcpSearch.map((one: { id: string }) => one.id)).toEqual(["finance.movements", "finance.accounts"]);

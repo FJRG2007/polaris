@@ -7,7 +7,7 @@
 
 import { cn, settingType } from "@polaris/ui";
 import { doNotDisturbOf } from "@/lib/presence-service";
-import { getTranslations } from "@/lib/i18n/request";
+import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { accessFor, requireUser, sessionCan } from "@/lib/session";
 import { reachableApps } from "@/lib/app-access";
 import { notificationEvent } from "@polaris/core";
@@ -23,9 +23,8 @@ import { listDestinations } from "@/lib/notifications/destinations";
 import { listSmsSenders } from "@/lib/notifications/sms-service";
 import { NotificationsPageView } from "./notifications-page-view";
 import { prisma } from "@polaris/db";
-import { inGameChoice } from "@/lib/chat/in-game-choice";
 import { clearsOnVisit } from "@/lib/badge-seen";
-import { chatRelayApp, chatRelayReady } from "@/lib/app-extensions/registry";
+import { appNotificationSettingsFor } from "@/lib/notifications/app-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -37,8 +36,6 @@ export default async function NotificationsPage() {
         destinations,
         senders,
         deliveries,
-        inGameApp,
-        inGameReady,
         account,
         quietHours,
         display,
@@ -51,14 +48,9 @@ export default async function NotificationsPage() {
         listDestinations(user.id),
         listSmsSenders(user.id),
         listDeliveries(user.id),
-        // Offered only where an installed app can show a message in a game,
-        // and listed under that app.
-        chatRelayApp().catch(() => null),
-        // And chosen only once a server knows which of its players is them.
-        chatRelayReady(user.id).catch(() => false),
         prisma.user.findUnique({
             where: { id: user.id },
-            select: { inGameMessages: true, badgesClearOnVisit: true }
+            select: { badgesClearOnVisit: true }
         }),
         getQuietHours(user.id),
         resolveDisplayPreferencesFor(user.id),
@@ -73,6 +65,8 @@ export default async function NotificationsPage() {
         reachableApps(accessFor(user))
     ]);
     const reachable = new Set(apps.map((app) => app.id));
+    // What the installed apps declared for their own cards: unreadable, it only means none are drawn.
+    const appSettings = await appNotificationSettingsFor(user.id, reachable, await getLocale()).catch(() => []);
     const groups = new Set(visibleNotificationGroups(reachable));
     const shownRules = rules.filter((entry) => {
         const group = notificationEvent(entry.event)?.group;
@@ -94,9 +88,7 @@ export default async function NotificationsPage() {
                 destinations={destinations}
                 senders={senders}
                 deliveries={deliveries}
-                messagesInGame={inGameApp ? inGameChoice(account?.inGameMessages) : null}
-                inGameReady={inGameReady}
-                inGameApp={inGameApp}
+                appSettings={appSettings}
                 quiet={{ hours: quietHours, timeZone: display.timeZone }}
                 paused={paused?.on ? paused : null}
                 holds={holds}

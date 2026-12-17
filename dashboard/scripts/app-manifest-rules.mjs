@@ -282,6 +282,33 @@ export function manifestProblems(pkg, dir) {
             `${who}: polaris.catalog.${path} is missing - every word the manifest shows needs en-US and es-ES. See ${GUIDE}#words-and-i18n`
         );
     }
+    // Optional: the choices the app adds to its card in Account > Notifications.
+    if (about.notificationSettings !== undefined) {
+        const where = `${GUIDE}#notifications`;
+        if (!isList(about.notificationSettings)) {
+            problems.push(`${who}: polaris.catalog.notificationSettings must be a list. See ${where}`);
+        } else {
+            about.notificationSettings.forEach((setting, index) => {
+                const name = `polaris.catalog.notificationSettings[${index}]`;
+                const options = isObject(setting) && isList(setting.options) ? setting.options : [];
+                const values = options.map((option) => (isObject(option) ? option.value : undefined));
+                const sound =
+                    isObject(setting) &&
+                    typeof setting.id === "string" &&
+                    isText(setting.label) &&
+                    isText(setting.description) &&
+                    options.length >= 2 &&
+                    options.every((option) => isObject(option) && typeof option.value === "string" && isText(option.label)) &&
+                    new Set(values).size === values.length &&
+                    values.includes(setting.default);
+                if (!sound) {
+                    problems.push(
+                        `${who}: ${name} needs an id, a label and description in en-US and es-ES, two or more distinct options (each a value and a label) and a default that is one of them. See ${where}`
+                    );
+                }
+            });
+        }
+    }
     // An organization role editor groups permissions by the app they act in, so
     // every organization permission an app declares names that group (its own
     // name) in every locale, and one app is one group.

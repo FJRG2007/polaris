@@ -8,6 +8,7 @@
 
 import { setRuntimeApps } from "./catalog";
 import { appSetChanged } from "./app-set-changes";
+import { replaceAppNotificationSettings } from "./app-notification-settings";
 import { appIcon, bundledApp, navEntry, navSections } from "./bundled-apps";
 import { APP_CATEGORIES, APP_SECTIONS, POLARIS_APPS } from "@/lib/apps";
 import type { RuntimeAppView } from "./runtime-catalog-schema";
@@ -57,7 +58,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     if (key === last) return;
     const first = last === "";
     last = key;
-    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, eventNamespaces: _namespaces, eventPermissions: _asked, automationTemplates: _templates, notificationKinds: _kinds, automationSteps: _steps, automationNodes: _nodes, feeds: _feeds, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, iconName, ...view }) => ({ ...view, icon: appIcon(iconName) })));
+    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, eventNamespaces: _namespaces, eventPermissions: _asked, automationTemplates: _templates, notificationKinds: _kinds, notificationSettings: _settings, automationSteps: _steps, automationNodes: _nodes, feeds: _feeds, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, iconName, ...view }) => ({ ...view, icon: appIcon(iconName) })));
     // Its automation triggers: a withdrawn app's go with it, and a trigger naming one is refused with the reason.
     retainAppEvents(views.filter((view) => view.events).map((view) => view.id));
     for (const view of views) {
@@ -90,6 +91,8 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     // How its extension's nodes read and look, on every screen while its manifest is listed.
     retainAppNodes(views.filter((view) => view.automationNodes).map((view) => view.id));
     for (const view of views) if (view.automationNodes) registerAppNodes(view.id, view.name, view.automationNodes);
+    // The choices it adds to its notification card, kept for the settings page to draw.
+    replaceAppNotificationSettings(views.filter((view) => view.notificationSettings).map((view) => ({ id: view.id, name: view.name, settings: view.notificationSettings ?? [] })));
     // Its kinds of alert, under a group of its own named after it in Account > Notifications ("apps"
     // only when that group cannot be made); a withdrawn app's are refused like any undeclared one.
     retainAppNotificationKinds(views.filter((view) => view.notificationKinds).map((view) => view.id));

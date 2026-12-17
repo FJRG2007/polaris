@@ -16,6 +16,7 @@ import {
     libraryAddress,
     searchLibrary
 } from "@polaris-app/hospitality/src/model/image-library";
+import { readAppPackage } from "../../../../../scripts/app-package.mjs";
 
 const APP = join(__dirname, "..", "..", "..", "..", "hospitality");
 const FOLDER = join(APP, "assets", "library");
@@ -37,7 +38,7 @@ const messages = (locale: string) =>
 
 describe("the bundled product photos", () => {
     it("ships the folder in the app's bundle and serves it from there, never another host", () => {
-        const pkg = JSON.parse(readFileSync(join(APP, "package.json"), "utf8")) as { polaris: { assets: Record<string, string> } };
+        const pkg = readAppPackage(join(APP, "package.json")) as { polaris: { assets: Record<string, string> } };
         expect(pkg.polaris.assets.library).toBe("assets/library");
         expect(LIBRARY_BASE).toBe("/api/app-bundles/hospitality/current/assets/library/");
         for (const image of LIBRARY) expect(libraryAddress(image)).toMatch(/^\/api\/app-bundles\/hospitality\/current\/assets\/library\/[a-z-]+\.webp$/);
