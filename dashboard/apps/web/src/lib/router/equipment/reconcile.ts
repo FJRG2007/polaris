@@ -14,10 +14,13 @@
  */
 
 import type { RosRecord } from "./routeros";
+import { normalizeTime } from "./firewall-time";
 
 export const OWNED_PREFIX = "polaris:";
 /** How long a change has to be confirmed before the router undoes it. */
 export const ROLLBACK_SECONDS = 120;
+/** The most changes made under one such window, when the change can be made in steps. */
+export const BATCH_OPS = 100;
 
 /** A record Polaris owns: found again by its key. */
 export interface OwnedRecord {
@@ -45,6 +48,22 @@ export interface DesiredState {
     readonly foreign: readonly ForeignSet[];
     /** Menus where order matters: every Polaris record is placed before the operator's. */
     readonly ordered: readonly string[];
+    /**
+     * Menus where every Polaris record stands ahead of the operator's but their order
+     * among themselves means nothing: only the records that differ are written.
+     */
+    readonly ahead?: readonly string[];
+    /**
+     * Menus of entries the other menus' records match against. Naming them makes the
+     * change one that can be applied a batch at a time (`inBatches`).
+     */
+    readonly lists?: readonly string[];
+    /**
+     * Per menu, the key prefix of the records that are this state's, for a menu two
+     * kinds of Polaris record share (the WAN's address lists, a device's): neither
+     * one's apply empties the menu of the other's.
+     */
+    readonly scope?: Readonly<Record<string, string>>;
     /** The fields Polaris writes in each menu: all that is written back when undoing a remove. */
     readonly writable: Readonly<Record<string, readonly string[]>>;
 }
@@ -91,8 +110,23 @@ function same(current: string | undefined, wanted: string): boolean {
     return fold(current) === fold(wanted);
 }
 
+export { normalizeTime };
+
 function differs(current: RosRecord, wanted: Readonly<Record<string, string>>): boolean {
-    return Object.entries(wanted).some(([field, value]) => !same(current[field], value));
+    return Object.entries(wanted).some(([field, value]) =>
+        field === "time"
+            ? normalizeTime(current[field]) !== normalizeTime(value)
+            : !same(current[field], value)
+    );
+}
+
+/** A field Polaris writes that the record holds and the wanted one leaves out. */
+function holdsMore(
+    current: RosRecord,
+    wanted: Readonly<Record<string, string>>,
+    writable: readonly string[]
+): boolean {
+    return writable.some((field) => wanted[field] === undefined && (current[field] ?? "") !== "");
 }
 
 /** The changes that bring `current` to `desired`, in the order they can be applied. */
@@ -102,7 +136,11 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
     const removes: Op[] = [];
     for (const menu of desired.menus) {
         const records = current.get(menu) ?? [];
-        const ours = records.filter((one) => ownedKey(one) !== null);
+        const ours = records.filter((one) => {
+            const key = ownedKey(one);
+            const prefix = desired.scope?.[menu];
+            return key !== null && (prefix === undefined || key.startsWith(prefix));
+        });
         const wanted = desired.owned.filter((one) => one.menu === menu);
         if (desired.ordered.includes(menu)) {
             // Rules are compared as a sequence: any difference replaces all of ours, so
@@ -127,8 +165,45 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                 });
             continue;
         }
+        const byKey = new Map<string, RosRecord>();
+        for (const record of ours) {
+            const key = ownedKey(record)!;
+            if (!byKey.has(key)) byKey.set(key, record);
+        }
+        if (desired.ahead?.includes(menu)) {
+            const first = records.findIndex(
+                (one) => ownedKey(one) === null && one.dynamic !== "true"
+            );
+            const anchorId = records[first]?.[".id"];
+            const anchor = anchorId ? { placeBefore: anchorId } : {};
+            const standing = new Set(first === -1 ? records : records.slice(0, first));
+            const kept = new Set<RosRecord>();
+            for (const one of wanted) {
+                const found = byKey.get(one.key);
+                if (
+                    found &&
+                    standing.has(found) &&
+                    !differs(found, one.fields) &&
+                    !holdsMore(found, one.fields, desired.writable[menu] ?? [])
+                ) {
+                    kept.add(found);
+                    continue;
+                }
+                adds.push({
+                    kind: "add",
+                    menu,
+                    key: one.key,
+                    fields: { ...one.fields, comment: `${OWNED_PREFIX}${one.key}` },
+                    ...anchor
+                });
+            }
+            for (const one of ours)
+                if (!kept.has(one)) removes.push({ ...removal(desired, menu, one), ...anchor });
+            continue;
+        }
+        const wantedKeys = new Set(wanted.map((one) => one.key));
         for (const one of wanted) {
-            const found = ours.find((record) => ownedKey(record) === one.key);
+            const found = byKey.get(one.key);
             if (!found)
                 adds.push({
                     kind: "add",
@@ -147,8 +222,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                 });
         }
         for (const one of ours)
-            if (!wanted.some((record) => record.key === ownedKey(one)))
-                removes.push(removal(desired, menu, one));
+            if (!wantedKeys.has(ownedKey(one)!)) removes.push(removal(desired, menu, one));
     }
     for (const set of desired.foreign) {
         const records = current.get(set.menu) ?? [];
@@ -169,6 +243,48 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
     // bridge starts filtering only once every VLAN it needs exists.
     // Removes go newest menu first, so nothing is left pointing at a removed interface.
     return [...removes.reverse(), ...adds, ...sets];
+}
+
+/**
+ * `ops` in batches that each fit one undo window, so that stopping after any of them
+ * leaves nothing looser than before: entries are added to a list ahead of the rules
+ * that match it and taken out behind them, and a record being replaced is removed and
+ * added back in the same batch.
+ */
+export function inBatches(ops: readonly Op[], lists: readonly string[], size = BATCH_OPS): Op[][] {
+    const identity = (op: Op) => {
+        const fields = op.kind === "remove" ? op.before : op.fields;
+        if (lists.includes(op.menu)) return `${op.menu} ${fields.list} ${fields.address}`;
+        return `${op.menu} ${op.kind === "add" ? op.key : ownedKey(op.before)}`;
+    };
+    const adds = new Map<string, Op>();
+    for (const op of ops) if (op.kind === "add") adds.set(identity(op), op);
+    const twins = new Map<Op, Op>();
+    const paired = new Set<Op>();
+    for (const op of ops) {
+        const twin = op.kind === "remove" ? adds.get(identity(op)) : undefined;
+        if (!twin || paired.has(twin)) continue;
+        twins.set(op, twin);
+        paired.add(twin);
+    }
+    const entries: Op[][] = [];
+    const rules: Op[][] = [];
+    const leftovers: Op[][] = [];
+    for (const op of ops) {
+        if (paired.has(op)) continue;
+        const twin = twins.get(op);
+        const step = twin ? [op, twin] : [op];
+        if (!lists.includes(op.menu)) rules.push(step);
+        else if (op.kind === "remove" && !twin) leftovers.push(step);
+        else entries.push(step);
+    }
+    const batches: Op[][] = [];
+    for (const step of [...entries, ...rules, ...leftovers]) {
+        const last = batches.at(-1);
+        if (last && last.length + step.length <= size) last.push(...step);
+        else batches.push([...step]);
+    }
+    return batches;
 }
 
 function removal(desired: DesiredState, menu: string, record: RosRecord): Op {

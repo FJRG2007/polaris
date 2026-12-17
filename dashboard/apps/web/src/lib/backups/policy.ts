@@ -23,7 +23,14 @@
 /** How often a copy is taken. Nothing faster than hourly: archiving a real world
  *  or database takes real seconds, and a schedule that overlaps its own last run
  *  is a thing that is permanently mid-backup. */
-export const BACKUP_INTERVALS = ["off", "hourly", "six-hourly", "daily", "weekly", "monthly"] as const;
+export const BACKUP_INTERVALS = [
+    "off",
+    "hourly",
+    "six-hourly",
+    "daily",
+    "weekly",
+    "monthly"
+] as const;
 
 export type BackupEvery = (typeof BACKUP_INTERVALS)[number];
 
@@ -63,7 +70,10 @@ const MS: Record<Exclude<BackupEvery, "off">, number> = {
     monthly: 30 * 24 * 60 * 60 * 1000
 };
 
-export const BACKUP_EVERY_OPTIONS: readonly { readonly value: BackupEvery; readonly label: string }[] = [
+export const BACKUP_EVERY_OPTIONS: readonly {
+    readonly value: BackupEvery;
+    readonly label: string;
+}[] = [
     { value: "off", label: "Never - only when I ask" }, // i18n-ignore said by lib/backups/words
     { value: "hourly", label: "Every hour" }, // i18n-ignore said by lib/backups/words
     { value: "six-hourly", label: "Every six hours" }, // i18n-ignore said by lib/backups/words
@@ -103,7 +113,9 @@ export function readPolicy(row: {
         keepDays: bounded(row.keepDays, MAX_KEEP_DAYS, DEFAULT_POLICY.keepDays),
         maxBytes: bounded(toNumber(row.maxBytes), MAX_BACKUP_BYTES, DEFAULT_POLICY.maxBytes),
         notifyOnFailure:
-            typeof row.notifyOnFailure === "boolean" ? row.notifyOnFailure : DEFAULT_POLICY.notifyOnFailure
+            typeof row.notifyOnFailure === "boolean"
+                ? row.notifyOnFailure
+                : DEFAULT_POLICY.notifyOnFailure
     };
 }
 
@@ -129,10 +141,69 @@ export function backupDue(policy: RetentionPolicy, newest: Date | null, now: Dat
 
 /** When the next one would be taken, for a screen to say it and for the sweep to
  *  find due work with an index. Null when the schedule is off. */
-export function nextBackupAt(policy: RetentionPolicy, newest: Date | null, now: Date = new Date()): Date | null {
+export function nextBackupAt(
+    policy: RetentionPolicy,
+    newest: Date | null,
+    now: Date = new Date()
+): Date | null {
     if (policy.every === "off") return null;
     if (newest === null) return now;
     return new Date(newest.getTime() + MS[policy.every]);
+}
+
+const RETRY_BASE_MS = 15 * 60 * 1000;
+const RETRY_CEILING_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long to wait before trying again after `failures` runs in a row failed.
+ *
+ * Fifteen minutes, doubling, never longer than a day or than the schedule's own
+ * interval (retrying a daily backup less often than every day would be a
+ * schedule nobody asked for). Without it a failing resource is "due" on every
+ * sweep, which is a retry storm and one notification per cycle.
+ */
+export function retryDelayMs(policy: RetentionPolicy, failures: number): number {
+    if (policy.every === "off") return RETRY_CEILING_MS;
+    const doubled = RETRY_BASE_MS * 2 ** Math.min(Math.max(failures, 1) - 1, 10);
+    return Math.min(doubled, RETRY_CEILING_MS, Math.max(MS[policy.every], RETRY_BASE_MS));
+}
+
+/** The runs that failed since the newest copy, and when the last of them ended. */
+export interface FailedRuns {
+    readonly count: number;
+    readonly last: Date | null;
+}
+
+const NO_FAILURES: FailedRuns = { count: 0, last: null };
+
+/**
+ * The due date to store after a run: the schedule's own, but never earlier than
+ * the backoff after the last failure, and never in the past either way.
+ */
+export function nextDueAfterRun(
+    policy: RetentionPolicy,
+    newest: Date | null,
+    now: Date,
+    failures: FailedRuns = NO_FAILURES
+): Date | null {
+    const scheduled = nextBackupAt(policy, newest, now);
+    if (scheduled === null) return null;
+    const retry =
+        failures.count > 0
+            ? (failures.last ?? now).getTime() + retryDelayMs(policy, failures.count)
+            : 0;
+    return new Date(Math.max(scheduled.getTime(), retry, now.getTime() + 60 * 1000));
+}
+
+/** The due date a resource carries: none unless it is active, whatever ran against it. */
+export function dueDateFor(
+    status: string,
+    policy: RetentionPolicy,
+    newest: Date | null,
+    now: Date = new Date(),
+    failures: FailedRuns = NO_FAILURES
+): Date | null {
+    return status === "active" ? nextDueAfterRun(policy, newest, now, failures) : null;
 }
 
 /** When a copy taken now would fall out of retention, or null when age is not a
@@ -165,7 +236,9 @@ export function copiesToPrune(
 ): string[] {
     if (copies.length <= 1) return [];
     // Newest first, so what is kept is decided from the top down.
-    const ordered = [...copies].sort((left, right) => right.takenAt.getTime() - left.takenAt.getTime());
+    const ordered = [...copies].sort(
+        (left, right) => right.takenAt.getTime() - left.takenAt.getTime()
+    );
     const doomed = new Set<string>();
 
     if (policy.keepLast > 0) {

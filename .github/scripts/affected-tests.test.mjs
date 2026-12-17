@@ -233,7 +233,7 @@ test("the standalone apps run only for changes that reach them (BUG-0384)", () =
     const never = () => assert.fail("the lockfile was not changed");
     // The web app and a package only it uses: nothing for the standalone apps.
     assert.equal(reachesStandalone(["dashboard/apps/web/src/app/page.tsx", "dashboard/packages/auth/src/auth.ts"], dirs, never), false);
-    assert.equal(reachesStandalone(["docs/bugs/BUG-0001-x.md"], dirs, never), false);
+    assert.equal(reachesStandalone(["docs/bugs/calls/BUG-0001-x.md"], dirs, never), false);
     // Their own code, what they depend on, the root config and this job's own files.
     for (const file of [
         "dashboard/apps/extension/src/background.ts",

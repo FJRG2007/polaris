@@ -287,6 +287,8 @@ describe("the work Polaris runs on a schedule", () => {
             "public-ip-follow",
             // Two dashboards during an update would uninstall the same app twice.
             "retired-apps",
+            // Two passes would rewrite the same router, each inside the other's undo window.
+            "router-device-policies",
             // A capture stores the lines after the newest one it has; two at once
             // would both read the same newest line and store what follows twice.
             "runtime-logs",
@@ -314,5 +316,13 @@ describe("the work Polaris runs on a schedule", () => {
             if (job.leaseMs === null) continue;
             expect(job.leaseMs).toBeGreaterThan(job.everyMs);
         }
+    });
+});
+
+describe("the router policy pass", () => {
+    it("runs every minute under a lease, so a moved device is back in its policy within one", () => {
+        const job = SCHEDULED_JOBS.find((one) => one.key === "router-device-policies");
+        expect(job?.everyMs).toBe(60_000);
+        expect(job?.leaseMs).toBeGreaterThan(60_000);
     });
 });
