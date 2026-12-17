@@ -68,6 +68,7 @@ import {
     MonitorSmartphone,
     Network,
     MapPin,
+    RadioTower,
     NotebookPen,
     PartyPopper,
     RefreshCw,
@@ -2844,6 +2845,13 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "routeros",
                 "unifi"
             ]
+        },
+        {
+            label: "Wi-Fi", // i18n-ignore
+            href: "/router/wifi",
+            adminOnly: true,
+            icon: RadioTower,
+            keywords: ["wifi", "ssid", "wpa3", "wpa2", "password", "band", "hidden", "guest"]
         },
         {
             label: "Clients", // i18n-ignore

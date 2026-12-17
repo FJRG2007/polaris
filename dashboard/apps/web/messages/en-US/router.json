@@ -714,6 +714,43 @@
             "invalid": "Check the name and try again."
         }
     },
+    "wifiPage": {
+        "intro": "Every Wi-Fi network of the router: its name, security and bands. Open one to change it.",
+        "router": "Router",
+        "search": "Search by Wi-Fi name or network",
+        "columns": {
+            "ssid": "Wi-Fi name",
+            "network": "Network",
+            "security": "Security",
+            "bands": "Bands",
+            "hidden": "Hidden",
+            "isolation": "Isolation"
+        },
+        "filters": {
+            "security": "Security",
+            "securityAll": "Any security",
+            "band": "Band",
+            "bandAll": "Any band",
+            "role": "Role",
+            "roleAll": "Any role",
+            "visibility": "Visibility",
+            "visibilityAll": "Hidden or not",
+            "hidden": "Hidden only",
+            "visible": "Not hidden"
+        },
+        "hiddenYes": "Hidden",
+        "hiddenNo": "No",
+        "isolatedYes": "Isolated",
+        "isolatedNo": "No",
+        "open": "Edit {name}",
+        "noMatch": "No Wi-Fi network matches",
+        "emptyTitle": "No Wi-Fi networks yet",
+        "emptyBody": "Add a network with Wi-Fi and its devices can join it.",
+        "add": "Add Wi-Fi network",
+        "full": "The router has the most networks it can take.",
+        "noRouter": "No MikroTik router",
+        "noRouterBody": "Add one under Network equipment and its Wi-Fi networks appear here."
+    },
     "devices": {
         "title": "Clients",
         "intro": "Every device on the router's networks, live: who it is, where it is plugged in or which Wi-Fi it is on, and when it was last here.",

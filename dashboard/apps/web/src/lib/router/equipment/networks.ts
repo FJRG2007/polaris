@@ -27,7 +27,8 @@ import {
     isHostOf,
     ipv4ToNumber,
     isUsableCidr,
-    normalizeCidr
+    normalizeCidr,
+    suggestCidr
 } from "@/lib/vpn/networks";
 import { ridesOnPort } from "./carrier";
 import { isRosPortName } from "./port-roles";
@@ -334,6 +335,41 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         polarisReach: reachesByDefault("iot"),
         polarisAddress: null,
         portal: null
+    };
+}
+
+/** A new network for the plan: the next free VLAN and subnet, with Wi-Fi when asked. */
+export function blankNetwork(
+    plan: Pick<NetworkPlan, "networks"> | null,
+    withWifi = false
+): RouterNetwork {
+    const taken = plan?.networks ?? [];
+    const cidr = suggestCidr(taken.map((one) => one.cidr));
+    let vlan = 10;
+    while (taken.some((one) => one.vlan === vlan)) vlan += 10;
+    return {
+        id: newNetworkId(),
+        name: "",
+        vlan,
+        cidr,
+        gateway: firstHost(cidr),
+        dhcp: true,
+        role: "trusted",
+        internet: true,
+        accessPorts: [],
+        wifi: withWifi
+            ? { ssid: "", security: "wpa2wpa3", bands: [], hidden: false, isolation: false }
+            : null,
+        homeAutomation: false,
+        polarisReach: false,
+        polarisAddress: null,
+        portal: null,
+        pool: null,
+        leaseMinutes: LEASE_MINUTES.default,
+        dnsServers: [],
+        domain: "",
+        ntpServer: "",
+        reservations: []
     };
 }
 
