@@ -289,6 +289,47 @@ describe("the port to the Polaris server", () => {
     });
 });
 
+describe("giving a network a port of its own", () => {
+    const WIRED = {
+        id: "wired1",
+        name: "Wired",
+        vlan: 20,
+        cidr: "10.20.0.0/24",
+        gateway: "10.20.0.1",
+        dhcp: true,
+        role: "trusted",
+        internet: true,
+        accessPorts: ["ether1"],
+        wifi: null
+    };
+
+    it("warns that the wired network can be cut, the first time a network gets one", async () => {
+        const plan = readNetworkDraft({ ...EMPTY_NETWORK_PLAN, networks: [WIRED] })!;
+        keep("f1", EMPTY_NETWORK_PLAN, plan);
+        draw("f1");
+        fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText(/can cut the whole wired network/)).toBeTruthy();
+        expect(
+            within(dialog).getByText(/the router undoes the change by itself/)
+        ).toBeTruthy();
+    });
+
+    it("never repeats the warning once the bridge already filters for it", async () => {
+        const saved = readNetworkDraft({ ...EMPTY_NETWORK_PLAN, networks: [WIRED] })!;
+        const renamed = { ...saved, networks: [{ ...WIRED, name: "Wired office" }] };
+        keep("f2", saved, renamed);
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: saved, passwordsKept: [] });
+        draw("f2");
+        fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).queryByText(/can cut the whole wired network/)).toBeNull();
+        expect(
+            within(dialog).getByText(/the router undoes the change by itself/)
+        ).toBeTruthy();
+    });
+});
+
 describe("a draft made on Router", () => {
     it("is not what Places shows or applies", async () => {
         keep("p1", APPLIED, { ...APPLIED, networks: [] });

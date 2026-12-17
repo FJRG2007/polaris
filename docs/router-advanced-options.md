@@ -82,6 +82,19 @@ the router is removed, and marked "Not applied yet" in the list. Wi-Fi passwords
 kept there: the screen names the network whose password has to be typed again before Apply
 is offered (BUG-0412).
 
+### The port to the access points, found automatically
+
+Wi-Fi with no trunk port needs one chosen before Apply. The screen asks each adopted UniFi
+controller which access points it has, then the router which port each one's MAC sits behind
+(`/interface/bridge/host`), and proposes the port found - never chosen on the operator's
+behalf, and not offered again once somebody unchecks it. The search only starts once a
+network is actually being added or changed, never from merely opening the screen, and the
+same search behind the Polaris server's own port (2.2) never proposes a port a network
+already keeps as its own. `vlan-filtering=yes` is written to the bridge only for a network
+that keeps a port of its own, so Wi-Fi that only rides a trunk to an access point leaves every
+other port exactly as it was wired (`needsVlanFiltering` in `lib/router/equipment/networks.ts`;
+see also `CLAUDE.md`).
+
 ### Compatibility
 
 Every new field has a default in the schema, so a plan saved before phase 1 parses unchanged
