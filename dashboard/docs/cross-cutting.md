@@ -117,12 +117,12 @@ avatar, the relative clock and the rich-text surface, which are the app's:
     binding to a list, and generalising it is a small change.
 
     It is not being done yet because there is nothing to generalise it _for_.
-    Every other list in Polaris was checked: Drive, Servers, Containers, Runners
-    and Firewall have a search box; the game list and a backup's own copies
-    table also have a sort key. None has grouping, column choices or a filter
-    with more than one term - so a saved view on any of them would store a
-    string somebody can retype in two seconds, and the table would exist to
-    serve one caller.
+    Every other list in Polaris was checked: Drive, Servers, Containers, Backups,
+    Runners, Firewall and the game panels have a search box; the game list and a
+    backup's own copies table also have a sort key. None has grouping, column
+    choices or a filter with more than one term - so a saved view on any of them
+    would store a string somebody can retype in two seconds, and the table would
+    exist to serve one caller.
 
     The prerequisite is a screen with enough view state to be worth naming. When
     one gets it - the obvious candidates are Drive's file list and the Servers

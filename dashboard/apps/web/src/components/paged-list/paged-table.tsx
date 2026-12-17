@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * A searchable, filterable table read a page at a time from the server: the
- * directory's own pieces (`usePagedList` and `VirtualTableBody`) with the search
- * box, the cuts and every state between them, so each list that needs them is
- * the same list rather than another copy of it.
+ * A searchable, filterable, sortable table read a page at a time from the
+ * server: the directory's own pieces (`usePagedList` and `VirtualTableBody`)
+ * with the search box, the cuts, a clickable column header that asks for a new
+ * order, and every state between them, so each list that needs them is the
+ * same list rather than another copy of it.
  *
  * A search (settled before it is sent) or a change of cut starts the list again
  * from the top, and the next page is asked for as the end comes into view. The
