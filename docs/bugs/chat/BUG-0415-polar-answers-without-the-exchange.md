@@ -10,7 +10,7 @@
 ## Seen
 
 "@polar que tal?" was answered. Replying to that answer with "bien aqui pasando
-el rato" got another greeting ("Hola Javier, que bueno! ... En que mas puedo
+el rato" got another greeting ("Hola Ana, que bueno! ... En que mas puedo
 ayudarte?") instead of a continuation: Polar did not seem to have read the
 message it was replying to or the exchange it was part of.
 
@@ -37,7 +37,8 @@ message it was replying to or the exchange it was part of.
   conversation only, not deleted, not from before the asker cleared it, not
   hidden by them, never a sealed row. A sealed or privacy-shielded conversation
   still reaches Polar not at all, as before (BUG-0079). Polar's own "I couldn't
-  answer" lines with a button are left out.
+  answer" lines with a button are left out of the turns; one that is itself the
+  message replied to is still quoted in `<replied_to>`.
 - Reply to Polar still asks it: `repliesToPolar` checks the quoted message is
   Polar's, in the same conversation and not deleted.
 

@@ -63,6 +63,8 @@ export interface ChainTurn {
     readonly text: string;
     /** Polar's own earlier answer: read back as its turn, never as a person's. */
     readonly polar: boolean;
+    /** Polar's "I couldn't answer" line with its button: quoted when replied to, never a turn. */
+    readonly failed?: boolean;
 }
 
 export interface PolarMention {
@@ -152,12 +154,12 @@ export async function answerPolarMention(
         select: { name: true, username: true }
     });
     const askerName = author?.name || author?.username || "";
-    const chain = await replyChain(mention);
-    const [history, toolkit, here] = await Promise.all([
-        conversationBefore(mention, new Set(chain.map((turn) => turn.id))),
+    const [chain, toolkit, here] = await Promise.all([
+        replyChain(mention),
         mentionToolkit(mention.authorId, { channelId: mention.channelId }),
         conversationLabel(mention.authorId, mention.channelId)
     ]);
+    const history = await conversationBefore(mention, new Set(chain.map((turn) => turn.id)));
     // The message the question replies to is the last of the chain.
     const repliedTo = chain.at(-1) ?? null;
 
@@ -479,7 +481,9 @@ async function conversationBefore(
  * and the people's words. Only what the asker can still read, in this
  * conversation: nothing deleted, from before they cleared it, or sealed. A
  * message with nothing to read (an attachment alone) ends the walk, and
- * Polar's own failure lines with their button are skipped.
+ * Polar's own failure lines with their button are skipped, unless one is the
+ * message replied to: that one is kept, marked `failed`, so `<replied_to>`
+ * quotes it while `earlierTurns` leaves it out.
  */
 export async function replyChain(mention: PolarMention): Promise<ChainTurn[]> {
     const asked = await prisma.chatMessage.findUnique({
@@ -489,7 +493,14 @@ export async function replyChain(mention: PolarMention): Promise<ChainTurn[]> {
     let next = asked?.replyToId ?? null;
     if (!next) return [];
     const floor = await history.readableSince({ id: mention.authorId }, mention.channelId);
-    const found: { id: string; authorId: string | null; authorLabel: string | null; text: string; polar: boolean }[] = [];
+    const found: {
+        id: string;
+        authorId: string | null;
+        authorLabel: string | null;
+        text: string;
+        polar: boolean;
+        failed: boolean;
+    }[] = [];
     const seen = new Set<string>();
     let chars = 0;
     for (let hop = 0; next && hop < CHAIN_HOPS && !seen.has(next); hop++) {
@@ -515,11 +526,13 @@ export async function replyChain(mention: PolarMention): Promise<ChainTurn[]> {
         const text = row && !row.e2eeDevice ? row.body.slice(0, LINE_CHARS * 2) : "";
         if (!row || !text.trim()) break;
         const polar = row.agent === POLAR_AGENT && row.authorId === null;
-        // "I couldn't answer" with its button: what a small model repeats.
-        if (!(polar && row.components != null)) {
+        // "I couldn't answer" with its button: what a small model repeats, so
+        // it is kept only as the message replied to, never as an earlier turn.
+        const failed = polar && row.components != null;
+        if (!failed || hop === 0) {
             chars += text.length;
             if (found.length > 0 && chars > CHAIN_CHARS) break;
-            found.push({ id: row.id ?? next, authorId: row.authorId, authorLabel: row.authorLabel, text, polar });
+            found.push({ id: row.id ?? next, authorId: row.authorId, authorLabel: row.authorLabel, text, polar, failed });
         }
         next = row.replyToId ?? null;
     }
@@ -532,7 +545,8 @@ export async function replyChain(mention: PolarMention): Promise<ChainTurn[]> {
         id: row.id,
         name: (row.authorId ? names.get(row.authorId) : row.authorLabel) || "?",
         text: row.text,
-        polar: row.polar
+        polar: row.polar,
+        failed: row.failed
     }));
 }
 
@@ -550,6 +564,7 @@ function fenced(turn: ChainTurn): string {
 export function earlierTurns(chain: readonly ChainTurn[]): { role: "user" | "assistant"; content: string }[] {
     const turns: { role: "user" | "assistant"; content: string }[] = [];
     for (const turn of chain) {
+        if (turn.failed) continue;
         const role = turn.polar ? "assistant" : "user";
         const content = turn.polar ? turn.text : fenced(turn);
         const last = turns.at(-1);

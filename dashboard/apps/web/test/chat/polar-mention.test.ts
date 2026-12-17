@@ -384,7 +384,7 @@ describe("Polar in an exchange it is part of (BUG-0415)", () => {
     });
     const exchange = () => ({
         q1: personRow("q1", "u1", "@polar que tal?", null),
-        p1: polarRow("p1", "Hola, Javier. Estoy bien, gracias por preguntar! Como estas hoy?", "q1")
+        p1: polarRow("p1", "Hola, Ana. Estoy bien, gracias por preguntar! Como estas hoy?", "q1")
     });
 
     it("hands Polar's earlier answer and the question it answered over as turns, before the reply", async () => {
@@ -399,11 +399,11 @@ describe("Polar in an exchange it is part of (BUG-0415)", () => {
         expect(call.prompt).toBeUndefined();
         expect(call.messages).toEqual([
             { role: "user", content: '<message from="Ana">\n@polar que tal?\n</message>' },
-            { role: "assistant", content: "Hola, Javier. Estoy bien, gracias por preguntar! Como estas hoy?" },
+            { role: "assistant", content: "Hola, Ana. Estoy bien, gracias por preguntar! Como estas hoy?" },
             { role: "user", content: expect.stringContaining("<question from=\"Ana\">\nbien aqui pasando el rato\n</question>") }
         ]);
         // The message replied to is quoted as well, and not said twice in <conversation>.
-        expect(call.messages?.at(-1)?.content).toContain("<replied_to>\nPolar: Hola, Javier.");
+        expect(call.messages?.at(-1)?.content).toContain("<replied_to>\nPolar: Hola, Ana.");
         expect(call.messages?.at(-1)?.content).not.toContain("Ana: Earlier line\nPolar");
     });
 
@@ -425,6 +425,25 @@ describe("Polar in an exchange it is part of (BUG-0415)", () => {
         expect(call.messages[2]?.content).toBe('<message from="Bea">\nok\n</message>');
         expect(repliedWhere).toMatchObject({ channelId: mention.channelId, deletedAt: null });
         expect(repliedWhere?.AND).toEqual([{ readerClause: expect.objectContaining({ viewerId: "u1" }) }]);
+    });
+
+    it("quotes a failure line replied to, but never hands it over as a turn", async () => {
+        chainRows = {
+            ...exchange(),
+            q2: personRow("q2", "u1", "and tomorrow?", "p1"),
+            f2: polarRow("f2", "I couldn't answer that just now.", "q2", [{ type: "button" }])
+        };
+        askedReplyTo = "f2";
+        try {
+            await answerPolarMention({ ...mention, messageId: "q3", body: "try again" });
+        } finally {
+            chainRows = null;
+        }
+        const call = asked.at(-1) as unknown as { messages: { role: string; content: string }[] };
+        expect(call.messages.map((turn) => turn.role)).toEqual(["user", "assistant", "user"]);
+        expect(call.messages[2]?.content).toContain('<message from="Ana">\nand tomorrow?\n</message>');
+        expect(call.messages[2]?.content).toContain("<replied_to>\nPolar: I couldn't answer that just now.\n</replied_to>");
+        expect(call.messages.slice(0, -1).some((turn) => turn.content.includes("couldn't answer"))).toBe(false);
     });
 
     it("keeps one plain prompt when the question replies to nothing", async () => {
