@@ -1129,11 +1129,11 @@ export async function deleteOrg(orgId: string): Promise<string[]> {
     const { discardOrganizationDrive } = await import("@/lib/organization-drive");
     const driveLeft = await discardOrganizationDrive(orgId);
     if (driveLeft) leftBehind.push(driveLeft);
+    await prisma.organization.delete({ where: { id: orgId } });
     // What other people's Drives gave to this organization as a whole names it by
     // id with no foreign key, so it is dropped here or it would sit on those
     // drives granting a roster that no longer exists.
     await prisma.driveAcl.deleteMany({ where: { principalType: "org", principalId: orgId } });
-    await prisma.organization.delete({ where: { id: orgId } });
     // Its teams, roles and everything it held cascade; the grants to and on
     // them name them by id and are swept here.
     await sweepOrphanGrants();

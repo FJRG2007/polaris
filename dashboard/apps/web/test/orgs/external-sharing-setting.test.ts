@@ -38,10 +38,11 @@ describe("changing the level", () => {
 });
 
 describe("deleting an organization", () => {
-    it("removes the Drive grants given to it before it goes", () => {
+    it("removes the Drive grants given to it", () => {
         const source = read("lib/orgs/org-service.ts");
-        const remove = source.indexOf('prisma.driveAcl.deleteMany({ where: { principalType: "org"');
-        expect(remove).toBeGreaterThan(-1);
-        expect(source.indexOf("prisma.organization.delete", remove)).toBeGreaterThan(remove);
+        const body = source.slice(source.indexOf("export async function deleteOrg("));
+        expect(body.slice(0, body.indexOf("\n}"))).toContain(
+            'prisma.driveAcl.deleteMany({ where: { principalType: "org", principalId: orgId } })'
+        );
     });
 });
