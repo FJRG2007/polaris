@@ -48,9 +48,10 @@ export function OrgPicker({
         }
         setSearching(true);
         const timer = setTimeout(async () => {
-            const found = await findShareOrgsAction(term);
+            // No answer is no results, never the last search's still on offer.
+            const found = await findShareOrgsAction(term).catch(() => null);
             if (mine !== asked.current) return;
-            setResults(found.results ?? []);
+            setResults(found?.results ?? []);
             setSearching(false);
         }, SEARCH_AFTER);
         return () => clearTimeout(timer);

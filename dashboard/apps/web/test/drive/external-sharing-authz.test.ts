@@ -47,6 +47,7 @@ interface Member {
 const state = {
     level: "anyone" as string,
     acls: [] as Acl[],
+    policies: [] as { effect: "allow" | "deny"; actions: string[]; resources: string[] }[],
     members: [] as Member[],
     groups: new Map<string, string[]>(),
     groupMembers: [] as { groupId: string; userId: string }[]
@@ -152,13 +153,15 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@polaris/auth", () => ({
     getUserGroupIds: async (userId: string) => state.groups.get(userId) ?? [],
-    resolvePrincipalPolicyStatements: async () => []
+    resolvePrincipalPolicyStatements: async () => state.policies
 }));
 
-const { driveDecider, grantedConnectionIds, setDriveAcl } =
-    await import("../../src/lib/drive-acl-service");
-const { blockedAudiences, judgeRecipients, SharingBlockedError, standingIn } =
-    await import("../../src/lib/external-sharing");
+const { driveDecider, grantedConnectionIds, setDriveAcl } = await import(
+    "../../src/lib/drive-acl-service"
+);
+const { blockedAudiences, judgeRecipients, SharingBlockedError, standingIn } = await import(
+    "../../src/lib/external-sharing"
+);
 
 const ROLES = {
     viewer: ["read", "download"],
@@ -182,6 +185,7 @@ beforeEach(() => {
     vi.spyOn(Date, "now").mockReturnValue(NOW.getTime());
     state.level = "anyone";
     state.acls = [];
+    state.policies = [];
     state.groups = new Map();
     state.groupMembers = [];
     state.members = [
@@ -323,6 +327,21 @@ describe("the level, by who is asking", () => {
             state.level = level;
             expect(await may(B_MEMBER, "demos")).toBe(expected);
         }
+    });
+
+    it("shuts out what a policy allows too, and keeps what one denies", async () => {
+        const policy = (effect: "allow" | "deny") => ({
+            effect,
+            actions: ["drive.*"],
+            resources: ["*"]
+        });
+        state.policies = [policy("allow")];
+        expect(await may(STRANGER, "demos")).toBe(true);
+        state.level = "members";
+        expect(await may(STRANGER, "demos")).toBe(false);
+        expect(await may(MEMBER, "demos")).toBe(true);
+        state.policies = [policy("allow"), policy("deny")];
+        expect(await (await driveDecider(STRANGER, CONN))("demos", "read")).toBe("deny");
     });
 
     it("blocks a group member the same way", async () => {

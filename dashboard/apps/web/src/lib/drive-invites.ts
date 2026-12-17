@@ -154,9 +154,14 @@ export async function listItemInvites(
     }));
 }
 
-/** Withdraw an invitation, scoped to its connection so an id alone is not a key. */
+/**
+ * Withdraw an invitation, scoped to its connection so an id alone is not a key.
+ * False once it was claimed: the share it became is what has to be stopped then.
+ */
 export async function revokeInvite(connectionId: string, inviteId: string): Promise<boolean> {
-    const done = await prisma.driveInvite.deleteMany({ where: { id: inviteId, connectionId } });
+    const done = await prisma.driveInvite.deleteMany({
+        where: { id: inviteId, connectionId, claimedAt: null }
+    });
     return done.count > 0;
 }
 
@@ -197,44 +202,67 @@ function joined(
  * dropped, so loosening the level lets the person in on their next sign-in. So is
  * one on an item whose access rules deny this person: a deny is only ever lifted
  * by whoever runs those rules. A failure of one never stops the rest or the sign-in that asked.
+ *
+ * `opened` is the invitation whose link was followed: it is tried whatever the
+ * batch holds, so older ones the rules keep refusing never stand in its way.
  */
-export async function claimDriveInvites(userId: string): Promise<number> {
+export async function claimDriveInvites(userId: string, opened?: string): Promise<number> {
     const addresses = await verifiedAddresses(userId);
     if (addresses.length === 0) return 0;
-    const invites = await prisma.driveInvite.findMany({
-        where: { email: { in: addresses }, claimedAt: null, lapsesAt: { gt: new Date() } },
-        orderBy: { createdAt: "asc" },
-        take: CLAIM_BATCH
-    });
+    const open = { email: { in: addresses }, claimedAt: null, lapsesAt: { gt: new Date() } };
+    const [named, batch] = await Promise.all([
+        opened && isUuid(opened)
+            ? prisma.driveInvite.findMany({ where: { id: opened, ...open }, take: 1 })
+            : [],
+        prisma.driveInvite.findMany({
+            where: open,
+            orderBy: { createdAt: "asc" },
+            take: CLAIM_BATCH
+        })
+    ]);
+    const invites = [...named, ...batch.filter((one) => one.id !== named[0]?.id)];
     let claimed = 0;
     for (const invite of invites) {
         const held = await standingRule(invite.connectionId, invite.path, userId);
         if (held?.effect === "deny") continue;
-        // Taken before it is granted: one withdrawn since it was read matches
-        // nothing here, and must not become a share.
-        const taken = await prisma.driveInvite.updateMany({
-            where: { id: invite.id, claimedAt: null },
-            data: { claimedAt: new Date(), claimedById: userId }
-        });
-        if (taken.count === 0) continue;
         try {
-            await setDriveAcl({
-                connectionId: invite.connectionId,
-                path: invite.path,
-                principalType: "user",
-                principalId: userId,
-                effect: "allow",
-                createdById: invite.createdById,
-                ...joined(held, invite)
+            // Both or neither: a claim that left no share behind could never be
+            // claimed again.
+            const taken = await prisma.$transaction(async (tx) => {
+                // Taken before it is granted: one withdrawn or replaced since it was
+                // read matches nothing here, and must not become the share it was.
+                const { count } = await tx.driveInvite.updateMany({
+                    where: {
+                        id: invite.id,
+                        claimedAt: null,
+                        actions: invite.actions,
+                        note: invite.note,
+                        expiresAt: invite.expiresAt,
+                        lapsesAt: invite.lapsesAt,
+                        createdById: invite.createdById
+                    },
+                    data: { claimedAt: new Date(), claimedById: userId }
+                });
+                if (count === 0) return false;
+                await setDriveAcl(
+                    {
+                        connectionId: invite.connectionId,
+                        path: invite.path,
+                        principalType: "user",
+                        principalId: userId,
+                        effect: "allow",
+                        createdById: invite.createdById,
+                        ...joined(held, invite)
+                    },
+                    tx
+                );
+                return true;
             });
+            if (!taken) continue;
         } catch (caught) {
             if (!(caught instanceof SharingBlockedError)) {
                 console.error("polaris: a drive invitation could not be claimed:", caught);
             }
-            await prisma.driveInvite.updateMany({
-                where: { id: invite.id, claimedById: userId },
-                data: { claimedAt: null, claimedById: null }
-            });
             continue;
         }
         claimed += 1;

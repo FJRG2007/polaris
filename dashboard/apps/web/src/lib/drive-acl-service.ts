@@ -146,8 +146,7 @@ async function principalExists(type: DrivePrincipalType, id: string): Promise<bo
     return found !== null;
 }
 
-/** Create or replace a grant for one (path, principal) pair on a connection. */
-export async function setDriveAcl(input: {
+interface DriveGrant {
     connectionId: string;
     path: string;
     principalType: DrivePrincipalType;
@@ -157,12 +156,21 @@ export async function setDriveAcl(input: {
     createdById: string;
     /** When it should stop applying. Null is indefinite; absent keeps whatever
      *  the grant being replaced already had, unless that date has already passed
-     *  - see below. */
+     *  - see `setDriveAcl`. */
     expiresAt?: Date | null;
     /** A line for the recipient, shown beside the item in their shared list.
      *  Absent keeps the existing one, the way the date does. */
     note?: string | null;
-}): Promise<void> {
+}
+
+/**
+ * Create or replace a grant for one (path, principal) pair on a connection. `db` is
+ * the transaction it is written in, when it has to stand or fall with another row.
+ */
+export async function setDriveAcl(
+    input: DriveGrant,
+    db: Pick<typeof prisma, "driveAcl"> = prisma
+): Promise<void> {
     const path = normalizeRelPath(input.path);
     const actions = input.actions.filter((action) =>
         (DRIVE_ACTIONS as readonly string[]).includes(action)
@@ -187,7 +195,7 @@ export async function setDriveAcl(input: {
     if (note && note.length > DRIVE_GRANT_NOTE_MAX) throw new Error("That note is too long");
     // One grant per (connection, path, principal): replace any existing row rather
     // than stacking duplicates that would be confusing to reason about.
-    const existing = await prisma.driveAcl.findFirst({
+    const existing = await db.driveAcl.findFirst({
         where: {
             connectionId: input.connectionId,
             path,
@@ -219,9 +227,9 @@ export async function setDriveAcl(input: {
         note: input.note === undefined ? (existing?.note ?? null) : note
     };
     if (existing) {
-        await prisma.driveAcl.update({ where: { id: existing.id }, data });
+        await db.driveAcl.update({ where: { id: existing.id }, data });
     } else {
-        await prisma.driveAcl.create({ data });
+        await db.driveAcl.create({ data });
     }
 }
 
@@ -236,7 +244,7 @@ export async function removeDriveAcl(connectionId: string, aclId: string): Promi
  * `dropAllows` is the owning organization's external sharing level shutting this
  * reader out: what they were granted stops working, while every deny that names
  * them still applies. The rows are not touched, so loosening the level brings the
- * access back as it was.
+ * access back as it was. `driveDecider` does the same to what policies allow.
  */
 async function aclStatements(
     userId: string,
@@ -304,7 +312,10 @@ export async function driveDecider(
         aclStatements(userId, connectionId, dropAllows),
         resolvePrincipalPolicyStatements(userId)
     ]);
-    const statements = [...acls, ...policies];
+    const statements = [
+        ...acls,
+        ...(dropAllows ? policies.filter((one) => one.effect === "deny") : policies)
+    ];
     return async (path, action) =>
         evaluateStatements(
             statements,

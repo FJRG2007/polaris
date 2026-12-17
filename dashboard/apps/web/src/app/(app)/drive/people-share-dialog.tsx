@@ -35,7 +35,7 @@ import {
     type FoundOrg
 } from "@polaris/core";
 import { Building2, Loader2, Mail, ShieldAlert, Trash2, Users } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ExpirySelect } from "@/components/expiry-select";
 import { useDisplayFormat } from "@/components/display-format";
 import type { DriveShareRole } from "@/lib/drive-sharing";
@@ -129,14 +129,34 @@ export function PeopleShareDialog({
     const connectionId = target?.connectionId;
     const path = target?.path;
 
+    // An answer about an item the dialog has moved on from is not this one's.
+    const asked = useRef(0);
     const reload = useCallback(async () => {
+        const mine = ++asked.current;
         if (connectionId === undefined || path === undefined) return;
-        const result = await polls.itemShares(connectionId, path);
+        const result = await polls.itemShares(connectionId, path).catch(() => null);
+        if (mine !== asked.current) return;
+        if (!result) {
+            setError(t("trash.somethingWentWrong"));
+            return;
+        }
         setHolders(result.people);
         setInvites(result.invites);
         setContext(result.context);
         if (result.error) setError(result.error);
-    }, [connectionId, path]);
+    }, [connectionId, path, t]);
+
+    /** Runs a change with the controls off, and always gives them back. */
+    async function whileBusy(change: () => Promise<void>) {
+        setBusy(true);
+        try {
+            await change();
+        } catch {
+            setError(t("trash.somethingWentWrong"));
+        } finally {
+            setBusy(false);
+        }
+    }
 
     const searchPeople = useCallback(
         async (query: string) => {
@@ -152,6 +172,7 @@ export function PeopleShareDialog({
 
     useEffect(() => {
         if (connectionId === undefined) {
+            asked.current += 1;
             setHolders(null);
             return;
         }
@@ -210,7 +231,6 @@ export function PeopleShareDialog({
 
     async function share() {
         if (!target || !ready) return;
-        setBusy(true);
         setError(null);
         setInviteUrl(null);
         const common = {
@@ -263,27 +283,22 @@ export function PeopleShareDialog({
         if (failed === null) setNote("");
         await reload();
         setError(failed);
-        setBusy(false);
         onChanged?.();
     }
 
     async function stop(holder: ItemShare) {
         if (!target) return;
-        setBusy(true);
         const result = await stopSharingAction(target.connectionId, holder.grantId);
         setError(result.error ?? null);
         await reload();
-        setBusy(false);
         onChanged?.();
     }
 
     async function withdraw(invite: PendingInvite) {
         if (!target) return;
-        setBusy(true);
         const result = await revokeInviteAction(target.connectionId, invite.id);
         setError(result.error ?? null);
         await reload();
-        setBusy(false);
     }
 
     const preset = DRIVE_SHARE_PRESETS.find((one) => one.role === role) ?? DRIVE_SHARE_PRESETS[0];
@@ -453,7 +468,7 @@ export function PeopleShareDialog({
                     </label>
 
                     <div className="flex justify-end">
-                        <Button onClick={() => void share()} disabled={busy || !ready}>
+                        <Button onClick={() => void whileBusy(share)} disabled={busy || !ready}>
                             {busy && <Loader2 className="size-4 animate-spin" />}
                             {kind === "email" ? t("peopleShare.invite") : t("peopleShare.share")}
                         </Button>
@@ -550,7 +565,7 @@ export function PeopleShareDialog({
                                                 aria-label={t("peopleShare.stopWith", {
                                                     name: holder.name
                                                 })}
-                                                onClick={() => void stop(holder)}
+                                                onClick={() => void whileBusy(() => stop(holder))}
                                             >
                                                 <Trash2 className="size-4" />
                                             </Button>
@@ -589,7 +604,7 @@ export function PeopleShareDialog({
                                             aria-label={t("peopleShare.withdrawNamed", {
                                                 name: invite.email
                                             })}
-                                            onClick={() => void withdraw(invite)}
+                                            onClick={() => void whileBusy(() => withdraw(invite))}
                                         >
                                             <Trash2 className="size-4" />
                                         </Button>

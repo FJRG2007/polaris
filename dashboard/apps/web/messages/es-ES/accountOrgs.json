@@ -401,7 +401,7 @@
         "sharing": {
             "title": "Compartir fuera de la organización",
             "label": "Quién puede recibir",
-            "hint": "Vale para todo lo que comparte esta organización. Lo ya compartido se conserva y deja de funcionar con un nivel más estricto.",
+            "hint": "Vale para su Drive, documentos, notas y enlaces. No cubre enlaces de tareas, envíos de Vault ni chats de Polar. Lo ya compartido se conserva y deja de funcionar con un nivel más estricto.",
             "levels": {
                 "anyone": {
                     "name": "Todos",

@@ -187,6 +187,7 @@
             "signIn": "Inicia sesión",
             "location": "No permitido desde tu ubicación",
             "network": "No permitido desde tu red",
+            "sharing": "El propietario lo ha pausado",
             "closed": "Este buzón está cerrado",
             "failed": "Falló la subida"
         },

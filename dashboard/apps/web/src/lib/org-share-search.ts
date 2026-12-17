@@ -53,7 +53,7 @@ export async function findShareOrgs(viewerId: string, query: string): Promise<Fo
 
     const seen = new Set<string>();
     const out: FoundOrg[] = [];
-    for (const org of [...own, ...(exact ? [exact] : [])]) {
+    for (const org of [...(exact ? [exact] : []), ...own]) {
         if (seen.has(org.id)) continue;
         seen.add(org.id);
         out.push(org);

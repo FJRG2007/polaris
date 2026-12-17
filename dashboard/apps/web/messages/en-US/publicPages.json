@@ -187,6 +187,7 @@
             "signIn": "Sign-in required",
             "location": "Not allowed from your location",
             "network": "Not allowed from your network",
+            "sharing": "The owner has paused sharing",
             "closed": "This drop point is closed",
             "failed": "Upload failed"
         },

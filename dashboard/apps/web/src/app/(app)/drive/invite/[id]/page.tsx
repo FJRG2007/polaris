@@ -29,7 +29,7 @@ export default async function DriveInvitePage({ params }: { params: Promise<{ id
     const t = await getTranslations("drive");
     const user = await requirePermission("drive.read");
 
-    await claimDriveInvites(user.id);
+    await claimDriveInvites(user.id, id);
     const landing = await inviteLanding(id, user.id);
 
     // Claimed, whether just now or before: it is in the shared list.

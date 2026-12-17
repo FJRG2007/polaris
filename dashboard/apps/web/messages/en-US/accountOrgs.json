@@ -401,7 +401,7 @@
         "sharing": {
             "title": "Sharing outside the organization",
             "label": "Who can receive shares",
-            "hint": "Applies to everything this organization shares. Existing shares are kept and stop working while a stricter level is on.",
+            "hint": "Applies to its Drive, documents, notes and share links. Task links, Vault sends and shared Polar chats are not covered. Existing shares are kept and stop working while a stricter level is on.",
             "levels": {
                 "anyone": {
                     "name": "Anyone",

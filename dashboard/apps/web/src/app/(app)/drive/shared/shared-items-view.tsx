@@ -136,9 +136,10 @@ function ItemRow({
                         <FolderOpen className="size-4 text-muted-foreground" />
                     </span>
                     <div className="min-w-0 flex-1">
-                        {item.blocked ? (
+                        {item.blocked && !item.recipient ? (
                             // Kept, not deleted: it works again if the
-                            // organization loosens its sharing setting.
+                            // organization loosens its sharing setting. Whoever
+                            // shared it is not the one shut out.
                             <span
                                 className="block truncate text-sm font-medium text-muted-foreground"
                                 title={item.name}

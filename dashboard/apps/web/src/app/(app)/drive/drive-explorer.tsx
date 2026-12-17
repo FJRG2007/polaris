@@ -796,11 +796,15 @@ export function DriveExplorer({
         setNewFolderOpen(false);
         setNewFolderName("");
         runOp(t("explorer.ops.creating", { name }), async () => {
-            const result = await orKeep({ op: "mkdir", connectionId, path, name }, () =>
-                driveActions.mkdirAction(connectionId, path, name)
-            );
-            // Only once it was made: a refused folder has nothing to share.
-            if (openShare && !(result && "error" in result && result.error)) {
+            let answered = false;
+            const result = await orKeep({ op: "mkdir", connectionId, path, name }, async () => {
+                const made = await driveActions.mkdirAction(connectionId, path, name);
+                answered = true;
+                return made;
+            });
+            // Only once it was made: a refused folder has nothing to share, and one
+            // kept until Polaris answers is not there yet.
+            if (openShare && answered && !(result && "error" in result && result.error)) {
                 setPeopleTarget({
                     connectionId,
                     path: path ? `${path}/${name}` : name,

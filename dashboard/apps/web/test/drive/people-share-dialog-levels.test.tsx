@@ -11,7 +11,7 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 type Level = "anyone" | "guests" | "existing" | "members";
 const reads = {
@@ -164,6 +164,53 @@ describe("sharing out of an organization's Drive", () => {
         expect(screen.getByRole("button", { name: "Remove Sam" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Remove Mia" })).toBeNull();
         expect(note.value).toBe("The hand-over");
+    });
+
+    it("gives the controls back, and says so, when sharing got no answer", async () => {
+        shelf("anyone");
+        shareItemAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        open();
+        await waitFor(() => expect(reads.itemShares).toHaveBeenCalled());
+        await pick("Mia");
+        fireEvent.click(screen.getByRole("button", { name: "Share" }));
+        expect(await screen.findByText("Something went wrong. Try again.")).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Share" }) as HTMLButtonElement).disabled).toBe(
+            false
+        );
+    });
+
+    it("never shows what an earlier item's late answer says", async () => {
+        const context = { orgId: null, orgName: null, level: "anyone" };
+        const invite = (email: string) => ({
+            id: email,
+            email,
+            role: "viewer",
+            expiresAt: null,
+            lapsesAt: "2027-01-01T00:00:00Z",
+            blocked: false
+        });
+        let late: (value: unknown) => void = () => undefined;
+        reads.itemShares.mockImplementation((_connection: string, path: string) =>
+            path === "first"
+                ? new Promise((resolve) => (late = resolve))
+                : Promise.resolve({ people: [], invites: [invite("second@example.com")], context })
+        );
+        const draw = (path: string) => (
+            <MessagesWrapper>
+                <PeopleShareDialog
+                    target={{ connectionId: "org-1", path, name: path, isDir: true }}
+                    onOpenChange={() => undefined}
+                />
+            </MessagesWrapper>
+        );
+        const { rerender } = render(draw("first"));
+        rerender(draw("second"));
+        expect(await screen.findByText("second@example.com")).toBeTruthy();
+        await act(async () =>
+            late({ people: [], invites: [invite("first@example.com")], context })
+        );
+        expect(screen.queryByText("first@example.com")).toBeNull();
+        expect(screen.getByText("second@example.com")).toBeTruthy();
     });
 
     it("says nothing about the outside on a personal drive", async () => {

@@ -188,13 +188,11 @@ export async function assertShareAllowed(
     }
 }
 
-/** How many people per group are read to judge a grant to one. */
-const GROUP_PEOPLE_READ = 1000;
-
 /**
  * Everybody each share reaches, as the audiences its owning organization sees, in
  * the order given. The groups are read together and each organization's roster
- * once, whatever the list holds. Another organization is always an account.
+ * once, whatever the list holds. A group is read whole: one outsider is what
+ * refuses it. Another organization is always an account.
  */
 async function audiencesOf(
     shares: readonly { orgId: string; principal: SharePrincipal }[]
@@ -209,8 +207,7 @@ async function audiencesOf(
             ? []
             : await prisma.groupMember.findMany({
                   where: { groupId: { in: groupIds } },
-                  select: { groupId: true, userId: true },
-                  take: GROUP_PEOPLE_READ * groupIds.length
+                  select: { groupId: true, userId: true }
               });
     const peopleOf = new Map<string, string[]>(groupIds.map((id) => [id, []]));
     for (const row of members) peopleOf.get(row.groupId)?.push(row.userId);

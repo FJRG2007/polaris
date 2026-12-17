@@ -57,8 +57,18 @@ const orgFindUnique = vi.fn(
     async (_args: unknown) => null as { id: string; name: string; slug: string } | null
 );
 
-vi.mock("@polaris/db", () => ({
-    prisma: {
+vi.mock("@polaris/db", () => {
+    const prisma = {
+        // What a failed transaction changed is put back, as the database does.
+        $transaction: async (run: (tx: unknown) => Promise<unknown>) => {
+            const before = state.invites.map((row) => ({ ...row }));
+            try {
+                return await run(prisma);
+            } catch (error) {
+                state.invites = before;
+                throw error;
+            }
+        },
         user: { findUnique: async () => state.primary },
         userEmail: { findMany: async () => state.alternates },
         storageConnection: {
@@ -68,13 +78,20 @@ vi.mock("@polaris/db", () => ({
         driveInvite: {
             findUnique: async ({ where }: { where: { id: string } }) =>
                 state.invites.find((row) => row.id === where.id) ?? null,
-            findMany: async (args: { where: { email?: { in: string[] } }; take?: number }) =>
-                state.invites.filter(
-                    (row) =>
-                        (args.where.email ? args.where.email.in.includes(row.email) : true) &&
-                        row.claimedAt === null &&
-                        row.lapsesAt.getTime() > Date.now()
-                ),
+            findMany: async (args: {
+                where: { id?: string; email?: { in: string[] } };
+                take?: number;
+            }) =>
+                state.invites
+                    .filter(
+                        (row) =>
+                            (args.where.id === undefined || row.id === args.where.id) &&
+                            (args.where.email ? args.where.email.in.includes(row.email) : true) &&
+                            row.claimedAt === null &&
+                            row.lapsesAt.getTime() > Date.now()
+                    )
+                    .slice(0, args.take)
+                    .map((row) => ({ ...row })),
             updateMany: async ({
                 where,
                 data
@@ -91,14 +108,25 @@ vi.mock("@polaris/db", () => ({
                 if (row) Object.assign(row, data);
                 return { count: row ? 1 : 0 };
             },
+            deleteMany: async ({ where }: { where: Partial<Invite> }) => {
+                const before = state.invites.length;
+                state.invites = state.invites.filter(
+                    (one) =>
+                        !Object.entries(where).every(
+                            ([key, value]) => one[key as keyof Invite] === value
+                        )
+                );
+                return { count: before - state.invites.length };
+            },
             upsert: async ({ create }: { create: Omit<Invite, "id"> }) => ({
                 id: "invite-1",
                 ...create
             })
         },
         organization: { findMany: orgFindMany, findUnique: orgFindUnique }
-    }
-}));
+    };
+    return { prisma };
+});
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.test" }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit }));
 vi.mock("@/lib/drive-acl-service", async () => {
@@ -121,7 +149,7 @@ vi.mock("@/lib/external-sharing", async (original) => {
     return { ...real, rosterOrgIds: async () => state.roster };
 });
 
-const { claimDriveInvites, inviteByEmail, inviteLanding, listItemInvites } =
+const { claimDriveInvites, inviteByEmail, inviteLanding, listItemInvites, revokeInvite } =
     await import("../../src/lib/drive-invites");
 const { findShareOrgs } = await import("../../src/lib/org-share-search");
 const { SharingBlockedError } = await import("../../src/lib/external-sharing");
@@ -205,6 +233,63 @@ describe("claiming an invitation", () => {
         };
         expect(await claimDriveInvites(ANA)).toBe(0);
         expect(setDriveAcl).not.toHaveBeenCalled();
+    });
+
+    it("grants nothing from a version its sender replaced while it was being claimed", async () => {
+        state.primary.emailVerified = true;
+        state.beforeTake = () => {
+            state.invites[0]!.actions = JSON.stringify(["read"]);
+        };
+        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(setDriveAcl).not.toHaveBeenCalled();
+        expect(state.invites[0]!.claimedAt).toBeNull();
+        state.beforeTake = () => undefined;
+        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(setDriveAcl).toHaveBeenCalledWith(expect.objectContaining({ actions: ["read"] }));
+    });
+
+    it("can be claimed again when the share could not be written", async () => {
+        state.primary.emailVerified = true;
+        vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+        setDriveAcl.mockRejectedValueOnce(new Error("the database went away"));
+        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(state.invites[0]!.claimedAt).toBeNull();
+        expect(await claimDriveInvites(ANA)).toBe(1);
+    });
+
+    it("claims the one whose link was opened behind any number of refused ones", async () => {
+        const opened = "33333333-3333-4333-8333-333333333333";
+        state.primary.emailVerified = true;
+        state.invites = [
+            ...Array.from({ length: 60 }, (_, index) => invite({ id: `old-${index}` })),
+            invite({ id: opened, path: "newest" })
+        ];
+        setDriveAcl.mockImplementation(async (input) => {
+            if ((input as { path: string }).path !== "newest")
+                throw new SharingBlockedError("members", "account");
+        });
+        try {
+            expect(await claimDriveInvites(ANA)).toBe(0);
+            expect(await claimDriveInvites(ANA, opened)).toBe(1);
+        } finally {
+            setDriveAcl.mockImplementation(async () => undefined);
+        }
+    });
+
+    it("never claims an opened invitation that is for somebody else", async () => {
+        const opened = "33333333-3333-4333-8333-333333333333";
+        state.primary.emailVerified = true;
+        state.invites = [invite({ id: opened, email: "ben@example.com" })];
+        expect(await claimDriveInvites(ANA, opened)).toBe(0);
+        expect(setDriveAcl).not.toHaveBeenCalled();
+    });
+
+    it("is not reported as withdrawn once it became a share", async () => {
+        expect(await revokeInvite(ORG_A, "invite-1")).toBe(true);
+        state.primary.emailVerified = true;
+        state.invites = [invite()];
+        await claimDriveInvites(ANA);
+        expect(await revokeInvite(ORG_A, "invite-1")).toBe(false);
     });
 
     it("ignores one that has lapsed", async () => {
@@ -401,6 +486,19 @@ describe("finding an organization", () => {
         orgFindUnique.mockClear();
         expect(await findShareOrgs(ANA, "beta")).toEqual([]);
         expect(orgFindUnique).not.toHaveBeenCalled();
+    });
+
+    it("offers the exact handle even when the searcher's own fill the list", async () => {
+        state.roster = [ORG_A];
+        orgFindMany.mockResolvedValue(
+            Array.from({ length: 20 }, (_, index) => ({
+                id: `own-${index}`,
+                name: `Acme ${index}`,
+                slug: `acme-${index}`
+            }))
+        );
+        orgFindUnique.mockResolvedValue({ id: ORG_B, name: "Acme", slug: "acme" });
+        expect((await findShareOrgs(ANA, "acme"))[0]?.id).toBe(ORG_B);
     });
 
     it("returns only the id, the name and the handle", async () => {
