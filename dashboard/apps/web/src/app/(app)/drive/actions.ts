@@ -475,8 +475,15 @@ export async function mkdirAction(
         };
     }
     try {
-        await driver.mkdir(target);
+        await claimFolderName(driver, target, "fail");
     } catch (caught) {
+        if (caught instanceof NameConflictError) {
+            return {
+                error: (await getTranslations("drive"))("errors.nameTaken", {
+                    name: caught.clash.existingName
+                })
+            };
+        }
         return {
             error: await driveErrorMessage(
                 caught,

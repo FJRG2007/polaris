@@ -163,14 +163,37 @@ interface DriveGrant {
     note?: string | null;
 }
 
+/** The transaction a grant is written in. */
+type GrantTx = Pick<typeof prisma, "driveAcl" | "$executeRaw">;
+
 /**
- * Create or replace a grant for one (path, principal) pair on a connection. `db` is
+ * Hold one (connection, path, principal) until the transaction ends. Every write
+ * of a grant takes it, so a rule read after it is the rule that gets replaced.
+ */
+export async function lockDriveGrant(
+    tx: GrantTx,
+    grant: {
+        readonly connectionId: string;
+        readonly path: string;
+        readonly principalType: string;
+        readonly principalId: string;
+    }
+): Promise<void> {
+    const key = [
+        "polaris.drive.acl",
+        grant.connectionId,
+        grant.principalType,
+        grant.principalId,
+        normalizeRelPath(grant.path)
+    ].join(":");
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+}
+
+/**
+ * Create or replace a grant for one (path, principal) pair on a connection. `tx` is
  * the transaction it is written in, when it has to stand or fall with another row.
  */
-export async function setDriveAcl(
-    input: DriveGrant,
-    db: Pick<typeof prisma, "driveAcl"> = prisma
-): Promise<void> {
+export async function setDriveAcl(input: DriveGrant, tx?: GrantTx): Promise<void> {
     const path = normalizeRelPath(input.path);
     const actions = input.actions.filter((action) =>
         (DRIVE_ACTIONS as readonly string[]).includes(action)
@@ -191,8 +214,16 @@ export async function setDriveAcl(
             id: input.principalId
         });
     }
-    const note = input.note?.trim() || null;
+    const note = input.note === undefined ? undefined : input.note?.trim() || null;
     if (note && note.length > DRIVE_GRANT_NOTE_MAX) throw new Error("That note is too long");
+    const write = (db: GrantTx) => writeGrantRow(db, { ...input, path, actions, note });
+    await (tx ? write(tx) : prisma.$transaction(write));
+}
+
+/** Write a checked grant over whatever row holds its key. */
+async function writeGrantRow(db: GrantTx, input: DriveGrant): Promise<void> {
+    const { path, actions } = input;
+    await lockDriveGrant(db, input);
     // One grant per (connection, path, principal): replace any existing row rather
     // than stacking duplicates that would be confusing to reason about.
     const existing = await db.driveAcl.findFirst({
@@ -224,7 +255,7 @@ export async function setDriveAcl(
         // a folder from a screen that never asked about the date must not turn a
         // share given until Friday into one that never lapses.
         expiresAt: input.expiresAt === undefined ? standing : input.expiresAt,
-        note: input.note === undefined ? (existing?.note ?? null) : note
+        note: input.note === undefined ? (existing?.note ?? null) : input.note
     };
     if (existing) {
         await db.driveAcl.update({ where: { id: existing.id }, data });
@@ -235,7 +266,15 @@ export async function setDriveAcl(
 
 /** Remove an ACL grant, scoped to its connection. */
 export async function removeDriveAcl(connectionId: string, aclId: string): Promise<void> {
-    await prisma.driveAcl.deleteMany({ where: { id: aclId, connectionId } });
+    await prisma.$transaction(async (tx) => {
+        const row = await tx.driveAcl.findFirst({
+            where: { id: aclId, connectionId },
+            select: { path: true, principalType: true, principalId: true }
+        });
+        if (!row) return;
+        await lockDriveGrant(tx, { connectionId, ...row });
+        await tx.driveAcl.deleteMany({ where: { id: aclId, connectionId } });
+    });
 }
 
 /**

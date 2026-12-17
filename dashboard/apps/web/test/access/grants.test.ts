@@ -89,7 +89,7 @@ vi.mock("@polaris/db", () => ({
 vi.mock("@/lib/orgs/org-service", () => ({ teamIdsFor: async () => teams }));
 // What the owning organization's sharing level does has its own tests.
 vi.mock("@/lib/external-sharing", () => ({
-    assertOrgPrincipalAllowed: async () => undefined,
+    assertOrgPrincipalsAllowed: async () => undefined,
     assertOrgLinkAllowed: async () => undefined,
     linkStillAllowed: async () => true,
     orgSharingLevel: async () => "anyone",

@@ -189,50 +189,85 @@ export async function assertShareAllowed(
 }
 
 /**
- * Everybody each share reaches, as the audiences its owning organization sees, in
- * the order given. The groups are read together and each organization's roster
- * once, whatever the list holds. A group is read whole: one outsider is what
- * refuses it. Another organization is always an account.
+ * The furthest-out audience each of these groups reaches, measured from one
+ * organization: an account once anybody in it is off the roster, else a guest
+ * once anybody is one. A group of members only, or of nobody, is left out.
+ */
+async function groupAudiences(
+    orgId: string,
+    groupIds: readonly string[]
+): Promise<Map<string, SharingAudience>> {
+    if (groupIds.length === 0) return new Map();
+    const id = { in: [...new Set(groupIds)] };
+    const ownedOrgs = { none: { id: orgId } };
+    const [outside, guests] = await Promise.all([
+        prisma.group.findMany({
+            where: {
+                id,
+                members: {
+                    some: {
+                        user: { ownedOrgs, orgMemberships: { none: { orgId, suspendedAt: null } } }
+                    }
+                }
+            },
+            select: { id: true }
+        }),
+        prisma.group.findMany({
+            where: {
+                id,
+                members: {
+                    some: {
+                        user: {
+                            ownedOrgs,
+                            orgMemberships: { some: { orgId, suspendedAt: null, restricted: true } }
+                        }
+                    }
+                }
+            },
+            select: { id: true }
+        })
+    ]);
+    return new Map<string, SharingAudience>([
+        ...guests.map((group) => [group.id, "guest"] as const),
+        ...outside.map((group) => [group.id, "account"] as const)
+    ]);
+}
+
+/**
+ * Who each share reaches, as the audiences its owning organization sees, in the
+ * order given. Each organization's roster and groups are asked once, whatever the
+ * list holds. A group counts as the furthest-out person in it: one outsider is
+ * what refuses it. Another organization is always an account.
  */
 async function audiencesOf(
     shares: readonly { orgId: string; principal: SharePrincipal }[]
 ): Promise<SharingAudience[][]> {
-    const groupIds = [
-        ...new Set(
-            shares.flatMap(({ principal }) => (principal.type === "group" ? [principal.id] : []))
-        )
-    ];
-    const members =
-        groupIds.length === 0
-            ? []
-            : await prisma.groupMember.findMany({
-                  where: { groupId: { in: groupIds } },
-                  select: { groupId: true, userId: true }
-              });
-    const peopleOf = new Map<string, string[]>(groupIds.map((id) => [id, []]));
-    for (const row of members) peopleOf.get(row.groupId)?.push(row.userId);
-    const named = (principal: SharePrincipal): readonly string[] =>
-        principal.type === "user"
-            ? [principal.id]
-            : principal.type === "group"
-              ? (peopleOf.get(principal.id) ?? [])
-              : [];
-    const asked = new Map<string, string[]>();
+    const asked = new Map<string, { user: string[]; group: string[] }>();
     for (const { orgId, principal } of shares) {
-        asked.set(orgId, [...(asked.get(orgId) ?? []), ...named(principal)]);
+        const ids = asked.get(orgId) ?? { user: [], group: [] };
+        asked.set(orgId, ids);
+        if (principal.type !== "org") ids[principal.type].push(principal.id);
     }
-    const rosters = new Map(
+    const reads = new Map(
         await Promise.all(
-            [...asked].map(async ([orgId, ids]) => [orgId, await standingsIn(orgId, ids)] as const)
+            [...asked].map(async ([orgId, ids]) => {
+                const [people, groups] = await Promise.all([
+                    standingsIn(orgId, ids.user),
+                    groupAudiences(orgId, ids.group)
+                ]);
+                return [orgId, { people, groups }] as const;
+            })
         )
     );
-    return shares.map(({ orgId, principal }) =>
-        principal.type === "org"
-            ? [principal.id === orgId ? "member" : "account"]
-            : named(principal).map((id) =>
-                  audienceOfStanding(rosters.get(orgId)?.get(id) ?? "outside")
-              )
-    );
+    return shares.map(({ orgId, principal }) => {
+        if (principal.type === "org") return [principal.id === orgId ? "member" : "account"];
+        const read = reads.get(orgId);
+        if (principal.type === "user") {
+            return [audienceOfStanding(read?.people.get(principal.id) ?? "outside")];
+        }
+        const furthest = read?.groups.get(principal.id);
+        return furthest ? [furthest] : [];
+    });
 }
 
 /**
@@ -298,14 +333,34 @@ export async function judgeRecipients(
     }));
 }
 
-/** Throws when the principal a grant names is refused by the owning org's level. */
+/** Throws the first refusal among these recipients, if the governor has one. */
+async function assertAllAllowed(
+    governor: SharingGovernor | null,
+    principals: readonly SharePrincipal[]
+): Promise<void> {
+    if (!governor) return;
+    const blocked = await blockedAudiences(
+        principals.map((principal) => ({ governor, principal }))
+    );
+    const refused = blocked.find((audience) => audience !== null);
+    if (refused) throw new SharingBlockedError(governor.level, refused);
+}
+
+/** Throws when any of these recipients is refused by the level of the
+ *  organization that owns the connection. */
+export async function assertPrincipalsAllowed(
+    connectionId: string,
+    principals: readonly SharePrincipal[]
+): Promise<void> {
+    await assertAllAllowed(await connectionGovernor(connectionId), principals);
+}
+
+/** `assertPrincipalsAllowed` for the one principal a grant names. */
 export async function assertPrincipalAllowed(
     connectionId: string,
     principal: SharePrincipal
 ): Promise<void> {
-    const governor = await connectionGovernor(connectionId);
-    const refused = await blockedAudience(governor, principal);
-    if (governor && refused) throw new SharingBlockedError(governor.level, refused);
+    await assertPrincipalsAllowed(connectionId, [principal]);
 }
 
 /**
@@ -426,15 +481,15 @@ export async function orgGovernor(
     return orgId ? { orgId, level: await orgSharingLevel(orgId) } : null;
 }
 
-/** Refuse a grant to this person, group or organization on something the owning
- *  organization owns, when its level does not let that recipient through. */
-export async function assertOrgPrincipalAllowed(
+/** Refuse a list of grants on something the owning organization owns, when its
+ *  level does not let one of the recipients through. The level and the roster are
+ *  read once for the whole list. */
+export async function assertOrgPrincipalsAllowed(
     orgId: string | null | undefined,
-    principal: SharePrincipal
+    principals: readonly SharePrincipal[]
 ): Promise<void> {
-    const governor = await orgGovernor(orgId);
-    const refused = await blockedAudience(governor, principal);
-    if (governor && refused) throw new SharingBlockedError(governor.level, refused);
+    if (principals.length === 0) return;
+    await assertAllAllowed(await orgGovernor(orgId), principals);
 }
 
 /** Refuse a link on something the owning organization owns, when its level does

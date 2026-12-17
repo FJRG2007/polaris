@@ -192,7 +192,7 @@ export async function listSharedWithMe(userId: string): Promise<SharedItem[]> {
             // Your own things are not shared with you. This happens for real: a
             // rule written on your own storage naming you, and an administrator
             // handing themselves a grant they already had.
-            connection: { ownerId: { not: userId } }
+            connection: { OR: [{ ownerId: null }, { ownerId: { not: userId } }] }
         },
         orderBy: { createdAt: "desc" },
         select: GRANT_SELECT

@@ -29,9 +29,16 @@ const ROLE_LABELS = {
     custom: "roles.custom"
 } as const satisfies Record<DriveShareRole | "custom", NamespaceKey<"drive">>;
 
-export function SharedItemsView({ withMe, byMe }: { withMe: SharedItem[]; byMe: SharedItem[] }) {
+export function SharedItemsView({
+    withMe,
+    byMe
+}: {
+    withMe: SharedItem[];
+    /** Null when the list is narrowed to one organization: that section is left out. */
+    byMe: SharedItem[] | null;
+}) {
     const t = useTranslations("drive");
-    const [given, setGiven] = useState(byMe);
+    const [given, setGiven] = useState(byMe ?? []);
     const [busy, setBusy] = useState<string | null>(null);
     const [confirm, confirmDialog] = useConfirm();
 
@@ -56,11 +63,11 @@ export function SharedItemsView({ withMe, byMe }: { withMe: SharedItem[]; byMe: 
         <div className="flex flex-col gap-6">
             {confirmDialog}
             <section className="flex flex-col gap-2">
-                <h2 className="text-sm font-medium">{t("sharedItems.sharedWithMe")}</h2>
+                {byMe && <h2 className="text-sm font-medium">{t("sharedItems.sharedWithMe")}</h2>}
                 {withMe.length === 0 ? (
                     <Empty
                         icon={<Share2 className="size-4" />}
-                        line="Nothing yet. When somebody shares a file or folder with you, it appears here."
+                        line={t("sharedItems.noneWithMe")}
                     />
                 ) : (
                     <ul className="flex flex-col gap-2">
@@ -76,38 +83,42 @@ export function SharedItemsView({ withMe, byMe }: { withMe: SharedItem[]; byMe: 
                 )}
             </section>
 
-            <section className="flex flex-col gap-2">
-                <h2 className="text-sm font-medium">{t("sharedItems.sharedByMe")}</h2>
-                {given.length === 0 ? (
-                    <Empty
-                        icon={<Share2 className="size-4" />}
-                        line="Nothing yet. Right-click a file or folder in your Drive and choose Share with people."
-                    />
-                ) : (
-                    <ul className="flex flex-col gap-2">
-                        {given.map((item) => (
-                            <ItemRow
-                                key={item.id}
-                                item={item}
-                                person={item.recipient ?? item.owner}
-                                label={t("sharedItems.with")}
-                                action={
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        disabled={busy === item.id}
-                                        title={t("sharedItems.stopSharing")}
-                                        aria-label={t("sharedItems.stopNamed", { name: item.name })}
-                                        onClick={() => void stop(item)}
-                                    >
-                                        <Trash2 className="size-4" />
-                                    </Button>
-                                }
-                            />
-                        ))}
-                    </ul>
-                )}
-            </section>
+            {byMe && (
+                <section className="flex flex-col gap-2">
+                    <h2 className="text-sm font-medium">{t("sharedItems.sharedByMe")}</h2>
+                    {given.length === 0 ? (
+                        <Empty
+                            icon={<Share2 className="size-4" />}
+                            line={t("sharedItems.noneByMe")}
+                        />
+                    ) : (
+                        <ul className="flex flex-col gap-2">
+                            {given.map((item) => (
+                                <ItemRow
+                                    key={item.id}
+                                    item={item}
+                                    person={item.recipient ?? item.owner}
+                                    label={t("sharedItems.with")}
+                                    action={
+                                        <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            disabled={busy === item.id}
+                                            title={t("sharedItems.stopSharing")}
+                                            aria-label={t("sharedItems.stopNamed", {
+                                                name: item.name
+                                            })}
+                                            onClick={() => void stop(item)}
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </Button>
+                                    }
+                                />
+                            ))}
+                        </ul>
+                    )}
+                </section>
+            )}
         </div>
     );
 }

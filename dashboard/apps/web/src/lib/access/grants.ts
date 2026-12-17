@@ -930,11 +930,12 @@ async function assertGrantsAllowed(
     inputs: readonly core.AccessGrantInput[]
 ): Promise<void> {
     if (!orgId) return;
-    for (const input of inputs) {
-        if (input.principalType === "user") {
-            await sharing.assertOrgPrincipalAllowed(orgId, { type: "user", id: input.principalId });
-        }
-    }
+    await sharing.assertOrgPrincipalsAllowed(
+        orgId,
+        inputs.flatMap((input) =>
+            input.principalType === "user" ? [{ type: "user" as const, id: input.principalId }] : []
+        )
+    );
 }
 
 /**

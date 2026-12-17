@@ -826,7 +826,8 @@
         },
         "shared": {
             "title": "En común",
-            "description": "Lo que otros han compartido contigo y lo que tú has compartido con ellos."
+            "description": "Lo que otros han compartido contigo y lo que tú has compartido con ellos.",
+            "showAll": "Ver todo lo compartido"
         },
         "sharedLinks": {
             "title": "Enlaces",
@@ -1158,6 +1159,8 @@
         "sharedWithMe": "Conmigo",
         "from": "De",
         "sharedByMe": "Por mí",
+        "noneWithMe": "Todavía nada. Lo que alguien comparta contigo aparecerá aquí.",
+        "noneByMe": "Todavía nada. Haz clic derecho en un archivo o carpeta de tu Drive y elige Compartir con personas.",
         "with": "Con",
         "stopTitle": "¿Dejar de compartir {name}?",
         "stopBody": "{name} ya no podrá abrirlo.",

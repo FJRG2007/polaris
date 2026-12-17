@@ -54,9 +54,46 @@ const state = {
 };
 const aclCreate = vi.fn(async () => ({}));
 const aclFindFirst = vi.fn(async () => null);
-const groupFindMany = vi.fn(async ({ where }: { where: { groupId: { in: string[] } } }) =>
-    state.groupMembers.filter((row) => where.groupId.in.includes(row.groupId))
-);
+interface RosterFilter {
+    orgId: string;
+    suspendedAt: null;
+    restricted?: boolean;
+}
+interface GroupQuery {
+    where: {
+        id: { in: string[] };
+        members: {
+            some: {
+                user: {
+                    ownedOrgs: { none: { id: string } };
+                    orgMemberships: { none?: RosterFilter; some?: RosterFilter };
+                };
+            };
+        };
+    };
+}
+const groupFindMany = vi.fn(async ({ where }: GroupQuery) => {
+    const { ownedOrgs, orgMemberships } = where.members.some.user;
+    const onRoster = (userId: string, filter: RosterFilter) =>
+        state.members.some(
+            (row) =>
+                row.userId === userId &&
+                row.orgId === filter.orgId &&
+                row.suspendedAt === null &&
+                (filter.restricted === undefined || row.restricted === filter.restricted)
+        );
+    return where.id.in
+        .filter((id) =>
+            state.groupMembers.some(
+                (row) =>
+                    row.groupId === id &&
+                    OWNERS[ownedOrgs.none.id] !== row.userId &&
+                    (!orgMemberships.none || !onRoster(row.userId, orgMemberships.none)) &&
+                    (!orgMemberships.some || onRoster(row.userId, orgMemberships.some))
+            )
+        )
+        .map((id) => ({ id }));
+});
 const rosterRead = vi.fn();
 
 const OWNERS: Record<string, string> = {
@@ -85,9 +122,10 @@ function matches(row: Acl, where: Record<string, unknown>): boolean {
     return true;
 }
 
-vi.mock("@polaris/db", () => ({
-    VISIBLE_USER: { bannedAt: null, disabledAt: null },
-    prisma: {
+vi.mock("@polaris/db", () => {
+    const prisma = {
+        $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(prisma),
+        $executeRaw: async () => 1,
         user: { findUnique: async () => ({ isAdmin: false, id: "x" }) },
         storageConnection: {
             findUnique: async ({ where }: { where: { id: string } }) =>
@@ -133,9 +171,6 @@ vi.mock("@polaris/db", () => ({
                     )
                     .map((row) => ({ orgId: row.orgId }))
         },
-        groupMember: {
-            findMany: groupFindMany
-        },
         driveAcl: {
             findMany: async ({ where }: { where: Record<string, unknown> }) =>
                 state.acls
@@ -148,20 +183,24 @@ vi.mock("@polaris/db", () => ({
             create: aclCreate,
             update: vi.fn(async () => ({}))
         },
-        group: { findUnique: async () => ({ id: GROUP }) }
-    }
-}));
+        group: { findUnique: async () => ({ id: GROUP }), findMany: groupFindMany }
+    };
+    return { VISIBLE_USER: { bannedAt: null, disabledAt: null }, prisma };
+});
 vi.mock("@polaris/auth", () => ({
     getUserGroupIds: async (userId: string) => state.groups.get(userId) ?? [],
     resolvePrincipalPolicyStatements: async () => state.policies
 }));
 
-const { driveDecider, grantedConnectionIds, setDriveAcl } = await import(
-    "../../src/lib/drive-acl-service"
-);
-const { blockedAudiences, judgeRecipients, SharingBlockedError, standingIn } = await import(
-    "../../src/lib/external-sharing"
-);
+const { driveDecider, grantedConnectionIds, setDriveAcl } =
+    await import("../../src/lib/drive-acl-service");
+const {
+    assertOrgPrincipalsAllowed,
+    blockedAudiences,
+    judgeRecipients,
+    SharingBlockedError,
+    standingIn
+} = await import("../../src/lib/external-sharing");
 
 const ROLES = {
     viewer: ["read", "download"],
@@ -494,7 +533,7 @@ describe("judging a whole list of shares", () => {
         ]);
         expect(blocked).toEqual([null, "guest", null, "account", "account", null, "account"]);
         expect(rosterRead).toHaveBeenCalledTimes(1);
-        expect(groupFindMany).toHaveBeenCalledTimes(1);
+        expect(groupFindMany).toHaveBeenCalledTimes(2);
     });
 
     it("reads nothing for a level that lets every account through", async () => {
@@ -507,6 +546,29 @@ describe("judging a whole list of shares", () => {
         ).toEqual([null, null]);
         expect(rosterRead).not.toHaveBeenCalled();
         expect(groupFindMany).not.toHaveBeenCalled();
+    });
+
+    it("judges a group by the furthest-out person in it", async () => {
+        const reached = async (...userIds: string[]) => {
+            state.groupMembers = userIds.map((userId) => ({ groupId: GROUP, userId }));
+            return (await judgeRecipients(at("members"), [group]))[0];
+        };
+        expect(await reached()).toEqual({ outside: false, blocked: null });
+        expect(await reached(OWNER, MEMBER)).toEqual({ outside: false, blocked: null });
+        expect(await reached(MEMBER, GUEST)).toEqual({ outside: true, blocked: "guest" });
+        expect(await reached(GUEST, STRANGER)).toEqual({ outside: true, blocked: "account" });
+        expect(await reached(MEMBER, SUSPENDED)).toEqual({ outside: true, blocked: "account" });
+    });
+
+    it("checks a whole list of grants with one roster read", async () => {
+        state.level = "members";
+        await assertOrgPrincipalsAllowed(ORG_A, [user(OWNER), user(MEMBER)]);
+        // The level, then the roster.
+        expect(rosterRead).toHaveBeenCalledTimes(2);
+        await expect(
+            assertOrgPrincipalsAllowed(ORG_A, [user(MEMBER), user(GUEST), user(STRANGER)])
+        ).rejects.toBeInstanceOf(SharingBlockedError);
+        expect(rosterRead).toHaveBeenCalledTimes(4);
     });
 
     it("says who is outside the organization whatever the level, and who it refuses", async () => {

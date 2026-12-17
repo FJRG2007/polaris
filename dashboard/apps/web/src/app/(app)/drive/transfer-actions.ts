@@ -22,6 +22,8 @@ import { findPeople } from "@/lib/people-search";
 import { normalizeRelPath } from "@polaris/core";
 import { recordAudit } from "@/lib/audit-service";
 import * as transfers from "@/lib/drive-transfer-service";
+import { SharingBlockedError } from "@/lib/external-sharing";
+import { sharingRefusal } from "@/lib/external-sharing-message";
 import { listMyOrgs, orgCan, resolveOrgAccess } from "@/lib/orgs/org-service";
 
 /** What a person is allowed to say. A note is a sentence beside the offer, not a
@@ -121,6 +123,8 @@ export async function sendTransferAction(
         revalidatePath("/drive");
         return { sent: made.length };
     } catch (caught) {
+        const blocked = await sharingRefusal(caught);
+        if (blocked) return { error: blocked };
         return await refusal(caught);
     }
 }
@@ -160,6 +164,9 @@ export async function acceptTransferAction(
         revalidatePath("/drive");
         return { path: landed.path };
     } catch (caught) {
+        if (caught instanceof SharingBlockedError) {
+            return { error: (await getTranslations("drive"))("sharedItems.blockedTitle") };
+        }
         return await refusal(caught);
     }
 }

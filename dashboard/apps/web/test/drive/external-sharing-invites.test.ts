@@ -45,6 +45,7 @@ const state = {
     } | null,
     invites: [] as Invite[],
     beforeTake: () => undefined as void,
+    whileLocking: () => undefined as void,
     policy: { usernameExact: true } as Record<string, boolean>,
     roster: [] as string[]
 };
@@ -132,6 +133,7 @@ vi.mock("@/lib/audit-service", () => ({ recordAudit }));
 vi.mock("@/lib/drive-acl-service", async () => {
     const { SharingBlockedError } = await import("../../src/lib/external-sharing");
     return {
+        lockDriveGrant: async () => state.whileLocking(),
         setDriveAcl: async (input: unknown) => {
             if (state.level !== "anyone" && state.level !== "guests") {
                 throw new SharingBlockedError(state.level as "members", "account");
@@ -179,6 +181,7 @@ beforeEach(() => {
     state.rule = null;
     state.invites = [invite()];
     state.beforeTake = () => undefined;
+    state.whileLocking = () => undefined;
     state.policy = { usernameExact: true };
     state.roster = [];
     orgFindMany.mockResolvedValue([]);
@@ -327,6 +330,25 @@ describe("claiming onto an item the person already has a rule on", () => {
         expect(await claimDriveInvites(ANA)).toBe(0);
         expect(setDriveAcl).not.toHaveBeenCalled();
         expect(state.invites[0]!.claimedAt).toBeNull();
+    });
+
+    it("obeys a deny written while it was being claimed", async () => {
+        state.rule = { effect: "allow", actions: '["read"]', expiresAt: null, note: null };
+        state.whileLocking = () => {
+            state.rule = { effect: "deny", actions: '["read"]', expiresAt: null, note: null };
+        };
+        expect(await claimDriveInvites(ANA)).toBe(0);
+        expect(setDriveAcl).not.toHaveBeenCalled();
+        expect(state.invites[0]!.claimedAt).toBeNull();
+    });
+
+    it("does not bring back a share taken away while it was being claimed", async () => {
+        state.rule = { effect: "allow", actions: '["write"]', expiresAt: null, note: null };
+        state.whileLocking = () => {
+            state.rule = null;
+        };
+        expect(await claimDriveInvites(ANA)).toBe(1);
+        expect(written().actions).toEqual(["read", "download"]);
     });
 
     it("never takes an action away or brings the end date closer", async () => {

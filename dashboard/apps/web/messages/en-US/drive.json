@@ -826,7 +826,8 @@
         },
         "shared": {
             "title": "Shared",
-            "description": "What people have shared with you, and what you have shared with them."
+            "description": "What people have shared with you, and what you have shared with them.",
+            "showAll": "Show everything shared"
         },
         "sharedLinks": {
             "title": "Shared links",
@@ -1158,6 +1159,8 @@
         "sharedWithMe": "Shared with me",
         "from": "From",
         "sharedByMe": "Shared by me",
+        "noneWithMe": "Nothing yet. When somebody shares a file or folder with you, it appears here.",
+        "noneByMe": "Nothing yet. Right-click a file or folder in your Drive and choose Share with people.",
         "with": "With",
         "stopTitle": "Stop sharing {name}?",
         "stopBody": "{name} will no longer be able to open it.",

@@ -9,6 +9,7 @@
  * invisible until you go and look at the rules on the storage it lives on.
  */
 
+import Link from "next/link";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { SharedItemsView } from "./shared-items-view";
@@ -22,9 +23,10 @@ export default async function DriveSharedPage({
 }: {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-    const { org } = await searchParams;
-    // From an organization's own shelf: only what was shared with that one.
-    const forOrg = typeof org === "string" && /^[0-9a-f-]{36}$/i.test(org) ? org : null;
+    const { org: asked } = await searchParams;
+    // From an organization's own shelf: only what was shared with that one, or the
+    // whole list when nothing was.
+    const forOrg = typeof asked === "string" && /^[0-9a-f-]{36}$/i.test(asked) ? asked : null;
     const t = await getTranslations("drive");
     const user = await requirePermission("drive.read");
     // An invitation to an address this account has since proved becomes a share
@@ -34,17 +36,30 @@ export default async function DriveSharedPage({
     // touched - so the page can render with its answer rather than a skeleton.
     const [withMe, byMe] = await Promise.all([listSharedWithMe(user.id), listSharedByMe(user.id)]);
 
+    const throughOrg = forOrg ? withMe.filter((item) => item.via?.id === forOrg) : [];
+    const org = throughOrg[0]?.via ?? null;
+
     return (
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
             <div>
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
-                    {t("pages.shared.title")}
+                    {org ? t("explorer.sharedWithOrg", { org: org.name }) : t("pages.shared.title")}
                 </h1>
-                <p className="text-sm text-muted-foreground">{t("pages.shared.description")}</p>
+                {org ? (
+                    <Link
+                        href="/drive/shared"
+                        className="text-sm text-muted-foreground hover:underline"
+                    >
+                        {t("pages.shared.showAll")}
+                    </Link>
+                ) : (
+                    <p className="text-sm text-muted-foreground">{t("pages.shared.description")}</p>
+                )}
             </div>
             <SharedItemsView
-                withMe={forOrg ? withMe.filter((item) => item.via?.id === forOrg) : withMe}
-                byMe={forOrg ? [] : byMe}
+                key={org?.id ?? "all"}
+                withMe={org ? throughOrg : withMe}
+                byMe={org ? null : byMe}
             />
         </div>
     );

@@ -20,7 +20,7 @@ import { isUuid } from "@/lib/uuid";
 import { prisma } from "@polaris/db";
 import { appBaseUrl } from "@/lib/domain-service";
 import { recordAudit } from "@/lib/audit-service";
-import { setDriveAcl } from "@/lib/drive-acl-service";
+import { lockDriveGrant, setDriveAcl } from "@/lib/drive-acl-service";
 import { normalizeRelPath, sharingLevelAllows, type DriveAction } from "@polaris/core";
 import { shareRoleActions, shareRoleOf, type DriveShareRole } from "@/lib/drive-sharing";
 import {
@@ -175,8 +175,13 @@ export async function inviteClaimed(connectionId: string, inviteId: string): Pro
 }
 
 /** The access rule this account already has on the invited item, while it applies. */
-async function standingRule(connectionId: string, path: string, userId: string) {
-    const row = await prisma.driveAcl.findFirst({
+async function standingRule(
+    db: Pick<typeof prisma, "driveAcl">,
+    connectionId: string,
+    path: string,
+    userId: string
+) {
+    const row = await db.driveAcl.findFirst({
         where: { connectionId, path, principalType: "user", principalId: userId },
         select: { effect: true, actions: true, expiresAt: true, note: true }
     });
@@ -232,12 +237,18 @@ export async function claimDriveInvites(userId: string, opened?: string): Promis
     const invites = [...named, ...batch.filter((one) => one.id !== named[0]?.id)];
     let claimed = 0;
     for (const invite of invites) {
-        const held = await standingRule(invite.connectionId, invite.path, userId);
-        if (held?.effect === "deny") continue;
         try {
             // Both or neither: a claim that left no share behind could never be
             // claimed again.
             const taken = await prisma.$transaction(async (tx) => {
+                await lockDriveGrant(tx, {
+                    connectionId: invite.connectionId,
+                    path: invite.path,
+                    principalType: "user",
+                    principalId: userId
+                });
+                const held = await standingRule(tx, invite.connectionId, invite.path, userId);
+                if (held?.effect === "deny") return false;
                 // Taken before it is granted: one withdrawn or replaced since it was
                 // read matches nothing here, and must not become the share it was.
                 const { count } = await tx.driveInvite.updateMany({
