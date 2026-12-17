@@ -8,7 +8,7 @@ related:
   - clients/desktop/src/main/default-browser.ts
   - clients/desktop/test/main/open-external.test.ts
   - clients/desktop/test/main/default-browser.test.ts
-  - docs/bugs/BUG-0020-desktop-links-in-mail-do-not-open.md
+  - docs/bugs/desktop-and-clients/BUG-0020-desktop-links-in-mail-do-not-open.md
 reported: 2026-11-27
 fixed: 2026-11-27
 fix_commit:

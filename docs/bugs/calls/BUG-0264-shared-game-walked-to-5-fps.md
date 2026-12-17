@@ -6,8 +6,8 @@ area: calls / screen share
 location: dashboard/apps/web/src/app/(app)/chat/call-quality.ts
 related:
   - dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts
-  - docs/bugs/BUG-0161-shared-game-freezes.md
-  - docs/bugs/BUG-0036-watched-screen-share-arrives-at-540p.md
+  - docs/bugs/calls/BUG-0161-shared-game-freezes.md
+  - docs/bugs/calls/BUG-0036-watched-screen-share-arrives-at-540p.md
 reported: 2026-12-02
 fixed: 2026-12-02
 ---

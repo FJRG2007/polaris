@@ -153,7 +153,7 @@ describe("Polar Code end to end", () => {
     it("records the agent's hook events on the session", () =>
         step("hooks", async () => {
             // The events are written on a chain behind the reply the page shows,
-            // so the last turn's may land a moment after it (docs/bugs/BUG-0283).
+            // so the last turn's may land a moment after it (docs/bugs/ci-and-releases/BUG-0283).
             const read = () =>
                 prisma.agentSessionEvent.findMany({ where: { sessionId }, select: { kind: true, subject: true, detail: true } });
             const isTool = (event: { subject: string | null; detail: string | null }) =>

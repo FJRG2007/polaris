@@ -9,8 +9,8 @@ related:
   - dashboard/apps/web/public/offline.html
   - dashboard/apps/web/src/lib/lan-hostname.ts
   - dashboard/apps/web/src/app/(app)/vault/item-icon.tsx
-  - docs/bugs/BUG-0024-integrity-flags-dynamic-route-chunks.md
-  - docs/bugs/BUG-0039-integrity-flags-previous-build-after-update.md
+  - docs/bugs/accounts-and-security/BUG-0024-integrity-flags-dynamic-route-chunks.md
+  - docs/bugs/accounts-and-security/BUG-0039-integrity-flags-previous-build-after-update.md
 reported: 2026-11-25
 fixed: 2026-11-25
 fix_commit: "3ac23e35d5"

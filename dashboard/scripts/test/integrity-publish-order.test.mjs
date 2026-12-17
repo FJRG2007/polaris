@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
  * be published after the tag: a server that updated in that window had its pages
  * checked against a build GitHub had no manifest for yet, and the new build's
  * files read as changed - the warning and the locked password fields on a server
- * serving exactly what CI built (docs/bugs/BUG-0330).
+ * serving exactly what CI built (docs/bugs/accounts-and-security/BUG-0330).
  */
 
 const workflow = readFileSync(

@@ -15,15 +15,28 @@
 //   - Reported: 2026-12-07, by the owner
 //   - Where: `path/one.ts`, `path/two.ts` (what in them)
 //
+// Reports live in a category folder (docs/bugs/<category>/BUG-NNNN-<slug>.md).
+// One still at the top level is indexed too, under the category "unsorted". The
+// category is the folder, so the row is never wrong about it. Two reports with
+// the same number fail the run (a number is taken once), except the pairs that
+// already existed when the folders were made.
+//
 // Rows already in the table are never rewritten, so a status somebody edited by
-// hand stays as written. A field the header lacks is shown as "-".
+// hand stays as written. A field the header lacks is shown as "-". The guide to
+// filing a report, between its two markers, is rewritten on every run.
 
 import * as fs from "node:fs";
 import * as url from "node:url";
 import * as path from "node:path";
 import * as process from "node:process";
 
-const ROW = /^\| (BUG-\d+) \|/;
+const ROW = /^\| \[?(BUG-\d+)\b/;
+const GUIDE_START = "<!-- bug-ledger:guide -->";
+const GUIDE_END = "<!-- /bug-ledger:guide -->";
+const UNSORTED = "unsorted";
+
+/** Numbers that two different reports already shared before the folders existed. */
+const SHARED_NUMBERS = new Set(["BUG-0379", "BUG-0380", "BUG-0393"]);
 
 /** The cell text for a header value: one line, no pipe to break the table. */
 function cell(value) {
@@ -31,25 +44,56 @@ function cell(value) {
     return text ? text.replace(/\|/g, "\\|") : "-";
 }
 
-/** The index row of one report, from its id and its Markdown source. */
-export function reportRow(id, source) {
-    const field = (name) => new RegExp(`^- ${name}:\\s*(.+)$`, "m").exec(source)?.[1];
-    const heading = /^# (.+)$/m.exec(source)?.[1] ?? "";
+/**
+ * The index row of one report, from its id, its Markdown source and its path
+ * under docs/bugs (`calls/BUG-0002-a-slug.md`).
+ */
+export function reportRow(id, source, file) {
+    const field = (...names) => {
+        for (const name of names) {
+            const value = new RegExp(`^(?:- )?(?:\\*\\*)?${name}:(?:\\*\\*)?\\s*(.+)$`, "mi").exec(source)?.[1];
+            if (value) return value;
+        }
+        return undefined;
+    };
+    const heading = /^# (.+)$/m.exec(source)?.[1] ?? field("title") ?? "";
     const title = heading.replace(new RegExp(`^${id}\\s*[:-]\\s*`), "");
     const reported = /\d{4}-\d{2}-\d{2}/.exec(field("Reported") ?? "")?.[0];
-    const where = field("Where") ?? "";
+    const where = field("Where", "location") ?? "";
     // The quoted paths, not the names quoted beside them: `a/b.ts` (`run`).
     const paths = [...where.matchAll(/`([^`]+)`/g)].map((match) => match[1]).filter((text) => /[/.]/.test(text));
     const location = paths.length ? paths.join(", ") : where;
-    return `| ${id} | ${cell(title)} | ${cell(field("Area"))} | ${cell(field("Status"))} | ${cell(location)} | ${cell(reported)} |`;
+    const category = file.includes("/") ? path.posix.dirname(file) : UNSORTED;
+    return `| [${id}](${file}) | ${cell(title)} | ${category} | ${cell(field("Area"))} | ${cell(field("Status"))} | ${cell(location)} | ${cell(reported)} |`;
+}
+
+/** The next number nobody has used, from the ids of every report. */
+function nextFree(ids) {
+    const highest = Math.max(0, ...[...ids].map((id) => Number(id.slice(4))));
+    return `BUG-${String(highest + 1).padStart(4, "0")}`;
+}
+
+/** The "how to file a report" block, from the folders in use and the ids taken. */
+export function filingGuide(folders, ids) {
+    return [
+        GUIDE_START,
+        "To file a report, add one file and nothing else:",
+        "",
+        `1. Pick the folder it belongs to: ${folders.map((folder) => `\`${folder}\``).join(", ")}. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.`,
+        `2. Name it \`docs/bugs/<folder>/BUG-NNNN-<slug>.md\` with the next free number, which is **${nextFree(ids)}** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once, and the index refuses two reports with the same one.`,
+        "3. Start it with the header the row is written from, as the entries here do.",
+        "",
+        "A new folder is for a subject with several reports, never for one. A report left at the top level is indexed under `unsorted` until somebody moves it with `git mv`.",
+        GUIDE_END
+    ].join("\n");
 }
 
 /**
- * The README with a row for every report in `reports` (id -> source) that has
- * none, added after the last row in id order. Returns the new text and the ids
- * added.
+ * The README with a row for every report in `reports` (id -> { file, source })
+ * that has none, added after the last row in id order, and the filing guide
+ * brought up to date. Returns the new text and the ids added.
  */
-export function indexLedger(readme, reports) {
+export function indexLedger(readme, reports, folders = []) {
     const lines = readme.split("\n");
     const first = lines.findIndex((line) => ROW.test(line));
     if (first < 0) throw new Error("the ledger's table has no row to extend");
@@ -58,40 +102,77 @@ export function indexLedger(readme, reports) {
     const rows = lines.slice(first, last + 1);
     const indexed = new Set(rows.map((line) => ROW.exec(line)[1]));
     const added = [...reports.keys()].filter((id) => !indexed.has(id)).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)));
-    if (!added.length) return { text: readme, added };
     // After the rows already there, which stay where they are.
-    const all = [...rows, ...added.map((id) => reportRow(id, reports.get(id)))];
-    return { text: [...lines.slice(0, first), ...all, ...lines.slice(last + 1)].join("\n"), added };
+    const all = [...rows, ...added.map((id) => reportRow(id, reports.get(id).source, reports.get(id).file))];
+    let text = [...lines.slice(0, first), ...all, ...lines.slice(last + 1)].join("\n");
+    const start = text.indexOf(GUIDE_START);
+    const end = text.indexOf(GUIDE_END);
+    if (start >= 0 && end > start) {
+        const taken = new Set([...reports.keys(), ...indexed]);
+        text = text.slice(0, start) + filingGuide(folders, taken) + text.slice(end + GUIDE_END.length);
+    }
+    return { text, added };
 }
 
 /**
- * One report per id from (file name, source) pairs. An id can have more than one
- * file - a follow-up such as `# BUG-0334 (continued): ...` - and the row comes
- * from the report itself, the file whose heading is `# BUG-0334: ...`, so a
- * follow-up that reaches main first never writes the row in its place.
+ * One report per id from (path under docs/bugs, source) pairs. An id can have
+ * more than one file - a follow-up such as `# BUG-0334 (continued): ...` - and
+ * the row comes from the report itself, so a follow-up that reaches main first
+ * never writes the row in its place. Two files that are both reports under one
+ * number throw, unless that number is one already shared.
  */
 export function collectReports(files) {
     const reports = new Map();
-    const primary = new Set();
-    for (const [name, source] of files) {
-        const id = /^(BUG-\d+)-.*\.md$/.exec(name)?.[1];
+    const owners = new Map();
+    for (const [file, source] of files) {
+        const id = /^(BUG-\d+)-.*\.md$/.exec(path.posix.basename(file))?.[1];
         if (!id) continue;
-        const isPrimary = new RegExp(`^# ${id}\\s*[:-]`, "m").test(source);
-        if (reports.has(id) && (primary.has(id) || !isPrimary)) continue;
-        reports.set(id, source);
-        if (isPrimary) primary.add(id);
+        if (new RegExp(`^# ${id}\\s*\\(continued\\)`, "m").test(source)) {
+            if (!reports.has(id)) reports.set(id, { file, source });
+            continue;
+        }
+        const taken = owners.get(id);
+        if (taken && !SHARED_NUMBERS.has(id)) {
+            throw new Error(`${id} is used by both ${taken} and ${file}: a number is taken once, so give the newer report the next free number`);
+        }
+        if (taken) continue;
+        owners.set(id, file);
+        reports.set(id, { file, source });
     }
     return reports;
 }
 
+/** Every report under `dir` as a path relative to it, and the folders that hold some. */
+function listReports(dir) {
+    const isReport = (name) => /^BUG-\d+-.*\.md$/.test(name);
+    const files = [];
+    const folders = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isFile() && isReport(entry.name)) files.push(entry.name);
+        if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+        const inside = fs.readdirSync(path.join(dir, entry.name)).filter(isReport);
+        if (inside.length) folders.push(entry.name);
+        files.push(...inside.map((name) => `${entry.name}/${name}`));
+    }
+    return { files: files.sort(), folders: folders.sort() };
+}
+
 function main() {
     const dir = process.argv[2] ?? "docs/bugs";
-    const files = fs.readdirSync(dir).filter((name) => /^BUG-\d+-.*\.md$/.test(name)).sort();
-    const reports = collectReports(files.map((name) => [name, fs.readFileSync(path.join(dir, name), "utf8")]));
+    const { files, folders } = listReports(dir);
+    const reports = collectReports(files.map((file) => [file, fs.readFileSync(path.join(dir, file), "utf8")]));
     const readmePath = path.join(dir, "README.md");
-    const { text, added } = indexLedger(fs.readFileSync(readmePath, "utf8"), reports);
-    if (added.length) fs.writeFileSync(readmePath, text);
+    const readme = fs.readFileSync(readmePath, "utf8");
+    const { text, added } = indexLedger(readme, reports, folders);
+    if (text !== readme) fs.writeFileSync(readmePath, text);
     process.stdout.write(added.join(" "));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === url.fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === url.fileURLToPath(import.meta.url)) {
+    try {
+        main();
+    } catch (error) {
+        process.stderr.write(`bug-ledger-index: ${error.message}\n`);
+        process.exit(1);
+    }
+}

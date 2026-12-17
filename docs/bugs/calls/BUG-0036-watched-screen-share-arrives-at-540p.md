@@ -8,8 +8,8 @@ related:
   - dashboard/apps/web/src/app/(app)/chat/call-layer.ts
   - dashboard/apps/web/src/app/(app)/chat/call-room-options.ts
   - dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts
-  - docs/bugs/BUG-0001-screen-share-low-quality-by-default.md
-  - docs/bugs/BUG-0026-screen-share-larger-than-4k-freezes.md
+  - docs/bugs/calls/BUG-0001-screen-share-low-quality-by-default.md
+  - docs/bugs/calls/BUG-0026-screen-share-larger-than-4k-freezes.md
 reported: 2026-11-24
 fixed: 2026-11-25
 fix_commit: "fix(calls): a shared screen keeps its sharpness when the line narrows, and the one you watch arrives at its top copy"

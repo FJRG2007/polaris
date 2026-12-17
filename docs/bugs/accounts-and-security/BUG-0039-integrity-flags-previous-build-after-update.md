@@ -9,8 +9,8 @@ related:
   - dashboard/apps/extension/src/entrypoints/background.ts
   - dashboard/apps/web/public/sw.js
   - .github/workflows/dashboard-publish.yml
-  - docs/bugs/BUG-0024-integrity-flags-dynamic-route-chunks.md
-  - docs/bugs/BUG-0038-public-domain-shown-not-secure.md
+  - docs/bugs/accounts-and-security/BUG-0024-integrity-flags-dynamic-route-chunks.md
+  - docs/bugs/dashboard/BUG-0038-public-domain-shown-not-secure.md
 reported: 2026-11-25
 fixed: 2026-11-25
 fix_commit: "fix(integrity): a page left open across an update is checked against its own build (74ac65f6b5)"

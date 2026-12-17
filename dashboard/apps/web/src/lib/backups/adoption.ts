@@ -146,7 +146,7 @@ function timestampFromName(name: string): Date | null {
  * App boundary: a one-time carry-over of rows written before backups moved
  * into this engine, keyed by the kind those rows were stored under. It runs
  * once per owner behind a marker and names no app behavior, so it stays in
- * core (docs/bugs/BUG-0231).
+ * core (docs/bugs/dashboard/BUG-0231).
  */
 async function adoptWorldPolicies(ownerId: string): Promise<number> {
     const installs = await prisma.installedApp.findMany({

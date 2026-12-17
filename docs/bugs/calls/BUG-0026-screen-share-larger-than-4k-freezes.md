@@ -7,7 +7,7 @@ location: dashboard/apps/web/src/app/(app)/chat/call-quality.ts
 related:
   - dashboard/apps/web/src/app/(app)/chat/call-media.ts
   - dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts
-  - docs/bugs/BUG-0001-screen-share-low-quality-by-default.md
+  - docs/bugs/calls/BUG-0001-screen-share-low-quality-by-default.md
 reported: 2026-11-23
 fixed: 2026-11-23
 fix_commit: "fix(calls): a screen larger than 4K goes out at 4K's worth of pixels, so it never freezes the sharer or reaches nobody"

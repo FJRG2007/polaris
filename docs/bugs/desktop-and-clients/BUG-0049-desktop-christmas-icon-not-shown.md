@@ -11,7 +11,7 @@ related:
   - clients/desktop/test/main/app-icon.test.ts
   - clients/desktop/test/main/served-icon.test.ts
   - clients/desktop/test/main/shortcut-icon.test.ts
-  - docs/bugs/BUG-0034-desktop-christmas-logo-does-not-load.md
+  - docs/bugs/desktop-and-clients/BUG-0034-desktop-christmas-logo-does-not-load.md
 reported: 2026-11-26
 fixed: 2026-11-26
 fix_commit: "fix(desktop): the taskbar button and the shortcuts wear the season, read from the Polaris itself"

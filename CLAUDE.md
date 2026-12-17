@@ -437,7 +437,7 @@ narrow width, a larger text size, zoom or a longer translation the buttons run
 past the dialog's edge and under whatever sits beside them. The share dialog's
 Cancel/Share row and its Copy link/History group did exactly that, and the
 group's own `min-w-0` let it shrink below its buttons' width on top of it
-(`docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`).
+(`docs/bugs/dashboard/BUG-0380-dialog-footer-buttons-spill.md`).
 
 - **Every row of buttons wraps.** An end-aligned row whose first child is a
   button, or a spread footer ruled off with `border-t` that opens with a

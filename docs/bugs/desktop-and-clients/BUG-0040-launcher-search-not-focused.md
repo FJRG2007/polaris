@@ -12,7 +12,7 @@ related:
   - dashboard/apps/web/test/search/palette-host-window.test.tsx
   - clients/desktop/test/main/window-front.test.ts
   - clients/desktop/test/main/launcher-warm.test.ts
-  - docs/bugs/BUG-0041-launcher-slow-first-open.md
+  - docs/bugs/desktop-and-clients/BUG-0041-launcher-slow-first-open.md
 reported: 2026-11-23
 fixed: 2026-11-25
 fix_commit: "fix(launcher): Alt+Space always types into the search, opens smoothly after idle, and no longer dims the screen"

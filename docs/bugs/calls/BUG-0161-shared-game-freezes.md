@@ -14,7 +14,7 @@ related:
   - dashboard/apps/web/src/app/(app)/chat/call-share-pause.ts
   - dashboard/apps/web/src/app/(app)/chat/call-share-heal.ts
   - dashboard/docker/docker-compose.yml
-  - docs/bugs/BUG-0036-watched-screen-share-arrives-at-540p.md
+  - docs/bugs/calls/BUG-0036-watched-screen-share-arrives-at-540p.md
 reported: 2026-11-30
 fixed: 2026-11-30
 fix_commit: "fix(calls): a shared game keeps moving, and the desktop share picker stops filming once you pick"

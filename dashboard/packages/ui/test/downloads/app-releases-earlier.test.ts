@@ -6,7 +6,7 @@
  * installers used to be attached one runner at a time after that: the Downloads
  * page read "Windows - Installer - Not in this release" on
  * `terminal-v0.2026.11.29.23.49.oss_00` while the Windows build was still running,
- * with a working installer one version back (docs/bugs/BUG-0135).
+ * with a working installer one version back (docs/bugs/terminal-and-remote-desktops/BUG-0135).
  */
 
 import { describe, expect, it } from "vitest";

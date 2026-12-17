@@ -8,7 +8,7 @@ related:
   - dashboard/apps/web/src/components/polar/polar-panel.tsx
   - dashboard/apps/web/src/components/polar/polar-open-settings.tsx
   - dashboard/apps/web/src/app/(embed)/polar/embed/polar-embed.tsx
-  - docs/bugs/BUG-0007-polar-panel-reopens-on-empty-chat.md
+  - docs/bugs/polar/BUG-0007-polar-panel-reopens-on-empty-chat.md
 reported: 2026-11-22
 fixed: 2026-11-22
 fix_commit: "fix(polar): opening Polar starts a new chat, and its settings say which one opens"

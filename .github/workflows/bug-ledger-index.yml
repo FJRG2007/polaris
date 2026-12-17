@@ -12,12 +12,14 @@ name: Bug ledger index
 #
 # The commit is pushed with the workflow's own token, which starts no workflow,
 # and the README is not one of this trigger's paths: it cannot start itself.
+# Reports sit in category folders (docs/bugs/<category>/); `**/` also matches one
+# left at the top level. A duplicate number fails the step with the two files.
 
 on:
   push:
     branches: [main]
     paths:
-      - "docs/bugs/BUG-*.md"
+      - "docs/bugs/**/BUG-*.md"
   workflow_dispatch:
 
 permissions:

@@ -8,8 +8,8 @@ related:
   - dashboard/apps/extension/src/lib/integrity.ts
   - dashboard/scripts/update.sh
   - dashboard/packages/core/test/integrity-checker.test.ts
-  - docs/bugs/BUG-0024-integrity-flags-dynamic-route-chunks.md
-  - docs/bugs/BUG-0039-integrity-flags-previous-build-after-update.md
+  - docs/bugs/accounts-and-security/BUG-0024-integrity-flags-dynamic-route-chunks.md
+  - docs/bugs/accounts-and-security/BUG-0039-integrity-flags-previous-build-after-update.md
 reported: 2026-12-03
 fixed: 2026-12-03
 fix_commit: "fix(integrity): a page handed files of two builds during an update is not called changed"

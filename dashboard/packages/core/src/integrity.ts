@@ -111,7 +111,7 @@ const CACHE_ENTRIES = 8;
  * How long GitHub's "no manifest for this build" is believed before it is asked
  * again. Not for good: a build's manifest can appear after a server already runs
  * it, and an answer kept for the life of the checker held every page of that
- * server to "changed" until the browser restarted (docs/bugs/BUG-0330).
+ * server to "changed" until the browser restarted (docs/bugs/accounts-and-security/BUG-0330).
  */
 export const MISSING_MANIFEST_TTL_MS = 60_000;
 
@@ -127,7 +127,7 @@ export type IntegrityFetch = (url: string, init: RequestInit) => Promise<Respons
  * the edge serves both until the old one retires (scripts/update.sh), so one page
  * can be handed files of both builds; remembering the old build is what lets its
  * files be recognized as genuine. The extension keeps this in session storage,
- * because its worker is stopped between pages (docs/bugs/BUG-0282).
+ * because its worker is stopped between pages (docs/bugs/accounts-and-security/BUG-0282).
  */
 export interface BuildMemory {
     read(origin: string): Promise<readonly string[]>;
@@ -259,7 +259,7 @@ export function createIntegrityChecker(
      * A "changed" verdict whose every differing file is one the judged build does
      * not list at all, and that another build this server answered lately lists
      * with exactly that digest, is a page put together from two genuine builds:
-     * an update runs both behind the edge for a while (docs/bugs/BUG-0282). That
+     * an update runs both behind the edge for a while (docs/bugs/accounts-and-security/BUG-0282). That
      * page wants a reload, not a warning. A listed file that differs, or one no
      * recent build has, keeps the warning.
      */
