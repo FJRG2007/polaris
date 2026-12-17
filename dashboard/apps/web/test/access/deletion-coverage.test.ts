@@ -117,7 +117,10 @@ const SWEEPS = [
     { file: "places/src/lib/places.ts", calls: ["sweepOrphanGrants()"] }
 ];
 
-const source = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8");
+/** A file's text with each call's first argument beside its parenthesis, so a
+ *  call the formatter wrapped over several lines still reads as the same call. */
+const source = (file: string) =>
+    readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8").replace(/\(\s+/g, "(");
 
 describe("every shareable kind is cleaned up when it is deleted", () => {
     it("has a row for every kind, and none for a kind that no longer exists", () => {
