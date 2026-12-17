@@ -35,14 +35,18 @@ export function isSealedCopy(copy: { sealedWith: string | null; path: string }):
  */
 export async function sealArtifact(
     staged: StagedArtifact,
-    ownerId: string
+    ownerId: string,
+    /** Told how much of the artifact has been read, for the run's progress. */
+    onBytes?: (bytes: number) => void
 ): Promise<{ artifact: StagedArtifact; keyId: string }> {
     const { id, key } = await sealingKey(ownerId);
     const header = newHeader("keyring", id);
     const dir = await stageDir();
     const fileName = `${staged.fileName}${SEALED_SUFFIX}`;
     const target = join(dir, fileName);
-    await pipeline(createReadStream(staged.path), sealStream(header, keyringFileKey(key, header)), createWriteStream(target));
+    const input = createReadStream(staged.path);
+    if (onBytes) input.on("data", () => onBytes(input.bytesRead));
+    await pipeline(input, sealStream(header, keyringFileKey(key, header)), createWriteStream(target));
     return { artifact: await stagedFrom(dir, target, fileName, staged.metadata), keyId: id };
 }
 

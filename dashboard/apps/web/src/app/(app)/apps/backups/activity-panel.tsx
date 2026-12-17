@@ -10,6 +10,7 @@
 
 import Link from "next/link";
 import type { JobRow } from "./types";
+import { BackupRunProgress } from "./backup-run-progress";
 import { readJson } from "@/lib/read-json";
 import { formatBytes } from "@polaris/core";
 import { useEffect, useState } from "react";
@@ -19,6 +20,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
 type Words = NamespaceTranslator<"backups">;
+
+/** How often the list is read again while a run is in progress. */
+const POLL_MS = 3_000;
 
 /** The job types and statuses the service writes, each said as `activity.verbs.<type>`
  *  and `activity.statuses.<status>`; one a newer service adds shows as it came. */
@@ -38,17 +42,25 @@ export function ActivityPanel() {
     const format = useDisplayFormat();
     const [jobs, setJobs] = useState<JobRow[] | null>(null);
 
+    const running = jobs?.some((job) => job.status === "running") ?? false;
+
     useEffect(() => {
         let live = true;
-        void readJson<{ jobs: JobRow[] }>("/api/backups/activity").then((data) => {
-            // A failed read shows an empty history rather than skeletons that
-            // never resolve; the console's own banner says what went wrong.
-            if (live) setJobs(data.ok ? data.value.jobs : []);
-        });
+        const read = () =>
+            readJson<{ jobs: JobRow[] }>("/api/backups/activity").then((data) => {
+                // A failed read shows an empty history rather than skeletons that
+                // never resolve; the console's own banner says what went wrong.
+                if (live) setJobs(data.ok ? data.value.jobs : (current) => current ?? []);
+            });
+        void read();
+        // A run in progress is re-read every few seconds, so its bar moves and
+        // another tab sees it end.
+        const timer = running ? setInterval(() => void read(), POLL_MS) : null;
         return () => {
             live = false;
+            if (timer) clearInterval(timer);
         };
-    }, []);
+    }, [running]);
 
     if (jobs === null) {
         return (
@@ -105,6 +117,9 @@ export function ActivityPanel() {
                                                 ? t("activity.triggers.preUpgrade")
                                                 : t("activity.triggers.manual")}
                                     </span>
+                                    {job.status === "running" && job.progress ? (
+                                        <BackupRunProgress job={job} compact />
+                                    ) : null}
                                     {job.error ? <p className="text-xs text-danger">{job.error}</p> : null}
                                 </td>
                                 <td className="px-3 py-2.5 text-muted-foreground">

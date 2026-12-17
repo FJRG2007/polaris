@@ -16,10 +16,11 @@ import Link from "next/link";
 import { readJson, readReasonText } from "@/lib/read-json";
 import { kindLabel } from "@/lib/backups/words";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ResourceDetail } from "../types";
 import { useDisplayFormat } from "@/components/display-format";
 import { CopiesTable } from "./copies-table";
+import { BackupRunProgress } from "../backup-run-progress";
 import { backUpNowAction, restoreAction } from "../actions";
 import { ArrowLeft, HardDriveDownload, Loader2 } from "lucide-react";
 import {
@@ -34,6 +35,12 @@ import {
     DialogTitle,
     Skeleton
 } from "@polaris/ui";
+
+/** How often the page is read again while a backup is in progress. */
+const POLL_MS = 2_000;
+
+/** How long after it ends a run stays on the page, for a reload that comes late. */
+const LINGER_MS = 10 * 60_000;
 
 export function ResourceDetailView({ resourceId }: { resourceId: string }) {
     const t = useTranslations("backups");
@@ -66,6 +73,23 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
     useEffect(() => {
         void load();
     }, [load]);
+
+    const latest = detail?.jobs.find((job) => job.type === "backup") ?? null;
+    const running = latest?.status === "running";
+
+    // While a backup runs - started here, in another tab or by the schedule - the
+    // page reads itself again every few seconds, so the bar moves and the end of
+    // the run shows without a reload. When it ends the copies are read once more.
+    useEffect(() => {
+        if (!running && !busy) return;
+        const timer = setInterval(() => void load(), POLL_MS);
+        return () => clearInterval(timer);
+    }, [running, busy, load]);
+    const wasRunning = useRef(false);
+    useEffect(() => {
+        if (wasRunning.current && !running) setRuns((count) => count + 1);
+        wasRunning.current = running;
+    }, [running]);
 
     async function onBackUpNow() {
         setBusy(true);
@@ -161,6 +185,14 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                 <p className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-xs text-warning-ink">
                     {t("detail.partial")}
                 </p>
+            ) : null}
+
+            {latest && (running || (latest.finishedAt && Date.now() - new Date(latest.finishedAt).getTime() < LINGER_MS)) ? (
+                <Card>
+                    <CardBody>
+                        <BackupRunProgress job={latest} />
+                    </CardBody>
+                </Card>
             ) : null}
 
             {resource ? (

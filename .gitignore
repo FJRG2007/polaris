@@ -147,3 +147,6 @@ Thumbs.db
 # Run output left at the root or in dashboard/ by local scripts.
 /install.log
 /dashboard/tsc-out.txt
+
+# The backup thread, bundled by docker/Dockerfile (never committed).
+dashboard/apps/web/backup-snapshot-worker.bundle.cjs
