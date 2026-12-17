@@ -27,6 +27,7 @@ import { readFile } from "node:fs/promises";
 import { getHostLanIp } from "@/lib/host-address";
 import { randomBytes, randomUUID } from "node:crypto";
 import { UnifiController, UnifiError } from "./unifi";
+import { ensureServiceAdmin } from "./controller-admin";
 import { finishSetup, hostTimezone, type SetupFailure, type SetupResult } from "./controller-setup";
 import { getCapabilities } from "@polaris/config";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -395,23 +396,34 @@ async function reach(
         signedIn = false;
     }
     if (!signedIn || state.setupFinished === false) {
-        if (state.setupFinished === true) return reached("setup");
         const run = `${state.startedAt}|${state.sealedPassword}`;
         if (heldFailure?.run === run && Date.now() - heldFailure.at < SETUP_RETRY_MS)
             return reached("setup", heldFailure.failure);
-        const { failure, loginRefused } = await completeSetup(
-            {
-                base: baseUrl(target),
-                username: state.username,
-                password,
-                site: SITE,
-                name: "Polaris",
-                email: `${state.username}@localhost`,
-                timezone: hostTimezone()
-            },
-            send,
-            signedIn
-        );
+        // A finished setup whose account no longer signs in needs no wizard calls,
+        // only the account back.
+        let { failure, loginRefused } =
+            signedIn || state.setupFinished !== true
+                ? await completeSetup(
+                      {
+                          base: baseUrl(target),
+                          username: state.username,
+                          password,
+                          site: SITE,
+                          name: "Polaris",
+                          email: `${state.username}@localhost`,
+                          timezone: hostTimezone()
+                      },
+                      send,
+                      signedIn
+                  )
+                : { failure: "signIn" as SetupFailure | null, loginRefused: true };
+        // Someone else's setup, or the account was removed or changed: Polaris
+        // owns the database, so it writes its own account back and signs in.
+        if (failure && loginRefused && (await repairedAccount(state, password, controller))) {
+            failure = null;
+            const latest = await readState();
+            if (latest?.active) await writeState({ ...latest, setupFinished: true });
+        }
         heldFailure = failure && loginRefused ? { run, at: Date.now(), failure } : null;
         if (failure) return reached("setup", failure);
         try {
@@ -437,6 +449,29 @@ async function reach(
         addedAt: new Date().toISOString()
     };
     return reached(await handedOver(stored));
+}
+
+/** Writes Polaris's account into the controller's database, then signs in with it. */
+async function repairedAccount(
+    state: ControllerState,
+    password: string,
+    controller: UnifiController
+): Promise<boolean> {
+    const ports = await hostd().catch(() => null);
+    if (!ports) return false;
+    try {
+        const written = await ensureServiceAdmin(
+            { username: state.username, password, email: `${state.username}@localhost` },
+            (container, argv) => ports.runIn(container, argv)
+        );
+        if (!written) return false;
+        await controller.sites();
+        return true;
+    } catch {
+        return false;
+    } finally {
+        await ports.dispose().catch(() => undefined);
+    }
 }
 
 let handoff: Promise<unknown> = Promise.resolve();

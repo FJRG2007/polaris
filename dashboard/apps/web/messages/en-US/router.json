@@ -395,6 +395,7 @@
         "applyBody": "If Polaris cannot reach the router afterwards, the router undoes the change by itself within {seconds} seconds.",
         "applied": "Applied. The router and the Wi-Fi are up to date.",
         "wifiFailed": "The router was updated, but the Wi-Fi could not be updated on: {names}. Apply again to retry.",
+        "wifiPending": "The router was updated, but the UniFi controller is not ready yet, so the Wi-Fi was not sent to the access points. Apply again in a minute.",
         "homeAutomationName": "Home automation",
         "addHomeAutomation": "Add home automation network",
         "homeNetworkTitle": "Home network",
