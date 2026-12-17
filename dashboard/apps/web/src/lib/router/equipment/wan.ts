@@ -25,7 +25,7 @@ import { z } from "zod";
 import { isRosPortName } from "./port-roles";
 import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
 
-export const MAX_WANS = 4;
+export const MAX_WANS = 8;
 export const WAN_MODES = ["failover", "balance"] as const;
 export type WanMode = (typeof WAN_MODES)[number];
 
@@ -33,7 +33,16 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const NO_CONTROL = /^[^\p{Cc}]*$/u;
 
 /** Probe addresses offered by default: public resolvers that answer ping. */
-export const DEFAULT_PROBES = ["1.0.0.1", "9.9.9.9", "8.8.4.4", "208.67.222.222"] as const;
+export const DEFAULT_PROBES = [
+    "1.0.0.1",
+    "9.9.9.9",
+    "8.8.4.4",
+    "208.67.222.222",
+    "149.112.112.112",
+    "208.67.220.220",
+    "94.140.14.14",
+    "94.140.15.15"
+] as const;
 
 export const wanSchema = z.object({
     id: z.string().regex(/^[a-z0-9]{1,12}$/),
@@ -111,6 +120,33 @@ export const wanPlanSchema = z
         });
     });
 export type WanPlan = z.infer<typeof wanPlanSchema>;
+
+/** The shape of a plan still being typed: every field there, none of it judged. */
+const wanDraftSchema = z.object({
+    mode: z.enum(WAN_MODES),
+    lines: z
+        .array(
+            z.object({
+                id: z.string(),
+                name: z.string(),
+                interface: z.string(),
+                addressing: z.enum(["dhcp", "static"]),
+                gateway: z.string().nullable(),
+                probe: z.string(),
+                weight: z.number(),
+                distance: z.number().nullable(),
+                clampMss: z.boolean(),
+                peerDns: z.boolean().nullable()
+            })
+        )
+        .max(MAX_WANS)
+});
+
+/** Unapplied lines kept by the browser, or null when they no longer fit. */
+export function readWanDraft(value: unknown): WanPlan | null {
+    const parsed = wanDraftSchema.safeParse(value);
+    return parsed.success ? parsed.data : null;
+}
 
 export const EMPTY_WAN_PLAN: WanPlan = { mode: "failover", lines: [] };
 

@@ -269,6 +269,18 @@ export function planProblem(
     };
 }
 
+/**
+ * Unapplied networks kept by the browser, or null when they no longer fit. Two
+ * networks that clash with each other are still a draft: the screen says which,
+ * and Apply waits. Anything else the schema refuses was not written by this form.
+ */
+export function readNetworkDraft(value: unknown): NetworkPlan | null {
+    const parsed = networkPlanSchema.safeParse(value);
+    if (parsed.success) return parsed.data;
+    const clashes: readonly string[] = PLAN_PROBLEMS;
+    return parsed.error.issues.every((one) => clashes.includes(one.message)) ? (value as NetworkPlan) : null;
+}
+
 export const EMPTY_NETWORK_PLAN: NetworkPlan = {
     bridge: "bridge",
     trunkPorts: [],

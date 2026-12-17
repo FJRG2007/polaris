@@ -28,6 +28,7 @@ const STATUS = {
     memoryUsed: 1,
     memoryTotal: 4,
     ports: [],
+    wanPorts: [],
     wans: [
         {
             interface: "ether2",

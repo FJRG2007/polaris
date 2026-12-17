@@ -15,6 +15,7 @@ import { recommendedFirst } from "@/lib/router/ports";
 import { isRosPortName, rosPortEntries, type PortRoles } from "@/lib/router/equipment/port-roles";
 import { AdvancedSection } from "./advanced-section";
 import { ReadFailure } from "../read-failure";
+import { usePlanDraft } from "./plan-draft";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { newNetworkId } from "@/lib/router/equipment/networks";
@@ -24,6 +25,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import {
     behindCarrierNat,
+    readWanDraft,
     wanPlanSchema,
     DEFAULT_PROBES,
     MAX_WANS,
@@ -50,10 +52,10 @@ export function WanPanel({
         t("errors.generic")
     );
     const [confirm, confirmElement] = useConfirm();
-    const [draft, setDraft] = useState<WanPlan | null>(null);
     const [applying, setApplying] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
     const saved = read.data?.wan ?? null;
+    const [draft, setDraft] = usePlanDraft(`wan:${routerId}`, saved, readWanDraft);
     const plan = draft ?? saved;
     const parsed = plan ? wanPlanSchema.safeParse(plan) : null;
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);

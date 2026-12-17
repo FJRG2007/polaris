@@ -189,7 +189,8 @@ describe("reads stay bounded and linear", () => {
             interfaces,
             addresses,
             routes: [],
-            dhcpClients: []
+            dhcpClients: [],
+            listMembers: []
         });
         expect(performance.now() - started).toBeLessThan(2000);
         expect(status.ports).toHaveLength(scale.MAX_PORTS);
@@ -205,7 +206,8 @@ describe("reads stay bounded and linear", () => {
             interfaces: [{ name: "ether1", type: "ether", running: "true", disabled: "false" }],
             addresses: [],
             routes: [],
-            dhcpClients: []
+            dhcpClients: [],
+            listMembers: []
         });
         expect(status.portsTruncated).toBe(false);
         expect(status.portTotals).toEqual({ total: 1, up: 1, disabled: 0 });

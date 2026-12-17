@@ -496,8 +496,11 @@ function RouterBody({
     const networkPlan = networks.data?.plan ?? null;
     const wanLines = wan.data?.wan.lines;
     const lines = useMemo(
-        () => [...status.wans, ...(wanLines ?? [])].map((one) => one.interface),
-        [status.wans, wanLines]
+        () => [
+            ...[...status.wans, ...(wanLines ?? [])].map((one) => one.interface),
+            ...status.wanPorts
+        ],
+        [status.wans, status.wanPorts, wanLines]
     );
     const uses = useMemo(() => portRoles(networkPlan, lines), [networkPlan, lines]);
     const { up: connected, total } = status.portTotals;

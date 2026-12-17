@@ -189,7 +189,8 @@ describe("a router's status", () => {
             interfaces: fx.ROS_INTERFACES,
             addresses: fx.ROS_ADDRESSES,
             routes: fx.ROS_ROUTES,
-            dhcpClients: fx.ROS_DHCP_CLIENTS
+            dhcpClients: fx.ROS_DHCP_CLIENTS,
+            listMembers: []
         });
         expect(status.board).toBe("CCR2004-16G-2S+");
         expect(status.cpuLoad).toBe(7);
@@ -210,6 +211,23 @@ describe("a router's status", () => {
             expect.objectContaining({ interface: "ether1", gateway: "203.0.113.1", active: true }),
             expect.objectContaining({ interface: "ether2", gateway: "100.64.0.1", active: false })
         ]);
+    });
+
+    it("takes the provider ports from the router's WAN list, with or without a line", () => {
+        const { wanPorts, wans } = readStatus({
+            resource: {},
+            interfaces: [],
+            addresses: [],
+            routes: [],
+            dhcpClients: [{ interface: "ether1", status: "bound" }],
+            listMembers: [
+                ...[1, 2, 3, 8].map((at) => ({ list: "WAN", interface: `ether${at}` })),
+                { list: "WAN", interface: "ether7", disabled: "true" },
+                { list: "LAN", interface: "bridge" }
+            ]
+        });
+        expect(wanPorts).toEqual(["ether1", "ether2", "ether3", "ether8"]);
+        expect(wans.map((one) => one.interface)).toEqual(["ether1"]);
     });
 
     it("names each cage by its RouterOS port name", () => {

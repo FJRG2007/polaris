@@ -20,6 +20,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import { PortGrid } from "./port-grid";
 import { ReadFailure } from "../read-failure";
+import { usePlanDraft } from "./plan-draft";
 import type { RosPort } from "@/lib/router/equipment/routeros";
 import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment/port-roles";
 import type { LegOutcome } from "@/lib/router/equipment/leg-service";
@@ -27,6 +28,7 @@ import {
     homeAutomationNetwork,
     LEASE_MINUTES,
     planProblem,
+    readNetworkDraft,
     newNetworkId,
     wifiWithoutTrunk,
     MAX_NETWORKS,
@@ -62,7 +64,6 @@ export function NetworksPanel({
         t("errors.generic")
     );
     const [confirm, confirmElement] = useConfirm();
-    const [draft, setDraft] = useState<NetworkPlan | null>(null);
     const [passwords, setPasswords] = useState<Record<string, string>>({});
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
@@ -76,12 +77,19 @@ export function NetworksPanel({
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
     const saved = read.data?.plan ?? null;
+    const [draft, setDraft] = usePlanDraft(`networks:${routerId}`, saved, readNetworkDraft);
     const plan = draft ?? saved;
     const kept = new Set([...(read.data?.passwordsKept ?? []), ...Object.keys(passwords)]);
     const shown = (plan?.networks ?? []).filter((one) => !homeAutomationOnly || one.homeAutomation);
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     const noTrunk = plan !== null && plan.trunkPorts.length === 0;
+    /** Networks whose Wi-Fi password was typed before the screen was left. */
+    const retype =
+        dirty && draft ? draft.networks.filter((one) => one.wifi && !kept.has(one.id)) : [];
+    const savedText = new Map(saved?.networks.map((one) => [one.id, JSON.stringify(one)]));
+    const waiting = (network: RouterNetwork) =>
+        dirty && savedText.get(network.id) !== JSON.stringify(network);
     const problem = dirty && draft ? planProblem(draft) : null;
     const reaching = plan !== null && plan.networks.some((one) => one.polarisReach);
 
@@ -184,7 +192,7 @@ export function NetworksPanel({
     }
 
     async function apply() {
-        if (!draft || applying || needsTrunk) return;
+        if (!draft || applying || needsTrunk || retype.length > 0) return;
         const yes = await confirm({
             title: t("applyTitle"),
             description: t("equipment.applyBody", { seconds: ROLLBACK_SECONDS }),
@@ -309,6 +317,9 @@ export function NetworksPanel({
                             >
                                 {network.name}
                             </button>
+                            {waiting(network) ? (
+                                <ui.Badge variant="warning">{t("equipment.notApplied")}</ui.Badge>
+                            ) : null}
                             <ui.Badge>{t("equipment.vlanBadge", { vlan: network.vlan })}</ui.Badge>
                             <span className="font-mono text-xs text-muted-foreground">
                                 {network.cidr}
@@ -487,6 +498,13 @@ export function NetworksPanel({
                     {t(`equipment.planProblems.${problem.code}`, { name: problem.name })}
                 </p>
             ) : null}
+            {retype.length > 0 ? (
+                <p role="alert" className="text-sm text-warning">
+                    {t("equipment.wifiRetype", {
+                        names: retype.map((one) => one.name).join(", ")
+                    })}
+                </p>
+            ) : null}
             {dirty ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">{t("unsaved")}</span>
@@ -499,7 +517,9 @@ export function NetworksPanel({
                     </ui.Button>
                     <ui.Button
                         size="sm"
-                        aria-disabled={applying || needsTrunk || problem !== null}
+                        aria-disabled={
+                            applying || needsTrunk || retype.length > 0 || problem !== null
+                        }
                         title={needsTrunk ? t("equipment.needsTrunk") : undefined}
                         onClick={() => !needsTrunk && problem === null && void apply()}
                     >
