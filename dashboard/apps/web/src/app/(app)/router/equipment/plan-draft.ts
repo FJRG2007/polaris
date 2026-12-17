@@ -135,9 +135,9 @@ export function usePlanDraft<T>(
 
     useEffect(() => {
         if (base === null) return;
-        const now = latest.current;
+        const now = latest.current?.key === key ? latest.current : null;
         // What is on screen wins over what was kept.
-        if (now?.key === key && now.base === base && now.plan !== null) {
+        if (now && now.base === base && now.plan !== null) {
             const theirs = raw(key) === now.stored ? null : entry(PREFIX + key);
             // Another tab's newer draft over this same plan is not written over.
             if (confirmed && theirs?.base !== fingerprint(base))
@@ -148,10 +148,17 @@ export function usePlanDraft<T>(
         const stored = raw(key);
         const kept = entry(PREFIX + key);
         const plan = kept?.base === fingerprint(base) ? parse(kept.plan) : null;
+        const theirs = now !== null && now.stored !== stored;
         if (kept && plan !== null) put({ key, base, plan, typed: kept.typed, stored });
         // A draft storage could not take was only on screen, and is lost just the same.
-        else if (confirmed && (kept || (now?.key === key && now.plan !== null))) {
-            const gone = { key, base, plan: null, typed: NONE, stored };
+        else if (confirmed && ((kept && !theirs) || (now && now.plan !== null))) {
+            const gone = {
+                key,
+                base,
+                plan: null,
+                typed: NONE,
+                stored: theirs ? now.stored : stored
+            };
             put({ ...gone, stored: write(gone) });
             setDropped(key);
         }

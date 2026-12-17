@@ -54,6 +54,7 @@ import { anyWifiPasswordBreached } from "../wifi-breach";
 import {
     EMPTY_WAN_PLAN,
     heldLines,
+    linesOnly,
     mergeDesired,
     takeover,
     wanDesiredState,
@@ -112,16 +113,11 @@ export async function storedWan(routerId: string): Promise<WanPlan> {
 }
 
 /**
- * Refuses when something is kept under `key` that cannot be read. Applying one plan also
+ * Whether something is kept under `key` that cannot be read. Applying one plan also
  * writes the other as it is kept: taken as empty, it would be removed from the router.
  */
-async function assertReadable(
-    key: string,
-    schema: z.ZodTypeAny,
-    code: "linesUnreadable" | "networksUnreadable"
-): Promise<void> {
-    if ((await getSetting(key)) && !schema.safeParse(await readJson(key)).success)
-        throw new EquipmentRefusal(code);
+async function unreadable(key: string, schema: z.ZodTypeAny): Promise<boolean> {
+    return Boolean(await getSetting(key)) && !schema.safeParse(await readJson(key)).success;
 }
 
 /** The ports of the internet lines Polaris manages on this router. */
@@ -205,7 +201,8 @@ export interface AppliedPlans {
 
 /**
  * Brings the router to `plan`. Throws `unconfirmed` when the router could not be
- * read back: it then undoes the change on its own within `ROLLBACK_SECONDS`.
+ * read back: it then undoes the change on its own within `ROLLBACK_SECONDS`. With
+ * `leaveNetworks` only the internet lines are written.
  */
 export async function applyToRouter(
     router: RouterOs,
@@ -215,7 +212,8 @@ export async function applyToRouter(
     wan: WanPlan = EMPTY_WAN_PLAN,
     previous: AppliedPlans = { plan: EMPTY_NETWORK_PLAN, wan: EMPTY_WAN_PLAN },
     controllerAddress: string | null = null,
-    routerId: string | null = null
+    routerId: string | null = null,
+    leaveNetworks = false
 ): Promise<RouterApplyOutcome> {
     const wasPortal = previous.plan.networks.some((one) => one.portal);
     // Portal pages go first: harmless until a Hotspot names them.
@@ -245,26 +243,15 @@ export async function applyToRouter(
         clients
     );
     if (unready) throw new EquipmentRefusal("wanNoGateway", unready.name);
-    const next = mergeDesired(
-        desiredState(plan, {
-            polarisAddress,
-            hasLanList,
-            controllerAddress,
-            portalMenus,
-            fileRoot
-        }),
-        wanDesiredState(wan, gateways, held)
-    );
-    const before = mergeDesired(
-        desiredState(previous.plan, {
-            polarisAddress,
-            hasLanList,
-            controllerAddress,
-            portalMenus,
-            fileRoot
-        }),
-        wanDesiredState(previous.wan, gateways, held)
-    );
+    const context = { polarisAddress, hasLanList, controllerAddress, portalMenus, fileRoot };
+    const stateOf = (plans: AppliedPlans) => {
+        const lines = wanDesiredState(plans.wan, gateways, held);
+        return leaveNetworks
+            ? linesOnly(lines)
+            : mergeDesired(desiredState(plans.plan, context), lines);
+    };
+    const next = stateOf({ plan, wan });
+    const before = stateOf(previous);
     const outcome = await applyDesired(
         router,
         { ...next, foreign: [...next.foreign, ...released(before, next)] },
@@ -495,7 +482,8 @@ export async function applyNetworkPlan(
     if (await anyWifiPasswordBreached(typed)) throw new EquipmentRefusal("wifiBreached");
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
-    await assertReadable(wanKey(stored.id), wanPlanSchema, "linesUnreadable");
+    if (await unreadable(wanKey(stored.id), wanPlanSchema))
+        throw new EquipmentRefusal("linesUnreadable");
     const passwords = { ...(await storedPasswords(stored.id)), ...parsed.wifiPasswords };
     for (const key of Object.keys(passwords))
         if (!plan.networks.some((one) => one.id === key && one.wifi)) delete passwords[key];
@@ -585,7 +573,10 @@ export const applyWanSchema = z.object({
     allowFiltering: z.boolean().default(false)
 });
 
-/** Brings the router's internet lines to `wan`, keeping its networks as they are. */
+/**
+ * Brings the router's internet lines to `wan`, keeping its networks as they are. With
+ * both saved plans unreadable the lines go first, and the networks can follow.
+ */
 export async function applyWanPlan(
     input: unknown,
     transport?: Transport
@@ -594,7 +585,9 @@ export async function applyWanPlan(
     const wan = wanPlanSchema.parse(parsed.wan);
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
-    await assertReadable(planKey(stored.id), networkPlanSchema, "networksUnreadable");
+    const leaveNetworks = await unreadable(planKey(stored.id), networkPlanSchema);
+    if (leaveNetworks && !(await unreadable(wanKey(stored.id), wanPlanSchema)))
+        throw new EquipmentRefusal("networksUnreadable");
     return holdingRouter(stored.id, async () => {
         const [plan, previous] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
         let outcome: RouterApplyOutcome;
@@ -608,7 +601,8 @@ export async function applyWanPlan(
                 wan,
                 { plan, wan: previous },
                 await controllerAddress(),
-                stored.id
+                stored.id,
+                leaveNetworks
             );
         } catch (error) {
             throw refusalFrom(error);

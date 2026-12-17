@@ -542,6 +542,36 @@ describe("a draft in two tabs", () => {
         act(() => second.result.current[1](null));
         expect(localStorage.getItem(keyOf("t1"))).toBeNull();
     });
+
+    it("outlives the other tab applying its own, which says nothing was dropped", () => {
+        const first = draftOf("t2", EMPTY_NETWORK_PLAN);
+        act(() => first.result.current[1](DRAFT));
+        const second = draftOf("t2", EMPTY_NETWORK_PLAN);
+        act(() => second.result.current[1](OTHER));
+        act(() => {
+            first.rerender({ base: DRAFT, confirmed: true });
+            first.result.current[1](null);
+        });
+        expect(first.result.current[0]).toBeNull();
+        expect(first.result.current[3]).toBe(false);
+        expect(JSON.parse(localStorage.getItem(keyOf("t2"))!).plan).toEqual(OTHER);
+
+        second.rerender({ base: DRAFT, confirmed: true });
+        expect(second.result.current[0]).toBeNull();
+        expect(second.result.current[3]).toBe(true);
+        expect(localStorage.getItem(keyOf("t2"))).toBeNull();
+    });
+
+    it("outlives the other tab losing its own to a change on the router", () => {
+        const first = draftOf("t3", EMPTY_NETWORK_PLAN);
+        act(() => first.result.current[1](DRAFT));
+        const second = draftOf("t3", EMPTY_NETWORK_PLAN);
+        act(() => second.result.current[1](OTHER));
+        first.rerender({ base: APPLIED, confirmed: true });
+        expect(first.result.current[0]).toBeNull();
+        expect(first.result.current[3]).toBe(true);
+        expect(JSON.parse(localStorage.getItem(keyOf("t3"))!).plan).toEqual(OTHER);
+    });
 });
 
 describe("a draft storage has no room for", () => {
