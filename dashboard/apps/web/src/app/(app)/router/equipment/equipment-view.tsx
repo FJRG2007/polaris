@@ -14,10 +14,11 @@ import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { formatBytes } from "@polaris/core";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { WanPanel } from "./wan-panel";
 import { PortGrid, type PortRole } from "./port-grid";
+import { ShowMore, useVisible } from "../port-filter";
 import { ReadFailure } from "../read-failure";
 import { NetworksPanel } from "./networks-panel";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
@@ -487,13 +488,26 @@ function RouterBody({ routerId, status, t }: { routerId: string; status: RosStat
         () => actions.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
-    const roles: Record<string, PortRole> = {};
-    for (const one of networks.data?.plan.networks ?? [])
-        for (const name of one.accessPorts) roles[name] = "lan";
-    for (const name of networks.data?.plan.trunkPorts ?? []) roles[name] = "trunk";
-    for (const one of status.wans) if (one.interface) roles[one.interface] = "wan";
-    for (const one of wan.data?.wan.lines ?? []) roles[one.interface] = "wan";
-    const connected = status.ports.filter((port) => port.running && !port.disabled).length;
+    const networkPlan = networks.data?.plan;
+    const wanLines = wan.data?.wan.lines;
+    const { roles, vlans } = useMemo(() => {
+        const roles: Record<string, PortRole> = {};
+        const vlans: Record<string, readonly number[]> = {};
+        const every = (networkPlan?.networks ?? []).map((one) => one.vlan);
+        for (const one of networkPlan?.networks ?? [])
+            for (const name of one.accessPorts) {
+                roles[name] = "lan";
+                vlans[name] = [...(vlans[name] ?? []), one.vlan];
+            }
+        for (const name of networkPlan?.trunkPorts ?? []) {
+            roles[name] = "trunk";
+            vlans[name] = every;
+        }
+        for (const one of status.wans) if (one.interface) roles[one.interface] = "wan";
+        for (const one of wanLines ?? []) roles[one.interface] = "wan";
+        return { roles, vlans };
+    }, [networkPlan, wanLines, status.wans]);
+    const { up: connected, total } = status.portTotals;
     return (
         <>
             <RouterStatusView status={status} t={t} />
@@ -503,13 +517,14 @@ function RouterBody({ routerId, status, t }: { routerId: string; status: RosStat
                     <span className="text-xs text-muted-foreground">
                         {t("equipment.portsConnected", {
                             connected,
-                            total: status.ports.length
+                            total
                         })}
                     </span>
                 </div>
                 <PortGrid
                     ports={status.ports}
                     roles={roles}
+                    vlans={vlans}
                     label={t("ports")}
                     board={status.board}
                 />
@@ -551,8 +566,13 @@ function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
 }
 
 function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
-    const networkName = (id: string | null) =>
-        status.networks.find((one) => one.id === id)?.name ?? "";
+    const names = useMemo(
+        () => new Map(status.networks.map((one) => [one.id, one.name])),
+        [status.networks]
+    );
+    const networkName = (id: string | null) => (id ? (names.get(id) ?? "") : "");
+    const devices = useVisible("devices");
+    const wlans = useVisible("wlans");
     return (
         <>
             <section className="flex min-w-0 flex-col gap-2">
@@ -561,7 +581,7 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                     <p className="text-sm text-muted-foreground">{t("equipment.noAccessPoints")}</p>
                 ) : (
                     <ul className="flex min-w-0 flex-col gap-1">
-                        {status.devices.map((device) => (
+                        {status.devices.slice(0, devices.visible).map((device) => (
                             <li
                                 key={device.mac}
                                 className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
@@ -598,6 +618,7 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                         ))}
                     </ul>
                 )}
+                <ShowMore remaining={status.devices.length - devices.visible} onMore={devices.more} />
             </section>
             <section className="flex min-w-0 flex-col gap-2">
                 <h3 className="text-sm font-medium">{t("equipment.wifiNetworks")}</h3>
@@ -605,7 +626,7 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                     <p className="text-sm text-muted-foreground">{t("equipment.noWifi")}</p>
                 ) : (
                     <ul className="flex min-w-0 flex-col gap-1">
-                        {status.wlans.map((wlan) => (
+                        {status.wlans.slice(0, wlans.visible).map((wlan) => (
                             <li
                                 key={wlan.id}
                                 className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
@@ -632,6 +653,7 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                         ))}
                     </ul>
                 )}
+                <ShowMore remaining={status.wlans.length - wlans.visible} onMore={wlans.more} />
             </section>
         </>
     );

@@ -26,7 +26,9 @@ import { hostRef } from "@/lib/router/sites";
 import { SiteSwitcher } from "./sites/site-switcher";
 import { useRouterSites } from "./sites/use-router-site";
 import type { RouterView } from "@/lib/router/service";
-import type { RouterReading } from "@/lib/router/read";
+import type { RouterPort, RouterReading } from "@/lib/router/read";
+import { SMALL_PORTS, type PortEntry } from "@/lib/router/ports";
+import { PortFilterBar, ShowMore, useFilteredPorts, useVisible } from "./port-filter";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
@@ -285,7 +287,11 @@ function RouterEditor({
                 .map(({ name }) => name) ?? [],
         [reading]
     );
-    const links = linksOf(plan);
+    const linkUp = useMemo(
+        () => new Set(reading?.ports.filter(({ up }) => up).map(({ name }) => name) ?? []),
+        [reading]
+    );
+    const links = useMemo(() => linksOf(plan), [plan]);
     const clashes = portClashes(plan);
     const onePort = singleWiredPort(wired);
     const changed = JSON.stringify(plan) !== JSON.stringify(saved ?? EMPTY_PLAN);
@@ -704,6 +710,7 @@ function RouterEditor({
                     ports={ports}
                     radios={radios}
                     wired={wired}
+                    linkUp={linkUp}
                     privateNetworks={privateNetworks}
                     onClose={() => setEditingLan(null)}
                     onSave={saveLan}
@@ -716,6 +723,7 @@ function RouterEditor({
                     isNew={editingLine.isNew}
                     ports={ports}
                     links={lineLinks}
+                    linkUp={linkUp}
                     onClose={() => setEditingLine(null)}
                     onSave={(wan) => saveLine(editingLine, wan)}
                 />
@@ -841,71 +849,149 @@ function PortTable({
     reading: RouterReading;
     links: readonly PortLink[];
 }) {
+    // A few ports are one plain table. A stack of switches adds a search,
+    // facets and a page at a time, and only then.
+    const large = reading.ports.length > SMALL_PORTS;
+    const entries = useMemo(
+        () => (large ? portEntriesOf(t, reading.ports, links) : []),
+        [large, t, reading.ports, links]
+    );
+    const { filter, setFilter, matched, vlans } = useFilteredPorts(entries);
+    const { visible, more } = useVisible(`${filter.text}|${filter.link}|${filter.use}|${filter.vlan}`);
+    const byName = useMemo(
+        () => new Map(reading.ports.map((port) => [port.name, port])),
+        [reading.ports]
+    );
+    const rows = large
+        ? matched.slice(0, visible).flatMap((entry) => byName.get(entry.name) ?? [])
+        : reading.ports;
     return (
-        <Table
-            head={[t("port"), t("linkCol"), t("addressesCol"), t("carriesCol"), t("trafficCol")]}
-            minWidth="min-w-[44rem]"
-        >
-            {reading.ports.map((port) => {
-                const riding = links
-                    .filter((link) => link.port === port.name)
-                    .sort((a, b) => (a.vlan ?? 0) - (b.vlan ?? 0));
-                return (
-                    <tr key={port.name} className="border-t border-border align-top">
-                        <td className="py-2 pe-3 font-mono">
-                            {port.name}
-                            {port.wireless ? (
-                                <span className="ms-2 font-sans text-xs text-muted-foreground">
-                                    {t("radio")}
+        <div className="flex min-w-0 flex-col gap-3">
+            {large ? (
+                <PortFilterBar
+                    filter={filter}
+                    onChange={setFilter}
+                    vlans={vlans}
+                    uses={["wan", "lan"]}
+                    shown={matched.length}
+                    total={entries.length}
+                />
+            ) : null}
+            <Table
+                head={[t("port"), t("linkCol"), t("addressesCol"), t("carriesCol"), t("trafficCol")]}
+                minWidth="min-w-[44rem]"
+            >
+                {rows.map((port) => (
+                    <PortRow key={port.name} t={t} port={port} links={links} />
+                ))}
+            </Table>
+            {large && matched.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("equipment.accessPortsEmpty")}</p>
+            ) : null}
+            {large ? <ShowMore remaining={matched.length - visible} onMore={more} /> : null}
+        </div>
+    );
+}
+
+/** What the ports of a Linux machine say, as the entries a search and a filter work on. */
+function portEntriesOf(
+    t: Translate,
+    ports: readonly RouterPort[],
+    links: readonly PortLink[]
+): PortEntry[] {
+    const byPort = new Map<string, PortLink[]>();
+    for (const link of links) byPort.set(link.port, [...(byPort.get(link.port) ?? []), link]);
+    return ports.map((port) => {
+        const riding = byPort.get(port.name) ?? [];
+        return {
+            name: port.name,
+            up: port.up,
+            disabled: false,
+            comment: port.wireless ? t("radio") : "",
+            useLabel: riding.length
+                ? riding
+                      .map((link) =>
+                          link.kind === "line"
+                              ? t("roleLine", { n: link.name })
+                              : t("roleNetwork", { name: link.name })
+                      )
+                      .join(", ")
+                : null,
+            use: riding.some((link) => link.kind === "line")
+                ? "wan"
+                : riding.length
+                  ? "lan"
+                  : null,
+            vlans: riding.flatMap((link) => (link.vlan === null ? [] : [link.vlan]))
+        };
+    });
+}
+
+function PortRow({
+    t,
+    port,
+    links
+}: {
+    t: Translate;
+    port: RouterPort;
+    links: readonly PortLink[];
+}) {
+    const riding = links
+        .filter((link) => link.port === port.name)
+        .sort((a, b) => (a.vlan ?? 0) - (b.vlan ?? 0));
+    return (
+        <tr className="border-t border-border align-top">
+            <td className="py-2 pe-3 font-mono">
+                {port.name}
+                {port.wireless ? (
+                    <span className="ms-2 font-sans text-xs text-muted-foreground">
+                        {t("radio")}
+                    </span>
+                ) : null}
+            </td>
+            <td className="py-2 pe-3">
+                <ui.Badge variant={port.up ? "success" : "neutral"}>
+                    {port.up ? t("connected") : t("noCable")}
+                </ui.Badge>
+            </td>
+            <td className="max-w-0 py-2 pe-3 font-mono text-xs">
+                <span className="block truncate" title={port.addresses.join(", ")}>
+                    {port.addresses.join(", ") || "-"}
+                </span>
+            </td>
+            <td className="py-2 pe-3">
+                {riding.length === 0 ? (
+                    <span className="text-xs text-muted-foreground">
+                        {t("carriesNothing")}
+                    </span>
+                ) : (
+                    <ul className="flex flex-col gap-1">
+                        {riding.map((link) => (
+                            <li
+                                key={`${link.kind}-${link.key}`}
+                                className="flex min-w-0 items-center gap-2 text-xs"
+                            >
+                                <span
+                                    className="min-w-0 truncate"
+                                    title={whoIs(t, link)}
+                                >
+                                    {link.kind === "line"
+                                        ? t("roleLine", { n: link.name })
+                                        : t("roleNetwork", { name: link.name })}
                                 </span>
-                            ) : null}
-                        </td>
-                        <td className="py-2 pe-3">
-                            <ui.Badge variant={port.up ? "success" : "neutral"}>
-                                {port.up ? t("connected") : t("noCable")}
-                            </ui.Badge>
-                        </td>
-                        <td className="max-w-0 py-2 pe-3 font-mono text-xs">
-                            <span className="block truncate" title={port.addresses.join(", ")}>
-                                {port.addresses.join(", ") || "-"}
-                            </span>
-                        </td>
-                        <td className="py-2 pe-3">
-                            {riding.length === 0 ? (
-                                <span className="text-xs text-muted-foreground">
-                                    {t("carriesNothing")}
-                                </span>
-                            ) : (
-                                <ul className="flex flex-col gap-1">
-                                    {riding.map((link) => (
-                                        <li
-                                            key={`${link.kind}-${link.key}`}
-                                            className="flex min-w-0 items-center gap-2 text-xs"
-                                        >
-                                            <span
-                                                className="min-w-0 truncate"
-                                                title={whoIs(t, link)}
-                                            >
-                                                {link.kind === "line"
-                                                    ? t("roleLine", { n: link.name })
-                                                    : t("roleNetwork", { name: link.name })}
-                                            </span>
-                                            <VlanChip t={t} vlan={link.vlan} />
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </td>
-                        <td className="py-2 pe-3 text-xs whitespace-nowrap text-muted-foreground">
-                            {t("traffic", {
-                                received: formatBytes(port.received),
-                                sent: formatBytes(port.sent)
-                            })}
-                        </td>
-                    </tr>
-                );
-            })}
-        </Table>
+                                <VlanChip t={t} vlan={link.vlan} />
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </td>
+            <td className="py-2 pe-3 text-xs whitespace-nowrap text-muted-foreground">
+                {t("traffic", {
+                    received: formatBytes(port.received),
+                    sent: formatBytes(port.sent)
+                })}
+            </td>
+        </tr>
     );
 }
 

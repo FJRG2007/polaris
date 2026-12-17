@@ -7,6 +7,7 @@ import { useState } from "react";
 import { usePasswordBreached } from "@/lib/use-password-safety";
 import * as ui from "@polaris/ui";
 import { Field, HelpNote, VlanField } from "./router-field";
+import { PortSelect, usePortEntries } from "./port-select";
 import {
     hostCount,
     nextFreeVlan,
@@ -70,6 +71,7 @@ export function LanDialog({
     ports,
     radios,
     wired,
+    linkUp,
     privateNetworks,
     onClose,
     onSave
@@ -83,6 +85,8 @@ export function LanDialog({
     radios: readonly string[];
     /** The ports the machine shows that have no radio. */
     wired: readonly string[];
+    /** The ports with a cable in, to say so in the port list. */
+    linkUp?: ReadonlySet<string>;
     privateNetworks: MachinesAnswer["privateNetworks"];
     onClose: () => void;
     onSave: (lan: RouterLan) => void;
@@ -93,6 +97,7 @@ export function LanDialog({
     const suggested = lan?.cidr ?? suggestCidr(others);
     const [name, setName] = useState(lan?.name ?? "");
     const self = { kind: "network" as const, key: id };
+    const portEntries = usePortEntries(ports, links, self, linkUp);
     const [start] = useState(() => lan ?? placeFor(links, ports));
     const [port, setPort] = useState(start.interface);
     const [vlan, setVlan] = useState(start.vlan);
@@ -197,12 +202,12 @@ export function LanDialog({
                     <Heading>{t("whereTitle")}</Heading>
                     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field id="lan-port" label={`${t("port")} *`} hint={t("lanPortHint")}>
-                            <ui.Select
+                            <PortSelect
                                 id="lan-port"
                                 aria-label={t("port")}
                                 value={port}
                                 onValueChange={setPort}
-                                options={ports.map((one) => ({ value: one, label: one }))}
+                                ports={portEntries}
                             />
                         </Field>
                         <VlanField

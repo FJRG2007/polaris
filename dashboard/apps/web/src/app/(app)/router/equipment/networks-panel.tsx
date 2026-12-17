@@ -7,7 +7,7 @@
  */
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { NetworkDialog } from "./network-dialog";
@@ -91,7 +91,12 @@ export function NetworksPanel({
             setFinding(false);
         }
     }
-    const usable = ports.filter((port) => !port.disabled).map((port) => port.name);
+    // The ports a network can still take: kept one array between renders, a set to test against.
+    const trunked = plan?.trunkPorts;
+    const dedicated = useMemo(() => {
+        const trunk = new Set(trunked ?? []);
+        return ports.filter((port) => !port.disabled && !trunk.has(port.name)).map((port) => port.name);
+    }, [ports, trunked]);
 
     function blank(): RouterNetwork {
         const taken = plan?.networks ?? [];
@@ -442,7 +447,7 @@ export function NetworksPanel({
             {editing ? (
                 <NetworkDialog
                     initial={editing}
-                    ports={usable.filter((port) => !(plan?.trunkPorts ?? []).includes(port))}
+                    ports={dedicated}
                     passwordKept={kept.has(editing.id)}
                     onClose={() => setEditing(null)}
                     onSave={put}

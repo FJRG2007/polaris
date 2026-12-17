@@ -6,10 +6,12 @@
  * Applied like the networks, behind the router's own two-minute undo.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
+import { PortSelect } from "../port-select";
+import type { PortEntry } from "@/lib/router/ports";
 import { AdvancedSection } from "./advanced-section";
 import { ReadFailure } from "../read-failure";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -47,6 +49,22 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
     /** Lines the router already has, that Polaris does not manage yet. */
     const detected = status.wans.filter((one) => one.interface && !managed.has(one.interface));
     const ports = status.ports.filter((port) => !port.disabled).map((port) => port.name);
+    const lineNames = (plan?.lines ?? []).map((one) => one.interface).join("\u0000");
+    const portEntries = useMemo<PortEntry[]>(() => {
+        const wired = new Set(lineNames.split("\u0000"));
+        return status.ports
+            .filter((port) => !port.disabled)
+            .map((port) => ({
+                name: port.name,
+                up: port.running,
+                disabled: false,
+                comment: port.comment,
+                cage: port.cage,
+                use: wired.has(port.name) ? ("wan" as const) : null,
+                useLabel: wired.has(port.name) ? t("equipment.portRoles.wan") : null,
+                vlans: []
+            }));
+    }, [status.ports, lineNames, t]);
 
     function change(lines: RouterWanLine[], mode = plan?.mode ?? "failover") {
         setDraft({ mode, lines });
@@ -202,17 +220,14 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                 label={t("port")}
                                                 error={issue(index, "interface")}
                                             >
-                                                <ui.Select
+                                                <PortSelect
                                                     id={`wan-port-${line.id}`}
                                                     aria-label={t("port")}
                                                     value={line.interface}
                                                     onValueChange={(value) =>
                                                         edit(index, { interface: value })
                                                     }
-                                                    options={ports.map((port) => ({
-                                                        value: port,
-                                                        label: port
-                                                    }))}
+                                                    ports={portEntries}
                                                 />
                                             </Field>
                                             <Field id={`wan-mode-${line.id}`} label={t("lineMode")}>

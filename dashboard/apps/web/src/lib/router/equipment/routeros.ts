@@ -12,6 +12,7 @@
  */
 
 import type { Transport } from "./transport";
+import { MAX_PORTS, totalsOf, type PortTotals } from "../ports";
 
 /** A record as RouterOS sends it: every value a string. */
 export type RosRecord = Readonly<Record<string, string>>;
@@ -172,6 +173,10 @@ export interface RosStatus {
     readonly memoryUsed: number | null;
     readonly memoryTotal: number | null;
     readonly ports: readonly RosPort[];
+    /** Counted over every port the router has, whatever `ports` holds. */
+    readonly portTotals: PortTotals;
+    /** The router has more ports than `MAX_PORTS`: `ports` is the first of them. */
+    readonly portsTruncated: boolean;
     readonly wans: readonly RosWan[];
 }
 
@@ -215,12 +220,16 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
     const { resource } = replies;
     const free = number(resource["free-memory"]);
     const total = number(resource["total-memory"]);
-    const addressesOf = (name: string) =>
-        replies.addresses
-            .filter((one) => one.interface === name && !yes(one.disabled))
-            .map((one) => one.address ?? "")
-            .filter(Boolean);
-    const ports = replies.interfaces
+    // One pass over the addresses, not one per port: a stack has thousands of both.
+    const addressesBy = new Map<string, string[]>();
+    for (const one of replies.addresses) {
+        if (!one.interface || !one.address || yes(one.disabled)) continue;
+        const held = addressesBy.get(one.interface);
+        if (held) held.push(one.address);
+        else addressesBy.set(one.interface, [one.address]);
+    }
+    const addressesOf = (name: string) => addressesBy.get(name) ?? [];
+    const every = replies.interfaces
         .filter((one) => PHYSICAL.has(one.type ?? ""))
         .map((one) => ({
             name: one.name ?? "",
@@ -233,6 +242,7 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
             addresses: addressesOf(one.name ?? "")
         }))
         .filter((one) => one.name !== "");
+    const ports = every.slice(0, MAX_PORTS);
     const defaults = replies.routes.filter((one) => one["dst-address"] === "0.0.0.0/0");
     const wans: RosWan[] = replies.dhcpClients.map((client) => {
         const gateway = client.gateway || null;
@@ -264,6 +274,8 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
         memoryUsed: free !== null && total !== null ? total - free : null,
         memoryTotal: total,
         ports,
+        portTotals: totalsOf(every.map((one) => ({ up: one.running, disabled: one.disabled }))),
+        portsTruncated: every.length > ports.length,
         wans
     };
 }
@@ -271,8 +283,8 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
 export async function fetchStatus(router: RouterOs): Promise<RosStatus> {
     const [resource, interfaces, addresses, routes, dhcpClients] = await Promise.all([
         router.one("/system/resource"),
-        router.list("/interface"),
-        router.list("/ip/address"),
+        router.list("/interface", ["name", "type", "running", "disabled", "comment"]),
+        router.list("/ip/address", ["interface", "address", "disabled"]),
         router.list("/ip/route"),
         router.list("/ip/dhcp-client")
     ]);

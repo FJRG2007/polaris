@@ -323,6 +323,11 @@ function integer(value: unknown): number | null {
 
 const STATES: Record<number, ApState> = { 0: "offline", 1: "connected", 2: "pending" };
 
+/** The most devices, Wi-Fi networks and networks one controller read keeps. */
+export const MAX_UNIFI_DEVICES = 2000;
+export const MAX_UNIFI_WLANS = 256;
+export const MAX_UNIFI_NETWORKS = 512;
+
 export function readDevices(data: readonly unknown[]): UnifiDevice[] {
     return data
         .filter((one): one is Loose => typeof one === "object" && one !== null)
@@ -338,7 +343,8 @@ export function readDevices(data: readonly unknown[]): UnifiDevice[] {
             uptime: integer(one.uptime),
             clients: integer(one.num_sta)
         }))
-        .filter((one) => one.mac !== "");
+        .filter((one) => one.mac !== "")
+        .slice(0, MAX_UNIFI_DEVICES);
 }
 
 export function readWlans(data: readonly unknown[]): UnifiWlan[] {
@@ -354,7 +360,8 @@ export function readWlans(data: readonly unknown[]): UnifiWlan[] {
             wpa3Transition: one.wpa3_transition === true,
             networkId: text(one.networkconf_id) || null
         }))
-        .filter((one) => one.id !== "");
+        .filter((one) => one.id !== "")
+        .slice(0, MAX_UNIFI_WLANS);
 }
 
 export function readNetworks(data: readonly unknown[]): UnifiNetwork[] {
@@ -366,7 +373,8 @@ export function readNetworks(data: readonly unknown[]): UnifiNetwork[] {
             purpose: text(one.purpose),
             vlan: one.vlan_enabled === true ? integer(Number(one.vlan)) : null
         }))
-        .filter((one) => one.id !== "");
+        .filter((one) => one.id !== "")
+        .slice(0, MAX_UNIFI_NETWORKS);
 }
 
 export async function fetchUnifiStatus(controller: UnifiController): Promise<UnifiStatus> {
