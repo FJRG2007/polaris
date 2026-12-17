@@ -15,7 +15,8 @@ import {
     render,
     renderHook,
     screen,
-    waitFor
+    waitFor,
+    within
 } from "@testing-library/react";
 import { SessionScopeProvider } from "@/components/session-scope";
 import { EMPTY_WAN_PLAN, readWanDraft } from "@/lib/router/equipment/wan";
@@ -24,10 +25,12 @@ import { EMPTY_NETWORK_PLAN, readNetworkDraft } from "@/lib/router/equipment/net
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
     applyNetworkPlanAction: vi.fn(),
-    guessServerPortAction: vi.fn()
+    guessServerPortAction: vi.fn(),
+    guessTrunkPortsAction: vi.fn()
 }));
 vi.mock("@/app/(app)/router/equipment/actions", () => actions);
 vi.mock("@/app/(app)/router/equipment/portal-dialog", () => ({ PortalDialog: () => null }));
+vi.mock("@/lib/use-password-safety", () => ({ usePasswordBreached: () => false }));
 vi.mock("next/link", () => ({
     default: ({ children }: { children: React.ReactNode }) => <span>{children}</span>
 }));
@@ -69,6 +72,18 @@ const draw = (id: string, places = false) =>
     render(<NetworksPanel routerId={id} ports={PORTS} homeAutomationOnly={places} />, {
         wrapper: MessagesWrapper
     });
+
+/** Adds the home automation network through its dialog, with a Wi-Fi password. */
+async function addHome() {
+    fireEvent.click(await screen.findByRole("button", { name: /home automation/i }));
+    const dialog = await screen.findByRole("dialog");
+    for (const id of ["net-password", "net-password-repeat"])
+        fireEvent.change(dialog.querySelector(`#${id}`)!, {
+            target: { value: "made-up-pass-1" }
+        });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
 
 /** Leaves `plan` unapplied over `base`, through the hook the panels use. */
 function keep(id: string, base: unknown, plan: unknown, typed?: string) {
@@ -115,6 +130,7 @@ function memoryStorage() {
 }
 
 beforeEach(() => {
+    actions.guessServerPortAction.mockResolvedValue({ guess: { port: null, state: "ok" } });
     vi.stubGlobal("localStorage", memoryStorage());
     actions.readNetworkPlanAction.mockResolvedValue({
         plan: EMPTY_NETWORK_PLAN,
@@ -123,6 +139,7 @@ beforeEach(() => {
 });
 afterEach(() => {
     cleanup();
+    vi.clearAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
 });
@@ -157,6 +174,155 @@ describe("networks that were not applied", () => {
         screen.getByRole("button").click();
         expect(await screen.findByText("untouched")).toBeTruthy();
         expect(localStorage.getItem(keyOf("typed"))).toBeNull();
+    });
+});
+
+describe("the port to the access point", () => {
+    const untrunked = { ...DRAFT, trunkPorts: [] };
+
+    it("is checked by itself, and says where the access point is", async () => {
+        actions.guessTrunkPortsAction.mockResolvedValue({ ports: ["ether9"] });
+        keep("r3", EMPTY_NETWORK_PLAN, untrunked);
+        draw("r3");
+        expect(await screen.findByText("Your access point is on ether9.")).toBeTruthy();
+        expect(JSON.parse(localStorage.getItem(keyOf("r3"))!).plan.trunkPorts).toEqual(["ether9"]);
+    });
+
+    it("is asked for when it is not found", async () => {
+        actions.guessTrunkPortsAction.mockResolvedValue({ ports: [] });
+        keep("r4", EMPTY_NETWORK_PLAN, untrunked);
+        draw("r4");
+        expect(await screen.findByText(/Wi-Fi needs the port to your access point/)).toBeTruthy();
+        expect(actions.guessTrunkPortsAction).toHaveBeenCalledTimes(1);
+        expect(await screen.findByText("Not found.")).toBeTruthy();
+        actions.guessTrunkPortsAction.mockResolvedValue({ ports: ["ether9"] });
+        fireEvent.click(screen.getByRole("button", { name: "Find it" }));
+        expect(await screen.findByText("Your access point is on ether9.")).toBeTruthy();
+    });
+
+    it("is looked for again after the change is discarded", async () => {
+        actions.guessTrunkPortsAction.mockResolvedValue({ ports: ["ether9"] });
+        draw("r5");
+        await addHome();
+        expect(await screen.findByText("Your access point is on ether9.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+        expect(screen.queryByText("Your access point is on ether9.")).toBeNull();
+        await addHome();
+        expect(await screen.findByText("Your access point is on ether9.")).toBeTruthy();
+        expect(actions.guessTrunkPortsAction).toHaveBeenCalledTimes(2);
+    });
+
+    it("stays unchecked once somebody unchecks it", async () => {
+        actions.guessTrunkPortsAction.mockResolvedValue({ ports: ["ether9"] });
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: DRAFT, passwordsKept: ["home1"] });
+        draw("r6");
+        fireEvent.click(await screen.findByRole("button", { name: /ether9/, pressed: true }));
+        expect(await screen.findByText(/Wi-Fi needs the port to your access point/)).toBeTruthy();
+        expect(actions.guessTrunkPortsAction).not.toHaveBeenCalled();
+    });
+
+    it("is not looked for while nothing is being changed", async () => {
+        actions.readNetworkPlanAction.mockResolvedValue({
+            plan: untrunked,
+            passwordsKept: ["home1"]
+        });
+        draw("r7");
+        expect(await screen.findByText(/Wi-Fi needs the port to your access point/)).toBeTruthy();
+        expect(actions.guessTrunkPortsAction).not.toHaveBeenCalled();
+    });
+
+    it("is found from Places too, starting from nothing", async () => {
+        actions.guessTrunkPortsAction.mockResolvedValue({ ports: ["ether9"] });
+        draw("r8", true);
+        await addHome();
+        expect(await screen.findByText("Your access point is on ether9.")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Apply" }).getAttribute("aria-disabled")).toBe(
+            "false"
+        );
+    });
+
+    it("sends Places to Router only when it is not found", async () => {
+        actions.guessTrunkPortsAction.mockRejectedValue(new Error("away"));
+        draw("r9", true);
+        await screen.findByText("No networks yet.", { exact: false });
+        expect(screen.queryByText("Choose port")).toBeNull();
+        await addHome();
+        expect(await screen.findByText("Not found.")).toBeTruthy();
+        expect(screen.getByText("Choose port")).toBeTruthy();
+    });
+});
+
+describe("the port to the Polaris server", () => {
+    const reached = readNetworkDraft({
+        ...EMPTY_NETWORK_PLAN,
+        trunkPorts: ["ether9"],
+        networks: [{ ...HOME, wifi: null, polarisReach: true }]
+    })!;
+
+    it("is found by itself for a change being made", async () => {
+        actions.guessServerPortAction.mockResolvedValue({ guess: { port: "ether1", state: "ok" } });
+        keep("v1", EMPTY_NETWORK_PLAN, reached);
+        draw("v1");
+        await waitFor(() =>
+            expect(JSON.parse(localStorage.getItem(keyOf("v1"))!).plan.serverPort).toBe("ether1")
+        );
+    });
+
+    it("is left to choose when a network has it as its own", async () => {
+        actions.guessServerPortAction.mockResolvedValue({ guess: { port: "ether1", state: "ok" } });
+        const own = { ...reached.networks[0]!, accessPorts: ["ether1"] };
+        keep("v3", EMPTY_NETWORK_PLAN, { ...reached, networks: [own] });
+        draw("v3");
+        expect(await screen.findByText(/Choose the port, or Polaris cannot join/)).toBeTruthy();
+        expect(await screen.findByRole("button", { name: "Find it" })).toBeTruthy();
+        expect(actions.guessServerPortAction).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(JSON.parse(localStorage.getItem(keyOf("v3"))!).plan.serverPort).toBeNull();
+    });
+
+    it("never turns opening the screen into a change", async () => {
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: reached, passwordsKept: [] });
+        draw("v2");
+        expect(await screen.findByText("Home")).toBeTruthy();
+        expect(actions.guessServerPortAction).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    });
+});
+
+describe("giving a network a port of its own", () => {
+    const WIRED = {
+        id: "wired1",
+        name: "Wired",
+        vlan: 20,
+        cidr: "10.20.0.0/24",
+        gateway: "10.20.0.1",
+        dhcp: true,
+        role: "trusted",
+        internet: true,
+        accessPorts: ["ether1"],
+        wifi: null
+    };
+
+    it("warns that the wired network can be cut, the first time a network gets one", async () => {
+        const plan = readNetworkDraft({ ...EMPTY_NETWORK_PLAN, networks: [WIRED] })!;
+        keep("f1", EMPTY_NETWORK_PLAN, plan);
+        draw("f1");
+        fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText(/can cut the whole wired network/)).toBeTruthy();
+        expect(within(dialog).getByText(/the router undoes the change by itself/)).toBeTruthy();
+    });
+
+    it("never repeats the warning once the bridge already filters for it", async () => {
+        const saved = readNetworkDraft({ ...EMPTY_NETWORK_PLAN, networks: [WIRED] })!;
+        const renamed = { ...saved, networks: [{ ...WIRED, name: "Wired office" }] };
+        keep("f2", saved, renamed);
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: saved, passwordsKept: [] });
+        draw("f2");
+        fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).queryByText(/can cut the whole wired network/)).toBeNull();
+        expect(within(dialog).getByText(/the router undoes the change by itself/)).toBeTruthy();
     });
 });
 

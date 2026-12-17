@@ -27,7 +27,8 @@ vi.mock("@/lib/deploy/dial", () => ({ localDialHost: async () => "host.docker.in
 vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.88.10" }));
 
 const service = await import("@/lib/router/equipment/service");
-const { applyNetworkPlan } = await import("@/lib/router/equipment/network-service");
+const { applyNetworkPlan, guessTrunkPorts } =
+    await import("@/lib/router/equipment/network-service");
 
 const PIN = Array.from({ length: 32 }, () => "AB")
     .join(":")
@@ -69,9 +70,10 @@ const planWith = (id: string, vlan: number) => ({
 const onController = (request: TransportRequest) => request.url.includes(CONTROLLER_HOST);
 
 /** A router that takes any change and answers again, and a controller that makes and deletes records. */
-function lan() {
+function lan(...first: fx.Route[]) {
     let made = 0;
     return fx.replay(
+        ...first,
         (request) =>
             onController(request) && request.url.endsWith("/api/auth/login")
                 ? { status: 404, body: "" }
@@ -113,6 +115,52 @@ function lan() {
 }
 
 beforeEach(() => settings.clear());
+
+describe("the port an access point is plugged into", () => {
+    const AP = fx.UNIFI_DEVICES[0]!.mac;
+    const devices: fx.Route = (request) =>
+        onController(request) && request.url.endsWith("/stat/device")
+            ? { body: fx.enveloped(fx.UNIFI_DEVICES) }
+            : undefined;
+    const learned = (...rows: object[]) =>
+        fx.on("GET", "/rest/interface/bridge/host", { body: rows });
+    const seen = (mac: string, port: string) => ({ "mac-address": mac, "on-interface": port });
+    const equip = async (transport: ReturnType<typeof lan>) => {
+        await service.addEquipment(deviceInput("unifi", CONTROLLER_HOST), transport);
+        return service.addEquipment(deviceInput("routeros", "10.99.0.1"), transport);
+    };
+    const apply = (routerId: string, transport: ReturnType<typeof lan>) =>
+        applyNetworkPlan(
+            {
+                routerId,
+                plan: { ...planWith("a1", 30), trunkPorts: [] },
+                wifiPasswords: { a1: "a-long-passphrase" }
+            },
+            transport
+        );
+
+    it("is found by the access point's address, and only for one that was adopted", async () => {
+        const transport = lan(
+            devices,
+            learned(seen("AC:8B:A9:00:00:02", "ether3"), seen(AP.toLowerCase(), "ether9"))
+        );
+        const router = await equip(transport);
+        expect(await guessTrunkPorts(router.id, transport)).toEqual(["ether9"]);
+    });
+
+    it("is filled in on apply when nobody checked one", async () => {
+        const transport = lan(devices, learned(seen(AP, "ether9")));
+        const router = await equip(transport);
+        expect((await apply(router.id, transport)).plan.trunkPorts).toEqual(["ether9"]);
+    });
+
+    it("is still asked for when the router has not seen the access point", async () => {
+        const transport = lan(devices, learned());
+        const router = await equip(transport);
+        expect(await guessTrunkPorts(router.id, transport)).toEqual([]);
+        await expect(apply(router.id, transport)).rejects.toMatchObject({ code: "wifiNeedsTrunk" });
+    });
+});
 
 describe("a controller Polaris runs that is not on the list yet", () => {
     const run = async (wifi: boolean) => {

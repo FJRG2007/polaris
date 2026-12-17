@@ -417,6 +417,7 @@
         },
         "wifiPasswordHint": "De 8 a 63 caracteres.",
         "applyBody": "Si Polaris no puede llegar al router después, el router deshace el cambio por sí solo en {seconds} segundos.",
+        "applyFilters": "Dar a una red su propio puerto puede cortar toda la red por cable un momento.",
         "applied": "Aplicado. El router y el Wi-Fi están al día.",
         "wifiFailed": "El router se actualizó, pero el Wi-Fi no pudo actualizarse en: {names}. Aplica de nuevo para reintentar.",
         "wifiPending": "El router se actualizó, pero el controlador UniFi aún no está listo, así que el Wi-Fi no llegó a los puntos de acceso. Aplica de nuevo en un minuto.",
@@ -466,6 +467,9 @@
             "wpa2": "WPA2"
         },
         "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
+        "trunkFinding": "Buscando el puerto de tu punto de acceso",
+        "trunkFound": "Tu punto de acceso está en {ports}.",
+        "trunkNotFound": "No se ha encontrado.",
         "notApplied": "Sin aplicar",
         "wifiRetype": "Abre {names} y escribe otra vez la contraseña Wi-Fi antes de aplicar.",
         "homeNeedsTrunk": "Elige antes el puerto donde está conectado tu punto de acceso, o este Wi-Fi no da direcciones.",

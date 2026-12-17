@@ -255,6 +255,22 @@ there. An email compares trimmed and lowercased.
 A new password field's "Generate" button, what each context generates, and the
 Wi-Fi breach check on top - see `docs/notes/password-generate.md`.
 
+## The network never depends on Polaris
+
+Restarting, updating or losing Polaris must not take down the internet, the LAN
+or the Wi-Fi, not even for a moment.
+
+- **The router and the access points hold everything they need to run alone**:
+  addresses, DHCP, DNS, routes, line checks, Wi-Fi keys. Nothing a device needs to
+  get online may be answered only by a Polaris container.
+- **Boot and update code never writes to a router or an access point.** Only an
+  Apply somebody pressed does.
+- **An Apply leaves alone what would interrupt a connected device**, and where it
+  cannot, the confirmation says so before anything is sent. `vlan-filtering` is the
+  known one: MikroTik warns it can reset the switch chip and drop every Ethernet
+  port, so it is set only for a network with a port of its own
+  (`needsVlanFiltering` in `lib/router/equipment/networks.ts`).
+
 ## Agent session environment
 
 The host daemon refuses to start a container if any environment value contains

@@ -246,6 +246,17 @@ export function wifiWithoutTrunk(plan: Pick<NetworkPlan, "trunkPorts" | "network
     return plan.trunkPorts.length === 0 && plan.networks.some((one) => one.wifi);
 }
 
+/**
+ * Whether the bridge has to filter VLANs. Only a port of its own does: the router
+ * must tag what an untagged device sends. Turning filtering on can interrupt
+ * everything on the bridge for a moment, so a network that only rides tagged to
+ * access points leaves the bridge as it is: it carries tagged frames through, and
+ * the VLAN interface on top of it takes its own.
+ */
+export function needsVlanFiltering(plan: Pick<NetworkPlan, "networks">): boolean {
+    return plan.networks.some((one) => one.accessPorts.length > 0);
+}
+
 const PLAN_PROBLEMS = [
     "vlanTaken",
     "subnetOverlap",
@@ -562,13 +573,14 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             });
     }
 
-    if (plan.networks.length > 0) {
+    if (needsVlanFiltering(plan))
         foreign.push({
             menu: "/interface/bridge",
             by: "name",
             value: bridge,
             fields: { "vlan-filtering": "yes" }
         });
+    if (plan.networks.length > 0) {
         foreign.push({
             menu: "/ip/dns",
             by: null,
