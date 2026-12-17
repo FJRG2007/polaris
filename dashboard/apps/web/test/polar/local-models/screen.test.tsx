@@ -15,6 +15,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 
+const navigation = vi.hoisted(() => ({ params: null as URLSearchParams | null }));
+
+vi.mock("next/navigation", () => ({ useSearchParams: () => navigation.params }));
+
 vi.mock("@/app/(app)/polar/settings/local-models/server-models", () => ({
     ServerModels: () => <div>staff picks list</div>
 }));
@@ -102,6 +106,7 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    navigation.params = null;
     vi.unstubAllGlobals();
 });
 
@@ -147,6 +152,24 @@ describe("the Local models screen", () => {
         await screen.findByText(MODEL.tag);
         fireEvent.click(screen.getByText("Install"));
         expect(await screen.findByText("staff picks list")).toBeTruthy();
+    });
+
+    it("opens on the server and tab a link names, and ignores a tab it does not know", async () => {
+        answer = screenOf(true);
+        navigation.params = new URLSearchParams({ server: "host-b", tab: "install" });
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText("staff picks list");
+        expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("/api/polar/local-models?server=host-b");
+        expect(screen.getByRole("radio", { name: "Install" }).getAttribute("aria-checked")).toBe(
+            "true"
+        );
+        cleanup();
+        navigation.params = new URLSearchParams({ tab: "nope" });
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText(MODEL.tag);
+        expect(screen.getByRole("radio", { name: "Models" }).getAttribute("aria-checked")).toBe(
+            "true"
+        );
     });
 
     it("offers an administrator to turn on a model server where there is none", async () => {

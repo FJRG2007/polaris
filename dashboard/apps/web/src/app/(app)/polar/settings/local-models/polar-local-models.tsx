@@ -15,6 +15,7 @@
  */
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import * as core from "@polaris/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -145,13 +146,20 @@ function busy(screen: LocalModelsScreen | null): boolean {
     );
 }
 
+const TABS: readonly Tab[] = ["models", "install", "downloads", "server", "presets"];
+
+function openingTab(value: string | null | undefined): Tab {
+    return TABS.find((entry) => entry === value) ?? "models";
+}
+
 export function PolarLocalModels() {
     const t = useTranslations("polar");
     const toast = useToast();
-    const [server, setServer] = useState<string | null>(null);
+    const params = useSearchParams();
+    const [server, setServer] = useState<string | null>(() => params?.get("server") || null);
     const [screen, setScreen] = useState<LocalModelsScreen | null>(null);
     const [failed, setFailed] = useState(false);
-    const [tab, setTab] = useState<Tab>("models");
+    const [tab, setTab] = useState<Tab>(() => openingTab(params?.get("tab")));
     const reading = useRef(0);
 
     const read = useCallback(() => {

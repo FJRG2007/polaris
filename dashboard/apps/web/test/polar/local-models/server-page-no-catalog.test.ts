@@ -1,6 +1,6 @@
 /**
  * The local models catalog and model server live in Polar, not on a server's
- * page: the page only links there.
+ * page: the page only links there, to its own server's Install tab.
  */
 
 import { readFileSync } from "node:fs";
@@ -16,12 +16,8 @@ describe("local models placement", () => {
         const page = read("apps/servers/[serverId]/server-detail.tsx");
         expect(page).not.toContain("ServerModels");
         expect(page).not.toContain("server-models");
-        expect(page).toContain("/polar/settings/local-models");
+        expect(page).toContain("/polar/settings/local-models?server=");
+        expect(page).toContain("&tab=install");
         expect(servers).not.toHaveProperty("models");
-    });
-
-    it("Polar renders the catalog", () => {
-        const studio = read("polar/settings/local-models/polar-local-models.tsx");
-        expect(studio).toContain("<ServerModels serverId={screen.serverId} />");
     });
 });

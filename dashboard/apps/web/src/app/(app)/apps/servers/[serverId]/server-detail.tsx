@@ -16,6 +16,7 @@
 
 import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
+import { LOCAL_SERVER_ID } from "@/lib/apps/install-defaults";
 import { useState } from "react";
 import { EdgePanel } from "../edge-panel";
 import { SharedHostPanel } from "../shared-host-panel";
@@ -295,7 +296,12 @@ export function ServerDetail({
                     {server.kind === "local" || server.hostId ? (
                         <p className="text-xs text-muted-foreground">
                             {t("detail.modelsInPolar")}{" "}
-                            <Link href="/polar/settings/local-models" className="underline underline-offset-2">
+                            <Link
+                                href={`/polar/settings/local-models?server=${encodeURIComponent(
+                                    server.kind === "local" ? LOCAL_SERVER_ID : server.hostId!
+                                )}&tab=install`}
+                                className="underline underline-offset-2"
+                            >
                                 {t("detail.modelsInPolarOpen")}
                             </Link>
                         </p>
