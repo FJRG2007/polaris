@@ -90,6 +90,26 @@ export function unwrapEnvelope(answer: Pick<TransportAnswer, "status" | "text">)
     return Array.isArray(body?.data) ? body.data : [];
 }
 
+/** A record's id: an ObjectId, or a UUID from the newest controllers. */
+const RECORD_ID = /^(?:[0-9a-f]{24}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
+/** The rows of a `/v2/api` answer, which are the body itself, or the reason it refused. */
+export function unwrapRows(answer: Pick<TransportAnswer, "status" | "text">): unknown[] {
+    let body: unknown = null;
+    try {
+        body = JSON.parse(answer.text);
+    } catch {
+        // Told apart by the status below.
+    }
+    const code = (body as { code?: unknown } | null)?.code;
+    const message = typeof code === "string" ? code : "";
+    if (answer.status === 401) throw new UnifiError("auth", message);
+    if (answer.status === 404) throw new UnifiError("notFound", message);
+    if (answer.status >= 300)
+        throw new UnifiError(answer.status >= 500 ? "unexpected" : "rejected", message);
+    return Array.isArray(body) ? body : [];
+}
+
 export class UnifiController {
     private session: Promise<UnifiSession> | null = null;
     private known: UnifiSession | null = null;
@@ -169,11 +189,12 @@ export class UnifiController {
     private async call(
         method: "GET" | "POST" | "PUT" | "DELETE",
         path: string,
-        body?: unknown
+        body?: unknown,
+        unwrap = unwrapEnvelope
     ): Promise<unknown[]> {
         const session = await this.signIn();
         try {
-            return await this.send(session, method, path, body);
+            return await this.send(session, method, path, body, unwrap);
         } catch (error) {
             if (!(error instanceof UnifiError) || error.code !== "auth" || !this.kept.has(session))
                 throw error;
@@ -182,7 +203,7 @@ export class UnifiController {
                 this.known = null;
                 this.store?.save(null);
             }
-            return this.send(await this.signIn(), method, path, body);
+            return this.send(await this.signIn(), method, path, body, unwrap);
         }
     }
 
@@ -190,7 +211,8 @@ export class UnifiController {
         session: UnifiSession,
         method: "GET" | "POST" | "PUT" | "DELETE",
         path: string,
-        body?: unknown
+        body: unknown,
+        unwrap: typeof unwrapEnvelope
     ): Promise<unknown[]> {
         const answer = await this.transport({
             method,
@@ -203,7 +225,7 @@ export class UnifiController {
             },
             body: body === undefined ? undefined : JSON.stringify(body)
         });
-        return unwrapEnvelope(answer);
+        return unwrap(answer);
     }
 
     private site(path: string): string {
@@ -226,18 +248,28 @@ export class UnifiController {
         return this.call("GET", this.site("/rest/networkconf"));
     }
 
+    /** The groups of access points a Wi-Fi network can be broadcast on. */
+    apGroups(): Promise<unknown[]> {
+        const site = encodeURIComponent(this.target.site);
+        return this.call("GET", `/v2/api/site/${site}/apgroups`, undefined, unwrapRows);
+    }
+
+    userGroups(): Promise<unknown[]> {
+        return this.call("GET", this.site("/rest/usergroup"));
+    }
+
     create(collection: "wlanconf" | "networkconf", body: object): Promise<unknown[]> {
         return this.call("POST", this.site(`/rest/${collection}`), body);
     }
 
     /** A change to one record must be a PUT to its id, or the controller makes a new one. */
     update(collection: "wlanconf" | "networkconf", id: string, body: object): Promise<unknown[]> {
-        if (!/^[0-9a-f]{24}$/.test(id)) throw new Error("bad id");
+        if (!RECORD_ID.test(id)) throw new Error("bad id");
         return this.call("PUT", this.site(`/rest/${collection}/${id}`), body);
     }
 
     remove(collection: "wlanconf" | "networkconf", id: string): Promise<unknown[]> {
-        if (!/^[0-9a-f]{24}$/.test(id)) throw new Error("bad id");
+        if (!RECORD_ID.test(id)) throw new Error("bad id");
         return this.call("DELETE", this.site(`/rest/${collection}/${id}`));
     }
 
@@ -252,7 +284,7 @@ export class UnifiController {
         id: string,
         body: object
     ): Promise<unknown[]> {
-        if (!/^[0-9a-f]{24}$/.test(id)) throw new Error("bad id");
+        if (!RECORD_ID.test(id)) throw new Error("bad id");
         return this.call("POST", this.site(`/set/setting/${key}/${id}`), body);
     }
 

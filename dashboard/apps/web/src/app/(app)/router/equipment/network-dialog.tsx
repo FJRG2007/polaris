@@ -177,7 +177,11 @@ export function NetworkDialog({
                                 id="net-name"
                                 value={name}
                                 maxLength={32}
-                                onChange={(event) => setName(event.target.value)}
+                                onChange={(event) => {
+                                    // The Wi-Fi is called like its network until it is named apart.
+                                    if (ssid === name) setSsid(event.target.value);
+                                    setName(event.target.value);
+                                }}
                             />
                         </Field>
                         <Field

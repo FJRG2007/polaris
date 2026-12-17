@@ -194,6 +194,71 @@ describe("applying Wi-Fi to a controller", () => {
         });
     });
 
+    it("puts the first Wi-Fi network on every access point, past the controller's hidden one", async () => {
+        const transport = fx.replay(
+            fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
+            fx.on("GET", "/rest/wlanconf", {
+                body: fx.enveloped([
+                    {
+                        _id: "65a000000000000000000010",
+                        name: "element-0000000000000000",
+                        attr_hidden_id: "element_wlan",
+                        hide_ssid: true
+                    }
+                ])
+            }),
+            fx.on("GET", "/v2/api/site/default/apgroups", {
+                body: [
+                    { _id: "65a0000000000000000000ab", name: "Garden" },
+                    {
+                        _id: "65a0000000000000000000aa",
+                        name: "All APs",
+                        attr_hidden_id: "default"
+                    }
+                ]
+            }),
+            fx.on("GET", "/rest/usergroup", {
+                body: fx.enveloped([
+                    { _id: "65a0000000000000000000bb", name: "Default", attr_hidden_id: "Default" }
+                ])
+            }),
+            fx.on("POST", "/rest/wlanconf", {
+                body: fx.enveloped([{ _id: "65a000000000000000000031" }])
+            }),
+            fx.on("PUT", "/rest/networkconf/65a000000000000000000030", { body: fx.enveloped([]) })
+        );
+        const controller = new UnifiController(
+            {
+                base: "https://192.168.10.5:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: false
+            },
+            transport
+        );
+        // The network was made by an earlier try, whose Wi-Fi the controller refused.
+        const map = await applyToController(
+            controller,
+            plan,
+            { iot1: "a-long-passphrase" },
+            { iot1: { network: "65a000000000000000000030" } }
+        );
+        expect(map).toEqual({
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" }
+        });
+        const wlan = transport.sent.find(
+            (one) => one.method === "POST" && one.url.endsWith("/rest/wlanconf")
+        );
+        expect(JSON.parse(wlan!.body!)).toMatchObject({
+            name: "Polaris IoT",
+            ap_group_ids: ["65a0000000000000000000aa"],
+            ap_group_mode: "all",
+            usergroup_id: "65a0000000000000000000bb",
+            networkconf_id: "65a000000000000000000030"
+        });
+    });
+
     it("updates in place with PUT and removes what left the plan", async () => {
         const transport = fx.replay(
             fx.on("POST", "/api/login", { body: fx.enveloped([]) }),

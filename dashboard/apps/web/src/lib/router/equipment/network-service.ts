@@ -355,7 +355,54 @@ function wlanBody(network: RouterNetwork, networkconfId: string, password: strin
 }
 
 /** Fields a new Wi-Fi network copies from one the controller already has. */
-const INHERITED = ["ap_group_ids", "usergroup_id", "wlangroup_id"] as const;
+const INHERITED = ["ap_group_ids", "ap_group_mode", "usergroup_id", "wlangroup_id"] as const;
+
+/** The controller's own default among its groups, else the first. */
+function defaultGroup(rows: readonly unknown[]): string | null {
+    const groups = rows as { _id?: unknown; attr_hidden_id?: unknown }[];
+    const isDefault = (one: { attr_hidden_id?: unknown }) =>
+        String(one.attr_hidden_id ?? "").toLowerCase() === "default";
+    const id = (groups.find(isDefault) ?? groups[0])?._id;
+    return typeof id === "string" ? id : null;
+}
+
+/**
+ * What a new Wi-Fi network needs besides its own settings. A controller refuses one
+ * that names no group of access points: those of a Wi-Fi network somebody already has
+ * are followed, and on a controller without any it goes on every access point. The
+ * hidden network a controller keeps for itself names no group and is not followed.
+ */
+async function wlanDefaults(controller: UnifiController): Promise<Record<string, unknown>> {
+    const existing = (await controller.wlans()) as Record<string, unknown>[];
+    const template =
+        existing.find((one) => Array.isArray(one.ap_group_ids) && one.ap_group_ids.length > 0) ??
+        {};
+    const defaults: Record<string, unknown> = Object.fromEntries(
+        INHERITED.filter((field) => template[field] !== undefined).map((field) => [
+            field,
+            template[field]
+        ])
+    );
+    if (!defaults.ap_group_ids) {
+        const group = defaultGroup(await missingAsNone(controller.apGroups()));
+        if (group) Object.assign(defaults, { ap_group_ids: [group], ap_group_mode: "all" });
+    }
+    if (!defaults.usergroup_id) {
+        const group = defaultGroup(await missingAsNone(controller.userGroups()));
+        if (group) defaults.usergroup_id = group;
+    }
+    return defaults;
+}
+
+/** A list an older controller does not have is an empty one. */
+async function missingAsNone(reading: Promise<unknown[]>): Promise<unknown[]> {
+    try {
+        return await reading;
+    } catch (error) {
+        if (error instanceof UnifiError && error.code === "notFound") return [];
+        throw error;
+    }
+}
 
 /** Changes the record `id` names, or makes a new one when there is none or it is gone. */
 async function upsert(
@@ -363,7 +410,7 @@ async function upsert(
     collection: "wlanconf" | "networkconf",
     id: string | undefined,
     body: object,
-    created: object = body
+    defaults: () => Promise<object> = async () => ({})
 ): Promise<{ id: string; made: boolean }> {
     if (id)
         try {
@@ -372,6 +419,7 @@ async function upsert(
         } catch (error) {
             if (!(error instanceof UnifiError && error.code === "notFound")) throw error;
         }
+    const created = { ...(await defaults()), ...body };
     return { id: idOf(await controller.create(collection, created)), made: true };
 }
 
@@ -388,14 +436,7 @@ export async function applyToController(
 ): Promise<UnifiMap> {
     const map: UnifiMap = { ...known };
     const kept = new Set<string>();
-    const existing = (await controller.wlans()) as Record<string, unknown>[];
-    const template = existing[0] ?? {};
-    const inherited = Object.fromEntries(
-        INHERITED.filter((field) => template[field] !== undefined).map((field) => [
-            field,
-            template[field]
-        ])
-    );
+    let defaults: Promise<object> | null = null;
     for (const network of plan.networks) {
         if (!network.wifi) continue;
         const ids = known[network.id];
@@ -411,10 +452,13 @@ export async function applyToController(
         map[network.id] = { network: made.id, wlan: ids?.wlan };
         if (made.made) await save(map);
         const body = wlanBody(network, made.id, passwords[network.id]);
-        const wlan = await upsert(controller, "wlanconf", ids?.wlan, body, {
-            ...inherited,
-            ...body
-        });
+        const wlan = await upsert(
+            controller,
+            "wlanconf",
+            ids?.wlan,
+            body,
+            () => (defaults ??= wlanDefaults(controller))
+        );
         map[network.id] = { network: made.id, wlan: wlan.id };
         if (wlan.made) await save(map);
     }

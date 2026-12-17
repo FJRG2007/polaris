@@ -72,7 +72,9 @@ impl Tool {
             Tool::Cifs => "/usr/sbin/mount.cifs",
             Tool::Nfs => "/sbin/mount.nfs",
             Tool::Iptables => "/usr/sbin/iptables",
-            Tool::Iproute => "/usr/sbin/ip",
+            // Not the binary: it lands on /sbin/ip, where the image's busybox
+            // already has its own, so that path says nothing about the package.
+            Tool::Iproute => "/usr/share/iproute2/rt_protos",
         }
     }
 
@@ -334,6 +336,13 @@ mod tests {
         assert_eq!(Tool::Nut.probe(), "/usr/sbin/upsd");
         assert_eq!(Tool::Cifs.probe(), "/usr/sbin/mount.cifs");
         assert_eq!(Tool::Nfs.probe(), "/sbin/mount.nfs");
+        assert_eq!(Tool::Iptables.probe(), "/usr/sbin/iptables");
+    }
+
+    #[test]
+    fn the_interface_tool_is_not_told_by_a_path_busybox_has() {
+        let probe = Tool::Iproute.probe();
+        assert!(probe.starts_with("/usr/share/iproute2/"), "{probe}");
     }
 
     #[test]
