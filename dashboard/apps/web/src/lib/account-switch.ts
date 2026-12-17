@@ -34,7 +34,11 @@ import { dropOfflineStore } from "@/lib/offline/app-writes";
 import { SHELL_CACHE } from "@/lib/offline/offline-shell";
 import { MENU_KEY as APP_MENU_KEY, STORE_KEY as APP_USAGE_KEY } from "@/lib/app-usage";
 import { pauseAutomaticPasskey } from "@/lib/local-passkeys";
-import { forgetDeviceLock, forgetEveryDeviceLock, indexedDbDeviceLockStore } from "@polaris/chat-crypto/device-lock";
+import {
+    forgetDeviceLock,
+    forgetEveryDeviceLock,
+    indexedDbDeviceLockStore
+} from "@polaris/chat-crypto/device-lock";
 import { adoptLegacyPlaces, forgetPlaces, PREFIX as LAST_PLACE_PREFIX } from "@/lib/last-place";
 import { ACCOUNT_MARKER_KEY, currentAccount } from "@/lib/account-marker";
 import { STORE_KEY as RECENT_SEARCH_KEY } from "@/lib/search/recent";
@@ -137,9 +141,11 @@ export async function leaveAccount(target: string, signedOut?: "this" | "all"): 
             await import("@/lib/chat/e2ee/account-key-client")
                 .then((keys) =>
                     Promise.all(
-                        [keys.firstKeySlot(account), keys.nextGenerationSlot(account), keys.releasedKeySlot(account)].map((slot) =>
-                            forgetDeviceLock(indexedDbDeviceLockStore(), slot)
-                        )
+                        [
+                            keys.firstKeySlot(account),
+                            keys.nextGenerationSlot(account),
+                            keys.releasedKeySlot(account)
+                        ].map((slot) => forgetDeviceLock(indexedDbDeviceLockStore(), slot))
                     )
                 )
                 .catch(() => undefined);

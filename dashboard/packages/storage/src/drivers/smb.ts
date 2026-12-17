@@ -86,10 +86,7 @@ interface SmbStat {
 export interface SmbSession {
     readdir(path: string, options: { stats: true }): Promise<SmbStat[] | SmbStat[][]>;
     stat(path: string): Promise<SmbStat>;
-    createReadStream(
-        path: string,
-        options?: { start?: number; end?: number }
-    ): Promise<Readable>;
+    createReadStream(path: string, options?: { start?: number; end?: number }): Promise<Readable>;
     createWriteStream(path: string): Promise<Writable>;
     mkdir(path: string): Promise<void>;
     rmdir(path: string): Promise<void>;
@@ -134,7 +131,11 @@ export async function openSmbSession(options: Omit<SmbConnectOptions, "id">): Pr
         // Surface the real cause so the user can act: STATUS_LOGON_FAILURE -> wrong
         // account, STATUS_BAD_NETWORK_NAME -> wrong share, ECONNREFUSED -> SMB off
         // or port closed.
-        throw new StorageError("connection_failed", `SMB connection failed: ${message(error)}`, error);
+        throw new StorageError(
+            "connection_failed",
+            `SMB connection failed: ${message(error)}`,
+            error
+        );
     }
     return client;
 }

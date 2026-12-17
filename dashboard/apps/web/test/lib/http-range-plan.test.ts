@@ -36,6 +36,8 @@ describe("planRead", () => {
     it("gives a new validator when the size or time changes", () => {
         const later = validatorsOf(1000n, new Date("2026-12-02T10:00:00.000Z"));
         expect(later.etag).not.toBe(current.etag);
-        expect(validatorsOf(1001n, new Date("2026-12-01T10:00:00.000Z")).etag).not.toBe(current.etag);
+        expect(validatorsOf(1001n, new Date("2026-12-01T10:00:00.000Z")).etag).not.toBe(
+            current.etag
+        );
     });
 });

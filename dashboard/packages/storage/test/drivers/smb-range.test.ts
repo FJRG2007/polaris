@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { SmbDriver, type SmbSession } from "../../src/drivers/smb.js";
 
 /** An SMB session that records what `createReadStream` was asked to open with. */
-function sessionRecording(calls: Array<{ path: string; options?: { start?: number; end?: number } }>) {
+function sessionRecording(
+    calls: Array<{ path: string; options?: { start?: number; end?: number } }>
+) {
     const session: Pick<SmbSession, "createReadStream"> = {
         async createReadStream(path, options) {
             calls.push({ path, options });

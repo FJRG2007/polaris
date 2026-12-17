@@ -201,7 +201,8 @@ type Decide = (path: string, action: DriveAction) => Promise<AuthzDecision>;
  */
 function deciderFor(userId: string, connectionId: string): Decide {
     let decider: ReturnType<typeof driveDecider> | null = null;
-    return async (path, action) => (await (decider ??= driveDecider(userId, connectionId)))(path, action);
+    return async (path, action) =>
+        (await (decider ??= driveDecider(userId, connectionId)))(path, action);
 }
 
 /**
@@ -296,11 +297,7 @@ async function resolveReader(
 }
 
 /** The part of the check that is about this path, given what the reader is. */
-async function checkPath(
-    check: PathCheck,
-    path: string,
-    action: DriveAction
-): Promise<void> {
+async function checkPath(check: PathCheck, path: string, action: DriveAction): Promise<void> {
     if (check.kind === "org") {
         const rules = await check.decide(path, action);
         if (rules === "deny") throw new DriveAccessError();
