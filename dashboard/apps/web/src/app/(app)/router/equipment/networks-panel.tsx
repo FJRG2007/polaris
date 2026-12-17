@@ -28,6 +28,7 @@ import {
     homeAutomationNetwork,
     LEASE_MINUTES,
     planProblem,
+    needsVlanFiltering,
     readNetworkDraft,
     newNetworkId,
     wifiWithoutTrunk,
@@ -242,7 +243,15 @@ export function NetworksPanel({
         if (!draft || applying || needsTrunk || retype.length > 0) return;
         const yes = await confirm({
             title: t("applyTitle"),
-            description: t("equipment.applyBody", { seconds: ROLLBACK_SECONDS }),
+            description: [
+                // Said only for the first port of its own: the bridge filters from then on.
+                needsVlanFiltering(draft) && !(saved && needsVlanFiltering(saved))
+                    ? t("equipment.applyFilters")
+                    : "",
+                t("equipment.applyBody", { seconds: ROLLBACK_SECONDS })
+            ]
+                .filter(Boolean)
+                .join(" "),
             confirmLabel: t("apply")
         });
         if (!yes) return;

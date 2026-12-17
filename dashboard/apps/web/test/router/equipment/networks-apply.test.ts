@@ -61,7 +61,9 @@ const changes = (sent: readonly TransportRequest[]) => sent.filter((one) => one.
 describe("applying to the router", () => {
     it("starts the undo job before the first change and cancels it once the router answers", async () => {
         const { router, transport } = routerWith();
-        expect(await applyToRouter(router, plan, "192.168.88.10")).toBe("applied");
+        // A port of its own, so the bridge is changed too.
+        const ported = { ...plan, networks: [{ ...plan.networks[0]!, accessPorts: ["ether3"] }] };
+        expect(await applyToRouter(router, ported, "192.168.88.10")).toBe("applied");
         const sent = changes(transport.sent);
         expect(sent[0]?.url).toMatch(/\/rest\/execute$/);
         const job = JSON.parse(sent[0]!.body!) as { script: string };
