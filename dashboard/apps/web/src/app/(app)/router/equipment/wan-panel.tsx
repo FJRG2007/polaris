@@ -6,10 +6,13 @@
  * Applied like the networks, behind the router's own two-minute undo.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
+import { PortSelect } from "../port-select";
+import { recommendedFirst } from "@/lib/router/ports";
+import { isRosPortName, rosPortEntries, type PortRoles } from "@/lib/router/equipment/port-roles";
 import { AdvancedSection } from "./advanced-section";
 import { ReadFailure } from "../read-failure";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -28,7 +31,18 @@ import {
     type WanPlan
 } from "@/lib/router/equipment/wan";
 
-export function WanPanel({ routerId, status }: { routerId: string; status: RosStatus }) {
+export function WanPanel({
+    routerId,
+    status,
+    uses,
+    onApplied
+}: {
+    routerId: string;
+    status: RosStatus;
+    /** What every port does now, networks and trunks included. */
+    uses: PortRoles;
+    onApplied?: (wan: WanPlan) => void;
+}) {
     const t = useTranslations("router");
     const read = useVpnRead(
         `router:equipment:wan:${routerId}`,
@@ -46,7 +60,16 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
     const managed = new Set((plan?.lines ?? []).map((one) => one.interface));
     /** Lines the router already has, that Polaris does not manage yet. */
     const detected = status.wans.filter((one) => one.interface && !managed.has(one.interface));
-    const ports = status.ports.filter((port) => !port.disabled).map((port) => port.name);
+    const lineNames = (plan?.lines ?? []).map((one) => one.interface).join("\u0000");
+    const portEntries = useMemo(() => {
+        const roles = { ...uses.roles };
+        for (const name of lineNames.split("\u0000")) if (name) roles[name] = "wan";
+        return rosPortEntries(
+            status.ports.filter((port) => !port.disabled && isRosPortName(port.name)),
+            { roles, vlans: uses.vlans },
+            (role) => t(`equipment.portRoles.${role}`)
+        );
+    }, [status.ports, lineNames, uses, t]);
 
     function change(lines: RouterWanLine[], mode = plan?.mode ?? "failover") {
         setDraft({ mode, lines });
@@ -66,7 +89,10 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                     wan && behindCarrierNat(wan.address)
                         ? t("equipment.starlinkName")
                         : t("equipment.lineName", { number: plan.lines.length + 1 }),
-                interface: wan?.interface ?? ports.find((port) => !taken.has(port)) ?? "",
+                interface:
+                    wan?.interface ??
+                    recommendedFirst(portEntries).find((port) => port.use === null)?.name ??
+                    "",
                 addressing: wan?.status === "static" ? "static" : "dhcp",
                 gateway: wan?.status === "static" ? wan.gateway : null,
                 probe: DEFAULT_PROBES.find((probe) => !used.has(probe)) ?? "",
@@ -106,6 +132,7 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
             if (answer.error !== undefined) setNotice({ tone: "danger", text: answer.error });
             else {
                 read.set({ wan: parsed.data });
+                onApplied?.(parsed.data);
                 setDraft(null);
                 setNotice({ tone: "success", text: t("equipment.wanApplied") });
             }
@@ -202,17 +229,14 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                 label={t("port")}
                                                 error={issue(index, "interface")}
                                             >
-                                                <ui.Select
+                                                <PortSelect
                                                     id={`wan-port-${line.id}`}
                                                     aria-label={t("port")}
                                                     value={line.interface}
                                                     onValueChange={(value) =>
                                                         edit(index, { interface: value })
                                                     }
-                                                    options={ports.map((port) => ({
-                                                        value: port,
-                                                        label: port
-                                                    }))}
+                                                    ports={portEntries}
                                                 />
                                             </Field>
                                             <Field id={`wan-mode-${line.id}`} label={t("lineMode")}>
@@ -225,11 +249,17 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                             index,
                                                             value === "static"
                                                                 ? { addressing: "static" }
-                                                                : { addressing: "dhcp", gateway: null }
+                                                                : {
+                                                                      addressing: "dhcp",
+                                                                      gateway: null
+                                                                  }
                                                         )
                                                     }
                                                     options={[
-                                                        { value: "dhcp", label: t("equipment.dhcpLabel") },
+                                                        {
+                                                            value: "dhcp",
+                                                            label: t("equipment.dhcpLabel")
+                                                        },
                                                         {
                                                             value: "static",
                                                             label: t("equipment.staticGateway")
@@ -255,7 +285,10 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                     />
                                                 </Field>
                                             ) : (
-                                                <Field id={`wan-gw-${line.id}`} label={t("lineGateway")}>
+                                                <Field
+                                                    id={`wan-gw-${line.id}`}
+                                                    label={t("lineGateway")}
+                                                >
                                                     <span className="truncate py-1.5 font-mono text-sm text-muted-foreground">
                                                         {live?.gateway ?? "-"}
                                                     </span>
@@ -287,7 +320,9 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                         aria-label={t("equipment.weight")}
                                                         value={String(line.weight)}
                                                         onValueChange={(value) =>
-                                                            edit(index, { weight: Number(value) || 1 })
+                                                            edit(index, {
+                                                                weight: Number(value) || 1
+                                                            })
                                                         }
                                                         options={WEIGHTS}
                                                     />
@@ -306,12 +341,19 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                     className="font-mono"
                                                     inputMode="numeric"
                                                     placeholder={String(index + 1)}
-                                                    value={line.distance === null ? "" : String(line.distance)}
+                                                    value={
+                                                        line.distance === null
+                                                            ? ""
+                                                            : String(line.distance)
+                                                    }
                                                     onChange={(event) =>
                                                         edit(index, {
                                                             distance:
                                                                 Number(
-                                                                    event.target.value.replace(/\D/g, "")
+                                                                    event.target.value.replace(
+                                                                        /\D/g,
+                                                                        ""
+                                                                    )
                                                                 ) || null
                                                         })
                                                     }
@@ -342,9 +384,18 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                             })
                                                         }
                                                         options={[
-                                                            { value: "keep", label: t("equipment.peerDnsKeep") },
-                                                            { value: "yes", label: t("equipment.peerDnsYes") },
-                                                            { value: "no", label: t("equipment.peerDnsNo") }
+                                                            {
+                                                                value: "keep",
+                                                                label: t("equipment.peerDnsKeep")
+                                                            },
+                                                            {
+                                                                value: "yes",
+                                                                label: t("equipment.peerDnsYes")
+                                                            },
+                                                            {
+                                                                value: "no",
+                                                                label: t("equipment.peerDnsNo")
+                                                            }
                                                         ]}
                                                     />
                                                 </Field>
@@ -353,7 +404,9 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                 <ui.Checkbox
                                                     checked={line.clampMss}
                                                     onChange={(event) =>
-                                                        edit(index, { clampMss: event.target.checked })
+                                                        edit(index, {
+                                                            clampMss: event.target.checked
+                                                        })
                                                     }
                                                 />
                                                 <span className="min-w-0">
@@ -389,7 +442,8 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                     title={t("moveDown")}
                                                     aria-disabled={index === plan.lines.length - 1}
                                                     onClick={() =>
-                                                        index < plan.lines.length - 1 && move(index, 1)
+                                                        index < plan.lines.length - 1 &&
+                                                        move(index, 1)
                                                     }
                                                 >
                                                     <ArrowDown className="size-4" aria-hidden />
@@ -401,7 +455,9 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                     title={t("remove")}
                                                     onClick={() =>
                                                         change(
-                                                            plan.lines.filter((one) => one.id !== line.id)
+                                                            plan.lines.filter(
+                                                                (one) => one.id !== line.id
+                                                            )
                                                         )
                                                     }
                                                 >
@@ -424,7 +480,9 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                     <span className="font-mono font-medium">{wan.interface}</span>
                                     <span
                                         className="min-w-0 truncate font-mono text-xs text-muted-foreground"
-                                        title={[wan.address, wan.gateway].filter(Boolean).join(" -> ")}
+                                        title={[wan.address, wan.gateway]
+                                            .filter(Boolean)
+                                            .join(" -> ")}
                                     >
                                         {[wan.address, wan.gateway].filter(Boolean).join(" -> ")}
                                     </span>

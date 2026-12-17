@@ -15,6 +15,7 @@ vi.mock("@/app/(app)/router/equipment/actions", () => ({
     applyWanPlanAction: vi.fn()
 }));
 
+const { portRoles } = await import("@/lib/router/equipment/port-roles");
 const { WanPanel } = await import("@/app/(app)/router/equipment/wan-panel");
 
 afterEach(() => cleanup());
@@ -41,7 +42,9 @@ const STATUS = {
 
 describe("WanPanel", () => {
     it("lists detected lines with their state instead of an empty state", async () => {
-        render(<WanPanel routerId="r1" status={STATUS} />, { wrapper: MessagesWrapper });
+        render(<WanPanel routerId="r1" status={STATUS} uses={portRoles(null, [])} />, {
+            wrapper: MessagesWrapper
+        });
         expect(await screen.findByText("ether2")).toBeTruthy();
         expect(screen.getByText("In use")).toBeTruthy();
         expect(screen.getByText("Stopped")).toBeTruthy();
@@ -50,11 +53,38 @@ describe("WanPanel", () => {
     });
 
     it("manages a detected line on its own port", async () => {
-        render(<WanPanel routerId="r1" status={STATUS} />, { wrapper: MessagesWrapper });
+        render(<WanPanel routerId="r1" status={STATUS} uses={portRoles(null, [])} />, {
+            wrapper: MessagesWrapper
+        });
         const buttons = await screen.findAllByRole("button", { name: "Manage this line" });
         fireEvent.click(buttons[0]!);
         await waitFor(() => expect(screen.getByText("Apply")).toBeTruthy());
         expect(screen.getAllByRole("button", { name: "Manage this line" })).toHaveLength(1);
         expect(screen.getByDisplayValue("Line 1")).toBeTruthy();
+    });
+
+    it("starts a new line on a free port, never on a trunk or a network's port", async () => {
+        const ports = ["ether3", "ether4", "ether5"].map((name) => ({
+            name,
+            running: true,
+            disabled: false,
+            comment: "",
+            cage: null
+        }));
+        const uses = portRoles(
+            {
+                trunkPorts: ["ether3"],
+                serverPort: null,
+                networks: [{ vlan: 10, accessPorts: ["ether4"], polarisReach: false }]
+            },
+            []
+        );
+        const status = { ...(STATUS as object), wans: [], ports } as never;
+        render(<WanPanel routerId="r1" status={status} uses={uses} />, {
+            wrapper: MessagesWrapper
+        });
+        await screen.findByText(/No line managed yet/);
+        fireEvent.click(screen.getByRole("button", { name: "Add line" }));
+        expect(screen.getByRole("combobox", { name: "Port" }).textContent).toContain("ether5");
     });
 });

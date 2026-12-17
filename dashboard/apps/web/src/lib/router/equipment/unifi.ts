@@ -309,6 +309,8 @@ export interface UnifiStatus {
     readonly devices: readonly UnifiDevice[];
     readonly wlans: readonly UnifiWlan[];
     readonly networks: readonly UnifiNetwork[];
+    /** Counted over everything the controller has, whatever the lists hold. */
+    readonly totals: { readonly devices: number; readonly wlans: number };
 }
 
 type Loose = Record<string, unknown>;
@@ -322,6 +324,12 @@ function integer(value: unknown): number | null {
 }
 
 const STATES: Record<number, ApState> = { 0: "offline", 1: "connected", 2: "pending" };
+
+/** The most devices and Wi-Fi networks one controller read sends; the rest are counted. */
+export const MAX_UNIFI_DEVICES = 2000;
+export const MAX_UNIFI_WLANS = 256;
+/** The most networks sent, besides the ones those Wi-Fi networks are on. */
+export const MAX_UNIFI_NETWORKS = 512;
 
 export function readDevices(data: readonly unknown[]): UnifiDevice[] {
     return data
@@ -370,12 +378,18 @@ export function readNetworks(data: readonly unknown[]): UnifiNetwork[] {
 }
 
 export async function fetchUnifiStatus(controller: UnifiController): Promise<UnifiStatus> {
-    const devices = await controller.devices();
-    const [wlans, networks] = await Promise.all([controller.wlans(), controller.networks()]);
+    const devices = readDevices(await controller.devices());
+    const [wlans, networks] = await Promise.all([
+        controller.wlans().then(readWlans),
+        controller.networks().then(readNetworks)
+    ]);
+    const shown = wlans.slice(0, MAX_UNIFI_WLANS);
+    const named = new Set(shown.map((one) => one.networkId));
     return {
         unifiOs: controller.unifiOs === true,
-        devices: readDevices(devices),
-        wlans: readWlans(wlans),
-        networks: readNetworks(networks)
+        devices: devices.slice(0, MAX_UNIFI_DEVICES),
+        wlans: shown,
+        networks: networks.filter((one, at) => at < MAX_UNIFI_NETWORKS || named.has(one.id)),
+        totals: { devices: devices.length, wlans: wlans.length }
     };
 }
