@@ -4353,6 +4353,7 @@
             "serving": "The new build is serving - reloading...",
             "complete": "Update complete - reloading...",
             "doneInCall": "Update installed. You are in a call, so this page does not reload by itself: press Reload on the update notice when it suits you, and you stay in the call.",
+            "doneHeld": "Update installed. Something on this page is not finished or not saved. The page reloads by itself when it is.",
             "failed": "Update failed (exit code {code}). See the log below.",
             "failedUnknown": "Update failed (exit code unknown). See the log below."
         },

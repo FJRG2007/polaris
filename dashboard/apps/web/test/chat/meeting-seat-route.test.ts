@@ -25,10 +25,12 @@ const noteControls = vi.fn(async () => undefined);
 vi.mock("@/lib/chat/meeting-seat", () => ({ resolveSeat }));
 vi.mock("@/lib/chat/meetings", () => ({ keepSeat, leave, retakeSeat }));
 vi.mock("@/lib/session", () => ({ backgroundUser, sessionCan }));
-vi.mock("@/lib/chat/call-server", () => ({ callsUnavailable: async () => null }));
+const callsUnavailable = vi.fn(async () => null as string | null);
+vi.mock("@/lib/chat/call-server", () => ({ callsUnavailable }));
 vi.mock("@/lib/chat/call-remote-service", () => ({ noteControls }));
 
 const route = await import("../../src/app/api/chat/meetings/[meetingId]/seat/route");
+const { ChatAccessError } = await import("@/lib/chat/access");
 const params = (meetingId: string) => ({ params: Promise.resolve({ meetingId }) });
 const request = (method: string, body?: string) =>
     new Request("https://polaris.example/x", { method, body });
@@ -131,9 +133,21 @@ describe("taking a closed seat back", () => {
 
     it("still says gone when the join is refused", async () => {
         resolveSeat.mockResolvedValue(null);
-        retakeSeat.mockRejectedValueOnce(new Error("callFull"));
+        retakeSeat.mockRejectedValueOnce(new ChatAccessError({ key: "errors.callFull" }));
         const response = await route.POST(request("POST", beat), params(MEETING));
         expect(response.status).toBe(410);
+        expect(keepSeat).not.toHaveBeenCalled();
+    });
+
+    it("does not say gone for a call server or a database that is away", async () => {
+        resolveSeat.mockResolvedValue(null);
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        callsUnavailable.mockResolvedValueOnce("No call server");
+        expect((await route.POST(request("POST", beat), params(MEETING))).status).toBe(503);
+
+        retakeSeat.mockRejectedValueOnce(new Error("connection refused"));
+        expect((await route.POST(request("POST", beat), params(MEETING))).status).toBe(503);
         expect(keepSeat).not.toHaveBeenCalled();
     });
 

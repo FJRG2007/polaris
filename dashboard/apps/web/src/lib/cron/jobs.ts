@@ -33,6 +33,7 @@ import { pruneRiskDevices } from "@/lib/session-risk/prune";
 import { runPerformanceJob } from "@/lib/telemetry/performance-store";
 import { runAutoscale } from "@/lib/deploy/autoscaler";
 import { appJobs } from "@/lib/app-extensions/registry";
+import { resumePurges } from "@/lib/backups/purge";
 import { sweepDueBackups } from "@/lib/backups/service";
 import { sweepRetention } from "@/lib/retention-service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
@@ -479,7 +480,10 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () =>
             (await (await import("@/lib/backup-access")).dataSaverActive())
                 ? { skipped: "Data saver: on backup access" }
-                : sweepDueBackups()
+                : {
+                      ...(await resumePurges().catch(() => ({ resumed: 0 }))),
+                      ...(await sweepDueBackups())
+                  }
     },
     {
         key: "connection-health",

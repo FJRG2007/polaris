@@ -31,15 +31,14 @@ import {
     Skeleton,
     cn
 } from "@polaris/ui";
+import type { DeviceAccounts, DeviceAccountView } from "@/app/device-account-actions";
 import {
-    deviceAccountsAction,
-    prepareAddAccountAction,
-    signOutAccountAction,
-    signOutAllAccountsAction,
-    switchAccountAction,
-    type DeviceAccounts,
-    type DeviceAccountView
-} from "@/app/device-account-actions";
+    listDeviceAccounts,
+    prepareAddDeviceAccount,
+    signOutAllDeviceAccounts,
+    signOutDeviceAccount,
+    switchDeviceAccount
+} from "@/lib/device-account-requests";
 import { leavePage } from "@/lib/keep-call";
 
 /** Where "add an account" sends the browser: the sign-in page, told not to send
@@ -59,7 +58,7 @@ function useDeviceAccounts(enabled: boolean) {
     const load = useCallback(async () => {
         setFailed(false);
         try {
-            setData(await deviceAccountsAction());
+            setData(await listDeviceAccounts());
         } catch {
             setFailed(true);
         }
@@ -83,7 +82,7 @@ function useDeviceAccounts(enabled: boolean) {
     function switchTo(account: DeviceAccountView) {
         if (account.active) return;
         void run(account.id, async () => {
-            const result = await switchAccountAction(account.id);
+            const result = await switchDeviceAccount(account.id);
             if (result.error) {
                 setError(result.error);
                 setBusy(null);
@@ -104,7 +103,7 @@ function useDeviceAccounts(enabled: boolean) {
                 }
                 return;
             }
-            const result = await signOutAccountAction(account.id);
+            const result = await signOutDeviceAccount(account.id);
             if (result.error) setError(result.error);
             else forgetPlaces(account.userId);
             setBusy(null);
@@ -121,7 +120,7 @@ function useDeviceAccounts(enabled: boolean) {
         });
         if (!ok) return;
         void run("all", async () => {
-            const result = await signOutAllAccountsAction();
+            const result = await signOutAllDeviceAccounts();
             if (result.error) {
                 setError(result.error);
                 setBusy(null);
@@ -133,7 +132,7 @@ function useDeviceAccounts(enabled: boolean) {
 
     function add() {
         void run("add", async () => {
-            const result = await prepareAddAccountAction();
+            const result = await prepareAddDeviceAccount();
             if (result.error) {
                 setError(result.error);
                 setBusy(null);
@@ -236,7 +235,7 @@ function DeviceAccountsBody({ state }: { state: ReturnType<typeof useDeviceAccou
 
     return (
         <div className="flex flex-col gap-3">
-            {failed ? (
+            {failed && data === null ? (
                 <div className="flex items-center justify-between gap-2 text-sm text-danger">
                     <span className="min-w-0">{t("account.switcher.loadFailed")}</span>
                     <Button

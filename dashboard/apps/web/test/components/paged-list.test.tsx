@@ -98,6 +98,33 @@ describe("usePagedList", () => {
         expect(result.current.items).toEqual(["a", "b", "c", "d"]);
     });
 
+    it("keeps every row of a long list when it reads it again", async () => {
+        const all = Array.from({ length: 500 }, (_, index) => `row-${index}`);
+        const load = vi.fn(async (cursor: string | null, _params: Params, limit = 50) => {
+            const from = Number(cursor ?? 0);
+            const end = from + Math.min(limit, 200);
+            return { items: all.slice(from, end), next: end < all.length ? String(end) : null };
+        });
+        const first: ListPage<string> = { items: all.slice(0, 450), next: "450" };
+        const { result } = renderHook(() =>
+            usePagedList<string, Params>({
+                first,
+                params: { query: "" },
+                initialParams: { query: "" },
+                load
+            })
+        );
+        await act(() => result.current.refresh());
+        expect(result.current.items).toEqual(all.slice(0, 450));
+        expect(load.mock.calls.map((call) => [call[0], call[2]])).toEqual([
+            [null, 200],
+            ["200", 200],
+            ["400", 50]
+        ]);
+        await act(async () => result.current.loadMore());
+        expect(result.current.items).toEqual(all);
+    });
+
     it("keeps asking while a page comes back empty with more to read", async () => {
         const load = vi.fn(async (cursor: string | null) =>
             cursor === null
