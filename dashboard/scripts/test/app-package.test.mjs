@@ -1,6 +1,6 @@
 /**
  * A manifest split across files assembles into exactly what the same manifest
- * written inline parses to, so nothing downstream - the bundle, the catalogue,
+ * written inline parses to, so nothing downstream - the bundle, the catalog,
  * the image's copy, a host old or new - can tell which way an app wrote it.
  */
 

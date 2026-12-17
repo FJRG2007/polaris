@@ -5,7 +5,7 @@
  * split across files that sit beside it, so a large app does not keep its
  * translations, permissions, tools and alerts in one file. Nothing downstream
  * ever sees the split: this returns the same object an inline manifest parses
- * to, and the bundle, the catalogue and the image's copy are built from that.
+ * to, and the bundle, the catalog and the image's copy are built from that.
  * A host, old or new, receives only the assembled result.
  *
  * Two mechanisms, both optional and independent:
@@ -21,7 +21,7 @@
  *   that no file carries, or that en-US lacks, is an error naming it. The same
  *   convention as VS Code's `package.nls.<locale>.json`.
  *
- * Pure Node, no dependencies: the bundler, the catalogue writer and the tests
+ * Pure Node, no dependencies: the bundler, the catalog writer and the tests
  * all import it.
  */
 
