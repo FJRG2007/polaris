@@ -189,6 +189,9 @@ export interface RosStatus {
     /** The router has more ports than `MAX_PORTS`: `ports` is the first of them. */
     readonly portsTruncated: boolean;
     readonly wans: readonly RosWan[];
+    /** The ports the router itself keeps for internet providers, in use or not:
+     *  the members of its `WAN` interface list. */
+    readonly wanPorts: readonly string[];
 }
 
 /** What a status read asks for, all in parallel. */
@@ -198,6 +201,7 @@ export interface RosStatusReplies {
     readonly addresses: readonly RosRecord[];
     readonly routes: readonly RosRecord[];
     readonly dhcpClients: readonly RosRecord[];
+    readonly listMembers: readonly RosRecord[];
 }
 
 function number(value: string | undefined): number | null {
@@ -287,17 +291,40 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
         ports,
         portTotals: totalsOf(every.map((one) => ({ up: one.running, disabled: one.disabled }))),
         portsTruncated: every.length > ports.length,
-        wans
+        wans,
+        wanPorts: wanPortsOf(replies.listMembers)
     };
 }
 
+/**
+ * The ports in the router's `WAN` interface list, which is where an operator says
+ * which ports are for providers. A port waiting for its line has no address and
+ * no route, so nothing else on the router tells it from a free one.
+ */
+export function wanPortsOf(members: readonly RosRecord[]): string[] {
+    const names = members
+        .filter((one) => one.list?.toUpperCase() === "WAN" && !yes(one.disabled))
+        .map((one) => one.interface ?? "")
+        .filter((name) => name !== "");
+    return [...new Set(names)];
+}
+
 export async function fetchStatus(router: RouterOs): Promise<RosStatus> {
-    const [resource, interfaces, addresses, routes, dhcpClients] = await Promise.all([
+    const [resource, interfaces, addresses, routes, dhcpClients, listMembers] = await Promise.all([
         router.one("/system/resource"),
         router.list("/interface", ["name", "type", "running", "disabled", "comment"]),
         router.list("/ip/address", ["interface", "address", "disabled"]),
         router.list("/ip/route"),
-        router.list("/ip/dhcp-client")
+        router.list("/ip/dhcp-client"),
+        // Only marks ports: a router that will not answer this still has a status.
+        router.list("/interface/list/member").catch(() => [])
     ]);
-    return readStatus({ resource, interfaces, addresses, routes, dhcpClients });
+    return readStatus({
+        resource,
+        interfaces,
+        addresses,
+        routes,
+        dhcpClients,
+        listMembers
+    });
 }

@@ -466,6 +466,8 @@
             "wpa2": "WPA2"
         },
         "needsTrunk": "Wi-Fi needs the port to your access point. Check it below.",
+        "notApplied": "Not applied yet",
+        "wifiRetype": "Open {names} and type the Wi-Fi password again before applying.",
         "homeNeedsTrunk": "Choose the port your access point is plugged into first, or this Wi-Fi hands out no addresses.",
         "choosePort": "Choose port",
         "controller": {

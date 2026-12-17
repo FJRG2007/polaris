@@ -22,6 +22,7 @@ import { portRoles } from "@/lib/router/equipment/port-roles";
 import { CutNote, ShowMore, useVisible } from "../port-filter";
 import { ReadFailure } from "../read-failure";
 import { NetworksPanel } from "./networks-panel";
+import { forgetPlanDrafts } from "./plan-draft";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import { AccessPointsPanel } from "./access-points-panel";
 import { LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
@@ -307,7 +308,9 @@ function EquipmentCard({
         if (answer.error !== undefined) {
             onRestore();
             await confirm({ title: answer.error, alert: true });
+            return;
         }
+        forgetPlanDrafts(item.id);
     }
 
     async function reveal() {
@@ -496,8 +499,11 @@ function RouterBody({
     const networkPlan = networks.data?.plan ?? null;
     const wanLines = wan.data?.wan.lines;
     const lines = useMemo(
-        () => [...status.wans, ...(wanLines ?? [])].map((one) => one.interface),
-        [status.wans, wanLines]
+        () => [
+            ...[...status.wans, ...(wanLines ?? [])].map((one) => one.interface),
+            ...status.wanPorts
+        ],
+        [status.wans, status.wanPorts, wanLines]
     );
     const uses = useMemo(() => portRoles(networkPlan, lines), [networkPlan, lines]);
     const { up: connected, total } = status.portTotals;
