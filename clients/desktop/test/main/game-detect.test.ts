@@ -453,6 +453,24 @@ describe("listing programs on Windows", () => {
         expect(shell.asked.length).toBe(before);
     });
 
+    it("pastes back into the window the launcher opened over, and reads what the call answered", async () => {
+        const shell = fakeShell({ names: ["focus"] });
+        const lister = new WindowsLister(() => shell.child, async () => []);
+        expect(await lister.paste(0x10a2en, 0x20b3fn)).toBe("focus");
+        expect(shell.asked.some((line) => line.includes("[PolarisPaste]::Paste(68142, 133951)"))).toBe(true);
+        expect(shell.asked.filter((line) => line.includes("class PolarisPaste"))).toHaveLength(1);
+        const sent = fakeShell({ names: ["sent"] });
+        expect(await new WindowsLister(() => sent.child, async () => []).paste(0n, 7n)).toBe("sent");
+        const odd = fakeShell({ names: ["something else"] });
+        expect(await new WindowsLister(() => odd.child, async () => []).paste(1n, 2n)).toBe("failed");
+        const gone = fakeShell({ exitOnAsk: true });
+        expect(await new WindowsLister(() => gone.child, async () => []).paste(1n, 2n)).toBe("failed");
+        const front = fakeShell({ names: ["987654321"] });
+        expect(await new WindowsLister(() => front.child, async () => []).front()).toBe(987654321n);
+        const noFront = fakeShell({ names: ["unavailable"] });
+        expect(await new WindowsLister(() => noFront.child, async () => []).front()).toBe(0n);
+    });
+
     it("gives up on a list too long to be real and asks tasklist instead", async () => {
         const shell = fakeShell({ flood: true });
         const lister = new WindowsLister(() => shell.child, async () => ["from-tasklist.exe"]);
