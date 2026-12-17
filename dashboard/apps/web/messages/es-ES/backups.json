@@ -268,7 +268,7 @@
         "download": "Descargar la copia de {where}",
         "restoreFrom": "Restaurar desde {where}",
         "putBack": "Restaurar esta copia",
-        "kept": "Hasta que se borre",
+        "kept": "Sin fecha",
         "delete": "Eliminar esta copia",
         "deleteEverywhere": "Eliminar esta copia en todas partes",
         "noRestorePolaris": "Polaris funciona sobre esta base de datos, así que no se puede reescribir desde aquí. Descarga la copia y cárgala con Polaris parado.",
@@ -294,7 +294,7 @@
             "restorable": "Restaurables",
             "partial": "Parciales",
             "failed": "Fallidas",
-            "kept": "Sin caducar"
+            "kept": "Sin fecha"
         },
         "noMatch": "Ninguna copia coincide.",
         "selection": "Copias elegidas",

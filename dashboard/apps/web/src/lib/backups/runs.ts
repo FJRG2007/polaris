@@ -9,6 +9,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import type { Prisma } from "@polaris/db";
 
 /** Why a run nobody finished reads as failed. */
 export const STOPPED_EARLY = "Stopped before it finished";
@@ -84,6 +85,11 @@ export class BackupRunningError extends Error {
     }
 }
 
+/** Make what decides over one resource's copies take turns, until `tx` ends. */
+export async function lockCopies(tx: Prisma.TransactionClient, resourceId: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.backups.run:${resourceId}`}))`;
+}
+
 /**
  * Open the rows of a run, or refuse when the same thing is already being copied.
  *
@@ -101,7 +107,7 @@ export async function openRun(run: {
 }): Promise<{ jobId: string; pointId: string }> {
     const { ownerId, resourceId, planId, trigger, actorUserId } = run;
     return prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.backups.run:${resourceId}`}))`;
+        await lockCopies(tx, resourceId);
         if (trigger === "manual" || trigger === "scheduled") {
             const open = await tx.recoveryPoint.findMany({
                 where: { resourceId, status: "creating" },

@@ -23,10 +23,10 @@ import type { Locale } from "@polaris/core";
 import { appResourceKindWords, resourceKindInfo, sourceFor } from "./sources/registry";
 import { isSealedCopy, openSealed, plainName } from "./sealed-copies";
 import { purgePoints, startPurge } from "./purge";
-import { isAbandoned, STOPPED_EARLY } from "./runs";
+import { isAbandoned, lockCopies, STOPPED_EARLY } from "./runs";
 import { settleSchedule, toSourceResource } from "./service";
 import { encryptCredentials } from "@polaris/storage";
-import type { ResourceKind } from "./kinds";
+import { DEFAULT_LOCAL_DESTINATION, type ResourceKind } from "./kinds";
 import { isSourceLocal, openDestination, type DestinationRow } from "./destination";
 import { SourceUnavailableError, stageDir } from "./sources/types";
 import {
@@ -340,30 +340,45 @@ const POINT_SELECT = {
     }
 } as const;
 
+const FINISHED = ["available", "partial"];
+
 /** A finished point with at least one copy that can be read back. */
 const RESTORABLE_POINT = {
-    status: { in: ["available", "partial"] },
+    status: { in: FINISHED },
     copies: { some: { status: "available" } }
 } satisfies Prisma.RecoveryPointWhereInput;
 
+/** What the reader's screen calls the two seeded destinations. */
+export interface SeededLabels {
+    readonly local: string;
+    readonly sourceLocal: string;
+}
+
+/** The destinations a search names, by their own name or by the one on screen. */
+function destinationNamed(query: string, labels: SeededLabels): Prisma.BackupDestinationWhereInput {
+    const shown = (label: string) => label.toLowerCase().includes(query.toLowerCase());
+    return {
+        OR: [
+            { name: { contains: query, mode: "insensitive" } },
+            ...(shown(labels.local) ? [{ kind: "local", name: DEFAULT_LOCAL_DESTINATION }] : []),
+            ...(shown(labels.sourceLocal) ? [{ kind: "source-local" }] : [])
+        ]
+    };
+}
+
 function pointWhere(
     resourceId: string,
-    input: Pick<ListPointsInput, "query" | "filter">
+    input: Pick<ListPointsInput, "query" | "filter">,
+    labels: SeededLabels
 ): Prisma.RecoveryPointWhereInput {
     return {
         resourceId,
         ...(input.filter === "restorable" ? RESTORABLE_POINT : {}),
         ...(input.filter === "partial" ? { status: "partial" } : {}),
         ...(input.filter === "failed" ? { status: "failed" } : {}),
-        ...(input.filter === "kept" ? { expiresAt: null } : {}),
+        ...(input.filter === "kept" ? { status: { in: FINISHED }, expiresAt: null } : {}),
         ...(input.query
-            ? {
-                  copies: {
-                      some: {
-                          destination: { name: { contains: input.query, mode: "insensitive" } }
-                      }
-                  }
-              }
+            ? { copies: { some: { destination: destinationNamed(input.query, labels) } } }
             : {})
     };
 }
@@ -412,7 +427,8 @@ function pointsAfter(
  */
 export async function listPoints(
     ownerId: string,
-    input: ListPointsInput
+    input: ListPointsInput,
+    labels: SeededLabels
 ): Promise<{ items: PointRow[]; next: string | null } | null> {
     const owned = await prisma.protectedResource.findFirst({
         where: { id: input.resourceId, ownerId },
@@ -420,7 +436,7 @@ export async function listPoints(
     });
     if (!owned) return null;
     const rows = await prisma.recoveryPoint.findMany({
-        where: { AND: [pointWhere(owned.id, input), pointsAfter(input)] },
+        where: { AND: [pointWhere(owned.id, input, labels), pointsAfter(input)] },
         orderBy: pointOrder(input),
         take: input.limit + 1,
         select: POINT_SELECT
@@ -452,7 +468,7 @@ function toPointRow(point: {
         destination: { id: string; name: string; kind: string };
     }[];
 }): PointRow {
-    const finished = point.status === "available" || point.status === "partial";
+    const finished = FINISHED.includes(point.status);
     const abandoned = isAbandoned(point);
     const deleting = point.status === "deleting";
     return {
@@ -524,33 +540,37 @@ export async function deletePoints(
     });
     if (!owned) throw new SourceUnavailableError("That protected item no longer exists");
 
-    const found = await prisma.recoveryPoint.findMany({
-        where: { id: { in: [...new Set(input.pointIds)] }, resourceId: owned.id },
-        select: { id: true, status: true, createdAt: true }
-    });
-    const beingWritten = (point: (typeof found)[number]) =>
-        point.status === "creating" && !isAbandoned(point);
-    const skipped = found.filter(beingWritten).length;
-    const ids = found
-        .filter((point) => point.status !== "deleting" && !beingWritten(point))
-        .map((point) => point.id);
-    if (ids.length === 0) return { deleting: [], skipped };
+    const { ids, skipped } = await prisma.$transaction(async (tx) => {
+        await lockCopies(tx, owned.id);
+        const found = await tx.recoveryPoint.findMany({
+            where: { id: { in: [...new Set(input.pointIds)] }, resourceId: owned.id },
+            select: { id: true, status: true, createdAt: true }
+        });
+        const beingWritten = (point: (typeof found)[number]) =>
+            point.status === "creating" && !isAbandoned(point);
+        const skipped = found.filter(beingWritten).length;
+        const ids = found
+            .filter((point) => point.status !== "deleting" && !beingWritten(point))
+            .map((point) => point.id);
+        if (ids.length === 0) return { ids, skipped };
 
-    if (!input.acknowledgeLast) {
-        const [doomedRestorable, restorable] = await Promise.all([
-            prisma.recoveryPoint.count({ where: { id: { in: ids }, ...RESTORABLE_POINT } }),
-            prisma.recoveryPoint.count({ where: { resourceId: owned.id, ...RESTORABLE_POINT } })
-        ]);
-        if (doomedRestorable > 0 && restorable - doomedRestorable <= 0) {
-            throw new LastRestorableError();
+        if (!input.acknowledgeLast) {
+            const [doomedRestorable, restorable] = await Promise.all([
+                tx.recoveryPoint.count({ where: { id: { in: ids }, ...RESTORABLE_POINT } }),
+                tx.recoveryPoint.count({ where: { resourceId: owned.id, ...RESTORABLE_POINT } })
+            ]);
+            if (doomedRestorable > 0 && restorable - doomedRestorable <= 0) {
+                throw new LastRestorableError();
+            }
         }
-    }
 
-    await prisma.recoveryPoint.updateMany({
-        where: { id: { in: ids }, resourceId: owned.id },
-        data: { status: "deleting" }
+        await tx.recoveryPoint.updateMany({
+            where: { id: { in: ids }, resourceId: owned.id },
+            data: { status: "deleting" }
+        });
+        return { ids, skipped };
     });
-    void startPurge(ownerId, owned.id, ids);
+    if (ids.length > 0) void startPurge(ownerId, owned.id, ids);
     return { deleting: ids, skipped };
 }
 

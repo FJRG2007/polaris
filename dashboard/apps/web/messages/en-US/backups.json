@@ -268,7 +268,7 @@
         "download": "Download the copy in {where}",
         "restoreFrom": "Restore from {where}",
         "putBack": "Put this copy back",
-        "kept": "Kept until deleted",
+        "kept": "No date set",
         "delete": "Delete this backup",
         "deleteEverywhere": "Delete this backup everywhere",
         "noRestorePolaris": "Polaris is running on this database, so it cannot be rewritten from here. Download the copy and load it with Polaris stopped.",
@@ -294,7 +294,7 @@
             "restorable": "Can be restored",
             "partial": "Partial",
             "failed": "Failed",
-            "kept": "No expiry"
+            "kept": "No date set"
         },
         "noMatch": "No copy matches that.",
         "selection": "Chosen copies",

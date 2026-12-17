@@ -168,9 +168,12 @@ export async function listPointsAction(
             direction: params.filter.direction
         });
         if (!parsed.success) return { error: await say("errors.filters") };
-        const page = await manage.listPoints(user.id, parsed.data);
-        if (!page) return { error: await say("errors.notFound") };
         const t = await getTranslations("backups");
+        const page = await manage.listPoints(user.id, parsed.data, {
+            local: t("detail.where.local"),
+            sourceLocal: t("detail.where.sourceLocal")
+        });
+        if (!page) return { error: t("errors.notFound") };
         return {
             items: page.items.map((point) => ({
                 ...point,

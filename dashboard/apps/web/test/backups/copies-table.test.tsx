@@ -10,7 +10,7 @@
 import { MessagesWrapper } from "../setup/i18n";
 import type { PointRow } from "@/app/(app)/apps/backups/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const actions = vi.hoisted(() => ({
     backUpNowAction: vi.fn(),
@@ -129,7 +129,12 @@ describe("the copies of one resource", () => {
         fireEvent.click(boxes()[0]!);
         fireEvent.click(boxes()[2]!, { shiftKey: true });
         await waitFor(() =>
-            expect(boxes().map((box) => (box as HTMLInputElement).checked)).toEqual([true, true, true, false])
+            expect(boxes().map((box) => (box as HTMLInputElement).checked)).toEqual([
+                true,
+                true,
+                true,
+                false
+            ])
         );
 
         fireEvent.click(screen.getByRole("button", { name: "Delete 3" }));
@@ -166,4 +171,58 @@ describe("the copies of one resource", () => {
         });
         expect(await trash()).toHaveLength(1);
     }, 10_000);
+
+    it("waits for a slow read instead of starting another over it", async () => {
+        rows = [point("a", { status: "deleting", busy: true, restorable: false }), point("b")];
+        draw();
+        expect(await screen.findByText("Being deleted")).toBeTruthy();
+        const before = actions.listPointsAction.mock.calls.length;
+        let answer = (): void => undefined;
+        actions.listPointsAction.mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    answer = () => resolve({ items: [point("b")], next: null });
+                })
+        );
+        await waitFor(() => expect(actions.listPointsAction).toHaveBeenCalledTimes(before + 1), {
+            timeout: 4000
+        });
+        await act(() => new Promise((resolve) => setTimeout(resolve, 3000)));
+        expect(actions.listPointsAction).toHaveBeenCalledTimes(before + 1);
+        await act(async () => answer());
+        await waitFor(() => expect(screen.queryByText("Being deleted")).toBeNull());
+    }, 15_000);
+
+    it("leaves Ctrl+A and Escape to the search box and the dialog", async () => {
+        rows = [point("a"), point("b")];
+        draw();
+        await trash();
+        const boxes = () =>
+            screen
+                .getAllByRole("checkbox", { name: /^Select the copy from/, hidden: true })
+                .map((box) => (box as HTMLInputElement).checked);
+        const search = screen.getByRole("searchbox");
+        expect(fireEvent.keyDown(search, { key: "a", ctrlKey: true })).toBe(true);
+        expect(boxes()).toEqual([false, false]);
+
+        const first = screen.getAllByRole("checkbox", { name: /^Select the copy from/ })[0]!;
+        fireEvent.keyDown(first, { key: "a", ctrlKey: true });
+        expect(boxes()).toEqual([true, true]);
+        fireEvent.keyDown(search, { key: "Escape" });
+        expect(boxes()).toEqual([true, true]);
+
+        fireEvent.click(screen.getByRole("button", { name: "Delete 2" }));
+        const field = await within(await screen.findByRole("dialog")).findByRole("textbox");
+        expect(fireEvent.keyDown(field, { key: "a", ctrlKey: true })).toBe(true);
+        fireEvent.keyDown(field, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(boxes()).toEqual([true, true]);
+    });
+
+    it("says only of a finished copy that it has no date", async () => {
+        rows = [point("a"), point("b", { status: "failed", restorable: false, copies: [] })];
+        draw();
+        await trash();
+        expect(screen.getAllByRole("cell", { name: "No date set" })).toHaveLength(1);
+    });
 });

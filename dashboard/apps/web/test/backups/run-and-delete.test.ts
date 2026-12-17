@@ -72,6 +72,7 @@ const RESOURCE = "0192f0aa-1111-7000-8000-000000000001";
 
 const ago = (ms: number) => new Date(Date.now() - ms);
 const resource = () => fake.table("protectedResource")[0]!;
+const LABELS = { local: "Este servidor", sourceLocal: "Junto al original" };
 const points = () => fake.table("recoveryPoint");
 const dueIn = () => resource().nextDueAt.getTime() - Date.now();
 
@@ -232,7 +233,8 @@ describe("a run that takes the process down", () => {
         const dead = await point({ status: "creating", createdAt: ago(2 * DAY) }, 0);
         const page = await manage.listPoints(
             OWNER,
-            listPointsSchema.parse({ resourceId: RESOURCE })
+            listPointsSchema.parse({ resourceId: RESOURCE }),
+            LABELS
         );
         expect(page?.items[0]).toMatchObject({ status: "failed", busy: false });
         expect(await ask([dead])).toEqual({ deleting: [dead], skipped: 0 });
@@ -267,6 +269,16 @@ describe("deleting copies", () => {
         expect(points().map((row) => row.status)).toEqual(["available", "failed"]);
         expect((await ask([good, bad], true)).deleting).toHaveLength(2);
         await vi.waitFor(() => expect(points()).toHaveLength(0));
+    });
+
+    it("refuses the second of two deletes that together take every restorable copy", async () => {
+        const ids = [await point(), await point()];
+        const ends = await Promise.allSettled(ids.map((id) => ask([id])));
+        expect(ends.map((end) => end.status)).toEqual(["fulfilled", "rejected"]);
+        expect((ends[1] as PromiseRejectedResult).reason).toBeInstanceOf(
+            manage.LastRestorableError
+        );
+        await vi.waitFor(() => expect(points().map((row) => row.id)).toEqual([ids[1]]));
     });
 
     it("does not count a copy already being deleted as one to restore from", async () => {
@@ -324,6 +336,45 @@ describe("deleting copies", () => {
     });
 });
 
+describe("narrowing the copies", () => {
+    const list = async (narrowing: Record<string, unknown>) => {
+        const page = await manage.listPoints(
+            OWNER,
+            listPointsSchema.parse({ resourceId: RESOURCE, ...narrowing }),
+            LABELS
+        );
+        return page!.items.map((item) => item.id);
+    };
+
+    it("finds the seeded destinations by the name on screen", async () => {
+        const places = [
+            { id: "here", name: "Polaris data dir", kind: "local" },
+            { id: "other", name: "Second disk", kind: "local" },
+            { id: "beside", name: "Beside the source", kind: "source-local" }
+        ];
+        const held: Record<string, string> = {};
+        for (const place of places) {
+            await fake.prisma.backupDestination!.create({ data: { ownerId: OWNER, ...place } });
+            held[place.id] = await point({}, 0);
+            await fake.prisma.recoveryPointCopy!.create({
+                data: { pointId: held[place.id], destinationId: place.id, path: place.id }
+            });
+        }
+        const nas = await point();
+        expect(await list({ query: "este SERV" })).toEqual([held.here]);
+        expect(await list({ query: "junto" })).toEqual([held.beside]);
+        expect(await list({ query: "second" })).toEqual([held.other]);
+        expect(await list({ query: "nas" })).toEqual([nas]);
+    });
+
+    it("leaves failed attempts out of the copies with no date", async () => {
+        const good = await point();
+        await point({ status: "failed" });
+        await point({ expiresAt: new Date("2027-01-01") });
+        expect(await list({ filter: "kept" })).toEqual([good]);
+    });
+});
+
 describe("paging the copies", () => {
     const walk = async (sort: string, direction: string, between?: (last: string) => void) => {
         const seen: string[] = [];
@@ -331,7 +382,8 @@ describe("paging the copies", () => {
         do {
             const page = await manage.listPoints(
                 OWNER,
-                listPointsSchema.parse({ resourceId: RESOURCE, sort, direction, cursor, limit: 2 })
+                listPointsSchema.parse({ resourceId: RESOURCE, sort, direction, cursor, limit: 2 }),
+                LABELS
             );
             seen.push(...page!.items.map((item) => item.id));
             cursor = page!.next;

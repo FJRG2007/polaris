@@ -130,7 +130,7 @@ export function CopiesTable({
         void readCounts();
     }, [readCounts]);
 
-    const { refresh } = table.list;
+    const { refresh, loading } = table.list;
     const seenRuns = useRef(runs);
     useEffect(() => {
         if (seenRuns.current === runs) return;
@@ -140,7 +140,8 @@ export function CopiesTable({
     }, [runs, refresh, readCounts]);
 
     // Copies go behind the request that deleted them: watch until they are gone,
-    // then let the page read its own numbers again.
+    // then let the page read its own numbers again. Each read waits for the one
+    // before it, and for a next page on its way, rather than throwing it away.
     const deleting = items.some((point) => point.status === "deleting");
     const wasDeleting = useRef(false);
     useEffect(() => {
@@ -150,9 +151,10 @@ export function CopiesTable({
             return;
         }
         wasDeleting.current = true;
-        const timer = setInterval(() => void refresh(), DELETING_POLL_MS);
-        return () => clearInterval(timer);
-    }, [deleting, refresh, onChanged]);
+        if (loading) return;
+        const timer = setTimeout(() => void refresh(), DELETING_POLL_MS);
+        return () => clearTimeout(timer);
+    }, [deleting, loading, refresh, onChanged]);
 
     const chosen = useMemo(
         () => items.filter((point) => selection.chosen.includes(point.id) && !point.busy),
@@ -426,7 +428,11 @@ function CopyLine({
                         </ul>
                     </td>
                     <td className={`${CELL} text-xs text-muted-foreground`}>
-                        {point.expiresAt ? format.dateTime(point.expiresAt) : t("detail.kept")}
+                        {point.expiresAt
+                            ? format.dateTime(point.expiresAt)
+                            : point.status === "available" || point.status === "partial"
+                              ? t("detail.kept")
+                              : "-"}
                     </td>
                     <td className={ACTIONS_CELL}>
                         <div className={ACTIONS_ROW}>
