@@ -241,7 +241,7 @@ export function NotificationSettingsView({
                 <Card>
                     <CardHeader className="flex-row items-center gap-2">
                         <PolarisAppIcon appId={aliasedAppId(inGameApp ?? DEFAULT_IN_GAME_APP)} label={t("inGame.app")} />
-                        <CardTitle className="min-w-0 truncate">{t("inGame.app")}</CardTitle>
+                        <CardTitle className="min-w-0 truncate" title={t("inGame.app")}>{t("inGame.app")}</CardTitle>
                     </CardHeader>
                     <CardBody className="p-0">
                         <ul className="divide-y divide-border">
