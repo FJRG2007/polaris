@@ -25,13 +25,17 @@ shape was an out-of-memory risk for the dashboard process well before that.
 - The copy is now written incrementally: `snapshotChunks()` yields the same
   `polaris-backup` version 1 object (`format`, `version`, `createdAt`,
   `tables`) in small pieces, which go through gzip into the file with
-  backpressure. Per model, rows are read 500 at a time with a Prisma cursor
-  ordered by the primary key, and each row is stringified on its own (BigInt
+  backpressure. Per model, rows are read 500 at a time ordered by the primary
+  key, each page asking for the rows after the last one read by value
+  (`id > last`, or the tuple comparison for a composite key) rather than with
+  a Prisma `cursor`, which returns nothing once its row is deleted - log
+  retention prunes exactly the oldest rows while the walk is running. Each row is stringified on its own (BigInt
   tagged `__bigint__<n>`, Bytes in Buffer's JSON shape, as before).
 - Ordering key per model, from `Prisma.dmmf`: composite primary key
-  (`@@id`, cursor `a_b`), else the `@id` column, else a `@unique` column, else
-  a unique index. A model with none is paged by offset ordered by every column,
-  not skipped.
+  (`@@id`), else the `@id` column, else a required `@unique` column, else a
+  unique index over required columns (NULL compares to nothing, so a nullable
+  key cannot be walked by value). A model with none is paged by offset ordered
+  by every column, not skipped.
 - Same `format` and `version` (the shape did not change), so nothing that reads
   version 1 changes. The artifact metadata keeps `models` and gains `rows`.
 - There is no restore for this kind in the code (it is offered as a download),
@@ -46,7 +50,8 @@ shape was an out-of-memory risk for the dashboard process well before that.
 
 - `test/backups/polaris-snapshot.test.ts`: pages come in key order and never
   exceed the page size, composite and keyless models are handled, bigint and
-  Bytes round-trip, a 3,500-row snapshot arrives as many small chunks, and
+  Bytes round-trip, the walk carries on when the last row read is deleted
+  before the next page, a nullable unique key is never used, a 3,500-row snapshot arrives as many small chunks, and
   `produce()` writes a gzip file that parses back as version 1 with the
   expected metadata.
 

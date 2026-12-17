@@ -19,6 +19,7 @@ export interface SnapshotField {
     readonly kind: string;
     readonly isId?: boolean;
     readonly isUnique?: boolean;
+    readonly isRequired?: boolean;
 }
 
 interface SnapshotKey {
@@ -37,38 +38,57 @@ type Row = Record<string, unknown>;
 type Delegate = { findMany?: (args?: unknown) => Promise<unknown[]> };
 export type SnapshotClient = Record<string, Delegate | undefined>;
 
-/** How a model's rows are put in a stable order and resumed from a row. */
+/** How a model's rows are put in a stable order and resumed after a row. */
 export interface Paging {
     readonly order: string[];
-    /** A Prisma cursor for the row, or null when the model has no unique key. */
-    readonly cursor: ((row: Row) => Record<string, unknown>) | null;
+    /**
+     * A filter for the rows strictly after `row` in `order`, or null when the
+     * model has no non-null unique key. It compares values, so it holds even
+     * when `row` itself has been deleted since it was read.
+     */
+    readonly after: ((row: Row) => Record<string, unknown>) | null;
 }
 
-/** Primary key, else a single-column id, else a unique column, else a unique index. */
+/** Rows whose `fields` tuple sorts strictly after `row`'s, in ascending order. */
+function keysetAfter(fields: readonly string[], row: Row): Record<string, unknown> {
+    if (fields.length === 1) {
+        const only = fields[0] as string;
+        return { [only]: { gt: row[only] } };
+    }
+    return {
+        OR: fields.map((field, index) => ({
+            AND: [
+                ...fields.slice(0, index).map((prior) => ({ [prior]: { equals: row[prior] } })),
+                { [field]: { gt: row[field] } }
+            ]
+        }))
+    };
+}
+
+/**
+ * Primary key, else a single-column id, else a required unique column, else a
+ * unique index over required columns. A nullable key cannot be walked by
+ * value, since NULL compares to nothing.
+ */
 export function pagingOf(model: SnapshotModel): Paging {
     const scalars = model.fields.filter((field) => field.kind !== "object");
+    const required = new Set(scalars.filter((field) => field.isRequired).map((field) => field.name));
     const idField = scalars.find((field) => field.isId);
-    const uniqueField = scalars.find((field) => field.isUnique);
+    const uniqueField = scalars.find((field) => field.isUnique && field.isRequired);
     const key: SnapshotKey | undefined =
         (model.primaryKey?.fields.length ? model.primaryKey : undefined) ??
         (idField ? { fields: [idField.name] } : undefined) ??
         (uniqueField ? { fields: [uniqueField.name] } : undefined) ??
-        model.uniqueIndexes?.find((entry) => entry.fields.length > 0);
+        model.uniqueIndexes?.find(
+            (entry) => entry.fields.length > 0 && entry.fields.every((field) => required.has(field))
+        );
     if (!key) {
-        // No unique key at all: order by every column so pages are at least
+        // No usable unique key: order by every column so pages are at least
         // deterministic, and walk them by offset (see `snapshotChunks`).
-        return { order: scalars.map((field) => field.name), cursor: null };
+        return { order: scalars.map((field) => field.name), after: null };
     }
     const fields = [...key.fields];
-    if (fields.length === 1) {
-        const only = fields[0] as string;
-        return { order: fields, cursor: (row) => ({ [only]: row[only] }) };
-    }
-    const name = key.name || fields.join("_");
-    return {
-        order: fields,
-        cursor: (row) => ({ [name]: Object.fromEntries(fields.map((field) => [field, row[field]])) })
-    };
+    return { order: fields, after: (row) => keysetAfter(fields, row) };
 }
 
 /** BigInt is tagged so it round-trips; Bytes keep Buffer's JSON shape. */
@@ -110,8 +130,8 @@ export async function* snapshotChunks(
         let first = true;
         for (;;) {
             const args: Record<string, unknown> = { orderBy, take: pageSize };
-            if (paging.cursor) {
-                if (last) Object.assign(args, { cursor: paging.cursor(last), skip: 1 });
+            if (paging.after) {
+                if (last) args.where = paging.after(last);
             } else {
                 args.skip = offset;
             }

@@ -66,23 +66,34 @@ type Args = {
     orderBy: Record<string, string>[];
     take: number;
     skip?: number;
-    cursor?: Record<string, unknown>;
+    where?: Where;
 };
+type Where = { OR?: Where[]; AND?: Where[] } & Record<string, unknown>;
+
+/** The subset of Prisma's filter the snapshot uses: OR, AND, equals, gt. */
+function matches(row: Record<string, unknown>, where: Where): boolean {
+    return Object.entries(where).every(([field, test]) => {
+        if (field === "OR") return (test as Where[]).some((inner) => matches(row, inner));
+        if (field === "AND") return (test as Where[]).every((inner) => matches(row, inner));
+        const { gt, equals } = test as { gt?: unknown; equals?: unknown };
+        const value = row[field] as number;
+        if ("equals" in (test as object)) return value === equals;
+        return value > (gt as number);
+    });
+}
 
 /** A table of rows sorted by `keys`, served the way Prisma pages it. */
 function fakeTable(rows: Record<string, unknown>[], keys: string[], calls: Args[], held: number[]) {
     const id = (row: Record<string, unknown>) => keys.map((key) => String(row[key]).padStart(8, "0")).join("|");
     const sorted = [...rows].sort((x, y) => id(x).localeCompare(id(y)));
     return {
+        sorted,
         findMany: async (args: Args) => {
             calls.push(args);
-            let start = args.skip && !args.cursor ? args.skip : 0;
-            if (args.cursor) {
-                const flat = "orgId" in args.cursor || "id" in args.cursor ? args.cursor : Object.values(args.cursor)[0];
-                const at = sorted.findIndex((row) => keys.every((key) => row[key] === (flat as Record<string, unknown>)[key]));
-                start = at + (args.skip ?? 0);
-            }
-            const page = sorted.slice(start, start + args.take);
+            const where = args.where;
+            const visible = where ? sorted.filter((row) => matches(row, where)) : sorted;
+            const start = args.skip ?? 0;
+            const page = visible.slice(start, start + args.take);
             held.push(page.length);
             return page;
         }
@@ -99,10 +110,36 @@ describe("pagingOf", () => {
     it("orders by the id, a composite key, or every column", () => {
         expect(pagingOf(idModel).order).toEqual(["id"]);
         expect(pagingOf(compositeModel).order).toEqual(["orgId", "userId"]);
-        expect(pagingOf(compositeModel).cursor?.({ orgId: "o", userId: "u" })).toEqual({
-            orgId_userId: { orgId: "o", userId: "u" }
+        expect(pagingOf(idModel).after?.({ id: 4 })).toEqual({ id: { gt: 4 } });
+        expect(pagingOf(compositeModel).after?.({ orgId: "o", userId: "u" })).toEqual({
+            OR: [
+                { AND: [{ orgId: { gt: "o" } }] },
+                { AND: [{ orgId: { equals: "o" } }, { userId: { gt: "u" } }] }
+            ]
         });
-        expect(pagingOf(keylessModel)).toMatchObject({ order: ["a", "b"], cursor: null });
+        expect(pagingOf(keylessModel)).toMatchObject({ order: ["a", "b"], after: null });
+    });
+
+    it("never walks by a nullable unique column or index", () => {
+        const nullable: SnapshotModel = {
+            name: "Handle",
+            fields: [
+                { name: "slug", kind: "scalar", isUnique: true, isRequired: false },
+                { name: "a", kind: "scalar", isRequired: false },
+                { name: "b", kind: "scalar", isRequired: true }
+            ],
+            uniqueIndexes: [{ fields: ["a", "b"] }]
+        };
+        expect(pagingOf(nullable).after).toBeNull();
+        const required: SnapshotModel = {
+            ...nullable,
+            fields: [
+                { name: "slug", kind: "scalar", isUnique: true, isRequired: true },
+                { name: "a", kind: "scalar", isRequired: true },
+                { name: "b", kind: "scalar", isRequired: true }
+            ]
+        };
+        expect(pagingOf(required).order).toEqual(["slug"]);
     });
 });
 
@@ -121,8 +158,8 @@ describe("snapshotChunks", () => {
 
         expect(Math.max(...held)).toBeLessThanOrEqual(500);
         expect(calls.every((call) => call.take === 500)).toBe(true);
-        expect(calls[0]?.cursor).toBeUndefined();
-        expect(calls.filter((call) => call.cursor).every((call) => call.skip === 1)).toBe(true);
+        expect(calls[0]?.where).toBeUndefined();
+        expect(calls.every((call) => call.skip === undefined)).toBe(true);
         expect(stats).toEqual({ models: 2, rows: 3500 });
         // Many chunks, none carrying more than a page: no single huge string.
         expect(chunks.length).toBeGreaterThan(8);
@@ -143,7 +180,7 @@ describe("snapshotChunks", () => {
 
     it("keeps Bytes in Buffer's JSON shape and skips models the client lacks", async () => {
         const client: SnapshotClient = {
-            logLine: { findMany: async (args: unknown) => ((args as Args).cursor ? [] : [{ id: 1, size: Buffer.from([1, 2, 3]) }]) }
+            logLine: { findMany: async (args: unknown) => ((args as Args).where ? [] : [{ id: 1, size: Buffer.from([1, 2, 3]) }]) }
         };
         const stats = { models: 0, rows: 0 };
         const out = JSON.parse((await collect(snapshotChunks(client, [idModel, compositeModel], new Date(0), stats))).join(""));
@@ -163,6 +200,27 @@ describe("snapshotChunks", () => {
         expect(out.tables.Loose).toHaveLength(7);
         expect(calls.map((call) => call.skip)).toEqual([0, 3, 6]);
         expect(out.tables.LogLine).toEqual([]);
+    });
+});
+
+describe("snapshotChunks while rows are pruned", () => {
+    it("keeps walking when the last row read is deleted before the next page", async () => {
+        const calls: Args[] = [];
+        const rows = Array.from({ length: 10 }, (_v, i) => ({ id: i, size: i }));
+        const table = fakeTable(rows, ["id"], calls, []);
+        const client: SnapshotClient = {
+            logLine: {
+                findMany: async (args?: unknown) => {
+                    const page = await table.findMany(args as Args);
+                    // Retention prunes the oldest rows, the page just read included.
+                    for (const gone of page) table.sorted.splice(table.sorted.indexOf(gone), 1);
+                    return page;
+                }
+            }
+        };
+        const out = JSON.parse((await collect(snapshotChunks(client, [idModel], new Date(0), undefined, 3))).join(""));
+        expect(out.tables.LogLine.map((row: { id: number }) => row.id)).toEqual(rows.map((row) => row.id));
+        expect(calls.map((call) => call.where)).toEqual([undefined, { id: { gt: 2 } }, { id: { gt: 5 } }, { id: { gt: 8 } }]);
     });
 });
 
