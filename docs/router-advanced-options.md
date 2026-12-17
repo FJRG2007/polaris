@@ -29,6 +29,8 @@ Network `wlanconf` record.
 | Option | Today | RouterOS / UniFi field | Plan |
 | --- | --- | --- | --- |
 | Failover or balance across lines | done | recursive `/ip route`, `/ip firewall mangle` PCC | - |
+| Number of lines | done | - | up to 8 (`MAX_WANS`; was 4, BUG-0412) |
+| Provider ports recognized even with no line yet | done | `/interface/list/member`, the `WAN` list (BUG-0412) | - |
 | Probe address, one per line | done | `/ip route` `check-gateway=ping` through the probe | - |
 | Weight in balance mode | done | PCC slots | - |
 | DHCP or static gateway | done | `/ip dhcp-client`, `/ip route gateway` | - |
@@ -71,6 +73,14 @@ Network `wlanconf` record.
 | Minimum data rate | remaining | `minrate_ng_*`, `minrate_na_*` | Same |
 | Band steering | remaining | `band_steering_mode` | Same |
 | WPA3 PMF mode for 6 GHz | remaining | `pmf_mode` | Same; today 6 GHz is accepted only with WPA3 and the controller's default PMF applies |
+
+### Networks and lines not applied yet
+
+A network or internet line added but not applied is kept in the browser (`plan-draft.ts`),
+offered back only over the plan it was made from, to the same account, for 30 days or until
+the router is removed, and marked "Not applied yet" in the list. Wi-Fi passwords are never
+kept there: the screen names the network whose password has to be typed again before Apply
+is offered (BUG-0412).
 
 ### Compatibility
 
