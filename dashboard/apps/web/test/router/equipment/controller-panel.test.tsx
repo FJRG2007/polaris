@@ -30,6 +30,7 @@ const BASE: ControllerView = {
     password: "secret-password",
     equipmentId: null,
     setupFailure: null,
+    dialed: null,
     canRun: true
 };
 
@@ -40,14 +41,27 @@ describe("ControllerPanel on the setup page", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
-    it("says the controller already has another administrator", () => {
+    it("shows no first-run steps once the controller has another administrator", () => {
         render(<ControllerPanel view={{ ...BASE, setupFailure: "signIn" }} onView={() => {}} />, {
             wrapper: MessagesWrapper
         });
         expect(screen.getByRole("alert").textContent).toBe(
-            "Polaris could not finish the setup: the controller already has another administrator."
+            "Polaris could not sign in to the controller yet. It is setting up its own account there and tries again on its own."
         );
-        expect(screen.getByText(/Finish its first-run setup once/)).toBeTruthy();
+        // No first-run steps: the controller has an administrator already.
+        expect(screen.queryByText(/Finish its first-run setup once/)).toBeNull();
+    });
+
+    it("names the address Polaris cannot reach and shows no first-run steps", () => {
+        render(
+            <ControllerPanel
+                view={{ ...BASE, setupFailure: "unreachable", dialed: "192.168.88.10:8443" }}
+                onView={() => {}}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+        expect(screen.getByRole("alert").textContent).toContain("192.168.88.10:8443");
+        expect(screen.queryByText(/Finish its first-run setup once/)).toBeNull();
     });
 
     it("says the controller refused a step", () => {

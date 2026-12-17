@@ -34,6 +34,14 @@ steps.
 - `applyNetworkPlan` hands a running but unlisted controller over before sending
   Wi-Fi, and when it still cannot, returns `wifiPending` and the screen says so.
 
+- The controller card no longer shows first-run steps for a controller that
+  already has an administrator, and says what it is doing instead. When the
+  controller does not answer at the address Polaris dials (the server log showed
+  `UnreachableError` from `logIn`), the card now says so with the address
+  (`host:8443`): during setup at once, and for a start older than 10 minutes.
+  The dial address was not changed: it is the host's LAN address on purpose, and
+  whether the web container can reach it on the owner's server is not known.
+
 Shapes follow the community recovery guides (admin and privilege documents);
 the hash follows Drepper's SHA-crypt specification and its test vectors.
 

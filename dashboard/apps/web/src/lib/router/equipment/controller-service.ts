@@ -251,6 +251,8 @@ export interface ControllerView {
     readonly equipmentId: string | null;
     /** For `setup`: why Polaris could not finish the setup itself; null while it can. */
     readonly setupFailure: SetupFailure | null;
+    /** The address Polaris dials the controller on, for `unreachable`; else null. */
+    readonly dialed: string | null;
     /** Whether this edition can start containers at all. */
     readonly canRun: boolean;
 }
@@ -263,7 +265,8 @@ const OFF: Omit<ControllerView, "lanAddress" | "canRun"> = {
     username: null,
     password: null,
     equipmentId: null,
-    setupFailure: null
+    setupFailure: null,
+    dialed: null
 };
 
 /**
@@ -303,6 +306,7 @@ export async function controllerView(transport?: Transport): Promise<ControllerV
         canRun,
         failure: null,
         setupFailure: null,
+        dialed: null,
         startedAt: state.startedAt,
         lanAddress,
         port: CONTROLLER_PORT,
@@ -319,7 +323,13 @@ export async function controllerView(transport?: Transport): Promise<ControllerV
             password: null,
             equipmentId: (await readState())?.equipmentId ?? null
         };
-    return { ...base, phase, password, equipmentId: null, setupFailure };
+    const dialed =
+        setupFailure === "unreachable"
+            ? await dialTarget()
+                  .then((one) => `${one.host}:${one.port}`)
+                  .catch(() => null)
+            : null;
+    return { ...base, phase, password, equipmentId: null, setupFailure, dialed };
 }
 
 interface Reached {
@@ -363,6 +373,14 @@ function completeSetup(
     return settingUp;
 }
 
+/** How long a controller may take to come up before not answering is a fault
+ *  worth showing, not a start still going on. */
+const STALLED_MS = 10 * 60_000;
+
+function stalled(state: ControllerState): boolean {
+    return !!state.startedAt && Date.now() - Date.parse(state.startedAt) > STALLED_MS;
+}
+
 async function reach(
     state: ControllerState,
     password: string,
@@ -382,7 +400,8 @@ async function reach(
         url: `${baseUrl(target)}/status`,
         headers: { accept: "application/json" }
     }).catch(() => null);
-    if (!status || !controllerUp(status.text)) return reached("starting");
+    if (!status || !controllerUp(status.text))
+        return reached("starting", stalled(state) ? "unreachable" : null);
     const controller = new UnifiController(
         { base: baseUrl(target), username: state.username, password, site: SITE, unifiOs: false },
         send
@@ -392,7 +411,7 @@ async function reach(
         await controller.sites();
     } catch (error) {
         if (!(error instanceof UnifiError && (error.code === "auth" || error.code === "rejected")))
-            return reached("starting");
+            return reached("starting", stalled(state) ? "unreachable" : null);
         signedIn = false;
     }
     if (!signedIn || state.setupFinished === false) {

@@ -59,6 +59,7 @@ vi.mock("@/lib/deploy/ports-hostd", () => ({
 }));
 
 const controller = await import("@/lib/router/equipment/controller");
+const { UnreachableError } = await import("@/lib/router/equipment/transport");
 const { sha512Crypt } = await import("@/lib/router/equipment/sha-crypt");
 const controllerService = await import("@/lib/router/equipment/controller-service");
 const service = await import("@/lib/router/equipment/service");
@@ -606,6 +607,41 @@ describe("running the controller", () => {
         expect(scriptRun()).toContain('const name = "polaris";');
         expect(scriptRun()).toContain("db.admin.findOne({ name: name })");
         expect(scriptRun()).not.toMatch(/deleteMany|deleteOne|drop\(|remove\(/);
+    });
+
+    it("names the address when the controller stops answering during setup", async () => {
+        await started();
+        const inner = freshController();
+        let logins = 0;
+        const transport: typeof inner = Object.assign(
+            async (request: Parameters<typeof inner>[0]) => {
+                if (request.url.endsWith("/api/login") && ++logins > 1)
+                    throw new UnreachableError(new Error("connect ECONNREFUSED"));
+                return inner(request);
+            },
+            { sent: inner.sent, world: inner.world }
+        ) as typeof inner;
+        const view = await controllerService.controllerView(transport);
+        expect(view.phase).toBe("setup");
+        expect(view.setupFailure).toBe("unreachable");
+        expect(view.dialed).toBe("192.168.88.10:8443");
+    });
+
+    it("says so when a controller started long ago still does not answer, and not while it boots", async () => {
+        await started();
+        const key = controllerService.CONTROLLER_KEY;
+        const silent = async () => {
+            throw new UnreachableError(new Error("connect ETIMEDOUT"));
+        };
+        const booting = await controllerService.controllerView(silent as never);
+        expect(booting.phase).toBe("starting");
+        expect(booting.setupFailure).toBeNull();
+        const long = new Date(Date.now() - 11 * 60_000).toISOString();
+        settings.set(key, JSON.stringify({ ...JSON.parse(settings.get(key)!), startedAt: long }));
+        const stuck = await controllerService.controllerView(silent as never);
+        expect(stuck.phase).toBe("starting");
+        expect(stuck.setupFailure).toBe("unreachable");
+        expect(stuck.dialed).toBe("192.168.88.10:8443");
     });
 
     it("does not try the database again for a minute after it failed", async () => {
