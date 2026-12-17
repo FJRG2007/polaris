@@ -165,7 +165,9 @@ export function NetworksPanel({
                     : { state: legs.state, names: legs.detail }
             );
             setNotice(
-                answer.result.wifiFailed.length
+                answer.result.wifiPending
+                    ? { tone: "danger", text: t("equipment.wifiPending") }
+                    : answer.result.wifiFailed.length
                     ? {
                           tone: "danger",
                           text: t("equipment.wifiFailed", {

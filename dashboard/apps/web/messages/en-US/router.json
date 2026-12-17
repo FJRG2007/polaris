@@ -402,6 +402,7 @@
         "applyBody": "If Polaris cannot reach the router afterwards, the router undoes the change by itself within {seconds} seconds.",
         "applied": "Applied. The router and the Wi-Fi are up to date.",
         "wifiFailed": "The router was updated, but the Wi-Fi could not be updated on: {names}. Apply again to retry.",
+        "wifiPending": "The router was updated, but the UniFi controller is not ready yet, so the Wi-Fi was not sent to the access points. Apply again in a minute.",
         "homeAutomationName": "Home automation",
         "addHomeAutomation": "Add home automation network",
         "homeNetworkTitle": "Home network",
@@ -464,7 +465,8 @@
             "startingBody": "Downloading and starting. The first start can take several minutes; this card moves on by itself.",
             "setupFailed": {
                 "refused": "Polaris could not finish the controller's setup: it refused a step.",
-                "signIn": "Polaris could not finish the setup: the controller already has another administrator.",
+                "signIn": "Polaris could not sign in to the controller yet. It is setting up its own account there and tries again on its own.",
+                "unreachable": "Polaris cannot reach the controller at {address}. A firewall on this machine may be blocking that port. It tries again on its own.",
                 "unexpected": "Polaris could not finish the controller's setup. It tries again on its own."
             },
             "setupIntro": "The controller is up. Finish its first-run setup once, on its own page:",

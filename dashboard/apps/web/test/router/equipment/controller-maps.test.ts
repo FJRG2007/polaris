@@ -23,6 +23,7 @@ vi.mock("@/lib/tls/managed-certificates", () => ({
     openText: (stored: string | null) =>
         stored?.startsWith("sealed:") ? Buffer.from(stored.slice(7), "base64").toString() : null
 }));
+vi.mock("@/lib/deploy/dial", () => ({ localDialHost: async () => "host.docker.internal" }));
 vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.88.10" }));
 
 const service = await import("@/lib/router/equipment/service");
@@ -112,6 +113,47 @@ function lan() {
 }
 
 beforeEach(() => settings.clear());
+
+describe("a controller Polaris runs that is not on the list yet", () => {
+    const run = async (wifi: boolean) => {
+        const transport = lan();
+        const router = await service.addEquipment(
+            deviceInput("routeros", "192.168.88.1"),
+            transport
+        );
+        settings.set(
+            "router.unifi-controller",
+            JSON.stringify({
+                active: true,
+                username: "polaris",
+                sealedPassword: "sealed:cHc=",
+                dbUser: "unifi",
+                sealedDbPassword: "sealed:cHc=",
+                sealedRootPassword: "sealed:cHc=",
+                equipmentId: null,
+                startedAt: null,
+                failure: null,
+                setupFinished: true
+            })
+        );
+        const plan = planWith("a1", 30);
+        if (!wifi) plan.networks[0]!.wifi = null as never;
+        return applyNetworkPlan(
+            { routerId: router.id, plan, wifiPasswords: wifi ? { a1: "a-long-passphrase" } : {} },
+            transport
+        );
+    };
+
+    it("reports the Wi-Fi as pending instead of skipping it silently", async () => {
+        const result = await run(true);
+        expect(result.wifiPending).toBe(true);
+        expect(result.wifiFailed).toEqual([]);
+    });
+
+    it("says nothing when the plan has no Wi-Fi", async () => {
+        expect((await run(false)).wifiPending).toBe(false);
+    });
+});
 
 describe("one controller, two routers", () => {
     it("keeps each router's Wi-Fi when the other applies, and forgets a removed device's state", async () => {

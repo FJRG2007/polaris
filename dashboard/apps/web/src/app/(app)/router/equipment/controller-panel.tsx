@@ -101,13 +101,15 @@ export function ControllerPanel({
                 </ui.Badge>
             </ui.CardHeader>
             <ui.CardBody className="flex min-w-0 flex-col gap-3" aria-live="polite">
-                {view.phase === "starting" ? (
+                {view.phase === "starting" && !view.setupFailure ? (
                     <p className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground">
                         <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
                         <span className="min-w-0">{t("equipment.controller.startingBody")}</span>
                     </p>
                 ) : null}
-                {view.phase === "setup" ? <SetupSteps view={view} /> : null}
+                {view.phase === "setup" || view.setupFailure === "unreachable" ? (
+                    <SetupSteps view={view} />
+                ) : null}
                 {view.phase === "failed" ? (
                     <p role="alert" className="text-sm text-danger">
                         {t(`equipment.errors.${view.failure ?? "unexpected"}`)}
@@ -152,9 +154,29 @@ function SetupSteps({ view }: { view: ControllerView }) {
         <div className="flex min-w-0 flex-col gap-3">
             {view.setupFailure ? (
                 <p role="alert" className="text-sm text-danger">
-                    {t(`equipment.controller.setupFailed.${view.setupFailure}`)}
+                    {t(`equipment.controller.setupFailed.${view.setupFailure}`, {
+                        address: view.dialed ?? ""
+                    })}
                 </p>
             ) : null}
+            {view.setupFailure === "signIn" || view.setupFailure === "unreachable" ? (
+                // The controller has an administrator already: its first-run page
+                // is gone, and Polaris writes its own account instead.
+                <p className="flex min-w-0 items-start gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin" aria-hidden />
+                    <span className="min-w-0">{t("equipment.controller.watching")}</span>
+                </p>
+            ) : (
+                <ManualSteps view={view} link={link} />
+            )}
+        </div>
+    );
+}
+
+function ManualSteps({ view, link }: { view: ControllerView; link: string }) {
+    const t = useTranslations("router");
+    return (
+        <div className="flex min-w-0 flex-col gap-3">
             <p className="text-sm">{t("equipment.controller.setupIntro")}</p>
             <ol className="flex min-w-0 list-decimal flex-col gap-2 ps-5 text-sm">
                 <li>
