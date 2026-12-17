@@ -181,6 +181,105 @@ describe("the port an access point is plugged into", () => {
     });
 });
 
+describe("a saved plan that cannot be read", () => {
+    it("stops the other one from being applied, before anything is written", async () => {
+        const transport = lan();
+        const router = await service.addEquipment(deviceInput("routeros", "10.99.0.1"), transport);
+        const networks = {
+            routerId: router.id,
+            plan: planWith("a1", 30),
+            wifiPasswords: { a1: "a-long-passphrase" }
+        };
+        const lines = { routerId: router.id, wan: { mode: "failover", lines: [] } };
+        await applyNetworkPlan(networks, transport);
+        await applyWanPlan(lines, transport);
+        const keys = [...settings].filter(([, value]) => /^\{"(mode|bridge)"/.test(value));
+        expect(keys).toHaveLength(2);
+        const writes = () => transport.sent.filter((one) => one.method !== "GET").length;
+
+        for (const [key, value] of keys) {
+            const isLines = value.startsWith('{"mode"');
+            for (const broken of ["{", '{"version":9}']) {
+                settings.set(key, broken);
+                const before = writes();
+                await expect(
+                    isLines ? applyNetworkPlan(networks, transport) : applyWanPlan(lines, transport)
+                ).rejects.toMatchObject({
+                    code: isLines ? "linesUnreadable" : "networksUnreadable"
+                });
+                expect(writes()).toBe(before);
+            }
+            // Applying the broken one again is the way out.
+            await (isLines
+                ? applyWanPlan(lines, transport)
+                : applyNetworkPlan(networks, transport));
+            expect(JSON.parse(settings.get(key)!)).toEqual(JSON.parse(value));
+        }
+    });
+
+    it("leaves a way out when neither can: the lines first, the networks untouched", async () => {
+        const rule = (key: string, id: string) => ({ ".id": id, comment: `polaris:${key}` });
+        const dhcp = fx.ROS_DHCP_CLIENTS[0]!;
+        const transport = lan(
+            fx.on("GET", "/rest/ip/dhcp-client", {
+                body: [
+                    {
+                        ...dhcp,
+                        gateway: "203.0.113.1",
+                        "add-default-route": "false",
+                        script: '[find comment="polaris:wan:old:probe"]'
+                    }
+                ]
+            }),
+            fx.on("GET", "/rest/ip/route", { body: [rule("wan:old:default", "*71")] }),
+            fx.on("GET", "/rest/interface/vlan", { body: [rule("net:old", "*72")] }),
+            fx.on("GET", "/rest/ip/firewall/filter", {
+                body: [rule("fw:old:input", "*73"), rule("wan:keep-marks", "*74")]
+            }),
+            (request) =>
+                request.method === "DELETE" && !onController(request) ? { status: 204 } : undefined
+        );
+        const router = await service.addEquipment(deviceInput("routeros", "10.99.0.1"), transport);
+        const networks = {
+            routerId: router.id,
+            plan: planWith("a1", 30),
+            wifiPasswords: { a1: "a-long-passphrase" }
+        };
+        const line = {
+            id: "new1",
+            name: "Fiber",
+            interface: dhcp.interface,
+            addressing: "dhcp",
+            gateway: null,
+            probe: "1.1.1.1",
+            weight: 1,
+            distance: null,
+            clampMss: false,
+            peerDns: null
+        };
+        const lines = { routerId: router.id, wan: { mode: "failover", lines: [line] } };
+        settings.set(service.planKey(router.id), "{");
+        settings.set(service.wanKey(router.id), "{");
+        await expect(applyNetworkPlan(networks, transport)).rejects.toMatchObject({
+            code: "linesUnreadable"
+        });
+
+        await applyWanPlan(lines, transport);
+        const removed = transport.sent
+            .filter((one) => one.method === "DELETE" && !one.url.includes("/script/job/"))
+            .map((one) => one.url.split("/").at(-1));
+        expect(removed.sort()).toEqual(["*71", "*74"]);
+        const routes = transport.sent
+            .filter((one) => one.method === "PUT" && one.url.endsWith("/rest/ip/route"))
+            .map((one) => JSON.parse(one.body!).comment);
+        expect(routes).toEqual(["polaris:wan:new1:probe", "polaris:wan:new1:default"]);
+        expect(settings.get(service.planKey(router.id))).toBe("{");
+
+        await applyNetworkPlan(networks, transport);
+        expect(JSON.parse(settings.get(service.planKey(router.id))!).networks).toHaveLength(1);
+    });
+});
+
 describe("a bridge that stopped filtering after the last change", () => {
     it("is only made to filter again once that is accepted", async () => {
         const transport = lan(

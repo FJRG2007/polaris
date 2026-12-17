@@ -213,7 +213,9 @@ export function takeover(
     held: ReadonlySet<string>,
     clients: readonly RosRecord[]
 ): { readonly held: ReadonlySet<string>; readonly unready: RouterWanLine | null } {
-    const leaving = previous.lines.some((line) => routesLine(previous, line, held));
+    const leaving =
+        previous.lines.some((line) => routesLine(previous, line, held)) ||
+        clients.some((one) => one.script?.includes('"polaris:wan:'));
     const routed = new Set(held);
     for (const line of next.lines) {
         if (line.addressing !== "dhcp" || !(leaving || routesLine(next, line, held))) continue;
@@ -435,6 +437,17 @@ const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
     ],
     "/ip/firewall/filter": FILTER_WRITABLE
 };
+
+/** The lines' state on its own: every network record on the router stays as it is. */
+export function linesOnly(state: DesiredState): DesiredState {
+    const filter = "/ip/firewall/filter";
+    return {
+        ...state,
+        menus: [...state.menus, filter],
+        ordered: [...state.ordered, filter],
+        scope: { ...state.scope, [filter]: "wan:" }
+    };
+}
 
 /** Two desired states as one: both plans' records are reconciled together. */
 export function mergeDesired(first: DesiredState, second: DesiredState): DesiredState {

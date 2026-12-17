@@ -35,6 +35,8 @@ interface Held<T> {
     readonly plan: T | null;
     /** The networks whose Wi-Fi password was typed into this draft. */
     readonly typed: readonly string[];
+    /** What this tab last read or wrote in storage: anything else there is another tab's. */
+    readonly stored: string | null;
 }
 
 /** FNV-1a and the length: enough to tell two plans of one router apart. */
@@ -43,6 +45,15 @@ function fingerprint(text: string): string {
     for (let index = 0; index < text.length; index += 1)
         value = Math.imul(value ^ text.charCodeAt(index), 0x01000193) >>> 0;
     return `${text.length}-${value.toString(36)}`;
+}
+
+/** What storage holds for a draft, or null when nothing does. */
+function raw(key: string): string | null {
+    try {
+        return window.localStorage.getItem(PREFIX + key);
+    } catch {
+        return null;
+    }
 }
 
 /** The entry under a full storage key, or null when it is too old or not ours. */
@@ -73,11 +84,15 @@ export function forgetPlanDrafts(routerId: string): void {
     sweep((name) => name.endsWith(`:${routerId}`));
 }
 
-function write({ key, base, plan, typed }: Held<unknown>): void {
+/**
+ * Keeps a draft, or forgets it once it says nothing new, and answers what storage now
+ * holds of this tab. Forgetting leaves a draft another tab kept since where it is.
+ */
+function write({ key, base, plan, typed, stored }: Held<unknown>): string | null {
     try {
         if (plan === null || JSON.stringify(plan) === base) {
-            window.localStorage.removeItem(PREFIX + key);
-            return;
+            if (raw(key) === stored) window.localStorage.removeItem(PREFIX + key);
+            return null;
         }
         const kept: Kept = {
             base: fingerprint(base),
@@ -85,9 +100,12 @@ function write({ key, base, plan, typed }: Held<unknown>): void {
             plan,
             typed: [...typed]
         };
-        window.localStorage.setItem(PREFIX + key, JSON.stringify(kept));
+        const text = JSON.stringify(kept);
+        window.localStorage.setItem(PREFIX + key, text);
+        return text;
     } catch {
         // Only resuming is lost; the draft on screen is untouched.
+        return stored;
     }
 }
 
@@ -117,19 +135,31 @@ export function usePlanDraft<T>(
 
     useEffect(() => {
         if (base === null) return;
-        const now = latest.current;
+        const now = latest.current?.key === key ? latest.current : null;
         // What is on screen wins over what was kept.
-        if (now?.key === key && now.base === base && now.plan !== null) {
-            if (confirmed) write(now);
+        if (now && now.base === base && now.plan !== null) {
+            const theirs = raw(key) === now.stored ? null : entry(PREFIX + key);
+            // Another tab's newer draft over this same plan is not written over.
+            if (confirmed && theirs?.base !== fingerprint(base))
+                put({ ...now, stored: write(now) });
             return;
         }
         sweep((one) => entry(one) === null);
+        const stored = raw(key);
         const kept = entry(PREFIX + key);
-        if (!kept) return;
-        const plan = kept.base === fingerprint(base) ? parse(kept.plan) : null;
-        if (plan !== null) put({ key, base, plan, typed: kept.typed });
-        else if (confirmed) {
-            write({ key, base, plan, typed: NONE });
+        const plan = kept?.base === fingerprint(base) ? parse(kept.plan) : null;
+        const theirs = now !== null && now.stored !== stored;
+        if (kept && plan !== null) put({ key, base, plan, typed: kept.typed, stored });
+        // A draft storage could not take was only on screen, and is lost just the same.
+        else if (confirmed && ((kept && !theirs) || (now && now.plan !== null))) {
+            const gone = {
+                key,
+                base,
+                plan: null,
+                typed: NONE,
+                stored: theirs ? now.stored : stored
+            };
+            put({ ...gone, stored: write(gone) });
             setDropped(key);
         }
     }, [key, base, parse, confirmed, put]);
@@ -139,12 +169,19 @@ export function usePlanDraft<T>(
             if (base === null) return;
             setDropped(null);
             const now = latest.current;
-            const before = now?.key === key && now.base === base ? now.typed : NONE;
+            const ours = now?.key === key ? now : null;
+            const before = ours?.base === base ? ours.typed : NONE;
             const ids = typed === undefined ? before : [...new Set([...before, typed])];
-            const next = { key, base, plan, typed: plan === null ? NONE : ids };
-            put(next);
+            const next = {
+                key,
+                base,
+                plan,
+                typed: plan === null ? NONE : ids,
+                stored: ours?.stored ?? null
+            };
             const kept = confirmed ? null : entry(PREFIX + key);
-            if (!kept || kept.base === fingerprint(base)) write(next);
+            const writes = !kept || kept.base === fingerprint(base);
+            put(writes ? { ...next, stored: write(next) } : next);
         },
         [key, base, confirmed, put]
     );

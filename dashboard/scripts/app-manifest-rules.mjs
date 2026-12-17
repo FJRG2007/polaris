@@ -27,6 +27,13 @@ export const GUIDE = "docs/building-apps.md";
 
 const LOCALES = ["en-US", "es-ES"];
 
+// What the host accepts for `notificationSettings` (`runtime-catalog-schema.ts`):
+// past any of these it refuses the app's whole entry, so the build refuses first.
+const MAX_NOTIFICATION_SETTINGS = 8;
+const MAX_NOTIFICATION_OPTIONS = 8;
+const NOTIFICATION_SETTING_ID = /^[a-z][a-zA-Z0-9]{1,39}$/;
+const NOTIFICATION_OPTION_VALUE = /^[a-z][a-z0-9-]{0,31}$/;
+
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const isList = (value) => Array.isArray(value);
 const isPath = (value) => typeof value === "string" && value.startsWith("/");
@@ -285,9 +292,12 @@ export function manifestProblems(pkg, dir) {
     // Optional: the choices the app adds to its card in Account > Notifications.
     if (about.notificationSettings !== undefined) {
         const where = `${GUIDE}#notifications`;
-        if (!isList(about.notificationSettings)) {
+        if (
+            !isList(about.notificationSettings) ||
+            about.notificationSettings.length > MAX_NOTIFICATION_SETTINGS
+        ) {
             problems.push(
-                `${who}: polaris.catalog.notificationSettings must be a list. See ${where}`
+                `${who}: polaris.catalog.notificationSettings must be a list of at most ${MAX_NOTIFICATION_SETTINGS}. See ${where}`
             );
         } else {
             about.notificationSettings.forEach((setting, index) => {
@@ -299,20 +309,23 @@ export function manifestProblems(pkg, dir) {
                 const sound =
                     isObject(setting) &&
                     typeof setting.id === "string" &&
+                    NOTIFICATION_SETTING_ID.test(setting.id) &&
                     isText(setting.label) &&
                     isText(setting.description) &&
                     options.length >= 2 &&
+                    options.length <= MAX_NOTIFICATION_OPTIONS &&
                     options.every(
                         (option) =>
                             isObject(option) &&
                             typeof option.value === "string" &&
+                            NOTIFICATION_OPTION_VALUE.test(option.value) &&
                             isText(option.label)
                     ) &&
                     new Set(values).size === values.length &&
                     values.includes(setting.default);
                 if (!sound) {
                     problems.push(
-                        `${who}: ${name} needs an id, a label and description in en-US and es-ES, two or more distinct options (each a value and a label) and a default that is one of them. See ${where}`
+                        `${who}: ${name} needs an id (letters and digits, starting in lowercase, 2 to 40), a label and description in en-US and es-ES, 2 to ${MAX_NOTIFICATION_OPTIONS} distinct options (each a lowercase value of letters, digits and dashes, and a label) and a default that is one of them. See ${where}`
                     );
                 }
             });

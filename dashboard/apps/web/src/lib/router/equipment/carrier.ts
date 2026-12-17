@@ -28,13 +28,25 @@ function portsOf(plan: Ported): string[] {
     ];
 }
 
-/** Whether `plan` asks nothing new of the ports: what the router already took, it takes again. */
+/** The ports that carry every network tagged, and those that belong to one network. */
+function portsByRole(plan: Ported) {
+    const own = new Set(plan.networks.flatMap((one) => one.accessPorts));
+    return { own, tagged: new Set(portsOf(plan).filter((port) => !own.has(port))) };
+}
+
+/**
+ * Whether `plan` asks nothing new of the ports: what the router already took, it takes
+ * again, each port doing what it did and on the same kind of carrier.
+ */
 export function keepsPorts(plan: Ported, applied: Ported): boolean {
-    const before = new Set(portsOf(applied));
+    const before = portsByRole(applied);
+    const now = portsByRole(plan);
     return (
         applied.networks.length > 0 &&
         plan.bridge === applied.bridge &&
-        portsOf(plan).every((port) => before.has(port))
+        ridesOnPort(plan) === ridesOnPort(applied) &&
+        [...now.tagged].every((port) => before.tagged.has(port)) &&
+        [...now.own].every((port) => before.own.has(port))
     );
 }
 

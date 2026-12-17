@@ -367,6 +367,8 @@
             "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Check the port it is plugged into, then apply again.",
             "noBridge": "The router has no bridge Polaris can tell is the right one. Check the port of your access point, then apply again.",
             "portsApart": "The ports you checked are not joined in the router, so one network cannot reach them all. Leave only the ones on the same bridge.",
+            "linesUnreadable": "The internet lines saved for this router can't be read, so nothing was changed. Set them up again under Internet lines and apply them, then apply this.",
+            "networksUnreadable": "The networks saved for this router can't be read, so nothing was changed. Set them up again under Networks and apply them, then apply this.",
             "filteringOff": "The router stopped filtering networks by port. Apply again and confirm to turn it back on.",
             "noDaemon": "This edition of Polaris cannot start containers, so it cannot run a controller. Add a controller you already have instead.",
             "daemonAway": "The host service did not answer. Try again in a moment.",

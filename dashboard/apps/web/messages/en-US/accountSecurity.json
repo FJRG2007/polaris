@@ -1012,12 +1012,6 @@
             "signedIn": "Signed in",
             "revoked": "Signed out as stolen",
             "asked": "Asked to confirm it is you",
-            "score": "Risk",
-            "levels": {
-                "low": "Low",
-                "elevated": "Elevated",
-                "high": "High"
-            },
             "reviewSessions": "Review sessions"
         },
         "reasons": {

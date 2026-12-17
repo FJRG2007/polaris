@@ -67,24 +67,24 @@ The check runs at build and publish time only. An install reads published
 entries with the runtime schema, which defaults what is missing, so a bundle
 published before these rules keeps loading.
 
-| Surface | Key | Section |
-| --- | --- | --- |
-| Name, summary, description | `name`, `summary`, `description` | [Words and i18n](#words-and-i18n) |
-| Store entry | `category`, `keywords`, `icon`, `opensAt`, `store` | [Catalog entry](#catalog-entry) |
-| Rail and switcher | `nav` (object or `null`) | [Nav and sections](#nav-and-sections) |
-| Screens in search and the launcher | `sections` | [Nav and sections](#nav-and-sections) |
-| Admin settings | `settingsAt` (path or `null`) | [Settings](#settings) |
-| Per-person settings | `userSettingsAt` (`null` for now) | [Settings](#settings) |
-| Permissions, API key and MCP scopes | `permissions`, `permissionDefs` | [Permissions](#permissions) |
-| Automation triggers, steps, nodes | `events`, `automationSteps`, `automationNodes` | [Automations](#automations) |
-| Notification kinds | `notificationKinds` | [Notifications](#notifications) |
-| MCP tools, search, resources, prompts | `mcpTools`, `mcpSearch`, `mcpResources`, `mcpPrompts` | [MCP and Polar](#mcp-and-polar) |
-| Polar tools | `polarTools` (`[]`) | [MCP and Polar](#mcp-and-polar) |
-| Developer API routes | `apiRoutes` | [Developer API](#developer-api) |
-| Launcher commands | `launcherCommands` | [Launcher and search](#launcher-and-search) |
-| Widgets, Deck actions, nodes with settings, export/import, favorites, record search | `provides` | [Bundle surfaces](#bundle-surfaces) |
-| Chat slash commands, message components | `chatCommands`, `chatComponents` (`[]`) | [Chat](#chat) |
-| Deep links, audit types | `deepLinks`, `auditTypes` (`[]`) | [Surfaces without a host reader](#surfaces-without-a-host-reader) |
+| Surface                                                                             | Key                                                   | Section                                                           |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------- |
+| Name, summary, description                                                          | `name`, `summary`, `description`                      | [Words and i18n](#words-and-i18n)                                 |
+| Store entry                                                                         | `category`, `keywords`, `icon`, `opensAt`, `store`    | [Catalog entry](#catalog-entry)                                   |
+| Rail and switcher                                                                   | `nav` (object or `null`)                              | [Nav and sections](#nav-and-sections)                             |
+| Screens in search and the launcher                                                  | `sections`                                            | [Nav and sections](#nav-and-sections)                             |
+| Admin settings                                                                      | `settingsAt` (path or `null`)                         | [Settings](#settings)                                             |
+| Per-person settings                                                                 | `userSettingsAt` (`null` for now)                     | [Settings](#settings)                                             |
+| Permissions, API key and MCP scopes                                                 | `permissions`, `permissionDefs`                       | [Permissions](#permissions)                                       |
+| Automation triggers, steps, nodes                                                   | `events`, `automationSteps`, `automationNodes`        | [Automations](#automations)                                       |
+| Notification kinds                                                                  | `notificationKinds`                                   | [Notifications](#notifications)                                   |
+| MCP tools, search, resources, prompts                                               | `mcpTools`, `mcpSearch`, `mcpResources`, `mcpPrompts` | [MCP and Polar](#mcp-and-polar)                                   |
+| Polar tools                                                                         | `polarTools` (`[]`)                                   | [MCP and Polar](#mcp-and-polar)                                   |
+| Developer API routes                                                                | `apiRoutes`                                           | [Developer API](#developer-api)                                   |
+| Launcher commands                                                                   | `launcherCommands`                                    | [Launcher and search](#launcher-and-search)                       |
+| Widgets, Deck actions, nodes with settings, export/import, favorites, record search | `provides`                                            | [Bundle surfaces](#bundle-surfaces)                               |
+| Chat slash commands, message components                                             | `chatCommands`, `chatComponents` (`[]`)               | [Chat](#chat)                                                     |
+| Deep links, audit types                                                             | `deepLinks`, `auditTypes` (`[]`)                      | [Surfaces without a host reader](#surfaces-without-a-host-reader) |
 
 `polaris.integrations` is required too ([Integrations](#integrations)).
 
@@ -197,10 +197,10 @@ each node the bundle's `automationNodes` adds). Emit events with
 the app's own pages and defaults. Never critical; refused once the app is
 uninstalled.
 
-`notificationSettings` (optional): choices the app adds to its own card in
-Account > Notifications. Each has an `id`, a `label` and `description`, two or
-more `options` (`value`, `label`, optional `hint`), a `default` that is one of
-them, and optionally `unavailable` (`message`, optional `action` with a
+`notificationSettings` (optional, at most 8): choices the app adds to its own
+card in Account > Notifications. Each has an `id` (`camelCase`), a `label` and
+`description`, 2 to 8 `options` (`value` in `kebab-case`, `label`, optional
+`hint`), a `default` that is one of them, and optionally `unavailable` (`message`, optional `action` with a
 `label` and a host `path`) shown while the choice cannot be made. The host
 draws it, validates the value against the options and stores it; the app's
 extension answers `notificationSettingReady(settingId, userId)` when a choice
@@ -240,14 +240,14 @@ declared in `provides` and answered by the bundle.
 `provides` names what the bundle adds to surfaces that are still code, and the
 host drops anything undeclared for a delivered app:
 
-| Key | What | Bundle field |
-| --- | --- | --- |
-| `overviewCards` | Overview widget kinds | `overviewWidgets` |
-| `deckActions` | Stream Deck action ids | `deckActions` |
-| `automationNodes` | node types with their own settings | `automationNodes` |
-| `backupSources` | resource kinds in the whole-Polaris export and import | `backupSources` |
-| `favorites` | whether it lists pinned items | `favorites` |
-| `searchRecords` | whether search's `/records` asks it | `searchRecords` |
+| Key               | What                                                  | Bundle field      |
+| ----------------- | ----------------------------------------------------- | ----------------- |
+| `overviewCards`   | Overview widget kinds                                 | `overviewWidgets` |
+| `deckActions`     | Stream Deck action ids                                | `deckActions`     |
+| `automationNodes` | node types with their own settings                    | `automationNodes` |
+| `backupSources`   | resource kinds in the whole-Polaris export and import | `backupSources`   |
+| `favorites`       | whether it lists pinned items                         | `favorites`       |
+| `searchRecords`   | whether search's `/records` asks it                   | `searchRecords`   |
 
 All six keys are required. Keep them equal to what the extension returns.
 

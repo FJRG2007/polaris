@@ -1012,12 +1012,6 @@
             "signedIn": "Con sesión",
             "revoked": "Cerrada por robo",
             "asked": "Se pidió confirmar que eres tú",
-            "score": "Riesgo",
-            "levels": {
-                "low": "Bajo",
-                "elevated": "Elevado",
-                "high": "Alto"
-            },
             "reviewSessions": "Revisar sesiones"
         },
         "reasons": {

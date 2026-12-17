@@ -367,6 +367,8 @@
             "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo.",
             "noBridge": "El router no tiene un bridge que Polaris pueda dar por bueno. Marca el puerto de tu punto de acceso y aplica de nuevo.",
             "portsApart": "Los puertos marcados no están unidos en el router, así que una red no puede llegar a todos. Deja solo los del mismo bridge.",
+            "linesUnreadable": "No se pueden leer las líneas de internet guardadas de este router, así que no se ha cambiado nada. Configúralas de nuevo en Líneas de internet y aplícalas antes que esto.",
+            "networksUnreadable": "No se pueden leer las redes guardadas de este router, así que no se ha cambiado nada. Configúralas de nuevo en Redes y aplícalas antes que esto.",
             "filteringOff": "El router ha dejado de filtrar las redes por puerto. Aplica de nuevo y confirma para volver a activarlo.",
             "noDaemon": "Esta edición de Polaris no puede iniciar contenedores, así que no puede ejecutar un controlador. Añade uno que ya tengas.",
             "daemonAway": "El servicio del host no respondió. Inténtalo de nuevo en un momento.",
