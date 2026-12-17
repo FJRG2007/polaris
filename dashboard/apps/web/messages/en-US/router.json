@@ -746,7 +746,7 @@
             "fixedReleased": "The address is free again",
             "fixedHint": "The router will always give this device its current address.",
             "limitTitle": "Speed limit for this device",
-            "limitHint": "Caps this device at its current address. If the address can change, fix it first so the limit follows the device.",
+            "limitHint": "Caps this device at its current address. If the address can change, fix it first so the limit follows the device. Applies to IPv4 only.",
             "down": "Download (Mbps)",
             "up": "Upload (Mbps)",
             "limitApply": "Apply limit",
@@ -848,7 +848,7 @@
                 "everything": "The device reaches nothing through the router, like a block that can follow a schedule."
             },
             "destinations": "Addresses to block",
-            "destinationsHint": "IPv4 addresses or ranges, up to 8, one per line.",
+            "destinationsHint": "IPv4 addresses or ranges, up to 8, one per line. Traffic over IPv6 is not matched.",
             "scheduled": "Only at certain times",
             "days": "Days",
             "dayNames": {

@@ -746,7 +746,7 @@
             "fixedReleased": "La dirección vuelve a ser libre",
             "fixedHint": "El router le dará siempre su dirección actual.",
             "limitTitle": "Límite de velocidad del equipo",
-            "limitHint": "Limita este dispositivo en su dirección actual. Si la dirección puede cambiar, fíjala antes para que el límite lo siga.",
+            "limitHint": "Limita este dispositivo en su dirección actual. Si la dirección puede cambiar, fíjala antes para que el límite lo siga. Solo para IPv4.",
             "down": "Bajada (Mbps)",
             "up": "Subida (Mbps)",
             "limitApply": "Aplicar límite",
@@ -848,7 +848,7 @@
                 "everything": "No alcanza nada a través del router, como un bloqueo que admite horario."
             },
             "destinations": "Direcciones a bloquear",
-            "destinationsHint": "Direcciones o rangos IPv4, hasta 8, una por línea.",
+            "destinationsHint": "Direcciones o rangos IPv4, hasta 8, una por línea. El tráfico IPv6 no coincide.",
             "scheduled": "Solo en ciertas horas",
             "days": "Días",
             "dayNames": {

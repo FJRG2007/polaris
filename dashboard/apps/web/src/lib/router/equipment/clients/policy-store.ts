@@ -31,8 +31,15 @@ export const policySchema = z.object({
 });
 export type Policy = z.infer<typeof policySchema>;
 
-/** A member: its policy, and the address written into that policy's list (null: none yet). */
-export const memberSchema = z.object({ policy: z.string().uuid(), ip: z.string().max(45).nullable().default(null) });
+/**
+ * A member: its policy, and the addresses written into that policy's lists: the IPv4
+ * one (null: none yet) and the IPv6 neighbors the router knew it by.
+ */
+export const memberSchema = z.object({
+    policy: z.string().uuid(),
+    ip: z.string().max(45).nullable().default(null),
+    ip6: z.array(z.string().max(45)).max(16).default([])
+});
 export type Member = z.infer<typeof memberSchema>;
 
 const storeSchema = z.object({

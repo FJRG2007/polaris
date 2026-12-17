@@ -23,7 +23,8 @@ import * as store from "./policy-store";
 import { macOf, type Client } from "./merge";
 import type { Transport } from "../transport";
 import { forgetClients, readClients } from "./service";
-import { EquipmentRefusal, findEquipment } from "../service";
+import { RouterOsError } from "../routeros";
+import { EquipmentRefusal, findEquipment, listEquipment, routerOf } from "../service";
 import { changeRules, refuseProtected, refuseSelf, type ChangeOutcome } from "./apply";
 
 const router = z.string().uuid();
@@ -57,15 +58,49 @@ async function routerOnly(routerId: string) {
     return stored;
 }
 
-/** Each member's address as the router knows it now; none when the device has none. */
-function withAddresses(current: store.PolicyStore, clients: readonly Pick<Client, "mac" | "ip">[]): store.PolicyStore {
+/** Each device's IPv6 neighbors by MAC; null when the router has no IPv6 at all. */
+export type Neighbors = Readonly<Record<string, readonly string[]>> | null;
+
+const GLOBAL_V6 = /^(?!fe80:|ff)[0-9a-f]*:[0-9a-f:]+$/i;
+
+/**
+ * What the router has learned of each device's IPv6 addresses. A device may hold
+ * several, and rotates the temporary ones, which is why a policy's list is rebuilt
+ * from this on every change and every sync. Link-local and multicast are left out:
+ * they never reach the internet.
+ */
+export async function neighborsOf(routerId: string, transport?: Transport): Promise<Neighbors> {
+    const stored = await routerOnly(routerId);
+    let rows;
+    try {
+        rows = await routerOf(stored, transport).list("/ipv6/neighbor", ["address", "mac-address", "status"]);
+    } catch (error) {
+        if (error instanceof RouterOsError && error.code === "notFound") return null;
+        throw error;
+    }
+    const found: Record<string, Set<string>> = {};
+    for (const row of rows) {
+        const mac = macOf(row["mac-address"] ?? "");
+        const address = (row.address ?? "").toLowerCase();
+        if (!mac || row.status === "failed" || !GLOBAL_V6.test(address)) continue;
+        (found[mac] ??= new Set()).add(address);
+    }
+    return Object.fromEntries(Object.entries(found).map(([mac, set]) => [mac, [...set].sort().slice(0, 16)]));
+}
+
+/** Each member's addresses as the router knows them now; none when the device has none. */
+function withAddresses(
+    current: store.PolicyStore,
+    clients: readonly Pick<Client, "mac" | "ip">[],
+    neighbors: Neighbors
+): store.PolicyStore {
     const byMac = new Map(clients.map((one) => [one.mac, one.ip]));
     return {
         ...current,
         members: Object.fromEntries(
             Object.entries(current.members).map(([mac, member]) => [
                 mac,
-                { ...member, ip: byMac.get(mac) ?? null }
+                { ...member, ip: byMac.get(mac) ?? null, ip6: [...(neighbors?.[mac] ?? [])] }
             ])
         )
     };
@@ -112,8 +147,9 @@ async function commit(
     transport: Transport | undefined,
     build: (current: store.PolicyStore) => store.PolicyStore
 ): Promise<ChangeOutcome> {
+    const neighbors = await neighborsOf(routerId, transport);
     return store.changeStore(routerId, async (current) => {
-        const next = withAddresses(build(current), clients);
+        const next = withAddresses(build(current), clients, neighbors);
         refuseCeiling(next);
         const outcome = await changeRules(routerId, [], transport, { store: next, previous: current });
         return { store: next, result: outcome };
@@ -208,7 +244,7 @@ export async function assignPolicy(
     try {
         return await commit(parsed.routerId, clients, transport, (current) => {
             const members = { ...current.members };
-            if (policy) members[parsed.mac] = { policy: policy.id, ip: client.ip };
+            if (policy) members[parsed.mac] = { policy: policy.id, ip: client.ip, ip6: [] };
             else delete members[parsed.mac];
             return { ...current, members };
         });
@@ -221,21 +257,49 @@ const lastSync = new Map<string, number>();
 const SYNC_EVERY_MS = 60_000;
 
 /**
- * Keeps each member's address on the router current. A lease that moved is the one
- * thing that makes a policy miss a device; a read that sees it calls this, and it
- * is a no-op while every address still matches.
+ * Keeps each member's addresses on the router current. A lease that moved, or an
+ * IPv6 address a device started using, is what makes a policy miss it; this is a
+ * no-op while every address still matches. Called by the scheduler for every router
+ * with policies, and by a read that sees a device move.
  */
 export async function syncAddresses(
     routerId: string,
     clients: readonly Pick<Client, "mac" | "ip">[],
     transport?: Transport,
-    now = Date.now()
+    now = Date.now(),
+    every = SYNC_EVERY_MS
 ): Promise<boolean> {
     const held = await store.readStore(routerId);
-    const next = withAddresses(held, clients);
-    const moved = Object.keys(held.members).some((mac) => held.members[mac]!.ip !== next.members[mac]!.ip);
-    if (!moved || now - (lastSync.get(routerId) ?? 0) < SYNC_EVERY_MS) return false;
+    if (Object.keys(held.members).length === 0) return false;
+    const neighbors = await neighborsOf(routerId, transport);
+    const next = withAddresses(held, clients, neighbors);
+    const moved = Object.keys(held.members).some((mac) => {
+        const before = held.members[mac]!;
+        const after = next.members[mac]!;
+        return before.ip !== after.ip || before.ip6.join() !== after.ip6.join();
+    });
+    if (!moved || now - (lastSync.get(routerId) ?? 0) < every) return false;
     lastSync.set(routerId, now);
     await commit(routerId, clients, transport, (current) => current);
     return true;
+}
+
+/**
+ * The scheduler's pass: every router that has devices in a policy, once. A router
+ * that does not answer is skipped, and tried again at the next pass.
+ */
+export async function syncAllPolicies(transport?: Transport): Promise<{ synced: number; skipped: number }> {
+    let synced = 0;
+    let skipped = 0;
+    for (const one of await listEquipment()) {
+        if (one.kind !== "routeros") continue;
+        try {
+            if (Object.keys((await store.readStore(one.id)).members).length === 0) continue;
+            const { clients } = await readClients(one.id, { transport, fresh: true });
+            if (await syncAddresses(one.id, clients, transport, Date.now(), 0)) synced += 1;
+        } catch {
+            skipped += 1;
+        }
+    }
+    return { synced, skipped };
 }

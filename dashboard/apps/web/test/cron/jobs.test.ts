@@ -316,3 +316,11 @@ describe("the work Polaris runs on a schedule", () => {
         }
     });
 });
+
+describe("the router policy pass", () => {
+    it("runs every minute under a lease, so a moved device is back in its policy within one", () => {
+        const job = SCHEDULED_JOBS.find((one) => one.key === "router-device-policies");
+        expect(job?.everyMs).toBe(60_000);
+        expect(job?.leaseMs).toBeGreaterThan(60_000);
+    });
+});

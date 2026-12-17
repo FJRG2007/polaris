@@ -35,6 +35,7 @@ import { runAutoscale } from "@/lib/deploy/autoscaler";
 import { appJobs } from "@/lib/app-extensions/registry";
 import { sweepDueBackups } from "@/lib/backups/service";
 import { sweepRetention } from "@/lib/retention-service";
+import { syncAllPolicies } from "@/lib/router/equipment/clients/policies";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
 import { sampleConnectivity } from "@/lib/connectivity/line-sampler";
@@ -246,6 +247,21 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // zero. Nothing is written twice and nothing is lost.
         leaseMs: null,
         run: sweepRetention
+    },
+    {
+        key: "router-device-policies",
+        // Every minute: a device that takes a new DHCP address or a new IPv6 address
+        // is outside its policy's lists until this has moved them, and that is the
+        // whole length of the gap a restriction can be walked around in.
+        everyMs: MINUTE,
+        // Leased: two runners would each rewrite the same router's rules and one
+        // of them would hold its undo window against the other.
+        leaseMs: 2 * MINUTE,
+        // Reaches into the operator's routers.
+        heavy: true,
+        // Only the routers that have devices in a policy, and one that does not
+        // answer is skipped until the next pass.
+        run: () => syncAllPolicies()
     },
     {
         key: "connectivity-outages",

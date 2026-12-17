@@ -215,7 +215,7 @@ describe("policies on the router", () => {
                 const hex = (value: number) => value.toString(16).padStart(2, "0").toUpperCase();
                 return [
                     `AA:11:22:${hex(hi)}:${hex(mid)}:${hex(lo)}`,
-                    { policy: ID, ip: `10.${hi}.${mid}.${lo}` as string | null }
+                    { policy: ID, ip: `10.${hi}.${mid}.${lo}` as string | null, ip6: [] as string[] }
                 ];
             })
         )
@@ -274,5 +274,35 @@ describe("the address list shared with the WAN plan", () => {
         const ours = rules.desiredRules(current, [], { policies: [], members: {} });
         const gone = reconcile.diff(ours, current).flatMap((op) => (op.kind === "remove" ? [op.before.comment] : []));
         expect(gone).toEqual(["polaris:client:pm:abc:AA:11:22:33:44:01"]);
+    });
+});
+
+describe("the IPv6 twin of each rule", () => {
+    it("mirrors blocks and restrictions by MAC, and leaves IPv4 places without a twin", () => {
+        const desired = rules.desiredRules(
+            none,
+            [
+                { kind: "block", mac: OTHER, on: true },
+                { kind: "restrict", mac: MAC, restriction: { scope: "internet", destinations: [], schedule: null } },
+                {
+                    kind: "restrict",
+                    mac: OTHER,
+                    restriction: { scope: "destinations", destinations: ["203.0.113.7"], schedule: null }
+                }
+            ],
+            undefined,
+            true
+        );
+        const six = desired.owned.filter((one) => one.menu === rules.RAW6);
+        expect(six.map((one) => one.key)).toEqual([`client:v6:block:${OTHER}`, `client:v6:deny:${MAC}:internet:a:0`]);
+        expect(six[1]!.fields["dst-address-list"]).toBe("!polaris-private6");
+        expect(desired.menus).toContain(rules.RAW6);
+        expect(desired.ordered).toContain(rules.RAW6);
+    });
+
+    it("writes nothing for IPv6 on a router without it", () => {
+        const desired = rules.desiredRules(none, { kind: "block", mac: MAC, on: true });
+        expect(desired.owned.some((one) => one.menu === rules.RAW6)).toBe(false);
+        expect(desired.menus).not.toContain(rules.RAW6);
     });
 });

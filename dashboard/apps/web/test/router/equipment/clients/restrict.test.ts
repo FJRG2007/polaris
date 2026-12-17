@@ -46,10 +46,18 @@ const ARP = LEASES.map((one) => ({
     status: "reachable"
 }));
 
-function router(raw: unknown[] = [], queues: unknown[] = []) {
+function router(
+    raw: unknown[] = [],
+    queues: unknown[] = [],
+    extra: fx.Route[] = [],
+    leases: typeof LEASES = LEASES
+) {
     return fx.replay(
-        fx.on("GET", "/rest/ip/dhcp-server/lease", { body: LEASES }),
-        fx.on("GET", "/rest/ip/arp", { body: ARP }),
+        ...extra,
+        fx.on("GET", "/rest/ip/dhcp-server/lease", { body: leases }),
+        fx.on("GET", "/rest/ip/arp", {
+            body: leases.map((one) => ({ ...ARP[0], address: one.address, "mac-address": one["mac-address"] }))
+        }),
         fx.on("GET", "/rest/interface/bridge/host", { body: [] }),
         fx.on("GET", "/rest/ip/firewall/raw", { body: raw }),
         fx.on("GET", "/rest/queue/simple", { body: queues }),
@@ -341,5 +349,116 @@ describe("policies", () => {
         const give = router();
         await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, give);
         expect(rulesWritten(give).some((one) => one["src-mac-address"] === PC)).toBe(false);
+    });
+});
+
+/** A router with the IPv6 package: its raw table, address lists and what it has learned of its neighbors. */
+const ipv6 = (neighbors: unknown[]) => [
+    fx.on("GET", "/rest/ipv6/firewall/raw", { body: [] }),
+    fx.on("PUT", "/rest/ipv6/firewall/raw", { body: {} }),
+    fx.on("GET", "/rest/ipv6/firewall/address-list", { body: [] }),
+    fx.on("PUT", "/rest/ipv6/firewall/address-list", { body: {} }),
+    fx.on("GET", "/rest/ipv6/neighbor", { body: neighbors })
+];
+const NEIGHBOR = { address: "2001:db8:1::20", "mac-address": PC, status: "reachable" };
+const puts = (transport: ReturnType<typeof router>, menu: string) =>
+    transport.sent
+        .filter((one) => one.method === "PUT" && one.url.endsWith(menu))
+        .map((one) => JSON.parse(one.body ?? "{}") as Record<string, string>);
+
+describe("IPv6", () => {
+    it("drops a restricted device's IPv6 traffic as well, by its MAC, leaving local ranges open", async () => {
+        const transport = router([], [], ipv6([]));
+        await apply.setRestriction(
+            {
+                routerId: ROUTER_ID,
+                mac: PC,
+                restriction: { scope: "internet", destinations: [], schedule: null }
+            },
+            transport
+        );
+        const rules = puts(transport, "/rest/ipv6/firewall/raw");
+        expect(rules).toHaveLength(1);
+        expect(rules[0]).toMatchObject({ "src-mac-address": PC, "dst-address-list": "!polaris-private6", action: "drop" });
+        expect(puts(transport, "/rest/ipv6/firewall/address-list").map((one) => one.address)).toEqual([
+            "fc00::/7",
+            "fe80::/10",
+            "ff00::/8"
+        ]);
+    });
+
+    it("blocks a device over IPv6 too, and writes nothing for a router with no IPv6", async () => {
+        const withV6 = router([], [], ipv6([]));
+        await apply.setBlocked({ routerId: ROUTER_ID, mac: PC, blocked: true }, withV6);
+        expect(puts(withV6, "/rest/ipv6/firewall/raw")).toMatchObject([
+            { chain: "prerouting", "src-mac-address": PC, action: "drop" }
+        ]);
+        const without = router();
+        await apply.setBlocked({ routerId: ROUTER_ID, mac: PC, blocked: true }, without);
+        expect(without.sent.some((one) => one.url.includes("/ipv6/") && one.method !== "GET")).toBe(false);
+    });
+
+    it("puts a policy member's IPv6 neighbors in the policy's list, and follows when they change", async () => {
+        await policies.savePolicy(
+            {
+                routerId: ROUTER_ID,
+                name: "Kids",
+                restriction: { scope: "internet", destinations: [], schedule: null },
+                limit: null
+            },
+            router([], [], ipv6([]))
+        );
+        const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
+        const give = router([], [], ipv6([NEIGHBOR]));
+        await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, give);
+        const added = puts(give, "/rest/ipv6/firewall/address-list").filter((one) => one.list.startsWith("polaris-p-"));
+        expect(added.map((one) => one.address)).toEqual(["2001:db8:1::20"]);
+        expect(puts(give, "/rest/ipv6/firewall/raw")[0]!["src-address-list"]).toBe(added[0]!.list);
+
+        // The device starts using a second address: nothing is asked of it, the sync adds it.
+        const later = router([], [], ipv6([NEIGHBOR, { ...NEIGHBOR, address: "2001:db8:1::99" }]));
+        const { clients: seen } = await clients.readClients(ROUTER_ID, { transport: later, fresh: true });
+        expect(await policies.syncAddresses(ROUTER_ID, seen, later, Date.now(), 0)).toBe(true);
+        expect(puts(later, "/rest/ipv6/firewall/address-list").map((one) => one.address)).toContain("2001:db8:1::99");
+        // Nothing moved since: nothing is written.
+        const same = router([], [], ipv6([NEIGHBOR, { ...NEIGHBOR, address: "2001:db8:1::99" }]));
+        expect(await policies.syncAddresses(ROUTER_ID, seen, same, Date.now(), 0)).toBe(false);
+    });
+
+    it("keeps no IPv6 address that is link-local or that the router could not reach", async () => {
+        const transport = router([], [], ipv6([
+            { address: "fe80::1", "mac-address": PC, status: "reachable" },
+            { address: "2001:db8:1::5", "mac-address": PC, status: "failed" },
+            NEIGHBOR
+        ]));
+        expect(await policies.neighborsOf(ROUTER_ID, transport)).toEqual({ [PC]: ["2001:db8:1::20"] });
+        expect(await policies.neighborsOf(ROUTER_ID, router())).toBeNull();
+    });
+});
+
+describe("the scheduler's pass over policies", () => {
+    it("moves a device that took a new address, and skips a router that does not answer", async () => {
+        await policies.savePolicy(
+            {
+                routerId: ROUTER_ID,
+                name: "Kids",
+                restriction: { scope: "everything", destinations: [], schedule: null },
+                limit: null
+            },
+            router()
+        );
+        const [saved] = (await policies.listPolicies(ROUTER_ID)).policies;
+        await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, router());
+        const movedLeases = LEASES.map((one) =>
+            one["mac-address"] === PC ? { ...one, address: "10.99.20.77" } : one
+        );
+        const down = fx.replay();
+        // A router that answers nothing is skipped, not a failure of the pass.
+        expect(await policies.syncAllPolicies(down)).toEqual({ synced: 0, skipped: 1 });
+        const moved = router([], [], [], movedLeases);
+        expect(await policies.syncAllPolicies(moved)).toEqual({ synced: 1, skipped: 0 });
+        expect(puts(moved, "/rest/ip/firewall/address-list").map((one) => one.address)).toContain("10.99.20.77");
+        // Once moved, the next pass finds nothing to do.
+        expect(await policies.syncAllPolicies(router([], [], [], movedLeases))).toEqual({ synced: 0, skipped: 0 });
     });
 });

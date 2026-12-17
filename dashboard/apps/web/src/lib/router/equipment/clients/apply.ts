@@ -22,6 +22,7 @@ import type { CurrentState } from "../reconcile";
 import { getHostLanIp } from "@/lib/host-address";
 import { readStore, type PolicyStore } from "./policy-store";
 import { forgetClients, readClients } from "./service";
+import { RouterOsError } from "../routeros";
 import { EquipmentRefusal, findEquipment, refusalFrom, routerOf } from "../service";
 import { applyDesired, applyNetworkPlan, holdingRouter, storedPlan } from "../network-service";
 
@@ -97,22 +98,35 @@ export async function changeRules(
         return await holdingRouter(routerId, async () => {
             const router = routerOf(stored, transport);
             const names = rules.listsOf(policies, options.previous ?? policies);
+            // The router may not have the IPv6 package at all: then there is no IPv6 to cover.
+            const raw6 = await router.list(rules.RAW6).catch((error: unknown) => {
+                if (error instanceof RouterOsError && error.code === "notFound") return null;
+                throw error;
+            });
             const [raw, queues, ...entries] = await Promise.all([
                 router.list(rules.RAW),
                 router.list(rules.QUEUE),
                 // Only the lists that are ours: a router may hold a blocklist of thousands.
-                ...names.map((list) => router.list(rules.ADDRESS_LIST, undefined, { list }))
+                ...names.map((list) => router.list(rules.ADDRESS_LIST, undefined, { list })),
+                ...(raw6 ? names.map((list) => router.list(rules.ADDRESS_LIST6, undefined, { list })) : [])
             ]);
             const current: CurrentState = new Map([
                 [rules.RAW, raw],
                 [rules.QUEUE, queues],
-                [rules.ADDRESS_LIST, entries.flat()]
+                [rules.ADDRESS_LIST, entries.slice(0, names.length).flat()],
+                ...(raw6
+                    ? ([
+                          [rules.RAW6, raw6],
+                          [rules.ADDRESS_LIST6, entries.slice(names.length).flat()]
+                      ] as [string, typeof raw][])
+                    : [])
             ]);
-            const desired = rules.desiredRules(current, change, policies);
+            const desired = rules.desiredRules(current, change, policies, raw6 !== null);
             const raws = desired.owned.filter((one) => one.menu === rules.RAW);
             if (
                 raws.filter((one) => one.key.startsWith("client:block:")).length > rules.MAX_BLOCKED ||
                 raws.length > rules.MAX_RAW_RULES ||
+                desired.owned.filter((one) => one.menu === rules.RAW6).length > rules.MAX_RAW_RULES ||
                 desired.owned.filter((one) => one.menu === rules.QUEUE).length > rules.MAX_QUEUES
             )
                 throw new EquipmentRefusal("clientTooMany");

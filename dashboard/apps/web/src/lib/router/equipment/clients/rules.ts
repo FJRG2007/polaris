@@ -48,6 +48,18 @@ export const QUEUE = "/queue/simple";
 export const ADDRESS_LIST = "/ip/firewall/address-list";
 /** The local ranges, as one list: "no internet" is a drop on what is not in it. */
 export const PRIVATE_LIST = "polaris-private";
+/**
+ * The same rules for IPv6, in the IPv6 firewall's own menus: the matchers used
+ * (`src-mac-address`, `src-address-list`, a negated `dst-address-list`, `time`) are
+ * all properties of `/ipv6/firewall/raw` as well. Without them a device cut off or
+ * kept from the internet would simply use its IPv6 address.
+ */
+export const RAW6 = "/ipv6/firewall/raw";
+export const ADDRESS_LIST6 = "/ipv6/firewall/address-list";
+export const PRIVATE_LIST6 = "polaris-private6";
+/** Unique-local, link-local and multicast: what "internet only" leaves open, so neighbor discovery still works. */
+export const PRIVATE_RANGES6 = ["fc00::/7", "fe80::/10", "ff00::/8"] as const;
+const V6 = "client:v6:";
 
 /** Most devices blocked or capped at once: a household, not a fleet. */
 export const MAX_BLOCKED = 256;
@@ -115,7 +127,16 @@ const WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "action"
     ],
     [QUEUE]: ["name", "target", "max-limit"],
-    [ADDRESS_LIST]: ["list", "address"]
+    [ADDRESS_LIST]: ["list", "address"],
+    [RAW6]: [
+        "chain",
+        "src-mac-address",
+        "src-address-list",
+        "dst-address-list",
+        "time",
+        "action"
+    ],
+    [ADDRESS_LIST6]: ["list", "address"]
 };
 
 function pick(record: Readonly<Record<string, string>>, menu: string): Record<string, string> {
@@ -222,7 +243,7 @@ function rank(key: string): number {
 
 /** The address-list names the router may hold of ours: read them to know what is there. */
 export function listsOf(...stores: readonly PolicyStore[]): string[] {
-    const names = new Set<string>([PRIVATE_LIST]);
+    const names = new Set<string>([PRIVATE_LIST, PRIVATE_LIST6]);
     for (const store of stores) for (const policy of store.policies) names.add(listName(policy.id));
     return [...names];
 }
@@ -235,7 +256,9 @@ export function listsOf(...stores: readonly PolicyStore[]): string[] {
 export function desiredRules(
     current: CurrentState,
     changes: RuleChange | readonly RuleChange[],
-    policies?: PolicyStore
+    policies?: PolicyStore,
+    /** The router has the IPv6 package: every drop is written for IPv6 as well. */
+    v6 = false
 ): DesiredState {
     const owned = new Map<string, OwnedRecord>();
     for (const menu of [RAW, QUEUE])
@@ -301,21 +324,69 @@ export function desiredRules(
               }))
             : [])
     ];
+    const sorted = raws.sort((a, b) => rank(a.key) - rank(b.key));
+    const mirrored = v6 ? mirror6(sorted, policies, needsPrivate) : { raws: [], entries: [] };
     return {
-        menus: [RAW, QUEUE, ADDRESS_LIST],
+        menus: [RAW, QUEUE, ADDRESS_LIST, ...(v6 ? [RAW6, ADDRESS_LIST6] : [])],
         // Array sort is stable: a device's own rules keep the order they were made in.
         owned: [
-            ...raws.sort((a, b) => rank(a.key) - rank(b.key)),
+            ...sorted,
             ...all.filter((one) => one.menu === QUEUE),
-            ...entries
+            ...entries,
+            ...mirrored.raws,
+            ...mirrored.entries
         ],
         foreign: [],
         // Both are read top down: ours go ahead of the operator's, or theirs would win.
         // The list entries are matched one by one, so a member joining is one record.
-        ordered: [RAW, QUEUE],
-        scope: { [ADDRESS_LIST]: PREFIX },
+        ordered: [RAW, QUEUE, ...(v6 ? [RAW6] : [])],
+        scope: { [ADDRESS_LIST]: PREFIX, [ADDRESS_LIST6]: PREFIX },
         writable: WRITABLE
     };
+}
+
+/**
+ * The IPv6 twin of every drop: the same match on the device's MAC or the policy's
+ * list, `!polaris-private6` for "internet only". A rule that names IPv4 places has
+ * no IPv6 twin (those addresses mean nothing there). A policy's list holds each
+ * member's IPv6 neighbors, as last read from the router.
+ */
+function mirror6(
+    raws: readonly OwnedRecord[],
+    policies: PolicyStore | undefined,
+    needsPrivate: boolean
+): { raws: OwnedRecord[]; entries: OwnedRecord[] } {
+    const out: OwnedRecord[] = [];
+    for (const record of raws) {
+        if (record.fields["dst-address"]) continue;
+        const { "dst-address-list": negated, ...rest } = record.fields;
+        out.push({
+            menu: RAW6,
+            key: `${V6}${record.key.slice(PREFIX.length)}`,
+            fields: negated === undefined ? { ...rest } : { ...rest, "dst-address-list": `!${PRIVATE_LIST6}` }
+        });
+    }
+    const entries: OwnedRecord[] = [];
+    if (needsPrivate)
+        for (const range of PRIVATE_RANGES6)
+            entries.push({
+                menu: ADDRESS_LIST6,
+                key: `${V6}private:${range}`,
+                fields: { list: PRIVATE_LIST6, address: range }
+            });
+    for (const policy of policies?.policies ?? []) {
+        if (!policy.restriction) continue;
+        for (const [mac, member] of Object.entries(policies!.members))
+            if (member.policy === policy.id)
+                member.ip6.forEach((address, index) =>
+                    entries.push({
+                        menu: ADDRESS_LIST6,
+                        key: `${V6}pm:${policyKeyOf(policy.id).split(":")[2]}:${mac}:${index}`,
+                        fields: { list: listName(policy.id), address }
+                    })
+                );
+    }
+    return { raws: out, entries };
 }
 
 /** What a screen shows of the rules on the router. */
