@@ -103,7 +103,9 @@ bundler, the catalog writer and the image's copy all read it through
 receive the assembled result, so an app can be split without a host update.
 
 - `{ "$ref": "manifest/catalog/mcpTools.json" }` anywhere in `polaris` is
-  replaced by that file (relative to the app, `.json`, inside the app folder).
+  replaced by that file (relative to the app, `.json`, and under its
+  `manifest/` folder - the one place `app-only-publish.mjs` treats a change as
+  the manifest rather than the app's own code).
 - `"locales": "manifest/locales"` names a folder of flat `<locale>.json` files
   (`{ "key": "text" }`, the way VS Code's `package.nls.<locale>.json` and
   Chrome's `_locales` work). A string that is exactly `%key%` becomes the
@@ -307,8 +309,10 @@ Put them under `dashboard/apps/web/test/apps/` named after the app
   checked, output matches the declared shape.
 - The manifest guards, which already cover every app: `bundled-apps.test.ts`
   (shapes, generated copy), `scripts/test/app-manifest-rules.test.mjs`
-  (every surface declared), `test/build/app-boundaries.test.ts` (core names no
-  app), `app-permissions-not-in-core.test.ts`.
+  (every surface declared), `scripts/test/app-package.test.mjs` (a split
+  manifest assembles back to the same one written inline),
+  `test/build/app-boundaries.test.ts` (core names no app),
+  `app-permissions-not-in-core.test.ts`.
 - Uninstall leaves nothing behind (see below), once that contract lands.
 
 ## Publishing and updates

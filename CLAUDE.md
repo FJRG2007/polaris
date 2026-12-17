@@ -571,6 +571,18 @@ it off did nothing.
 
 Electron-specific performance pitfalls (process bursts, GPU compositing, shortcut syncing, zip inflation, IPC blocking, release tagging) - see `docs/notes/desktop-app.md`.
 
+**The Desktop workflow (`.github/workflows/desktop.yml`) starts for every
+dashboard file the app is built from**, not only the directories someone
+remembered to list - a dashboard package the app compiles once changed
+without starting this check, and main stayed broken for everyone else's
+change. `clients/desktop/test/build/workflow-paths.test.ts` asks `tsc
+--listFilesOnly` for the compiler's own file list and fails, naming the
+missing path, when one of those files is not covered by the workflow's
+`push`/`pull_request` path filters (read with
+`.github/scripts/workflow-triggers.mjs`, GitHub's own glob rules). Add a new
+dashboard source the desktop build reaches by letting this test name the path
+to add, not by guessing the filter by hand.
+
 ## Code sessions
 
 A state that holds a slot needs a way out. Idle sessions (the agent finished its
