@@ -581,10 +581,13 @@ export async function replyChain(mention: PolarMention): Promise<ChainTurn[]> {
     const seen = new Set<string>();
     let chars = 0;
     for (let hop = 0; next && hop < CHAIN_HOPS && !seen.has(next); hop++) {
-        seen.add(next);
+        // Typed apart from `next`: its narrowing depends on `row`, which
+        // would otherwise depend on it back (TS7022).
+        const id: string = next;
+        seen.add(id);
         const row = await prisma.chatMessage.findFirst({
             where: {
-                id: next,
+                id,
                 channelId: mention.channelId,
                 deletedAt: null,
                 AND: [history.sinceClause(floor, mention.authorId)]
@@ -610,7 +613,7 @@ export async function replyChain(mention: PolarMention): Promise<ChainTurn[]> {
             chars += text.length;
             if (found.length > 0 && chars > CHAIN_CHARS) break;
             found.push({
-                id: row.id ?? next,
+                id: row.id ?? id,
                 authorId: row.authorId,
                 authorLabel: row.authorLabel,
                 text,
