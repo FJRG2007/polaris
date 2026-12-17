@@ -45,8 +45,8 @@ vi.mock("@polaris/db", () => ({
             }
         },
         gameArtKey: {
-            findUnique: async ({ where }: { where: { key: string } }) =>
-                fake.keys.has(where.key) ? { ref: fake.keys.get(where.key) } : null,
+            findMany: async ({ where }: { where: { key: { in: string[] } } }) =>
+                where.key.in.filter((key) => fake.keys.has(key)).map((key) => ({ key, ref: fake.keys.get(key) })),
             createMany: async ({ data }: { data: { key: string; ref: string }[] }) => {
                 for (const row of data) if (!fake.keys.has(row.key)) fake.keys.set(row.key, row.ref);
                 return { count: data.length };

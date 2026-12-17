@@ -60,7 +60,7 @@ vi.mock("@polaris/db", () => ({
             fake.playtime.push(values);
             return 1;
         },
-        gameArtKey: { findUnique: async () => null, createMany: async () => ({ count: 0 }) },
+        gameArtKey: { findMany: async () => [], createMany: async () => ({ count: 0 }) },
         gameArt: {
             findMany: async ({ where }: { where: { ref: { in: string[] } } }) =>
                 where.ref.in

@@ -37,7 +37,7 @@ import {
     customKeysOf,
     rememberSeenGame
 } from "./settings";
-import { artRefOfReport, warmPicture } from "./game-art";
+import { artRefsOfReports, warmPicture } from "./game-art";
 import { activityKindOf, artRoute, refOfArtRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
 import { genericGameNameSql } from "./generic-games-sql";
@@ -267,12 +267,11 @@ export async function reportGame(
         entry,
         identity: core.identifyGame(entry, seenGames, custom)
     }));
+    const reportedArts = await artRefsOfReports(
+        known.map(({ entry, identity }) => ({ key: identity.key, reported: entry.store }))
+    ).catch(() => known.map(() => null));
     const arts = await Promise.all(
-        known.map(
-            async ({ entry, identity }) =>
-                (await artRefOfReport(identity.key, entry.store).catch(() => null)) ??
-                nameRefOf(identity.name)
-        )
+        known.map(async ({ identity }, index) => reportedArts[index] ?? nameRefOf(identity.name))
     );
     const kinds = await kindsOfRefs(arts.filter((art): art is string => art !== null));
     const options = known.map((one, index) => ({

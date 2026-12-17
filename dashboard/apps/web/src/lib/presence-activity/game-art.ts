@@ -156,15 +156,32 @@ export async function gameArt(ref: string, now: Date = new Date()): Promise<Uint
  * later one cannot repaint a game everybody already sees.
  */
 export async function artRefOfReport(key: string, reported: string | undefined): Promise<string | null> {
-    const learned = await prisma.gameArtKey
-        .findUnique({ where: { key }, select: { ref: true } })
-        .catch(() => null);
-    if (reported && !learned && sources.resolvable(reported)) {
+    const [ref] = await artRefsOfReports([{ key, reported }]);
+    return ref ?? null;
+}
+
+/** `artRefOfReport` for several programs at once, in one read and at most one write. */
+export async function artRefsOfReports(
+    reports: readonly { key: string; reported: string | undefined }[]
+): Promise<(string | null)[]> {
+    if (reports.length === 0) return [];
+    const keys = [...new Set(reports.map((one) => one.key))];
+    const rows = await prisma.gameArtKey
+        .findMany({ where: { key: { in: keys } }, select: { key: true, ref: true } })
+        .catch(() => []);
+    const learned = new Map(rows.map((row) => [row.key, row.ref]));
+    const toLearn = new Map<string, string>();
+    for (const { key, reported } of reports) {
+        if (reported && !learned.has(key) && !toLearn.has(key) && sources.resolvable(reported)) {
+            toLearn.set(key, reported);
+        }
+    }
+    if (toLearn.size > 0) {
         await prisma.gameArtKey
-            .createMany({ data: [{ key, ref: reported }], skipDuplicates: true })
+            .createMany({ data: [...toLearn].map(([key, ref]) => ({ key, ref })), skipDuplicates: true })
             .catch(() => undefined);
     }
-    return sources.artRefFor(key, reported, learned?.ref);
+    return reports.map(({ key, reported }) => sources.artRefFor(key, reported, learned.get(key)));
 }
 
 /** A name found is asked again after this, in case the store renamed or delisted it. */
