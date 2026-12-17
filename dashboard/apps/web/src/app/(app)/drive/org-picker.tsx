@@ -100,7 +100,7 @@ export function OrgPicker({
                 <p className="text-xs text-muted-foreground">{t("peopleShare.orgNone")}</p>
             )}
             {offered.length > 0 && (
-                <ul className="flex max-h-40 flex-col overflow-y-auto rounded-md border border-border">
+                <ul className="flex max-h-40 flex-col overflow-y-auto overscroll-contain rounded-md border border-border">
                     {offered.map((org) => (
                         <li key={org.id}>
                             <button

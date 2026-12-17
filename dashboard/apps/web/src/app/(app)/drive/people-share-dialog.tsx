@@ -30,6 +30,7 @@ import {
     DEFAULT_EXTERNAL_SHARING_LEVEL,
     DRIVE_GRANT_NOTE_MAX,
     DRIVE_SHARE_PRESETS,
+    inviteByEmailInputSchema,
     sharingLevelAllows,
     type FoundOrg
 } from "@polaris/core";
@@ -184,7 +185,7 @@ export function PeopleShareDialog({
             ? picked.length > 0 || groupId !== ""
             : kind === "org"
               ? pickedOrg !== null
-              : /^\S+@\S+\.\S+$/.test(email.trim());
+              : inviteByEmailInputSchema.shape.email.safeParse(email).success;
 
     async function share() {
         if (!target || !ready) return;

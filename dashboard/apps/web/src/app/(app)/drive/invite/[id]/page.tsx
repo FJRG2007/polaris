@@ -35,6 +35,7 @@ export default async function DriveInvitePage({ params }: { params: Promise<{ id
 
     return (
         <div className="mx-auto flex max-w-xl flex-col gap-4">
+            {/* enigma:allow-arbitrary-text-size - the page title size every screen here uses */}
             <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("invite.title")}</h1>
             <Card>
                 <CardBody className="flex flex-col gap-3 text-sm">
