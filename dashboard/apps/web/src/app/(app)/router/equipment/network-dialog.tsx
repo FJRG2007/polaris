@@ -2,7 +2,8 @@
 
 /** One network of a MikroTik router, added or edited in the draft: VLAN, subnet, role, Wi-Fi. */
 
-import { useState } from "react";
+import Fuse from "fuse.js";
+import { useCallback, useMemo, useState } from "react";
 import * as ui from "@polaris/ui";
 import { Plus, Trash2 } from "lucide-react";
 import { Field } from "../router-field";
@@ -54,6 +55,8 @@ const PROBLEMS = [
 
 /** Lease lengths offered, in minutes: the router's own 30 minutes and what is usual. */
 const LEASES = [10, 30, 60, 240, 720, 1440, 10080, 43200];
+/** Ports drawn per page of the dedicated-ports picker. */
+const PORT_PAGE = 100;
 
 export function NetworkDialog({
     initial,
@@ -81,6 +84,17 @@ export function NetworkDialog({
     const [portal, setPortal] = useState<PortalConfig | null>(initial.portal);
     const [legAddress, setLegAddress] = useState(initial.polarisAddress ?? "");
     const [accessPorts, setAccessPorts] = useState<string[]>([...initial.accessPorts]);
+    const portSearch = useMemo(() => new Fuse(ports, { threshold: 0.3, ignoreLocation: true }), [ports]);
+    const loadPorts = useCallback(
+        async ({ query, cursor }: { query: string; cursor: string | null }) => {
+            const needle = query.trim();
+            const matched = needle ? portSearch.search(needle).map((hit) => hit.item) : ports;
+            const from = cursor ? Number(cursor) : 0;
+            const to = from + PORT_PAGE;
+            return { items: matched.slice(from, to), next: to < matched.length ? String(to) : null };
+        },
+        [ports, portSearch]
+    );
     const [wifiOn, setWifiOn] = useState(initial.wifi !== null);
     const [ssid, setSsid] = useState(initial.wifi?.ssid ?? initial.name);
     const [security, setSecurity] = useState<WifiSecurity>(initial.wifi?.security ?? "wpa2wpa3");
@@ -269,36 +283,6 @@ export function NetworkDialog({
                                 </p>
                             ) : null}
                         </div>
-                        {ports.length > 0 ? (
-                            <fieldset className="flex min-w-0 flex-col gap-1 sm:col-span-2">
-                                <legend className="text-sm font-medium">
-                                    {t("equipment.accessPorts")}
-                                </legend>
-                                <p className="text-xs text-muted-foreground">
-                                    {t("equipment.accessPortsHint")}
-                                </p>
-                                <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
-                                    {ports.map((port) => (
-                                        <label
-                                            key={port}
-                                            className="flex items-center gap-1.5 font-mono text-xs"
-                                        >
-                                            <ui.Checkbox
-                                                checked={accessPorts.includes(port)}
-                                                onChange={(event) =>
-                                                    setAccessPorts((now) =>
-                                                        event.target.checked
-                                                            ? [...now, port]
-                                                            : now.filter((one) => one !== port)
-                                                    )
-                                                }
-                                            />
-                                            {port}
-                                        </label>
-                                    ))}
-                                </div>
-                            </fieldset>
-                        ) : null}
                         <label className="flex min-w-0 items-center gap-2 text-sm font-medium sm:col-span-2">
                             <ui.Checkbox
                                 checked={wifiOn}
@@ -400,8 +384,31 @@ export function NetworkDialog({
                             }}
                             error={issueAt}
                         />
-                        {dhcp || wifiOn || reach || portal ? (
-                        <AdvancedSection className="sm:col-span-2">
+                        {dhcp || wifiOn || reach || portal || ports.length > 0 ? (
+                        <AdvancedSection className="sm:col-span-2" open={initial.accessPorts.length > 0}>
+                            {ports.length > 0 ? (
+                                <Field
+                                    id="net-access-ports"
+                                    label={t("equipment.accessPorts")}
+                                    hint={t("equipment.accessPortsHint")}
+                                >
+                                    {/* A switch stack or a datacenter router has hundreds of
+                                        ports: a searchable, virtualized list over the ports this
+                                        page already holds, never a wall of checkboxes. */}
+                                    <ui.AsyncMultiSelect<string>
+                                        id="net-access-ports"
+                                        values={accessPorts}
+                                        onValuesChange={setAccessPorts}
+                                        load={loadPorts}
+                                        cacheKey={`router-ports:${ports.length}`}
+                                        itemValue={(port) => port}
+                                        itemLabel={(port) => port}
+                                        placeholder={t("equipment.accessPortsPick")}
+                                        searchPlaceholder={t("equipment.accessPortsSearch")}
+                                        emptyText={t("equipment.accessPortsEmpty")}
+                                    />
+                                </Field>
+                            ) : null}
                             {reach || portal ? (
                                 <Field
                                     id="net-leg-address"
