@@ -135,7 +135,9 @@ export async function GET(request: Request): Promise<Response> {
         // file was opened. Only a download proper is held for its record; a view
         // is written alongside the read, and one that fails is logged.
         if (inline || continuing) {
-            void note.catch((error: unknown) => console.warn("drive: a read was not recorded:", error));
+            void note.catch((error: unknown) =>
+                console.warn("drive: a read was not recorded:", error)
+            );
         } else {
             await note;
         }

@@ -89,9 +89,10 @@ export async function GET(
         // counting every one spent a capped link on a single playback. A preview
         // that carries a `Range` is not counted again when this visitor already
         // spent a download on this file in the last minutes, or, on a link with
-        // no cap to spend, when it asks for a later part of the file. Anything else is counted - a request with no
-        // `Range`, an attachment, a visitor not seen before - so a header cannot
-        // be used to get downloads the cap would have refused.
+        // no cap to spend, when it asks for a later part of the file. Anything
+        // else is counted - a request with no `Range`, an attachment, a visitor
+        // not seen before - so a header cannot be used to get downloads the cap
+        // would have refused.
         const visitor = ipHash ? `${share.id}\0${ipHash}\0${userAgentHash}\0${target}` : null;
         const continuing =
             inline &&
