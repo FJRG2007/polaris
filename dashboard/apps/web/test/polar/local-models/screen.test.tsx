@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 
-vi.mock("@/app/(app)/apps/servers/server-models", () => ({
+vi.mock("@/app/(app)/polar/settings/local-models/server-models", () => ({
     ServerModels: () => <div>staff picks list</div>
 }));
 
@@ -134,6 +134,19 @@ describe("the Local models screen", () => {
                 { server: "local", action: { kind: "unload", tag: MODEL.tag } }
             ])
         );
+    });
+
+    it("puts the model server and catalog in an Install tab for an administrator only", async () => {
+        answer = screenOf(false);
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText(MODEL.tag);
+        expect(screen.queryByText("Install")).toBeNull();
+        cleanup();
+        answer = screenOf(true);
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText(MODEL.tag);
+        fireEvent.click(screen.getByText("Install"));
+        expect(await screen.findByText("staff picks list")).toBeTruthy();
     });
 
     it("offers an administrator to turn on a model server where there is none", async () => {

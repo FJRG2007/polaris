@@ -39,7 +39,7 @@ vi.mock("@/components/polar/computers/computer-actions", () => ({
     localInstallAction: async () => ({}),
     modelCatalogueAction: async () => ({ models: [] })
 }));
-vi.mock("@/app/(app)/apps/servers/server-models-actions", () => ({
+vi.mock("@/app/(app)/polar/settings/local-models/server-models-actions", () => ({
     serverModelsAction: async () => null,
     serverModelInstallAction: async () => ({}),
     serverModelCatalogueAction: async () => ({ models: [] })

@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * The models on one of the deployment's servers, from its page: what it has,
+ * The models on one of the deployment's servers, from Polar's settings: what it has,
  * the model server (Ollama) on it, and every catalog model. Administrators
  * only, like the rest of a server's page.
  */

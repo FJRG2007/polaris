@@ -75,11 +75,11 @@ import {
     type ModelSettingInput
 } from "@/lib/polar/local-models/params";
 import { SERVER_MODELS_PROVIDER, serverModelId } from "@/lib/polar/server-models/rows";
-import { ServerModels } from "@/app/(app)/apps/servers/server-models";
+import { ServerModels } from "./server-models";
 import { InferenceFields, LoadFields } from "./local-model-fields";
 
 type Say = ReturnType<typeof useTranslations<"polar">>;
-type Tab = "models" | "downloads" | "server" | "presets";
+type Tab = "models" | "install" | "downloads" | "server" | "presets";
 
 const BUSY_MS = 3_000;
 const IDLE_MS = 20_000;
@@ -208,6 +208,7 @@ export function PolarLocalModels() {
         { value: "models", label: t("localModels.studio.tabs.models") },
         ...(screen.admin
             ? ([
+                  { value: "install", label: t("localModels.studio.tabs.install") },
                   { value: "downloads", label: t("localModels.studio.tabs.downloads") },
                   { value: "server", label: t("localModels.studio.tabs.server") }
               ] as const)
@@ -282,6 +283,9 @@ export function PolarLocalModels() {
                             ) : null}
                             {shownTab === "models" && screen.admin && screen.serverId ? (
                                 <ServerModels serverId={screen.serverId} show="pending" />
+                            ) : null}
+                            {shownTab === "install" && screen.admin && screen.serverId ? (
+                                <ServerModels serverId={screen.serverId} />
                             ) : null}
                             {shownTab === "downloads" ? (
                                 <DownloadsTab t={t} downloads={screen.downloads} act={act} />

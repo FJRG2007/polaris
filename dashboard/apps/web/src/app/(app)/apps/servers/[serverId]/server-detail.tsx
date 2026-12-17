@@ -20,8 +20,6 @@ import { useState } from "react";
 import { EdgePanel } from "../edge-panel";
 import { SharedHostPanel } from "../shared-host-panel";
 import { ServerGpu } from "../server-gpu";
-import { ServerModels } from "../server-models";
-import { LOCAL_SERVER_ID } from "@polaris/core";
 import { ServerUsage } from "../server-usage";
 import { ServerStorage } from "../server-storage";
 import { ServerWorkload } from "./server-workload";
@@ -293,10 +291,14 @@ export function ServerDetail({
                         One line where it has none. */}
                     <ServerGpu metricsId={metricsId} />
 
-                    {/* The models Polar answers with on this machine, and the
-                        model server that runs them. */}
+                    {/* The local models Polar answers with are managed in Polar. */}
                     {server.kind === "local" || server.hostId ? (
-                        <ServerModels serverId={server.kind === "local" ? LOCAL_SERVER_ID : server.hostId!} />
+                        <p className="text-xs text-muted-foreground">
+                            {t("detail.modelsInPolar")}{" "}
+                            <Link href="/polar/settings/local-models" className="underline underline-offset-2">
+                                {t("detail.modelsInPolarOpen")}
+                            </Link>
+                        </p>
                     ) : null}
 
                     <section className="flex flex-col gap-1">
