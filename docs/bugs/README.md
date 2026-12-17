@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0415** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0417** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -411,5 +411,6 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0412](infrastructure/BUG-0412-router-provider-ports-and-lost-networks.md) | Provider ports not recognized, and networks lost before they were applied | infrastructure | Router | Fixed, unverified on the reporter's router | dashboard/apps/web/src/lib/router/equipment/routeros.ts, wan.ts, dashboard/apps/web/src/app/(app)/router/equipment/plan-draft.ts | 2026-12-17 |
 | [BUG-0413](accounts-and-security/BUG-0413-session-cut-short-by-everyday-changes.md) | A session in use is signed out after everyday changes add up | accounts-and-security | Auth; Session risk | Fixed, watching | dashboard/packages/core/src/session-risk.ts | 2026-12-17 |
 | [BUG-0414](infrastructure/BUG-0414-first-wifi-refused-by-the-controller.md) | The first Wi-Fi network is refused by the controller | infrastructure | Router; UniFi; Host daemon | Fixed, watching | dashboard/apps/web/src/lib/router/equipment/network-service.ts | 2026-12-17 |
+| [BUG-0416](infrastructure/BUG-0416-places-local-scans-miss-other-networks.md) | Places local scans only looked through the server's own network | infrastructure | Places; Router legs | Fixed, watching | dashboard/apps/places/src/lib/integrations/lan-unit.ts | 2026-12-17 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
