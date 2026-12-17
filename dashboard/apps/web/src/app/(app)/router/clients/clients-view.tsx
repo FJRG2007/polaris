@@ -1,34 +1,65 @@
 "use client";
 
 /**
- * Every device on a MikroTik router's networks: who it is, where it is plugged in
- * or which Wi-Fi it is on, and when it was last here. The page paints its frame
- * at once; the rows fill in from the last answer for the same filters while the
- * router is asked again. Search and filters run on the server, a page at a time.
+ * Every device on a MikroTik router's networks: what it is, who made it, where it is
+ * plugged in or which Wi-Fi it is on, and when it was last here.
+ *
+ * Nothing on this screen waits for the router. The frame - title, search, filters -
+ * paints at once; the router the reader used last is asked for its devices in the
+ * same breath as the list of routers (it is remembered in the browser), and the rows
+ * come from the last answer for the same filters while the router is asked again.
+ * Only the list itself is a skeleton while there is nothing to show. Search and
+ * filters run on the server a page at a time, and the list draws only the rows in
+ * view, so a router with thousands of devices costs what one with twenty does.
  */
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { ClientSheet } from "./client-sheet";
 import { ReadFailure } from "../read-failure";
+import { PoliciesDialog } from "./policy-dialog";
 import * as equipment from "../equipment/actions";
-import { useEffect, useMemo, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { RelativeTime } from "@/components/relative-time";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
+import { DeviceIcon, deviceKindText } from "./device-icon";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { Client } from "@/lib/router/equipment/clients/merge";
 import { NO_FILTERS, useClientPages, type ClientFilters } from "./use-client-pages";
-import { Cable, Loader2, MonitorSmartphone, RefreshCw, Search, Wifi } from "lucide-react";
+import { Cable, Loader2, MonitorSmartphone, RefreshCw, Search, Users, Wifi } from "lucide-react";
 
 /** How long typing pauses before the search is sent. */
 const TYPING_MS = 250;
 const ALL = "all";
+/** The router the reader used last: an id, so it is safe to keep. */
+const LAST_ROUTER = "polaris.router.clients.router";
+/** A row's height before it is measured, and how close to the end the next page is asked for. */
+const ROW_GUESS = 64;
+const END_SLACK = 12;
 
 /** A band's own name, the same in every language. */
 const BAND_NAMES = { "2.4": "2.4 GHz", "5": "5 GHz", "6": "6 GHz" } as const; // i18n-ignore
 
 const ROW =
     "grid w-full min-w-0 grid-cols-1 gap-x-4 gap-y-1 px-3 py-2.5 text-start md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_7rem] md:items-center";
+
+function remembered(): string {
+    try {
+        return window.localStorage.getItem(LAST_ROUTER) ?? "";
+    } catch {
+        return "";
+    }
+}
+
+function remember(id: string): void {
+    try {
+        window.localStorage.setItem(LAST_ROUTER, id);
+    } catch {
+        // A browser that keeps nothing asks the list of routers every time: slower, not broken.
+    }
+}
 
 export function ClientsSection() {
     const t = useTranslations("router");
@@ -38,18 +69,26 @@ export function ClientsSection() {
         [list.data]
     );
     const [chosen, setChosen] = useState("");
-    const routerId = routers.find((one) => one.id === chosen)?.id ?? routers[0]?.id ?? null;
+    // The last router is asked for at once; the list of routers only confirms it still exists.
+    const [last, setLast] = useState("");
+    useEffect(() => setLast(remembered()), []);
+    const known = list.data !== null;
+    const routerId = known
+        ? (routers.find((one) => one.id === chosen)?.id ??
+          routers.find((one) => one.id === last)?.id ??
+          routers[0]?.id ??
+          null)
+        : last === ""
+          ? null
+          : last;
 
-    if (list.data === null && list.error === null)
-        return (
-            <div className="flex flex-col gap-3">
-                <ui.Skeleton className="h-9 w-full" />
-                <ui.Skeleton className="h-64 w-full" />
-            </div>
-        );
+    useEffect(() => {
+        if (known && routerId) remember(routerId);
+    }, [known, routerId]);
+
     if (list.error !== null && list.data === null)
         return <ReadFailure error={list.error} onRetry={list.reload} />;
-    if (routerId === null)
+    if (known && routerId === null)
         return (
             <ui.EmptyState
                 icon={<MonitorSmartphone className="size-5" aria-hidden />}
@@ -64,7 +103,7 @@ export function ClientsSection() {
         );
     return (
         <Devices
-            key={routerId}
+            key={routerId ?? "pending"}
             routerId={routerId}
             routers={routers.map((one) => ({ value: one.id, label: one.name }))}
             onRouter={setChosen}
@@ -77,7 +116,8 @@ function Devices({
     routers,
     onRouter
 }: {
-    routerId: string;
+    /** Null until the first router is known; the frame draws regardless. */
+    routerId: string | null;
     routers: readonly { value: string; label: string }[];
     onRouter: (id: string) => void;
 }) {
@@ -85,6 +125,7 @@ function Devices({
     const [text, setText] = useState("");
     const [filters, setFilters] = useState<ClientFilters>(NO_FILTERS);
     const [opened, setOpened] = useState<string | null>(null);
+    const [policiesOpen, setPoliciesOpen] = useState(false);
     const read = useClientPages(routerId, filters);
     const state = read.state;
 
@@ -110,7 +151,7 @@ function Devices({
         <div className="flex min-w-0 flex-col gap-4">
             <p className="min-w-0 text-sm text-muted-foreground">{t("devices.intro")}</p>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {routers.length > 1 ? (
+                {routers.length > 1 && routerId ? (
                     <ui.Select
                         aria-label={t("devices.router")}
                         value={routerId}
@@ -149,8 +190,17 @@ function Devices({
                 <ui.Button
                     size="sm"
                     variant="outline"
+                    onClick={() => setPoliciesOpen(true)}
+                    disabled={routerId === null}
+                >
+                    <Users className="size-4" aria-hidden />
+                    {t("devices.policies.open")}
+                </ui.Button>
+                <ui.Button
+                    size="sm"
+                    variant="outline"
                     onClick={read.reload}
-                    disabled={read.refreshing}
+                    disabled={read.refreshing || routerId === null}
                 >
                     {read.refreshing ? (
                         <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -190,6 +240,8 @@ function Devices({
                             total: state.meta.total,
                             online: state.meta.online
                         })}
+                        {" - "}
+                        {t("devices.updated")} <RelativeTime iso={state.meta.readAt} />
                     </p>
                 ) : null}
             </div>
@@ -202,9 +254,12 @@ function Devices({
             <div className="min-w-0 rounded-lg border border-border bg-background">
                 {state === null ? (
                     read.error === null ? (
-                        <div className="flex flex-col gap-2 p-3">
-                            {Array.from({ length: 6 }, (_, index) => (
-                                <ui.Skeleton key={index} className="h-10 w-full" />
+                        <div className="flex flex-col gap-2 p-3" aria-busy="true">
+                            {Array.from({ length: 7 }, (_, index) => (
+                                <div key={index} className="flex items-center gap-3">
+                                    <ui.Skeleton className="size-9 shrink-0 rounded-lg" />
+                                    <ui.Skeleton className="h-9 min-w-0 flex-1" />
+                                </div>
                             ))}
                         </div>
                     ) : null
@@ -223,34 +278,91 @@ function Devices({
                         }
                     />
                 ) : (
-                    <ul className="divide-y divide-border">
-                        {state.items.map((client) => (
-                            <li key={client.mac} className="min-w-0">
-                                <DeviceRow client={client} onOpen={() => setOpened(client.mac)} />
-                            </li>
-                        ))}
-                    </ul>
+                    <DeviceList
+                        items={state.items}
+                        hasMore={state.next !== null}
+                        loadingMore={read.more}
+                        onMore={() => void read.showMore()}
+                        onOpen={setOpened}
+                    />
                 )}
             </div>
-            {state?.next ? (
-                <div className="flex justify-center">
-                    <ui.Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void read.showMore()}
-                        disabled={read.more}
-                    >
-                        {read.more ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                        {t("devices.showMore")}
-                    </ui.Button>
+            {routerId ? (
+                <>
+                    <ClientSheet
+                        routerId={routerId}
+                        client={open}
+                        onClose={() => setOpened(null)}
+                        onChanged={read.reload}
+                        onManagePolicies={() => {
+                            setOpened(null);
+                            setPoliciesOpen(true);
+                        }}
+                    />
+                    <PoliciesDialog
+                        routerId={routerId}
+                        open={policiesOpen}
+                        onClose={() => setPoliciesOpen(false)}
+                        onChanged={read.reload}
+                    />
+                </>
+            ) : null}
+        </div>
+    );
+}
+
+/** The rows in view, and the next page asked for as the end comes near. */
+function DeviceList({
+    items,
+    hasMore,
+    loadingMore,
+    onMore,
+    onOpen
+}: {
+    items: readonly Client[];
+    hasMore: boolean;
+    loadingMore: boolean;
+    onMore: () => void;
+    onOpen: (mac: string) => void;
+}) {
+    const scroller = useRef<HTMLDivElement>(null);
+    const rows = useVirtualizer({
+        count: items.length,
+        getScrollElement: () => scroller.current,
+        estimateSize: () => ROW_GUESS,
+        // Until the box is measured: enough rows to fill it, so a first paint is never empty.
+        initialRect: { width: 960, height: 640 },
+        getItemKey: (index) => items[index]?.mac ?? index,
+        overscan: 8
+    });
+    const lastDrawn = rows.getVirtualItems().at(-1)?.index ?? -1;
+    useEffect(() => {
+        if (hasMore && !loadingMore && lastDrawn >= items.length - END_SLACK) onMore();
+    }, [hasMore, loadingMore, lastDrawn, items.length, onMore]);
+
+    return (
+        <div ref={scroller} className="max-h-[min(70vh,48rem)] min-w-0 overflow-y-auto overscroll-contain">
+            <ul className="relative min-w-0" style={{ height: rows.getTotalSize() }}>
+                {rows.getVirtualItems().map((row) => {
+                    const client = items[row.index]!;
+                    return (
+                        <li
+                            key={row.key}
+                            data-index={row.index}
+                            ref={rows.measureElement}
+                            className="absolute inset-x-0 top-0 min-w-0 border-b border-border last:border-b-0"
+                            style={{ transform: `translateY(${row.start}px)` }}
+                        >
+                            <DeviceRow client={client} onOpen={() => onOpen(client.mac)} />
+                        </li>
+                    );
+                })}
+            </ul>
+            {loadingMore ? (
+                <div className="flex justify-center p-2">
+                    <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />
                 </div>
             ) : null}
-            <ClientSheet
-                routerId={routerId}
-                client={open}
-                onClose={() => setOpened(null)}
-                onChanged={read.reload}
-            />
         </div>
     );
 }
@@ -261,25 +373,35 @@ function DeviceRow({ client, onOpen }: { client: Client; onOpen: () => void }) {
     const path = client.path;
     const maker =
         client.vendor ?? (client.privateMac ? t("devices.privateMac") : t("devices.unknownMaker"));
+    const kind = deviceKindText(t, client);
     return (
         <button type="button" onClick={onOpen} className={`${ROW} transition-colors hover:bg-muted/50`}>
-            <span className="flex min-w-0 flex-col">
-                <span className="flex min-w-0 items-center gap-2">
-                    <span
-                        className={`size-2 shrink-0 rounded-full ${client.online ? "bg-success" : "bg-muted-foreground/40"}`}
-                        aria-hidden
-                    />
-                    <span className="min-w-0 truncate text-sm font-medium">
-                        {client.name || t("devices.unnamed")}
+            <span className="flex min-w-0 items-center gap-3">
+                <DeviceIcon guess={client.device} title={kind} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex min-w-0 items-center gap-2">
+                        <span
+                            className={`size-2 shrink-0 rounded-full ${client.online ? "bg-success" : "bg-muted-foreground/40"}`}
+                            aria-hidden
+                        />
+                        <span className="min-w-0 truncate text-sm font-medium">
+                            {client.name || t("devices.unnamed")}
+                        </span>
+                        {client.self ? <ui.Badge variant="primary">{t("devices.thisDevice")}</ui.Badge> : null}
+                        {client.blocked ? (
+                            <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
+                        ) : null}
+                        {client.restriction ? (
+                            <ui.Badge variant="warning">{t("devices.restrictedBadge")}</ui.Badge>
+                        ) : null}
+                        {client.limit ? (
+                            <ui.Badge variant="warning">{t("devices.limitedBadge")}</ui.Badge>
+                        ) : null}
                     </span>
-                    {client.blocked ? (
-                        <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
-                    ) : null}
-                    {client.limit ? (
-                        <ui.Badge variant="warning">{t("devices.limitedBadge")}</ui.Badge>
-                    ) : null}
+                    <span className="min-w-0 truncate text-xs text-muted-foreground" title={maker}>
+                        {client.device.kind === "unknown" ? maker : `${kind} - ${maker}`}
+                    </span>
                 </span>
-                <span className="min-w-0 truncate text-xs text-muted-foreground" title={maker}>{maker}</span>
             </span>
             <span className="min-w-0 truncate font-mono text-xs">
                 {client.ip ?? <span className="font-sans text-muted-foreground">{t("devices.noAddress")}</span>}

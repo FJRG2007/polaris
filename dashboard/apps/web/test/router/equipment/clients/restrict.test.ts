@@ -1,0 +1,305 @@
+/**
+ * Restricting a device (no internet, no named places, only at certain hours) and
+ * giving devices a policy, against recorded replies: the right raw rules are
+ * written in the right order, the operator's own device is cut off only when they
+ * said so, and a policy follows to every member. Addresses are the documentation
+ * ranges and the MACs invented.
+ */
+
+import * as fx from "../fixtures/replay";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const settings = new Map<string, string>();
+const ROUTER_ID = "0b6f1c0e-5a3d-4c1e-9d7a-2f4b8c6d1e90";
+
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async (key: string) => settings.get(key) ?? null,
+    setSetting: async (key: string, value: string | null) => {
+        if (value === null) settings.delete(key);
+        else settings.set(key, value);
+    }
+}));
+vi.mock("@/lib/tls/managed-certificates", () => ({
+    sealText: (value: string) => `sealed:${Buffer.from(value).toString("base64")}`,
+    openText: (stored: string | null) =>
+        stored?.startsWith("sealed:") ? Buffer.from(stored.slice(7), "base64").toString() : null
+}));
+vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.0.2.2" }));
+vi.mock("@/lib/router/equipment/inform/service", () => ({ nativeView: async () => ({ devices: [] }) }));
+
+const service = await import("@/lib/router/equipment/service");
+const clients = await import("@/lib/router/equipment/clients/service");
+const apply = await import("@/lib/router/equipment/clients/apply");
+const policies = await import("@/lib/router/equipment/clients/policies");
+
+const PC = "AA:11:22:33:44:01";
+const TV = "AA:11:22:33:44:05";
+
+const LEASES = [
+    { ".id": "*1", "mac-address": PC, address: "10.99.20.20", dynamic: "true", "host-name": "DESKTOP-4F2K9QD" },
+    { ".id": "*2", "mac-address": TV, address: "10.99.20.25", dynamic: "true" }
+];
+const ARP = LEASES.map((one) => ({
+    address: one.address,
+    "mac-address": one["mac-address"],
+    interface: "vlan20",
+    status: "reachable"
+}));
+
+function router(raw: unknown[] = [], queues: unknown[] = []) {
+    return fx.replay(
+        fx.on("GET", "/rest/ip/dhcp-server/lease", { body: LEASES }),
+        fx.on("GET", "/rest/ip/arp", { body: ARP }),
+        fx.on("GET", "/rest/interface/bridge/host", { body: [] }),
+        fx.on("GET", "/rest/ip/firewall/raw", { body: raw }),
+        fx.on("GET", "/rest/queue/simple", { body: queues }),
+        fx.on("POST", "/rest/execute", { body: { ret: "*5" } }),
+        fx.on("PUT", "/rest/ip/firewall/raw", { body: {} }),
+        fx.on("PUT", "/rest/queue/simple", { body: {} }),
+        fx.on("DELETE", "/rest/ip/firewall/raw/*A", { body: {} }),
+        fx.on("DELETE", "/rest/ip/firewall/raw/*B", { body: {} }),
+        fx.on("GET", "/rest/system/resource", { body: { version: "7.16" } }),
+        fx.on("DELETE", "/rest/system/script/job/*5", { body: {} })
+    );
+}
+
+const rulesWritten = (transport: ReturnType<typeof router>) =>
+    transport.sent
+        .filter((one) => one.method === "PUT" && one.url.includes("/ip/firewall/raw"))
+        .map((one) => JSON.parse(one.body ?? "{}") as Record<string, string>);
+
+beforeEach(() => {
+    settings.clear();
+    clients.forgetClients(ROUTER_ID);
+    settings.set(
+        service.EQUIPMENT_KEY,
+        JSON.stringify([
+            {
+                id: ROUTER_ID,
+                kind: "routeros",
+                name: "Core router",
+                host: "192.0.2.1",
+                port: 443,
+                scheme: "https",
+                username: "admin",
+                sealedPassword: `sealed:${Buffer.from("pw").toString("base64")}`,
+                site: "default",
+                fingerprint: null,
+                unifiOs: false,
+                managed: false,
+                addedAt: "2026-12-01T00:00:00.000Z"
+            }
+        ])
+    );
+    settings.set(
+        service.planKey(ROUTER_ID),
+        JSON.stringify({ bridge: "bridge", trunkPorts: [], networks: [] })
+    );
+});
+
+const NIGHT = { days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], from: "22:00", to: "07:00" };
+
+describe("restricting a device", () => {
+    it("lets the local network through, then drops the internet only in the window", async () => {
+        const transport = router();
+        const outcome = await apply.setRestriction(
+            {
+                routerId: ROUTER_ID,
+                mac: PC,
+                restriction: { scope: "internet", destinations: [], schedule: NIGHT }
+            },
+            transport
+        );
+        expect(outcome).toBe("applied");
+        const rules = rulesWritten(transport);
+        expect(rules.map((one) => one.action)).toEqual(["accept", "accept", "accept", "drop", "drop"]);
+        expect(rules.slice(0, 3).map((one) => one["dst-address"])).toEqual([
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16"
+        ]);
+        // Past midnight: the evening, and the morning after, each its own rule.
+        expect(rules.slice(3).map((one) => one.time)).toEqual([
+            "22:00:00-23:59:59",
+            "00:00:00-07:00:00"
+        ]);
+        expect(rules.every((one) => one["src-mac-address"] === PC)).toBe(true);
+    });
+
+    it("writes one drop per address for named places, and only those", async () => {
+        const transport = router();
+        await apply.setRestriction(
+            {
+                routerId: ROUTER_ID,
+                mac: PC,
+                restriction: { scope: "destinations", destinations: ["203.0.113.7", "198.51.100.0/24"], schedule: null }
+            },
+            transport
+        );
+        const rules = rulesWritten(transport);
+        expect(rules.map((one) => one["dst-address"])).toEqual(["203.0.113.7", "198.51.100.0/24"]);
+        expect(rules.every((one) => one.action === "drop" && one.time === undefined)).toBe(true);
+    });
+
+    it("takes the restriction off by removing its rules and leaving a block alone", async () => {
+        const block = {
+            ".id": "*A",
+            chain: "prerouting",
+            "src-mac-address": PC,
+            action: "drop",
+            comment: `polaris:client:block:${PC}`
+        };
+        const drop = {
+            ".id": "*B",
+            chain: "prerouting",
+            "src-mac-address": PC,
+            action: "drop",
+            comment: `polaris:client:deny:${PC}:everything:a:0`
+        };
+        const transport = router([block, drop]);
+        await apply.setRestriction({ routerId: ROUTER_ID, mac: PC, restriction: null }, transport);
+        expect(rulesWritten(transport).map((one) => one.comment)).toEqual([
+            `polaris:client:block:${PC}`
+        ]);
+    });
+
+    it("refuses a restriction that is not valid", async () => {
+        for (const restriction of [
+            { scope: "destinations", destinations: [], schedule: null },
+            { scope: "destinations", destinations: ["not an address"], schedule: null },
+            { scope: "internet", destinations: [], schedule: { ...NIGHT, to: "22:00" } },
+            { scope: "internet", destinations: [], schedule: { ...NIGHT, days: [] } },
+            { scope: "internet", destinations: ["203.0.113.7"], schedule: null }
+        ])
+            await expect(
+                apply.setRestriction({ routerId: ROUTER_ID, mac: PC, restriction }, router())
+            ).rejects.toThrow();
+    });
+
+    it("does not cut off the device the operator is using unless they confirmed", async () => {
+        const restriction = { scope: "internet", destinations: [], schedule: null };
+        const transport = router();
+        await expect(
+            apply.setRestriction({ routerId: ROUTER_ID, mac: PC, restriction }, transport, "10.99.20.20")
+        ).rejects.toMatchObject({ code: "clientSelf" });
+        expect(rulesWritten(transport)).toEqual([]);
+        await expect(
+            apply.setRestriction(
+                { routerId: ROUTER_ID, mac: PC, restriction, confirmSelf: true },
+                router(),
+                "10.99.20.20"
+            )
+        ).resolves.toBe("applied");
+        // Another device's address is nobody's warning.
+        await expect(
+            apply.setRestriction({ routerId: ROUTER_ID, mac: PC, restriction }, router(), "10.99.20.99")
+        ).resolves.toBe("applied");
+    });
+
+    it("blocks the device the operator is using only when they confirmed", async () => {
+        await expect(
+            apply.setBlocked({ routerId: ROUTER_ID, mac: PC, blocked: true }, router(), "10.99.20.20")
+        ).rejects.toMatchObject({ code: "clientSelf" });
+        await expect(
+            apply.setBlocked(
+                { routerId: ROUTER_ID, mac: PC, blocked: true, confirmSelf: true },
+                router(),
+                "10.99.20.20"
+            )
+        ).resolves.toBe("applied");
+    });
+});
+
+describe("what the list says about a device", () => {
+    it("reads the restriction back from the router's own rules", async () => {
+        const rows = [
+            { ".id": "*1", chain: "prerouting", "src-mac-address": PC, "dst-address": "10.0.0.0/8", action: "accept", comment: `polaris:client:allow:${PC}:0` },
+            { ".id": "*2", chain: "prerouting", "src-mac-address": PC, action: "drop", time: "22:00:00-23:59:59", comment: `polaris:client:deny:${PC}:internet:a:0` },
+            { ".id": "*3", chain: "prerouting", "src-mac-address": PC, action: "drop", time: "00:00:00-07:00:00", comment: `polaris:client:deny:${PC}:internet:b:0` }
+        ];
+        const { clients: list } = await clients.readClients(ROUTER_ID, { transport: router(rows), fresh: true });
+        const pc = list.find((one) => one.mac === PC)!;
+        expect(pc.restriction).toEqual({ scope: "internet", destinations: [], schedule: { ...NIGHT } });
+        expect(pc.device).toMatchObject({ kind: "computer", os: "Windows" });
+        expect(list.find((one) => one.mac === TV)!.restriction).toBeNull();
+    });
+
+    it("marks the machine the request came from", async () => {
+        const page = await clients.listClients(ROUTER_ID, {}, { transport: router(), fresh: true, selfIp: "10.99.20.25" });
+        expect(page.items.find((one) => one.mac === TV)!.self).toBe(true);
+        expect(page.items.find((one) => one.mac === PC)!.self).toBe(false);
+    });
+
+    it("answers from the last read while the router is asked again behind it", async () => {
+        const first = router();
+        const t0 = Date.parse("2026-12-17T10:00:00.000Z");
+        await clients.readClients(ROUTER_ID, { transport: first, now: t0 });
+        const reads = () => first.sent.filter((one) => one.url.includes("/ip/arp")).length;
+        expect(reads()).toBe(1);
+        // Well past the few seconds a list is reused: still answered at once.
+        const stale = await clients.readClients(ROUTER_ID, { transport: first, now: t0 + 60_000 });
+        expect(stale.at).toBe(t0);
+        await vi.waitFor(() => expect(reads()).toBe(2));
+    });
+});
+
+describe("policies", () => {
+    const policy = {
+        routerId: ROUTER_ID,
+        name: "Kids",
+        restriction: { scope: "internet", destinations: [], schedule: NIGHT },
+        limit: null
+    };
+
+    it("is saved by name, listed with its members, and refused a second time under one name", async () => {
+        await policies.savePolicy(policy, router());
+        expect(await policies.listPolicies(ROUTER_ID)).toMatchObject([{ name: "Kids", members: 0 }]);
+        await expect(policies.savePolicy({ ...policy, name: "kids" }, router())).rejects.toMatchObject({
+            code: "policyName"
+        });
+    });
+
+    it("gives a device the policy's rules, and follows when the policy changes", async () => {
+        await policies.savePolicy(policy, router());
+        const [saved] = await policies.listPolicies(ROUTER_ID);
+        const give = router();
+        await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, give);
+        expect(rulesWritten(give).map((one) => one.action)).toEqual(["accept", "accept", "accept", "drop", "drop"]);
+        const page = await clients.listClients(ROUTER_ID, {}, { transport: router(), fresh: true });
+        expect(page.items.find((one) => one.mac === PC)!.policy).toEqual({ id: saved!.id, name: "Kids" });
+
+        // The policy now keeps named places off instead: its member's rules are rewritten.
+        const change = router();
+        await policies.savePolicy(
+            {
+                ...policy,
+                id: saved!.id,
+                restriction: { scope: "destinations", destinations: ["203.0.113.7"], schedule: null }
+            },
+            change
+        );
+        expect(rulesWritten(change).map((one) => one["dst-address"])).toEqual(["203.0.113.7"]);
+    });
+
+    it("takes the rules off a device that leaves, and off every member of a deleted policy", async () => {
+        await policies.savePolicy(policy, router());
+        const [saved] = await policies.listPolicies(ROUTER_ID);
+        await policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, router());
+        const gone = router();
+        await policies.deletePolicy({ routerId: ROUTER_ID, id: saved!.id }, gone);
+        expect(await policies.listPolicies(ROUTER_ID)).toEqual([]);
+        // The router held none of its rules in this replay: nothing is left to write.
+        expect(rulesWritten(gone)).toEqual([]);
+        await expect(
+            policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, router())
+        ).rejects.toMatchObject({ code: "policyMissing" });
+    });
+
+    it("warns before putting the operator's own device in a policy that cuts it off", async () => {
+        await policies.savePolicy(policy, router());
+        const [saved] = await policies.listPolicies(ROUTER_ID);
+        await expect(
+            policies.assignPolicy({ routerId: ROUTER_ID, mac: PC, policyId: saved!.id }, router(), "10.99.20.20")
+        ).rejects.toMatchObject({ code: "clientSelf" });
+    });
+});

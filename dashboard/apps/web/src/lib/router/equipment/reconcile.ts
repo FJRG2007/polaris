@@ -91,8 +91,30 @@ function same(current: string | undefined, wanted: string): boolean {
     return fold(current) === fold(wanted);
 }
 
+const WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+/**
+ * A firewall `time` in one form: RouterOS prints the days in its own order and
+ * leaves them out when all seven are named, so `22:00:00-06:00:00,mon,tue` and the
+ * same with the days shuffled are the one rule. Anything else is left as written.
+ */
+export function normalizeTime(value: string | undefined): string {
+    const found = /^(\d\d:\d\d(?::\d\d)?)-(\d\d:\d\d(?::\d\d)?)(?:,(.*))?$/.exec((value ?? "").replace(/\s/g, "").toLowerCase());
+    if (!found) return (value ?? "").replace(/\s/g, "").toLowerCase();
+    const full = (clock: string) => (clock.length === 5 ? `${clock}:00` : clock);
+    const days = new Set((found[3] ?? "").split(",").filter(Boolean));
+    const range = `${full(found[1]!)}-${full(found[2]!)}`;
+    return days.size === 0 || days.size === 7
+        ? range
+        : `${range},${WEEK.filter((day) => days.has(day)).join(",")}`;
+}
+
 function differs(current: RosRecord, wanted: Readonly<Record<string, string>>): boolean {
-    return Object.entries(wanted).some(([field, value]) => !same(current[field], value));
+    return Object.entries(wanted).some(([field, value]) =>
+        field === "time"
+            ? normalizeTime(current[field]) !== normalizeTime(value)
+            : !same(current[field], value)
+    );
 }
 
 /** The changes that bring `current` to `desired`, in the order they can be applied. */

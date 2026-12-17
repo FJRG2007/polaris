@@ -48,6 +48,8 @@ export const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
 export const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
 /** What Polaris keeps of the devices on one router's networks: names, first and last seen. */
 export const clientsKey = (routerId: string) => `router.equipment.clients.${routerId}`;
+/** The named policies of one router's devices, and which device was given which. */
+export const policiesKey = (routerId: string) => `router.equipment.policies.${routerId}`;
 /** Which controller records carry one router's networks: a controller serves every router. */
 export const unifiMapKey = (routerId: string, controllerId: string) =>
     `router.equipment.unifi-map.${routerId}.${controllerId}`;
@@ -83,7 +85,11 @@ export type EquipmentRefusalCode =
     | "clientProtected"
     | "clientAlreadyFixed"
     | "clientRefused"
-    | "clientTooMany";
+    | "clientTooMany"
+    | "clientSelf"
+    | "policyMissing"
+    | "policyTooMany"
+    | "policyName";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {
@@ -334,7 +340,7 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
                     ? unifiMapKey(found.id, other.id)
                     : unifiMapKey(other.id, found.id)
             );
-        const owned = found.kind === "routeros" ? [planKey(id), wanKey(id), wifiKey(id), clientsKey(id)] : [];
+        const owned = found.kind === "routeros" ? [planKey(id), wanKey(id), wifiKey(id), clientsKey(id), policiesKey(id)] : [];
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
         return found;
     });

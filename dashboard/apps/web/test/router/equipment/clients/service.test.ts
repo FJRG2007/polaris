@@ -210,8 +210,13 @@ describe("listClients", () => {
         const reads = transport.sent.length;
         await clients.listClients(ROUTER_ID, { limit: "1" }, { transport, now: NOW + 2_000 });
         expect(transport.sent.length).toBe(reads);
-        await clients.listClients(ROUTER_ID, {}, { transport, now: NOW + 20_000 });
-        expect(transport.sent.length).toBe(reads * 2);
+        // Older than that, the last list is still answered at once and the router is read behind it.
+        const stale = await clients.listClients(ROUTER_ID, {}, { transport, now: NOW + 20_000 });
+        expect(stale.readAt).toBe(new Date(NOW).toISOString());
+        await vi.waitFor(() => expect(transport.sent.length).toBe(reads * 2));
+        // Past ten minutes nothing stale is shown: the read is waited for.
+        const old = await clients.listClients(ROUTER_ID, {}, { transport, now: NOW + 3_600_000 });
+        expect(old.readAt).toBe(new Date(NOW + 3_600_000).toISOString());
     });
 
     it("pages by cursor with the first page's read", async () => {

@@ -32,8 +32,13 @@ const target = z.object({
         .refine((value) => value !== "", "badMac")
 });
 
-export const blockSchema = target.extend({ blocked: z.boolean() });
+/** `confirmSelf` is the operator's yes to cutting off the very device they are using. */
+export const blockSchema = target.extend({ blocked: z.boolean(), confirmSelf: z.boolean().default(false) });
 export const limitInputSchema = target.extend({ limit: rules.limitSchema.nullable() });
+export const restrictSchema = target.extend({
+    restriction: rules.restrictionSchema.nullable(),
+    confirmSelf: z.boolean().default(false)
+});
 export const fixedSchema = target.extend({ fixed: z.boolean() });
 
 export type ChangeOutcome = "unchanged" | "applied";
@@ -56,16 +61,25 @@ async function deviceOf(routerId: string, mac: string, transport?: Transport) {
  * Whatever Polaris or the network stands on is never cut off or slowed from here:
  * the router itself, the machine Polaris runs on, and the access points it manages.
  */
-async function refuseProtected(client: merge.Client, routerAddress: string): Promise<void> {
+export async function refuseProtected(client: merge.Client, routerAddress: string): Promise<void> {
     const [lan, view] = await Promise.all([getHostLanIp(), nativeView()]);
     const own = view.devices.some((one) => merge.macOf(one.mac) === client.mac);
     if (own || (client.ip !== null && (client.ip === routerAddress || client.ip === lan)))
         throw new EquipmentRefusal("clientProtected");
 }
 
-async function changeRules(
+/**
+ * The operator's own device is cut off only when they said so. `selfIp` is the
+ * address the request came from, worked out on the server; it is never taken from
+ * the screen. Unknown (a proxy hid it) reads as "not this device".
+ */
+export function refuseSelf(client: merge.Client, selfIp: string | null | undefined, confirmed: boolean): void {
+    if (!confirmed && selfIp && client.ip === selfIp) throw new EquipmentRefusal("clientSelf");
+}
+
+export async function changeRules(
     routerId: string,
-    change: rules.RuleChange,
+    change: rules.RuleChange | readonly rules.RuleChange[],
     transport?: Transport
 ): Promise<ChangeOutcome> {
     const stored = await routerOnly(routerId);
@@ -78,15 +92,9 @@ async function changeRules(
                 [rules.QUEUE, lists[1]]
             ]);
             const desired = rules.desiredRules(current, change);
+            // Each device may hold a block and a restriction's rules: room for all of them.
             if (
-                change.kind === "block" &&
-                change.on &&
-                desired.owned.filter((one) => one.menu === rules.RAW).length > rules.MAX_BLOCKED
-            )
-                throw new EquipmentRefusal("clientTooMany");
-            if (
-                change.kind === "limit" &&
-                change.limit &&
+                desired.owned.filter((one) => one.menu === rules.RAW).length > rules.MAX_RAW_RULES ||
                 desired.owned.filter((one) => one.menu === rules.QUEUE).length > rules.MAX_LIMITED
             )
                 throw new EquipmentRefusal("clientTooMany");
@@ -100,11 +108,18 @@ async function changeRules(
 }
 
 /** Drops everything the device sends through the router, or lets it through again. */
-export async function setBlocked(input: unknown, transport?: Transport): Promise<ChangeOutcome> {
+export async function setBlocked(
+    input: unknown,
+    transport?: Transport,
+    selfIp?: string | null
+): Promise<ChangeOutcome> {
     const parsed = blockSchema.parse(input);
     const stored = await routerOnly(parsed.routerId);
-    if (parsed.blocked)
-        await refuseProtected(await deviceOf(parsed.routerId, parsed.mac, transport), stored.host);
+    if (parsed.blocked) {
+        const client = await deviceOf(parsed.routerId, parsed.mac, transport);
+        await refuseProtected(client, stored.host);
+        refuseSelf(client, selfIp, parsed.confirmSelf);
+    }
     return changeRules(
         parsed.routerId,
         { kind: "block", mac: parsed.mac, on: parsed.blocked },
@@ -124,6 +139,31 @@ export async function setLimit(input: unknown, transport?: Transport): Promise<C
     return changeRules(
         parsed.routerId,
         { kind: "limit", mac: parsed.mac, limit: { ...parsed.limit, ip: client.ip } },
+        transport
+    );
+}
+
+/**
+ * Keeps a device off the internet or off named places, all the time or in a window
+ * of the week, or takes the restriction off. The device stays on the local network
+ * unless the restriction is "everything".
+ */
+export async function setRestriction(
+    input: unknown,
+    transport?: Transport,
+    selfIp?: string | null
+): Promise<ChangeOutcome> {
+    const parsed = restrictSchema.parse(input);
+    const stored = await routerOnly(parsed.routerId);
+    if (parsed.restriction === null)
+        return changeRules(parsed.routerId, { kind: "restrict", mac: parsed.mac, restriction: null }, transport);
+    const client = await deviceOf(parsed.routerId, parsed.mac, transport);
+    await refuseProtected(client, stored.host);
+    // Keeping a device off named places cannot cut the operator off from Polaris itself.
+    if (parsed.restriction.scope !== "destinations") refuseSelf(client, selfIp, parsed.confirmSelf);
+    return changeRules(
+        parsed.routerId,
+        { kind: "restrict", mac: parsed.mac, restriction: parsed.restriction },
         transport
     );
 }

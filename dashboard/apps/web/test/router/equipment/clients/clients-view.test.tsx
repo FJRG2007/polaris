@@ -22,7 +22,12 @@ vi.mock("@/app/(app)/router/clients/actions", () => ({
     blockClientAction: (input: unknown) => block(input),
     renameClientAction: (input: unknown) => rename(input),
     limitClientAction: (input: unknown) => limit(input),
-    fixedClientAction: vi.fn(async () => ({ outcome: "applied" }))
+    fixedClientAction: vi.fn(async () => ({ outcome: "applied" })),
+    restrictClientAction: vi.fn(async () => ({ outcome: "applied" })),
+    assignPolicyAction: vi.fn(async () => ({ outcome: "applied" })),
+    savePolicyAction: vi.fn(async () => ({ outcome: "applied" })),
+    deletePolicyAction: vi.fn(async () => ({ outcome: "applied" })),
+    listPoliciesAction: vi.fn(async () => ({ items: [] }))
 }));
 
 const { ClientsSection } = await import("@/app/(app)/router/clients/clients-view");
@@ -44,6 +49,14 @@ const client = (overrides: Record<string, unknown> = {}) => ({
     fixed: false,
     blocked: false,
     limit: null,
+    ips: ["10.99.20.20"],
+    interface: "vlan20",
+    restriction: null,
+    policy: null,
+    device: { kind: "server", os: "Linux", model: "Raspberry Pi", basis: "maker" },
+    classId: "",
+    lease: null,
+    self: false,
     ...overrides
 });
 
@@ -63,7 +76,10 @@ const PHONE = client({
         band: "5",
         signal: -61
     },
-    online: false
+    online: false,
+    ips: ["10.99.20.21"],
+    interface: null,
+    device: { kind: "unknown", os: null, model: null, basis: null }
 });
 
 function page(items: unknown[], extra: Record<string, unknown> = {}) {
@@ -75,6 +91,7 @@ function page(items: unknown[], extra: Record<string, unknown> = {}) {
         online: items.filter((one) => (one as { online: boolean }).online).length,
         networks: [{ id: "lan1", name: "Office", vlan: 20, cidr: "10.99.20.0/24" }],
         limited: false,
+        readAt: "2026-12-16T12:00:00.000Z",
         ...extra
     };
 }
@@ -152,17 +169,23 @@ describe("the list", () => {
         expect(await screen.findByText("No devices yet")).toBeTruthy();
     });
 
-    it("offers more when the server has another page, and follows its cursor", async () => {
+    it("asks for the next page by itself as the end of the list comes into view", async () => {
         answer = (url) =>
             url.searchParams.get("cursor")
                 ? page([PHONE], { matching: 2, total: 2 })
                 : page([client()], { next: "CURSOR", matching: 2, total: 2 });
         open();
         await screen.findByText("Kitchen display");
-        fireEvent.click(screen.getByRole("button", { name: "Show more" }));
         await screen.findByText("Unnamed device");
-        expect(asked.at(-1)).toContain("cursor=CURSOR");
+        expect(asked.some((url) => url.includes("cursor=CURSOR"))).toBe(true);
         expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    });
+
+    it("marks the device the operator is using, and says what kind each is", async () => {
+        answer = () => page([client({ self: true })]);
+        open();
+        expect(await screen.findByText("This device")).toBeTruthy();
+        expect(screen.getAllByRole("img", { name: "Raspberry Pi" }).length).toBeGreaterThan(0);
     });
 
     it("says a router that would not share every list gave a partial answer", async () => {
@@ -233,13 +256,14 @@ describe("a device's sheet", () => {
         expect(block).toHaveBeenCalledWith({
             routerId: ROUTER.id,
             mac: "AA:11:22:33:44:01",
-            blocked: true
+            blocked: true,
+            confirmSelf: false
         });
     });
 
     it("keeps the limit button off until both speeds are whole numbers in range", async () => {
         await opened();
-        const apply = await screen.findByRole("button", { name: "Apply limit" });
+        const apply = await screen.findByRole("button", { name: "Apply" });
         const down = screen.getByLabelText("Download (Mbps)");
         const up = screen.getByLabelText("Upload (Mbps)");
         expect(apply.hasAttribute("disabled")).toBe(true);

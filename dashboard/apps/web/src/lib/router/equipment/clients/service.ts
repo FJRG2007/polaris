@@ -4,9 +4,13 @@
  * Read: the router's DHCP leases, ARP table and bridge host table, joined with the
  * clients Polaris's own access points report in their informs (`merge.ts`). Kept,
  * per router: the name an operator gave a device and when it was first and last
- * seen, which no router holds for a device that went away. The merged list is held
- * a few seconds so that paging and typing in the search do not each read the
- * router again.
+ * seen, which no router holds for a device that went away.
+ *
+ * The router is read once, not once per screen. The merged list is reused for a few
+ * seconds (so paging and typing in the search do not each read the router again) and
+ * answered stale for minutes after that: a reader gets the last list at once and the
+ * router is asked again behind it, so only the very first read after a restart waits
+ * on RouterOS, which on a few thousand devices takes seconds.
  *
  * Server-only.
  */
@@ -20,11 +24,14 @@ import { getSetting, setSetting } from "@/lib/setting-store";
 import { clientsKey, EquipmentRefusal, findEquipment, refusalFrom, routerOf } from "../service";
 import * as merge from "./merge";
 import * as rules from "./rules";
+import { memberPolicies } from "./policy-store";
 
 /** More devices than a home or an office has; the oldest unnamed ones are forgotten past it. */
 export const MAX_KNOWN = 2048;
-/** How long a merged list is reused. */
+/** How long a merged list is reused without asking the router again. */
 const HOLD_MS = 8_000;
+/** How long an older list is still shown at once, while a new one is read behind it. */
+const STALE_MS = 10 * 60_000;
 /** A device's last-seen time is written at most this often. */
 const SEEN_EVERY_MS = 60_000;
 
@@ -114,7 +121,11 @@ const SOURCES = {
             "dynamic",
             "disabled",
             "status",
-            "last-seen"
+            "last-seen",
+            "server",
+            "expires-after",
+            "comment",
+            "class-id"
         ]
     ],
     arp: [
@@ -133,6 +144,9 @@ interface Held {
     readonly limited: boolean;
 }
 
+/** The lease fields every RouterOS answers; `class-id` and friends come on newer ones only. */
+const LEASE_BASE = SOURCES.leases[1].slice(0, 9);
+
 const held = new Map<string, Held>();
 const reading = new Map<string, Promise<Held>>();
 
@@ -145,11 +159,21 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
     const router = routerOf(stored, transport);
     const names = Object.keys(SOURCES) as (keyof typeof SOURCES)[];
-    const [answers, plan, known, stations] = await Promise.all([
-        Promise.allSettled(names.map((name) => router.list(SOURCES[name][0], SOURCES[name][1]))),
+    const [answers, plan, known, stations, policies] = await Promise.all([
+        Promise.allSettled(
+            names.map((name) =>
+                name === "leases"
+                    ? // A RouterOS that does not know a field refuses the whole menu: ask again for the basics.
+                      router
+                          .list(SOURCES.leases[0], SOURCES.leases[1])
+                          .catch(() => router.list(SOURCES.leases[0], LEASE_BASE))
+                    : router.list(SOURCES[name][0], SOURCES[name][1])
+            )
+        ),
         storedPlan(routerId),
         readKnown(routerId),
-        accessPointStations(now)
+        accessPointStations(now),
+        memberPolicies(routerId).catch(() => ({}))
     ]);
     const failed = answers.filter((one) => one.status === "rejected");
     // Every source refusing is the router being gone or the sign-in being wrong: say so.
@@ -174,6 +198,7 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         stations,
         networks,
         known,
+        policies,
         now
     });
     const next = seenKnown(known, clients, now);
@@ -189,17 +214,10 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
     return { at: now, clients, limited: failed.length > 0 } satisfies Held;
 }
 
-/** Every device, from the router; reused for a few seconds unless `fresh`. */
-export async function readClients(
-    routerId: string,
-    options: { transport?: Transport; fresh?: boolean; now?: number } = {}
-): Promise<Held> {
-    const now = options.now ?? Date.now();
-    const kept = held.get(routerId);
-    if (kept && !options.fresh && now - kept.at < HOLD_MS) return kept;
+function refresh(routerId: string, transport: Transport | undefined, now: number): Promise<Held> {
     const pending = reading.get(routerId);
-    if (pending && !options.fresh) return pending;
-    const run = readFromRouter(routerId, options.transport, now)
+    if (pending) return pending;
+    const run = readFromRouter(routerId, transport, now)
         .then((answer) => {
             held.set(routerId, answer);
             return answer;
@@ -211,23 +229,53 @@ export async function readClients(
     return run;
 }
 
+/**
+ * Every device, from the router. A list read in the last few seconds is returned as
+ * is; one up to ten minutes old is returned as is too, while the router is read
+ * again behind it; only `fresh` (an action's own check) or a first read waits.
+ */
+export async function readClients(
+    routerId: string,
+    options: { transport?: Transport; fresh?: boolean; now?: number } = {}
+): Promise<Held> {
+    const now = options.now ?? Date.now();
+    const kept = held.get(routerId);
+    if (kept && !options.fresh) {
+        const age = now - kept.at;
+        if (age < HOLD_MS) return kept;
+        if (age < STALE_MS) {
+            // Behind the answer: a failed read leaves the last list standing.
+            void refresh(routerId, options.transport, now).catch(() => undefined);
+            return kept;
+        }
+    }
+    if (options.fresh) {
+        // A read in flight began before the change this one follows: wait for its own.
+        await reading.get(routerId)?.catch(() => undefined);
+    }
+    return refresh(routerId, options.transport, now);
+}
+
 export interface ClientList extends merge.ClientPage {
     readonly networks: readonly merge.ClientNetwork[];
     readonly limited: boolean;
+    /** When the router was read, as the list shown is from: a list can be a few minutes old. */
+    readonly readAt: string;
 }
 
 /** One page of the devices, filtered and searched here: the screen never receives them all. */
 export async function listClients(
     routerId: string,
     query: unknown,
-    options: { transport?: Transport; fresh?: boolean; now?: number } = {}
+    options: { transport?: Transport; fresh?: boolean; now?: number; selfIp?: string | null } = {}
 ): Promise<ClientList> {
     const parsed = merge.clientQuerySchema.parse(query);
     const answer = await readClients(routerId, options);
     return {
-        ...merge.pageClients(answer.clients, parsed),
+        ...merge.pageClients(answer.clients, parsed, options.selfIp ?? null),
         networks: merge.networkChoices(answer.clients),
-        limited: answer.limited
+        limited: answer.limited,
+        readAt: new Date(answer.at).toISOString()
     };
 }
 

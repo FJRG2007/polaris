@@ -1,0 +1,62 @@
+/**
+ * The mark of a device in the Clients list: what kind of thing it is, and its
+ * operating system's mark where one is known - the same `SystemMark` the Sessions
+ * screen draws for a browser's system, so a laptop here and the sign-in from it
+ * read alike. A guess is drawn as a guess: the icon says "probably" through its
+ * tooltip, never through a different look.
+ */
+
+import type { LucideIcon } from "lucide-react";
+import { SystemMark } from "@/components/client-marks";
+import type { DeviceGuess, DeviceKind } from "@/lib/router/equipment/clients/device-kind";
+import { CircleHelp, Cctv, Cpu, Gamepad2, Laptop, Printer, Router, Server, Smartphone, Speaker, Tablet, Tv } from "lucide-react";
+
+const KIND_ICONS: Readonly<Record<DeviceKind, LucideIcon>> = {
+    computer: Laptop,
+    phone: Smartphone,
+    tablet: Tablet,
+    tv: Tv,
+    printer: Printer,
+    console: Gamepad2,
+    camera: Cctv,
+    speaker: Speaker,
+    network: Router,
+    server: Server,
+    iot: Cpu,
+    unknown: CircleHelp
+};
+
+/** What a device's icon stands for, in words: its model where there is one, else its kind. */
+export function deviceKindText(t: (key: string) => string, client: { device: DeviceGuess }): string {
+    return client.device.model ?? t(`devices.kind.${client.device.kind}`);
+}
+
+export function DeviceIcon({
+    guess,
+    title,
+    className = "size-9"
+}: {
+    guess: DeviceGuess;
+    /** What the icon stands for, said in words. */
+    title: string;
+    className?: string;
+}) {
+    const Icon = KIND_ICONS[guess.kind];
+    // Apple's own devices are told apart only by name; the maker's mark is still true.
+    const os = guess.os ?? (guess.kind === "unknown" && guess.model === "Apple" ? "macOS" : null);
+    return (
+        <span
+            className={`relative inline-flex shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground ${className}`}
+            title={title}
+            role="img"
+            aria-label={title}
+        >
+            <Icon className="size-1/2" aria-hidden />
+            {os ? (
+                <span className="absolute -bottom-1 -end-1 flex size-4 items-center justify-center rounded-full bg-background ring-1 ring-border">
+                    <SystemMark os={os} className="size-3" />
+                </span>
+            ) : null}
+        </span>
+    );
+}

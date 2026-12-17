@@ -12,10 +12,22 @@ import { formatBytes } from "@polaris/core";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ClientActions } from "./client-actions";
-import { labelOf, type Client } from "@/lib/router/equipment/clients/merge";
+import { DeviceIcon, deviceKindText } from "./device-icon";
+import { labelOf } from "@/lib/router/equipment/clients/label";
+import type { Client } from "@/lib/router/equipment/clients/merge";
 
 /** A band's own name, the same in every language. */
 const BAND_NAMES = { "2.4": "2.4 GHz", "5": "5 GHz", "6": "6 GHz" } as const; // i18n-ignore
+
+/** A short span for a lease: `2d 3h`, `45m`. */
+function durationText(seconds: number): string {
+    const days = Math.floor(seconds / 86_400);
+    const hours = Math.floor((seconds % 86_400) / 3_600);
+    const minutes = Math.floor((seconds % 3_600) / 60);
+    if (days > 0) return `${days}d ${hours}h`; // i18n-ignore
+    if (hours > 0) return `${hours}h ${minutes}m`; // i18n-ignore
+    return `${Math.max(minutes, 1)}m`; // i18n-ignore
+}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -41,12 +53,14 @@ export function ClientSheet({
     routerId,
     client,
     onClose,
-    onChanged
+    onChanged,
+    onManagePolicies
 }: {
     routerId: string;
     client: Client | null;
     onClose: () => void;
     onChanged: () => void;
+    onManagePolicies: () => void;
 }) {
     return (
         <ui.Dialog open={client !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
@@ -57,6 +71,7 @@ export function ClientSheet({
                         routerId={routerId}
                         client={client}
                         onChanged={onChanged}
+                        onManagePolicies={onManagePolicies}
                     />
                 ) : null}
             </ui.SheetContent>
@@ -67,22 +82,33 @@ export function ClientSheet({
 function Body({
     routerId,
     client,
-    onChanged
+    onChanged,
+    onManagePolicies
 }: {
     routerId: string;
     client: Client;
     onChanged: () => void;
+    onManagePolicies: () => void;
 }) {
     const t = useTranslations("router");
     const format = useDisplayFormat();
     const path = client.path;
     const label = client.name || t("devices.unnamed");
+    const kindText = deviceKindText(t, client);
     const when = (iso: string | null) => (iso ? format.dateTime(iso) : t("devices.detail.never"));
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <header className="flex min-w-0 flex-col gap-1 border-b border-border px-4 py-3 pe-12">
-                <ui.DialogTitle className="break-words">{label}</ui.DialogTitle>
+                <div className="flex min-w-0 items-center gap-3">
+                    <DeviceIcon guess={client.device} title={kindText} />
+                    <ui.DialogTitle className="min-w-0 break-words">{label}</ui.DialogTitle>
+                </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {client.self ? <ui.Badge variant="primary">{t("devices.thisDevice")}</ui.Badge> : null}
+                    {client.restriction ? (
+                        <ui.Badge variant="warning">{t("devices.restrictedBadge")}</ui.Badge>
+                    ) : null}
+                    {client.policy ? <ui.Badge variant="neutral">{client.policy.name}</ui.Badge> : null}
                     <ui.Badge variant={client.online ? "success" : "neutral"}>
                         {client.online ? t("devices.online") : t("devices.offline")}
                     </ui.Badge>
@@ -101,7 +127,9 @@ function Body({
                 </div>
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4">
-                <ClientActions routerId={routerId} client={client} onChanged={onChanged} />
+                <ClientActions routerId={routerId} client={client} onChanged={onChanged}
+                    onManagePolicies={onManagePolicies}
+                />
                 <Section title={t("devices.detail.identity")}>
                     <Row label={t("devices.detail.name")}>
                         {client.customName || client.hostName || labelOf(client)}
@@ -124,6 +152,27 @@ function Body({
                             </span>
                         )}
                     </Row>
+                    <Row label={t("devices.detail.type")}>
+                        <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2">
+                            {t(`devices.kind.${client.device.kind}`)}
+                            {client.device.model ? (
+                                <span className="text-muted-foreground">{client.device.model}</span>
+                            ) : null}
+                            {client.device.os ? (
+                                <span className="text-muted-foreground">{client.device.os}</span>
+                            ) : null}
+                        </span>
+                        {client.device.basis ? (
+                            <span className="block text-xs text-muted-foreground">
+                                {t(`devices.detail.basis.${client.device.basis}`)}
+                            </span>
+                        ) : null}
+                    </Row>
+                    {client.classId ? (
+                        <Row label={t("devices.detail.dhcpClass")}>
+                            <span className="font-mono text-xs">{client.classId}</span>
+                        </Row>
+                    ) : null}
                 </Section>
                 <Section title={t("devices.detail.networkTitle")}>
                     <Row label={t("devices.detail.address")}>
@@ -154,6 +203,31 @@ function Body({
                             "-"
                         )}
                     </Row>
+                    {client.ips.length > 1 ? (
+                        <Row label={t("devices.detail.addresses")}>
+                            <span className="font-mono text-xs">{client.ips.join(", ")}</span>
+                        </Row>
+                    ) : null}
+                    {client.interface ? (
+                        <Row label={t("devices.detail.interface")}>{client.interface}</Row>
+                    ) : null}
+                    {client.lease ? (
+                        <>
+                            {client.lease.server ? (
+                                <Row label={t("devices.detail.dhcpServer")}>{client.lease.server}</Row>
+                            ) : null}
+                            <Row label={t("devices.detail.leaseEnds")}>
+                                {client.lease.expiresIn === null
+                                    ? t("devices.detail.leaseNever")
+                                    : t("devices.detail.leaseIn", {
+                                          when: durationText(client.lease.expiresIn)
+                                      })}
+                            </Row>
+                            {client.lease.comment ? (
+                                <Row label={t("devices.detail.note")}>{client.lease.comment}</Row>
+                            ) : null}
+                        </>
+                    ) : null}
                     <Row label={t("devices.detail.fixed")}>
                         {client.fixed ? t("devices.detail.fixedYes") : t("devices.detail.fixedNo")}
                     </Row>

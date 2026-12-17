@@ -10,6 +10,7 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { clientIp } from "@/lib/request-context";
 import * as service from "@/lib/router/equipment/service";
 import * as clients from "@/lib/router/equipment/clients/service";
 
@@ -34,7 +35,11 @@ export async function GET(
         return NextResponse.json({ error: t("equipment.errors.invalid") }, { status: 400 });
     const query = Object.fromEntries(new URL(request.url).searchParams);
     try {
-        const list = await clients.listClients(id.data, query, { fresh: query.fresh === "1" });
+        const list = await clients.listClients(id.data, query, {
+            fresh: query.fresh === "1",
+            // The machine the operator is on, so the screen can say "this device".
+            selfIp: (await clientIp()) ?? null
+        });
         return NextResponse.json(list, { headers: { "cache-control": "no-store" } });
     } catch (error) {
         if (error instanceof z.ZodError)

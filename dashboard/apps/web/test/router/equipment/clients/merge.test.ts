@@ -244,7 +244,15 @@ function crowd(): merge.Client[] {
             bytes: null,
             fixed: false,
             blocked: false,
-            limit: null
+            limit: null,
+            ips: [`10.99.20.${index + 1}`],
+            interface: null,
+            restriction: null,
+            policy: null,
+            device: { kind: "unknown", os: null, model: null, basis: null },
+            classId: "",
+            lease: null,
+            self: false
         };
     });
 }
