@@ -17,8 +17,13 @@ vi.mock("@/app/(app)/router/equipment/actions", () => ({
 
 const { portRoles } = await import("@/lib/router/equipment/port-roles");
 const { WanPanel } = await import("@/app/(app)/router/equipment/wan-panel");
+const actions = await import("@/app/(app)/router/equipment/actions");
 
-afterEach(() => cleanup());
+afterEach(() => {
+    cleanup();
+    // A line left unapplied by one test is offered back to the next.
+    globalThis.localStorage?.clear();
+});
 
 const STATUS = {
     board: "Test Router",
@@ -87,5 +92,42 @@ describe("WanPanel", () => {
         await screen.findByText(/No line managed yet/);
         fireEvent.click(screen.getByRole("button", { name: "Add line" }));
         expect(screen.getByRole("combobox", { name: "Port" }).textContent).toContain("ether5");
+    });
+
+    it("starts a new line on a port kept for providers, and marks only what is not applied", async () => {
+        const ports = ["ether1", "ether2", "ether3", "ether9"].map((name) => ({
+            name,
+            running: true,
+            disabled: false,
+            comment: "",
+            cage: null
+        }));
+        const wanPorts = ["ether1", "ether2", "ether3"];
+        const applied = (number: number) => ({
+            id: `l${number}`,
+            name: `Fiber ${number}`,
+            interface: `ether${number}`,
+            addressing: "dhcp" as const,
+            gateway: null,
+            probe: number === 1 ? "1.0.0.1" : "9.9.9.9",
+            weight: 1,
+            distance: null,
+            clampMss: false,
+            peerDns: null
+        });
+        vi.mocked(actions.readWanPlanAction).mockResolvedValue({
+            wan: { mode: "failover", lines: [applied(1), applied(2)] }
+        });
+        const status = { ...(STATUS as object), ports, wanPorts } as never;
+        render(<WanPanel routerId="r9" status={status} uses={portRoles(null, wanPorts)} />, {
+            wrapper: MessagesWrapper
+        });
+        await screen.findByDisplayValue("Fiber 1");
+        expect(screen.queryByText("Not applied yet")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Add line" }));
+        const pickers = screen.getAllByRole("combobox", { name: "Port" });
+        expect(pickers).toHaveLength(3);
+        expect(pickers[2]!.textContent).toContain("ether3");
+        expect(screen.getAllByText("Not applied yet")).toHaveLength(1);
     });
 });

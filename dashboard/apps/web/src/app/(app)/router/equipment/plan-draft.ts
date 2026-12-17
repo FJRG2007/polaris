@@ -5,64 +5,144 @@
  * so leaving the screen or a reload does not throw it away.
  *
  * Only ever offered back over the plan it was made from: if the router was
- * changed since, applying an old draft would undo that change, so it is dropped.
- * Whatever is read back is parsed, since this is storage anybody at the browser
- * can edit. Wi-Fi passwords are never written here; they are typed again.
+ * changed since, applying an old draft would undo that change, so it is dropped,
+ * on screen too. Whatever is read back is parsed, since this is storage anybody
+ * at the browser can edit. Wi-Fi passwords are never written here, only which
+ * networks had one typed, so the screen asks for it again. Per account, and gone
+ * after `KEEP_MS` or with the router.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { z } from "zod";
+import { useSessionScope } from "@/components/session-scope";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const PREFIX = "polaris.router-draft.v1:";
+const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const NONE: readonly string[] = [];
 
-function read<T>(key: string, base: string, parse: (value: unknown) => T | null): T | null {
+const keptSchema = z.object({
+    /** A fingerprint of the plan it was made over, never that plan itself. */
+    base: z.string(),
+    savedAt: z.number(),
+    plan: z.unknown(),
+    typed: z.array(z.string())
+});
+type Kept = z.infer<typeof keptSchema>;
+
+interface Held<T> {
+    readonly key: string;
+    readonly base: string;
+    readonly plan: T | null;
+    /** The networks whose Wi-Fi password was typed into this draft. */
+    readonly typed: readonly string[];
+}
+
+/** FNV-1a and the length: enough to tell two plans of one router apart. */
+function fingerprint(text: string): string {
+    let value = 0x811c9dc5;
+    for (let index = 0; index < text.length; index += 1)
+        value = Math.imul(value ^ text.charCodeAt(index), 0x01000193) >>> 0;
+    return `${text.length}-${value.toString(36)}`;
+}
+
+/** The entry under a full storage key, or null when it is too old or not ours. */
+function entry(name: string): Kept | null {
     try {
-        const raw = window.localStorage.getItem(PREFIX + key);
-        if (!raw) return null;
-        const kept = JSON.parse(raw) as { base?: unknown; plan?: unknown } | null;
-        const plan = kept?.base === base ? parse(kept.plan) : null;
-        if (plan === null) window.localStorage.removeItem(PREFIX + key);
-        return plan;
+        const parsed = keptSchema.safeParse(JSON.parse(window.localStorage.getItem(name) ?? ""));
+        return parsed.success && Date.now() - parsed.data.savedAt < KEEP_MS ? parsed.data : null;
     } catch {
-        // No storage, or text that is not ours: there is nothing to resume.
         return null;
     }
 }
 
-function write(key: string, base: string, plan: unknown): void {
+/** Removes every kept draft `drop` says to. */
+function sweep(drop: (name: string) => boolean): void {
     try {
-        if (plan === null) window.localStorage.removeItem(PREFIX + key);
-        else window.localStorage.setItem(PREFIX + key, JSON.stringify({ base, plan }));
+        const names = Array.from({ length: window.localStorage.length }, (_, index) =>
+            window.localStorage.key(index)
+        );
+        for (const name of names)
+            if (name?.startsWith(PREFIX) && drop(name)) window.localStorage.removeItem(name);
+    } catch {
+        // No storage, so nothing is kept in it.
+    }
+}
+
+/** Forgets every draft kept for a router, once it is removed from Polaris. */
+export function forgetPlanDrafts(routerId: string): void {
+    sweep((name) => name.endsWith(`:${routerId}`));
+}
+
+function write({ key, base, plan, typed }: Held<unknown>): void {
+    try {
+        if (plan === null || JSON.stringify(plan) === base) {
+            window.localStorage.removeItem(PREFIX + key);
+            return;
+        }
+        const kept: Kept = {
+            base: fingerprint(base),
+            savedAt: Date.now(),
+            plan,
+            typed: [...typed]
+        };
+        window.localStorage.setItem(PREFIX + key, JSON.stringify(kept));
     } catch {
         // Only resuming is lost; the draft on screen is untouched.
     }
 }
 
 /**
- * The draft over `saved`, and how to change it; null is no draft. `parse` must be
- * a function defined outside the component.
+ * The draft over `saved`, how to change it, and the networks whose Wi-Fi password
+ * was typed into it; a null draft is none. `confirmed` is whether the server
+ * answered with `saved`: until then it may be an old copy, so a draft kept over
+ * another plan is left alone. `parse` must be a function defined outside the
+ * component.
  */
 export function usePlanDraft<T>(
-    key: string,
+    name: string,
     saved: T | null,
-    parse: (value: unknown) => T | null
-): readonly [T | null, (next: T | null) => void] {
-    const [draft, setDraft] = useState<T | null>(null);
+    parse: (value: unknown) => T | null,
+    confirmed: boolean
+): readonly [T | null, (next: T | null, typed?: string) => void, readonly string[]] {
+    const key = `${useSessionScope()}:${name}`;
     const base = saved === null ? null : JSON.stringify(saved);
+    const [held, setHeld] = useState<Held<T> | null>(null);
+    const latest = useRef<Held<T> | null>(null);
+    const put = useCallback((next: Held<T>) => {
+        latest.current = next;
+        setHeld(next);
+    }, []);
 
     useEffect(() => {
         if (base === null) return;
-        const kept = read(key, base, parse);
+        const now = latest.current;
         // What is on screen wins over what was kept.
-        if (kept !== null) setDraft((now) => now ?? kept);
-    }, [key, base, parse]);
+        if (now?.key === key && now.base === base && now.plan !== null) {
+            if (confirmed) write(now);
+            return;
+        }
+        sweep((one) => entry(one) === null);
+        const kept = entry(PREFIX + key);
+        if (!kept) return;
+        const plan = kept.base === fingerprint(base) ? parse(kept.plan) : null;
+        if (plan !== null) put({ key, base, plan, typed: kept.typed });
+        else if (confirmed) write({ key, base, plan, typed: NONE });
+    }, [key, base, parse, confirmed, put]);
 
     const change = useCallback(
-        (next: T | null) => {
-            setDraft(next);
+        (plan: T | null, typed?: string) => {
             if (base === null) return;
-            write(key, base, next !== null && JSON.stringify(next) !== base ? next : null);
+            const now = latest.current;
+            const before = now?.key === key && now.base === base ? now.typed : NONE;
+            const ids = typed === undefined ? before : [...new Set([...before, typed])];
+            const next = { key, base, plan, typed: plan === null ? NONE : ids };
+            put(next);
+            const kept = confirmed ? null : entry(PREFIX + key);
+            if (!kept || kept.base === fingerprint(base)) write(next);
         },
-        [key, base]
+        [key, base, confirmed, put]
     );
-    return [draft, change];
+
+    const current = held?.key === key && held.base === base ? held : null;
+    return [current?.plan ?? null, change, current?.typed ?? NONE];
 }

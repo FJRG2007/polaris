@@ -289,7 +289,9 @@ export function readNetworkDraft(value: unknown): NetworkPlan | null {
     const parsed = networkPlanSchema.safeParse(value);
     if (parsed.success) return parsed.data;
     const clashes: readonly string[] = PLAN_PROBLEMS;
-    return parsed.error.issues.every((one) => clashes.includes(one.message)) ? (value as NetworkPlan) : null;
+    return parsed.error.issues.every((one) => clashes.includes(one.message))
+        ? (value as NetworkPlan)
+        : null;
 }
 
 export const EMPTY_NETWORK_PLAN: NetworkPlan = {

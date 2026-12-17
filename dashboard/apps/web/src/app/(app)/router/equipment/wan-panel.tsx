@@ -55,10 +55,13 @@ export function WanPanel({
     const [applying, setApplying] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
     const saved = read.data?.wan ?? null;
-    const [draft, setDraft] = usePlanDraft(`wan:${routerId}`, saved, readWanDraft);
+    const [draft, setDraft] = usePlanDraft(`wan:${routerId}`, saved, readWanDraft, read.confirmed);
     const plan = draft ?? saved;
     const parsed = plan ? wanPlanSchema.safeParse(plan) : null;
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+    const savedText = new Map(saved?.lines.map((one) => [one.id, JSON.stringify(one)]));
+    const waiting = (line: RouterWanLine) =>
+        dirty && savedText.get(line.id) !== JSON.stringify(line);
     const managed = new Set((plan?.lines ?? []).map((one) => one.interface));
     /** Lines the router already has, that Polaris does not manage yet. */
     const detected = status.wans.filter((one) => one.interface && !managed.has(one.interface));
@@ -93,6 +96,9 @@ export function WanPanel({
                         : t("equipment.lineName", { number: plan.lines.length + 1 }),
                 interface:
                     wan?.interface ??
+                    status.wanPorts.find(
+                        (name) => !taken.has(name) && portEntries.some((port) => port.name === name)
+                    ) ??
                     recommendedFirst(portEntries).find((port) => port.use === null)?.name ??
                     "",
                 addressing: wan?.status === "static" ? "static" : "dhcp",
@@ -420,6 +426,11 @@ export function WanPanel({
                                             </label>
                                         </AdvancedSection>
                                         <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                            {waiting(line) ? (
+                                                <ui.Badge variant="warning">
+                                                    {t("equipment.notApplied")}
+                                                </ui.Badge>
+                                            ) : null}
                                             {live ? <LineBadge wan={live} t={t} /> : null}
                                             {behindCarrierNat(live?.address ?? null) ? (
                                                 <span className="min-w-0 text-xs text-muted-foreground">
