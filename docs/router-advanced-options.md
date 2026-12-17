@@ -81,7 +81,20 @@ offered back only over the plan it was made from, to the same account, for 30 da
 the router is removed, and marked "Not applied yet" in the list. Wi-Fi passwords are never
 kept there: the screen names the network whose password has to be typed again before Apply
 is offered (BUG-0412). A draft dropped because the plan under it changed is announced on
-screen, not silently discarded.
+screen, not silently discarded. Each tab remembers what it last read or wrote there, so
+discarding or applying a draft in one tab clears only that tab's own entry: a newer draft
+kept by another tab since is left alone instead of being erased underneath it.
+
+A saved networks or internet-lines plan that cannot be read (a schema change this install
+never migrated, storage corruption) stops the other one from being applied instead of being
+treated as empty, which would otherwise read as "remove everything" and write that to the
+router: applying networks refuses outright when the stored lines plan is unreadable
+(`linesUnreadable`), and applying lines refuses the same way when the stored networks plan
+is unreadable (`networksUnreadable`). The one way out of a deadlock where both are unreadable
+is that applying lines then goes ahead anyway, writing only the internet lines and leaving
+every network record untouched (`linesOnly` in `lib/router/equipment/wan.ts`) - which repairs
+the lines plan's own storage and lets the next networks apply through
+(`lib/router/equipment/network-service.ts`).
 
 ### Applying internet lines never cuts the line that carries them
 
@@ -106,7 +119,9 @@ controller which access points it has, then the router which port each one's MAC
 reaches the router until Apply, and a port somebody unchecks is not checked again. The
 search only starts once a network is actually being added or changed, never from merely opening the screen, and the
 same search behind the Polaris server's own port (2.2) never proposes a port a network
-already keeps as its own. `vlan-filtering=yes` is written to the bridge only for a network
+already keeps as its own. A port chosen, or explicitly searched for, while an earlier search
+is still running is never replaced or cleared by that search's answer when it lands late.
+`vlan-filtering=yes` is written to the bridge only for a network
 that keeps a port of its own, so Wi-Fi that only rides a trunk to an access point leaves every
 other port exactly as it was wired (`needsVlanFiltering` in `lib/router/equipment/networks.ts`;
 see also `CLAUDE.md`).
@@ -119,6 +134,13 @@ and the ports with a DHCP client are left out. Ports that share no bridge are re
 anything is written, and the server's own port is not filled in when it is the one apart. When somebody
 turned `vlan-filtering` off in the router after Polaris turned it on, the next Apply asks before
 turning it back on.
+
+A rename of the bridge or port the router already took is not refused for it, but only when
+every port keeps doing the same job it already did: a port dedicated to one network turning
+into a trunk port carrying several tagged (or the other way around), or the whole plan
+moving from riding on a bridge to riding directly on a port with no bridge at all (or the
+other way around), is refused before anything is written, the same as a port the router
+never took at all (`keepsPorts` in `lib/router/equipment/carrier.ts`).
 
 ### Compatibility
 
