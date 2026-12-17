@@ -21,6 +21,7 @@ import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import { PortGrid } from "./port-grid";
 import { ReadFailure } from "../read-failure";
 import type { RosPort } from "@/lib/router/equipment/routeros";
+import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment/port-roles";
 import type { LegOutcome } from "@/lib/router/equipment/leg-service";
 import {
     homeAutomationNetwork,
@@ -29,20 +30,28 @@ import {
     newNetworkId,
     wifiWithoutTrunk,
     MAX_NETWORKS,
+    MAX_PLAN_PORTS,
     type NetworkPlan,
     type RouterNetwork
 } from "@/lib/router/equipment/networks";
+
+const NO_LINES: readonly string[] = [];
 
 export function NetworksPanel({
     routerId,
     ports,
     board,
+    lines = NO_LINES,
+    onApplied,
     homeAutomationOnly = false
 }: {
     routerId: string;
     ports: readonly RosPort[];
     /** The router's board name, so the port pickers follow its front panel. */
     board?: string;
+    /** The ports that carry the internet, so the pickers do not call them free. */
+    lines?: readonly string[];
+    onApplied?: (plan: NetworkPlan) => void;
     /** Places' view: only the home automation network, nothing else of the router's. */
     homeAutomationOnly?: boolean;
 }) {
@@ -91,12 +100,43 @@ export function NetworksPanel({
             setFinding(false);
         }
     }
-    // The ports a network can still take: kept one array between renders, a set to test against.
     const trunked = plan?.trunkPorts;
+    const networks = plan?.networks;
+    const serverPort = plan?.serverPort ?? null;
+    const trunksFull = (trunked?.length ?? 0) >= MAX_PLAN_PORTS;
+    const badName = (name: string) =>
+        isRosPortName(name) ? null : t("equipment.portNameUnusable");
+    const serverPicked = useMemo(() => (serverPort ? [serverPort] : []), [serverPort]);
+    const asTrunk = useMemo(
+        () => ({ role: "trunk" as const, vlans: (networks ?? []).map((one) => one.vlan) }),
+        [networks]
+    );
+    // What each port does in the draft, leaving out what the picker itself is choosing.
+    const trunkUses = useMemo(
+        () => portRoles({ trunkPorts: [], serverPort, networks: networks ?? [] }, lines),
+        [networks, serverPort, lines]
+    );
+    const serverUses = useMemo(
+        () =>
+            portRoles(
+                { trunkPorts: trunked ?? [], serverPort: null, networks: networks ?? [] },
+                lines
+            ),
+        [networks, trunked, lines]
+    );
+    const editingId = editing?.id;
+    // The ports a network can still take, with what each already does.
     const dedicated = useMemo(() => {
         const trunk = new Set(trunked ?? []);
-        return ports.filter((port) => !port.disabled && !trunk.has(port.name)).map((port) => port.name);
-    }, [ports, trunked]);
+        const others = (networks ?? []).filter((one) => one.id !== editingId);
+        return rosPortEntries(
+            ports.filter(
+                (port) => !port.disabled && !trunk.has(port.name) && isRosPortName(port.name)
+            ),
+            portRoles({ trunkPorts: [], serverPort, networks: others }, lines),
+            (role) => t(`equipment.portRoles.${role}`)
+        );
+    }, [ports, trunked, networks, serverPort, lines, editingId, t]);
 
     function blank(): RouterNetwork {
         const taken = plan?.networks ?? [];
@@ -161,6 +201,7 @@ export function NetworksPanel({
                 return;
             }
             read.set({ plan: answer.result.plan, passwordsKept: [...kept] });
+            onApplied?.(answer.result.plan);
             setDraft(null);
             setPasswords({});
             const legs = answer.result.legs;
@@ -340,9 +381,22 @@ export function NetworksPanel({
                     {needsTrunk ? (
                         <p className="text-xs text-warning">{t("equipment.needsTrunk")}</p>
                     ) : null}
+                    {trunksFull ? (
+                        <p className="text-xs text-warning">
+                            {t("equipment.portsFull", { count: MAX_PLAN_PORTS })}
+                        </p>
+                    ) : null}
                     <PortGrid
                         ports={ports}
                         board={board}
+                        roles={trunkUses.roles}
+                        vlans={trunkUses.vlans}
+                        pickedUse={asTrunk}
+                        refusalOf={(name) =>
+                            trunksFull
+                                ? t("equipment.portsFull", { count: MAX_PLAN_PORTS })
+                                : badName(name)
+                        }
                         label={t("equipment.trunkPorts")}
                         selected={plan.trunkPorts}
                         onToggle={(port) =>
@@ -369,7 +423,11 @@ export function NetworksPanel({
                         ports={ports}
                         board={board}
                         label={t("equipment.serverPort")}
-                        selected={plan.serverPort ? [plan.serverPort] : []}
+                        roles={serverUses.roles}
+                        vlans={serverUses.vlans}
+                        pickedUse={null}
+                        refusalOf={badName}
+                        selected={serverPicked}
                         onToggle={(port) =>
                             setDraft({
                                 ...plan,

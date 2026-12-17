@@ -54,6 +54,8 @@ export interface RouterClient {
 
 export interface RouterReading {
     readonly ports: readonly RouterPort[];
+    /** How many ports the machine has, when `ports` is only part of them. */
+    readonly portTotal?: number;
     readonly activeWan: string | null;
     readonly running: boolean;
     readonly clients: readonly RouterClient[];
@@ -130,7 +132,6 @@ export function readProbe(output: string): RouterReading {
     const gatewayOn = new Set(routes.flatMap(({ dev, gateway }) => (gateway ? [dev] : [])));
     const ports = links
         .filter(({ ifname }) => !VIRTUAL.test(ifname))
-        .slice(0, MAX_PORTS)
         .map((link): RouterPort => {
             const stats = statsOf.get(link.ifname);
             return {
@@ -168,5 +169,20 @@ export function readProbe(output: string): RouterReading {
             .flatMap((line) => clientOf(line) ?? [])
             .slice(0, MAX_CLIENTS),
         rolledBack: section("last") === "rolled-back"
+    };
+}
+
+/**
+ * A reading as it is sent to a screen: at most `MAX_PORTS` ports, plus any the
+ * plan uses past those, and how many there are. Checks on the server take the
+ * whole reading.
+ */
+export function boundedReading(reading: RouterReading, used: readonly string[]): RouterReading {
+    if (reading.ports.length <= MAX_PORTS) return reading;
+    const keep = new Set(used);
+    return {
+        ...reading,
+        ports: reading.ports.filter(({ name }, at) => at < MAX_PORTS || keep.has(name)),
+        portTotal: reading.ports.length
     };
 }

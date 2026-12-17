@@ -22,13 +22,13 @@
  */
 
 import { z } from "zod";
+import { isRosPortName } from "./port-roles";
 import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
 
 export const MAX_WANS = 4;
 export const WAN_MODES = ["failover", "balance"] as const;
 export type WanMode = (typeof WAN_MODES)[number];
 
-const PORT = /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,31}$/;
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const NO_CONTROL = /^[^\p{Cc}]*$/u;
 
@@ -38,7 +38,7 @@ export const DEFAULT_PROBES = ["1.0.0.1", "9.9.9.9", "8.8.4.4", "208.67.222.222"
 export const wanSchema = z.object({
     id: z.string().regex(/^[a-z0-9]{1,12}$/),
     name: z.string().trim().min(1, "required").max(32, "tooLong").regex(NO_CONTROL, "badText"),
-    interface: z.string().trim().regex(PORT, "badPort"),
+    interface: z.string().trim().refine(isRosPortName, "badPort"),
     /** `dhcp` reads the gateway from the line's DHCP client; `static` names it. */
     addressing: z.enum(["dhcp", "static"]),
     gateway: z.string().trim().regex(IPV4, "badAddress").nullable(),

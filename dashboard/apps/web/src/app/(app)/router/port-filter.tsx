@@ -12,6 +12,7 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     filterPorts,
+    isFiltering,
     NO_FILTER,
     PORT_PAGE,
     portSearch,
@@ -25,17 +26,29 @@ import {
 /** The "no VLAN chosen" option: a select does not hold an empty value. */
 const ANY = "any";
 
-/** The ports a filter keeps, searched over the whole list and re-run only when it changes. */
-export function useFilteredPorts(ports: readonly PortEntry[]) {
+/**
+ * The ports a filter keeps, searched over the whole list and re-run only when
+ * it changes. `indexed` is the same ports without what changes as the reader
+ * picks them, so picking one does not build the search again.
+ */
+export function useFilteredPorts(
+    ports: readonly PortEntry[],
+    indexed: readonly PortEntry[] = ports
+) {
     const [filter, setFilter] = useState<PortFilter>(NO_FILTER);
     const text = useDeferredValue(filter.text);
-    const search = useMemo(() => portSearch(ports), [ports]);
+    const find = useMemo(() => portSearch(indexed), [indexed]);
+    const search = useMemo(() => {
+        const now = new Map(ports.map((port) => [port.name, port]));
+        return (query: string) => find(query).flatMap((hit) => now.get(hit.name) ?? []);
+    }, [ports, find]);
     const matched = useMemo(
         () => filterPorts(ports, { ...filter, text }, search),
         [ports, filter, text, search]
     );
     const vlans = useMemo(() => vlansOf(ports), [ports]);
-    return { filter, setFilter, matched, vlans };
+    const resetKey = `${filter.text}|${filter.link}|${filter.use}|${filter.vlan}`;
+    return { filter, setFilter, matched, vlans, resetKey };
 }
 
 export function PortFilterBar({
@@ -43,7 +56,7 @@ export function PortFilterBar({
     onChange,
     vlans,
     uses,
-    shown,
+    matches,
     total
 }: {
     filter: PortFilter;
@@ -51,10 +64,11 @@ export function PortFilterBar({
     vlans: readonly number[];
     /** The roles a port can be filtered by here, besides all and free. */
     uses: readonly ("wan" | "lan" | "trunk")[];
-    shown: number;
+    matches: number;
     total: number;
 }) {
     const t = useTranslations("router");
+    const filtering = isFiltering(filter);
     const links: { value: PortLinkFilter; label: string }[] = [
         { value: "all", label: t("equipment.filterAll") },
         { value: "up", label: t("connected") },
@@ -112,8 +126,11 @@ export function PortFilterBar({
                     />
                 ) : null}
             </div>
-            <p className="text-xs text-muted-foreground" aria-live="polite">
-                {t("equipment.portsShown", { shown, total })}
+            <p
+                className={filtering ? "text-xs text-muted-foreground" : "sr-only"}
+                aria-live="polite"
+            >
+                {filtering ? t("equipment.portsShown", { shown: matches, total }) : ""}
             </p>
         </div>
     );
@@ -127,6 +144,17 @@ export function useVisible(resetKey: unknown, step = PORT_PAGE) {
         visible: step + extra,
         more: () => setGrown({ key: resetKey, extra: extra + step })
     };
+}
+
+/** Says a list is only part of what the device has; nothing when it is all of it. */
+export function CutNote({ shown, total }: { shown: number; total: number }) {
+    const t = useTranslations("router");
+    if (total <= shown) return null;
+    return (
+        <span className="text-xs text-muted-foreground">
+            {t("equipment.listCut", { shown, total })}
+        </span>
+    );
 }
 
 export function ShowMore({

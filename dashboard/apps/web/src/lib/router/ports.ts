@@ -84,38 +84,53 @@ export function recommendedFirst(ports: readonly PortEntry[]): PortEntry[] {
 
 interface Haystack {
     readonly entry: PortEntry;
-    readonly name: string;
-    readonly comment: string;
-    readonly device: string;
-    readonly use: string;
-    readonly vlan: string;
+    /** Everything the port says, a line per field, so a match never spans two fields. */
+    readonly text: string;
 }
 
 function haystackOf(entry: PortEntry): Haystack {
+    const vlans = entry.vlans.map((vlan) => `vlan ${vlan}`);
     return {
         entry,
-        name: entry.name,
-        comment: entry.comment,
-        device: deviceOf(entry.name) ?? "",
-        use: entry.useLabel ?? "",
-        vlan: entry.vlans.map((vlan) => `vlan ${vlan}`).join(" ")
+        text: [entry.name, entry.comment, entry.useLabel ?? "", ...vlans].join("\n")
     };
 }
 
-/** A search over ports: by name, comment, switch, VLAN and what the port is used for. */
+/**
+ * Typed words as they are written, any case, with a number only matching a
+ * whole number: `ether1` is not `ether12`, nor `sw4` `sw49`.
+ */
+function needleOf(words: string): RegExp {
+    const body = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[^\\S\\n]+");
+    const before = /^\d/.test(words) ? "(?<!\\d)" : "";
+    const after = /\d$/.test(words) ? "(?!\\d)" : "";
+    return new RegExp(`${before}${body}${after}`, "i");
+}
+
+/**
+ * A search over ports: by name, comment, switch, VLAN and what the port is used
+ * for. The typed text as written wins, then every word of it anywhere on the
+ * port. Only a search neither finds is matched loosely, and a number typed has
+ * to be on the port even then, since a digit is all that tells two ports apart.
+ */
 export function portSearch(ports: readonly PortEntry[]): (query: string) => PortEntry[] {
-    const fuse = new Fuse(ports.map(haystackOf), {
-        threshold: 0.3,
-        ignoreLocation: true,
-        keys: [
-            { name: "name", weight: 3 },
-            { name: "comment", weight: 2 },
-            { name: "device", weight: 2 },
-            { name: "vlan", weight: 2 },
-            { name: "use", weight: 1 }
-        ]
-    });
-    return (query) => fuse.search(query.trim()).map((hit) => hit.item.entry);
+    const haystacks = ports.map(haystackOf);
+    let fuse: Fuse<Haystack> | null = null;
+    const holding = (among: readonly Haystack[], needles: readonly RegExp[]) =>
+        among.filter(({ text }) => needles.every((needle) => needle.test(text)));
+    return (query) => {
+        const typed = query.trim().replace(/\bvlan\s*(?=\d)/gi, "vlan ");
+        if (typed === "") return [...ports];
+        const words = typed.match(/vlan \d+|\S+/gi) ?? [];
+        let found = holding(haystacks, [needleOf(typed)]);
+        if (found.length === 0) found = holding(haystacks, words.map(needleOf));
+        if (found.length === 0 && !/\bvlan \d/i.test(typed)) {
+            fuse ??= new Fuse(haystacks, { threshold: 0.3, ignoreLocation: true, keys: ["text"] });
+            const close = fuse.search(typed).map((hit) => hit.item);
+            found = holding(close, (typed.match(/\d+/g) ?? []).map(needleOf));
+        }
+        return found.map(({ entry }) => entry);
+    };
 }
 
 function passes(port: PortEntry, filter: PortFilter): boolean {
@@ -127,8 +142,8 @@ function passes(port: PortEntry, filter: PortFilter): boolean {
 }
 
 /**
- * The ports a filter keeps. Text narrows by search, in the search's own order
- * of closeness; the other facets keep the order the ports came in.
+ * The ports a filter keeps, in the order they came in; only a loose text match
+ * is ordered by closeness.
  */
 export function filterPorts(
     ports: readonly PortEntry[],
@@ -154,6 +169,28 @@ export function groupPorts(ports: readonly PortEntry[]): PortGroup[] {
         else groups.set(key, [port]);
     }
     return [...groups].map(([key, list]) => ({ key, ports: list }));
+}
+
+/**
+ * The groups drawn open. What the reader folded or unfolded stands; the rest
+ * open in order while their ports fit one page together, so a filter that
+ * matches every switch does not draw every switch. A group on its own is always
+ * open: it has no header to open it with.
+ */
+export function openGroups(
+    groups: readonly PortGroup[],
+    toggled: Readonly<Record<string, boolean>>
+): ReadonlySet<string> {
+    if (groups.length === 1) return new Set([groups[0]!.key]);
+    const open = new Set<string>();
+    let room = PORT_PAGE;
+    groups.forEach(({ key, ports }, at) => {
+        const size = Math.min(ports.length, PORT_PAGE);
+        if (!(toggled[key] ?? (at === 0 || size <= room))) return;
+        open.add(key);
+        room -= size;
+    });
+    return open;
 }
 
 export interface PortTotals {

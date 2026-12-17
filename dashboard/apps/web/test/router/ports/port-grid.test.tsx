@@ -9,22 +9,24 @@
 import * as scale from "@/lib/router/ports";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../../../messages/en-US/router.json";
-import { PortSelect } from "@/app/(app)/router/port-select";
+import { PortMultiSelect, PortSelect } from "@/app/(app)/router/port-select";
 import type { RosPort } from "@/lib/router/equipment/routeros";
 import { PortGrid } from "@/app/(app)/router/equipment/port-grid";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 /** The router words as they are written, so the screens render without the whole catalog. */
-vi.mock("@/components/i18n/i18n-provider", () => ({
-    useTranslations: () => (key: string, values: Record<string, unknown> = {}) => {
+vi.mock("@/components/i18n/i18n-provider", () => {
+    // One function for every render, as the provider's own is.
+    const translate = (key: string, values: Record<string, unknown> = {}) => {
         const text = key
             .split(".")
             .reduce<unknown>((at, part) => (at as Record<string, unknown> | undefined)?.[part], messages);
         return String(typeof text === "string" ? text : key).replace(/\{(\w+)\}/g, (_, name) =>
             String(values[name] ?? "")
         );
-    }
-}));
+    };
+    return { useTranslations: () => translate };
+});
 
 const wrapper = undefined;
 
@@ -58,7 +60,27 @@ vi.mock("@polaris/ui", async (original) => {
         }, []);
         return <div data-testid="async-port-select" {...shown} />;
     }
-    return { ...ui, AsyncSelect };
+    function AsyncMultiSelect(props: {
+        load: (ask: { query: string; cursor: string | null }) => Promise<{ items: { name: string }[] }>;
+        itemDisabled: (item: never) => boolean;
+        itemDetail: (item: never) => string;
+    }) {
+        const [rows, setRows] = React.useState<{ name: string }[]>([]);
+        React.useEffect(() => {
+            void props.load({ query: "", cursor: null }).then((page) => setRows([...page.items]));
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, []);
+        return (
+            <ul>
+                {rows.map((row) => (
+                    <li key={row.name} aria-disabled={props.itemDisabled(row as never)}>
+                        {`${row.name}: ${props.itemDetail(row as never)}`}
+                    </li>
+                ))}
+            </ul>
+        );
+    }
+    return { ...ui, AsyncSelect, AsyncMultiSelect };
 });
 
 afterEach(() => cleanup());
@@ -81,7 +103,7 @@ describe("PortGrid", () => {
         render(<PortGrid ports={rosPorts(8)} label="Ports" />, { wrapper });
         expect(within(screen.getByRole("list", { name: "Ports" })).getAllByRole("listitem")).toHaveLength(8);
         expect(screen.queryByRole("textbox")).toBeNull();
-        expect(screen.queryByText(/Showing/)).toBeNull();
+        expect(screen.queryByText(/ports match/)).toBeNull();
     });
 
     it("draws 5000 ports a page at a time, grouped by switch, and a search finds one", () => {
@@ -89,13 +111,64 @@ describe("PortGrid", () => {
         // Fifty switches, one open: a page of its ports and nothing of the other 4900.
         expect(screen.getAllByRole("listitem").length).toBeLessThanOrEqual(scale.PORT_PAGE);
         expect(screen.getAllByRole("button", { expanded: false })).toHaveLength(49);
-        expect(screen.getByText("Showing 5000 of 5000")).toBeTruthy();
+        expect(screen.queryByText(/ports match/)).toBeNull();
         fireEvent.change(screen.getByRole("textbox", { name: "Search ports" }), {
             target: { value: "core uplink" }
         });
-        return screen.findByText(/Showing 50 of 5000|Showing 1 of 5000/).then(() => {
-            expect(screen.getAllByRole("listitem").length).toBeLessThanOrEqual(scale.PORT_PAGE);
+        return screen.findByText("1 of 5000 ports match").then(() => {
+            expect(screen.getAllByRole("listitem")).toHaveLength(1);
         });
+    });
+
+    it("keeps a filter that matches every switch to a page of tiles", async () => {
+        render(<PortGrid ports={rosPorts(5000, 100)} label="Ports" />, { wrapper });
+        fireEvent.click(screen.getByRole("radio", { name: "Connected" }));
+        await screen.findByText("2500 of 5000 ports match");
+        expect(screen.getAllByRole("listitem").length).toBeLessThanOrEqual(scale.PORT_PAGE);
+    });
+
+    it("shows what matches in a switch that was folded before the search", async () => {
+        render(<PortGrid ports={rosPorts(200, 100)} label="Ports" />, { wrapper });
+        fireEvent.click(screen.getAllByRole("button", { expanded: true })[0]!);
+        fireEvent.change(screen.getByRole("textbox", { name: "Search ports" }), {
+            target: { value: "sw1/ether5" }
+        });
+        await screen.findByText("1 of 200 ports match");
+        expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    });
+
+    it("does not build the search again when a port is picked", () => {
+        const built = vi.spyOn(scale, "portSearch");
+        const ports = rosPorts(200, 100);
+        const grid = (selected: string[]) => (
+            <PortGrid ports={ports} label="Trunk" selected={selected} onToggle={() => {}} />
+        );
+        const { rerender } = render(grid([]), { wrapper });
+        const before = built.mock.calls.length;
+        rerender(grid(["sw1/ether1"]));
+        expect(built.mock.calls.length).toBe(before);
+        expect(screen.getByRole("button", { pressed: true }).textContent).toContain("Trunk");
+        built.mockRestore();
+    });
+
+    it("refuses a port it cannot take and says why, and still lets a picked one go", () => {
+        const onToggle = vi.fn();
+        render(
+            <PortGrid
+                ports={rosPorts(3)}
+                label="Trunk"
+                selected={["ether1"]}
+                onToggle={onToggle}
+                refusalOf={() => "No room"}
+            />,
+            { wrapper }
+        );
+        const [picked, other] = screen.getAllByRole("button");
+        fireEvent.click(other!);
+        expect(onToggle).not.toHaveBeenCalled();
+        expect(other!.getAttribute("aria-label")).toContain("No room");
+        fireEvent.click(picked!);
+        expect(onToggle).toHaveBeenCalledWith("ether1");
     });
 });
 
@@ -120,5 +193,31 @@ describe("PortSelect", () => {
         expect(picker.getAttribute("data-first-detail")).toContain("Connected");
         expect(picker.getAttribute("data-label-hit")).toBe("sw3/ether2");
         expect(picker.getAttribute("data-selected")).toBe("sw3/ether2");
+    });
+});
+
+describe("PortMultiSelect", () => {
+    it("says what each port does, free ones first, and stops at the most allowed", async () => {
+        const ports = scale.entriesOf(["ether1", "ether2", "ether3"], (name) =>
+            name === "ether1" ? { up: true, use: "wan", useLabel: "WAN", vlans: [7] } : { up: true }
+        );
+        render(
+            <PortMultiSelect
+                id="m"
+                aria-label="Ports"
+                values={["ether3"]}
+                onValuesChange={() => {}}
+                ports={ports}
+                max={1}
+                placeholder=""
+            />
+        );
+        const rows = await screen.findAllByRole("listitem");
+        expect(rows.map((row) => row.textContent)).toEqual([
+            "ether2: Connected - Unused",
+            "ether3: Connected - Unused",
+            "ether1: Connected - WAN - VLAN 7"
+        ]);
+        expect(rows.map((row) => row.getAttribute("aria-disabled"))).toEqual(["true", "false", "true"]);
     });
 });

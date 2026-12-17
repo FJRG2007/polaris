@@ -11,7 +11,8 @@ import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
 import { PortSelect } from "../port-select";
-import type { PortEntry } from "@/lib/router/ports";
+import { recommendedFirst } from "@/lib/router/ports";
+import { isRosPortName, rosPortEntries, type PortRoles } from "@/lib/router/equipment/port-roles";
 import { AdvancedSection } from "./advanced-section";
 import { ReadFailure } from "../read-failure";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -30,7 +31,18 @@ import {
     type WanPlan
 } from "@/lib/router/equipment/wan";
 
-export function WanPanel({ routerId, status }: { routerId: string; status: RosStatus }) {
+export function WanPanel({
+    routerId,
+    status,
+    uses,
+    onApplied
+}: {
+    routerId: string;
+    status: RosStatus;
+    /** What every port does now, networks and trunks included. */
+    uses: PortRoles;
+    onApplied?: (wan: WanPlan) => void;
+}) {
     const t = useTranslations("router");
     const read = useVpnRead(
         `router:equipment:wan:${routerId}`,
@@ -48,23 +60,16 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
     const managed = new Set((plan?.lines ?? []).map((one) => one.interface));
     /** Lines the router already has, that Polaris does not manage yet. */
     const detected = status.wans.filter((one) => one.interface && !managed.has(one.interface));
-    const ports = status.ports.filter((port) => !port.disabled).map((port) => port.name);
     const lineNames = (plan?.lines ?? []).map((one) => one.interface).join("\u0000");
-    const portEntries = useMemo<PortEntry[]>(() => {
-        const wired = new Set(lineNames.split("\u0000"));
-        return status.ports
-            .filter((port) => !port.disabled)
-            .map((port) => ({
-                name: port.name,
-                up: port.running,
-                disabled: false,
-                comment: port.comment,
-                cage: port.cage,
-                use: wired.has(port.name) ? ("wan" as const) : null,
-                useLabel: wired.has(port.name) ? t("equipment.portRoles.wan") : null,
-                vlans: []
-            }));
-    }, [status.ports, lineNames, t]);
+    const portEntries = useMemo(() => {
+        const roles = { ...uses.roles };
+        for (const name of lineNames.split("\u0000")) if (name) roles[name] = "wan";
+        return rosPortEntries(
+            status.ports.filter((port) => !port.disabled && isRosPortName(port.name)),
+            { roles, vlans: uses.vlans },
+            (role) => t(`equipment.portRoles.${role}`)
+        );
+    }, [status.ports, lineNames, uses, t]);
 
     function change(lines: RouterWanLine[], mode = plan?.mode ?? "failover") {
         setDraft({ mode, lines });
@@ -84,7 +89,10 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                     wan && behindCarrierNat(wan.address)
                         ? t("equipment.starlinkName")
                         : t("equipment.lineName", { number: plan.lines.length + 1 }),
-                interface: wan?.interface ?? ports.find((port) => !taken.has(port)) ?? "",
+                interface:
+                    wan?.interface ??
+                    recommendedFirst(portEntries).find((port) => port.use === null)?.name ??
+                    "",
                 addressing: wan?.status === "static" ? "static" : "dhcp",
                 gateway: wan?.status === "static" ? wan.gateway : null,
                 probe: DEFAULT_PROBES.find((probe) => !used.has(probe)) ?? "",
@@ -124,6 +132,7 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
             if (answer.error !== undefined) setNotice({ tone: "danger", text: answer.error });
             else {
                 read.set({ wan: parsed.data });
+                onApplied?.(parsed.data);
                 setDraft(null);
                 setNotice({ tone: "success", text: t("equipment.wanApplied") });
             }

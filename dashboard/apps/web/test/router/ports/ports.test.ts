@@ -4,8 +4,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { readProbe } from "@/lib/router/read";
+import { boundedReading, readProbe } from "@/lib/router/read";
+import { refusalOf } from "@/lib/router/service";
 import { readStatus } from "@/lib/router/equipment/routeros";
+import { wanSchema } from "@/lib/router/equipment/wan";
+import { networkPlanSchema, MAX_PLAN_PORTS } from "@/lib/router/equipment/networks";
+import * as unifi from "@/lib/router/equipment/unifi";
 import * as scale from "@/lib/router/ports";
 
 const SWITCHES = 50;
@@ -45,11 +49,46 @@ describe("port search and filters on 5000 ports", () => {
 
     it("finds a port by its label, its VLAN and its switch", () => {
         const search = scale.portSearch(ports);
-        expect(search("uplink to row 33").map((one) => one.name)).toContain("sw33/ether7");
-        const byVlan = search("vlan 112");
-        expect(byVlan.length).toBeGreaterThan(0);
-        expect(byVlan.slice(0, PER_SWITCH).every((one) => one.vlans.includes(112))).toBe(true);
-        expect(search("sw49/ether12")[0]?.name).toBe("sw49/ether12");
+        expect(search("uplink to row 33").map((one) => one.name)).toEqual(["sw33/ether7"]);
+        for (const typed of ["vlan 112", "VLAN112"]) {
+            const byVlan = search(typed);
+            expect(byVlan).toHaveLength(PER_SWITCH);
+            expect(byVlan.every((one) => one.vlans.includes(112))).toBe(true);
+        }
+        expect(search("sw49/ether12").map((one) => one.name)).toEqual(["sw49/ether12"]);
+        expect(search("ether12")).toHaveLength(SWITCHES);
+        expect(search("sw4/")).toHaveLength(PER_SWITCH);
+        expect(search("row 12 uplink").map((one) => one.name)).toEqual(["sw12/ether7"]);
+    });
+
+    it("forgives a misspelled word, never a number no port has", () => {
+        const search = scale.portSearch(ports);
+        const typo = search("uplnk to row 33");
+        expect(typo.map((one) => one.name)).toContain("sw33/ether7");
+        expect(typo.length).toBeLessThanOrEqual(PER_SWITCH);
+        expect(search("vlan 999")).toHaveLength(0);
+        expect(search("ether777")).toHaveLength(0);
+        expect(search("a(b[")).toHaveLength(0);
+    });
+
+    it("opens groups only while their ports fit a page together", () => {
+        const open = (list: readonly scale.PortEntry[], toggled = {}) =>
+            scale.openGroups(scale.groupPorts(list), toggled);
+        const drawn = (list: readonly scale.PortEntry[]) =>
+            scale
+                .groupPorts(list)
+                .filter(({ key }) => open(list).has(key))
+                .reduce((sum, group) => sum + Math.min(group.ports.length, scale.PORT_PAGE), 0);
+        expect([...open(ports)]).toEqual(["sw1"]);
+        expect(drawn(scale.filterPorts(ports, { ...scale.NO_FILTER, link: "up" }))).toBeLessThanOrEqual(
+            scale.PORT_PAGE
+        );
+        expect(open(scale.filterPorts(ports, { ...scale.NO_FILTER, text: "ether12" })).size).toBe(50);
+        expect(open(ports, { sw1: false, sw9: true }).has("sw9")).toBe(true);
+        expect(open(ports, { sw1: false }).has("sw1")).toBe(false);
+        // Folded before, alone now: no header is drawn to unfold it with.
+        const one = scale.filterPorts(ports, { ...scale.NO_FILTER, vlan: 101 });
+        expect([...open(one, { sw1: false })]).toEqual(["sw1"]);
     });
 
     it("narrows by link, role and VLAN, and the facets compose", () => {
@@ -177,5 +216,69 @@ describe("reads stay bounded and linear", () => {
         expect(performance.now() - started).toBeLessThan(2000);
         expect(reading.ports).toHaveLength(5000);
         expect(reading.ports[4999]?.addresses).toEqual(["198.51.100.7/24"]);
+    });
+
+    it("cuts a Linux reading only for the screen, keeps the plan's ports and says the total", () => {
+        const total = scale.MAX_PORTS + 20;
+        const last = `eth${total - 1}`;
+        const links = Array.from({ length: total }, (_, at) => ({ ifname: `eth${at}`, operstate: "UP" }));
+        const addresses = [{ ifname: last, addr_info: [{ local: "198.51.100.7", prefixlen: 24 }] }];
+        const whole = readProbe(
+            [
+                "---links",
+                JSON.stringify(links),
+                "---addresses",
+                JSON.stringify(addresses),
+                "---services",
+                "active"
+            ].join("\n")
+        );
+        expect(whole.ports).toHaveLength(total);
+        expect(whole.portTotal).toBeUndefined();
+        const sent = boundedReading(whole, [last]);
+        expect(sent.ports).toHaveLength(scale.MAX_PORTS + 1);
+        expect(sent.ports.at(-1)?.name).toBe(last);
+        expect(sent.portTotal).toBe(total);
+        expect(boundedReading({ ...whole, ports: whole.ports.slice(0, 8) }, []).portTotal).toBeUndefined();
+        // A port past the cut still trips the check that keeps the login address.
+        const lan = { interface: last, vlan: null, cidr: "10.9.0.0/24", address: "10.9.0.1" };
+        const plan = { wans: [], lans: [lan], forwards: [] } as never;
+        expect(refusalOf(plan, whole, "198.51.100.7", plan)).toBe("lockout");
+    });
+
+    it("counts every device and Wi-Fi of a controller and names each Wi-Fi's network", async () => {
+        const many = (count: number, of: (at: number) => object) =>
+            Array.from({ length: count }, (_, at) => of(at));
+        const networks = many(unifi.MAX_UNIFI_NETWORKS + 10, (at) => ({ _id: `n${at}`, name: `Net ${at}` }));
+        const last = `n${networks.length - 1}`;
+        const status = await unifi.fetchUnifiStatus({
+            unifiOs: false,
+            devices: async () => many(unifi.MAX_UNIFI_DEVICES + 5, (at) => ({ mac: `m${at}` })),
+            wlans: async () =>
+                many(unifi.MAX_UNIFI_WLANS + 3, (at) => ({ _id: `w${at}`, networkconf_id: last })),
+            networks: async () => networks
+        } as never);
+        expect(status.devices).toHaveLength(unifi.MAX_UNIFI_DEVICES);
+        expect(status.wlans).toHaveLength(unifi.MAX_UNIFI_WLANS);
+        expect(status.totals).toEqual({
+            devices: unifi.MAX_UNIFI_DEVICES + 5,
+            wlans: unifi.MAX_UNIFI_WLANS + 3
+        });
+        expect(status.networks).toHaveLength(unifi.MAX_UNIFI_NETWORKS + 1);
+        expect(status.networks.at(-1)?.id).toBe(last);
+    });
+});
+
+describe("a stack's port names in a plan", () => {
+    it("are accepted wherever a port is picked, and nothing a script or a list would split is", () => {
+        const port = wanSchema.shape.interface;
+        for (const name of ["ether1", "sw2/ether5", "2:ether5", "1/1/5", "sfp-sfpplus1"]) {
+            expect(port.safeParse(name).success).toBe(true);
+            expect(networkPlanSchema.safeParse({ trunkPorts: [name], serverPort: name, networks: [] }).success).toBe(true);
+        }
+        for (const name of ["", "a,b", "a b", 'a"b', "/ether1", "!ether1", "a;b", "a$b"])
+            expect(port.safeParse(name).success).toBe(false);
+        const names = Array.from({ length: MAX_PLAN_PORTS + 1 }, (_, at) => `ether${at}`);
+        expect(networkPlanSchema.safeParse({ trunkPorts: names, networks: [] }).success).toBe(false);
     });
 });

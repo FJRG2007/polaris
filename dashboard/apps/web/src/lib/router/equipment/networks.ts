@@ -29,6 +29,7 @@ import {
     isUsableCidr,
     normalizeCidr
 } from "@/lib/vpn/networks";
+import { isRosPortName } from "./port-roles";
 import { legAddress, poolRanges, reachesByDefault } from "./legs";
 import { portalSchema } from "../portal/schema";
 import { HOTSPOT_MENUS, HOTSPOT_WRITABLE, portalRecords } from "../portal/hotspot";
@@ -41,20 +42,20 @@ export type WifiSecurity = (typeof WIFI_SECURITY)[number];
 /** The radio bands an access point can broadcast on, as UniFi names them. */
 export const WIFI_BANDS = ["2g", "5g", "6g"] as const;
 export type WifiBand = (typeof WIFI_BANDS)[number];
+/** The most trunk ports a plan holds, and the most dedicated ports a network does. */
+export const MAX_PLAN_PORTS = 32;
 export const MAX_RESERVATIONS = 64;
 export const MAX_DNS_SERVERS = 4;
 /** A lease lasts from a minute to thirty days. */
 export const LEASE_MINUTES = { min: 1, max: 43200, default: 30 } as const;
 
-/** A RouterOS interface name as Polaris accepts one: no quoting needed anywhere. */
-const PORT = /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,31}$/;
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const NO_CONTROL = /^[^\p{Cc}]*$/u;
 /** WPA2's own rule for a passphrase. */
 export const WIFI_PASSWORD = /^[\x20-\x7e]{8,63}$/;
 const SSID_BYTES = 32;
 
-const port = z.string().trim().regex(PORT, "badPort");
+const port = z.string().trim().refine(isRosPortName, "badPort");
 const address = z.string().trim().regex(IPV4, "badAddress");
 /** A MAC address as RouterOS reports it: uppercase pairs with colons. */
 export function normalizeMac(value: string): string {
@@ -117,7 +118,7 @@ export const networkSchema = z
         dhcp: z.boolean(),
         role: z.enum(NETWORK_ROLES),
         internet: z.boolean(),
-        accessPorts: z.array(port).max(32),
+        accessPorts: z.array(port).max(MAX_PLAN_PORTS),
         wifi: wifiSchema.nullable(),
         /** Created from Places as the home automation network. */
         homeAutomation: z.boolean().default(false),
@@ -195,7 +196,7 @@ export type RouterNetwork = z.infer<typeof networkSchema>;
 export const networkPlanSchema = z
     .object({
         bridge: port.default("bridge"),
-        trunkPorts: z.array(port).max(32),
+        trunkPorts: z.array(port).max(MAX_PLAN_PORTS),
         /** The router port the Polaris server is plugged into, tagged for every reached network. */
         serverPort: port.nullable().default(null),
         networks: z.array(networkSchema).max(MAX_NETWORKS)

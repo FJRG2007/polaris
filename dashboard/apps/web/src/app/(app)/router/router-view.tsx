@@ -28,7 +28,8 @@ import { useRouterSites } from "./sites/use-router-site";
 import type { RouterView } from "@/lib/router/service";
 import type { RouterPort, RouterReading } from "@/lib/router/read";
 import { SMALL_PORTS, type PortEntry } from "@/lib/router/ports";
-import { PortFilterBar, ShowMore, useFilteredPorts, useVisible } from "./port-filter";
+import { portUsesOf } from "./port-select";
+import { CutNote, PortFilterBar, ShowMore, useFilteredPorts, useVisible } from "./port-filter";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
@@ -856,8 +857,8 @@ function PortTable({
         () => (large ? portEntriesOf(t, reading.ports, links) : []),
         [large, t, reading.ports, links]
     );
-    const { filter, setFilter, matched, vlans } = useFilteredPorts(entries);
-    const { visible, more } = useVisible(`${filter.text}|${filter.link}|${filter.use}|${filter.vlan}`);
+    const { filter, setFilter, matched, vlans, resetKey } = useFilteredPorts(entries);
+    const { visible, more } = useVisible(resetKey);
     const byName = useMemo(
         () => new Map(reading.ports.map((port) => [port.name, port])),
         [reading.ports]
@@ -867,13 +868,17 @@ function PortTable({
         : reading.ports;
     return (
         <div className="flex min-w-0 flex-col gap-3">
+            <CutNote
+                shown={reading.ports.length}
+                total={reading.portTotal ?? reading.ports.length}
+            />
             {large ? (
                 <PortFilterBar
                     filter={filter}
                     onChange={setFilter}
                     vlans={vlans}
                     uses={["wan", "lan"]}
-                    shown={matched.length}
+                    matches={matched.length}
                     total={entries.length}
                 />
             ) : null}
@@ -899,32 +904,14 @@ function portEntriesOf(
     ports: readonly RouterPort[],
     links: readonly PortLink[]
 ): PortEntry[] {
-    const byPort = new Map<string, PortLink[]>();
-    for (const link of links) byPort.set(link.port, [...(byPort.get(link.port) ?? []), link]);
-    return ports.map((port) => {
-        const riding = byPort.get(port.name) ?? [];
-        return {
-            name: port.name,
-            up: port.up,
-            disabled: false,
-            comment: port.wireless ? t("radio") : "",
-            useLabel: riding.length
-                ? riding
-                      .map((link) =>
-                          link.kind === "line"
-                              ? t("roleLine", { n: link.name })
-                              : t("roleNetwork", { name: link.name })
-                      )
-                      .join(", ")
-                : null,
-            use: riding.some((link) => link.kind === "line")
-                ? "wan"
-                : riding.length
-                  ? "lan"
-                  : null,
-            vlans: riding.flatMap((link) => (link.vlan === null ? [] : [link.vlan]))
-        };
-    });
+    const usesOf = portUsesOf(links, t);
+    return ports.map((port) => ({
+        name: port.name,
+        up: port.up,
+        disabled: false,
+        comment: port.wireless ? t("radio") : "",
+        ...usesOf(port.name)
+    }));
 }
 
 function PortRow({

@@ -14,7 +14,7 @@ import { anyWifiPasswordBreached } from "./wifi-breach";
 import { isIP } from "node:net";
 import { prisma } from "@polaris/db";
 import { randomUUID } from "node:crypto";
-import { readProbe, type RouterReading } from "./read";
+import { boundedReading, readProbe, type RouterReading } from "./read";
 import { edgeLauncher } from "@/lib/deploy/server-edge";
 import { execCommand, openSshClient } from "@polaris/ssh";
 import { cidrsOverlap } from "@/lib/vpn/networks";
@@ -195,7 +195,8 @@ export async function readRouter(hostId: string, ownerId: string): Promise<Route
             return null;
         })
     ]);
-    return { plan, reading };
+    const used = plan ? [...plan.wans, ...plan.lans].map((link) => link.interface) : [];
+    return { plan, reading: reading && boundedReading(reading, used) };
 }
 
 /** Refuse what would fail or cut the machine off, before anything is sent. A port the
