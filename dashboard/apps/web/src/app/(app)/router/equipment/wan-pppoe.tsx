@@ -83,7 +83,9 @@ export function PppoeAdvanced({
                     id={`wan-service-${line.id}`}
                     maxLength={64}
                     value={pppoe.service ?? ""}
-                    onChange={(event) => onChange({ ...pppoe, service: event.target.value || null })}
+                    onChange={(event) =>
+                        onChange({ ...pppoe, service: event.target.value || null })
+                    }
                 />
             </Field>
             {(["mtu", "mru"] as const).map((size) => (
@@ -172,7 +174,9 @@ export function ForwardsList({
                                     aria-label={t("remove")}
                                     title={t("remove")}
                                     onClick={() =>
-                                        onChange(plan.forwards.filter((one) => one.id !== forward.id))
+                                        onChange(
+                                            plan.forwards.filter((one) => one.id !== forward.id)
+                                        )
                                     }
                                 >
                                     <Trash2 className="size-4" aria-hidden />

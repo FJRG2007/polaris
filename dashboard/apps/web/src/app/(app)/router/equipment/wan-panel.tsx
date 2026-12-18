@@ -72,7 +72,11 @@ export function WanPanel({
     );
     const shown = draft ?? saved;
     // A copy read before ports could be opened has none.
-    const plan = shown && { ...shown, forwards: shown.forwards ?? [], hairpin: shown.hairpin ?? false };
+    const plan = shown && {
+        ...shown,
+        forwards: shown.forwards ?? [],
+        hairpin: shown.hairpin ?? false
+    };
     const kept = read.data?.pppoeKept ?? [];
     /** A PPPoE line with no password typed and none kept cannot be applied. */
     const passwordMissing = (plan?.lines ?? []).some(
@@ -328,7 +332,10 @@ export function WanPanel({
                                                         edit(
                                                             index,
                                                             value === "static"
-                                                                ? { addressing: "static", pppoe: null }
+                                                                ? {
+                                                                      addressing: "static",
+                                                                      pppoe: null
+                                                                  }
                                                                 : value === "pppoe"
                                                                   ? {
                                                                         addressing: "pppoe",
@@ -637,11 +644,7 @@ export function WanPanel({
                 </>
             )}
             {plan && plan.lines.length > 0 ? (
-                <ForwardsList
-                    plan={plan}
-                    onEdit={setForwardOpen}
-                    onChange={changeForwards}
-                />
+                <ForwardsList plan={plan} onEdit={setForwardOpen} onChange={changeForwards} />
             ) : null}
             {forwardOpen !== null && plan ? (
                 <RosForwardDialog
@@ -655,7 +658,9 @@ export function WanPanel({
                         const exists = plan.forwards.some((one) => one.id === forward.id);
                         changeForwards(
                             exists
-                                ? plan.forwards.map((one) => (one.id === forward.id ? forward : one))
+                                ? plan.forwards.map((one) =>
+                                      one.id === forward.id ? forward : one
+                                  )
                                 : [...plan.forwards, forward]
                         );
                         setForwardOpen(null);
