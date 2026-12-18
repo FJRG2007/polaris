@@ -29,6 +29,8 @@ export interface KnownClient {
     readonly name: string;
     readonly firstSeen: string;
     readonly lastSeen: string;
+    /** Last seen only on a port facing the provider: still hidden once it leaves the ARP table. */
+    readonly line?: boolean;
 }
 
 /** A client one of Polaris's own access points reports. */
@@ -54,6 +56,8 @@ export interface ClientNetwork {
 
 export type ClientPath =
     | { readonly kind: "wired"; readonly port: string; readonly vlan: number | null }
+    /** Answering on a router interface that no port or Wi-Fi table places it behind. */
+    | { readonly kind: "seen"; readonly interface: string }
     | {
           readonly kind: "wifi";
           readonly ap: string;
@@ -334,7 +338,9 @@ export function mergeClients(input: MergeInput): Client[] {
         const online = draft.station !== null || draft.host !== null || draft.fresh;
         // Learned only on a port facing the provider: the ISP's own router and what it hands out.
         const line =
-            draft.station === null && draft.host === null && outside.has(draft.arpInterface);
+            draft.station === null &&
+            draft.host === null &&
+            (draft.arpInterface ? outside.has(draft.arpInterface) : known?.line === true);
         const path: ClientPath | null = draft.station
             ? {
                   kind: "wifi",
@@ -348,7 +354,7 @@ export function mergeClients(input: MergeInput): Client[] {
               ? { kind: "wired", port: draft.host.port, vlan: draft.host.vlan }
               : // Answering on an interface but in no host table: say where, never "not connected".
                 draft.fresh && draft.arpInterface
-                ? { kind: "wired", port: draft.arpInterface, vlan: null }
+                ? { kind: "seen", interface: draft.arpInterface }
                 : null;
         const leaseSeen =
             draft.leaseSeenAgo === null
@@ -450,7 +456,11 @@ function haystack(client: Client): string {
         client.device.model ?? "",
         client.device.kind === "unknown" ? "" : client.device.kind,
         client.policy?.name ?? "",
-        path?.kind === "wifi" ? `${path.ssid} ${path.ap}` : (path?.port ?? "")
+        path?.kind === "wifi"
+            ? `${path.ssid} ${path.ap}`
+            : path?.kind === "wired"
+              ? path.port
+              : (path?.interface ?? "")
     ]
         .join("\u0000")
         .toLowerCase();

@@ -274,6 +274,16 @@ function Body({
                                 </span>
                             ) : null}
                         </Row>
+                    ) : path?.kind === "seen" ? (
+                        <Row label={t("devices.detail.port")}>
+                            <span className="text-muted-foreground" title={path.interface}>
+                                {t("devices.detail.portUnknown", {
+                                    network: client.network
+                                        ? networkLabel(client.network, t("devices.ownNetwork"))
+                                        : path.interface
+                                })}
+                            </span>
+                        </Row>
                     ) : (
                         <Row label={t("devices.detail.port")}>
                             <span className="text-muted-foreground">

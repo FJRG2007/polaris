@@ -40,7 +40,8 @@ const knownSchema = z.record(
     z.object({
         name: z.string().max(64).default(""),
         firstSeen: z.string(),
-        lastSeen: z.string()
+        lastSeen: z.string(),
+        line: z.boolean().optional()
     })
 );
 
@@ -86,10 +87,21 @@ export function seenKnown(
     const next: Record<string, merge.KnownClient> = { ...known };
     let changed = false;
     for (const client of clients) {
-        if (!client.online || client.line) continue;
         const was = known[client.mac];
+        if (client.line) {
+            if (was && !was.line) {
+                next[client.mac] = { ...was, line: true };
+                changed = true;
+            }
+            continue;
+        }
+        if (!client.online) continue;
         const stamp = new Date(now).toISOString();
-        if (!was) {
+        if (was?.line) {
+            const { line: _line, ...rest } = was;
+            next[client.mac] = { ...rest, lastSeen: stamp };
+            changed = true;
+        } else if (!was) {
             next[client.mac] = { name: "", firstSeen: stamp, lastSeen: stamp };
             changed = true;
         } else if (now - Date.parse(was.lastSeen) >= SEEN_EVERY_MS) {

@@ -24,6 +24,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { DeviceIcon, deviceKindText } from "./device-icon";
 import { useClientRun } from "./use-client-run";
+import { RowActionsMenu, type RowAction } from "@/components/row-menu";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { networkLabel } from "@/lib/router/equipment/clients/network-label";
 import { useDisplayFormat } from "@/components/display-format";
@@ -37,7 +38,6 @@ import {
     Gauge,
     Loader2,
     MonitorSmartphone,
-    MoreHorizontal,
     PanelRight,
     Pencil,
     Pin,
@@ -151,6 +151,10 @@ function Devices({
     const rowRun = useClientRun(routerId ?? "", read.reload);
     const toast = ui.useToast();
     const { copy } = ui.useCopied();
+    const setRowLocal = rowRun.setLocal;
+
+    // The list read the router again: its answer is the truth, whatever a row's menu asked.
+    useEffect(() => setRowLocal({}), [state, setRowLocal]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -419,7 +423,12 @@ function DeviceList({
                             className="absolute inset-x-0 top-0 min-w-0 border-b border-border last:border-b-0"
                             style={{ transform: `translateY(${row.start}px)` }}
                         >
-                            <DeviceRow client={client} onOpen={onOpen} run={run} onCopy={onCopy} />
+                            <DeviceRow
+                                client={run.shown(client)}
+                                onOpen={onOpen}
+                                run={run}
+                                onCopy={onCopy}
+                            />
                         </li>
                     );
                 })}
@@ -528,6 +537,20 @@ function DeviceRow({
                                 {t("devices.wiredOn", { port: path.port || "-" })}
                             </span>
                         </>
+                    ) : path?.kind === "seen" ? (
+                        <>
+                            <MonitorSmartphone
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                            />
+                            <span className="min-w-0 truncate" title={path.interface}>
+                                {t("devices.seenOn", {
+                                    network: client.network
+                                        ? networkLabel(client.network, t("devices.ownNetwork"))
+                                        : path.interface
+                                })}
+                            </span>
+                        </>
                     ) : (
                         <span className="min-w-0 truncate text-muted-foreground">
                             {t("devices.notConnected")}
@@ -566,73 +589,74 @@ function RowMenu({
     const t = useTranslations("router");
     const label = client.name || client.mac;
     const working = run.busy !== null;
+    const icon = "size-3.5";
+    const actions: RowAction[] = [
+        {
+            key: "details",
+            label: t("devices.menu.details"),
+            icon: <PanelRight className={icon} aria-hidden />,
+            onSelect: () => onOpen(client.mac)
+        },
+        {
+            key: "rename",
+            label: t("devices.menu.rename"),
+            icon: <Pencil className={icon} aria-hidden />,
+            onSelect: () => onOpen(client.mac, "name")
+        },
+        {
+            key: "copy-ip",
+            label: t("devices.menu.copyIp"),
+            icon: <Copy className={icon} aria-hidden />,
+            disabled: client.ip === null,
+            onSelect: () => client.ip && onCopy(client.ip, t("devices.detail.address"))
+        },
+        {
+            key: "copy-mac",
+            label: t("devices.menu.copyMac"),
+            icon: <Copy className={icon} aria-hidden />,
+            onSelect: () => onCopy(client.mac, t("devices.detail.mac"))
+        },
+        {
+            key: "access",
+            label: t("devices.menu.access"),
+            icon: <Gauge className={icon} aria-hidden />,
+            manage: true,
+            onSelect: () => onOpen(client.mac, "access")
+        },
+        {
+            key: "fixed",
+            label: client.fixed ? t("devices.actions.fixedRelease") : t("devices.actions.fixedMake"),
+            icon: <Pin className={icon} aria-hidden />,
+            manage: true,
+            disabled: working,
+            onSelect: () => void run.fix(client, !client.fixed)
+        },
+        client.blocked
+            ? {
+                  key: "block",
+                  label: t("devices.actions.unblock"),
+                  icon: <ShieldCheck className={icon} aria-hidden />,
+                  manage: true,
+                  disabled: working,
+                  onSelect: () => void run.unblock(client)
+              }
+            : {
+                  key: "block",
+                  label: t("devices.actions.block"),
+                  icon: <Ban className={icon} aria-hidden />,
+                  manage: true,
+                  danger: true,
+                  disabled: working,
+                  onSelect: () => void run.block(client)
+              }
+    ];
     return (
-        <ui.DropdownMenu>
-            <ui.DropdownMenuTrigger asChild>
-                <ui.Button
-                    size="icon"
-                    variant="ghost"
-                    className="me-2 shrink-0"
-                    aria-label={t("devices.menu.for", { name: label })}
-                    title={t("devices.menu.more")}
-                >
-                    <MoreHorizontal className="size-4" aria-hidden />
-                </ui.Button>
-            </ui.DropdownMenuTrigger>
-            <ui.DropdownMenuContent align="end" className="w-56">
-                <ui.DropdownMenuItem onSelect={() => onOpen(client.mac)}>
-                    <PanelRight className="size-3.5" aria-hidden />
-                    {t("devices.menu.details")}
-                </ui.DropdownMenuItem>
-                <ui.DropdownMenuItem onSelect={() => onOpen(client.mac, "name")}>
-                    <Pencil className="size-3.5" aria-hidden />
-                    {t("devices.menu.rename")}
-                </ui.DropdownMenuItem>
-                <ui.DropdownMenuItem
-                    disabled={client.ip === null}
-                    onSelect={() => client.ip && onCopy(client.ip, t("devices.detail.address"))}
-                >
-                    <Copy className="size-3.5" aria-hidden />
-                    {t("devices.menu.copyIp")}
-                </ui.DropdownMenuItem>
-                <ui.DropdownMenuItem onSelect={() => onCopy(client.mac, t("devices.detail.mac"))}>
-                    <Copy className="size-3.5" aria-hidden />
-                    {t("devices.menu.copyMac")}
-                </ui.DropdownMenuItem>
-                <ui.DropdownMenuSeparator />
-                <ui.DropdownMenuItem onSelect={() => onOpen(client.mac, "access")}>
-                    <Gauge className="size-3.5" aria-hidden />
-                    {t("devices.menu.access")}
-                </ui.DropdownMenuItem>
-                <ui.DropdownMenuItem
-                    disabled={working}
-                    onSelect={() => void run.fix(client, !client.fixed)}
-                >
-                    <Pin className="size-3.5" aria-hidden />
-                    {client.fixed
-                        ? t("devices.actions.fixedRelease")
-                        : t("devices.actions.fixedMake")}
-                </ui.DropdownMenuItem>
-                <ui.DropdownMenuSeparator />
-                {client.blocked ? (
-                    <ui.DropdownMenuItem
-                        disabled={working}
-                        onSelect={() => void run.unblock(client)}
-                    >
-                        <ShieldCheck className="size-3.5" aria-hidden />
-                        {t("devices.actions.unblock")}
-                    </ui.DropdownMenuItem>
-                ) : (
-                    <ui.DropdownMenuItem
-                        variant="danger"
-                        disabled={working}
-                        onSelect={() => void run.block(client)}
-                    >
-                        <Ban className="size-3.5" aria-hidden />
-                        {t("devices.actions.block")}
-                    </ui.DropdownMenuItem>
-                )}
-            </ui.DropdownMenuContent>
-        </ui.DropdownMenu>
+        <span className="me-2 shrink-0">
+            <RowActionsMenu
+                title={label}
+                label={t("devices.menu.for", { name: label })}
+                actions={actions}
+            />
+        </span>
     );
 }

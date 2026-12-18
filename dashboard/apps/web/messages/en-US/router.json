@@ -777,6 +777,7 @@
         "privateMacHint": "This device uses a made-up address, so its maker cannot be told.",
         "noAddress": "No address",
         "wiredOn": "Port {port}",
+        "seenOn": "On {network}",
         "wifiOn": "{ssid} on {ap}",
         "signal": "{dbm} dBm",
         "notConnected": "Not connected",
@@ -790,7 +791,6 @@
         },
         "menu": {
             "for": "Actions for {name}",
-            "more": "More actions",
             "details": "Open details",
             "rename": "Rename",
             "copyIp": "Copy IP address",
@@ -858,6 +858,7 @@
             "fixedNo": "No, the address can change",
             "connection": "Connection",
             "port": "Port",
+            "portUnknown": "Not reported; it answers on {network}",
             "accessPoint": "Access point",
             "wifiName": "Wi-Fi",
             "band": "Band",

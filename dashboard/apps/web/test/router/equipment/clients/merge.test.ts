@@ -397,7 +397,10 @@ describe("the router's internet side", () => {
     });
 
     it("never calls a device on a port of the router's own a line device", () => {
-        const all = merge.mergeClients({ ...wired, hosts: [{ "mac-address": "B8:27:EB:00:00:09", "on-interface": "ether3" }] });
+        const all = merge.mergeClients({
+            ...wired,
+            hosts: [{ "mac-address": "B8:27:EB:00:00:09", "on-interface": "ether3" }]
+        });
         expect(all.find((one) => one.mac === "B8:27:EB:00:00:09")?.line).toBe(false);
     });
 
@@ -418,23 +421,59 @@ describe("the router's internet side", () => {
     });
 
     it("never says a device is online and not connected at once", () => {
-        for (const one of merge.mergeClients(wired)) expect(one.online && one.path === null).toBe(false);
+        for (const one of merge.mergeClients(wired))
+            expect(one.online && one.path === null).toBe(false);
+    });
+
+    it("keeps a saved line device hidden once it has left the ARP table", () => {
+        const all = merge.mergeClients(
+            input({
+                outside: ["ether2"],
+                known: {
+                    "B8:27:EB:00:00:09": {
+                        name: "",
+                        firstSeen: "2026-01-01T00:00:00.000Z",
+                        lastSeen: "2026-01-02T00:00:00.000Z",
+                        line: true
+                    }
+                }
+            })
+        );
+        expect(all.find((one) => one.mac === "B8:27:EB:00:00:09")).toMatchObject({
+            line: true,
+            online: false
+        });
+    });
+
+    it("places a device in no port table by its network, never as wired", () => {
+        const all = merge.mergeClients(
+            input({
+                bridges: ["bridge-lan"],
+                arp: [arp("10.77.0.5", "B8:27:EB:00:00:05", "bridge-lan")]
+            })
+        );
+        const one = all.find((client) => client.mac === "B8:27:EB:00:00:05")!;
+        expect(one.path).toEqual({ kind: "seen", interface: "bridge-lan" });
+        const wiredOnly = merge.pageClients(all, merge.clientQuerySchema.parse({ via: "wired" }));
+        expect(wiredOnly.items).toHaveLength(0);
     });
 
     it("works out the provider-facing ports from the lines, the WAN list and DHCP clients", () => {
         expect(
-            merge.outsidePorts({
-                lines: ["ether1"],
-                members: [
-                    { list: "WAN", interface: "ether2" },
-                    { list: "wan", interface: "ether5", disabled: "true" },
-                    { list: "LAN", interface: "ether3" }
-                ],
-                dhcpClients: [
-                    { interface: "ether6" },
-                    { interface: "ether7", disabled: "true" }
-                ]
-            }).sort()
+            merge
+                .outsidePorts({
+                    lines: ["ether1"],
+                    members: [
+                        { list: "WAN", interface: "ether2" },
+                        { list: "wan", interface: "ether5", disabled: "true" },
+                        { list: "LAN", interface: "ether3" }
+                    ],
+                    dhcpClients: [
+                        { interface: "ether6" },
+                        { interface: "ether7", disabled: "true" }
+                    ]
+                })
+                .sort()
         ).toEqual(["ether1", "ether2", "ether6"]);
     });
 });
@@ -442,13 +481,27 @@ describe("the router's internet side", () => {
 describe("a network's name", () => {
     const own = "Main network";
     const arp = [
-        { address: "10.77.0.5", "mac-address": "B8:27:EB:00:00:05", interface: "bridge-lan", status: "reachable" },
-        { address: "10.78.0.5", "mac-address": "B8:27:EB:00:00:06", interface: "vlan78", status: "reachable" }
+        {
+            address: "10.77.0.5",
+            "mac-address": "B8:27:EB:00:00:05",
+            interface: "bridge-lan",
+            status: "reachable"
+        },
+        {
+            address: "10.78.0.5",
+            "mac-address": "B8:27:EB:00:00:06",
+            interface: "vlan78",
+            status: "reachable"
+        }
     ];
 
     it("names the router's own bridge for people and keeps the interface beside it", () => {
         const [lan, other] = merge.mergeClients(input({ arp, bridges: ["bridge-lan"] }));
-        expect(lan!.network).toMatchObject({ id: "if:bridge-lan", name: "bridge-lan", native: true });
+        expect(lan!.network).toMatchObject({
+            id: "if:bridge-lan",
+            name: "bridge-lan",
+            native: true
+        });
         expect(networkLabel(lan!.network!, own)).toBe(own);
         expect(other!.network?.native).toBeUndefined();
         expect(networkLabel(other!.network!, own)).toBe("vlan78");

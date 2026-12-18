@@ -22,6 +22,7 @@ export function useClientRun(routerId: string, onChanged: () => void) {
     const [confirm, confirmElement] = useConfirm();
     const [busy, setBusy] = useState<string | null>(null);
     const [local, setLocal] = useState<Local>({});
+    const [target, setTarget] = useState<string | null>(null);
 
     /**
      * Applies `patch` at once; puts it back if the call fails, or answers null because
@@ -60,6 +61,11 @@ export function useClientRun(routerId: string, onChanged: () => void) {
         });
     }
 
+    /** `client` with what was just asked for it on top, when the last change was to it. */
+    function shown(client: Client): Client {
+        return target === client.mac ? { ...client, ...local } : client;
+    }
+
     async function block(client: Client) {
         const yes = client.self
             ? await confirmSelf(client, t("devices.self.blockBody"))
@@ -69,8 +75,9 @@ export function useClientRun(routerId: string, onChanged: () => void) {
                   confirmLabel: t("devices.actions.block"),
                   danger: true
               });
-        if (yes)
-            await run(
+        if (!yes) return;
+        setTarget(client.mac);
+        await run(
                 "block",
                 { blocked: true },
                 () =>
@@ -85,6 +92,7 @@ export function useClientRun(routerId: string, onChanged: () => void) {
     }
 
     async function unblock(client: Client) {
+        setTarget(client.mac);
         await run(
             "block",
             { blocked: false },
@@ -96,6 +104,7 @@ export function useClientRun(routerId: string, onChanged: () => void) {
     async function fix(client: Client, fixed: boolean) {
         const send = (allowFiltering: boolean) =>
             actions.fixedClientAction({ routerId, mac: client.mac, fixed, allowFiltering });
+        setTarget(client.mac);
         await run(
             "fixed",
             { fixed },
@@ -117,6 +126,7 @@ export function useClientRun(routerId: string, onChanged: () => void) {
         busy,
         local,
         setLocal,
+        shown,
         run,
         confirm,
         confirmElement,
