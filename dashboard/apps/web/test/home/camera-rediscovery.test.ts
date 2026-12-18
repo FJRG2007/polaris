@@ -127,7 +127,7 @@ function camera(overrides: Partial<CameraRow> = {}): CameraRow {
         installedAppId: "install",
         reachVia: "direct",
         offlineSince: null,
-        address: "192.168.1.20",
+        address: "192.168.50.20",
         hardwareAddress: null,
         vendor: "tapo",
         power: "mains",
@@ -151,16 +151,16 @@ beforeEach(() => {
 describe("camera rediscovery by hardware address", () => {
     it("records the MAC of a camera that answers and has none (retroactive)", async () => {
         cameras = [camera()];
-        answeringAt.set("door", "192.168.1.20");
-        neighbours.set("192.168.1.20", MAC);
+        answeringAt.set("door", "192.168.50.20");
+        neighbours.set("192.168.50.20", MAC);
         await sweepCameraReachability();
         expect(cameras[0]!.hardwareAddress).toBe(MAC);
     });
 
     it("does not rewrite a MAC that still answers at the stored address", async () => {
         cameras = [camera({ hardwareAddress: MAC })];
-        answeringAt.set("door", "192.168.1.20");
-        neighbours.set("192.168.1.20", MAC);
+        answeringAt.set("door", "192.168.50.20");
+        neighbours.set("192.168.50.20", MAC);
         await sweepCameraReachability();
         expect(cameras[0]!.hardwareAddress).toBe(MAC);
         expect(updates.mock.calls.some(([args]) => "hardwareAddress" in args.data)).toBe(false);
@@ -168,8 +168,8 @@ describe("camera rediscovery by hardware address", () => {
 
     it("takes the MAC of a different unit now answering at the stored address", async () => {
         cameras = [camera({ hardwareAddress: MAC })];
-        answeringAt.set("door", "192.168.1.20");
-        neighbours.set("192.168.1.20", "FF:FF:FF:FF:FF:FF");
+        answeringAt.set("door", "192.168.50.20");
+        neighbours.set("192.168.50.20", "FF:FF:FF:FF:FF:FF");
         await sweepCameraReachability();
         expect(cameras[0]!.hardwareAddress).toBe("FF:FF:FF:FF:FF:FF");
         expect(talkEnded).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe("camera rediscovery by hardware address", () => {
         neighbours.set("10.0.0.7", MAC);
         const sweep = await sweepCameraReachability();
         expect(cameras[0]!.address).toBe("10.0.0.7");
-        expect(located).toHaveBeenCalledWith(MAC, "192.168.1.20");
+        expect(located).toHaveBeenCalledWith(MAC, "192.168.50.20");
         expect(published).toHaveBeenCalledWith("door", "10.0.0.7");
         expect(talkEnded).toHaveBeenCalledWith("door");
         expect(cameras[0]!.offlineSince).toBeNull();
@@ -194,7 +194,7 @@ describe("camera rediscovery by hardware address", () => {
         neighbours.set("10.0.0.7", MAC);
         await sweepCameraReachability();
         const row = cameras[0] as CameraRow & { addressMovedFrom?: string; addressMovedAt?: Date };
-        expect(row.addressMovedFrom).toBe("192.168.1.20");
+        expect(row.addressMovedFrom).toBe("192.168.50.20");
         expect(row.addressMovedAt).toBeInstanceOf(Date);
     });
 
@@ -203,7 +203,7 @@ describe("camera rediscovery by hardware address", () => {
         // The MAC is seen at 10.0.0.7, but nothing is listening there.
         neighbours.set("10.0.0.7", MAC);
         await sweepCameraReachability();
-        expect(cameras[0]!.address).toBe("192.168.1.20");
+        expect(cameras[0]!.address).toBe("192.168.50.20");
         expect(published).not.toHaveBeenCalled();
     });
 
@@ -217,7 +217,7 @@ describe("camera rediscovery by hardware address", () => {
     it("starts the outage clock when the MAC is nowhere", async () => {
         cameras = [camera({ hardwareAddress: MAC })];
         await sweepCameraReachability();
-        expect(cameras[0]!.address).toBe("192.168.1.20");
+        expect(cameras[0]!.address).toBe("192.168.50.20");
         expect(published).not.toHaveBeenCalled();
         expect(cameras[0]!.offlineSince).toBeInstanceOf(Date);
     });
@@ -230,6 +230,6 @@ describe("camera rediscovery by hardware address", () => {
         neighbours.set("10.0.0.7", MAC);
         await sweepCameraReachability();
         expect(located).not.toHaveBeenCalled();
-        expect(cameras.map((row) => row.address)).toEqual(["192.168.1.20", "door-cam.local"]);
+        expect(cameras.map((row) => row.address)).toEqual(["192.168.50.20", "door-cam.local"]);
     });
 });

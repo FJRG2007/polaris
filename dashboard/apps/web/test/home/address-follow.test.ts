@@ -44,36 +44,36 @@ describe("picking the new address", () => {
 
     it("takes the address its MAC answers on, in another spelling", () => {
         expect(
-            pickNewAddress("192.168.1.20", MAC, [seen("10.77.0.102", true, "aabbcc001122")])
-        ).toBe("10.77.0.102");
+            pickNewAddress("192.168.50.20", MAC, [seen("10.20.0.102", true, "aabbcc001122")])
+        ).toBe("10.20.0.102");
     });
 
     it("leaves it alone when the MAC is unknown", () => {
-        expect(pickNewAddress("192.168.1.20", null, [seen("10.77.0.102")])).toBeNull();
-        expect(pickNewAddress("192.168.1.20", "nonsense", [seen("10.77.0.102")])).toBeNull();
+        expect(pickNewAddress("192.168.50.20", null, [seen("10.20.0.102")])).toBeNull();
+        expect(pickNewAddress("192.168.50.20", "nonsense", [seen("10.20.0.102")])).toBeNull();
     });
 
     it("never answers with the address it already has", () => {
-        expect(pickNewAddress("10.77.0.102", MAC, [seen(" 10.77.0.102 ")])).toBeNull();
+        expect(pickNewAddress("10.20.0.102", MAC, [seen(" 10.20.0.102 ")])).toBeNull();
     });
 
     it("ignores an address that does not answer or carries another MAC", () => {
-        expect(pickNewAddress("192.168.1.20", MAC, [seen("10.77.0.5", false)])).toBeNull();
+        expect(pickNewAddress("192.168.50.20", MAC, [seen("10.20.0.5", false)])).toBeNull();
         expect(
-            pickNewAddress("192.168.1.20", MAC, [seen("10.77.0.5", true, "AA:BB:CC:00:11:23")])
+            pickNewAddress("192.168.50.20", MAC, [seen("10.20.0.5", true, "AA:BB:CC:00:11:23")])
         ).toBeNull();
     });
 
     it("takes only IPv4 addresses, and the first good one in the order given", () => {
         expect(
-            pickNewAddress("192.168.1.20", MAC, [
+            pickNewAddress("192.168.50.20", MAC, [
                 seen("fe80::1"),
                 seen("camera.local"),
-                seen("10.77.0.9", false),
-                seen("10.77.0.10"),
-                seen("10.77.0.11")
+                seen("10.20.0.9", false),
+                seen("10.20.0.10"),
+                seen("10.20.0.11")
             ])
-        ).toBe("10.77.0.10");
+        ).toBe("10.20.0.10");
     });
 });
 

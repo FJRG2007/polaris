@@ -39,23 +39,23 @@ afterEach(() => {
 
 const camera = {
     id: "cam",
-    address: "192.168.1.20",
+    address: "192.168.50.20",
     addressMovedFrom: null as string | null,
     addressMovedAt: null as string | null
 };
 
 describe("a camera whose MAC answers on the new VLAN", () => {
     it("offers the new address in one click", async () => {
-        hint = { state: "moved", address: "10.77.0.102", mac: "AA:BB:CC:00:11:22" };
+        hint = { state: "moved", address: "10.20.0.102", mac: "AA:BB:CC:00:11:22" };
         const onUse = vi.fn();
 
         render(<AddressFollowNotice camera={camera} typed={camera.address} onUse={onUse} />);
         await painted();
 
-        const button = screen.getByText("Use 10.77.0.102 (found by its MAC)");
+        const button = screen.getByText("Use 10.20.0.102 (found by its MAC)");
         expect(button).toBeDefined();
         button.click();
-        expect(onUse).toHaveBeenCalledWith("10.77.0.102");
+        expect(onUse).toHaveBeenCalledWith("10.20.0.102");
     });
 });
 
@@ -63,7 +63,7 @@ describe("a camera with no MAC on file yet", () => {
     it("lists what 'Find it' turns up on the reached networks", async () => {
         hint = { state: "missing", mac: false };
         found = [
-            { address: "10.77.0.102", mac: "AA:BB:CC:00:11:22", vendor: "Tapo", network: "PLR_IOT" }
+            { address: "10.20.0.102", mac: "AA:BB:CC:00:11:22", vendor: "Tapo", network: "IOT_NET" }
         ];
         const onUse = vi.fn();
 
@@ -77,8 +77,8 @@ describe("a camera with no MAC on file yet", () => {
             await Promise.resolve();
         });
 
-        expect(screen.getByText("10.77.0.102")).toBeDefined();
-        expect(screen.getByText(/PLR_IOT/)).toBeDefined();
+        expect(screen.getByText("10.20.0.102")).toBeDefined();
+        expect(screen.getByText(/IOT_NET/)).toBeDefined();
         // Reviewer-visible evidence of the actual markup the browser draws.
         console.log("RENDERED_ADDRESS_FOLLOW_HTML_START");
         console.log(container.innerHTML);
@@ -91,8 +91,8 @@ describe("a camera already relocated", () => {
         hint = { state: "ok" };
         const moved = {
             ...camera,
-            address: "10.77.0.102",
-            addressMovedFrom: "192.168.1.20",
+            address: "10.20.0.102",
+            addressMovedFrom: "192.168.50.20",
             addressMovedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
         };
 

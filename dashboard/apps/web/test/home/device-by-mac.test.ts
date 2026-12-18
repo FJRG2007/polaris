@@ -238,15 +238,15 @@ describe("a driver given an IP is followed by the MAC it answered as", () => {
 
         // A new VLAN: the old address is silent, the same MAC answers elsewhere.
         answering.clear();
-        answering.add("10.77.0.102");
+        answering.add("10.20.0.102");
         table.delete("10.0.1.40");
-        table.set("10.77.0.102", "c8:f7:42:1a:2b:3c");
+        table.set("10.20.0.102", "c8:f7:42:1a:2b:3c");
         await expect(driver.list(stored)).resolves.toEqual([]);
-        expect(handed.at(-1)).toBe("10.77.0.102");
+        expect(handed.at(-1)).toBe("10.20.0.102");
 
         // The next renew writes the move down, keeping the MAC.
         await expect(driver.renew!(stored)).resolves.toEqual({
-            host: "10.77.0.102",
+            host: "10.20.0.102",
             "host@mac": MAC
         });
     });

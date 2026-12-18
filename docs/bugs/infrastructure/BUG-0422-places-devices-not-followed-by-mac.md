@@ -11,8 +11,8 @@
 
 ## Seen
 
-The owner moved his cameras from the old network (192.168.1.x) to a new VLAN
-created with the Router app (10.77.0.0/24). In Places > Cameras every camera kept
+The owner moved his cameras from the old network (192.168.50.x) to a new VLAN
+created with the Router app (10.20.0.0/24). In Places > Cameras every camera kept
 its old fixed IP, read "Not answering", and he had to ask which IP to type.
 Polaris already knew each device's MAC from the router's client list.
 
