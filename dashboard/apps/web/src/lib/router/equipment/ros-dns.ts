@@ -1,0 +1,385 @@
+/**
+ * A RouterOS router's DNS: its upstream servers and cache, the static entries it
+ * answers itself, DNS over HTTPS, and the rules that send every device's DNS
+ * through it. Pure: what the router replied becomes typed values, and what a
+ * person typed becomes the fields the router is told. No request is made here.
+ *
+ * Every value in a RouterOS reply is a string (`"true"`, `"2048KiB"`, `"1d"`).
+ */
+
+import { z } from "zod";
+import type { RosRecord } from "./routeros";
+import { durationSeconds } from "./firewall-time";
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+
+/** A full or `::`-shortened IPv6 address, without a zone or a prefix. */
+export function isIpv6(value: string): boolean {
+    if (!/^[0-9a-f:]{2,39}$/i.test(value) || !value.includes(":")) return false;
+    const halves = value.split("::");
+    if (halves.length > 2) return false;
+    const groups = halves.flatMap((half) => (half === "" ? [] : half.split(":")));
+    if (!groups.every((group) => /^[0-9a-f]{1,4}$/i.test(group))) return false;
+    return halves.length === 2 ? groups.length < 8 : groups.length === 8;
+}
+
+export const isIpv4 = (value: string) => IPV4.test(value);
+
+const ipAddress = z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine((value) => isIpv4(value) || isIpv6(value), "badAddress");
+
+const HOST_LABEL = "[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?";
+const HOSTNAME = new RegExp(`^(${HOST_LABEL}\\.)*${HOST_LABEL}$`);
+
+/** A DNS name as typed: trimmed, lowercase, no trailing dot, labels of up to 63 characters. */
+export const hostname = z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((value) => value.replace(/\.$/, ""))
+    .refine((value) => value.length >= 1 && value.length <= 253 && HOSTNAME.test(value), "badName");
+
+/** The longest a record or the cache keeps an answer: RouterOS stops at one week. */
+export const MAX_TTL = 604_800;
+export const DEFAULT_TTL = 86_400;
+export const CACHE_KIB = { min: 512, max: 1_048_576, default: 2048 } as const;
+export const MAX_SERVERS = 8;
+export const MAX_STATIC = 500;
+/** Cache rows one page of the viewer carries. */
+export const CACHE_PAGE = 100;
+
+const ttl = z.number().int("badTtl").min(1, "badTtl").max(MAX_TTL, "badTtl");
+
+/* ----------------------------------------------------------------- settings */
+
+export const DOH_PRESETS = {
+    cloudflare: "https://cloudflare-dns.com/dns-query",
+    google: "https://dns.google/dns-query",
+    quad9: "https://dns.quad9.net/dns-query"
+} as const;
+export type DohPreset = keyof typeof DOH_PRESETS;
+
+/** An HTTPS URL to a resolver's host: no credentials, no query, no fragment. */
+export const dohUrl = z
+    .string()
+    .trim()
+    .max(200, "badUrl")
+    .refine((value) => {
+        try {
+            const url = new URL(value);
+            return (
+                url.protocol === "https:" &&
+                url.username === "" &&
+                url.password === "" &&
+                url.search === "" &&
+                url.hash === "" &&
+                (HOSTNAME.test(url.hostname) || isIpv4(url.hostname))
+            );
+        } catch {
+            return false;
+        }
+    }, "badUrl");
+
+export const dohSchema = z.discriminatedUnion("provider", [
+    z.object({ provider: z.literal("off") }),
+    z.object({ provider: z.enum(["cloudflare", "google", "quad9"]) }),
+    z.object({ provider: z.literal("custom"), url: dohUrl })
+]);
+export type DohChoice = z.infer<typeof dohSchema>;
+
+export const dnsSettingsSchema = z.object({
+    routerId: z.string().uuid(),
+    servers: z.array(ipAddress).max(MAX_SERVERS, "tooMany"),
+    allowRemote: z.boolean(),
+    cacheKiB: z.number().int("badCache").min(CACHE_KIB.min, "badCache").max(CACHE_KIB.max, "badCache"),
+    cacheMaxTtl: ttl,
+    doh: dohSchema
+});
+export type DnsSettingsInput = z.infer<typeof dnsSettingsSchema>;
+
+export interface DnsSettings {
+    readonly servers: string[];
+    /** Servers the router learned from its internet line: shown, never written. */
+    readonly dynamicServers: string[];
+    readonly allowRemote: boolean;
+    readonly cacheKiB: number;
+    readonly cacheUsedKiB: number | null;
+    readonly cacheMaxTtl: number;
+    readonly doh: DohChoice;
+    readonly verifyDoh: boolean;
+}
+
+const bool = (value: string | undefined) => value === "true" || value === "yes";
+
+function list(value: string | undefined): string[] {
+    return (value ?? "")
+        .split(",")
+        .map((one) => one.trim())
+        .filter(Boolean);
+}
+
+function kib(value: string | undefined): number | null {
+    const match = /^(\d+)\s*(KiB|MiB|GiB)?$/.exec((value ?? "").trim());
+    if (!match) return null;
+    const scale = match[2] === "GiB" ? 1_048_576 : match[2] === "MiB" ? 1024 : 1;
+    return Number(match[1]) * scale;
+}
+
+export function dohChoiceOf(url: string | undefined): DohChoice {
+    const value = (url ?? "").trim();
+    if (value === "") return { provider: "off" };
+    for (const [provider, preset] of Object.entries(DOH_PRESETS))
+        if (preset === value) return { provider: provider as DohPreset };
+    return { provider: "custom", url: value };
+}
+
+export function readDnsSettings(record: RosRecord): DnsSettings {
+    return {
+        servers: list(record.servers),
+        dynamicServers: list(record["dynamic-servers"]),
+        allowRemote: bool(record["allow-remote-requests"]),
+        cacheKiB: kib(record["cache-size"]) ?? CACHE_KIB.default,
+        cacheUsedKiB: kib(record["cache-used"]),
+        cacheMaxTtl: durationSeconds(record["cache-max-ttl"]) ?? MAX_TTL,
+        doh: dohChoiceOf(record["use-doh-server"]),
+        verifyDoh: record["verify-doh-cert"] === undefined ? true : bool(record["verify-doh-cert"])
+    };
+}
+
+/** The `/ip/dns/set` fields. The certificate check is on whenever DoH is: it is not a choice. */
+export function dnsSettingsFields(input: DnsSettingsInput): Record<string, string> {
+    const doh = input.doh;
+    return {
+        servers: input.servers.join(","),
+        "allow-remote-requests": input.allowRemote ? "yes" : "no",
+        "cache-size": `${input.cacheKiB}KiB`,
+        "cache-max-ttl": `${input.cacheMaxTtl}s`,
+        "use-doh-server":
+            doh.provider === "off"
+                ? ""
+                : doh.provider === "custom"
+                  ? doh.url
+                  : DOH_PRESETS[doh.provider],
+        "verify-doh-cert": "yes"
+    };
+}
+
+/** Whether a `/certificate` listing holds an authority the router trusts. */
+export function hasTrustedAuthorities(certificates: readonly RosRecord[]): boolean {
+    return certificates.some((one) => bool(one.trusted) && !bool(one["private-key"]));
+}
+
+/* ----------------------------------------------------------- static entries */
+
+export const STATIC_TYPES = ["A", "AAAA", "CNAME"] as const;
+export type StaticType = (typeof STATIC_TYPES)[number];
+
+const entryBase = { routerId: z.string().uuid(), ttl: ttl.default(DEFAULT_TTL), comment: z.string().trim().max(64, "tooLong").regex(/^[^\p{Cc}]*$/u, "badText").default("") };
+
+export const staticEntrySchema = z.discriminatedUnion("type", [
+    z.object({
+        ...entryBase,
+        type: z.literal("A"),
+        name: hostname,
+        address: z.string().trim().refine(isIpv4, "badAddress")
+    }),
+    z.object({
+        ...entryBase,
+        type: z.literal("AAAA"),
+        name: hostname,
+        address: z.string().trim().toLowerCase().refine(isIpv6, "badAddress")
+    }),
+    z.object({ ...entryBase, type: z.literal("CNAME"), name: hostname, cname: hostname })
+]);
+export type StaticEntryInput = z.infer<typeof staticEntrySchema>;
+
+export interface StaticEntry {
+    readonly id: string;
+    readonly name: string;
+    /** A, AAAA, CNAME, or the router's own word for anything else (MX, TXT, FWD, regexp). */
+    readonly type: string;
+    /** The address, or the target of a CNAME; empty for kinds this screen does not edit. */
+    readonly value: string;
+    readonly ttl: number | null;
+    readonly disabled: boolean;
+    readonly comment: string;
+    /** A record the screen can change: one of the three kinds, written by a person. */
+    readonly editable: boolean;
+}
+
+export function readStaticEntry(record: RosRecord): StaticEntry | null {
+    const id = record[".id"];
+    if (!id) return null;
+    const regexp = (record.regexp ?? "") !== "";
+    const type = regexp
+        ? "regexp"
+        : (record.type ??
+          (record.cname ? "CNAME" : (record.address ?? "").includes(":") ? "AAAA" : "A"));
+    const plain = (STATIC_TYPES as readonly string[]).includes(type);
+    return {
+        id,
+        name: record.name ?? record.regexp ?? "",
+        type,
+        value: type === "CNAME" ? (record.cname ?? "") : (record.address ?? ""),
+        ttl: durationSeconds(record.ttl),
+        disabled: bool(record.disabled),
+        comment: record.comment ?? "",
+        editable: plain && !bool(record.dynamic)
+    };
+}
+
+export function readStaticEntries(records: readonly RosRecord[]): StaticEntry[] {
+    return records
+        .flatMap((one) => readStaticEntry(one) ?? [])
+        .sort((a, b) => a.name.localeCompare(b.name) || a.type.localeCompare(b.type));
+}
+
+/** The fields of a static entry as the router takes them. */
+export function staticFields(input: StaticEntryInput): Record<string, string> {
+    return {
+        name: input.name,
+        type: input.type,
+        ttl: `${input.ttl}s`,
+        comment: input.comment,
+        ...(input.type === "CNAME" ? { cname: input.cname } : { address: input.address })
+    };
+}
+
+/* -------------------------------------------------------------------- cache */
+
+export interface CacheRow {
+    readonly name: string;
+    readonly type: string;
+    readonly data: string;
+    readonly ttl: number | null;
+}
+
+export interface CachePage {
+    readonly rows: CacheRow[];
+    /** Rows in the whole cache, and in the part that matches the search. */
+    readonly total: number;
+    readonly matching: number;
+}
+
+export function pageCache(records: readonly RosRecord[], search: string): CachePage {
+    const rows = records.map<CacheRow>((one) => ({
+        name: one.name ?? "",
+        type: one.type ?? "",
+        data: one.data ?? "",
+        ttl: durationSeconds(one.ttl)
+    }));
+    const needle = search.trim().toLowerCase();
+    const found = needle
+        ? rows.filter((row) => `${row.name} ${row.data}`.toLowerCase().includes(needle))
+        : rows;
+    return {
+        rows: found
+            .sort((a, b) => a.name.localeCompare(b.name) || a.type.localeCompare(b.type))
+            .slice(0, CACHE_PAGE),
+        total: rows.length,
+        matching: found.length
+    };
+}
+
+export const cacheQuerySchema = z.object({
+    routerId: z.string().uuid(),
+    search: z.string().trim().max(100).default("")
+});
+
+/* ------------------------------------------------------------ forcing DNS */
+
+export interface LanNetwork {
+    readonly id: string;
+    readonly name: string;
+    readonly cidr: string;
+    /** The router's own address on this network: where the DNS is sent. */
+    readonly gateway: string;
+}
+
+export const FORCE_PREFIX = "polaris:dns-force:";
+const FORCE_COMMENT = /^polaris:dns-force:([a-z0-9-]+):(udp|tcp)$/;
+
+/** The networks a router has, from the ones Polaris plans or else from its DHCP servers. */
+export function lanNetworks(
+    planned: readonly LanNetwork[],
+    dhcpNetworks: readonly RosRecord[]
+): LanNetwork[] {
+    if (planned.length > 0) return [...planned];
+    return dhcpNetworks.flatMap((one) => {
+        const cidr = one.address ?? "";
+        const gateway = one.gateway ?? "";
+        if (!/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(cidr) || !isIpv4(gateway)) return [];
+        return [{ id: cidr.replace(/[./]/g, "-"), name: cidr, cidr, gateway }];
+    });
+}
+
+/** The two NAT rules (udp and tcp) that send a network's port 53 to the router. */
+export function forceRules(networks: readonly LanNetwork[]): Record<string, string>[] {
+    return networks.flatMap((net) =>
+        (["udp", "tcp"] as const).map((protocol) => ({
+            chain: "dstnat",
+            action: "dst-nat",
+            protocol,
+            "dst-port": "53",
+            "src-address": net.cidr,
+            "dst-address": `!${net.gateway}`,
+            "to-addresses": net.gateway,
+            "to-ports": "53",
+            comment: `${FORCE_PREFIX}${net.id}:${protocol}`
+        }))
+    );
+}
+
+/** The networks whose DNS is forced, from the router's NAT rules. */
+export function forcedNetworkIds(nat: readonly RosRecord[]): string[] {
+    const ids = new Set<string>();
+    for (const rule of nat) {
+        const match = FORCE_COMMENT.exec(rule.comment ?? "");
+        if (match && !bool(rule.disabled)) ids.add(match[1]!);
+    }
+    return [...ids];
+}
+
+const SAME = ["chain", "action", "protocol", "dst-port", "src-address", "dst-address", "to-addresses", "to-ports"] as const;
+
+/**
+ * What to add and remove so the router's forcing rules are exactly `wanted`: a
+ * rule that is there and unchanged stays, so applying twice changes nothing.
+ */
+export function planForce(
+    existing: readonly RosRecord[],
+    wanted: readonly Record<string, string>[]
+): { add: Record<string, string>[]; remove: string[] } {
+    const mine = existing.filter((one) => (one.comment ?? "").startsWith(FORCE_PREFIX));
+    const have = new Map<string, RosRecord>();
+    const remove: string[] = [];
+    for (const rule of mine) {
+        const key = rule.comment!;
+        if (have.has(key) || !FORCE_COMMENT.test(key) || !rule[".id"]) {
+            if (rule[".id"]) remove.push(rule[".id"]);
+            continue;
+        }
+        have.set(key, rule);
+    }
+    const keep = new Set<string>();
+    const add: Record<string, string>[] = [];
+    for (const rule of wanted) {
+        const found = have.get(rule.comment!);
+        if (found && !bool(found.disabled) && SAME.every((field) => found[field] === rule[field]))
+            keep.add(rule.comment!);
+        else add.push(rule);
+    }
+    for (const [key, rule] of have) if (!keep.has(key)) remove.push(rule[".id"]!);
+    return { add, remove };
+}
+
+export const forceSchema = z.object({
+    routerId: z.string().uuid(),
+    enabled: z.boolean(),
+    /** Empty means every network. */
+    networkIds: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).max(64).default([])
+});
+export type ForceInput = z.infer<typeof forceSchema>;
