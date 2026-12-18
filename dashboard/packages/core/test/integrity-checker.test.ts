@@ -17,7 +17,8 @@ const MANIFEST = {
 function fetcher(answers: Record<string, Response | Error>) {
     return vi.fn(async (url: string) => {
         const answer = Object.entries(answers).find(([key]) => url.endsWith(key))?.[1];
-        if (!answer) return new Response("", { status: 404 });
+        // A file the server serves right now: the bytes that hash to B, unless a test says otherwise.
+        if (!answer) return url.endsWith(".js") ? new Response("b", { headers: { "content-type": "application/javascript" } }) : new Response("", { status: 404 });
         if (answer instanceof Error) throw answer;
         return answer.clone();
     });
@@ -242,4 +243,36 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
         await memory.write(ORIGIN, builds);
         return memory;
     }
+
+    describe("a fresh look before any changed verdict (BUG-0421)", () => {
+        const path = "/_next/static/chunks/a.js";
+        const js = (body: string) => new Response(body, { headers: { "content-type": "application/javascript" } });
+        const base = () => ({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: json(MANIFEST) });
+        const files = [{ path, digest: B }];
+
+        it("is verified when the stale bytes were the cache's and the fresh ones are right", async () => {
+            const fetch = fetcher({ ...base(), [path]: js("a") });
+            const verdict = await createIntegrityChecker(fetch).check(ORIGIN, files);
+            expect(verdict).toEqual({ kind: "verified", build: STAMP, checked: 1 });
+            const call = fetch.mock.calls.find(([url]) => url.endsWith(path));
+            expect((call?.[1] as RequestInit).cache).toBe("no-store");
+        });
+
+        it("is still changed when a fresh, valid file differs", async () => {
+            const verdict = await createIntegrityChecker(fetcher({ ...base(), [path]: js("tampered") })).check(ORIGIN, files);
+            expect(verdict).toEqual({ kind: "changed", build: STAMP, paths: [path] });
+        });
+
+        it("is not changed when the fresh answer is HTML with a 200", async () => {
+            const html = new Response("<html></html>", { headers: { "content-type": "text/html" } });
+            const verdict = await createIntegrityChecker(fetcher({ ...base(), [path]: html })).check(ORIGIN, files);
+            expect(verdict).toEqual({ kind: "unverifiable", reason: "fetch-failed" });
+        });
+
+        it("is not changed when the fresh fetch fails or answers 5xx during a restart", async () => {
+            expect((await createIntegrityChecker(fetcher({ ...base(), [path]: new Error("reset") })).check(ORIGIN, files)).kind).toBe("unverifiable");
+            const down = new Response("bad gateway", { status: 502, headers: { "content-type": "application/javascript" } });
+            expect((await createIntegrityChecker(fetcher({ ...base(), [path]: down })).check(ORIGIN, files)).kind).toBe("unverifiable");
+        });
+    });
 });

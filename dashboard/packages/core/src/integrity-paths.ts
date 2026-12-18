@@ -62,3 +62,39 @@ export async function sriDigest(bytes: ArrayBuffer | Uint8Array): Promise<string
     for (const byte of hash) binary += String.fromCharCode(byte);
     return `sha256-${btoa(binary)}`;
 }
+
+/** The content type each checked extension is served as. */
+const CODE_TYPES: Record<string, RegExp> = {
+    ".js": /^(?:text|application)\/(?:x-)?(?:java|ecma)script\b/i,
+    ".mjs": /^(?:text|application)\/(?:x-)?(?:java|ecma)script\b/i,
+    ".css": /^text\/css\b/i,
+    ".wasm": /^application\/wasm\b/i
+};
+
+/**
+ * Whether a response really is the file `path` names: a 200 whose content type
+ * is the extension's, never an HTML page. An edge or fallback page answering
+ * 200 while the server restarts, or a body cut short, is not the file and must
+ * never be hashed as if it were (docs/bugs/BUG-0421).
+ */
+export function isCodeResponse(path: string, response: Response): boolean {
+    if (response.status !== 200) return false;
+    const extension = CODE_EXTENSIONS.find((candidate) => path.endsWith(candidate));
+    const type = response.headers.get("content-type") ?? "";
+    if (!extension || !CODE_TYPES[extension]?.test(type)) return false;
+    return true;
+}
+
+/**
+ * The digest of a fetched file, or "" when the response is not that file (see
+ * {@link isCodeResponse}) or its body was cut short. "" means not checked,
+ * never changed.
+ */
+export async function responseDigest(path: string, response: Response): Promise<string> {
+    if (!isCodeResponse(path, response)) return "";
+    const bytes = await response.arrayBuffer();
+    const declared = Number(response.headers.get("content-length"));
+    // Only comparable when the body was not decoded on the way (a compressed one is longer on the wire).
+    if (!response.headers.get("content-encoding") && Number.isFinite(declared) && declared > 0 && declared !== bytes.byteLength) return "";
+    return sriDigest(bytes);
+}

@@ -13,9 +13,9 @@
  */
 
 import { z } from "zod";
-import type { CheckedFile } from "./integrity-paths";
+import { responseDigest, servedPath, type CheckedFile } from "./integrity-paths";
 
-export { CODE_EXTENSIONS, checkedPath, servedPath, sriDigest, type CheckedFile } from "./integrity-paths";
+export { CODE_EXTENSIONS, checkedPath, isCodeResponse, responseDigest, servedPath, sriDigest, type CheckedFile } from "./integrity-paths";
 
 /** Where CI publishes the manifests (`.github/workflows/dashboard-publish.yml`). */
 export const MANIFEST_BASE = "https://raw.githubusercontent.com/FJRG2007/polaris/integrity/manifests/";
@@ -38,7 +38,7 @@ export type IntegrityManifest = z.infer<typeof integrityManifestSchema>;
 export type IntegrityVerdict =
     | { readonly kind: "verified"; readonly build: string; readonly checked: number }
     | { readonly kind: "changed"; readonly build: string; readonly paths: readonly string[] }
-    | { readonly kind: "unverifiable"; readonly reason: "no-stamp" | "no-manifest" | "nothing-loaded" };
+    | { readonly kind: "unverifiable"; readonly reason: "no-stamp" | "no-manifest" | "nothing-loaded" | "fetch-failed" };
 
 /**
  * What a checker answers for a page. Besides a verdict on its code, "outdated":
@@ -286,10 +286,7 @@ export function createIntegrityChecker(
         }
         return from ? { kind: "outdated", build: from, current: verdict.build, checked: files.length } : verdict;
     };
-    return {
-        stamp,
-        manifest,
-        async check(origin, files, pageBuild) {
+    const run = async (origin: string, files: readonly CheckedFile[], pageBuild?: unknown): Promise<PageVerdict> => {
             const current = await stamp(origin).catch(() => null);
             const recent = await recentBuilds(origin, current);
             const own = readStamp(pageBuild);
@@ -313,6 +310,40 @@ export function createIntegrityChecker(
             if (!current) return judge(null, null, files);
             const currentManifest = await manifest(current).catch(() => null);
             return acrossBuilds(judge(current, currentManifest, files), currentManifest, files, recent);
+    };
+    /**
+     * A fresh copy of each differing file, never from a cache: the digest a page
+     * sent came from its HTTP cache, which can hold a stale body or the page an
+     * edge answered while the server restarted (docs/bugs/BUG-0421). "" when the
+     * response is not that file, null when it could not be fetched at all.
+     */
+    const fresh = async (origin: string, path: string): Promise<string | null> => {
+        try {
+            const response = await fetcher(`${origin}${servedPath(path)}`, {
+                credentials: "omit",
+                cache: "no-store",
+                signal: AbortSignal.timeout(TIMEOUT_MS)
+            });
+            return await responseDigest(path, response);
+        } catch {
+            return null;
+        }
+    };
+    return {
+        stamp,
+        manifest,
+        async check(origin, files, pageBuild) {
+            const verdict = await run(origin, files, pageBuild);
+            if (verdict.kind !== "changed") return verdict;
+            // Only files that still differ on a fresh, valid fetch count.
+            const digests = new Map<string, string>();
+            for (const path of verdict.paths) {
+                const digest = await fresh(origin, path);
+                if (!digest) return { kind: "unverifiable", reason: "fetch-failed" };
+                digests.set(path, digest);
+            }
+            const again = files.map((file) => (digests.has(file.path) ? { path: file.path, digest: digests.get(file.path) as string } : file));
+            return run(origin, again, pageBuild);
         },
         forget: () => manifests.clear()
     };

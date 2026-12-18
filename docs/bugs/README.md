@@ -412,5 +412,6 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0413](accounts-and-security/BUG-0413-session-cut-short-by-everyday-changes.md) | A session in use is signed out after everyday changes add up | accounts-and-security | Auth; Session risk | Fixed, watching | dashboard/packages/core/src/session-risk.ts | 2026-12-17 |
 | [BUG-0414](infrastructure/BUG-0414-first-wifi-refused-by-the-controller.md) | The first Wi-Fi network is refused by the controller | infrastructure | Router; UniFi; Host daemon | Fixed, watching | dashboard/apps/web/src/lib/router/equipment/network-service.ts | 2026-12-17 |
 | [BUG-0416](infrastructure/BUG-0416-places-local-scans-miss-other-networks.md) | Places local scans only looked through the server's own network | infrastructure | Places; Router legs | Fixed, watching | dashboard/apps/places/src/lib/integrations/lan-unit.ts | 2026-12-17 |
+| [BUG-0421](accounts-and-security/BUG-0421-integrity-flags-files-it-hashed-wrong.md) | Polaris desktop says the page's code was changed after a restart, though the files match | accounts-and-security | Integrity | Fixed, watching | dashboard/packages/core/src/integrity.ts | 2026-12-18 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |

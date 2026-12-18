@@ -12,7 +12,7 @@
  * neither restyle nor read the warning.
  */
 
-import { checkedPath, servedPath, sriDigest, type CheckedFile } from "./integrity-paths";
+import { checkedPath, responseDigest, servedPath, type CheckedFile } from "./integrity-paths";
 import type { IntegrityVerdict, PageVerdict } from "./integrity";
 
 /** The warning's words, in the reader's language. */
@@ -67,6 +67,8 @@ export function watchPageCode(ask: (files: CheckedFile[], build: string | null) 
         if (!reply) return;
         const verdict = reply.verdict;
         if (verdict.kind !== "unverifiable") build ??= verdict.build;
+        // A fresh fetch failed (a restart, a network): ask again with the next files.
+        else if (verdict.reason === "fetch-failed") for (const path of paths) sent.delete(path);
         if (verdict.kind === "changed") warnChanged(verdict, reply.words);
         else if (verdict.kind === "outdated") offerReload(reply.outdated);
     };
@@ -100,7 +102,7 @@ export async function hashPath(path: string): Promise<string> {
     if (!globalThis.crypto?.subtle) return "";
     try {
         const response = await fetch(servedPath(path), { cache: "force-cache", credentials: "same-origin" });
-        return response.ok ? await sriDigest(await response.arrayBuffer()) : "";
+        return await responseDigest(path, response);
     } catch {
         return "";
     }

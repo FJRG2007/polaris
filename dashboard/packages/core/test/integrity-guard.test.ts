@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { watchPageCode, type GuardReply } from "../src/integrity-guard";
+import { hashPath, watchPageCode, type GuardReply } from "../src/integrity-guard";
 import type { PageVerdict } from "../src/integrity";
 
 const OWN = "0123456789abcdef";
@@ -35,7 +35,7 @@ afterEach(() => {
 describe("page code watcher", () => {
     // Every test, not only the first: `afterEach` takes the stubs away.
     beforeEach(() => {
-        vi.stubGlobal("fetch", async () => new Response("code"));
+        vi.stubGlobal("fetch", async () => new Response("code", { headers: { "content-type": "application/javascript" } }));
     });
 
     it("names the build the document says served it", async () => {
@@ -86,5 +86,18 @@ describe("page code watcher", () => {
         observers[0]?.();
         await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2), { timeout: 2_000 });
         expect(ask.mock.calls[1]?.[1]).toBe(CURRENT);
+    });
+});
+
+describe("hashPath", () => {
+    it("hashes only a response that is really that file", async () => {
+        vi.stubGlobal("fetch", async () => new Response("<html></html>", { headers: { "content-type": "text/html" } }));
+        expect(await hashPath("/_next/static/chunks/a.js")).toBe("");
+        vi.stubGlobal("fetch", async () => new Response("x", { status: 503, headers: { "content-type": "application/javascript" } }));
+        expect(await hashPath("/_next/static/chunks/a.js")).toBe("");
+        vi.stubGlobal("fetch", async () => new Response("x", { headers: { "content-type": "application/javascript" } }));
+        expect(await hashPath("/_next/static/chunks/a.js")).toMatch(/^sha256-/);
+        vi.stubGlobal("fetch", async () => new Response("x", { headers: { "content-type": "text/css" } }));
+        expect(await hashPath("/_next/static/css/a.css")).toMatch(/^sha256-/);
     });
 });
