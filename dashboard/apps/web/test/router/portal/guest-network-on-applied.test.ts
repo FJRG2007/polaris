@@ -16,10 +16,10 @@ const ROUTER_ID = "0b8f2b1e-6a31-4d1f-a0a4-5d6f9d3b7c11";
 
 const main = {
     id: "main1",
-    name: "PLR_MAIN",
+    name: "Home LAN",
     vlan: 30,
-    cidr: "10.30.30.0/24",
-    gateway: "10.30.30.1",
+    cidr: "10.20.30.0/24",
+    gateway: "10.20.30.1",
     dhcp: true,
     role: "trusted",
     internet: true,
@@ -30,10 +30,10 @@ const main = {
 };
 const iot = {
     id: "iot1",
-    name: "PLR_IOT",
+    name: "Smart Home",
     vlan: 10,
-    cidr: "10.77.0.0/24",
-    gateway: "10.77.0.1",
+    cidr: "10.40.0.0/24",
+    gateway: "10.40.0.1",
     dhcp: true,
     role: "iot",
     internet: true,
@@ -43,7 +43,7 @@ const iot = {
 };
 const guest = {
     id: "guest1",
-    name: "PLR_GUEST",
+    name: "Guests",
     vlan: 20,
     cidr: "10.88.0.0/24",
     gateway: "10.88.0.1",
@@ -154,7 +154,7 @@ function recordsOf(menus: Map<string, Stored[]>, network: string) {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("adding PLR_GUEST (portal) on top of an applied PLR_MAIN and PLR_IOT", () => {
+describe("adding Guests (portal) on top of an applied home and smart-home network", () => {
     it("makes the portal directory before writing a page into it", async () => {
         const store = recordStore();
         const first = strictRouter(store);
