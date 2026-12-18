@@ -36,6 +36,7 @@ import { PETKIT_CLOUD, petkitCloudDriver } from "./drivers/petkit-cloud";
 import { HOME_ASSISTANT, homeAssistantDriver } from "./drivers/home-assistant";
 import { DIRIGERA_HUB, dirigeraHubDriver } from "./drivers/dirigera-hub";
 import { HUE_BRIDGE, hueBridgeDriver } from "./drivers/hue-bridge";
+import { MATTER, matterDriver } from "./drivers/matter";
 import { PHILIPS_DYNALITE, philipsDynaliteDriver } from "./drivers/philips-dynalite";
 import { SHELLY_LOCAL, shellyLocalDriver } from "./drivers/shelly-local";
 import { GREE_LOCAL, greeLocalDriver } from "./drivers/gree-local";
@@ -70,6 +71,7 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
     [PETKIT_CLOUD]: petkitCloudDriver,
     [SHELLY_LOCAL]: shellyLocalDriver,
     [HUE_BRIDGE]: hueBridgeDriver,
+    [MATTER]: matterDriver,
     [DIRIGERA_HUB]: dirigeraHubDriver,
     [HOME_ASSISTANT]: homeAssistantDriver,
     [SWITCHBOT_CLOUD]: switchBotCloudDriver,
@@ -495,27 +497,62 @@ export async function reconnectAccount(
             );
         }
     }
-    const row = await prisma.placeDeviceAccount.update({
-        where: { id: existing.id },
-        data: {
-            ...(identityKey ? { identityKey } : {}),
-            label: input.label.trim() || existing.label,
-            secret: sealCredentials({
-                ...localLinkOf(readCredentials(existing.secret)),
-                ...optionsOf(existing.connection, readCredentials(existing.secret)),
-                ...(paired ?? input.fields)
-            }),
-            status: "ok",
-            statusNote: null
-        },
-        select: ACCOUNT_FIELDS
-    });
     const previous = readCredentials(existing.secret);
     const next = paired ?? input.fields;
+    const carried = await carriedDevices(existing.id, connection.id, previous, next);
+    const [row] = await prisma.$transaction([
+        prisma.placeDeviceAccount.update({
+            where: { id: existing.id },
+            data: {
+                ...(identityKey ? { identityKey } : {}),
+                label: input.label.trim() || existing.label,
+                secret: sealCredentials({
+                    ...localLinkOf(previous),
+                    ...optionsOf(existing.connection, previous),
+                    ...next
+                }),
+                status: "ok",
+                statusNote: null
+            },
+            select: ACCOUNT_FIELDS
+        }),
+        ...carried.map((move) =>
+            prisma.placeDevice.update({
+                where: { id: move.id },
+                data: { externalId: move.externalId }
+            })
+        )
+    ]);
     if (previous && !(previous.terminalId && previous.terminalId === next.terminalId)) {
         await signOut(existing.connection, existing.secret);
     }
     return toView(row);
+}
+
+/**
+ * The account's devices under the ids a reconnect moves them to, for a driver
+ * whose devices change id when they are paired again. A device whose new id is
+ * already taken on the account stays as it is.
+ */
+async function carriedDevices(
+    accountId: string,
+    connection: string,
+    previous: Credentials | null,
+    next: Credentials
+): Promise<{ id: string; externalId: string }[]> {
+    const carry = previous ? driverFor(connection).carryIds?.(previous, next) : null;
+    if (!carry) return [];
+    const rows = await prisma.placeDevice.findMany({
+        where: { accountId },
+        select: { id: true, externalId: true }
+    });
+    const taken = new Set(rows.map((row) => row.externalId));
+    return rows.flatMap((row) => {
+        const externalId = carry(row.externalId);
+        if (!externalId || externalId === row.externalId || taken.has(externalId)) return [];
+        taken.add(externalId);
+        return [{ id: row.id, externalId }];
+    });
 }
 
 /** The connection's options as they are set on these fields, which a

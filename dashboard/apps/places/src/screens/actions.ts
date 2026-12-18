@@ -46,6 +46,7 @@ import * as tapoControls from "../lib/tapo-controls";
 import * as talk from "../lib/talk";
 import * as matter from "../lib/matter-bridge";
 import { MATTER_VENDOR, leavesMatterBridge } from "../lib/matter-code";
+import { MATTER } from "../lib/drivers/matter";
 import { tapoCommandSchema, type TapoControls } from "../lib/camera-control-kinds";
 import * as cameraSets from "../lib/camera-sets";
 import {
@@ -1895,6 +1896,10 @@ export async function connectDeviceAccountAction(input: unknown): Promise<{
     const { data: parsed, connection, fields } = request;
 
     const result = await guard(async () => {
+        // A Matter device joins through the bridge, which is brought up on first use.
+        if (connection.id === MATTER) {
+            await matter.ensureMatterBridge(install.ownerId, user.id, "local");
+        }
         await deviceAccounts.connectAccount(install.id, {
             connection: connection.id,
             label: parsed.label,

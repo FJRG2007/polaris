@@ -116,6 +116,13 @@ aparece en todos los lugares hasta que lo abres y dices a cuál pertenece.
 Conectar dispositivos requiere el permiso de administrar Lugares; el resto ve y
 usa lo que está conectado.
 
+Una luz, enchufe, interruptor o mando Matter se añade con el código de
+emparejamiento o el QR que comparte su propia app - nada pasa por la nube.
+Las pulsaciones de un mando se ven en su historial y pueden poner en marcha
+automatizaciones; un dispositivo que necesita Thread en vez de Wi-Fi necesita
+un border router de Thread ya en tu red, y la pantalla lo dice por su nombre
+si ninguno responde.
+
 ## Red de casa
 
 **Red de casa** da a tus dispositivos de domótica su propia Wi-Fi, aparte de
