@@ -15,6 +15,7 @@ import { ApGroupPicker } from "./ap-group-picker";
 import { PortalFields } from "./portal-fields";
 import { type PortalConfig } from "@/lib/router/portal/schema";
 import { firstHost } from "@/lib/vpn/networks";
+import { reachesByDefault } from "@/lib/router/equipment/legs";
 import { usePasswordBreached } from "@/lib/use-password-safety";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -85,6 +86,9 @@ export function NetworkDialog({
     const [internet, setInternet] = useState(initial.internet);
     const [dhcp, setDhcp] = useState(initial.dhcp);
     const [reach, setReach] = useState(initial.polarisReach);
+    // A new network follows its role's default until somebody ticks the box; a
+    // saved one keeps what it has, so changing its role never moves Polaris.
+    const [reachTouched, setReachTouched] = useState(initial.name !== "");
     const [portal, setPortal] = useState<PortalConfig | null>(initial.portal);
     const [legAddress, setLegAddress] = useState(initial.polarisAddress ?? "");
     const [accessPorts, setAccessPorts] = useState<string[]>([...initial.accessPorts]);
@@ -251,15 +255,16 @@ export function NetworkDialog({
                                 id="net-role"
                                 aria-label={t("equipment.role")}
                                 value={role}
-                                onValueChange={(value) =>
-                                    setRole(
+                                onValueChange={(value) => {
+                                    const next: NetworkRole =
                                         value === "guest"
                                             ? "guest"
                                             : value === "iot"
                                               ? "iot"
-                                              : "trusted"
-                                    )
-                                }
+                                              : "trusted";
+                                    setRole(next);
+                                    if (!reachTouched) setReach(reachesByDefault(next));
+                                }}
                                 options={[
                                     { value: "trusted", label: t("equipment.roles.trusted") },
                                     { value: "guest", label: t("equipment.roles.guest") },
@@ -286,7 +291,10 @@ export function NetworkDialog({
                                 <ui.Checkbox
                                     checked={reach || portal !== null}
                                     disabled={portal !== null}
-                                    onChange={(event) => setReach(event.target.checked)}
+                                    onChange={(event) => {
+                                        setReachTouched(true);
+                                        setReach(event.target.checked);
+                                    }}
                                 />
                                 {t("equipment.legReach")}
                             </label>
