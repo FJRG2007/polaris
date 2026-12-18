@@ -7,7 +7,7 @@
  * otherwise; the reading stays on screen while the next one is taken.
  */
 
-import { Skeleton } from "@polaris/ui";
+import { Skeleton, settingType } from "@polaris/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ServerModelsView } from "@/lib/polar/server-models/service";
@@ -73,7 +73,7 @@ export function ServerModels({
     return (
         <section className="flex min-w-0 flex-col gap-2" aria-label={t("localModels.studio.install.heading")}>
             <h2 className="text-sm font-medium">{t("localModels.studio.install.heading")}</h2>
-            <p className="text-xs text-muted-foreground">{t("localModels.studio.install.hint")}</p>
+            <p className={settingType.hint}>{t("localModels.studio.install.hint")}</p>
             {view ? (
                 <LocalModelsInstall
                     id={`server-${serverId}`}
@@ -86,7 +86,7 @@ export function ServerModels({
                     empty={empty}
                 />
             ) : failed ? (
-                <p className="text-xs text-muted-foreground">{t("localModels.studio.install.unread")}</p>
+                <p className={settingType.hint}>{t("localModels.studio.install.unread")}</p>
             ) : (
                 <Skeleton className="h-24 w-full" />
             )}
