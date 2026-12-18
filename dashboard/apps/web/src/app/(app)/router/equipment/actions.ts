@@ -20,6 +20,7 @@ import type { EquipmentSummary } from "@/lib/router/equipment/schema";
 import * as discovery from "@/lib/router/discovery/service";
 import { placeNewRouter } from "@/lib/router/sites-service";
 import { equipmentRef } from "@/lib/router/sites";
+import { starlinkView, type StarlinkView } from "@/lib/router/starlink/service";
 
 type Result<T = object> =
     { error: string; code?: service.EquipmentRefusalCode } | ({ error?: undefined } & T);
@@ -178,6 +179,16 @@ export async function guessTrunkPortsAction(
     await requireAdmin();
     try {
         return { ports: await networks.guessTrunkPorts(z.string().uuid().parse(routerId)) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** The Starlink dish, from what Polaris last read off it; null where there is none. */
+export async function readStarlinkAction(): Promise<Result<{ starlink: StarlinkView | null }>> {
+    await requireAdmin();
+    try {
+        return { starlink: await starlinkView() };
     } catch (error) {
         return failed(error);
     }

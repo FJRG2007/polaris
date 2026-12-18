@@ -648,6 +648,18 @@
         "orgMemberDeviceLost": {
             "label": "Un miembro perdió un dispositivo",
             "description": "Un miembro de una organización que diriges ha dado un dispositivo por perdido. Revisa las claves y secretos a su alcance."
+        },
+        "networkStarlinkOffline": {
+            "label": "La antena Starlink se desconecta",
+            "description": "Polaris ya no alcanza la antena que vigilaba."
+        },
+        "networkStarlinkObstruction": {
+            "label": "La antena Starlink está bloqueada",
+            "description": "Algo bloquea parte de la vista del cielo de la antena."
+        },
+        "networkStarlinkOutage": {
+            "label": "La antena Starlink registra un corte",
+            "description": "La antena perdió los satélites un minuto o más, con la causa que indica."
         }
     },
     "groups": {
