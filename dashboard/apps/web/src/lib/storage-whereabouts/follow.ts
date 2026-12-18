@@ -242,6 +242,15 @@ const REMEMBER_EVERY_MS = 6 * 60 * 60 * 1000;
 
 const lastRemembered = new Map<string, number>();
 
+/** How long to wait before asking the host's table again for a device that is
+ *  remembered without a hardware address: the table can be unreadable, and each
+ *  try is an exec on the host. */
+const NO_MAC_RETRY_MS = 10 * 60 * 1000;
+
+function lastTried(id: string): number {
+    return lastRemembered.get(id) ?? 0;
+}
+
 /** Connections whose device was confirmed while saying something new about
  *  itself, to be remembered again on the next success. In this process only. */
 const outdated = new Set<string>();
@@ -260,11 +269,16 @@ export async function rememberAfterSuccess(row: FollowedRow): Promise<void> {
         !outdated.has(row.id) &&
         remembered &&
         who.canConfirm(remembered) &&
+        // A remembered device with no hardware address is not finished: its GUID
+        // or name is all there is to tell it by, and either changes when the
+        // device renames itself. The address is learned the first time it can be.
+        (remembered.mac !== undefined || Date.now() - lastTried(row.id) < NO_MAC_RETRY_MS) &&
         remembered.address === address &&
         Date.now() - Date.parse(remembered.seenAt) < REMEMBER_EVERY_MS;
     if (fresh) return;
     const last = lastRemembered.get(row.id);
-    if (last !== undefined && Date.now() - last < 60_000 && !outdated.has(row.id)) return;
+    const gap = remembered && !remembered.mac ? NO_MAC_RETRY_MS : 60_000;
+    if (last !== undefined && Date.now() - last < gap && !outdated.has(row.id)) return;
     outdated.delete(row.id);
     lastRemembered.set(row.id, Date.now());
 
