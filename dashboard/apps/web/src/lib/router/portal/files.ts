@@ -46,6 +46,18 @@ export async function syncPortalFiles(
     const wanted = wantedFiles(routerId, plan, root);
     const byName = new Map(present.map((one) => [one.name ?? "", one] as const));
     // The pass after the change only removes: the pages were written before it.
+    // A file cannot be created in a directory that does not exist: the router answers
+    // 400. The directory is made first; a router that makes it on its own refuses
+    // the second one harmlessly, and the page writes below say if it truly failed.
+    const folders = removeStale
+        ? []
+        : [...new Set(wanted.map((one) => one.name.split("/").slice(0, -1).join("/")))].filter(
+              (name) => name !== "" && !byName.has(name)
+          );
+    for (const name of folders)
+        await router.add("/file", { name, type: "directory" }).catch((error: unknown) => {
+            console.error("polaris: a portal page directory could not be created:", name, error);
+        });
     for (const file of removeStale ? [] : wanted) {
         const found = byName.get(file.name);
         if (!found) await router.add("/file", { name: file.name, contents: file.contents });
