@@ -54,6 +54,8 @@
         "web/src/app/(app)/polar/settings/local-models/local-model-fields.tsx",
         "web/src/app/(app)/polar/settings/local-models/page.tsx",
         "web/src/app/(app)/polar/settings/local-models/loading.tsx",
+        "web/src/app/(app)/polar/settings/local-models/server-models.tsx",
+        "web/src/app/(app)/polar/settings/local-models/server-models-actions.ts",
         "web/src/components/polar/routing-editor.tsx",
         "web/src/app/(app)/polar/settings/polar-routing.tsx",
         "web/src/components/polar/polar-failure.tsx",

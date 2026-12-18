@@ -29,7 +29,7 @@ import {
     serverModelCatalogueAction,
     serverModelInstallAction,
     serverModelsAction
-} from "@/app/(app)/apps/servers/server-models-actions";
+} from "@/app/(app)/polar/settings/local-models/server-models-actions";
 
 const BUSY_MS = 3_000;
 const IDLE_MS = 30_000;
