@@ -85,6 +85,12 @@ export interface AppResourceKindInfo {
     readonly words: (locale: Locale) => ResourceKindWords;
 }
 
+/** What a source may tell while it produces, for the run's progress. */
+export interface ProduceHooks {
+    /** Bytes of the artifact written so far, when the source can count them. */
+    onBytes(bytes: number): void;
+}
+
 /** Something that can be backed up. */
 export interface BackupSource {
     readonly kind: ResourceKind;
@@ -105,7 +111,7 @@ export interface BackupSource {
     resolveName(resource: SourceResource): Promise<string | null>;
 
     /** Produce the artifact, staged on local disk. */
-    produce(resource: SourceResource): Promise<StagedArtifact>;
+    produce(resource: SourceResource, hooks?: ProduceHooks): Promise<StagedArtifact>;
 
     /**
      * Take the copy in place, inside the source, when the kind supports it.

@@ -10,6 +10,7 @@
 
 import Link from "next/link";
 import type { JobRow } from "./types";
+import { BackupRunProgress } from "./backup-run-progress";
 import { readJson } from "@/lib/read-json";
 import { formatBytes } from "@polaris/core";
 import { useEffect, useState } from "react";
@@ -19,6 +20,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
 type Words = NamespaceTranslator<"backups">;
+
+/** How often the list is read again while a run is in progress. */
+const POLL_MS = 3_000;
 
 /** The job types and statuses the service writes, each said as `activity.verbs.<type>`
  *  and `activity.statuses.<status>`; one a newer service adds shows as it came. */
@@ -30,7 +34,9 @@ function verb(t: Words, type: string): string {
 }
 
 function statusWord(t: Words, status: string): string {
-    return STATUSES.has(status) ? t(`activity.statuses.${status}` as NamespaceKey<"backups">) : status;
+    return STATUSES.has(status)
+        ? t(`activity.statuses.${status}` as NamespaceKey<"backups">)
+        : status;
 }
 
 export function ActivityPanel() {
@@ -38,17 +44,25 @@ export function ActivityPanel() {
     const format = useDisplayFormat();
     const [jobs, setJobs] = useState<JobRow[] | null>(null);
 
+    const running = jobs?.some((job) => job.status === "running") ?? false;
+
     useEffect(() => {
         let live = true;
-        void readJson<{ jobs: JobRow[] }>("/api/backups/activity").then((data) => {
-            // A failed read shows an empty history rather than skeletons that
-            // never resolve; the console's own banner says what went wrong.
-            if (live) setJobs(data.ok ? data.value.jobs : []);
-        });
+        const read = () =>
+            readJson<{ jobs: JobRow[] }>("/api/backups/activity").then((data) => {
+                // A failed read shows an empty history rather than skeletons that
+                // never resolve; the console's own banner says what went wrong.
+                if (live) setJobs(data.ok ? data.value.jobs : (current) => current ?? []);
+            });
+        void read();
+        // A run in progress is re-read every few seconds, so its bar moves and
+        // another tab sees it end.
+        const timer = running ? setInterval(() => void read(), POLL_MS) : null;
         return () => {
             live = false;
+            if (timer) clearInterval(timer);
         };
-    }, []);
+    }, [running]);
 
     if (jobs === null) {
         return (
@@ -63,7 +77,9 @@ export function ActivityPanel() {
     if (jobs.length === 0) {
         return (
             <Card>
-                <p className="py-10 text-center text-sm text-muted-foreground">{t("activity.none")}</p>
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                    {t("activity.none")}
+                </p>
             </Card>
         );
     }
@@ -75,17 +91,25 @@ export function ActivityPanel() {
                     <thead className="border-b border-border text-start text-xs text-muted-foreground">
                         <tr>
                             <th className="px-3 py-2 font-medium">{t("activity.columns.what")}</th>
-                            <th className="px-3 py-2 font-medium">{t("activity.columns.started")}</th>
+                            <th className="px-3 py-2 font-medium">
+                                {t("activity.columns.started")}
+                            </th>
                             <th className="px-3 py-2 font-medium">{t("activity.columns.took")}</th>
-                            <th className="px-3 py-2 text-end font-medium">{t("table.columns.size")}</th>
-                            <th className="px-3 py-2 font-medium">{t("activity.columns.result")}</th>
+                            <th className="px-3 py-2 text-end font-medium">
+                                {t("table.columns.size")}
+                            </th>
+                            <th className="px-3 py-2 font-medium">
+                                {t("activity.columns.result")}
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
                         {jobs.map((job) => (
                             <tr key={job.id} className="border-b border-border last:border-0">
                                 <td className="px-3 py-2.5">
-                                    <span className="text-muted-foreground">{verb(t, job.type)} </span>
+                                    <span className="text-muted-foreground">
+                                        {verb(t, job.type)}{" "}
+                                    </span>
                                     {job.resourceId && job.resourceName ? (
                                         <Link
                                             href={`/apps/backups/${job.resourceId}`}
@@ -94,7 +118,9 @@ export function ActivityPanel() {
                                             {job.resourceName}
                                         </Link>
                                     ) : (
-                                        <span className="font-medium">{job.resourceName ?? t("activity.removed")}</span>
+                                        <span className="font-medium">
+                                            {job.resourceName ?? t("activity.removed")}
+                                        </span>
                                     )}
                                     <span className="ms-2 text-xs text-muted-foreground">
                                         {job.trigger === "scheduled"
@@ -105,7 +131,12 @@ export function ActivityPanel() {
                                                 ? t("activity.triggers.preUpgrade")
                                                 : t("activity.triggers.manual")}
                                     </span>
-                                    {job.error ? <p className="text-xs text-danger">{job.error}</p> : null}
+                                    {job.status === "running" && job.progress ? (
+                                        <BackupRunProgress job={job} compact />
+                                    ) : null}
+                                    {job.error ? (
+                                        <p className="text-xs text-danger">{job.error}</p>
+                                    ) : null}
                                 </td>
                                 <td className="px-3 py-2.5 text-muted-foreground">
                                     {format.dateTime(job.startedAt)}

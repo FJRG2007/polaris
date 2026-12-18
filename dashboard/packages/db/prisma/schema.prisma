@@ -11249,6 +11249,10 @@ model BackupJob {
     finishedAt  DateTime?
     bytes       BigInt    @default(0)
     error       String?
+    // What a run in progress reports about itself, as JSON text: bytes done and
+    // expected, and the steps taken (lib/backups/progress.ts). Null for a run that
+    // never reported, which is every row from before it existed.
+    progress    String?
 
     owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 

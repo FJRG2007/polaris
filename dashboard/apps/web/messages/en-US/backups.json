@@ -411,5 +411,43 @@
         "nothingToMove": "That destination holds no copies to move",
         "lastRestorable": "That would delete the last copy that can be restored",
         "stoppedEarly": "Stopped before it finished"
+    },
+    "progress": {
+        "label": "Backup progress",
+        "log": "Steps",
+        "logEmpty": "Waiting for the first step...",
+        "running": "Backing up",
+        "succeeded": "Backup finished",
+        "failed": "Backup failed",
+        "left": "About {minutes, plural, one {# minute} other {# minutes}} left",
+        "almost": "Less than a minute left",
+        "longer": "Taking longer than usual",
+        "unknown": "Working out how long this will take",
+        "done": "{done} of {total}",
+        "doneOnly": "{done} so far",
+        "detail": "Details",
+        "steps": {
+            "started": "Backup started",
+            "reading": "Reading {name}",
+            "read": "Copy of the data ready ({size})",
+            "sealing": "Encrypting the copy",
+            "sealed": "Copy encrypted",
+            "copying": "Sending to {destination}",
+            "copied": "Stored in {destination}",
+            "copyFailed": "Could not store it in {destination}",
+            "pruning": "Removing copies past their retention",
+            "finished": "Backup finished",
+            "failed": "Backup stopped"
+        },
+        "failure": {
+            "stopped": "Polaris restarted or lost power while this backup ran, so it stopped halfway. The next backup starts from scratch.",
+            "disk": "There was no room left to store the copy. Free some space or pick a destination with more room, then back up again.",
+            "memory": "The data was too large for the server to handle at once. Back up again; if it keeps failing, update Polaris.",
+            "network": "Polaris could not reach the place the copy was going to, or the connection dropped. Check that destination in the Destinations tab and back up again.",
+            "networkSource": "Polaris could not reach what it was backing up, or the connection dropped. Check that it is running and back up again.",
+            "denied": "The destination refused Polaris's access. Check its sign-in details in the Destinations tab and back up again.",
+            "deniedSource": "Polaris was refused access while reading or preparing the copy. Back up again; the details below say what refused it.",
+            "other": "Something went wrong and the backup could not finish. Back up again; the details below say what was reported."
+        }
     }
 }

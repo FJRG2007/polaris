@@ -6,6 +6,8 @@
  * ports - importing its types would drag its module graph into the browser.
  */
 
+import type { JobProgressView } from "@/lib/backups/progress";
+
 export interface ResourceRow {
     id: string;
     kind: string;
@@ -115,6 +117,8 @@ export interface JobRow {
     resourceId?: string | null;
     resourceName?: string | null;
     bytes?: number;
+    /** What a run says about itself while it runs; null for one that never did. */
+    progress?: JobProgressView | null;
 }
 
 export interface ResourceDetail {

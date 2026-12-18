@@ -188,6 +188,14 @@ RUN node_modules/.bin/esbuild apps/web/ws-server.mjs --bundle --platform=node \
 # own so a desktop session outlives the web container; the dashboard copies this
 # bundle onto the gateway's volume so an update reaches it without a restart.
 RUN node_modules/.bin/esbuild apps/web/desktop-gateway-service.mjs --bundle --platform=node     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2     --outfile=apps/web/desktop-gateway-service.bundle.cjs
+# The thread that writes the Polaris database copy (lib/backups/sources/
+# polaris-snapshot-worker.ts), so a backup's reading, JSON and compression never
+# run on the server's event loop. The Next bundle cannot follow a worker file, so
+# it is built here and sits beside server.js; the Prisma client it loads is the
+# one copied to apps/web/generated below. Without this file the dashboard still
+# backs up, on the server's own thread, and says so in its log.
+RUN node_modules/.bin/esbuild apps/web/src/lib/backups/sources/polaris-snapshot-worker.ts --bundle --platform=node \
+    --format=cjs --outfile=apps/web/backup-snapshot-worker.bundle.cjs
 
 # The standalone tracer omits an app that ships no public/ dir; guarantee the
 # directory exists so the runtime COPY below never fails.
@@ -441,6 +449,7 @@ COPY --from=builder --chown=node:node /build/apps/web/public ./apps/web/public
 # it; the bundle inlines every dependency, so no node_modules copy is needed.
 COPY --from=builder --chown=node:node /build/apps/web/ws-server.bundle.cjs ./apps/web/ws-server.bundle.cjs
 COPY --from=builder --chown=node:node /build/apps/web/desktop-gateway-service.bundle.cjs ./apps/web/desktop-gateway-service.bundle.cjs
+COPY --from=builder --chown=node:node /build/apps/web/backup-snapshot-worker.bundle.cjs ./apps/web/backup-snapshot-worker.bundle.cjs
 
 # Which app bundle belongs to this build (and, built here, the bundles themselves).
 COPY --from=app-bundles-build --chown=node:node /build/app-bundles-image ./app-bundles
