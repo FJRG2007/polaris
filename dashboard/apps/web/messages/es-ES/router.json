@@ -621,7 +621,7 @@
         "addReservation": "Añadir dirección fija",
         "bands": "Bandas",
         "broadcastOn": "Emitir en",
-        "broadcastAll": "Todos los puntos de acceso",
+        "broadcastAll": "Todos los puntos",
         "broadcastGroups": "Solo estos grupos",
         "groupName": "{name} ({count})",
         "broadcastHint": "Un punto de acceso admite hasta 8 redes Wi-Fi. Los grupos vienen de tu controlador UniFi.",

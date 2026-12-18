@@ -43,7 +43,7 @@ export function ApGroupPicker({
                 {t("equipment.broadcastGroups")}
             </label>
             {grouped ? (
-                <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 pl-6">
+                <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 ps-6">
                     {groups.map((group) => (
                         <label key={group.id} className="flex min-w-0 items-center gap-1.5 text-sm">
                             <ui.Checkbox
