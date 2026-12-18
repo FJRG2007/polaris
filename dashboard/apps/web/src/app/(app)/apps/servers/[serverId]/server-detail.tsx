@@ -16,7 +16,7 @@
 
 import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
-import { LOCAL_SERVER_ID } from "@/lib/apps/install-defaults";
+import { LOCAL_SERVER_ID } from "@polaris/core";
 import { useState } from "react";
 import { EdgePanel } from "../edge-panel";
 import { SharedHostPanel } from "../shared-host-panel";
