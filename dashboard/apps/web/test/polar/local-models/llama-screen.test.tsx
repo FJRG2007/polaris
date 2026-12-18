@@ -16,7 +16,9 @@ import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 import type { ModelRow, RunnerView, ServerRuntimeView } from "@/lib/polar/local-models/runtime";
 import * as fit from "@/lib/polar/local-models/fit";
 
-vi.mock("@/app/(app)/polar/settings/local-models/server-models", () => ({ ServerModels: () => <div>staff picks list</div> }));
+vi.mock("@/app/(app)/polar/settings/local-models/server-models", () => ({
+    ServerModels: () => <div>staff picks list</div>
+}));
 
 import { PolarLocalModels } from "@/app/(app)/polar/settings/local-models/polar-local-models";
 
@@ -62,7 +64,10 @@ const model = (over: Partial<ModelRow>): ModelRow => ({
     ...over
 });
 
-function screenOf(models: ModelRow[], hardware: ServerRuntimeView["hardware"] = null): LocalModelsScreen {
+function screenOf(
+    models: ModelRow[],
+    hardware: ServerRuntimeView["hardware"] = null
+): LocalModelsScreen {
     return {
         admin: true,
         servers: [{ serverId: "local", name: null, engine: "running" }],
@@ -73,7 +78,13 @@ function screenOf(models: ModelRow[], hardware: ServerRuntimeView["hardware"] = 
             hardware,
             models,
             modelsBytes: 5e9,
-            engine: { flashAttention: "auto", kvCacheType: "f16", maxLoaded: 0, keepAliveMinutes: 5, parallel: 1 },
+            engine: {
+                flashAttention: "auto",
+                kvCacheType: "f16",
+                maxLoaded: 0,
+                keepAliveMinutes: 5,
+                parallel: 1
+            },
             llamaCardUnused: false,
             llamaCardReason: null
         },
@@ -104,11 +115,18 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-const wrap = (node: ReactNode, locale: "en-US" | "es-ES" = "en-US") => withMessages(<ToastProvider>{node}</ToastProvider>, locale);
+const wrap = (node: ReactNode, locale: "en-US" | "es-ES" = "en-US") =>
+    withMessages(<ToastProvider>{node}</ToastProvider>, locale);
 
 describe("a model llama.cpp runs", () => {
     it("shows its engine, where it runs, its own speed, its draft and how often the draft is accepted", async () => {
-        answer = screenOf([model({ engine: "llamacpp", runner: RUNNER, loaded: { sizeBytes: 4.7e9, vramBytes: 0, expiresAt: null, contextLength: 8192 } })]);
+        answer = screenOf([
+            model({
+                engine: "llamacpp",
+                runner: RUNNER,
+                loaded: { sizeBytes: 4.7e9, vramBytes: 0, expiresAt: null, contextLength: 8192 }
+            })
+        ]);
         render(wrap(<PolarLocalModels />));
         await screen.findByText(TAG);
         expect(screen.getByText("llama.cpp")).toBeTruthy();
@@ -118,17 +136,32 @@ describe("a model llama.cpp runs", () => {
         expect(screen.getByText(`Drafts with ${DRAFT}`)).toBeTruthy();
         expect(screen.getByText("62% of drafted tokens accepted")).toBeTruthy();
         fireEvent.click(screen.getByText("Unload"));
-        await waitFor(() => expect(posted).toEqual([{ server: "local", action: { kind: "unload", tag: TAG } }]));
+        await waitFor(() =>
+            expect(posted).toEqual([{ server: "local", action: { kind: "unload", tag: TAG } }])
+        );
     });
 
     it("says why its runner stopped in words, and offers to load it again", async () => {
-        answer = screenOf([model({ engine: "llamacpp", runner: { ...RUNNER, state: "failed", code: "memory", acceptance: null, predictedPerSecond: null } })]);
+        answer = screenOf([
+            model({
+                engine: "llamacpp",
+                runner: {
+                    ...RUNNER,
+                    state: "failed",
+                    code: "memory",
+                    acceptance: null,
+                    predictedPerSecond: null
+                }
+            })
+        ]);
         render(wrap(<PolarLocalModels />));
         await screen.findByText(TAG);
         expect(screen.getByText("Stopped")).toBeTruthy();
         expect(screen.getByText(/not enough memory to load it/)).toBeTruthy();
         fireEvent.click(screen.getByText("Load"));
-        await waitFor(() => expect(posted).toEqual([{ server: "local", action: { kind: "load", tag: TAG } }]));
+        await waitFor(() =>
+            expect(posted).toEqual([{ server: "local", action: { kind: "load", tag: TAG } }])
+        );
     });
 
     it("draws in Spanish", async () => {
@@ -144,8 +177,16 @@ describe("an AMD or Intel card", () => {
     it("names the build a runner uses on it, and the processor where it has none", async () => {
         answer = screenOf([
             model({ engine: "llamacpp", runner: { ...RUNNER, variant: "vulkan" } }),
-            model({ tag: OTHER, engine: "llamacpp", runner: { ...RUNNER, variant: "rocm", draftTag: null } }),
-            model({ tag: DRAFT, engine: "llamacpp", runner: { ...RUNNER, variant: "cpu", draftTag: null } })
+            model({
+                tag: OTHER,
+                engine: "llamacpp",
+                runner: { ...RUNNER, variant: "rocm", draftTag: null }
+            }),
+            model({
+                tag: DRAFT,
+                engine: "llamacpp",
+                runner: { ...RUNNER, variant: "cpu", draftTag: null }
+            })
         ]);
         render(wrap(<PolarLocalModels />));
         await screen.findByText(TAG);
@@ -155,7 +196,9 @@ describe("an AMD or Intel card", () => {
     });
 
     it("says nothing about the processor where llama.cpp has the card", async () => {
-        answer = screenOf([model({ engine: "llamacpp", runner: { ...RUNNER, variant: "vulkan" } })]);
+        answer = screenOf([
+            model({ engine: "llamacpp", runner: { ...RUNNER, variant: "vulkan" } })
+        ]);
         render(wrap(<PolarLocalModels />));
         await screen.findByText(TAG);
         expect(screen.queryByText(/use the processor|on the processor\./)).toBeNull();
@@ -199,7 +242,10 @@ describe("the settings dialog", () => {
         expect(screen.getByText(/runs this model in a server of its own/)).toBeTruthy();
         fireEvent.click(screen.getByText("Apply"));
         await waitFor(() => expect(posted).toHaveLength(1));
-        expect(posted[0]).toMatchObject({ server: "local", action: { kind: "settings", tag: TAG, setting: { engine: "llamacpp" } } });
+        expect(posted[0]).toMatchObject({
+            server: "local",
+            action: { kind: "settings", tag: TAG, setting: { engine: "llamacpp" } }
+        });
     });
 
     it("holds llama.cpp off for a model it cannot read, and says why", async () => {
@@ -209,7 +255,9 @@ describe("the settings dialog", () => {
         fireEvent.click(screen.getByText("Settings"));
         const option = await screen.findByRole("radio", { name: "llama.cpp" });
         expect((option as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.getByText(/Only models downloaded from Hugging Face can run on llama.cpp/)).toBeTruthy();
+        expect(
+            screen.getByText(/Only models downloaded from Hugging Face can run on llama.cpp/)
+        ).toBeTruthy();
         // Ollama has no speculative decoding: said, not hidden.
         expect(screen.getByText(/Ollama has no speculative decoding/)).toBeTruthy();
     });
@@ -218,47 +266,122 @@ describe("the settings dialog", () => {
 describe("how much of the model fits on the card", () => {
     const GIB = 1024 ** 3;
     // An 8 GiB card, and Qwen2.5 7B's 28 layers with 4 KV heads of 128.
-    const card: ServerRuntimeView["hardware"] = { cpu: { model: "", cores: 8 }, ramBytes: 32 * GIB, gpus: [{ vendor: "nvidia", name: "GPU", vramBytes: 8 * GIB, unified: false }] };
-    const facts: fit.FitFacts = { weightsBytes: 4.7e9, paramsB: 7.6, shape: { layers: 28, kvHeads: 4, headDim: 128 }, layers: 28 };
-    const setting = { offered: true, loadOnDemand: true, idleMinutes: 0, engine: "llamacpp" as const, load: { contextLength: 131_072, gpuLayers: 99 }, inference: {}, systemPrompt: "" };
-    const expected = fit.layerFit(facts, card!, "llamacpp", { context: 131_072, gpuLayers: 99, trainedContext: 131_072, kvCacheType: "f16" })!;
+    const card: ServerRuntimeView["hardware"] = {
+        cpu: { model: "", cores: 8 },
+        ramBytes: 32 * GIB,
+        gpus: [{ vendor: "nvidia", name: "GPU", vramBytes: 8 * GIB, unified: false }]
+    };
+    const facts: fit.FitFacts = {
+        weightsBytes: 4.7e9,
+        paramsB: 7.6,
+        shape: { layers: 28, kvHeads: 4, headDim: 128 },
+        layers: 28
+    };
+    const setting = {
+        offered: true,
+        loadOnDemand: true,
+        idleMinutes: 0,
+        engine: "llamacpp" as const,
+        load: { contextLength: 131_072, gpuLayers: 99 },
+        inference: {},
+        systemPrompt: ""
+    };
+    const expected = fit.layerFit(facts, card!, "llamacpp", {
+        context: 131_072,
+        gpuLayers: 99,
+        trainedContext: 131_072,
+        kvCacheType: "f16"
+    })!;
 
     it("says it at the context typed, and one click sets a context at which every layer fits", async () => {
         expect(expected.fitting).toBeLessThan(28);
-        answer = screenOf([model({ engine: "llamacpp", trainedContext: 131_072, fitFacts: facts, setting: setting as ModelRow["setting"] })], card);
+        answer = screenOf(
+            [
+                model({
+                    engine: "llamacpp",
+                    trainedContext: 131_072,
+                    fitFacts: facts,
+                    setting: setting as ModelRow["setting"]
+                })
+            ],
+            card
+        );
         render(wrap(<PolarLocalModels />));
         await screen.findByText(TAG);
         fireEvent.click(screen.getByText("Settings"));
-        expect(await screen.findByText(`With 128K context, ${expected.fitting} of 28 layers fit on the GPU.`)).toBeTruthy();
+        expect(
+            await screen.findByText(
+                `With 128K context, ${expected.fitting} of 28 layers fit on the GPU.`
+            )
+        ).toBeTruthy();
         const label = fit.contextLabel(expected.suggestedContext!);
         fireEvent.click(screen.getByRole("button", { name: `Use ${label} context` }));
-        expect(await screen.findByText(`With ${label} context, all 28 layers fit on the GPU.`)).toBeTruthy();
+        expect(
+            await screen.findByText(`With ${label} context, all 28 layers fit on the GPU.`)
+        ).toBeTruthy();
         // The layer count set (99) is all of them once they all fit: nothing more to offer.
         expect(screen.queryByRole("button", { name: /^Use \d+ layers?$/ })).toBeNull();
         fireEvent.click(screen.getByText("Apply"));
         await waitFor(() => expect(posted).toHaveLength(1));
-        expect(posted[0]).toMatchObject({ action: { kind: "settings", setting: { load: { contextLength: expected.suggestedContext } } } });
+        expect(posted[0]).toMatchObject({
+            action: {
+                kind: "settings",
+                setting: { load: { contextLength: expected.suggestedContext } }
+            }
+        });
     });
 
     it("offers the layer count that fits, and follows the context as it is typed", async () => {
-        answer = screenOf([model({ engine: "llamacpp", trainedContext: 131_072, fitFacts: facts, setting: setting as ModelRow["setting"] })], card);
+        answer = screenOf(
+            [
+                model({
+                    engine: "llamacpp",
+                    trainedContext: 131_072,
+                    fitFacts: facts,
+                    setting: setting as ModelRow["setting"]
+                })
+            ],
+            card
+        );
         render(wrap(<PolarLocalModels />));
         await screen.findByText(TAG);
         fireEvent.click(screen.getByText("Settings"));
-        fireEvent.click(await screen.findByRole("button", { name: `Use ${expected.fitting} layers` }));
+        fireEvent.click(
+            await screen.findByRole("button", { name: `Use ${expected.fitting} layers` })
+        );
         expect(screen.queryByRole("button", { name: `Use ${expected.fitting} layers` })).toBeNull();
         fireEvent.change(screen.getByLabelText("Context length"), { target: { value: "4096" } });
-        expect(await screen.findByText("With 4K context, all 28 layers fit on the GPU.")).toBeTruthy();
+        expect(
+            await screen.findByText("With 4K context, all 28 layers fit on the GPU.")
+        ).toBeTruthy();
     });
 
     it("says it in Spanish", async () => {
-        answer = screenOf([model({ engine: "llamacpp", trainedContext: 131_072, fitFacts: facts, setting: setting as ModelRow["setting"] })], card);
+        answer = screenOf(
+            [
+                model({
+                    engine: "llamacpp",
+                    trainedContext: 131_072,
+                    fitFacts: facts,
+                    setting: setting as ModelRow["setting"]
+                })
+            ],
+            card
+        );
         render(wrap(<PolarLocalModels />, "es-ES"));
         await screen.findByText(TAG);
         // The model's own button, in its line; the page has a tab of the same word.
         fireEvent.click(screen.getAllByText("Ajustes").find((element) => element.closest("li"))!);
-        expect(await screen.findByText(`Con 128K de contexto, caben ${expected.fitting} de 28 capas en la GPU.`)).toBeTruthy();
-        expect(screen.getByRole("button", { name: `Usar ${fit.contextLabel(expected.suggestedContext!)} de contexto` })).toBeTruthy();
+        expect(
+            await screen.findByText(
+                `Con 128K de contexto, caben ${expected.fitting} de 28 capas en la GPU.`
+            )
+        ).toBeTruthy();
+        expect(
+            screen.getByRole("button", {
+                name: `Usar ${fit.contextLabel(expected.suggestedContext!)} de contexto`
+            })
+        ).toBeTruthy();
     });
 
     it("says nothing on a server with no card", async () => {

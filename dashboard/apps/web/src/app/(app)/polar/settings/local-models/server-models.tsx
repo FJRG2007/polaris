@@ -71,7 +71,10 @@ export function ServerModels({
     }, [view, read]);
 
     return (
-        <section className="flex min-w-0 flex-col gap-2" aria-label={t("localModels.studio.install.heading")}>
+        <section
+            className="flex min-w-0 flex-col gap-2"
+            aria-label={t("localModels.studio.install.heading")}
+        >
             <h2 className="text-sm font-medium">{t("localModels.studio.install.heading")}</h2>
             <p className={settingType.hint}>{t("localModels.studio.install.hint")}</p>
             {view ? (

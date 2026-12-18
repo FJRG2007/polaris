@@ -144,7 +144,8 @@ export function ServerDetail({
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <Link data-swipe-back
+                    <Link
+                        data-swipe-back
                         href="/apps/servers"
                         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                     >
@@ -430,7 +431,9 @@ export function ServerDetail({
             {/* Mounted only while open, so closing it tears the SSH session down
                 rather than leaving one attached in the background. */}
             <Dialog open={shellOpen} onOpenChange={setShellOpen}>
-                <DialogContent className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}>
+                <DialogContent
+                    className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}
+                >
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             {server.name}
@@ -458,7 +461,10 @@ export function ServerDetail({
                             login={server.detail}
                             address={server.address}
                             machine={server.name}
-                            maximize={{ on: terminalLayout.layout.maximized, set: (on) => terminalLayout.change({ maximized: on }) }}
+                            maximize={{
+                                on: terminalLayout.layout.maximized,
+                                set: (on) => terminalLayout.change({ maximized: on })
+                            }}
                             findServer={() => findServer(server.hostId ?? server.id)}
                         />
                     ) : null}
