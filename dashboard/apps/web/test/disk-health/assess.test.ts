@@ -5,13 +5,13 @@
 
 import { describe, expect, it } from "vitest";
 import {
-    BACKUP_COOLDOWN_MS,
-    REMIND_AFTER_MS,
     announcedFrom,
     assessDisks,
+    copiedFor,
     isNews,
     kernelLineDevice,
     shouldBackupNow,
+    withCounts,
     worstLevel
 } from "@/lib/disk-health/assess";
 import type { DiskHealthReport, DiskSmart } from "@/lib/disk-health/report";
@@ -189,30 +189,56 @@ describe("isNews", () => {
     const failing = assessDisks(report({ mediaErrors: 1 }));
 
     it("is news the first time, and never for a healthy machine", () => {
-        expect(isNews(failing, null, now)).toBe(true);
-        expect(isNews([], null, now)).toBe(false);
+        expect(isNews(failing, null)).toBe(true);
+        expect(isNews([], null)).toBe(false);
     });
 
-    it("is not news again while nothing changed", () => {
-        expect(isNews(failing, announcedFrom(failing, now), now + 60_000)).toBe(false);
+    it("is not news again while nothing changed, however long it stands", () => {
+        expect(isNews(failing, announcedFrom(failing, now))).toBe(false);
     });
 
-    it("is not news when only a count grew", () => {
+    it("is news when a count grew, and not when it stayed or went down", () => {
         const grown = assessDisks(report({ mediaErrors: 50 }));
-        expect(isNews(grown, announcedFrom(failing, now), now + 60_000)).toBe(false);
+        expect(isNews(grown, announcedFrom(failing, now))).toBe(true);
+        expect(isNews(failing, announcedFrom(grown, now))).toBe(false);
+    });
+
+    it("is not news for a count on a record from before counts were kept", () => {
+        const { values: _values, ...old } = announcedFrom(failing, now);
+        const grown = assessDisks(report({ mediaErrors: 50 }));
+        expect(isNews(grown, old)).toBe(false);
+    });
+
+    it("is not news for a temperature moving either way", () => {
+        const hot = assessDisks(report({ criticalWarning: 0b10, temperatureC: 70 }));
+        const hotter = assessDisks(report({ criticalWarning: 0b10, temperatureC: 75 }));
+        expect(hot.map((f) => f.code)).toEqual(["hot"]);
+        expect(isNews(hotter, announcedFrom(hot, now))).toBe(false);
+        expect(isNews(hot, announcedFrom(hotter, now))).toBe(false);
+    });
+
+    it("is news when the spare shrinks, and not when it grows back", () => {
+        const low = assessDisks(report({ availableSpare: 8 }));
+        const lower = assessDisks(report({ availableSpare: 3 }));
+        expect(isNews(lower, announcedFrom(low, now))).toBe(true);
+        expect(isNews(low, announcedFrom(lower, now))).toBe(false);
+    });
+
+    it("is news for a new critical-warning bit, whatever the number does", () => {
+        const one = assessDisks(report({ criticalWarning: 0b1000 }));
+        const other = assessDisks(report({ criticalWarning: 0b0100 }));
+        const both = assessDisks(report({ criticalWarning: 0b1100 }));
+        expect(isNews(other, announcedFrom(one, now))).toBe(true);
+        expect(isNews(both, announcedFrom(one, now))).toBe(true);
+        expect(isNews(one, announcedFrom(both, now))).toBe(false);
+        expect(isNews(one, announcedFrom(one, now))).toBe(false);
     });
 
     it("is news for a new finding and for a warning that became critical", () => {
         const worn = assessDisks(report({ percentageUsed: 95 }));
-        expect(isNews(failing, announcedFrom(worn, now), now + 1)).toBe(true);
+        expect(isNews(failing, announcedFrom(worn, now))).toBe(true);
         const worse = assessDisks(report({ percentageUsed: 100 }));
-        expect(isNews(worse, announcedFrom(worn, now), now + 1)).toBe(true);
-    });
-
-    it("reminds a day later about a critical finding, but not a warning", () => {
-        expect(isNews(failing, announcedFrom(failing, now), now + REMIND_AFTER_MS)).toBe(true);
-        const warn = assessDisks(report({ percentageUsed: 92 }));
-        expect(isNews(warn, announcedFrom(warn, now), now + REMIND_AFTER_MS)).toBe(false);
+        expect(isNews(worse, announcedFrom(worn, now))).toBe(true);
     });
 });
 
@@ -222,16 +248,56 @@ describe("shouldBackupNow", () => {
     const warning = assessDisks(report({ percentageUsed: 92 }));
 
     it("copies at once for a critical disk that was never copied for", () => {
-        expect(shouldBackupNow(failing, null, now)).toBe(true);
+        expect(shouldBackupNow(failing, null)).toBe(true);
     });
 
     it("does not for a warning or a healthy machine", () => {
-        expect(shouldBackupNow(warning, null, now)).toBe(false);
-        expect(shouldBackupNow([], null, now)).toBe(false);
+        expect(shouldBackupNow(warning, null)).toBe(false);
+        expect(shouldBackupNow([], null)).toBe(false);
     });
 
-    it("waits out the cooldown, then copies again", () => {
-        expect(shouldBackupNow(failing, now - 60_000, now)).toBe(false);
-        expect(shouldBackupNow(failing, now - BACKUP_COOLDOWN_MS, now)).toBe(true);
+    it("copies again only once the disk got worse, never on a timer", () => {
+        expect(shouldBackupNow(failing, announcedFrom(failing, now))).toBe(false);
+        const grown = assessDisks(report({ mediaErrors: 3 }));
+        expect(shouldBackupNow(grown, announcedFrom(failing, now))).toBe(true);
+    });
+});
+
+describe("a record from before counts were kept", () => {
+    const now = 1_000_000_000;
+    const failing = assessDisks(report({ mediaErrors: 1 }));
+    const grown = assessDisks(report({ mediaErrors: 50 }));
+    const { values: _values, ...legacy } = announcedFrom(failing, now);
+
+    it("is judged on the counts kept with it", () => {
+        const said = withCounts(legacy, failing);
+        expect(isNews(failing, said)).toBe(false);
+        expect(isNews(grown, said)).toBe(true);
+    });
+
+    it("keeps a record that already has its counts, and nothing for none", () => {
+        const kept = announcedFrom(failing, now);
+        expect(withCounts(kept, grown)).toBe(kept);
+        expect(withCounts(null, failing)).toBeNull();
+    });
+
+    it("counts a copy taken before it was kept as taken for what was kept", () => {
+        const copied = copiedFor(undefined, now, failing);
+        expect(shouldBackupNow(failing, copied)).toBe(false);
+        expect(shouldBackupNow(grown, copied)).toBe(true);
+        expect(copiedFor(undefined, null, failing)).toBeNull();
+        expect(copiedFor(null, now, [])).toBeNull();
+        const kept = announcedFrom(grown, now);
+        expect(copiedFor(kept, now, failing)).toBe(kept);
+    });
+
+    it("never copies again for a temperature that only rose", () => {
+        const hotFailing = assessDisks(
+            report({ mediaErrors: 1, criticalWarning: 0b10, temperatureC: 70 })
+        );
+        const hotter = assessDisks(
+            report({ mediaErrors: 1, criticalWarning: 0b10, temperatureC: 80 })
+        );
+        expect(shouldBackupNow(hotter, announcedFrom(hotFailing, now))).toBe(false);
     });
 });

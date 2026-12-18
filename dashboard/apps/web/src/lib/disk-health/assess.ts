@@ -157,50 +157,99 @@ export function worstLevel(findings: readonly DiskFinding[]): FindingLevel | nul
 /** One finding's identity, without its number: a count that grows is the same finding. */
 export const findingKey = (one: DiskFinding): string => `${one.code}:${one.subject ?? ""}`;
 
-/** How long a finding that stays critical waits before it is said again. */
-export const REMIND_AFTER_MS = 24 * 60 * 60_000;
-/** How long after one emergency copy another is not started for the same machine. */
-export const BACKUP_COOLDOWN_MS = 6 * 60 * 60_000;
-
 export interface Announced {
     /** `findingKey` -> level, as last said. */
     readonly levels: Readonly<Record<string, FindingLevel>>;
+    /** `findingKey` -> its number, as last said. Absent on a record from before counts were kept. */
+    readonly values?: Readonly<Record<string, number | null>>;
     readonly at: number;
 }
 
 /**
- * Whether the findings are news: one that was not there, or got worse, since the
- * last time somebody was told - or a critical one still standing a day later,
- * because a disk that is still failing is not something to hear about once.
+ * How a finding's number gets worse: a count or wear that grows, a spare that
+ * shrinks, a warning bit that was not set. A temperature moves both ways every
+ * reading, so it never makes the same finding news again.
  */
-export function isNews(
-    findings: readonly DiskFinding[],
-    last: Announced | null,
-    now: number
-): boolean {
-    if (findings.length === 0) return false;
-    if (!last) return true;
-    const worse = findings.some((one) => {
-        const before = last.levels[findingKey(one)];
-        return before === undefined || (before === "warning" && one.level === "critical");
+const WORSENS: Readonly<Record<FindingCode, (now: number, before: number) => boolean>> = {
+    smartFailed: () => false,
+    nvmeCritical: (now, before) => (now & ~before) !== 0,
+    spareLow: (now, before) => now < before,
+    mediaErrors: (now, before) => now > before,
+    wornOut: (now, before) => now > before,
+    wearHigh: (now, before) => now > before,
+    badSectors: (now, before) => now > before,
+    remappedSectors: (now, before) => now > before,
+    hot: () => false,
+    kernelErrors: (now, before) => now > before,
+    kernelResets: (now, before) => now > before,
+    filesystemErrors: (now, before) => now > before,
+    readOnly: () => false
+};
+
+/**
+ * Whether the findings are worse than `last`: a finding that was not there, a
+ * warning that became critical, or a number that moved the bad way. Most of what
+ * a disk counts (media errors, bad sectors) only ever goes up, so the same number
+ * a day later is the same disk, not a new failure: saying it again every day is
+ * noise somebody learns to ignore, and the next real change is lost in it.
+ */
+function worseThan(findings: readonly DiskFinding[], last: Announced): boolean {
+    return findings.some((one) => {
+        const key = findingKey(one);
+        const before = last.levels[key];
+        if (before === undefined || (before === "warning" && one.level === "critical")) return true;
+        const counted = last.values?.[key];
+        return counted != null && one.value !== null && WORSENS[one.code](one.value, counted);
     });
-    if (worse) return true;
-    return worstLevel(findings) === "critical" && now - last.at >= REMIND_AFTER_MS;
+}
+
+/** Whether the findings are news: anything worse than the last time somebody was told. */
+export function isNews(findings: readonly DiskFinding[], last: Announced | null): boolean {
+    if (findings.length === 0) return false;
+    return !last || worseThan(findings, last);
 }
 
 export function announcedFrom(findings: readonly DiskFinding[], now: number): Announced {
     return {
         levels: Object.fromEntries(findings.map((one) => [findingKey(one), one.level])),
+        values: Object.fromEntries(findings.map((one) => [findingKey(one), one.value])),
         at: now
     };
 }
 
-/** Whether to take an emergency copy now: something critical, and not just done. */
+/**
+ * What was last said, with the counts it was judged on. A record from before
+ * counts were kept takes them from the findings kept with it, so a count that
+ * stayed put is not announced again the first time it is read after the update.
+ */
+export function withCounts(said: Announced | null, kept: readonly DiskFinding[]): Announced | null {
+    if (!said || said.values) return said;
+    return { ...said, values: announcedFrom(kept, said.at).values };
+}
+
+/**
+ * What the last emergency copy was taken for. A copy taken before that was kept
+ * counts as taken for the findings kept with it: the next one waits for
+ * something worse.
+ */
+export function copiedFor(
+    backupFor: Announced | null | undefined,
+    backupAt: number | null,
+    kept: readonly DiskFinding[]
+): Announced | null {
+    if (backupFor) return backupFor;
+    return backupAt !== null && kept.length > 0 ? announcedFrom(kept, backupAt) : null;
+}
+
+/**
+ * Whether to take an emergency copy now: something critical that no copy was
+ * taken for yet, or that got worse since. The scheduled backups keep copying
+ * after that; this one exists for the moment a disk starts failing.
+ */
 export function shouldBackupNow(
     findings: readonly DiskFinding[],
-    lastStartedAt: number | null,
-    now: number
+    lastCopy: Announced | null
 ): boolean {
     if (worstLevel(findings) !== "critical") return false;
-    return lastStartedAt === null || now - lastStartedAt >= BACKUP_COOLDOWN_MS;
+    return !lastCopy || worseThan(findings, lastCopy);
 }

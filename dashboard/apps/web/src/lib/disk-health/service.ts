@@ -26,7 +26,9 @@ import { onServer, serversWithDeployments } from "@/lib/deploy/server-space";
 import {
     announcedFrom,
     assessDisks,
+    copiedFor,
     isNews,
+    withCounts,
     shouldBackupNow,
     worstLevel,
     type Announced,
@@ -50,6 +52,8 @@ export interface DiskHealthReading {
     readonly announced: Announced | null;
     /** When the last emergency copy was started because of this machine. */
     readonly backupAt: number | null;
+    /** What the disks said when it was. Absent on a reading from before it was kept. */
+    readonly backupFor?: Announced | null;
 }
 
 export async function lastDiskHealth(): Promise<DiskHealthReading[]> {
@@ -128,20 +132,21 @@ async function watchOne(
         findings,
         disks: report.disks.map((one) => ({ device: one.device, model: one.model })),
         checkedAt: new Date(now).toISOString(),
-        announced: kept?.announced ?? null,
-        backupAt: kept?.backupAt ?? null
+        announced: withCounts(kept?.announced ?? null, kept?.findings ?? []),
+        backupAt: kept?.backupAt ?? null,
+        backupFor: copiedFor(kept?.backupFor, kept?.backupAt ?? null, kept?.findings ?? [])
     };
     const local = machine.id === LOCAL_MACHINE;
     // Polaris's own data is on this machine's disk: copy it off before the
     // disk finishes failing. Another server's failing disk does not hold it.
     let started: OwnCopy = null;
-    if (local && shouldBackupNow(findings, reading.backupAt, now)) {
+    if (local && shouldBackupNow(findings, reading.backupFor ?? null)) {
         const target = await prepareOwnCopy().catch((error: unknown) => {
             console.error("polaris: could not prepare a copy of its own data:", error);
             return null;
         });
         if (target) {
-            reading = { ...reading, backupAt: now };
+            reading = { ...reading, backupAt: now, backupFor: announcedFrom(findings, now) };
             started = target.offsite ? "offsite" : "local";
             void runOwnCopy(target.resourceId).then((status) => {
                 if (status === "failed")
@@ -149,7 +154,7 @@ async function watchOne(
             });
         }
     }
-    if (level && isNews(findings, kept?.announced ?? null, now)) {
+    if (level && isNews(findings, reading.announced)) {
         let copy = started;
         if (!copy && local && reading.backupAt !== null)
             copy = (await ownDataOffsite().catch(() => false)) ? "offsite" : "local";
