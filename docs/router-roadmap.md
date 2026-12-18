@@ -56,7 +56,7 @@ Worth stating, because the base is wider than the list below suggests:
 | PPPoE | Partial | all | Linux only (`R/plan.ts` `WAN_MODES`); RouterOS lines are DHCP or static only |
 | Static line + VLAN-tagged WAN | Partial | all | Linux `plan.ts`; RouterOS static only, no WAN VLAN tag |
 | IPv6 (delegated prefix, dual stack) | Partial | UniFi, Omada, OPNsense, MikroTik, eero | Linux only (`R/plan.ts` `ipv6`); RouterOS side has none |
-| Starlink | Partial | UniFi (as generic WAN) | CGNAT address recognised and labelled (`R/equipment/wan.ts`, `A/equipment/wan-panel.tsx`); dish status, obstruction, outage and reboot not read. **In progress** (Starlink integration, no PR yet) |
+| Starlink | Partial | UniFi (as generic WAN) | CGNAT address recognized and labeled (`R/equipment/wan.ts`, `A/equipment/wan-panel.tsx`); dish status, obstruction, outage and reboot not read. **In progress** (Starlink integration, no PR yet) |
 | LTE/5G backup modem | Missing | UniFi (U-LTE), Omada, Meraki, MikroTik | No modem model: signal, carrier, data cap |
 | Dynamic DNS | Missing | UniFi, Omada, OPNsense, MikroTik, Firewalla | None in `R/`; Polaris has a public-IP domain feature at app level that is not wired in |
 | WAN health: latency, loss, jitter graph per line | Missing | UniFi, Meraki (WAN Health), OPNsense (gateway RTT/loss) | Failover probes exist but results are not kept or shown |
@@ -103,7 +103,7 @@ Worth stating, because the base is wider than the list below suggests:
 | AP groups (which AP broadcasts which SSID) | In PR | UniFi, Omada, Meraki | #1707 (reads `apgroups`, `R/equipment/unifi.ts`) |
 | Firmware status and one-click or scheduled upgrade | Missing | UniFi, Omada, Meraki, eero (automatic) | Version is shown, never changed |
 | Channel, width and transmit-power plan per AP | Missing | UniFi (Channel AI), Omada, Meraki (Auto RF) | - |
-| Automatic RF optimisation, DFS, spectrum view | Missing | UniFi (AirView), Meraki, Omada | - |
+| Automatic RF optimization, DFS, spectrum view | Missing | UniFi (AirView), Meraki, Omada | - |
 | Band steering, minimum RSSI, BSS transition | Missing | UniFi, Omada, Meraki | - |
 | Fast roaming (802.11r/k/v), roaming history | Missing | UniFi, Omada, Meraki, eero | - |
 | Wireless mesh and wireless uplink | Missing | UniFi, Omada, eero, Google Wifi | Wired adoption only |
@@ -192,7 +192,7 @@ Worth stating, because the base is wider than the list below suggests:
 | Per-guest and per-voucher speed limit | Missing | UniFi, Omada, Meraki, MikroTik | Hotspot user rate-limit not set (`R/portal/hotspot.ts`) |
 | Social login (Google, Apple, Facebook), email or SMS code | Missing | UniFi (third-party), Meraki, Omada | - |
 | Sponsored access (a host approves the guest) | Missing | Meraki, UniFi (third-party), Omada | Fits Polaris accounts and chat approvals |
-| Branded portal: logo, colours, language | Partial | UniFi, Omada, Meraki | Text only, English and Spanish (`R/portal/pages.ts`); redirect after login supported |
+| Branded portal: logo, colors, language | Partial | UniFi, Omada, Meraki | Text only, English and Spanish (`R/portal/pages.ts`); redirect after login supported |
 | Paid access and tiers | Missing | UniFi (third-party), Omada, MikroTik | Third-party almost everywhere; low priority |
 | Walled garden / pre-auth allowed sites | Partial | UniFi, Meraki, MikroTik | Polaris address only |
 | Printable voucher cards, QR for the guest Wi-Fi | Partial | UniFi, Omada | Codes formatted (`formatCode`); no print layout. QR in #1705 |
