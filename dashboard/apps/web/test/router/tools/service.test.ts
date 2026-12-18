@@ -192,17 +192,21 @@ describe("traffic and graphing", () => {
                     : undefined,
             (request) => {
                 if (request.method !== "PUT") return undefined;
-                entries = [{ ".id": "*1", interface: "all", disabled: "false" }];
-                return { body: entries[0] };
+                const entry = { ".id": `*${entries.length + 1}`, interface: "all", disabled: "false" };
+                entries = [...entries, entry];
+                return { body: entry };
             }
         );
         expect(await tools.readGraphing(id, { transport })).toEqual({ enabled: false, interfaces: [] });
-        expect(await tools.enableGraphing(id, { transport })).toEqual({
-            enabled: true,
-            interfaces: ["all"]
-        });
+        expect(await tools.enableGraphing(id, { transport })).toMatchObject({ enabled: true });
+        const added = () => transport.sent.filter((one) => one.method === "PUT");
+        expect(added().map((one) => JSON.parse(String(one.body))["allow-address"])).toEqual([
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16"
+        ]);
         await tools.enableGraphing(id, { transport });
-        expect(transport.sent.filter((one) => one.method === "PUT")).toHaveLength(1);
+        expect(added()).toHaveLength(3);
     });
 });
 

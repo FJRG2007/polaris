@@ -16,6 +16,11 @@ export const TRACE_HOPS = { min: 1, max: 30, fallback: 12 } as const;
 export const TRACE_TIMEOUT_MS = { min: 200, max: 1000, fallback: 1000 } as const;
 /** The most time a traceroute may take in the worst case, hops x probes x timeout. */
 export const TRACE_BUDGET_MS = 14_000;
+/** The most hops a traceroute with these probes and this wait can ask for inside the budget. */
+export function traceHopsLimit(count: number, timeoutMs: number): number {
+    const fits = Math.floor(TRACE_BUDGET_MS / (count * timeoutMs));
+    return Math.max(TRACE_HOPS.min, Math.min(TRACE_HOPS.max, fits));
+}
 export const TORCH_SECONDS = { min: 1, max: 10, fallback: 5 } as const;
 
 const HOST_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;

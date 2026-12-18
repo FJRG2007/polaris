@@ -137,6 +137,20 @@ describe("readTorch", () => {
         expect(parse.readTorch(many)[0]?.src).toBe("10.0.1.79");
         expect(parse.readTorch([{ tx: "5" }])).toEqual([]);
     });
+
+    it("reads only the last pass of a torch that refreshed", () => {
+        const flow = { "src-address": "10.0.0.20", "dst-address": "203.0.113.5", "ip-protocol": "tcp" };
+        const rows = parse.readTorch([
+            { ".section": "0", ...flow, tx: "100", rx: "0" },
+            { ".section": "1", ...flow, tx: "300", rx: "0" },
+            { ".section": "2", ...flow, tx: "200", rx: "0" },
+            { ".section": "2", "src-address": "10.0.0.21", "dst-address": "203.0.113.6", tx: "50", rx: "0" }
+        ]);
+        expect(rows.map((one) => [one.src, one.txBps])).toEqual([
+            ["10.0.0.20", 200],
+            ["10.0.0.21", 50]
+        ]);
+    });
 });
 
 describe("readTraffic and formatBps", () => {
@@ -162,6 +176,12 @@ describe("graphedInterfaces", () => {
             parse.graphedInterfaces([
                 { interface: "all", disabled: "false" },
                 { interface: "ether2", disabled: "true" }
+            ])
+        ).toEqual(["all"]);
+        expect(
+            parse.graphedInterfaces([
+                { interface: "all", "allow-address": "10.0.0.0/8" },
+                { interface: "all", "allow-address": "192.168.0.0/16" }
             ])
         ).toEqual(["all"]);
         expect(parse.graphedInterfaces([])).toEqual([]);

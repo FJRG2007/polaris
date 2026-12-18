@@ -1118,7 +1118,7 @@
             "offBody": "Actívalas para que el router empiece a guardar su propio historial de interfaces.",
             "enable": "Activar gráficas",
             "enableTitle": "¿Activar las gráficas?",
-            "enableBody": "El router empezará a graficar todas sus interfaces en memoria. Nada más cambia en el.",
+            "enableBody": "El router empezará a graficar todas sus interfaces en memoria. Su página de gráficas solo se abre desde redes privadas, como tu LAN o la VPN.",
             "enabled": "Gráficas activadas."
         },
         "torch": {
@@ -1141,7 +1141,7 @@
         "errors": {
             "badTarget": "Escribe un nombre de equipo o una dirección IP.",
             "badCount": "Elige entre 1 y 10 pruebas.",
-            "badHops": "Elige entre 1 y 30 saltos.",
+            "badHops": "Elige entre 1 y {max} saltos.",
             "badTimeout": "Esa espera está fuera de rango.",
             "tooLong": "Tardaría demasiado. Usa menos saltos.",
             "badSource": "Esa dirección de origen no es válida.",

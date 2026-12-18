@@ -1118,7 +1118,7 @@
             "offBody": "Turn it on so the router starts keeping interface history of its own.",
             "enable": "Turn on graphing",
             "enableTitle": "Turn on graphing?",
-            "enableBody": "The router will start graphing every interface in its memory. Nothing else on it changes.",
+            "enableBody": "The router will start graphing every interface in its memory. Its graphs page opens only from private networks, such as your LAN or VPN.",
             "enabled": "Graphing is on."
         },
         "torch": {
@@ -1141,7 +1141,7 @@
         "errors": {
             "badTarget": "Type a host name or an IP address.",
             "badCount": "Choose between 1 and 10 probes.",
-            "badHops": "Choose between 1 and 30 hops.",
+            "badHops": "Choose between 1 and {max} hops.",
             "badTimeout": "That wait is out of range.",
             "tooLong": "That would take too long. Use fewer hops.",
             "badSource": "That source address is not valid.",

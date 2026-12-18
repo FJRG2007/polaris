@@ -10,6 +10,7 @@ import * as parse from "./parse";
 import * as shapes from "./shapes";
 import * as service from "../equipment/service";
 import type { Transport } from "../equipment/transport";
+import { PRIVATE_RANGES } from "../equipment/clients/rules";
 import { readClients } from "../equipment/clients/service";
 import type { RouterOs, RosRecord } from "../equipment/routeros";
 
@@ -159,7 +160,10 @@ export async function readGraphing(routerId: string, options: Options = {}): Pro
     return { enabled: interfaces.length > 0, interfaces };
 }
 
-/** Turns the router's graphing on for every interface, unless it already is. */
+/**
+ * Turns the router's graphing on for every interface, unless it already is. Its
+ * graphs page is readable from the private ranges only, never from the internet.
+ */
 export async function enableGraphing(
     routerId: string,
     options: Options = {}
@@ -167,11 +171,12 @@ export async function enableGraphing(
     const router = await routerFor(routerId, options);
     const now = await readGraphing(routerId, options);
     if (!now.enabled)
-        await router.add("/tool/graphing/interface", {
-            interface: "all",
-            "allow-address": "0.0.0.0/0",
-            "store-on-disk": "no"
-        });
+        for (const range of PRIVATE_RANGES)
+            await router.add("/tool/graphing/interface", {
+                interface: "all",
+                "allow-address": range,
+                "store-on-disk": "no"
+            });
     return readGraphing(routerId, options);
 }
 

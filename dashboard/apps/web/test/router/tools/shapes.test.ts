@@ -52,6 +52,14 @@ describe("tracerouteSchema", () => {
         expect(long.error?.issues[0]?.message).toBe("tooLong");
         expect(shapes.tracerouteSchema.safeParse({ ...base, count: 3, maxHops: 10 }).success).toBe(false);
     });
+
+    it("names the most hops that fit the budget", () => {
+        const most = shapes.traceHopsLimit(1, 1000);
+        expect(most).toBe(14);
+        expect(shapes.tracerouteSchema.safeParse({ ...base, maxHops: most }).success).toBe(true);
+        expect(shapes.tracerouteSchema.safeParse({ ...base, maxHops: most + 1 }).success).toBe(false);
+        expect(shapes.traceHopsLimit(1, 200)).toBe(shapes.TRACE_HOPS.max);
+    });
 });
 
 describe("torchSchema", () => {

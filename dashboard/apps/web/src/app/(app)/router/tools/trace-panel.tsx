@@ -6,7 +6,7 @@
  * router is asked, and the screen says so when a combination is too long.
  */
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Loader2, Play } from "lucide-react";
@@ -14,7 +14,15 @@ import type { TraceHop } from "@/lib/router/tools/parse";
 import type { ProbeSources } from "@/lib/router/tools/service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { AUTO, Field, SourceField, TargetField, sourceOf, targetProblem } from "./probe-fields";
-import { tracerouteSchema, TRACE_COUNT, TRACE_HOPS, TRACE_TIMEOUT_MS } from "@/lib/router/tools/shapes";
+import {
+    tracerouteSchema,
+    traceHopsLimit,
+    TRACE_COUNT,
+    TRACE_HOPS,
+    TRACE_TIMEOUT_MS
+} from "@/lib/router/tools/shapes";
+
+const MOST_HOPS = traceHopsLimit(TRACE_COUNT.fallback, TRACE_TIMEOUT_MS.fallback);
 
 export function TracePanel({
     routerId,
@@ -32,6 +40,7 @@ export function TracePanel({
     const [rows, setRows] = useState<TraceHop[] | null>(null);
     const [running, setRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const hopsId = useId();
 
     const request = {
         routerId,
@@ -42,31 +51,40 @@ export function TracePanel({
         source: sourceOf(source)
     };
     const checked = tracerouteSchema.safeParse(request);
+    const hopsBad =
+        !Number.isInteger(request.maxHops) ||
+        request.maxHops < TRACE_HOPS.min ||
+        request.maxHops > MOST_HOPS;
     const blocked = target.trim() === "" || targetProblem(target) || !checked.success;
 
     async function run() {
         if (blocked || running) return;
         setRunning(true);
         setError(null);
-        const answer = await actions.tracerouteAction(request);
-        setRunning(false);
-        if (answer.error !== undefined) setError(answer.error);
-        else setRows(answer.hops);
+        try {
+            const answer = await actions.tracerouteAction(request);
+            if (answer.error !== undefined) setError(answer.error);
+            else setRows(answer.hops);
+        } catch {
+            setError(t("errors.generic"));
+        } finally {
+            setRunning(false);
+        }
     }
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-wrap items-end gap-2">
                 <TargetField value={target} onChange={setTarget} onSubmit={run} />
-                <Field label={t("tools.maxHops")} className="w-24">
+                <Field label={t("tools.maxHops")} htmlFor={hopsId} className="w-24">
                     <ui.Input
+                        id={hopsId}
                         type="number"
                         min={TRACE_HOPS.min}
-                        max={TRACE_HOPS.max}
+                        max={MOST_HOPS}
                         value={hops}
                         onChange={(event) => setHops(event.target.value)}
-                        aria-label={t("tools.maxHops")}
-                        aria-invalid={!checked.success}
+                        aria-invalid={hopsBad}
                     />
                 </Field>
                 <SourceField
@@ -84,6 +102,11 @@ export function TracePanel({
                     {running ? t("tools.running") : t("tools.run")}
                 </ui.Button>
             </div>
+            {hopsBad ? (
+                <p role="alert" className="text-sm text-danger">
+                    {t("tools.errors.badHops", { max: MOST_HOPS })}
+                </p>
+            ) : null}
             {error ? (
                 <p role="alert" className="text-sm text-danger">
                     {error}

@@ -135,11 +135,14 @@ export interface TraceHop {
  * `.section`; only the last pass is the answer. Without sections the records
  * are one pass.
  */
-export function readTraceroute(records: readonly RosRecord[]): TraceHop[] {
+function lastPass(records: readonly RosRecord[]): RosRecord[] {
     const sections = records.map((one) => whole(one[".section"]) ?? 0);
     const final = sections.length ? Math.max(...sections) : 0;
-    return records
-        .filter((_, index) => sections[index] === final)
+    return records.filter((_, index) => sections[index] === final);
+}
+
+export function readTraceroute(records: readonly RosRecord[]): TraceHop[] {
+    return lastPass(records)
         .map((one, index) => ({
             hop: index + 1,
             address: one.address ?? "",
@@ -170,12 +173,15 @@ export interface TorchRow {
 /** Most flows a torch lists: the biggest, as a screen cannot read more. */
 export const TORCH_ROWS = 50;
 
-/** `names` maps an address to what Polaris calls the device there. */
+/**
+ * `names` maps an address to what Polaris calls the device there. A torch with a
+ * duration reprints its table on every refresh, so only the last pass is read.
+ */
 export function readTorch(
     records: readonly RosRecord[],
     names: ReadonlyMap<string, string> = new Map()
 ): TorchRow[] {
-    const rows = records.flatMap((one): TorchRow[] => {
+    const rows = lastPass(records).flatMap((one): TorchRow[] => {
         const src = one["src-address"] ?? "";
         const dst = one["dst-address"] ?? "";
         if (src === "" && dst === "") return [];
@@ -238,8 +244,9 @@ export function formatBps(bps: number): string {
 
 /** Interfaces the router graphs: one record per entry, `all` standing for every interface. */
 export function graphedInterfaces(records: readonly RosRecord[]): string[] {
-    return records
+    const names = records
         .filter((one) => one.disabled !== "true")
         .map((one) => one.interface ?? "")
         .filter((one) => one !== "");
+    return [...new Set(names)];
 }

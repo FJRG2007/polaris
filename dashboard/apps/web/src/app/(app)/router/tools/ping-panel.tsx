@@ -54,12 +54,18 @@ export function PingPanel({
         setError(null);
         setReplies([]);
         for (let seq = 0; seq < wanted && current.current === mine; seq++) {
-            const answer = await actions.pingAction({
-                routerId,
-                target: target.trim(),
-                count: 1,
-                source: sourceOf(source)
-            });
+            let answer: Awaited<ReturnType<typeof actions.pingAction>>;
+            try {
+                answer = await actions.pingAction({
+                    routerId,
+                    target: target.trim(),
+                    count: 1,
+                    source: sourceOf(source)
+                });
+            } catch {
+                if (current.current === mine) setError(t("errors.generic"));
+                break;
+            }
             if (current.current !== mine) return;
             if (answer.error !== undefined) {
                 setError(answer.error);

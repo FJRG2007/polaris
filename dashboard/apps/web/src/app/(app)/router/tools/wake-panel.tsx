@@ -23,6 +23,7 @@ export function WakePanel({ routerId }: { routerId: string }) {
     const [items, setItems] = useState<actions.WakeTarget[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [sending, setSending] = useState<string | null>(null);
+    const generic = t("errors.generic");
 
     useEffect(() => {
         const timer = setTimeout(() => setQuery(text.trim()), TYPING_MS);
@@ -31,28 +32,35 @@ export function WakePanel({ routerId }: { routerId: string }) {
 
     useEffect(() => {
         let live = true;
-        void actions.wakeTargetsAction(routerId, query).then((answer) => {
-            if (!live) return;
-            if (answer.error !== undefined) setError(answer.error);
-            else {
-                setError(null);
-                setItems(answer.items);
+        actions.wakeTargetsAction(routerId, query).then(
+            (answer) => {
+                if (!live) return;
+                if (answer.error !== undefined) setError(answer.error);
+                else {
+                    setError(null);
+                    setItems(answer.items);
+                }
+            },
+            () => {
+                if (live) setError(generic);
             }
-        });
+        );
         return () => {
             live = false;
         };
-    }, [routerId, query]);
+    }, [routerId, query, generic]);
 
     async function wake(one: actions.WakeTarget) {
         if (!one.interface) return;
         setSending(one.mac);
-        const answer = await actions.wakeAction({
-            routerId,
-            mac: one.mac,
-            interface: one.interface
-        });
-        setSending(null);
+        let answer: Awaited<ReturnType<typeof actions.wakeAction>>;
+        try {
+            answer = await actions.wakeAction({ routerId, mac: one.mac, interface: one.interface });
+        } catch {
+            answer = { error: t("errors.generic") };
+        } finally {
+            setSending(null);
+        }
         if (answer.error !== undefined) toast.show({ title: answer.error });
         else toast.show({ title: t("tools.wake.sent", { name: one.name || one.mac }) });
     }

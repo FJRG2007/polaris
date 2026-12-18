@@ -41,14 +41,25 @@ export function TrafficPanel({
     const [samples, setSamples] = useState<Sample[]>([]);
     const [error, setError] = useState<string | null>(null);
     const asking = useRef(false);
+    const generic = t("errors.generic");
+    const shown = useRef(name);
+    shown.current = name;
 
     useEffect(() => setSamples([]), [name]);
 
     const read = useCallback(async () => {
         if (name === "" || asking.current) return;
         asking.current = true;
-        const answer = await actions.trafficAction({ routerId, interfaces: [name] });
-        asking.current = false;
+        let answer: Awaited<ReturnType<typeof actions.trafficAction>>;
+        try {
+            answer = await actions.trafficAction({ routerId, interfaces: [name] });
+        } catch {
+            if (shown.current === name) setError(generic);
+            return;
+        } finally {
+            asking.current = false;
+        }
+        if (shown.current !== name) return;
         if (answer.error !== undefined) return setError(answer.error);
         setError(null);
         const one: InterfaceTraffic | undefined = answer.interfaces.find((it) => it.name === name);
@@ -56,7 +67,7 @@ export function TrafficPanel({
             setSamples((now) =>
                 [...now, { t: Date.now(), rx: one.rxBps, tx: one.txBps }].slice(-KEEP)
             );
-    }, [routerId, name]);
+    }, [routerId, name, generic]);
 
     useEffect(() => {
         if (name === "") return;
@@ -130,8 +141,14 @@ function GraphingCard({ routerId }: { routerId: string }) {
         });
         if (!yes) return;
         setBusy(true);
-        const answer = await actions.enableGraphingAction(routerId);
-        setBusy(false);
+        let answer: Awaited<ReturnType<typeof actions.enableGraphingAction>>;
+        try {
+            answer = await actions.enableGraphingAction(routerId);
+        } catch {
+            answer = { error: t("errors.generic") };
+        } finally {
+            setBusy(false);
+        }
         if (answer.error !== undefined) await confirm({ title: answer.error, alert: true });
         else {
             state.set(answer);

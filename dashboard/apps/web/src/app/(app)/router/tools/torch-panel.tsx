@@ -47,10 +47,15 @@ export function TorchPanel({
         if (running || name === "" || secondsBad) return;
         setRunning(true);
         setError(null);
-        const answer = await actions.torchAction({ routerId, interface: name, seconds: wanted });
-        setRunning(false);
-        if (answer.error !== undefined) setError(answer.error);
-        else setRows(answer.rows);
+        try {
+            const answer = await actions.torchAction({ routerId, interface: name, seconds: wanted });
+            if (answer.error !== undefined) setError(answer.error);
+            else setRows(answer.rows);
+        } catch {
+            setError(t("errors.generic"));
+        } finally {
+            setRunning(false);
+        }
     }
 
     return (

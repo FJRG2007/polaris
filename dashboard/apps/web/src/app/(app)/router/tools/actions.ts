@@ -12,7 +12,7 @@ import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import * as tools from "@/lib/router/tools/service";
 import { getTranslations } from "@/lib/i18n/request";
-import { routerSchema } from "@/lib/router/tools/shapes";
+import { routerSchema, TRACE_HOPS } from "@/lib/router/tools/shapes";
 import * as service from "@/lib/router/equipment/service";
 import { listClients } from "@/lib/router/equipment/clients/service";
 
@@ -36,7 +36,9 @@ async function failed(error: unknown): Promise<Failure> {
     const t = await getTranslations("router");
     if (error instanceof z.ZodError) {
         const code = error.issues.map((one) => one.message).find((one) => SHAPE_CODES.has(one));
-        return { error: t(code ? `tools.errors.${code}` : "equipment.errors.invalid") };
+        return {
+            error: t(code ? `tools.errors.${code}` : "equipment.errors.invalid", { max: TRACE_HOPS.max })
+        };
     }
     try {
         const refusal = service.refusalFrom(error);
