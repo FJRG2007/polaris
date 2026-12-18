@@ -41,7 +41,7 @@ const READ_PAGE = [
     "awk",
     '$4 != "00:00:00:00:00:00" && NR > 1 { n++; if (n > from && n <= to) print $1, $3, $4 } END { print "#", n + 0 }',
     "/proc/net/arp"
-];
+] as const;
 
 /** Lines per page: the longest line is 38 bytes, so a page stays under 16 KB. */
 export const NEIGHBOR_PAGE = 400;
