@@ -20,86 +20,16 @@ import { RouterOsError, type RosRecord } from "../routeros";
 import type { Transport } from "../transport";
 import { nativeView } from "../inform/service";
 import { storedPlan } from "../network-service";
-import { getSetting, setSetting } from "@/lib/setting-store";
-import { clientsKey, findRouter, refusalFrom, routerOf } from "../service";
+import { findRouter, refusalFrom, routerOf } from "../service";
 import * as merge from "./merge";
 import * as rules from "./rules";
 import { memberPolicies } from "./policy-store";
+import * as store from "./known-store";
 
-/** More devices than a home or an office has; the oldest unnamed ones are forgotten past it. */
-export const MAX_KNOWN = 2048;
 /** How long a merged list is reused without asking the router again. */
 const HOLD_MS = 8_000;
 /** How long an older list is still shown at once, while a new one is read behind it. */
 const STALE_MS = 10 * 60_000;
-/** A device's last-seen time is written at most this often. */
-const SEEN_EVERY_MS = 60_000;
-
-const knownSchema = z.record(
-    z.string(),
-    z.object({
-        name: z.string().max(64).default(""),
-        firstSeen: z.string(),
-        lastSeen: z.string()
-    })
-);
-
-async function readKnown(routerId: string): Promise<Record<string, merge.KnownClient>> {
-    const raw = await getSetting(clientsKey(routerId));
-    if (!raw) return {};
-    try {
-        const parsed = knownSchema.safeParse(JSON.parse(raw));
-        return parsed.success ? parsed.data : {};
-    } catch {
-        return {};
-    }
-}
-
-let writing: Promise<unknown> = Promise.resolve();
-
-/** One change to the kept devices at a time, each reading what the one before it wrote. */
-function serialized<T>(change: () => Promise<T>): Promise<T> {
-    const next = writing.then(change, change);
-    writing = next.catch(() => undefined);
-    return next;
-}
-
-/** Keeps the newest `MAX_KNOWN`, named devices first. */
-export function trimKnown(
-    known: Record<string, merge.KnownClient>
-): Record<string, merge.KnownClient> {
-    const entries = Object.entries(known);
-    if (entries.length <= MAX_KNOWN) return known;
-    entries.sort(([, a], [, b]) => {
-        if ((a.name !== "") !== (b.name !== "")) return a.name !== "" ? -1 : 1;
-        return a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0;
-    });
-    return Object.fromEntries(entries.slice(0, MAX_KNOWN));
-}
-
-/** What `known` becomes after a read that saw `clients`, or null when nothing changed. */
-export function seenKnown(
-    known: Readonly<Record<string, merge.KnownClient>>,
-    clients: readonly merge.Client[],
-    now: number
-): Record<string, merge.KnownClient> | null {
-    const next: Record<string, merge.KnownClient> = { ...known };
-    let changed = false;
-    for (const client of clients) {
-        if (!client.online) continue;
-        const was = known[client.mac];
-        const stamp = new Date(now).toISOString();
-        if (!was) {
-            next[client.mac] = { name: "", firstSeen: stamp, lastSeen: stamp };
-            changed = true;
-        } else if (now - Date.parse(was.lastSeen) >= SEEN_EVERY_MS) {
-            next[client.mac] = { ...was, lastSeen: stamp };
-            changed = true;
-        }
-    }
-    return changed ? trimKnown(next) : null;
-}
-
 /** The clients Polaris's own access points report, from the informs held in memory. */
 export async function accessPointStations(now = Date.now()): Promise<merge.ApStation[]> {
     const view = await nativeView(now);
@@ -177,7 +107,7 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
             )
         ),
         storedPlan(routerId),
-        readKnown(routerId),
+        store.readKnown(routerId),
         accessPointStations(now),
         memberPolicies(routerId).catch(() => ({}))
     ]);
@@ -216,16 +146,10 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         policies,
         now
     });
-    const next = seenKnown(known, clients, now);
-    if (next)
-        await serialized(async () => {
-            // A rename made while this read was in flight is kept: merged onto the latest.
-            const latest = await readKnown(routerId);
-            const merged = { ...next };
-            for (const [mac, one] of Object.entries(latest))
-                if (one.name !== "") merged[mac] = { ...(merged[mac] ?? one), name: one.name };
-            await setSetting(clientsKey(routerId), JSON.stringify(merged));
-        });
+    // A failed write loses nothing the next read cannot write again.
+    await store.recordSeen(routerId, known, clients, now).catch((error) => {
+        console.error("polaris: the devices a router has seen could not be kept:", error);
+    });
     return {
         at: now,
         clients,
@@ -319,14 +243,6 @@ export const renameSchema = z.object({
 export async function renameClient(input: unknown, now = Date.now()): Promise<void> {
     const parsed = renameSchema.parse(input);
     await findRouter(parsed.routerId);
-    await serialized(async () => {
-        const known = await readKnown(parsed.routerId);
-        const stamp = new Date(now).toISOString();
-        const was = known[parsed.mac] ?? { name: "", firstSeen: stamp, lastSeen: stamp };
-        const next = { ...known, [parsed.mac]: { ...was, name: parsed.name } };
-        // Nothing worth keeping about a device with no name that was never seen.
-        if (parsed.name === "" && !known[parsed.mac]) return;
-        await setSetting(clientsKey(parsed.routerId), JSON.stringify(trimKnown(next)));
-    });
+    await store.renameKnown(parsed.routerId, parsed.mac, parsed.name, now);
     forgetClients(parsed.routerId);
 }

@@ -2,13 +2,16 @@
 
 /** One network of a MikroTik router, added or edited in the draft: VLAN, subnet, role, Wi-Fi. */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as ui from "@polaris/ui";
 import { Plus, Trash2 } from "lucide-react";
+import * as actions from "./actions";
+import type { ApGroup } from "@/lib/router/equipment/network-service";
 import { Field } from "../router-field";
 import { PortMultiSelect } from "../port-select";
 import type { PortEntry } from "@/lib/router/ports";
 import { AdvancedSection } from "./advanced-section";
+import { ApGroupPicker } from "./ap-group-picker";
 import { PortalFields } from "./portal-fields";
 import { type PortalConfig } from "@/lib/router/portal/schema";
 import { firstHost } from "@/lib/vpn/networks";
@@ -108,8 +111,22 @@ export function NetworkDialog({
         initial.reservations.map((one) => ({ ...one }))
     );
     const [bands, setBands] = useState<WifiBand[]>([...(initial.wifi?.bands ?? [])]);
+    const [apGroups, setApGroups] = useState<string[]>([...(initial.wifi?.apGroups ?? [])]);
+    const [groupList, setGroupList] = useState<ApGroup[] | null>(null);
     const [hidden, setHidden] = useState(initial.wifi?.hidden ?? false);
     const [isolation, setIsolation] = useState(initial.wifi?.isolation ?? false);
+
+    // The controller's groups of access points, read once Wi-Fi is on.
+    useEffect(() => {
+        if (!wifiOn || groupList !== null) return;
+        let live = true;
+        void actions.listApGroupsAction().then((answer) => {
+            if (live) setGroupList("groups" in answer ? answer.groups : []);
+        });
+        return () => {
+            live = false;
+        };
+    }, [wifiOn, groupList]);
 
     const candidate = {
         ...initial,
@@ -125,7 +142,7 @@ export function NetworkDialog({
         polarisAddress: (reach || portal) && legAddress.trim() ? legAddress.trim() : null,
         portal,
         accessPorts,
-        wifi: wifiOn ? { ssid: wifiName, security, bands, hidden, isolation } : null,
+        wifi: wifiOn ? { ssid: wifiName, security, bands, hidden, isolation, apGroups } : null,
         pool: poolFirst.trim() || poolLast.trim() ? { first: poolFirst, last: poolLast } : null,
         leaseMinutes,
         dnsServers: dnsServers.split(/[\s,;]+/).filter((one) => one !== ""),
@@ -711,6 +728,11 @@ export function NetworkDialog({
                                                 </p>
                                             )}
                                         </fieldset>
+                                        <ApGroupPicker
+                                            groups={groupList}
+                                            selected={apGroups}
+                                            onChange={setApGroups}
+                                        />
                                         <label className="flex min-w-0 items-center gap-2 text-sm">
                                             <ui.Checkbox
                                                 checked={hidden}
