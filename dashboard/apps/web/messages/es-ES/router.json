@@ -477,7 +477,7 @@
             "wpa2wpa3": "WPA2/WPA3",
             "wpa3": "WPA3",
             "wpa2": "WPA2",
-            "open": "Abierta (sin contraseña)"
+            "open": "Abierta (sin clave)"
         },
         "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
         "trunkFinding": "Buscando el puerto de tu punto de acceso",
