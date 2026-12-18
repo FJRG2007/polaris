@@ -44,6 +44,10 @@ Worth stating, because the base is wider than the list below suggests:
 - **A captive portal** on a guest network - register or voucher, time and data
   limits per code, live sessions, retention (`R/portal/`).
 - **Sites** with routers and gateways grouped (`R/sites.ts`).
+- **Alerts** for a line or access point that drops, a new device on a network
+  (chosen per network), a router Polaris cannot reach, and a change a router
+  refused - debounced and rate-limited, through the ordinary notification
+  catalog (`R/alerts/`).
 
 ---
 
@@ -135,7 +139,7 @@ Worth stating, because the base is wider than the list below suggests:
 | Clients identified from Places, Polaris sessions and Polaris apps | Missing | - | **Owner ask.** Places already reads the router (`app/(app)/places/network/home-network-view.tsx`); the reverse, naming a device by the person or phone Polaris knows, is not built |
 | Device to person (owner) assignment, several MACs per person | Missing | Firewalla, eero (profiles), Meraki | Base for sections 5 and 8 |
 | Presence history ("home since 18:02"), arrival and leave events | Missing | Firewalla, eero, UniFi (client history) | Last seen only |
-| New-device alert and approval | Missing | Firewalla, eero, Meraki | See alerts in section 9 |
+| New-device alert and approval | Partial | Firewalla, eero, Meraki | Alert only, chosen per network (`R/alerts/`); no approval step. See section 9 |
 | Per-client traffic: live rate, total, top apps | Missing | UniFi, Omada, Firewalla, Meraki, eero | AP byte counter only (`ApStation.bytes`) |
 | Client timeline: roams, sessions, signal | Missing | UniFi, Meraki | - |
 | Notes, tags, icons per client | Partial | UniFi, Omada | Name only |
@@ -222,7 +226,7 @@ Worth stating, because the base is wider than the list below suggests:
 | Application and category identification (DPI) | Missing | UniFi (Traffic Identification), Meraki, Omada, Firewalla, OPNsense (Zenarmor) | RouterOS has no DPI; needs flow export or DNS-based mapping first |
 | Top talkers, top apps, top destinations | Missing | UniFi, Meraki, Firewalla, Omada | - |
 | Monthly data usage and caps per line | Missing | UniFi, Firewalla, eero | Needed for Starlink and LTE plans |
-| Alerts: line down, AP offline, new device, rogue DHCP, high usage | Missing | UniFi, Meraki, Omada, Firewalla, eero | Polaris has `watch` alarms for servers; none for router equipment |
+| Alerts: line down, AP offline, new device, rogue DHCP, high usage | Partial | UniFi, Meraki, Omada, Firewalla, eero | Line, AP, new device, router unreachable and refused applies land through the notification catalog (`R/alerts/`); rogue DHCP and high usage still missing |
 | Reports and weekly digest | Missing | Firewalla, eero, Meraki, UniFi | - |
 | Syslog and flow export, SNMP | Missing | OPNsense, MikroTik, Meraki, Omada | Needed by offices that keep their own monitoring |
 
@@ -531,7 +535,7 @@ per-device rules). `portal/` is `lib/router/portal/`.
 | Certificates (import, create, Let's Encrypt) | Missing | P2 | Needed for DoH, HTTPS to the router, hotspot HTTPS. |
 | Logging (rules, actions) | Missing | P1 | See Log. |
 | LEDs | Missing | P3 | |
-| Health (temperature, voltage, fans, PSU) | Missing | P2 | Alerts, order step 2. |
+| Health (temperature, voltage, fans, PSU) | Missing | P2 | Alerts would join `R/alerts/`. |
 | History (undo/redo list) | Missing; Polaris keeps its own confirm-or-undo | P3 | |
 | Watchdog, auto-upgrade | Missing | P2 | |
 | RouterBOARD settings (boot device, protected bootloader, mode button) | Missing | P3 | |
@@ -562,7 +566,7 @@ per-device rules). `portal/` is `lib/router/portal/`.
 | --- | --- | --- | --- |
 | Ping, traceroute | Missing (WAN probes exist, `E/wan.ts`, but no tool) | P1 | Run from the router, results on screen. |
 | Torch | Missing | P2 | Live per-flow view; Connections covers the simple case. |
-| Netwatch | Missing | P2 | Probes with up/down actions; alerts, order step 2. |
+| Netwatch | Missing | P2 | Probes with up/down actions; alerts would join `R/alerts/`. |
 | Bandwidth test, speed test | Missing | P1 | Order step 4. |
 | IP Scan | Missing | P3 | |
 | Packet Sniffer, Traffic Generator | Missing | P3 | A capture download is P2. |
@@ -589,55 +593,53 @@ Each unit is meant to fit one PR. Prefer items that reuse what is already read.
 
 1. **Land the open PRs** (#1701, #1702, #1703, #1705, #1707) - nothing below
    should start on the same files before they merge.
-2. **Alerts for equipment** - line down, AP offline, new device, over usage,
-   through the existing notification path (S-M). Unlocks most monitoring rows.
-2a. **Router management basics (WinBox System, P1)** - health card, identity,
+1a. **Router management basics (WinBox System, P1)** - health card, identity,
    clock and NTP, admin password and users, services check (close winbox,
    telnet, ftp, www), reboot, firmware upgrade, backup and export (M).
-3. **Starlink line status** (dish state, obstruction, outage) on the WAN panel,
+2. **Starlink line status** (dish state, obstruction, outage) on the WAN panel,
    finishing the in-progress work (M).
-4. **WAN health history and speed test** - keep probe latency and loss per line,
+3. **WAN health history and speed test** - keep probe latency and loss per line,
    graph it, on-demand and scheduled speed test (M).
-4a. **Router diagnostics (WinBox Log and Tools, P1)** - log viewer with topics,
+3a. **Router diagnostics (WinBox Log and Tools, P1)** - log viewer with topics,
    ping, traceroute, Wake on LAN, interface and queue graphs (M).
-5. **PPPoE and IPv6 on RouterOS lines** - brings RouterOS to the Linux level (M).
-5a. **WinBox Interfaces and IP gaps, P1** - Ethernet and PoE settings,
+4. **PPPoE and IPv6 on RouterOS lines** - brings RouterOS to the Linux level (M).
+4a. **WinBox Interfaces and IP gaps, P1** - Ethernet and PoE settings,
    interface enable/disable with counters, address and static-route editors,
    DHCP client options, hotspot walled-garden hostnames (M).
-6. **Port forwards on RouterOS**, same dialog as Linux (M).
-6a. **DNS, DDNS and UPnP (WinBox IP, P1)** - static DNS entries, DoH, cache
+5. **Port forwards on RouterOS**, same dialog as Linux (M).
+5a. **DNS, DDNS and UPnP (WinBox IP, P1)** - static DNS entries, DoH, cache
    flush, IP Cloud/DDNS hostname, UPnP toggle and mappings, live Connections
    table with kill (M).
-6b. **Queues (WinBox Queues, P1)** - simple-queue editor per device and network,
+5b. **Queues (WinBox Queues, P1)** - simple-queue editor per device and network,
    smart queue (fq_codel or CAKE) toggle (M).
-7. **Per-client traffic**: live rate and totals per device from RouterOS
+6. **Per-client traffic**: live rate and totals per device from RouterOS
    (accounting or queue counters) and AP bytes (M).
-8. **Clients identified from Polaris**: link a device to a person through
+7. **Clients identified from Polaris**: link a device to a person through
    Places, sessions and apps; show the name and avatar (M).
-9. **Sign in with Polaris on the guest portal**, with per-guest time, data and
+8. **Sign in with Polaris on the guest portal**, with per-guest time, data and
    device limits and a per-guest speed cap (L).
-10. **Merge Network filter into Router**: DNS rules per client and policy, one
-    place for schedules (L).
-11. **Per-person profiles and daily time quotas**, on top of 8 and 10 (L).
-12. **Force Polaris DNS and block DoH/DoT bypass** (redirect port 53, deny known
+9. **Merge Network filter into Router**: DNS rules per client and policy, one
+   place for schedules (L).
+10. **Per-person profiles and daily time quotas**, on top of 7 and 9 (L).
+11. **Force Polaris DNS and block DoH/DoT bypass** (redirect port 53, deny known
     DoH endpoints) (M).
-13. **Config history, diff and restore, scheduled router backups** (M).
-14. **UniFi firmware status and upgrade, AP restart and locate** (M).
-14a. **Wi-Fi on RouterOS radios (WinBox WiFi, P1)** - SSID, password, band,
+12. **Config history, diff and restore, scheduled router backups** (M).
+13. **UniFi firmware status and upgrade, AP restart and locate** (M).
+13a. **Wi-Fi on RouterOS radios (WinBox WiFi, P1)** - SSID, password, band,
    channel and power through the `wifi` package, the same dialog as UniFi, and
    radio clients merged into Clients (L).
-15. **Channel, width and power per AP, band steering and minimum RSSI** (L).
-16. **Per-SSID schedule, rate limit and MAC filter** (M).
-17. **Topology map** from the bridge, port and AP data already read (L).
-18. **Firewall rules between networks** (zone matrix) with logging and hit
+14. **Channel, width and power per AP, band steering and minimum RSSI** (L).
+15. **Per-SSID schedule, rate limit and MAC filter** (M).
+16. **Topology map** from the bridge, port and AP data already read (L).
+17. **Firewall rules between networks** (zone matrix) with logging and hit
     counters (L).
-19. **Geo-IP block and threat lists on the router** (M).
-20. **WireGuard on the router**: remote access and site-to-site between sites (L).
-21. **Roles per site and a cross-site dashboard** (L).
-22. **Router tools for automations and the assistant** (M).
-23. **IDS/IPS** where the vendor offers it, OPNsense first (XL).
-24. **DPI, top apps and per-app blocking** (XL).
-25. **New vendors**: OpenWrt, then OPNsense/pfSense, then Omada (XL each).
+18. **Geo-IP block and threat lists on the router** (M).
+19. **WireGuard on the router**: remote access and site-to-site between sites (L).
+20. **Roles per site and a cross-site dashboard** (L).
+21. **Router tools for automations and the assistant** (M).
+22. **IDS/IPS** where the vendor offers it, OPNsense first (XL).
+23. **DPI, top apps and per-app blocking** (XL).
+24. **New vendors**: OpenWrt, then OPNsense/pfSense, then Omada (XL each).
 
 ---
 
