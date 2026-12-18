@@ -11,32 +11,41 @@ import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { Field } from "../router-field";
 import { QRCodeSVG } from "qrcode.react";
+import { findListed } from "@/lib/list-entry";
+import { AlreadyListed } from "@/components/already-listed";
 import { Copy, Download } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     interfaceInputSchema,
     peerInputSchema,
-    roadWarriorSchema
+    roadWarriorSchema,
+    type WireguardInterface,
+    type WireguardPeer
 } from "@/lib/router/equipment/wireguard";
 
 const digits = (text: string) => text.replace(/[^0-9]/g, "");
 
 export function InterfaceDialog({
     routerId,
-    taken,
+    listed,
     busy,
     onClose,
+    onShow,
+    onCloseAutoFocus,
     onSave
 }: {
     routerId: string;
-    /** Names of the interfaces already on the router. */
-    taken: readonly string[];
+    /** The interfaces already on the router. */
+    listed: readonly WireguardInterface[];
     busy: boolean;
     onClose: () => void;
+    /** Closes the dialog on an interface already on the router. */
+    onShow: (existing: WireguardInterface) => void;
+    onCloseAutoFocus: (event: Event) => void;
     onSave: (input: unknown) => void;
 }) {
     const t = useTranslations("router");
-    const [name, setName] = useState(taken.includes("wg0") ? "wg1" : "wg0");
+    const [name, setName] = useState(listed.some((one) => one.name === "wg0") ? "wg1" : "wg0");
     const [port, setPort] = useState("51820");
     const [address, setAddress] = useState("10.99.0.1/24");
     const [open, setOpen] = useState(true);
@@ -52,12 +61,24 @@ export function InterfaceDialog({
     const problems = new Set(
         checked.success ? [] : checked.error.issues.map((issue) => String(issue.path[0]))
     );
-    const duplicate = taken.includes(name.trim());
+    const sameName = findListed(
+        listed,
+        name,
+        (one) => one.name,
+        (value) => value.trim()
+    );
+    const samePort = findListed(
+        listed,
+        port,
+        (one) => (one.port === null ? "" : String(one.port)),
+        (value) => (value === "" ? "" : String(Number(value)))
+    );
+    const duplicate = Boolean(sameName || samePort);
     const issue = (field: string, message: string) =>
         shown && problems.has(field) ? message : undefined;
     return (
         <ui.Dialog open onOpenChange={(next) => !next && onClose()}>
-            <ui.DialogContent>
+            <ui.DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("wireguard.addInterface")}</ui.DialogTitle>
                     <ui.DialogDescription>{t("wireguard.interfaceBody")}</ui.DialogDescription>
@@ -68,9 +89,14 @@ export function InterfaceDialog({
                             id="wg-name"
                             label={`${t("wireguard.name")} *`}
                             error={
-                                duplicate
-                                    ? t("wireguard.nameTaken")
-                                    : issue("name", t("wireguard.badName"))
+                                sameName ? (
+                                    <AlreadyListed
+                                        name={sameName.name}
+                                        onShow={() => onShow(sameName)}
+                                    />
+                                ) : (
+                                    issue("name", t("wireguard.badName"))
+                                )
                             }
                         >
                             <ui.Input
@@ -83,7 +109,16 @@ export function InterfaceDialog({
                         <Field
                             id="wg-port"
                             label={`${t("wireguard.port")} *`}
-                            error={issue("port", t("wireguard.badPort"))}
+                            error={
+                                samePort ? (
+                                    <AlreadyListed
+                                        name={samePort.name}
+                                        onShow={() => onShow(samePort)}
+                                    />
+                                ) : (
+                                    issue("port", t("wireguard.badPort"))
+                                )
+                            }
                         >
                             <ui.Input
                                 id="wg-port"
@@ -143,14 +178,22 @@ export function InterfaceDialog({
 export function PeerDialog({
     routerId,
     iface,
+    listed,
     busy,
     onClose,
+    onShow,
+    onCloseAutoFocus,
     onSave
 }: {
     routerId: string;
     iface: string;
+    /** The peers the interface already has. */
+    listed: readonly WireguardPeer[];
     busy: boolean;
     onClose: () => void;
+    /** Closes the dialog on a peer the interface already has. */
+    onShow: (existing: WireguardPeer) => void;
+    onCloseAutoFocus: (event: Event) => void;
     onSave: (input: unknown) => void;
 }) {
     const t = useTranslations("router");
@@ -174,11 +217,17 @@ export function PeerDialog({
     const problems = new Set(
         checked.success ? [] : checked.error.issues.map((issue) => String(issue.path[0]))
     );
+    const repeated = findListed(
+        listed,
+        key,
+        (one) => one.publicKey,
+        (value) => value.trim()
+    );
     const issue = (field: string, message: string) =>
         shown && problems.has(field) ? message : undefined;
     return (
         <ui.Dialog open onOpenChange={(next) => !next && onClose()}>
-            <ui.DialogContent>
+            <ui.DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("wireguard.addPeer", { name: iface })}</ui.DialogTitle>
                     <ui.DialogDescription>{t("wireguard.peerBody")}</ui.DialogDescription>
@@ -199,7 +248,16 @@ export function PeerDialog({
                     <Field
                         id="peer-key"
                         label={`${t("wireguard.publicKey")} *`}
-                        error={issue("publicKey", t("wireguard.badKey"))}
+                        error={
+                            repeated ? (
+                                <AlreadyListed
+                                    name={repeated.label || repeated.publicKey.slice(0, 12)}
+                                    onShow={() => onShow(repeated)}
+                                />
+                            ) : (
+                                issue("publicKey", t("wireguard.badKey"))
+                            )
+                        }
                     >
                         <ui.Input
                             id="peer-key"
@@ -268,8 +326,16 @@ export function PeerDialog({
                         {t("cancel")}
                     </ui.Button>
                     <ui.Button
-                        aria-disabled={busy || label.trim() === "" || key.trim() === ""}
-                        onClick={() => (checked.success ? onSave(checked.data) : setShown(true))}
+                        aria-disabled={
+                            busy || label.trim() === "" || key.trim() === "" || Boolean(repeated)
+                        }
+                        onClick={() =>
+                            repeated
+                                ? undefined
+                                : checked.success
+                                  ? onSave(checked.data)
+                                  : setShown(true)
+                        }
                     >
                         {t("save")}
                     </ui.Button>

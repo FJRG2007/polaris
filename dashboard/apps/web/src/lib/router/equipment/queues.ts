@@ -12,10 +12,14 @@
  * after them, and the smart queue of a line has to come after every queue that
  * names a host or a network, or it would swallow their traffic first. `queuePhases`
  * is how that holds when a queue is added after the smart queue exists.
+ *
+ * FastTrack skips simple queues, so one filter rule of ours (`fastTrackSteps`)
+ * keeps the connections it would take off it while any queue of ours exists.
  */
 
 import { z } from "zod";
 import { timeOf } from "./clients/rules";
+import type { RosRecord } from "./routeros";
 import { parseFirewallTime, clockText } from "./firewall-time";
 import { isDestination, scheduleSchema } from "./clients/shapes";
 import { ownedKey, type CurrentState, type DesiredState, type OwnedRecord } from "./reconcile";
@@ -270,6 +274,50 @@ export function nameTaken(current: CurrentState, change: QueueChange): boolean {
     return (current.get(SIMPLE) ?? []).some(
         (one) => one.name === change.queue.name && ownedKey(one) !== key
     );
+}
+
+/* ---------------------------------------------------------------- fasttrack */
+
+export const FILTER = "/ip/firewall/filter";
+/** Outside `polaris:`, so the networks' own filter rules never take it away. */
+export const FASTTRACK_TAG = "polaris-queue:fasttrack";
+export const FASTTRACK_FIELDS = [".id", "chain", "action", "disabled", "dynamic", "comment"];
+
+const isOn = (value: string | undefined) => value === "true" || value === "yes";
+
+/**
+ * FastTrack skips every simple queue, so while a queue of ours exists the
+ * connections FastTrack would take are accepted just ahead of it instead. Only
+ * when the router has a FastTrack rule; without one nothing is written.
+ */
+export function fastTrackSteps(
+    filter: readonly RosRecord[],
+    queued: boolean
+): { add: RosRecord | null; remove: string[] } {
+    const fasttrack = filter.findIndex(
+        (one) =>
+            one.chain === "forward" &&
+            one.action === "fasttrack-connection" &&
+            !isOn(one.disabled) &&
+            !isOn(one.dynamic)
+    );
+    const ours = filter
+        .map((one, index) => ({ one, index }))
+        .filter(({ one }) => one.comment === FASTTRACK_TAG && one[".id"]);
+    const keep = queued && fasttrack !== -1 ? ours.find(({ index }) => index < fasttrack) : null;
+    return {
+        add:
+            queued && fasttrack !== -1 && !keep
+                ? {
+                      chain: "forward",
+                      "connection-state": "established,related",
+                      action: "accept",
+                      comment: FASTTRACK_TAG,
+                      "place-before": filter[fasttrack]![".id"]!
+                  }
+                : null,
+        remove: ours.filter((entry) => entry !== keep).map(({ one }) => one[".id"]!)
+    };
 }
 
 /* ------------------------------------------------------------------ reading */

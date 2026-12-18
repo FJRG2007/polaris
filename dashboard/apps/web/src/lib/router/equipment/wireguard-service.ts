@@ -82,7 +82,9 @@ export async function createInterface(input: unknown, transport?: Transport) {
             const addressId = idOf(address);
             if (addressId) undo.push(() => router.remove(wg.ADDRESSES, addressId));
             if (parsed.openFirewall) {
-                const first = (await router.list(wg.FILTER, [".id"]))[0]?.[".id"];
+                const first = (await router.list(wg.FILTER, [".id", "chain", "dynamic"])).find(
+                    (one) => one.chain === "input" && one.dynamic !== "true"
+                )?.[".id"];
                 await router.add(wg.FILTER, {
                     ...wg.firewallFields(parsed),
                     ...(first ? { "place-before": first } : {})

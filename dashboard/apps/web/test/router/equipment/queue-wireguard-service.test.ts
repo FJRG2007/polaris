@@ -108,6 +108,40 @@ describe("the queue service", () => {
         ]);
     });
 
+    it("puts the smart queue back when it cannot be added again after a new queue", async () => {
+        const router = statefulRouter({ "/queue/simple": [CAP, SMART], "/queue/type": [CAKE] });
+        let puts = 0;
+        const flaky = async (request: Parameters<typeof router>[0]) => {
+            if (request.method === "PUT" && request.url.includes("/queue/simple") && ++puts === 2)
+                return {
+                    status: 400,
+                    cookies: [],
+                    header: () => null,
+                    text: JSON.stringify({ error: 400, message: "Bad Request", detail: "refused" })
+                };
+            return router(request);
+        };
+        await expect(queues.saveCustom(custom(), flaky)).rejects.toBeTruthy();
+        expect(router.menus.get("/queue/simple")!.map((one) => one.name)).toEqual([
+            CAP.name,
+            SMART.name
+        ]);
+    });
+
+    it("keeps queued traffic off FastTrack while a queue exists, and only then", async () => {
+        const fasttrack = { ".id": "*4A", chain: "forward", action: "fasttrack-connection" };
+        const router = statefulRouter({
+            "/queue/simple": [CAP],
+            "/ip/firewall/filter": [fasttrack]
+        });
+        await queues.saveCustom({ ...custom(), id: "abc123" }, router);
+        expect(
+            router.menus.get("/ip/firewall/filter")!.map((one) => one.comment ?? one.action)
+        ).toEqual(["polaris-queue:fasttrack", "fasttrack-connection"]);
+        await queues.removeCustom({ routerId: ROUTER_ID, id: "abc123" }, router);
+        expect(router.menus.get("/ip/firewall/filter")).toEqual([fasttrack]);
+    });
+
     it("edits a queue in place, leaving the smart queue where it is", async () => {
         const router = statefulRouter({ "/queue/simple": [CAP, SMART], "/queue/type": [CAKE] });
         await queues.saveCustom({ ...custom(), id: "abc123" }, router);
@@ -206,6 +240,23 @@ describe("the WireGuard service", () => {
             "dst-port": "51821",
             comment: "polaris-wg:fw:wg1"
         });
+    });
+
+    it("places the port rule before the first input rule, never before a dynamic one", async () => {
+        const router = wgRouter();
+        router.menus.set("/ip/firewall/filter", [
+            { ".id": "*80", chain: "forward", action: "passthrough", dynamic: "true" },
+            { ".id": "*81", chain: "forward", action: "fasttrack-connection" },
+            { ".id": "*8A", chain: "input", action: "accept", protocol: "udp", "dst-port": "51820" }
+        ]);
+        expect(await wireguard.createInterface(input, router)).toBe("applied");
+        const rules = router.menus.get("/ip/firewall/filter")!;
+        expect(rules.map((one) => one.comment ?? one[".id"])).toEqual([
+            "*80",
+            "*81",
+            "polaris-wg:fw:wg1",
+            "*8A"
+        ]);
     });
 
     it("refuses an address inside a network the router already has, writing nothing", async () => {

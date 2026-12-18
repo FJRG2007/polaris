@@ -242,3 +242,41 @@ describe("rates", () => {
         expect(queues.formatRate(null)).toBe("-");
     });
 });
+
+describe("keeping queued traffic off FastTrack", () => {
+    const counters = { ".id": "*1", chain: "forward", action: "passthrough", dynamic: "true" };
+    const fasttrack = { ".id": "*2", chain: "forward", action: "fasttrack-connection" };
+    const ours = { ".id": "*9", chain: "forward", action: "accept", comment: queues.FASTTRACK_TAG };
+
+    it("accepts what FastTrack would take just ahead of it while a queue exists", () => {
+        expect(queues.fastTrackSteps([counters, fasttrack], true)).toEqual({
+            add: {
+                chain: "forward",
+                "connection-state": "established,related",
+                action: "accept",
+                comment: queues.FASTTRACK_TAG,
+                "place-before": "*2"
+            },
+            remove: []
+        });
+    });
+
+    it("keeps a rule already ahead of FastTrack and drops one that fell behind it", () => {
+        expect(queues.fastTrackSteps([ours, fasttrack], true)).toEqual({ add: null, remove: [] });
+        expect(queues.fastTrackSteps([fasttrack, ours], true).remove).toEqual(["*9"]);
+        expect(queues.fastTrackSteps([fasttrack, ours], true).add).not.toBeNull();
+    });
+
+    it("writes nothing without a FastTrack rule, or one switched off", () => {
+        const off = { ...fasttrack, disabled: "true" };
+        for (const filter of [[counters], [off]])
+            expect(queues.fastTrackSteps(filter, true)).toEqual({ add: null, remove: [] });
+    });
+
+    it("takes the rule away once no queue of ours is left", () => {
+        expect(queues.fastTrackSteps([ours, fasttrack], false)).toEqual({
+            add: null,
+            remove: ["*9"]
+        });
+    });
+});

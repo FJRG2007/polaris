@@ -15,6 +15,7 @@ import * as actions from "./wireguard-actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { LISTED_ROW_FOCUS, listedRowId, useRevealListed } from "@/components/already-listed";
 import { Copy, Plus, Smartphone, Trash2, UserPlus } from "lucide-react";
 import { DeviceDialog, InterfaceDialog, PeerDialog } from "./wireguard-dialogs";
 import {
@@ -43,6 +44,7 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
     const [open, setOpen] = useState<Open | null>(null);
     const [config, setConfig] = useState<{ text: string; address: string } | null>(null);
     const interfaces = read.data?.interfaces ?? null;
+    const { reveal, onCloseAutoFocus } = useRevealListed();
 
     const { poll } = read;
     useEffect(() => {
@@ -180,9 +182,14 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
             {open?.kind === "interface" ? (
                 <InterfaceDialog
                     routerId={routerId}
-                    taken={(interfaces ?? []).map((one) => one.name)}
+                    listed={interfaces ?? []}
                     busy={busy}
                     onClose={closeDialog}
+                    onShow={(existing) => {
+                        reveal(interfaceRowId(existing.name));
+                        closeDialog();
+                    }}
+                    onCloseAutoFocus={onCloseAutoFocus}
                     onSave={(input) => void createInterface(input)}
                 />
             ) : null}
@@ -190,8 +197,14 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
                 <PeerDialog
                     routerId={routerId}
                     iface={open.iface}
+                    listed={interfaces?.find((one) => one.name === open.iface)?.peers ?? []}
                     busy={busy}
                     onClose={closeDialog}
+                    onShow={(existing) => {
+                        reveal(peerRowId(existing.id));
+                        closeDialog();
+                    }}
+                    onCloseAutoFocus={onCloseAutoFocus}
                     onSave={(input) =>
                         void run(
                             () => actions.addWireguardPeerAction(input),
@@ -215,6 +228,9 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
     );
 }
 
+const interfaceRowId = (name: string) => listedRowId("wg-interface", name);
+const peerRowId = (id: string) => listedRowId("wg-peer", id);
+
 function InterfaceCard({
     one,
     busy,
@@ -233,7 +249,11 @@ function InterfaceCard({
     const t = useTranslations("router");
     const toast = ui.useToast();
     return (
-        <li className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2">
+        <li
+            id={interfaceRowId(one.name)}
+            tabIndex={-1}
+            className={`flex min-w-0 flex-col gap-2 rounded-md border border-border p-2 ${LISTED_ROW_FOCUS}`}
+        >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="truncate text-sm font-medium" title={one.name}>
                     {one.name}
@@ -306,7 +326,12 @@ function InterfaceCard({
                         </thead>
                         <tbody>
                             {one.peers.map((peer) => (
-                                <tr key={peer.id} className="border-t border-border align-top">
+                                <tr
+                                    key={peer.id}
+                                    id={peerRowId(peer.id)}
+                                    tabIndex={-1}
+                                    className={`border-t border-border align-top ${LISTED_ROW_FOCUS}`}
+                                >
                                     <td className="max-w-[12rem] py-1.5 pe-3">
                                         <div className="flex min-w-0 items-center gap-1.5">
                                             <span

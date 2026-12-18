@@ -47,16 +47,34 @@ async function change(
             const current = await readCurrent(router);
             if (queues.overLimit(current, wanted)) throw new EquipmentRefusal("limit");
             if (queues.nameTaken(current, wanted)) throw new EquipmentRefusal("nameTaken");
+            const reconnect = () => routerOf(stored, transport, true);
             let outcome: RouterApplyOutcome = "unchanged";
-            for (const [index, phase] of queues.queuePhases(current, wanted).entries()) {
-                const done = await applyDesired(
-                    router,
-                    phase,
-                    () => routerOf(stored, transport, true),
-                    index === 0 ? current : undefined
-                );
-                if (done === "applied") outcome = "applied";
+            const phases = queues.queuePhases(current, wanted);
+            for (const [index, phase] of phases.entries()) {
+                try {
+                    const done = await applyDesired(
+                        router,
+                        phase,
+                        reconnect,
+                        index === 0 ? current : undefined
+                    );
+                    if (done === "applied") outcome = "applied";
+                } catch (error) {
+                    if (
+                        index > 0 &&
+                        wanted.kind === "save" &&
+                        !(error instanceof EquipmentRefusal && error.code === "unconfirmed")
+                    )
+                        await applyDesired(
+                            router,
+                            queues.desiredQueues(current, { kind: "remove", id: wanted.queue.id }),
+                            reconnect
+                        ).catch(() => undefined);
+                    throw error;
+                }
             }
+            const queued = phases.at(-1)!.owned.some((one) => one.menu === queues.SIMPLE);
+            if (await keepOffFastTrack(router, queued)) outcome = "applied";
             return outcome;
         });
     } catch (error) {
@@ -64,6 +82,17 @@ async function change(
     } finally {
         forgetClients(routerId);
     }
+}
+
+/** Whether the FastTrack exemption had to be written or taken away. */
+async function keepOffFastTrack(router: ReturnType<typeof routerOf>, queued: boolean) {
+    const steps = queues.fastTrackSteps(
+        await router.list(queues.FILTER, queues.FASTTRACK_FIELDS),
+        queued
+    );
+    if (steps.add) await router.add(queues.FILTER, steps.add);
+    for (const id of steps.remove) await router.remove(queues.FILTER, id);
+    return steps.add !== null || steps.remove.length > 0;
 }
 
 /** Sets the smart queue of every line named, and takes it off the others. */
