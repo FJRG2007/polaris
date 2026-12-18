@@ -700,5 +700,27 @@
         "mailLine": "Recibo del mensaje: {token}",
         "mailCheck": "Comprueba que lo envió Polaris: {url}",
         "mailCheckLink": "Comprueba que lo envió Polaris"
+    },
+    "routerAlerts": {
+        "lineDownTitle": "{count, plural, one {Una línea de internet está caída} other {# líneas de internet están caídas}}",
+        "lineDownBody": "{names} en {router} dejó de responder.",
+        "lineUpTitle": "{count, plural, one {Una línea de internet ha vuelto} other {# líneas de internet han vuelto}}",
+        "lineUpBody": "{names} en {router} funciona de nuevo tras {duration}.",
+        "apOfflineTitle": "{count, plural, one {Un punto de acceso está desconectado} other {# puntos de acceso están desconectados}}",
+        "apOfflineBody": "{names} dejó de responder.",
+        "apOnlineTitle": "{count, plural, one {Un punto de acceso ha vuelto} other {# puntos de acceso han vuelto}}",
+        "apOnlineBody": "{names} responde de nuevo tras {duration}.",
+        "newDeviceTitle": "{count, plural, one {Se ha conectado un dispositivo nuevo} other {Se han conectado # dispositivos nuevos}}",
+        "newDeviceBody": "{count, plural, one {Un dispositivo} other {# dispositivos}} nunca vistos se conectaron a {network}.",
+        "noNetwork": "una red",
+        "unreachableTitle": "{router} no responde",
+        "unreachableBody": "Polaris no puede llegar a {router}. Comprueba que tiene corriente y está en la red.",
+        "applyFailedTitle": "{router} rechazó un cambio",
+        "andMore": "{names} y {others} más",
+        "duration": {
+            "seconds": "{value, plural, one {# segundo} other {# segundos}}",
+            "minutes": "{value, plural, one {# minuto} other {# minutos}}",
+            "hours": "{value, plural, one {# hora} other {# horas}}"
+        }
     }
 }

@@ -461,6 +461,34 @@
             "label": "La velocidad se recupera",
             "description": "Las pruebas de velocidad vuelven a lo habitual en la línea."
         },
+        "networkRouterLineDown": {
+            "label": "Una línea de internet del router se cae",
+            "description": "Una línea siguió caída durante varias comprobaciones seguidas."
+        },
+        "networkRouterLineUp": {
+            "label": "Una línea de internet del router vuelve",
+            "description": "La línea funciona de nuevo, con el tiempo que estuvo caída."
+        },
+        "networkRouterApOffline": {
+            "label": "Un punto de acceso se desconecta",
+            "description": "Un punto de acceso dejó de responder durante varias comprobaciones seguidas."
+        },
+        "networkRouterApOnline": {
+            "label": "Un punto de acceso vuelve",
+            "description": "El punto de acceso responde de nuevo, con el tiempo que estuvo desconectado."
+        },
+        "networkRouterNewDevice": {
+            "label": "Un dispositivo nuevo entra en una red",
+            "description": "Se conecta un dispositivo que nunca se había visto en una red. Se elige por red en Router; activado en redes de confianza, desactivado en invitados e IoT."
+        },
+        "networkRouterApplyFailed": {
+            "label": "Un router rechaza un cambio",
+            "description": "Un cambio guardado desde Router no se aplicó, con el motivo que dio el router."
+        },
+        "networkRouterUnreachable": {
+            "label": "Un router deja de responder",
+            "description": "Polaris no puede llegar a un router o controlador que gestiona."
+        },
         "integrationAttention": {
             "label": "Una integración necesita atención",
             "description": "Un servicio en el que alguien intentó conectar una cuenta ha rechazado la autorización."

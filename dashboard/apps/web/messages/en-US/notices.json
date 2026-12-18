@@ -700,5 +700,27 @@
         "mailLine": "Message receipt: {token}",
         "mailCheck": "Check it came from Polaris: {url}",
         "mailCheckLink": "Check it came from Polaris"
+    },
+    "routerAlerts": {
+        "lineDownTitle": "{count, plural, one {An internet line is down} other {# internet lines are down}}",
+        "lineDownBody": "{names} on {router} stopped answering.",
+        "lineUpTitle": "{count, plural, one {An internet line is back} other {# internet lines are back}}",
+        "lineUpBody": "{names} on {router} works again after {duration}.",
+        "apOfflineTitle": "{count, plural, one {An access point is offline} other {# access points are offline}}",
+        "apOfflineBody": "{names} stopped answering.",
+        "apOnlineTitle": "{count, plural, one {An access point is back} other {# access points are back}}",
+        "apOnlineBody": "{names} answers again after {duration}.",
+        "newDeviceTitle": "{count, plural, one {A new device joined} other {# new devices joined}}",
+        "newDeviceBody": "{count, plural, one {A device} other {# devices}} never seen before connected to {network}.",
+        "noNetwork": "a network",
+        "unreachableTitle": "{router} is not answering",
+        "unreachableBody": "Polaris cannot reach {router}. Check that it has power and is on the network.",
+        "applyFailedTitle": "{router} refused a change",
+        "andMore": "{names} and {others} more",
+        "duration": {
+            "seconds": "{value, plural, one {# second} other {# seconds}}",
+            "minutes": "{value, plural, one {# minute} other {# minutes}}",
+            "hours": "{value, plural, one {# hour} other {# hours}}"
+        }
     }
 }

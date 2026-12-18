@@ -395,6 +395,8 @@
         "networkBody": "Los equipos de esta red reciben dirección del router y solo llegan a lo que su función permite.",
         "vlanHint": "De 2 a 4094, distinta para cada red.",
         "role": "Función",
+        "joinAlert": "Avisarme cuando un dispositivo nuevo entre en {name}",
+        "joinAlertShort": "Avisar de dispositivos nuevos",
         "roles": {
             "trusted": "Privada",
             "guest": "Invitados",
