@@ -54,11 +54,8 @@ describe("touch states", () => {
 
     it("leave the phone composer's + bare at rest and fill it only while pressed", () => {
         const composer = readFileSync(resolve(WEB, "src/app/(app)/chat/composer.tsx"), "utf8");
-        // The label reads "close" while the panel is open, so anchor on the
-        // label expression that names the sheet, whichever form it takes.
-        const anchor = composer.search(/aria-label=\{t\([^}]*"attachSheet\.title"\)\}/);
-        expect(anchor).toBeGreaterThan(-1);
-        const button = composer.slice(anchor);
+        const label = `aria-label={t(attaching ? "attachSheet.close" : "attachSheet.title")}`;
+        const button = composer.slice(composer.indexOf(label));
         const className = button.match(/className="([^"]*)"/)?.[1] ?? "";
         expect(className).toContain("rounded-full");
         const classes = className.split(/\s+/);
