@@ -118,10 +118,7 @@ export function endpointKind(endpoint: MatterEndpoint): DeviceKind | null {
 }
 
 /** On or off as the endpoint's On/Off cluster says it. */
-export function stateOf(
-    attributes: MatterAttributes,
-    endpoint: number
-): "on" | "off" | "unknown" {
+export function stateOf(attributes: MatterAttributes, endpoint: number): "on" | "off" | "unknown" {
     const on = attribute(attributes, endpoint, CLUSTER.onOff, 0);
     return on === true ? "on" : on === false ? "off" : "unknown";
 }
@@ -165,7 +162,8 @@ export function lightSettingsOf(
         features & FEATURE_HUE_SATURATION
             ? {
                   hue: lit && hue !== null ? Math.round((hue / 254) * 360) : null,
-                  saturation: lit && saturation !== null ? Math.round((saturation / 254) * 100) : null
+                  saturation:
+                      lit && saturation !== null ? Math.round((saturation / 254) * 100) : null
               }
             : null;
     const brightness = hasLevel
@@ -243,7 +241,8 @@ export function buttonsOf(attributes: MatterAttributes): MatterButton[] {
     return endpointsOf(attributes)
         .filter((endpoint) => endpoint.clusters.has(CLUSTER.switch))
         .map((endpoint, index) => {
-            const features = numberOf(attribute(attributes, endpoint.id, CLUSTER.switch, 0xfffc)) ?? 0;
+            const features =
+                numberOf(attribute(attributes, endpoint.id, CLUSTER.switch, 0xfffc)) ?? 0;
             return {
                 endpointId: endpoint.id,
                 number: index + 1,
@@ -279,9 +278,18 @@ export function pressWord(buttons: readonly MatterButton[], press: MatterPress):
     if (!button) return null;
     let how: PressKind | null = null;
     if (press.event === 2) how = "long";
-    else if (press.event === 6) how = press.count >= 3 ? "triple" : press.count === 2 ? "double" : "short";
+    else if (press.event === 6)
+        how = press.count >= 3 ? "triple" : press.count === 2 ? "double" : "short";
     else if (press.event === 1 && !button.multiPress) how = "short";
     return how ? `button-${button.number}-${how}` : null;
+}
+
+/** A press word read back: which button, and how it was pressed. */
+export function parsePressWord(word: string): { button: number; how: PressKind } | null {
+    const match = /^button-(\d{1,2})-([a-z]+)$/.exec(word);
+    const how = match?.[2] as PressKind | undefined;
+    if (!match || !how || !PRESS_KINDS.includes(how)) return null;
+    return { button: Number(match[1]), how };
 }
 
 // --- the node itself -------------------------------------------------------------
@@ -326,6 +334,14 @@ export function batteryOf(attributes: MatterAttributes): {
  *  light, plug or switch (a remote is the node). */
 export function externalIdOf(nodeId: number, endpoint: number | null): string {
     return endpoint === null ? String(nodeId) : `${nodeId}:${endpoint}`;
+}
+
+/** A device's id moved from one node onto the node the same device was paired
+ *  again as, or null for an id that is not that node's. */
+export function carryExternalId(id: string, from: number, to: number): string | null {
+    const parsed = parseExternalId(id);
+    if (!parsed || parsed.nodeId !== from) return null;
+    return externalIdOf(to, parsed.endpointId);
 }
 
 export function parseExternalId(id: string): { nodeId: number; endpointId: number | null } | null {

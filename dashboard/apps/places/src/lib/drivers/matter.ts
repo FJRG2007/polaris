@@ -9,23 +9,19 @@
  * commands sent back through it.
  *
  * A remote's presses are the bridge's buffer of Switch events, read as history
- * (one row per press, idempotent by the device's own counter) and as the
- * reading `button-<n>-<how>` that an automation can watch.
+ * (one row per press, idempotent by the device's own counter); each new row is
+ * what starts an automation, and the last one is the reading `button-<n>-<how>`
+ * a condition can check.
+ *
+ * Paired again (a reconnect), the device is a new node on the fabric; its
+ * devices are carried onto the new node's ids so they keep everything.
  *
  * Server-only.
  */
 
 import { HomeError } from "../home-error";
 import { lightCommandOf } from "../device-kinds";
-import {
-    commissionMatterDevice,
-    forgetMatterNode,
-    matterBridge,
-    readMatterNode,
-    readMatterPresses,
-    sendMatterCommand,
-    type BridgeEndpoint
-} from "../matter-bridge";
+import type { BridgeEndpoint } from "../matter-bridge";
 import * as node from "../matter-devices";
 import {
     DriverError,
@@ -51,15 +47,24 @@ function nodeIdOf(credentials: Credentials): number {
     return id;
 }
 
-async function bridgeOf(credentials: Credentials): Promise<BridgeEndpoint> {
-    const bridge = await matterBridge(credentials.server?.trim() || SERVER);
+/** The bridge client, loaded when a Matter device is first used: it brings the
+ *  relay and its SSH tunnels, which every other connection does without. */
+const bridgeApi = () => import("../matter-bridge");
+
+type BridgeApi = Awaited<ReturnType<typeof bridgeApi>>;
+
+async function bridgeOf(
+    credentials: Credentials
+): Promise<{ bridge: BridgeEndpoint; api: BridgeApi }> {
+    const api = await bridgeApi();
+    const bridge = await api.matterBridge(credentials.server?.trim() || SERVER);
     if (!bridge) {
         throw new DriverError(
             "The Matter bridge is not running. Remove this device and add it again.",
             "unreachable"
         );
     }
-    return bridge;
+    return { bridge, api };
 }
 
 export const matterDriver: DeviceDriver = {
@@ -68,9 +73,9 @@ export const matterDriver: DeviceDriver = {
     /** Join the device with its code the first time; afterwards prove the bridge
      *  still holds it. What is kept is where it is, never the code. */
     async verify(credentials) {
-        const bridge = await bridgeOf(credentials);
+        const { bridge, api } = await bridgeOf(credentials);
         if (credentials.nodeId?.trim()) {
-            if (!(await readMatterNode(bridge, nodeIdOf(credentials)))) {
+            if (!(await api.readMatterNode(bridge, nodeIdOf(credentials)))) {
                 throw new DriverError(
                     "The Matter bridge did not answer for this device",
                     "unreachable"
@@ -80,14 +85,18 @@ export const matterDriver: DeviceDriver = {
         }
         const code = credentials.code?.trim();
         if (!code) throw new HomeError("Type the pairing code the device shows");
-        const nodeId = await commissionMatterDevice(bridge, code, credentials.host?.trim() ?? "");
+        const nodeId = await api.commissionMatterDevice(
+            bridge,
+            code,
+            credentials.host?.trim() ?? ""
+        );
         return { server: credentials.server?.trim() || SERVER, nodeId: String(nodeId) };
     },
 
     async list(credentials) {
-        const bridge = await bridgeOf(credentials);
+        const { bridge, api } = await bridgeOf(credentials);
         const nodeId = nodeIdOf(credentials);
-        const read = await readMatterNode(bridge, nodeId);
+        const read = await api.readMatterNode(bridge, nodeId);
         if (!read) throw new DriverError("The Matter bridge did not answer", "unreachable");
         const identity = node.identityOf(read.attributes);
         const base = identity.name ?? identity.model ?? "Matter device";
@@ -120,7 +129,7 @@ export const matterDriver: DeviceDriver = {
 
         if (endpoints.some((entry) => entry.kind === "remote")) {
             const buttons = node.buttonsOf(read.attributes);
-            const presses = await readMatterPresses(bridge, nodeId);
+            const presses = await api.readMatterPresses(bridge, nodeId);
             const last = [...presses]
                 .reverse()
                 .map((press) => node.pressWord(buttons, press))
@@ -139,23 +148,22 @@ export const matterDriver: DeviceDriver = {
     },
 
     async history(credentials, limit) {
-        const bridge = await bridgeOf(credentials);
+        const { bridge, api } = await bridgeOf(credentials);
         const nodeId = nodeIdOf(credentials);
-        const read = await readMatterNode(bridge, nodeId);
+        const read = await api.readMatterNode(bridge, nodeId);
         if (!read) return [];
         const buttons = node.buttonsOf(read.attributes);
         if (buttons.length === 0) return [];
-        const presses = await readMatterPresses(bridge, nodeId);
+        const presses = await api.readMatterPresses(bridge, nodeId);
         return presses.slice(-limit).flatMap((press): DeviceHistoryEntry[] => {
             const word = node.pressWord(buttons, press);
-            const button = buttons.find((entry) => entry.endpointId === press.endpointId);
-            if (!word || !button) return [];
+            if (!word) return [];
             return [
                 {
                     externalId: `${nodeId}:${press.number}`,
                     deviceExternalId: node.externalIdOf(nodeId, null),
                     action: word,
-                    actor: `Button ${button.number}`,
+                    actor: "",
                     via: "button",
                     outcome: "ok",
                     note: null,
@@ -166,14 +174,14 @@ export const matterDriver: DeviceDriver = {
     },
 
     async act(credentials, device, action, command) {
-        const bridge = await bridgeOf(credentials);
+        const { bridge, api } = await bridgeOf(credentials);
         const target = node.parseExternalId(device.externalId);
         if (!target || target.endpointId === null) {
             throw new HomeError("A Matter remote cannot be told to do that");
         }
         const { nodeId, endpointId } = target;
         const send = async (matter: node.MatterCommand) => {
-            if (!(await sendMatterCommand(bridge, nodeId, endpointId, matter))) {
+            if (!(await api.sendMatterCommand(bridge, nodeId, endpointId, matter))) {
                 throw new DriverError("The device did not take that", "unreachable");
             }
         };
@@ -190,10 +198,19 @@ export const matterDriver: DeviceDriver = {
         await send(node.onOffCommand(action === "turn-on"));
     },
 
+    carryIds(previous, next) {
+        const from = Number(previous.nodeId);
+        const to = Number(next.nodeId);
+        if (!previous.nodeId?.trim() || !next.nodeId?.trim()) return null;
+        if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from === to) return null;
+        return (externalId) => node.carryExternalId(externalId, from, to);
+    },
+
     async forget(credentials) {
         const nodeId = Number(credentials.nodeId);
         if (!credentials.nodeId?.trim() || !Number.isSafeInteger(nodeId)) return;
-        const bridge = await matterBridge(credentials.server?.trim() || SERVER);
-        if (bridge) await forgetMatterNode(bridge, nodeId);
+        const api = await bridgeApi();
+        const bridge = await api.matterBridge(credentials.server?.trim() || SERVER);
+        if (bridge) await api.forgetMatterNode(bridge, nodeId);
     }
 };

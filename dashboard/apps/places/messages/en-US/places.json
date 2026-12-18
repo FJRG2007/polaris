@@ -1048,7 +1048,7 @@
             "summary": "Lights, plugs, switches and remotes that work with Matter, added with the code or QR their own app shows. Nothing goes through the cloud.",
             "note": "Polaris joins the device as one more app, so its own app keeps working. Lights and plugs switch on and off, dim and change color where the device can. A remote's button presses show in its history and can start automations. A Thread device needs a Thread border router on your network.",
             "steps": {
-                "s0": "In the device's own app, choose to share it with another app (Matter), or reset a new one.",
+                "s0": "In the device's own app, choose to share it with another app (Matter). Set up a new device in its maker's app first, so it is on your network.",
                 "s1": "Copy the 11-digit code, or the text under the QR that starts with MT:.",
                 "s2": "Paste it here and select Connect within a few minutes."
             },
@@ -2869,6 +2869,7 @@
                 "switch": "{count, plural, one {# switch} other {# switches}}",
                 "outlet": "{count, plural, one {# socket} other {# sockets}}",
                 "light": "{count, plural, one {# light} other {# lights}}",
+                "remote": "{count, plural, one {# remote} other {# remotes}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensors}}",
                 "appliance": "{count, plural, one {# kitchen appliance} other {# kitchen appliances}}",
                 "litter": "{count, plural, one {# litter box} other {# litter boxes}}",

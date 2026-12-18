@@ -110,7 +110,10 @@ describe("Matter commands", () => {
         });
         expect(
             matter.lightCommand({ action: "set-color", hue: 180, saturation: 50 })
-        ).toMatchObject({ command: "MoveToHueAndSaturation", payload: { hue: 127, saturation: 127 } });
+        ).toMatchObject({
+            command: "MoveToHueAndSaturation",
+            payload: { hue: 127, saturation: 127 }
+        });
         expect(
             matter.lightCommand({ action: "set-color", hue: 360, saturation: 100 }).payload
         ).toMatchObject({ hue: 254, saturation: 254 });
@@ -165,6 +168,13 @@ describe("Matter remotes", () => {
         ]);
         expect(automation.attributesFor("remote")).toContain("reading");
     });
+
+    it("reads a press word back the one way it is written", () => {
+        expect(matter.parsePressWord("button-12-long")).toEqual({ button: 12, how: "long" });
+        expect(matter.parsePressWord("button-1-quadruple")).toBeNull();
+        expect(matter.parsePressWord("button-x-short")).toBeNull();
+        expect(matter.parsePressWord("open")).toBeNull();
+    });
 });
 
 describe("the bridge's door for devices", () => {
@@ -199,7 +209,14 @@ describe("the bridge's door for devices", () => {
         const bad = (body: unknown) => signaling.deviceCommandArgs(5, body);
         expect(bad({ endpointId: 1, cluster: 6, command: "OnWithTimedOff" })).toBeNull();
         expect(bad({ endpointId: 1, cluster: 0x101, command: "LockDoor" })).toBeNull();
-        expect(bad({ endpointId: 1, cluster: 8, command: "MoveToLevelWithOnOff", payload: { level: "1" } })).toBeNull();
+        expect(
+            bad({
+                endpointId: 1,
+                cluster: 8,
+                command: "MoveToLevelWithOnOff",
+                payload: { level: "1" }
+            })
+        ).toBeNull();
         expect(bad({ endpointId: -1, cluster: 6, command: "On" })).toBeNull();
         expect(bad(null)).toBeNull();
     });
@@ -225,6 +242,16 @@ describe("the bridge's door for devices", () => {
         expect(signaling.switchPress(frame(0x3b, 3))).toBeNull();
         expect(signaling.switchPress(frame(0x06, 1))).toBeNull();
         expect(signaling.switchPress({ event: "attribute_updated" })).toBeNull();
+    });
+
+    it("dates a press by the device's clock only when it is the epoch one", () => {
+        const now = Date.UTC(2026, 11, 18);
+        expect(signaling.pressTime({ timestamp: now - 500, timestamp_type: 1 }, now)).toBe(
+            now - 500
+        );
+        expect(signaling.pressTime({ timestamp: 86_400_000, timestamp_type: 0 }, now)).toBe(now);
+        expect(signaling.pressTime({ timestamp: 86_400_000, timestamp_type: 1 }, now)).toBe(now);
+        expect(signaling.pressTime({ timestamp: now }, now)).toBe(now);
     });
 
     it("tells a code that says the device is off the network", () => {

@@ -1048,18 +1048,18 @@
             "summary": "Luces, enchufes, interruptores y mandos compatibles con Matter, añadidos con el código o el QR de su app. Nada pasa por la nube.",
             "note": "Polaris une el dispositivo como una app más, así que su app sigue funcionando. Luces y enchufes se encienden y apagan, regulan y cambian de color si el dispositivo puede. Las pulsaciones de un mando salen en su historial y pueden lanzar automatizaciones. Un dispositivo Thread necesita un router de borde Thread en tu red.",
             "steps": {
-                "s0": "En la app del dispositivo, elige compartirlo con otra app (Matter), o restablece uno nuevo.",
+                "s0": "En la app del dispositivo, elige compartirlo con otra app (Matter). Configura antes un dispositivo nuevo en la app de su fabricante, para que esté en tu red.",
                 "s1": "Copia el código de 11 dígitos, o el texto bajo el QR que empieza por MT:.",
                 "s2": "Pégalo aquí y elige Conectar en pocos minutos."
             },
             "fields": {
                 "code": {
-                    "label": "Código de emparejamiento",
+                    "label": "Código Matter",
                     "hint": "El código de 11 dígitos, o el texto del QR que empieza por MT:.",
                     "placeholder": "3497-0112-332"
                 },
                 "host": {
-                    "label": "Dirección del dispositivo",
+                    "label": "Dirección",
                     "hint": "Solo si Polaris no lo encuentra por sí solo.",
                     "placeholder": "192.0.2.10"
                 }
@@ -2869,6 +2869,7 @@
                 "switch": "{count, plural, one {# interruptor} other {# interruptores}}",
                 "outlet": "{count, plural, one {# enchufe} other {# enchufes}}",
                 "light": "{count, plural, one {# luz} other {# luces}}",
+                "remote": "{count, plural, one {# mando} other {# mandos}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensores}}",
                 "appliance": "{count, plural, one {# electrodoméstico} other {# electrodomésticos}}",
                 "litter": "{count, plural, one {# arenero} other {# areneros}}",

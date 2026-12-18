@@ -17,6 +17,7 @@
 import { z } from "zod";
 import * as kinds from "./device-kinds";
 import { parseTarget } from "./privacy-kinds";
+import { PRESS_KINDS, parsePressWord } from "./matter-devices";
 import {
     automationsListHref,
     automationNodeId,
@@ -296,8 +297,8 @@ export const READING_PAIRS: readonly (readonly [string, string])[] = [
 /** The words worth offering for a sensor reading this now, or none when it is a
  *  number or a word nobody paired. */
 export function readingWordsFor(reading: string): readonly string[] {
-    const press = /^button-(\d{1,2})-(?:short|double|triple|long)$/.exec(reading);
-    if (press) return ["short", "double", "triple", "long"].map((how) => `button-${press[1]}-${how}`);
+    const press = parsePressWord(reading);
+    if (press) return PRESS_KINDS.map((how) => `button-${press.button}-${how}`);
     const found = READING_PAIRS.filter((pair) => pair.includes(reading));
     return [...new Set(found.flat())];
 }

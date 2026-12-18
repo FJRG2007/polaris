@@ -27,6 +27,7 @@ import {
     type AirSettings
 } from "./air-kinds";
 
+import { parsePressWord } from "./matter-devices";
 import { applianceStatusText, type ApplianceView } from "./appliance-kinds";
 import {
     applyLitter,
@@ -207,6 +208,14 @@ export interface DeviceReading {
     readonly unit: string;
 }
 
+/** A remote's press, as words: "Button 2 pressed twice". */
+function pressText(
+    press: NonNullable<ReturnType<typeof parsePressWord>>,
+    t: PlacesTranslator
+): string {
+    return t(`devices.presses.${press.how}`, { button: String(press.button) });
+}
+
 /** The reading as one line, or an empty string for a device that has none. The
  *  space before a unit is dropped for the ones that are written closed up, which
  *  is every symbol and no word. */
@@ -215,12 +224,8 @@ export function readingLine(reading: DeviceReading | null, t: PlacesTranslator =
     // A word a driver wrote for an on/off sensor reads in the reader's language;
     // a value the device sent itself is shown as it came.
     const known = READING_KEYS[reading.value];
-    const press = /^button-(\d{1,2})-(short|double|triple|long)$/.exec(reading.value);
-    const value = press
-        ? t(`devices.presses.${press[2] as "short"}`, { button: press[1] ?? "" })
-        : known
-          ? t(known)
-          : reading.value;
+    const press = parsePressWord(reading.value);
+    const value = press ? pressText(press, t) : known ? t(known) : reading.value;
     if (!reading.unit) return value;
     const closed = /^[%\u00b0]/.test(reading.unit);
     return closed ? `${value}${reading.unit}` : `${value} ${reading.unit}`;
@@ -1051,7 +1056,12 @@ export function describeEvent(
     note: (said: string) => string = (said) => said
 ): string {
     const sentence = `devices.sentences.${event.action}`;
-    const what = t.has(sentence) ? t(sentence as PlacesKey) : t("devices.sentences.other");
+    const press = parsePressWord(event.action);
+    const what = press
+        ? pressText(press, t)
+        : t.has(sentence)
+          ? t(sentence as PlacesKey)
+          : t("devices.sentences.other");
     const via = `devices.via.${event.via}`;
     const how = t.has(via) ? t(via as PlacesKey) : "";
     const line = t("devices.event", {

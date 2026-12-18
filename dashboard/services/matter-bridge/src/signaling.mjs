@@ -252,7 +252,11 @@ export function deviceCommandArgs(nodeId, body) {
     const typed = given?.payload;
     if (typed && typeof typed === "object") {
         for (const [key, value] of Object.entries(typed)) {
-            if (!/^[A-Za-z]{1,40}$/.test(key) || typeof value !== "number" || !Number.isFinite(value))
+            if (
+                !/^[A-Za-z]{1,40}$/.test(key) ||
+                typeof value !== "number" ||
+                !Number.isFinite(value)
+            )
                 return null;
             payload[key] = value;
         }
@@ -284,7 +288,6 @@ export function switchPress(frame) {
     const number = data.event_number;
     if (!Number.isSafeInteger(data.node_id) || !Number.isSafeInteger(number)) return null;
     const count = Number(data.data?.totalNumberOfPressesCounted ?? 1);
-    const stamp = Number(data.timestamp);
     return {
         nodeId: data.node_id,
         press: {
@@ -292,9 +295,28 @@ export function switchPress(frame) {
             endpointId: Number(data.endpoint_id),
             event,
             count: Number.isInteger(count) && count > 0 ? count : 1,
-            at: Number.isFinite(stamp) && stamp > 0 ? stamp : Date.now()
+            at: pressTime(data, Date.now())
         }
     };
+}
+
+/** How far a device's own clock may be from the bridge's and still be believed. */
+const CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When a press happened: the device's own epoch time (timestamp type 1) when
+ * it has one that agrees with the bridge's clock, or when the bridge heard it.
+ * A system timestamp (type 0) counts from the device's boot, not from 1970.
+ *
+ * @param {{ timestamp?: unknown, timestamp_type?: unknown }} data
+ * @param {number} now
+ * @returns {number}
+ */
+export function pressTime(data, now) {
+    if (data.timestamp_type !== 1) return now;
+    const stamp = Number(data.timestamp);
+    if (!Number.isFinite(stamp) || Math.abs(stamp - now) > CLOCK_SKEW_MS) return now;
+    return stamp;
 }
 
 /**
