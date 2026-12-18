@@ -1057,5 +1057,97 @@
             "invalid": "Revisa los campos marcados.",
             "gone": "Esa red ya no tiene portal. Recarga para ver la lista actual."
         }
+    },
+    "tools": {
+        "intro": "Ejecuta comprobaciones desde el propio router: llegar a un equipo, seguir su ruta, vigilar una interfaz, ver quién la usa y despertar un dispositivo.",
+        "router": "Router",
+        "noRouter": "Sin router MikroTik",
+        "noRouterBody": "Añade un router MikroTik en Equipos de red para ejecutar estas herramientas desde el.",
+        "goEquipment": "Añadir router",
+        "panels": {
+            "label": "Herramienta",
+            "ping": "Ping",
+            "traceroute": "Traceroute",
+            "traffic": "Tráfico",
+            "torch": "Mayor consumo",
+            "wake": "Wake on LAN"
+        },
+        "target": "Equipo o dirección",
+        "targetPlaceholder": "example.test o 10.0.0.1",
+        "count": "Pruebas",
+        "maxHops": "Saltos máx.",
+        "source": "Salir desde",
+        "sourceAuto": "Elige el router",
+        "sourceInterface": "Interfaz {name}",
+        "sourceAddress": "{address} en {interface}",
+        "interface": "Interfaz",
+        "run": "Lanzar",
+        "running": "Ejecutando",
+        "stop": "Parar",
+        "noAnswer": "Sin respuesta",
+        "ms": "{value} ms",
+        "ping": {
+            "empty": "Aún no se ha ejecutado nada. Escribe un equipo y pulsa Ejecutar.",
+            "summary": "{received} de {sent} respondieron, {loss}% perdido.",
+            "rtt": "Ida y vuelta {min} / {avg} / {max} ms.",
+            "seq": "#",
+            "host": "Desde",
+            "time": "Tiempo",
+            "ttl": "TTL"
+        },
+        "trace": {
+            "empty": "Aún no se ha ejecutado nada. Escribe un equipo y pulsa Ejecutar.",
+            "none": "El router no devolvió ningun salto.",
+            "hop": "Salto",
+            "address": "Dirección",
+            "loss": "Pérdida",
+            "last": "Último",
+            "avg": "Media",
+            "best": "Mejor",
+            "worst": "Peor"
+        },
+        "traffic": {
+            "hint": "Se actualiza cada 2 segundos mientras esta página está abierta.",
+            "rx": "Recibido",
+            "tx": "Enviado"
+        },
+        "graphing": {
+            "on": "El router está graficando sus interfaces",
+            "onBody": "Graficadas: {interfaces}. Su historial guardado se queda en el router; las gráficas de arriba muestran esta visita.",
+            "off": "Las gráficas no están activadas en el router",
+            "offBody": "Actívalas para que el router empiece a guardar su propio historial de interfaces.",
+            "enable": "Activar gráficas",
+            "enableTitle": "¿Activar las gráficas?",
+            "enableBody": "El router empezará a graficar todas sus interfaces en memoria. Su página de gráficas solo se abre desde redes privadas, como tu LAN o la VPN.",
+            "enabled": "Gráficas activadas."
+        },
+        "torch": {
+            "seconds": "Segundos",
+            "empty": "Aún no se ha ejecutado nada. Elige una interfaz y pulsa Ejecutar.",
+            "none": "No se vio trafico en esa interfaz.",
+            "source": "Desde",
+            "destination": "Hacia",
+            "protocol": "Protocolo",
+            "sent": "Enviado",
+            "received": "Recibido"
+        },
+        "wake": {
+            "search": "Busca por nombre, dirección o MAC",
+            "none": "Ningun dispositivo coincide.",
+            "send": "Despertar",
+            "sent": "Orden de encendido enviada a {name}.",
+            "noInterface": "El router aún no sabe en qué puerto está este dispositivo."
+        },
+        "errors": {
+            "badTarget": "Escribe un nombre de equipo o una dirección IP.",
+            "badCount": "Elige entre 1 y 10 pruebas.",
+            "badHops": "Elige entre 1 y {max} saltos.",
+            "badTimeout": "Esa espera está fuera de rango.",
+            "tooLong": "Tardaría demasiado. Usa menos saltos.",
+            "badSource": "Esa dirección de origen no es válida.",
+            "badInterface": "Ese nombre de interfaz no es válido.",
+            "badSeconds": "Elige entre 1 y 10 segundos.",
+            "badMac": "Esa dirección MAC no es válida."
+        }
     }
 }

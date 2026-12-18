@@ -335,7 +335,8 @@ Traffic Generator, Container, 802.1X, Partitions.
 Code references: `E/` is `lib/router/equipment/` - `routeros.ts` (REST client,
 status read), `networks.ts` (network plan to records), `network-service.ts`
 (apply, undo job), `wan.ts` (lines), `legs.ts`, `clients/` (client list and
-per-device rules). `portal/` is `lib/router/portal/`.
+per-device rules). `portal/` is `lib/router/portal/`. `T/` is `lib/router/tools/`
+(parsing, shapes, service for the Tools screen), `A/tools/` is `app/(app)/router/tools/`.
 
 ### Quick Set
 
@@ -376,7 +377,7 @@ per-device rules). `portal/` is `lib/router/portal/`.
 | VRRP | Missing | P3 | |
 | Interface lists (LAN, WAN) | Has: members read and written, `E/routeros.ts` `wanPortsOf`, `E/networks.ts` | P1 | The WAN list marks provider ports. |
 | Virtual ethernet, MACVLAN, LTE, cellular | Missing | P3 | LTE matters as a failover line: P2 once used as a WAN. |
-| Traffic monitor, stats | Missing | P2 | Feeds the traffic graphs. |
+| Traffic monitor, stats | Partial: live rx/tx of one interface, read once per poll while the screen is open (`T/service.ts` `readTraffic`, `A/tools/traffic-panel.tsx`) | P2 | Per-interface counters and queue stats are not read. |
 
 ### Bridge
 
@@ -564,17 +565,17 @@ per-device rules). `portal/` is `lib/router/portal/`.
 
 | Item | Polaris today | Priority | Notes |
 | --- | --- | --- | --- |
-| Ping, traceroute | Missing (WAN probes exist, `E/wan.ts`, but no tool) | P1 | Run from the router, results on screen. |
-| Torch | Missing | P2 | Live per-flow view; Connections covers the simple case. |
+| Ping, traceroute | Has: both run from the router with source interface or address, bounded count and hops (`T/service.ts` `runPing`, `runTraceroute`; `T/shapes.ts`; `A/tools/ping-panel.tsx`, `trace-panel.tsx`). Ping adds a row per probe as it returns | P1 | Not verified against a real router; the reply field names follow the RouterOS manual. |
+| Torch | Partial: top flows on one interface for 1 to 10 seconds, clients named from the Clients list (`T/service.ts` `runTorch`, `T/parse.ts` `readTorch`, `A/tools/torch-panel.tsx`) | P2 | No live view, no filters beyond the interface. |
 | Netwatch | Missing | P2 | Probes with up/down actions; alerts would join `R/alerts/`. |
-| Bandwidth test, speed test | Missing | P1 | Order step 4. |
+| Bandwidth test, speed test | Missing | P1 | Order step 4. Bandwidth test to another MikroTik needs that router's address and credentials and runs past the 15 second request limit, so it is a job: P2, not in step 3a. |
 | IP Scan | Missing | P3 | |
 | Packet Sniffer, Traffic Generator | Missing | P3 | A capture download is P2. |
-| Graphing | Missing | P1 | Per interface and per queue; Polaris draws its own. |
+| Graphing | Partial: reads whether `/tool/graphing/interface` is on and turns it on for every interface after a confirmation (`T/service.ts` `readGraphing`, `enableGraphing`; `A/tools/traffic-panel.tsx`). The chart is the readings of the visit | P1 | The router keeps its history as images on its own web page, which REST does not return: Polaris history per interface and per queue is still to build. |
 | E-mail, SMS | Missing | P3 | Polaris sends alerts itself. |
 | MAC Server (MAC Telnet, MAC-WinBox, MAC ping) | Missing | P2 | Show whether it is open to the LAN; offer to close it. |
 | Profile (CPU by process) | Missing | P3 | |
-| Wake on LAN | Missing | P1 | A home or office uses it daily. |
+| Wake on LAN | Has: any device of the Clients list, MAC validated, sent from the interface the router learned it on (`T/service.ts` `wakeDevice`, `A/tools/wake-panel.tsx`), audited | P1 | A device with no known interface is listed but cannot be woken. |
 | Fetch, RoMON, DNS lookup, flood ping | Missing | P3 | |
 
 ### Container, Dot1X, Partition
@@ -601,7 +602,9 @@ Each unit is meant to fit one PR. Prefer items that reuse what is already read.
 3. **WAN health history and speed test** - keep probe latency and loss per line,
    graph it, on-demand and scheduled speed test (M).
 3a. **Router diagnostics (WinBox Log and Tools, P1)** - log viewer with topics,
-   ping, traceroute, Wake on LAN, interface and queue graphs (M).
+   ping, traceroute, Wake on LAN, interface and queue graphs (M). Done for the tools: Tools screen
+   with ping, traceroute, traffic, torch, Wake on LAN and graphing on/off; the log
+   viewer and stored interface and queue history remain.
 4. **PPPoE and IPv6 on RouterOS lines** - brings RouterOS to the Linux level (M).
 4a. **WinBox Interfaces and IP gaps, P1** - Ethernet and PoE settings,
    interface enable/disable with counters, address and static-route editors,

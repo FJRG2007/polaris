@@ -2871,6 +2871,24 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             ]
         },
         {
+            label: "Tools", // i18n-ignore
+            href: "/router/tools",
+            adminOnly: true,
+            icon: Wrench,
+            keywords: [
+                "tools",
+                "ping",
+                "traceroute",
+                "torch",
+                "traffic",
+                "graph",
+                "wake on lan",
+                "wol",
+                "mikrotik",
+                "winbox"
+            ]
+        },
+        {
             label: "Sites", // i18n-ignore
             href: "/router/sites",
             adminOnly: true,

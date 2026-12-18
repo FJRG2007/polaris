@@ -847,6 +847,8 @@
     "router.equipment.networks": "Changed the Wi-Fi networks",
     "router.equipment.remove": "Removed network equipment",
     "router.equipment.wan": "Changed the internet connection",
+    "router.equipment.graphing.enable": "Turned on traffic graphs on a router",
+    "router.equipment.wake": "Woke a device on the network",
     "router.portal.guest-deleted": "Deleted a captive portal guest",
     "router.portal.guest-revoked": "Ended a captive portal guest's access",
     "router.portal.session-revoked": "Disconnected a captive portal session",
