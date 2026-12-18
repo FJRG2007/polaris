@@ -20,7 +20,7 @@ import { prisma } from "@polaris/db";
 import { createHash, randomBytes } from "node:crypto";
 import { WIFI_LINK_TTLS, type WifiLinkTtl } from "@/lib/router/wifi-share-options";
 import { wifiCredentials } from "@/lib/router/equipment/network-service";
-import { forgetSettingReads, getSetting, setSetting } from "@/lib/setting-store";
+import { forgetSettingReads, getSetting, setSetting, swapSetting } from "@/lib/setting-store";
 
 const PREFIX = "router.wifi.link.";
 /** Live links one network may hold at once. */
@@ -194,13 +194,7 @@ export async function openLink(
     if (!raw || !link || !linkLive(link, now)) return null;
     const credentials = await wifiCredentials(link.routerId, link.networkId);
     if (!credentials) return null;
-    if (link.oneTime) {
-        const spent = await prisma.setting.updateMany({
-            where: { key, value: raw },
-            data: { value: JSON.stringify({ ...link, openedAt: now }) }
-        });
-        forgetSettingReads();
-        if (spent.count !== 1) return null;
-    }
+    if (link.oneTime && !(await swapSetting(key, raw, JSON.stringify({ ...link, openedAt: now }))))
+        return null;
     return credentials;
 }
