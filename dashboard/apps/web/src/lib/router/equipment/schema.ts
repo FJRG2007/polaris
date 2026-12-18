@@ -15,8 +15,8 @@ export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number];
 export const SCHEMES = ["https", "http"] as const;
 export type Scheme = (typeof SCHEMES)[number];
 
-/** The most pieces of equipment kept: a home or an office, not a fleet. */
-export const MAX_EQUIPMENT = 16;
+/** Bound on one stored list, sized for a campus of routers, switches and controllers; memory is the real limit. */
+export const MAX_EQUIPMENT = 4096;
 
 /** A DNS name or an IP literal, nothing that could carry a path or a port. */
 const HOSTNAME =

@@ -24,6 +24,7 @@ import { EMPTY_NETWORK_PLAN, readNetworkDraft } from "@/lib/router/equipment/net
 
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
+    listApGroupsAction: vi.fn(async () => ({ groups: [] })),
     applyNetworkPlanAction: vi.fn(),
     guessServerPortAction: vi.fn(),
     guessTrunkPortsAction: vi.fn()

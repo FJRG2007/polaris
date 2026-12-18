@@ -57,13 +57,13 @@ export const PRIVATE_LIST6 = "polaris-private6";
 export const PRIVATE_RANGES6 = ["fc00::/7", "fe80::/10", "ff00::/8"] as const;
 const V6 = "client:v6:";
 
-/** Most devices blocked or capped at once: a household, not a fleet. */
-export const MAX_BLOCKED = 256;
-export const MAX_LIMITED = 128;
+/** Safety ceilings on what Polaris writes in one go: far above a building, below what makes a router stall. */
+export const MAX_BLOCKED = 20_000;
+export const MAX_LIMITED = 20_000;
 /** Raw rules in all: a block is one, a restriction at most 2 x 8, a policy the same. */
-export const MAX_RAW_RULES = 1024;
+export const MAX_RAW_RULES = 100_000;
 /** Queues in all: a device's own cap and a policy's, each its own record. */
-export const MAX_QUEUES = 256;
+export const MAX_QUEUES = 50_000;
 
 /** The ranges that are the local network: what an "internet only" restriction leaves open. */
 export const PRIVATE_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] as const; // enigma:allow-private-value - RFC 1918 range

@@ -358,10 +358,10 @@ function integer(value: unknown): number | null {
 const STATES: Record<number, ApState> = { 0: "offline", 1: "connected", 2: "pending" };
 
 /** The most devices and Wi-Fi networks one controller read sends; the rest are counted. */
-export const MAX_UNIFI_DEVICES = 2000;
-export const MAX_UNIFI_WLANS = 256;
+export const MAX_UNIFI_DEVICES = 50_000;
+export const MAX_UNIFI_WLANS = 4096;
 /** The most networks sent, besides the ones those Wi-Fi networks are on. */
-export const MAX_UNIFI_NETWORKS = 512;
+export const MAX_UNIFI_NETWORKS = 8192;
 
 export function readDevices(data: readonly unknown[]): UnifiDevice[] {
     return data

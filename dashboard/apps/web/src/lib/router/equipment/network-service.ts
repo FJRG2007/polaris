@@ -28,7 +28,7 @@ import { RouterOs, type RosRecord } from "./routeros";
 import { syncPortalFiles } from "../portal/files";
 import {
     diff,
-    inBatches,
+    batchesOf,
     inverseScript,
     menusOf,
     released,
@@ -279,7 +279,7 @@ export async function applyDesired(
     if (ops.length === 0) {
         return "unchanged";
     }
-    for (const batch of desired.lists ? inBatches(ops, desired.lists) : [ops])
+    for (const batch of batchesOf(ops, desired))
         await applyOps(router, batch, reconnect);
     return "applied";
 }
@@ -324,7 +324,12 @@ async function applyOps(
 
 const mapSchema = z.record(
     z.string(),
-    z.object({ network: z.string(), wlan: z.string().optional() })
+    z.object({
+        network: z.string(),
+        wlan: z.string().optional(),
+        /** The Wi-Fi network was last put on named groups of access points, not on all of them. */
+        grouped: z.boolean().optional()
+    })
 );
 type UnifiMap = z.infer<typeof mapSchema>;
 
@@ -337,9 +342,31 @@ function idOf(data: readonly unknown[]): string {
 /** What a Wi-Fi network broadcasts on when no band is chosen. */
 const DEFAULT_BANDS = ["2g", "5g"];
 
-function wlanBody(network: RouterNetwork, networkconfId: string, password: string | undefined) {
+/**
+ * What a Wi-Fi network asks of the access points. Named groups: only those. None, as
+ * every plan before groups: the controller's own assignment is left as it is, until
+ * the network had been grouped and is not any more, when it goes back on all of them.
+ */
+function placement(
+    network: RouterNetwork,
+    wasGrouped: boolean,
+    allGroup: string | null
+): Record<string, unknown> {
+    const groups = network.wifi!.apGroups;
+    if (groups.length > 0) return { ap_group_mode: "groups", ap_group_ids: groups };
+    if (wasGrouped && allGroup) return { ap_group_mode: "all", ap_group_ids: [allGroup] };
+    return {};
+}
+
+function wlanBody(
+    network: RouterNetwork,
+    networkconfId: string,
+    password: string | undefined,
+    where: Record<string, unknown> = {}
+) {
     const security = network.wifi!.security;
     return {
+        ...where,
         name: network.wifi!.ssid,
         enabled: true,
         security: "wpapsk",
@@ -453,7 +480,17 @@ export async function applyToController(
         const made = await upsert(controller, "networkconf", ids?.network, networkBody);
         map[network.id] = { network: made.id, wlan: ids?.wlan };
         if (made.made) await save(map);
-        const body = wlanBody(network, made.id, passwords[network.id]);
+        const grouped = network.wifi!.apGroups.length > 0;
+        const back = !grouped && ids?.grouped === true;
+        const allGroup = back
+            ? defaultGroup(await missingAsNone(controller.apGroups()))
+            : null;
+        const body = wlanBody(
+            network,
+            made.id,
+            passwords[network.id],
+            placement(network, ids?.grouped === true, allGroup)
+        );
         const wlan = await upsert(
             controller,
             "wlanconf",
@@ -461,7 +498,7 @@ export async function applyToController(
             body,
             () => (defaults ??= wlanDefaults(controller))
         );
-        map[network.id] = { network: made.id, wlan: wlan.id };
+        map[network.id] = { network: made.id, wlan: wlan.id, ...(grouped ? { grouped } : {}) };
         if (wlan.made) await save(map);
     }
     let stranded = false;
@@ -611,6 +648,41 @@ export async function applyNetworkPlan(
             plan
         };
     });
+}
+
+export interface ApGroup {
+    readonly id: string;
+    readonly name: string;
+    /** Access points in it. */
+    readonly devices: number;
+}
+
+/** The groups of access points the controllers have, for a Wi-Fi network to be placed on. */
+export function readApGroups(rows: readonly unknown[]): ApGroup[] {
+    return rows.flatMap((row) => {
+        const one = row as { _id?: unknown; name?: unknown; device_macs?: unknown };
+        if (typeof one._id !== "string" || typeof one.name !== "string") return [];
+        return [
+            {
+                id: one._id,
+                name: one.name,
+                devices: Array.isArray(one.device_macs) ? one.device_macs.length : 0
+            }
+        ];
+    });
+}
+
+/** Every controller's groups of access points; one that cannot be read has none. */
+export async function listApGroups(transport?: Transport): Promise<ApGroup[]> {
+    const controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");
+    const lists = await Promise.all(
+        controllers.map((one) =>
+            missingAsNone(controllerOf(one, transport).apGroups())
+                .then(readApGroups)
+                .catch(() => [] as ApGroup[])
+        )
+    );
+    return lists.flat();
 }
 
 export const applyWanSchema = z.object({
