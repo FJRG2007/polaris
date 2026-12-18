@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { devicesKey, joinsKey } from "@/lib/router/alerts/rules";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, RouterOsError, fetchStatus, type RosStatus } from "./routeros";
 import {
@@ -344,6 +345,7 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
         const list = readable(entries);
         const found = list.find((one) => one.id === id);
         if (!found) throw new EquipmentRefusal("missing");
+        observed.delete(id);
         await keep(entries.filter((one) => entryId(one) !== id));
         forgetSessions(id);
         const maps = list
@@ -355,7 +357,15 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
             );
         const owned =
             found.kind === "routeros"
-                ? [planKey(id), wanKey(id), wifiKey(id), clientsKey(id), policiesKey(id)]
+                ? [
+                      planKey(id),
+                      wanKey(id),
+                      wifiKey(id),
+                      clientsKey(id),
+                      policiesKey(id),
+                      joinsKey(id),
+                      devicesKey(id)
+                  ]
                 : [];
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
         // Loaded here: the store reads this module's keys.
@@ -369,12 +379,28 @@ export type EquipmentReading =
     | { readonly ok: true; readonly reading: EquipmentStatus }
     | { readonly ok: false; readonly code: EquipmentRefusalCode; readonly detail: string };
 
+const observed = new Map<string, { readonly at: number; readonly reading: EquipmentReading }>();
+
+/** The last status read of a device, when it is younger than `maxAgeMs`: what alerts reuse instead of asking again. */
+export function observedReading(
+    id: string,
+    now: number,
+    maxAgeMs: number
+): EquipmentReading | null {
+    const found = observed.get(id);
+    return found && now - found.at < maxAgeMs ? found.reading : null;
+}
+
 /** One device's live state, or why it could not be read: a status read never throws. */
 export async function readEquipment(id: string, transport?: Transport): Promise<EquipmentReading> {
+    let answer: EquipmentReading;
     try {
-        return { ok: true, reading: await statusOf(await findEquipment(id), transport) };
+        answer = { ok: true, reading: await statusOf(await findEquipment(id), transport) };
     } catch (error) {
         const refusal = refusalFrom(error);
-        return { ok: false, code: refusal.code, detail: refusal.detail };
+        answer = { ok: false, code: refusal.code, detail: refusal.detail };
     }
+    // Only a real read is kept; a removed device's entry is cleared with it.
+    if (!transport) observed.set(id, { at: Date.now(), reading: answer });
+    return answer;
 }

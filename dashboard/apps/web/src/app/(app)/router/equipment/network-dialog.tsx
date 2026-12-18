@@ -169,18 +169,20 @@ export function NetworkDialog({
     const leases = LEASES.includes(leaseMinutes)
         ? LEASES
         : [...LEASES, leaseMinutes].sort((a, b) => a - b);
-    const passwordNeeded = wifiOn && !passwordKept;
-    const passwordBad = password !== "" && !WIFI_PASSWORD.test(password);
+    // An open network has no password: nothing typed for another mode is sent or judged.
+    const open = security === "open";
+    const passwordNeeded = wifiOn && !open && !passwordKept;
+    const passwordBad = !open && password !== "" && !WIFI_PASSWORD.test(password);
     // Typed blind, so a new one is asked twice; the second is only judged once it is as long.
-    const repeatMissing = password !== "" && repeat === "";
-    const repeatWrong = repeat !== "" && repeat.length >= password.length && repeat !== password;
-    const passwordLeaked = usePasswordBreached(passwordBad ? "" : password, 8);
+    const repeatMissing = !open && password !== "" && repeat === "";
+    const repeatWrong = !open && repeat !== "" && repeat.length >= password.length && repeat !== password;
+    const passwordLeaked = usePasswordBreached(passwordBad || open ? "" : password, 8);
     const valid =
         parsed.success &&
         !passwordBad &&
         !passwordLeaked &&
         (!passwordNeeded || password !== "") &&
-        (password === "" || repeat === password);
+        (open || password === "" || repeat === password);
 
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -193,7 +195,7 @@ export function NetworkDialog({
                     className="contents"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (valid && parsed.success) onSave(parsed.data, password || null);
+                        if (valid && parsed.success) onSave(parsed.data, open ? null : password || null);
                     }}
                 >
                     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
@@ -328,7 +330,9 @@ export function NetworkDialog({
                                 <Field
                                     id="net-security"
                                     label={t("equipment.security")}
-                                    hint={t(`equipment.securityHints.${security}`)}
+                                    hint={t(
+                                        `equipment.securityHints.${security === "open" && portal ? "openPortal" : security}`
+                                    )}
                                 >
                                     <ui.Select
                                         id="net-security"
@@ -336,11 +340,11 @@ export function NetworkDialog({
                                         value={security}
                                         onValueChange={(value) =>
                                             setSecurity(
-                                                value === "wpa2"
-                                                    ? "wpa2"
-                                                    : value === "wpa3"
-                                                      ? "wpa3"
-                                                      : "wpa2wpa3"
+                                                value === "wpa2" ||
+                                                    value === "wpa3" ||
+                                                    value === "open"
+                                                    ? value
+                                                    : "wpa2wpa3"
                                             )
                                         }
                                         options={[
@@ -355,6 +359,10 @@ export function NetworkDialog({
                                             {
                                                 value: "wpa2",
                                                 label: t("equipment.securityNames.wpa2")
+                                            },
+                                            {
+                                                value: "open",
+                                                label: t("equipment.securityNames.open")
                                             }
                                         ]}
                                     />
@@ -362,6 +370,7 @@ export function NetworkDialog({
                                 {/* A Wi-Fi passphrase for devices to join: WPA's own rule, and the
                                     breach corpus as it is typed (the server asks again on Apply).
                                     enigma:allow-identity-password */}
+                                {open ? null : (
                                 <Field
                                     id="net-password"
                                     label={`${t("wifiPassword")}${passwordNeeded ? " *" : ""}`}
@@ -391,7 +400,8 @@ export function NetworkDialog({
                                         onChange={(event) => setPassword(event.target.value)}
                                     />
                                 </Field>
-                                {password !== "" ? (
+                                )}
+                                {!open && password !== "" ? (
                                     <Field
                                         id="net-password-repeat"
                                         label={`${t("wifiPasswordRepeat")}${repeatMissing ? " *" : ""}`}
