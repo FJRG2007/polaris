@@ -472,3 +472,86 @@ describe("a known NAS while the host's neighbor table cannot be read (BUG-0101)"
         await expect(follow.confirmBeforeCredentials(row)).resolves.toBeUndefined();
     });
 });
+
+describe("a remembered device with no hardware address learns it (BUG-0424)", () => {
+    const spelled = (name: string) => Buffer.from(name, "ascii").toString("hex").padEnd(32, "0");
+    const MAC = "02:00:00:00:00:01";
+    /** A GUID of its own and a name: a hard fact, but no hardware address. */
+    const guidOnly: DeviceIdentity = {
+        serverGuid: "0123456789abcdef0123456789abcdef",
+        netbiosName: "NAS-ONE"
+    };
+    const fresh = () => ({
+        ...(row.deviceIdentity as object),
+        seenAt: new Date().toISOString()
+    });
+
+    it("stores the address on the first sign-in even though the identity was seen a moment ago", async () => {
+        connection(guidOnly, "10.0.0.20");
+        row.deviceIdentity = fresh();
+        devices.set("10.0.0.20", guidOnly);
+        table.set("10.0.0.20", MAC);
+
+        await follow.rememberAfterSuccess(row);
+
+        expect(row.deviceIdentity).toMatchObject({ mac: MAC, netbiosName: "NAS-ONE" });
+    });
+
+    it("then recognizes the device after it renames itself and its GUID changes with the name", async () => {
+        connection(guidOnly, "10.0.0.20");
+        row.deviceIdentity = fresh();
+        devices.set("10.0.0.20", guidOnly);
+        table.set("10.0.0.20", MAC);
+        await follow.rememberAfterSuccess(row);
+
+        const renamed: DeviceIdentity = {
+            serverGuid: spelled("nas-two"),
+            netbiosName: "NAS-TWO"
+        };
+        devices.set("10.0.0.20", renamed);
+        await expect(follow.confirmBeforeCredentials(row)).resolves.toBeUndefined();
+        await follow.rememberAfterSuccess(row);
+
+        expect(row.deviceIdentity).toMatchObject({
+            mac: MAC,
+            serverGuid: spelled("nas-two"),
+            netbiosName: "NAS-TWO"
+        });
+    });
+
+    it("still refuses the renamed device once the address is known and it differs", async () => {
+        connection({ ...guidOnly, mac: MAC }, "10.0.0.20");
+        devices.set("10.0.0.20", { serverGuid: spelled("nas-two"), netbiosName: "NAS-TWO" });
+        table.set("10.0.0.20", "02:00:00:00:00:02");
+        await expect(follow.confirmBeforeCredentials(row)).rejects.toMatchObject({
+            name: "DeviceNotConfirmed"
+        });
+    });
+
+    it("tries again later when the host's table could not be read, without asking on every sign-in", async () => {
+        connection(guidOnly, "10.0.0.20");
+        row.deviceIdentity = fresh();
+        devices.set("10.0.0.20", guidOnly);
+        const read = vi.fn(async () => new Map<string, string>());
+        follow.useNetwork({
+            probe: async () => ({ ok: true, identity: { ...guidOnly } }) as SmbProbeResult,
+            neighbors: read
+        });
+        await follow.rememberAfterSuccess(row);
+        await follow.rememberAfterSuccess(row);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect((row.deviceIdentity as DeviceIdentity).mac).toBeUndefined();
+    });
+
+    it("upgrades an identity whose only GUID is its name in bytes, with nothing hard left", async () => {
+        const named: DeviceIdentity = { serverGuid: spelled("nas-one"), netbiosName: "NAS-ONE" };
+        connection(named, "10.0.0.20");
+        row.deviceIdentity = fresh();
+        devices.set("10.0.0.20", named);
+        table.set("10.0.0.20", MAC);
+
+        await follow.rememberAfterSuccess(row);
+
+        expect(row.deviceIdentity).toMatchObject({ mac: MAC });
+    });
+});
