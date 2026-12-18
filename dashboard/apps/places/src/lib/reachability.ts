@@ -367,6 +367,7 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
             activeRoute: true,
             routeChangedAt: true,
             rtspPort: true,
+            onvifPort: true,
             offlineSince: true,
             offlineReportedAt: true,
             address: true,

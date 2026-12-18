@@ -2,7 +2,16 @@
     "network": {
         "address": "IP address",
         "mac": "MAC address",
-        "failed": "Could not read the network details."
+        "failed": "Could not read the network details.",
+        "addressMovedFrom": "Address updated to {address} (it moved networks). It was {from}.",
+        "addressSuggest": "Use {address} (found by its MAC)",
+        "addressMissing": "Nothing answers at this address.",
+        "addressFind": "Find it",
+        "addressFinding": "Looking...",
+        "addressFindNone": "No device with this camera's port open was found on the networks Polaris reaches.",
+        "addressFindUse": "Use",
+        "addressFindVendor": "Unknown maker",
+        "addressFindNoMac": "MAC unknown"
     },
     "camera": {
         "batteryNoPicture": "No image. Open its settings to test it.",

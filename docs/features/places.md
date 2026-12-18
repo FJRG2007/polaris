@@ -122,6 +122,16 @@ reaches Polaris and, if you allow it, the internet, and nothing else - a UniFi
 access point broadcasts it as Wi-Fi, or it stays wired-only without one.
 Opening it needs administrator rights, since it changes the router.
 
+Devices and cameras that sit on a fixed IP are followed by their hardware (MAC)
+address, so moving them to another network does not leave them "not answering".
+Polaris learns the MAC the first time a device answers (from the server's own
+view of the network and from the clients your router lists) and, when the
+device goes quiet, looks it up again, moves the stored address to where it
+answers now and notes it in the audit trail. In a camera's Address field,
+Polaris suggests the address its MAC answers on, or lists the devices with the
+camera's port open under **Find it** when it does not know the MAC yet. Nothing
+is changed on the router.
+
 ## Device automations
 
 What a place does by itself: switch something off after a while, run on a

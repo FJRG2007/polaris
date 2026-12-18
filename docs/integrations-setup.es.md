@@ -183,12 +183,13 @@ la misma red o desde donde sea, y lista sus pasos.
 | Un bróker en tu propia red        | En la misma red | La dirección y las credenciales de un bróker MQTT en el que los dispositivos se anuncian                                                                                                                                                                                                                        |
 | Luz, enchufe, interruptor o mando Matter | En la misma red | El código de 11 dígitos, o el texto del QR que empieza por `MT:`, de la app del propio dispositivo (compartir con otra app); su dirección solo si Polaris no lo encuentra por sí mismo |
 
-Da a cada dispositivo una dirección fija en tu router cuando puedas, para que
-siga respondiendo en la dirección que escribiste. Las bombillas Hue Bluetooth y
-los televisores Philips aparecen en la lista pero no se pueden conectar; la
-pantalla explica por qué. Un dispositivo Matter que necesita Thread en vez de
-Wi-Fi también necesita un border router de Thread ya en tu red; la pantalla lo
-dice por su nombre si ninguno responde.
+Un dispositivo con una de estas direcciones "En la misma red" también se sigue
+por su MAC: si más tarde responde en otra dirección, por ejemplo tras pasar a
+otra red, Polaris lo encuentra ahí y sigue usándolo. Las bombillas Hue
+Bluetooth y los televisores Philips aparecen en la lista pero no se pueden
+conectar; la pantalla explica por qué. Un dispositivo Matter que necesita Thread
+en vez de Wi-Fi también necesita un border router de Thread ya en tu red; la
+pantalla lo dice por su nombre si ninguno responde.
 
 ## Linear y Jira
 

@@ -22,7 +22,7 @@ import { ATTENTION_STATUSES, tellConnectionFailed } from "./account-alerts";
 import * as registry from "./device-connections";
 import * as handover from "./device-handover";
 import { accountName } from "./account-names";
-import { withAddresses } from "./driver-addresses";
+import { announceMoves, withAddresses } from "./driver-addresses";
 import { legNetworkLookup } from "./integrations/lan-unit";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { NUKI_WEB, nukiWebDriver } from "./drivers/nuki-web";
@@ -323,9 +323,30 @@ async function renewed(
     const renewal = next;
     const written = await rewriteSecret({ id }, (current) => ({
         ...optionsOf(connection, current),
-        ...renewal
+        ...mergeRenewal(credentials, renewal, current)
     }));
+    if (written) void announceMoves(id, connection, credentials, written);
     return written ?? { ...optionsOf(connection, credentials), ...renewal };
+}
+
+/**
+ * A renewal worked out from `read`, laid over what is stored now: a field the
+ * renewal changed takes the renewal's value, and a field it left as it was read
+ * keeps whatever was written since, so a switch flipped or a link added during
+ * the renewal is not put back.
+ */
+export function mergeRenewal(
+    read: Credentials,
+    renewal: Credentials,
+    current: Credentials
+): Record<string, string> {
+    const merged: Record<string, string> = {};
+    const keys = new Set([...Object.keys(read), ...Object.keys(renewal), ...Object.keys(current)]);
+    for (const key of keys) {
+        const value = renewal[key] === read[key] ? current[key] : renewal[key];
+        if (value !== undefined) merged[key] = value;
+    }
+    return merged;
 }
 
 /**
