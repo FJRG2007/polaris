@@ -3561,7 +3561,9 @@
             "reason": {
                 "no-stamp": "Este servidor se compiló desde el código fuente, así que no hay versión firmada con la que comparar.",
                 "no-manifest": "No hay registro firmado para esta versión o no se pudo contactar con GitHub. Las versiones anteriores a la publicación de registros no se pueden comprobar.",
-                "nothing-loaded": "No se encontraron archivos de código que comprobar."
+                "nothing-loaded": "No se encontraron archivos de código que comprobar.",
+                "fetch-failed": "No se pudo contactar con el servidor para comprobarlo de nuevo. Inténtalo en un momento.",
+                "stale-cache": "Esta página ejecutó una copia de su código distinta de la que sirve ahora el servidor. Recarga para comprobarla de nuevo."
             }
         },
         "captcha": {

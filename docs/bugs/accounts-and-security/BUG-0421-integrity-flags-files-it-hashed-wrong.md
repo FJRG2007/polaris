@@ -36,10 +36,14 @@ differs from the manifest, and any difference was "changed".
 - A digest only counts when the response is really that file: status 200, a
   content type of the extension (javascript, css, wasm), never HTML, and a body
   as long as it declared. Anything else hashes to "" and is not checked
-  (`responseDigest` in `integrity-paths.ts`, used by the page and the desktop).
+  (`responseDigest` in `integrity-paths.ts`, used by the page, the desktop and
+  the extension).
 - Before a "changed" verdict leaves the shared checker, each differing file is
-  fetched again with `cache: "no-store"` and the page is judged again on those
-  fresh digests. A fresh fetch that fails, answers 5xx or is not the file gives
+  fetched again with `cache: "no-store"`, six at a time. When every fresh copy
+  matches the page's own bytes, the verdict stands. When one contradicts them,
+  the page is judged again on the fresh digests, and a page that would now pass
+  is `unverifiable` / `stale-cache`: no warning, but never "verified" either,
+  since the bytes the page ran are not the ones checked. A fresh fetch that fails, answers 5xx or is not the file gives
   `unverifiable` / `fetch-failed` (the page asks again with its next files),
   never "changed". A fresh, valid file that still differs stays "changed".
 

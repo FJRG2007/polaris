@@ -250,10 +250,10 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
         const base = () => ({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: json(MANIFEST) });
         const files = [{ path, digest: B }];
 
-        it("is verified when the stale bytes were the cache's and the fresh ones are right", async () => {
+        it("is unverifiable, never verified, when the page's bytes differ from a fresh, genuine copy", async () => {
             const fetch = fetcher({ ...base(), [path]: js("a") });
             const verdict = await createIntegrityChecker(fetch).check(ORIGIN, files);
-            expect(verdict).toEqual({ kind: "verified", build: STAMP, checked: 1 });
+            expect(verdict).toEqual({ kind: "unverifiable", reason: "stale-cache" });
             const call = fetch.mock.calls.find(([url]) => url.endsWith(path));
             expect((call?.[1] as RequestInit).cache).toBe("no-store");
         });
@@ -261,6 +261,31 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
         it("is still changed when a fresh, valid file differs", async () => {
             const verdict = await createIntegrityChecker(fetcher({ ...base(), [path]: js("tampered") })).check(ORIGIN, files);
             expect(verdict).toEqual({ kind: "changed", build: STAMP, paths: [path] });
+        });
+
+        it("is changed when the fresh copy is the page's own bytes", async () => {
+            const fetch = fetcher(base());
+            const verdict = await createIntegrityChecker(fetch).check(ORIGIN, files);
+            expect(verdict).toEqual({ kind: "changed", build: STAMP, paths: [path] });
+            expect(fetch.mock.calls.filter(([url]) => url.endsWith(path))).toHaveLength(1);
+        });
+
+        it("fetches many differing files a few at a time and stops on the first failure", async () => {
+            const many = Array.from({ length: 40 }, (_, index) => ({ path: `/_next/static/chunks/m${index}.js`, digest: B }));
+            let open = 0;
+            let peak = 0;
+            const inner = fetcher({ ...base(), "m3.js": new Error("reset") });
+            const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+                open++;
+                peak = Math.max(peak, open);
+                await new Promise((resolve) => setTimeout(resolve, 1));
+                open--;
+                return inner(url, init);
+            });
+            const verdict = await createIntegrityChecker(fetch).check(ORIGIN, many);
+            expect(verdict).toEqual({ kind: "unverifiable", reason: "fetch-failed" });
+            expect(peak).toBeLessThanOrEqual(6);
+            expect(fetch.mock.calls.filter(([url]) => url.includes("/chunks/m")).length).toBeLessThan(many.length);
         });
 
         it("is not changed when the fresh answer is HTML with a 200", async () => {

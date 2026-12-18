@@ -3561,7 +3561,9 @@
             "reason": {
                 "no-stamp": "This server was built from source, so there is no signed build to compare with.",
                 "no-manifest": "No signed record exists for this version, or GitHub could not be reached. Versions from before records were published cannot be checked.",
-                "nothing-loaded": "No files of code were found to check."
+                "nothing-loaded": "No files of code were found to check.",
+                "fetch-failed": "The server could not be reached to check again. Try again in a moment.",
+                "stale-cache": "This page ran a copy of its code that differs from what the server serves now. Reload to check it again."
             }
         },
         "captcha": {

@@ -38,7 +38,7 @@ export type IntegrityManifest = z.infer<typeof integrityManifestSchema>;
 export type IntegrityVerdict =
     | { readonly kind: "verified"; readonly build: string; readonly checked: number }
     | { readonly kind: "changed"; readonly build: string; readonly paths: readonly string[] }
-    | { readonly kind: "unverifiable"; readonly reason: "no-stamp" | "no-manifest" | "nothing-loaded" | "fetch-failed" };
+    | { readonly kind: "unverifiable"; readonly reason: "no-stamp" | "no-manifest" | "nothing-loaded" | "fetch-failed" | "stale-cache" };
 
 /**
  * What a checker answers for a page. Besides a verdict on its code, "outdated":
@@ -105,6 +105,8 @@ export function judge(
 /** The most files one page may hand over: a dashboard page loads a few hundred. */
 export const MAX_FILES = 2_000;
 const TIMEOUT_MS = 10_000;
+/** How many differing files are fetched again at once before a verdict. */
+const FRESH_CONCURRENCY = 6;
 /** A few servers, a few builds each, between restarts. */
 const CACHE_ENTRIES = 8;
 /**
@@ -337,13 +339,26 @@ export function createIntegrityChecker(
             if (verdict.kind !== "changed") return verdict;
             // Only files that still differ on a fresh, valid fetch count.
             const digests = new Map<string, string>();
-            for (const path of verdict.paths) {
-                const digest = await fresh(origin, path);
-                if (!digest) return { kind: "unverifiable", reason: "fetch-failed" };
-                digests.set(path, digest);
-            }
-            const again = files.map((file) => (digests.has(file.path) ? { path: file.path, digest: digests.get(file.path) as string } : file));
-            return run(origin, again, pageBuild);
+            const queue = [...verdict.paths];
+            let failed = false;
+            const worker = async (): Promise<void> => {
+                for (let path = queue.shift(); path !== undefined && !failed; path = queue.shift()) {
+                    const digest = await fresh(origin, path);
+                    if (digest) digests.set(path, digest);
+                    else failed = true;
+                }
+            };
+            await Promise.all(Array.from({ length: Math.min(FRESH_CONCURRENCY, queue.length) }, worker));
+            if (failed) return { kind: "unverifiable", reason: "fetch-failed" };
+            const contradicted = files.some((file) => digests.has(file.path) && digests.get(file.path) !== file.digest);
+            if (!contradicted) return verdict;
+            const again = await run(
+                origin,
+                files.map((file) => (digests.has(file.path) ? { path: file.path, digest: digests.get(file.path) as string } : file)),
+                pageBuild
+            );
+            // The page ran bytes the server does not serve now: never vouched for, never a warning.
+            return again.kind === "verified" || again.kind === "outdated" ? { kind: "unverifiable", reason: "stale-cache" } : again;
         },
         forget: () => manifests.clear()
     };

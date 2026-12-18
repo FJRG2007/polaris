@@ -40,7 +40,7 @@ import { openVault, unlockRefusal, type UnlockOutcome } from "@/lib/unlock";
 import * as update from "@/lib/update";
 import * as devicePairing from "@/lib/device-pairing";
 import { displayHost, isBlockedHost, matchesPage, rankForPage } from "@/lib/matching";
-import { servedPath, sriDigest } from "@polaris/core/integrity";
+import { responseDigest, servedPath } from "@polaris/core/integrity";
 import { checkPage, originPattern, readFiles } from "@/lib/integrity";
 import {
     INTEGRITY_CHECK,
@@ -5077,7 +5077,7 @@ async function answerIntegrity(
                 });
                 return {
                     path: file.path,
-                    digest: response.ok ? await sriDigest(await response.arrayBuffer()) : ""
+                    digest: await responseDigest(file.path, response)
                 };
             } catch {
                 return file;
