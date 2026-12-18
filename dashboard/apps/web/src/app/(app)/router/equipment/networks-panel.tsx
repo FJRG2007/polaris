@@ -29,6 +29,7 @@ import {
     planProblem,
     readNetworkDraft,
     wifiWithoutTrunk,
+    needsWifiPassword,
     MAX_NETWORKS,
     MAX_PLAN_PORTS,
     type NetworkPlan,
