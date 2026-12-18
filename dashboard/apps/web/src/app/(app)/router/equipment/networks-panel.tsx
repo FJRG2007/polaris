@@ -119,7 +119,7 @@ export function NetworksPanel({
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     /** Networks whose Wi-Fi password was typed before the screen was left. */
     const retype =
-        dirty && draft ? draft.networks.filter((one) => one.wifi && !kept.has(one.id)) : [];
+        dirty && draft ? draft.networks.filter((one) => needsWifiPassword(one.wifi) && !kept.has(one.id)) : [];
     const savedText = new Map(saved?.networks.map((one) => [one.id, JSON.stringify(one)]));
     const waiting = (network: RouterNetwork) =>
         dirty && savedText.get(network.id) !== JSON.stringify(network);

@@ -420,7 +420,9 @@
         "securityHints": {
             "wpa2wpa3": "WPA3 where the device supports it, WPA2 otherwise.",
             "wpa3": "Only devices with WPA3. Many smart plugs and bulbs do not have it.",
-            "wpa2": "For older smart home devices that fail to join with WPA3 on."
+            "wpa2": "For older smart home devices that fail to join with WPA3 on.",
+            "open": "Anyone nearby can join without a password or a portal.",
+            "openPortal": "Anyone nearby can connect, then signs in through the portal."
         },
         "wifiPasswordHint": "8 to 63 characters.",
         "applyBody": "If Polaris cannot reach the router afterwards, the router undoes the change by itself within {seconds} seconds.",
@@ -474,7 +476,8 @@
         "securityNames": {
             "wpa2wpa3": "WPA2/WPA3",
             "wpa3": "WPA3",
-            "wpa2": "WPA2"
+            "wpa2": "WPA2",
+            "open": "Open (no password)"
         },
         "needsTrunk": "Wi-Fi needs the port to your access point. Check it below.",
         "trunkFinding": "Looking for your access point's port",

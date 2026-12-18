@@ -39,7 +39,7 @@ import { HOTSPOT_MENUS, HOTSPOT_WRITABLE, portalRecords } from "../portal/hotspo
 export const MAX_NETWORKS = 16;
 export const NETWORK_ROLES = ["trusted", "guest", "iot"] as const;
 export type NetworkRole = (typeof NETWORK_ROLES)[number];
-export const WIFI_SECURITY = ["wpa2", "wpa2wpa3", "wpa3"] as const;
+export const WIFI_SECURITY = ["wpa2", "wpa2wpa3", "wpa3", "open"] as const;
 export type WifiSecurity = (typeof WIFI_SECURITY)[number];
 /** The radio bands an access point can broadcast on, as UniFi names them. */
 export const WIFI_BANDS = ["2g", "5g", "6g"] as const;
@@ -55,6 +55,11 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const NO_CONTROL = /^[^\p{Cc}]*$/u;
 /** WPA2's own rule for a passphrase. */
 export const WIFI_PASSWORD = /^[\x20-\x7e]{8,63}$/;
+
+/** Whether a Wi-Fi network is joined with a password: every mode but open. */
+export function needsWifiPassword(wifi: { readonly security: WifiSecurity } | null): boolean {
+    return wifi !== null && wifi.security !== "open";
+}
 const SSID_BYTES = 32;
 
 const port = z.string().trim().refine(isRosPortName, "badPort");
