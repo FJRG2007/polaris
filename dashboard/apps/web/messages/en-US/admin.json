@@ -3762,6 +3762,7 @@
             "followed": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for {mac} in your router so it stays there.",
             "followedNoMac": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for it in your router so it stays there.",
             "gone": "Not at {address} and not anywhere else on the network: it is off or disconnected.",
+            "unverified": "{device} answers at {address}, but Polaris could not check that it is this device, so its password is not sent there. If it is yours, confirm it below.",
             "impostor": "A different device answers at {address} ({device}), so its password is not sent there, and it was not found anywhere else on the network.",
             "thisIsMine": "This is my {device}",
             "signInOk": "No sign-in problems.",
