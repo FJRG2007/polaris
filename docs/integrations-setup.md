@@ -175,9 +175,10 @@ network or from anywhere, and lists its steps.
 | Nuki on your own network         | Same network  | The address and credentials of the MQTT broker you entered in the Nuki app                                                                                                                                                                                            |
 | A broker on your own network     | Same network  | The address and credentials of an MQTT broker that devices announce themselves on                                                                                                                                                                                     |
 
-Give a device a fixed address in your router where you can, so it keeps
-answering at the address you typed. Hue Bluetooth bulbs and Philips TVs are
-listed but cannot be connected; the screen says why.
+A device with one of these "Same network" addresses is also followed by its
+MAC: if it answers at a different address later, such as after it moves to
+another network, Polaris finds it there and keeps using it. Hue Bluetooth bulbs
+and Philips TVs are listed but cannot be connected; the screen says why.
 
 ## Linear and Jira
 
