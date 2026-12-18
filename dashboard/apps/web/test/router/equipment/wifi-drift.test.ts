@@ -49,9 +49,7 @@ describe("wifiToReapply", () => {
     });
 
     it("skips a network without Wi-Fi or without a stored password", () => {
-        expect(wifiToReapply(plan, {}, new Set(), { main: "a-long-passphrase" })).toEqual([
-            "main"
-        ]);
+        expect(wifiToReapply(plan, {}, new Set(), { main: "a-long-passphrase" })).toEqual(["main"]);
         expect(wifiToReapply(plan, {}, new Set(), {})).toEqual([]);
     });
 
