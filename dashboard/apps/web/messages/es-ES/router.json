@@ -388,7 +388,9 @@
             "clientSelf": "Es el dispositivo que usas. Confirma antes para dejarlo sin red.",
             "policyMissing": "Esa política ya no existe. Recarga e inténtalo de nuevo.",
             "policyTooMany": "Ya hay demasiadas políticas. Elimina una antes.",
-            "policyName": "Otra política ya tiene ese nombre."
+            "policyName": "Otra política ya tiene ese nombre.",
+            "addressTaken": "Esa dirección se solapa con una red que ya tiene el router. Elige otro rango.",
+            "nameTaken": "Ya hay algo en el router con ese nombre. Elige otro."
         },
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador de puntos de acceso.",
         "networkTitle": "Red",
@@ -1059,7 +1061,7 @@
         }
     },
     "queues": {
-        "title": "Velocidad y latencia",
+        "title": "Velocidad y ping",
         "smartHint": "Una cola inteligente mantiene la conexión ágil cuando la línea está saturada. Indica la velocidad que te da tu proveedor.",
         "noLines": "No hay ninguna línea de internet en este router.",
         "liveLine": "Ahora {down} de bajada, {up} de subida",
@@ -1076,7 +1078,7 @@
         "applyTitle": "¿Aplicar la cola inteligente?",
         "applyBody": "El tráfico de la línea se regula desde ahora. Si luego no se puede alcanzar el router, él mismo deshace el cambio en {seconds} segundos.",
         "applied": "Colas actualizadas",
-        "listTitle": "Todas las colas",
+        "listTitle": "Colas",
         "add": "Añadir cola",
         "empty": "El router no tiene colas.",
         "cols": {
@@ -1086,8 +1088,8 @@
             "now": "Ahora"
         },
         "kindNames": {
-            "smart": "Inteligente",
-            "client": "Dispositivo",
+            "smart": "Dinámica",
+            "client": "Equipo",
             "custom": "Propia",
             "other": "Router"
         },
@@ -1115,7 +1117,7 @@
         "guaranteedUp": "Subida garantizada (Mbps)",
         "guaranteedHint": "Opcional. Se reserva para este destino cuando la línea se llena.",
         "badGuarantee": "Lo garantizado no puede superar el límite.",
-        "burst": "Permitir ráfagas",
+        "burst": "Permitir picos",
         "burstHint": "Va más rápido un rato y luego baja al límite.",
         "burstSeconds": "Segundos",
         "badBurst": "Las ráfagas deben igualar el límite o superarlo, y el tiempo ser de 1 como mínimo.",
@@ -1133,7 +1135,7 @@
         "from": "Desde",
         "to": "Hasta",
         "badSchedule": "Elige al menos un día, y que acabe después del inicio el mismo día.",
-        "capTitle": "Límite de velocidad del dispositivo",
+        "capTitle": "Límite del equipo",
         "capBody": "Es el mismo límite que en Clientes. Cambiarlo aquí lo cambia allí."
     },
     "wireguard": {
@@ -1184,7 +1186,7 @@
             "d": "hace {value} d"
         },
         "traffic": "{rx} entrada, {tx} salida",
-        "addDevice": "Añadir dispositivo",
+        "addDevice": "Añadir equipo",
         "addPeerShort": "Añadir par",
         "addPeer": "Añadir par a {name}",
         "peerBody": "Para una sede o un dispositivo que ya tiene su propia clave.",
@@ -1193,22 +1195,23 @@
         "badKey": "Eso no es una clave pública de WireGuard.",
         "allowed": "Direcciones permitidas",
         "allowedHint": "Desde qué direcciones puede enviar este par, separadas por comas.",
-        "endpoint": "Destino remoto",
+        "endpoint": "Endpoint",
         "badEndpoint": "Escribe un nombre de host o una dirección, con su puerto.",
+        "badHost": "Escribe un nombre de host o una dirección, sin puerto.",
         "keepalive": "Mantenimiento (segundos)",
         "keepaliveHint": "25 mantiene el túnel abierto tras un router doméstico. 0 lo desactiva.",
         "badKeepalive": "Escribe un número de 0 a 65535.",
         "deviceBody": "Genera las claves de un móvil o portátil y te da su configuración.",
         "deviceOnce": "Escanea el código o importa el archivo ahora. La clave privada no se guarda y no se puede volver a mostrar.",
-        "deviceName": "Nombre del dispositivo",
-        "routerAddress": "Dirección del router",
+        "deviceName": "Nombre",
+        "routerAddress": "Host del router",
         "routerAddressHint": "La dirección pública o el nombre al que se conectará el dispositivo.",
         "fullTunnel": "Enviar todo el tráfico por el router",
-        "fullTunnelHint": "Apagado: solo la red del túnel pasa por el router.",
+        "fullTunnelHint": "Apagado: solo el túnel y las redes locales del router pasan por él.",
         "dns": "Servidor DNS",
         "dnsHint": "Opcional. Normalmente la dirección del propio router.",
         "badDns": "Escribe una dirección IPv4.",
-        "makeDevice": "Crear dispositivo",
+        "makeDevice": "Crear equipo",
         "download": "Descargar",
         "done": "Listo"
     }

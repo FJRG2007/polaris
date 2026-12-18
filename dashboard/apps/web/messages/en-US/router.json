@@ -388,7 +388,9 @@
             "clientSelf": "This is the device you are using. Confirm first to cut it off.",
             "policyMissing": "That policy no longer exists. Reload and try again.",
             "policyTooMany": "There are too many policies already. Delete one first.",
-            "policyName": "Another policy already has that name."
+            "policyName": "Another policy already has that name.",
+            "addressTaken": "That address overlaps a network the router already has. Pick another range.",
+            "nameTaken": "Something on the router already has that name. Pick another."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -1195,6 +1197,7 @@
         "allowedHint": "What this peer may send from, separated by commas.",
         "endpoint": "Endpoint",
         "badEndpoint": "Enter a host name or address, with its port.",
+        "badHost": "Enter a host name or address, without a port.",
         "keepalive": "Keepalive (seconds)",
         "keepaliveHint": "25 keeps the tunnel open behind a home router. 0 turns it off.",
         "badKeepalive": "Enter a number from 0 to 65535.",
@@ -1204,7 +1207,7 @@
         "routerAddress": "Router address",
         "routerAddressHint": "The public address or name the device will connect to.",
         "fullTunnel": "Send all traffic through the router",
-        "fullTunnelHint": "Off: only the tunnel network goes through the router.",
+        "fullTunnelHint": "Off: only the tunnel and the router's local networks go through it.",
         "dns": "DNS server",
         "dnsHint": "Optional. Usually the router's own address.",
         "badDns": "Enter an IPv4 address.",

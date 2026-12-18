@@ -14,10 +14,12 @@ import { EquipmentRefusal, findRouter, refusalFrom, routerOf } from "./service";
 
 type Router = ReturnType<typeof routerOf>;
 
-async function readAll(router: Router) {
+/** `strict` for a read a write is decided on: a peer list that failed is not an empty one. */
+async function readAll(router: Router, strict = false) {
+    const peerList = router.list(wg.PEERS, wg.PEER_FIELDS);
     const [interfaces, peers, addresses, rules] = await Promise.all([
         router.list(wg.INTERFACES, wg.INTERFACE_FIELDS),
-        router.list(wg.PEERS, wg.PEER_FIELDS).catch(() => [] as RosRecord[]),
+        strict ? peerList : peerList.catch(() => [] as RosRecord[]),
         router.list(wg.ADDRESSES, ["address", "interface"]),
         router.list(wg.FILTER, ["chain", "action", "protocol", "dst-port", "disabled"], {
             chain: "input"
@@ -66,6 +68,9 @@ export async function createInterface(input: unknown, transport?: Transport) {
                 )
             )
                 throw new EquipmentRefusal("duplicate");
+            const addresses = await router.list(wg.ADDRESSES, ["address"]);
+            if (addresses.some((one) => wg.overlaps(one.address ?? "", parsed.address)))
+                throw new EquipmentRefusal("addressTaken");
             // The router makes the key pair itself when the interface is added.
             const made = await router.add(wg.INTERFACES, {
                 name: parsed.name,
@@ -95,7 +100,7 @@ export async function removeInterface(input: unknown, transport?: Transport) {
     return holdingRouter(parsed.routerId, async () => {
         try {
             const router = routerOf(stored, transport);
-            const all = await readAll(router);
+            const all = await readAll(router, true);
             const found = all.interfaces.find((one) => one.name === parsed.name);
             if (!found?.[".id"]) throw new EquipmentRefusal("rejected");
             for (const peer of all.peers)
@@ -118,7 +123,7 @@ export async function removeInterface(input: unknown, transport?: Transport) {
 }
 
 async function interfaceOf(router: Router, name: string) {
-    const all = await readAll(router);
+    const all = await readAll(router, true);
     const found = wg
         .readWireguard(all.interfaces, all.peers, all.addresses, all.rules)
         .find((one) => one.name === name);
@@ -180,6 +185,10 @@ export async function addRoadWarrior(
             const address = wg.nextFreeAddress(found.address, found.peers);
             const network = wg.networkOf(found.address);
             if (!address || !network) throw new EquipmentRefusal("limit");
+            const local = wg.lanNetworks(
+                await router.list(wg.ADDRESSES, ["address", "interface", "dynamic", "disabled"]),
+                (await router.list(wg.INTERFACES, ["name"])).map((one) => one.name ?? "")
+            );
             const keys = newKeyPair();
             await router.add(
                 wg.PEERS,
@@ -203,7 +212,7 @@ export async function addRoadWarrior(
                     routerPublicKey: found.publicKey,
                     endpoint: parsed.endpoint,
                     port: found.port,
-                    allowedIps: parsed.fullTunnel ? ["0.0.0.0/0"] : [network],
+                    allowedIps: parsed.fullTunnel ? ["0.0.0.0/0"] : [network, ...local],
                     keepalive: wg.DEFAULT_KEEPALIVE
                 })
             };

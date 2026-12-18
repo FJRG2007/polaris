@@ -127,7 +127,9 @@ export function InterfaceDialog({
                     </ui.Button>
                     <ui.Button
                         aria-disabled={busy || duplicate || name.trim() === "" || port === ""}
-                        onClick={() => (checked.success && !duplicate ? onSave(checked.data) : setShown(true))}
+                        onClick={() =>
+                            checked.success && !duplicate ? onSave(checked.data) : setShown(true)
+                        }
                     >
                         {t("wireguard.create")}
                     </ui.Button>
@@ -378,7 +380,7 @@ export function DeviceDialog({
                             id="device-endpoint"
                             label={`${t("wireguard.routerAddress")} *`}
                             hint={t("wireguard.routerAddressHint")}
-                            error={issue("endpoint", t("wireguard.badEndpoint"))}
+                            error={issue("endpoint", t("wireguard.badHost"))}
                         >
                             <ui.Input
                                 id="device-endpoint"
@@ -425,8 +427,12 @@ export function DeviceDialog({
                                 {t("cancel")}
                             </ui.Button>
                             <ui.Button
-                                aria-disabled={busy || label.trim() === "" || endpoint.trim() === ""}
-                                onClick={() => (checked.success ? onCreate(checked.data) : setShown(true))}
+                                aria-disabled={
+                                    busy || label.trim() === "" || endpoint.trim() === ""
+                                }
+                                onClick={() =>
+                                    checked.success ? onCreate(checked.data) : setShown(true)
+                                }
                             >
                                 {t("wireguard.makeDevice")}
                             </ui.Button>

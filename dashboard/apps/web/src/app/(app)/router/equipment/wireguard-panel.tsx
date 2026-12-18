@@ -8,7 +8,7 @@
  */
 
 import * as ui from "@polaris/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatBytes } from "@polaris/core";
 import { ReadFailure } from "../read-failure";
 import * as actions from "./wireguard-actions";
@@ -17,15 +17,17 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Copy, Plus, Smartphone, Trash2, UserPlus } from "lucide-react";
 import { DeviceDialog, InterfaceDialog, PeerDialog } from "./wireguard-dialogs";
-import { ageParts, type WireguardInterface, type WireguardPeer } from "@/lib/router/equipment/wireguard";
+import {
+    ageParts,
+    type WireguardInterface,
+    type WireguardPeer
+} from "@/lib/router/equipment/wireguard";
 
 /** How often handshakes and traffic are read while the tab is open. */
 const POLL_MS = 10_000;
 
 type Open =
-    | { kind: "interface" }
-    | { kind: "peer"; iface: string }
-    | { kind: "device"; iface: string };
+    { kind: "interface" } | { kind: "peer"; iface: string } | { kind: "device"; iface: string };
 
 export function WireguardPanel({ routerId }: { routerId: string }) {
     const t = useTranslations("router");
@@ -37,6 +39,7 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
         t("errors.generic")
     );
     const [busy, setBusy] = useState(false);
+    const pending = useRef(false);
     const [open, setOpen] = useState<Open | null>(null);
     const [config, setConfig] = useState<{ text: string; address: string } | null>(null);
     const interfaces = read.data?.interfaces ?? null;
@@ -50,8 +53,11 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
     }, [poll]);
 
     async function run(call: () => Promise<{ error?: string }>, done: string): Promise<boolean> {
+        if (pending.current) return false;
+        pending.current = true;
         setBusy(true);
         const answer = await call().catch(() => ({ error: t("errors.generic") }));
+        pending.current = false;
         setBusy(false);
         if (answer.error !== undefined) {
             await confirm({ title: answer.error, alert: true });
@@ -63,6 +69,7 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
     }
 
     async function createInterface(input: unknown) {
+        if (pending.current) return;
         const port = (input as { port: number; name: string; openFirewall: boolean }).port;
         const wantsRule = (input as { openFirewall: boolean }).openFirewall;
         const yes = await confirm({
@@ -72,11 +79,15 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
                 : t("wireguard.confirmClosed", { port }),
             confirmLabel: t("wireguard.create")
         });
-        if (yes && (await run(() => actions.createWireguardInterfaceAction(input), t("wireguard.created"))))
+        if (
+            yes &&
+            (await run(() => actions.createWireguardInterfaceAction(input), t("wireguard.created")))
+        )
             setOpen(null);
     }
 
     async function removeInterface(one: WireguardInterface) {
+        if (pending.current) return;
         const yes = await confirm({
             title: t("wireguard.removeTitle", { name: one.name }),
             description: t("wireguard.removeBody", { count: one.peers.length }),
@@ -91,8 +102,11 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
     }
 
     async function removePeer(peer: WireguardPeer) {
+        if (pending.current) return;
         const yes = await confirm({
-            title: t("wireguard.removePeerTitle", { name: peer.label || peer.publicKey.slice(0, 8) }),
+            title: t("wireguard.removePeerTitle", {
+                name: peer.label || peer.publicKey.slice(0, 8)
+            }),
             description: t("wireguard.removePeerBody"),
             confirmLabel: t("remove"),
             danger: true
@@ -105,10 +119,13 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
     }
 
     async function makeDevice(input: unknown) {
+        if (pending.current || config) return;
+        pending.current = true;
         setBusy(true);
         const answer = await actions.addWireguardDeviceAction(input).catch(() => ({
             error: t("errors.generic") as string | undefined
         }));
+        pending.current = false;
         setBusy(false);
         if (answer.error !== undefined || !("config" in answer)) {
             await confirm({ title: answer.error ?? t("errors.generic"), alert: true });
@@ -176,9 +193,10 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
                     busy={busy}
                     onClose={closeDialog}
                     onSave={(input) =>
-                        void run(() => actions.addWireguardPeerAction(input), t("wireguard.peerAdded")).then(
-                            (done) => done && closeDialog()
-                        )
+                        void run(
+                            () => actions.addWireguardPeerAction(input),
+                            t("wireguard.peerAdded")
+                        ).then((done) => done && closeDialog())
                     }
                 />
             ) : null}
@@ -217,13 +235,11 @@ function InterfaceCard({
     return (
         <li className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="truncate text-sm font-medium" title={one.name}>{one.name}</span>
+                <span className="truncate text-sm font-medium" title={one.name}>
+                    {one.name}
+                </span>
                 <ui.Badge variant={one.disabled ? "neutral" : one.running ? "success" : "warning"}>
-                    {one.disabled
-                        ? t("stopped")
-                        : one.running
-                          ? t("running")
-                          : t("wireguard.idle")}
+                    {one.disabled ? t("stopped") : one.running ? t("running") : t("wireguard.idle")}
                 </ui.Badge>
                 <span className="font-mono text-xs text-muted-foreground">
                     {one.address ?? "-"}
@@ -250,7 +266,9 @@ function InterfaceCard({
                 </div>
             </div>
             {!one.portOpen && one.port ? (
-                <p className="text-xs text-warning-ink">{t("wireguard.portClosed", { port: one.port })}</p>
+                <p className="text-xs text-warning-ink">
+                    {t("wireguard.portClosed", { port: one.port })}
+                </p>
             ) : null}
             <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                 <span className="shrink-0">{t("wireguard.publicKey")}</span>
@@ -277,11 +295,13 @@ function InterfaceCard({
                     <table className="w-full min-w-[40rem] text-start text-sm">
                         <thead>
                             <tr>
-                                {["peer", "allowed", "handshake", "traffic", ""].map((key, at) => (
-                                    <th key={at} className="pb-1 pe-3 font-normal">
-                                        {key ? t(`wireguard.cols.${key}`) : ""}
-                                    </th>
-                                ))}
+                                {(["peer", "allowed", "handshake", "traffic", ""] as const).map(
+                                    (key, at) => (
+                                        <th key={at} className="pb-1 pe-3 font-normal">
+                                            {key ? t(`wireguard.cols.${key}`) : ""}
+                                        </th>
+                                    )
+                                )}
                             </tr>
                         </thead>
                         <tbody>
@@ -296,7 +316,9 @@ function InterfaceCard({
                                                 {peer.label || peer.publicKey.slice(0, 12)}
                                             </span>
                                             {peer.disabled ? (
-                                                <ui.Badge variant="neutral">{t("stopped")}</ui.Badge>
+                                                <ui.Badge variant="neutral">
+                                                    {t("stopped")}
+                                                </ui.Badge>
                                             ) : null}
                                         </div>
                                         {peer.endpoint ? (

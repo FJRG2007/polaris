@@ -33,7 +33,8 @@ export const SMART_KINDS = ["cake", "fq_codel"] as const;
 export type SmartKind = (typeof SMART_KINDS)[number];
 
 /** The queue types Polaris keeps on the router, one per kind, never removed once made. */
-export const typeName = (kind: SmartKind) => (kind === "cake" ? "polaris-cake" : "polaris-fq-codel");
+export const typeName = (kind: SmartKind) =>
+    kind === "cake" ? "polaris-cake" : "polaris-fq-codel";
 const typeKind = (kind: SmartKind) => (kind === "cake" ? "cake" : "fq-codel");
 const smartKey = (line: string) => `${PREFIX}smart:${line}`;
 const customKey = (id: string) => `${PREFIX}simple:${id}`;
@@ -43,13 +44,12 @@ const ALWAYS = "0s-1d,sun,mon,tue,wed,thu,fri,sat";
 
 /* ------------------------------------------------------------------ shapes */
 
-const mbps = z
-    .number()
-    .int("badRate")
-    .min(RATE_MBPS.min, "badRate")
-    .max(RATE_MBPS.max, "badRate");
+const mbps = z.number().int("badRate").min(RATE_MBPS.min, "badRate").max(RATE_MBPS.max, "badRate");
 
-const lineName = z.string().trim().regex(/^[A-Za-z0-9._-]{1,32}$/, "badLine");
+const lineName = z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9._-]{1,32}$/, "badLine");
 
 export const smartLineSchema = z.object({
     interface: lineName,
@@ -83,7 +83,10 @@ export const customQueueSchema = z
         routerId: z.string().uuid(),
         /** Absent for a new queue. */
         id: queueIdSchema.optional(),
-        name: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}$/, "badName"),
+        name: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}$/, "badName"),
         targets: z
             .array(z.string().trim().refine(isDestination, "badTarget"))
             .min(1, "badTarget")
@@ -100,11 +103,10 @@ export const customQueueSchema = z
             .default(null),
         disabled: z.boolean().default(false)
     })
-    .refine(
-        (one) =>
-            (one.guaranteedDown ?? 0) <= one.down && (one.guaranteedUp ?? 0) <= one.up,
-        { message: "badGuarantee", path: ["guaranteedDown"] }
-    )
+    .refine((one) => (one.guaranteedDown ?? 0) <= one.down && (one.guaranteedUp ?? 0) <= one.up, {
+        message: "badGuarantee",
+        path: ["guaranteedDown"]
+    })
     .refine((one) => !one.burst || (one.burst.down >= one.down && one.burst.up >= one.up), {
         message: "badBurst",
         path: ["burst"]
@@ -261,6 +263,15 @@ export function overLimit(current: CurrentState, change: QueueChange): boolean {
     return !known && held.length >= MAX_CUSTOM;
 }
 
+/** Whether `change` gives a queue a name another queue on the router already has. */
+export function nameTaken(current: CurrentState, change: QueueChange): boolean {
+    if (change.kind !== "save") return false;
+    const key = customKey(change.queue.id);
+    return (current.get(SIMPLE) ?? []).some(
+        (one) => one.name === change.queue.name && ownedKey(one) !== key
+    );
+}
+
 /* ------------------------------------------------------------------ reading */
 
 export type QueueKind = "smart" | "client" | "custom" | "other";
@@ -279,7 +290,11 @@ export interface QueueRow {
     readonly guaranteedDown: number | null;
     readonly guaranteedUp: number | null;
     readonly burst: { readonly down: number; readonly up: number; readonly seconds: number } | null;
-    readonly schedule: { readonly days: string[]; readonly from: string; readonly to: string } | null;
+    readonly schedule: {
+        readonly days: string[];
+        readonly from: string;
+        readonly to: string;
+    } | null;
     readonly liveDown: number | null;
     readonly liveUp: number | null;
     readonly disabled: boolean;
@@ -308,7 +323,11 @@ function pairOf(text: string | undefined): [number, number] | null {
 export function formatRate(bits: number | null): string {
     if (bits === null) return "-";
     const [value, unit] =
-        bits >= 1e9 ? [bits / 1e9, "Gbps"] : bits >= 1e6 ? [bits / 1e6, "Mbps"] : [bits / 1e3, "kbps"];
+        bits >= 1e9
+            ? [bits / 1e9, "Gbps"]
+            : bits >= 1e6
+              ? [bits / 1e6, "Mbps"]
+              : [bits / 1e3, "kbps"];
     return `${value >= 100 || Number.isInteger(value) ? Math.round(value) : value.toFixed(1)} ${unit}`;
 }
 
@@ -352,7 +371,7 @@ export function readQueues(records: readonly Readonly<Record<string, string>>[])
         // An interface target counts the internet's side as "upload": swap to the
         // device order (up first) so the row always reads download, upload.
         const flip = kind === "smart";
-        const pair = (value: [number, number] | null) =>
+        const pair = (value: [number, number] | null): [number | null, number | null] =>
             value === null ? [null, null] : flip ? [value[0], value[1]] : [value[1], value[0]];
         const [maxDown, maxUp] = pair(max);
         const [atDown, atUp] = pair(at);
@@ -380,7 +399,10 @@ export function readQueues(records: readonly Readonly<Record<string, string>>[])
             liveDown,
             liveUp,
             disabled: record.disabled === "true" || record.disabled === "yes",
-            smart: kind === "smart" ? (SMART_KINDS.find((one) => typeName(one) === typed) ?? null) : null
+            smart:
+                kind === "smart"
+                    ? (SMART_KINDS.find((one) => typeName(one) === typed) ?? null)
+                    : null
         });
     }
     return rows;

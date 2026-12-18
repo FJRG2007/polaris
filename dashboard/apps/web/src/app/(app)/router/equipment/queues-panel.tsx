@@ -12,9 +12,11 @@ import * as ui from "@polaris/ui";
 import { Field } from "../router-field";
 import * as actions from "./queue-actions";
 import { ReadFailure } from "../read-failure";
+import { LISTED_ROW_FOCUS, listedRowId, useRevealListed } from "@/components/already-listed";
+import { ShowMore, useVisible } from "../port-filter";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import * as clientActions from "../clients/actions";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AdvancedSection } from "./advanced-section";
 import { CapDialog, QueueDialog } from "./queue-dialogs";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -69,6 +71,9 @@ export function QueuesPanel({
     const [editing, setEditing] = useState<QueueRow | "new" | null>(null);
     const [capping, setCapping] = useState<QueueRow | null>(null);
     const rows = read.data?.rows ?? null;
+    const shown = useVisible(routerId);
+    const pending = useRef(false);
+    const { reveal, onCloseAutoFocus } = useRevealListed();
     const ports = useMemo(() => [...new Set(lines)].slice(0, MAX_SMART), [lines]);
 
     // The live rates follow the router; a draft being typed in is never replaced.
@@ -81,7 +86,8 @@ export function QueuesPanel({
     }, [poll]);
 
     const smart = useMemo(
-        () => new Map((rows ?? []).filter((one) => one.kind === "smart").map((one) => [one.id, one])),
+        () =>
+            new Map((rows ?? []).filter((one) => one.kind === "smart").map((one) => [one.id, one])),
         [rows]
     );
     const draft = (port: string): Draft => drafts[port] ?? draftOf(smart.get(port));
@@ -114,8 +120,11 @@ export function QueuesPanel({
         done: string,
         after?: () => void
     ): Promise<boolean> {
+        if (pending.current) return false;
+        pending.current = true;
         setBusy(true);
         const answer = await call().catch(() => ({ error: t("errors.generic") }));
+        pending.current = false;
         setBusy(false);
         if (answer.error !== undefined) {
             await confirm({ title: answer.error, alert: true });
@@ -128,7 +137,7 @@ export function QueuesPanel({
     }
 
     async function applySmart() {
-        if (!checked.success) return;
+        if (!checked.success || pending.current) return;
         const yes = await confirm({
             title: t("queues.applyTitle"),
             description: t("queues.applyBody", { seconds: ROLLBACK_SECONDS }),
@@ -143,6 +152,7 @@ export function QueuesPanel({
     }
 
     async function remove(row: QueueRow) {
+        if (pending.current) return;
         const yes = await confirm({
             title: t("queues.removeTitle", { name: row.name }),
             description: t(row.kind === "client" ? "queues.removeCapBody" : "queues.removeBody"),
@@ -182,7 +192,9 @@ export function QueuesPanel({
                             >
                                 <div className="flex min-w-0 items-center justify-between gap-3">
                                     <div className="min-w-0">
-                                        <p className="truncate text-sm font-medium" title={port}>{port}</p>
+                                        <p className="truncate text-sm font-medium" title={port}>
+                                            {port}
+                                        </p>
                                         <p className="text-xs text-muted-foreground">
                                             {live
                                                 ? t("queues.liveLine", {
@@ -212,7 +224,10 @@ export function QueuesPanel({
                                                 value={one.down}
                                                 onChange={(event) =>
                                                     patch(port, {
-                                                        down: event.target.value.replace(/[^0-9]/g, "")
+                                                        down: event.target.value.replace(
+                                                            /[^0-9]/g,
+                                                            ""
+                                                        )
                                                     })
                                                 }
                                             />
@@ -228,7 +243,10 @@ export function QueuesPanel({
                                                 value={one.up}
                                                 onChange={(event) =>
                                                     patch(port, {
-                                                        up: event.target.value.replace(/[^0-9]/g, "")
+                                                        up: event.target.value.replace(
+                                                            /[^0-9]/g,
+                                                            ""
+                                                        )
                                                     })
                                                 }
                                             />
@@ -286,17 +304,19 @@ export function QueuesPanel({
                             <table className="w-full min-w-[40rem] text-start text-sm">
                                 <thead>
                                     <tr>
-                                        {["name", "target", "limit", "now", ""].map((key, at) => (
-                                            <th key={at} className="pb-1 pe-3 font-normal">
-                                                {key ? t(`queues.cols.${key}`) : ""}
-                                            </th>
-                                        ))}
+                                        {(["name", "target", "limit", "now", ""] as const).map(
+                                            (key, at) => (
+                                                <th key={at} className="pb-1 pe-3 font-normal">
+                                                    {key ? t(`queues.cols.${key}`) : ""}
+                                                </th>
+                                            )
+                                        )}
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {rows.map((row) => (
+                                    {rows.slice(0, shown.visible).map((row) => (
                                         <QueueTableRow
-                                            key={`${row.kind}:${row.id}`}
+                                            key={rowKey(row)}
                                             row={row}
                                             busy={busy}
                                             onEdit={() =>
@@ -311,14 +331,23 @@ export function QueuesPanel({
                             </table>
                         </div>
                     )}
+                    {rows ? (
+                        <ShowMore remaining={rows.length - shown.visible} onMore={shown.more} />
+                    ) : null}
                 </div>
             </AdvancedSection>
             {editing ? (
                 <QueueDialog
                     routerId={routerId}
                     row={editing === "new" ? null : editing}
+                    listed={rows ?? []}
                     busy={busy}
                     onClose={() => setEditing(null)}
+                    onShow={(existing) => {
+                        reveal(listedRowId("queues", rowKey(existing)));
+                        setEditing(null);
+                    }}
+                    onCloseAutoFocus={onCloseAutoFocus}
                     onSave={(input) =>
                         void run(
                             () => actions.saveQueueAction(input),
@@ -352,6 +381,8 @@ export function QueuesPanel({
     );
 }
 
+const rowKey = (row: QueueRow) => `${row.kind}:${row.id}`;
+
 function QueueTableRow({
     row,
     busy,
@@ -366,7 +397,11 @@ function QueueTableRow({
     const t = useTranslations("router");
     const editable = row.kind === "custom" || row.kind === "client";
     return (
-        <tr className="border-t border-border align-top">
+        <tr
+            id={listedRowId("queues", rowKey(row))}
+            tabIndex={-1}
+            className={`border-t border-border align-top ${LISTED_ROW_FOCUS}`}
+        >
             <td className="max-w-[14rem] py-1.5 pe-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <span className="truncate" title={row.name}>
@@ -375,7 +410,9 @@ function QueueTableRow({
                     <ui.Badge variant={row.kind === "other" ? "neutral" : "primary"}>
                         {t(`queues.kindNames.${row.kind}`)}
                     </ui.Badge>
-                    {row.disabled ? <ui.Badge variant="warning">{t("queues.paused")}</ui.Badge> : null}
+                    {row.disabled ? (
+                        <ui.Badge variant="warning">{t("queues.paused")}</ui.Badge>
+                    ) : null}
                 </div>
                 {row.schedule ? (
                     <p className="text-xs text-muted-foreground">
@@ -383,13 +420,19 @@ function QueueTableRow({
                     </p>
                 ) : null}
             </td>
-            <td className="max-w-[12rem] truncate py-1.5 pe-3 font-mono text-xs" title={row.targets.join(", ")}>
+            <td
+                className="max-w-[12rem] truncate py-1.5 pe-3 font-mono text-xs"
+                title={row.targets.join(", ")}
+            >
                 {row.targets.join(", ") || "-"}
             </td>
             <td className="py-1.5 pe-3 whitespace-nowrap">
                 {row.maxDown === null && row.maxUp === null
                     ? t("queues.noLimit")
-                    : t("queues.rates", { down: formatRate(row.maxDown), up: formatRate(row.maxUp) })}
+                    : t("queues.rates", {
+                          down: formatRate(row.maxDown),
+                          up: formatRate(row.maxUp)
+                      })}
             </td>
             <td className="py-1.5 pe-3 whitespace-nowrap text-muted-foreground">
                 {t("queues.rates", { down: formatRate(row.liveDown), up: formatRate(row.liveUp) })}

@@ -104,12 +104,7 @@ export const peerInputSchema = z
         label,
         publicKey: z.string().trim().refine(isWireGuardKey, "badKey"),
         allowedAddress: z.array(z.string().trim().refine(isCidr, "badAddress")).min(1).max(8),
-        endpoint: z
-            .string()
-            .trim()
-            .regex(HOST, "badEndpoint")
-            .nullable()
-            .default(null),
+        endpoint: z.string().trim().regex(HOST, "badEndpoint").nullable().default(null),
         endpointPort: port.nullable().default(null),
         keepalive: keepalive.default(0)
     })
@@ -208,6 +203,40 @@ export function networkOf(routerAddress: string): string | null {
     if (!own) return null;
     const mask = own.prefix === 0 ? 0 : (0xffff_ffff << (32 - own.prefix)) >>> 0;
     return `${fromInt((toInt(own.octets) & mask) >>> 0).join(".")}/${own.prefix}`;
+}
+
+/** Whether two IPv4 networks share any address. */
+export function overlaps(first: string, second: string): boolean {
+    const one = parseCidr(first);
+    const other = parseCidr(second);
+    if (!one || !other) return false;
+    const prefix = Math.min(one.prefix, other.prefix);
+    const mask = prefix === 0 ? 0 : (0xffff_ffff << (32 - prefix)) >>> 0;
+    return (toInt(one.octets) & mask) >>> 0 === (toInt(other.octets) & mask) >>> 0;
+}
+
+const PRIVATE = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
+
+/**
+ * The router's own private networks other than its WireGuard ones: what a device on
+ * a split tunnel needs to reach besides the tunnel. A dynamic address is a line's,
+ * handed out by the provider, never one of the LAN's.
+ */
+export function lanNetworks(
+    addresses: readonly Readonly<Record<string, string>>[],
+    tunnels: readonly string[]
+): string[] {
+    const found = new Set<string>();
+    for (const one of addresses) {
+        if (one.dynamic === "true" || one.disabled === "true") continue;
+        if (tunnels.includes(one.interface ?? "")) continue;
+        const network = networkOf(one.address ?? "");
+        const prefix = parseCidr(network ?? "")?.prefix ?? 0;
+        const inside = (range: string) =>
+            overlaps(range, network!) && prefix >= parseCidr(range)!.prefix;
+        if (network && PRIVATE.some(inside)) found.add(network);
+    }
+    return [...found];
 }
 
 /** The file a WireGuard app imports, or a QR of it. */

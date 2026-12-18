@@ -96,7 +96,9 @@ export type EquipmentRefusalCode =
     | "clientSelf"
     | "policyMissing"
     | "policyTooMany"
-    | "policyName";
+    | "policyName"
+    | "addressTaken"
+    | "nameTaken";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {

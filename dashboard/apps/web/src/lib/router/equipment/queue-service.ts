@@ -46,6 +46,7 @@ async function change(
             const router = routerOf(stored, transport);
             const current = await readCurrent(router);
             if (queues.overLimit(current, wanted)) throw new EquipmentRefusal("limit");
+            if (queues.nameTaken(current, wanted)) throw new EquipmentRefusal("nameTaken");
             let outcome: RouterApplyOutcome = "unchanged";
             for (const [index, phase] of queues.queuePhases(current, wanted).entries()) {
                 const done = await applyDesired(

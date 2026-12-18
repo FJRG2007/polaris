@@ -49,8 +49,9 @@ export interface DesiredState {
     /** Menus where order matters: every Polaris record is placed before the operator's. */
     readonly ordered: readonly string[];
     /**
-     * Menus where every Polaris record stands ahead of the operator's but their order
-     * among themselves means nothing: only the records that differ are written.
+     * Menus where every record of this state's stands ahead of everything else in the
+     * menu (the operator's, and another state's under `scope`) but their order among
+     * themselves means nothing: only the records that differ are written.
      */
     readonly ahead?: readonly string[];
     /**
@@ -204,9 +205,8 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
             if (!byKey.has(key)) byKey.set(key, record);
         }
         if (desired.ahead?.includes(menu)) {
-            const first = records.findIndex(
-                (one) => ownedKeyIn(menu, one) === null && one.dynamic !== "true"
-            );
+            const mine = new Set(ours);
+            const first = records.findIndex((one) => !mine.has(one) && one.dynamic !== "true");
             const anchorId = records[first]?.[".id"];
             const anchor = anchorId ? { placeBefore: anchorId } : {};
             const standing = new Set(first === -1 ? records : records.slice(0, first));

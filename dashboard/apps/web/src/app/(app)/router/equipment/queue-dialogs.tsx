@@ -10,6 +10,8 @@
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { Field } from "../router-field";
+import { findListed } from "@/lib/list-entry";
+import { AlreadyListed } from "@/components/already-listed";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DAYS, type Day } from "@/lib/router/equipment/clients/shapes";
 import { customQueueSchema, type QueueRow } from "@/lib/router/equipment/queues";
@@ -44,15 +46,23 @@ const megabits = (bits: number | null) => (bits === null ? "" : String(Math.roun
 export function QueueDialog({
     routerId,
     row,
+    listed,
     busy,
     onClose,
+    onShow,
+    onCloseAutoFocus,
     onSave
 }: {
     routerId: string;
     /** The queue being changed; null for a new one. */
     row: QueueRow | null;
+    /** Every queue the panel holds: a name the router already has is refused as typed. */
+    listed: readonly QueueRow[];
     busy: boolean;
     onClose: () => void;
+    /** Closes the dialog on the queue that already has the name typed. */
+    onShow: (existing: QueueRow) => void;
+    onCloseAutoFocus: (event: Event) => void;
     onSave: (input: unknown) => void;
 }) {
     const t = useTranslations("router");
@@ -66,8 +76,12 @@ export function QueueDialog({
     const [burstDown, setBurstDown] = useState(megabits(row?.burst?.down ?? null));
     const [burstUp, setBurstUp] = useState(megabits(row?.burst?.up ?? null));
     const [burstTime, setBurstTime] = useState(String(row?.burst?.seconds ?? 10));
-    const [scheduled, setScheduled] = useState(row?.schedule !== null && row?.schedule !== undefined);
-    const [days, setDays] = useState<Day[]>((row?.schedule?.days as Day[] | undefined) ?? [...DAYS]);
+    const [scheduled, setScheduled] = useState(
+        row?.schedule !== null && row?.schedule !== undefined
+    );
+    const [days, setDays] = useState<Day[]>(
+        (row?.schedule?.days as Day[] | undefined) ?? [...DAYS]
+    );
     const [from, setFrom] = useState(row?.schedule?.from ?? "08:00");
     const [to, setTo] = useState(row?.schedule?.to ?? "18:00");
     const [disabled, setDisabled] = useState(row?.disabled ?? false);
@@ -95,7 +109,14 @@ export function QueueDialog({
     const problems = new Set(
         checked.success ? [] : checked.error.issues.map((issue) => String(issue.path[0]))
     );
-    const complete = name.trim() !== "" && targets.trim() !== "" && down !== "" && up !== "";
+    const repeated = findListed(
+        listed.filter((one) => !(row && one.kind === row.kind && one.id === row.id)),
+        name,
+        (one) => one.name,
+        (value) => value.trim()
+    );
+    const complete =
+        name.trim() !== "" && targets.trim() !== "" && down !== "" && up !== "" && !repeated;
     const issue = (field: string, message: string) =>
         shown && problems.has(field) ? message : undefined;
 
@@ -106,7 +127,7 @@ export function QueueDialog({
 
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
-            <ui.DialogContent>
+            <ui.DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <ui.DialogHeader>
                     <ui.DialogTitle>
                         {row ? t("queues.editTitle") : t("queues.addTitle")}
@@ -117,7 +138,16 @@ export function QueueDialog({
                     <Field
                         id="queue-name"
                         label={`${t("queues.name")} *`}
-                        error={issue("name", t("queues.badName"))}
+                        error={
+                            repeated ? (
+                                <AlreadyListed
+                                    name={repeated.name}
+                                    onShow={() => onShow(repeated)}
+                                />
+                            ) : (
+                                issue("name", t("queues.badName"))
+                            )
+                        }
                     >
                         <ui.Input
                             id="queue-name"

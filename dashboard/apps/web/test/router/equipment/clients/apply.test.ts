@@ -221,6 +221,27 @@ describe("capping a device", () => {
         });
     });
 
+    it("places the cap ahead of a line's smart queue, which would take its traffic first", async () => {
+        const smart = {
+            ".id": "*S",
+            name: "polaris-sqm-ether1",
+            target: "ether1",
+            "max-limit": "100M/20M",
+            comment: "polaris:queue:smart:ether1"
+        };
+        const transport = router([], [smart]);
+        await apply.setLimit(
+            { routerId: ROUTER_ID, mac: PC, limit: { down: 20, up: 5 } },
+            transport
+        );
+        const queue = written(transport).find((one) => one.url.endsWith("/rest/queue/simple"));
+        expect(body(queue!)).toMatchObject({
+            comment: `polaris:client:limit:${PC}`,
+            "place-before": "*S"
+        });
+        expect(written(transport).some((one) => one.url.endsWith("/queue/simple/*S"))).toBe(false);
+    });
+
     it("refuses a speed that is not whole megabits in range", async () => {
         for (const limit of [
             { down: 0, up: 5 },
